@@ -17,7 +17,8 @@ Each iteration reloads and executes the four-word DCS sequence introduced by
 test 007. The actual M CLOCK trace must show addresses 1800–1803 six times.
 The original test compares WH against the current pattern; additional checks
 record the real literal-register contents and verify capture/stop state after
-each burst. No new DPM logic correction is required for these six patterns.
+each burst. The six unmodified patterns passed before the ALP correction below;
+storage-bit faults exposed the missing decode qualification.
 
 ## Monitor operation added
 
@@ -41,41 +42,70 @@ PDF pp.168–170, PATTERN_GEN lines 6377–6513. The latter explicitly complemen
 the pattern, inserts bits31–62 and enables parity generation. The existing
 DPM12 literal-register wiring checks are described in [test 007](dpm-long-literal.md).
 
-## Fault coverage and separate unresolved probe
+## Storage-bit probe and ALP correction
 
-The passing CI runner detects **66 faults through original tape comparisons**:
-all 32 WBUS bits stuck low and high, a literal latch that stops updating after
-its first load, and a disabled literal read path. The latter two faults inhibit
-the real latch clock or literal read driver in the simulation testbench; they
-do not replace WH data with a host-computed value. The held-latch regression
-passes pattern zero, then detects stale AAAAAAAA when 55555555 is expected.
+The bit2/low probe originally left a fully known literal register `55555551`,
+but captured `aaaaaaax` in WH. A waveform trace located the first unknown in
+the low ALP slice's WMUX, before RDM capture. Its select vector was `11000`:
+BMUX bypass and BCD adjustment were simultaneously enabled. The strict
+one-hot mux correctly returned unknown for that conflicting decode. This was
+a DPM decoder error, not an unknown literal latch or an RDM sampling fix.
 
-**A broader literal-storage fault sweep remains unresolved and is not included
-in those 66 detections.** Perturbing storage bit2 low on the first pattern
-produces the known literal value 55555551 but unknown downstream WH bits
-(`aaaaaaax`). Moving injection from the output bus to a single instrumented
-latch-write expression did not remove the unknowns. The cause has not been
-isolated; this is not claimed as either confirmed hardware behavior or a
-correctly diagnosed stuck-register fault. Unknown selected values remain hard
-failures, never accepted as a passing comparison or successful fault detection.
+The [KA750 original print set](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf#page=46),
+PDF p.46, **D-BD-L0002-0-27 ALPCTL FUNCTION CHART**, specifies direct
+`WX←R`, `WX←Q` or `WX←S` bypass for DQ=3 in ALU rows 1/5 and odd-numbered
+mux columns. For example, row 1, column 5 specifies `Q←Q; WX←R`.
+The [ALP/DC608 reference](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-ALP-DC608.pdf#page=5),
+printed p.63 (PDF p.5), describes BMUX selection independently of the ALU
+operation and status signals. These sources establish the required behavior;
+the board prints do not expose the gate array's internal transistor netlist.
 
-A separate failing reproduction is preserved:
+`prepare.py` now qualifies `wmux_bcda_en_h` with `~dmove_h` in its generated
+copy of `alpaludec.v`. It retains the normal BCD paths and the mux's strict
+unknown default. The pinned upstream submodule remains unchanged. The probe
+now produces known WH `AAAAAAAE`, and the original tape comparison rejects
+it against `AAAAAAAA`.
+
+The individual ALP regression exercises all 16 bypass opcodes over every
+RBUS/SBUS nibble and both carry inputs (**8,192 cases**), plus four ordinary
+BCD adjustment selections. Removing the repair must reproduce a bypass
+failure. An actual-DPM regression also checks bit2 low/high through the
+literal latch, WBUS and tape comparison.
 
 ```sh
 python3 scripts/probe_literal_register_fault.py --bit 2 --value 0
 ```
 
-It compiles a test-only copy of the prepared DPM with a mask at the literal
-latch write. The baseline and normal CI diagnostic use the unmodified prepared
-DPM, with no such instrumentation. Probe reports and generated source go to
-`reports/diagnostics/literal-register-probe/`; the probe intentionally exits
-nonzero on the current unknown-value result and is not a green CI check.
+This command now succeeds only when the original diagnostic detects the
+known, exact one-bit corruption. Unknowns, transport failures, unexpected
+captures and an undetected fault still fail the probe. Reports and generated
+source go to `reports/diagnostics/literal-register-probe/`.
+
+## Fault coverage
+
+The CI runner detects **130 faults through original tape comparisons**:
+
+- 64 WBUS capture-boundary faults: every bit stuck low and high.
+- 64 literal-storage faults: every real latch bit stuck low and high.
+- A literal latch that stops updating after its first load.
+- A disabled literal read path.
+
+Storage faults mask the value at the real latch's write in a test-only copy of
+the prepared DPM; its clock, stored state, read driver and downstream logic
+remain under test. The baseline build has no such instrumentation. Every
+storage case must reach the original comparison with a fully known WH value
+that differs in exactly the injected bit, and the actual active-low literal
+register must agree. Faults inactive on the first pattern are detected on the
+second. The held-latch regression passes pattern zero, then detects stale
+AAAAAAAA when 55555555 is expected. No fault substitutes host-computed data
+for captured WBUS values.
 
 ## CI and scope
 
 The `dpm-diagnostics` job runs tests 003–008 and the unit/module regressions.
+The named storage-bit probe and the ALP module regression also run in CI.
 Test 008 artifacts in `reports/diagnostics/literal-integrity/` contain loaded
 DCS words, monitor and hardware traces, six register snapshots, comparisons
-and 66 fault detections. RDM/CCS timing and high-NEXT drive remain functional
+and 130 fault detections. RDM/CCS timing and high-NEXT drive remain functional
 boundary models. Full CPU initialization, general microcode execution,
 physical RDM timing and broader ALP data coverage remain unverified.

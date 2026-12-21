@@ -14,6 +14,7 @@ All downstream work is applied to a generated copy; the original submodule is un
 | Missing `ram_93421`, `ram_93422`, `ram_93425` | Add level-sensitive 256x1 inverting, 256x4 non-inverting, and 1024x1 non-inverting SRAM models | Original Fairchild datasheets; disabled and write-mode outputs follow upstream's logic-1-as-high-Z convention |
 | SAC delayed clock-control register never updated | Sample CLK CTRL at the falling BASE CLOCK edge, alongside the HALT state update | DC617 reference pp.291–293, SAC Table 4; module regression fails without the update; see [single tick/step](dpm-step.md) |
 | Missing CS HNEXT PAR inversion in DPM parity | Invert the input before the final group B parity stage | DPM20 Q4 transistor between connector A10 and E12 D3; [parity regression](dpm-control-store.md) fails without it |
+| BCD adjust competes with BMUX bypass for data-move opcodes | Inhibit BCD-adjust selection while DMOVE is active | Original ALPCTL function chart D-BD-L0002-0-27; 8,192-case ALP regression fails without the repair; see [literal-storage probe](dpm-literal-integrity.md) |
 | Missing `sn74s182` | Add carry-lookahead model with active-low group inputs and positive carry signals | TI SDLS206 pin definitions and truth tables |
 | Missing `cycseq.vh` | Reconstruct separate ADK, CAK, CMK and PRK sequencer variants | Original chip reference equations, with the ADK exception below |
 

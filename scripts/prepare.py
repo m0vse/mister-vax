@@ -62,6 +62,17 @@ def repair_dpm_parity(text):
     return text.replace(original, 'par_h[1], ~cs_hnext_par_h, ubi_busf_par_h')
 
 
+def repair_alp_bcd_bypass(text):
+    # DEC D-BD-L0002-0-27, ALPCTL function chart: DQ=3 in BCD rows
+    # 1/5, odd columns select WX<-BMUX directly, regardless of P/G.
+    # EK-GA750-RM-001 p.63 describes this BMUX bypass. Suppress the
+    # competing BCD-adjust select for these data-move opcodes.
+    original = "assign wmux_bcda_en_h = \n\t\t(~bcd_op_l) &"
+    if text.count(original) != 1:
+        raise ValueError('ALP BCD bypass repair anchor changed')
+    return text.replace(original, original + "\n\t\t(~dmove_h) &")
+
+
 def recovered_definitions():
     # Numeric encodings come from DEC's recovered machine definition, not guesses.
     definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
@@ -91,6 +102,8 @@ def prepare(model):
         text = normalize_literals(path.read_text())
         if path.name == 'dpath.v' and path.parent.name == 'dpm':
             text = repair_dpm_parity(text)
+        if path.name == 'alpaludec.v':
+            text = repair_alp_bcd_bypass(text)
         if path.name == 'sac.v':
             text = repair_sac_clock_control(text)
         if '/mic/' in path.as_posix() or path.name in ['ccs.v', 'sac.v']:

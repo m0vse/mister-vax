@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from scripts.run_clock_diagnostic import compile_clock_bridge,original_test
 from scripts.run_wbus_diagnostic import original_file
-from scripts.run_literal_integrity_diagnostic import HoldAfterFirstLiteral
+from scripts.run_literal_integrity_diagnostic import HoldAfterFirstLiteral, check_storage_fault
 from tools.microcode.dcs import monitor_bit_map,insert_long_literal,unscramble
 from tools.microcode.execute import LongLiteralIntegrityDiagnostic,DiagnosticFailure,PATTERNS
 from tools.microcode.rdm import RtlRdm
@@ -71,3 +71,17 @@ class LiteralIntegrityTest(unittest.TestCase):
             self.assertTrue(diagnostic.comparisons[0]['passed'])
             self.assertEqual(diagnostic.pending_failure['expected'],'55555555')
             self.assertEqual(diagnostic.pending_failure['received'],'aaaaaaaa')
+
+    def test_storage_bit_two_reaches_wh_as_a_known_bit_error(self):
+        executable,rtl=compile_clock_bridge(self.path,literal_faults=True)
+        for value,expected,received in [(0,0xaaaaaaaa,0xaaaaaaae),
+                                        (1,0x55555555,0x55555551)]:
+            with self.subTest(value=value), RtlRdm(executable,self.path/'storage.log',cwd=rtl) as hardware:
+                hardware.command(17,2,value)
+                diagnostic=LongLiteralIntegrityDiagnostic(self.overlay,hardware,self.mapping)
+                with self.assertRaises(DiagnosticFailure):
+                    diagnostic.run()
+                snapshot=check_storage_fault(diagnostic,2,value)
+                self.assertEqual(snapshot['pattern'],expected)
+                self.assertEqual(snapshot['holding'],received)
+                self.assertEqual(len(diagnostic.comparisons),1 if value==0 else 2)
