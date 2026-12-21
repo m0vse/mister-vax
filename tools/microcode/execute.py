@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–007.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–008.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -347,6 +347,7 @@ class LongLiteralDiagnostic(ControlStoreDiagnostic):
     number = 7
     title = 'Long Literal Register to WBUS Data Path'
     scope = 'Actual ka750_dpm executing DCS; functional RDM/CCS boundary adapters'
+    requires_trap_flag = True
     extra_lengths = {**CpuClockDiagnostic.extra_lengths, 'LOAD_DCS': 5,
                      'ENABLE_TRAP': 0, 'FETCH_MIC_INSTR': 3, 'BURST_CLOCK': 2,
                      'IF_ERROR': (6, 7)}
@@ -369,7 +370,7 @@ class LongLiteralDiagnostic(ControlStoreDiagnostic):
                     'Only FETCH of loaded DCS word zero is implemented')
             self.execution.append({'operation': 'fetch', **self.hardware.fetch_dcs_zero()})
         elif name == 'BURST_CLOCK':
-            require(args == b'\x03\x00' and self.expected_trap and self.execution,
+            require(args == b'\x03\x00' and (not self.requires_trap_flag or self.expected_trap) and self.execution,
                     'Unsupported burst form or missing fetch/trap flag')
             # This fixture implements the four-word test's stored STOP CF.
             records = self.loads[-1]['records']
@@ -383,4 +384,43 @@ class LongLiteralDiagnostic(ControlStoreDiagnostic):
         result = super().run(budget)
         result['micro_execution'] = self.execution
         result['expected_microtrap_flag'] = self.expected_trap
+        return result
+
+
+class LongLiteralIntegrityDiagnostic(LongLiteralDiagnostic):
+    """Original test 008: six patterns inserted into its long-literal field."""
+    number = 8
+    title = 'Long Literal Register Data Integrity'
+    requires_trap_flag = False
+    extra_lengths = {**LongLiteralDiagnostic.extra_lengths, 'IF_ERROR': 6}
+
+    def __init__(self, overlay, hardware, bit_map):
+        super().__init__(overlay, hardware, bit_map)
+        self.pattern_cycles = []
+        self.current_pattern = None
+
+    def _execute(self, name, args):
+        if name == 'PATTERN_GEN':
+            from .dcs import insert_long_literal
+            require(args[3] == 255 and args[4:] != b'\xff\xff',
+                    'Expected long-literal pattern with alternate destination')
+            index = self.index(args[0])
+            require(0 <= index < len(PATTERNS), 'Pattern index out of range')
+            pattern = PATTERNS[index]
+            destination = self.position(self.word(args, 1), 10)
+            self.memory[destination:destination+10] = insert_long_literal(
+                self.memory[destination:destination+10], pattern, self.bit_map)
+            alternate = self.position(self.word(args, 4), 4)
+            self.memory[alternate:alternate+4] = pattern.to_bytes(4, 'little')
+            self.current_pattern = pattern
+        else:
+            super()._execute(name, args)
+            if name == 'BURST_CLOCK':
+                self.pattern_cycles.append({'iteration': self.index(0),
+                                            'pattern': self.current_pattern,
+                                            **self.hardware.literal_state()})
+
+    def run(self, budget=1000):
+        result = super().run(budget)
+        result['pattern_cycles'] = self.pattern_cycles
         return result

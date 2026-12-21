@@ -161,6 +161,17 @@ class RtlRdm:
             trace.append({'address': int(row[1],16), 'word': row[2].lower()})
         return trace
 
+    def literal_state(self):
+        response = self.exchange(14)
+        match = re.fullmatch(r'LITERAL ([0-9a-fA-F]{4}) ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) '
+                             r'([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) ([0-9a-fA-F]{4}) '
+                             r'([0-9a-fA-F]{2}) ([01])', response)
+        if not match:
+            raise RuntimeError('Unknown/invalid literal state: '+response)
+        keys = ['address', 'literal_register_l', 'rbus_l', 'wbus', 'holding',
+                'trace_address', 'control_file', 'stopped']
+        return dict(zip(keys, (int(value,16) for value in match.groups())))
+
     def close(self):
         if self.process.poll() is None:
             try:

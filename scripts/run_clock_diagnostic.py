@@ -1,6 +1,7 @@
 """Execute original TU58 CPU Clock test 004 against the actual KA750 DPM RTL."""
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -13,10 +14,27 @@ from tools.microcode.execute import CpuClockDiagnostic, DiagnosticFailure
 from tools.microcode.rdm import RtlRdm
 
 
-def compile_clock_bridge(folder):
+def compile_clock_bridge(folder, literal_faults=False):
     rtl, _ = prepare('ka750')
     executable = folder/'bridge.vvp'
     sources = sorted((rtl/'src/dpm').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
+    if literal_faults:
+        # Test-only register fault build; the baseline uses the prepared DPM
+        # unchanged. Mask the value at its real latch write, keeping all clock,
+        # enable, stored state and read-path logic under test.
+        original = rtl/'src/dpm/dpath.v'
+        text = original.read_text()
+        pattern = r'_lonlit_l\s*=\s*(\{[^}]+\})\s*;'
+        def inject(match):
+            return ('_lonlit_l = (' + match[1] +
+                    ' & ~dpm_clock_bridge_tb.literal_stuck_low) | '
+                    'dpm_clock_bridge_tb.literal_stuck_high;')
+        text, count = re.subn(pattern, inject, text)
+        if count != 1:
+            raise ValueError('Literal latch fault-injection anchor changed')
+        instrumented = folder/'dpath-literal-fault.v'
+        instrumented.write_text(text)
+        sources = [instrumented if source==original else source for source in sources]
     command = ['iverilog', '-g2012', '-I', str(rtl/'inc'), '-s', 'dpm_clock_bridge_tb',
                '-o', str(executable), str(ROOT/'tests/ka750/dpm_clock_bridge_tb.v'),
                str(ROOT/'models/ka750/rdm/clock_registers.v'),

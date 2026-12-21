@@ -147,6 +147,8 @@ module dpm_clock_bridge_tb;
         .cs_par_err_h(cs_par_error),
         .wbus_h_out(dpm_wbus)
     );
+    // Masks consumed only by the separately compiled register-fault variant.
+    reg [31:0] literal_stuck_low=0, literal_stuck_high=0;
     integer rc, operation, arg_address, arg_data;
     integer b_edges=0, m_edges=0;
     always @(negedge m_clk_l) m_edges=m_edges+1;
@@ -235,6 +237,17 @@ module dpm_clock_bridge_tb;
                     else if(arg_address>=0 && arg_address<executed_count)
                         $display("MICRO %04h %020h",executed_address[arg_address],executed_word[arg_address]);
                     else $fatal(1,"Invalid microinstruction trace index");
+                end
+                17: begin
+                    if(arg_address>=32) $fatal(1,"Invalid literal-register fault bit");
+                    if(arg_data==0) literal_stuck_low[arg_address]=1;
+                    else literal_stuck_high[arg_address]=1;
+                    $display("OK");
+                end
+                18: begin
+                    if(arg_address==0) force dpm.litreg_clk_h=1'b0;
+                    else force dpm._litr_rbus_l=32'hffffffff;
+                    $display("OK");
                 end
                 default: $fatal(1,"Unknown clock bridge operation");
             endcase
