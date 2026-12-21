@@ -41,7 +41,7 @@ The later BE-T538D image above is a surviving update kit. This changes the plan:
 
 In [issue 1](https://github.com/peterbjornx/comet-rtl/issues/1#issuecomment-3568307652), Peter Bosch said on 2025-11-23 that he was doing all-up testing with the microcode self-test, and that some work remained uncommitted on his hard drive. This is evidence that usable self-test inputs existed in his development environment, not proof of a complete public ROM release.
 
-Checked main, its ROM history, public tags/releases, the three public forks (Maverick-Shark, tadryanom and zzsczz), and the separate microcode/OCR repositories. No complete ROM image or all-up testbench was found in those checks. A concrete [artifact request](upstream-artifact-request.md) is prepared; nothing has been sent.
+Checked main, its ROM history, public tags/releases, the three public forks (Maverick-Shark, tadryanom and zzsczz), and the separate microcode/OCR repositories. No complete ROM image or all-up testbench was found in those checks. The [artifact request](upstream-artifact-request.md) was posted to the upstream issue with the user’s authorization: https://github.com/peterbjornx/comet-rtl/issues/1#issuecomment-7927121861 .
 
 Bob Supnik's [semiconductor archive](https://simh.trailing-edge.com/semi/) contains MICRO2 tools and later VAX microcode. Its published MICRO2 executable runs under VAX/VMS; the available index does not provide KA750 firmware.
 

@@ -1,4 +1,6 @@
-# Draft request — not sent
+# Upstream artifact request
+
+Posted by `m0vse`: https://github.com/peterbjornx/comet-rtl/issues/1#issuecomment-7927121861
 
 Subject: Comet-RTL microcode image and all-up self-test harness
 
