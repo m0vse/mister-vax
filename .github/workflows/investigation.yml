@@ -46,6 +46,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: downloads/tu58/
+          key: tu58-${{ hashFiles('firmware/media.json') }}
       - run: python scripts/inspect_media.py --fetch
       - run: python scripts/inspect_diagnostics.py
       - run: python -m unittest discover -s tests -v
@@ -55,7 +59,13 @@ jobs:
           name: firmware-inspection
           path: reports/firmware/
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-tu58-media
+          path: downloads/tu58/
+          retention-days: 7
   dpm-diagnostics:
+    needs: firmware
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -66,7 +76,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y iverilog
-      - run: python scripts/inspect_media.py --fetch
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-tu58-media
+          path: downloads/tu58/
+      - run: python scripts/inspect_media.py
       - run: python scripts/run_wbus_diagnostic.py
       - run: python -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
