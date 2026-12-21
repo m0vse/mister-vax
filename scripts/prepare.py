@@ -54,6 +54,14 @@ def repair_sac_clock_control(text):
     return text.replace(marker, marker + "\n    `FF_N( base_clk_h, clk_ctl_h, delay_clk_ctrl_reg_h )")
 
 
+def repair_dpm_parity(text):
+    # DPM20 Q4 (2N2369) inverts CS HNEXT PAR H before E12 input D3.
+    original = 'par_h[1], cs_hnext_par_h, ubi_busf_par_h'
+    if text.count(original) != 1:
+        raise ValueError('DPM high-next parity repair anchor changed')
+    return text.replace(original, 'par_h[1], ~cs_hnext_par_h, ubi_busf_par_h')
+
+
 def recovered_definitions():
     # Numeric encodings come from DEC's recovered machine definition, not guesses.
     definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
@@ -81,6 +89,8 @@ def prepare(model):
     shutil.copytree(ROOT / config['source'], target, ignore=shutil.ignore_patterns('.git'))
     for path in (target / 'src').rglob('*.v'):
         text = normalize_literals(path.read_text())
+        if path.name == 'dpath.v' and path.parent.name == 'dpm':
+            text = repair_dpm_parity(text)
         if path.name == 'sac.v':
             text = repair_sac_clock_control(text)
         if '/mic/' in path.as_posix() or path.name in ['ccs.v', 'sac.v']:
