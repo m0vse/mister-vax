@@ -36,3 +36,21 @@ jobs:
           name: elaboration-results-${{ matrix.model }}
           path: reports/
           retention-days: 7
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/inspect_media.py --fetch
+      - run: python -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firmware-inspection
+          path: reports/firmware/
+          retention-days: 7

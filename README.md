@@ -19,6 +19,7 @@ Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka
 CI builds each board separately and runs component and sequencer regressions. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
 
 - [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
+- [Firmware recovery, original diagnostic tapes and remaining blockers](docs/firmware-recovery.md)
 - [Original-source index](docs/sources.md)
 - [Initial feasibility findings](docs/feasibility.md)
 - [Model roadmap and other implementations](docs/models.md)

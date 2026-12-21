@@ -21,3 +21,9 @@ Source: [Peter Bosch’s VAX-11/750 resources](https://pbx.sh/v750resources/), i
 The 1980, 1983 and 1985 field-maintenance prints provide board-level references for DPM/MIC/CCS/UBI reconstruction. Select a matching hardware/microcode revision before resolving discrepancies. The 750PCS prints describe patchable control-store hardware; do not assume they match the base PROM store. The 1990 revision document may identify later ECO requirements. The student workbook may help reconstruct commissioning and diagnostic procedures.
 
 This index does not supply a verified microcode binary or the author’s system testbench. Those gaps remain open.
+
+## Firmware and diagnostic media
+
+- [Original 11/750 TU58 images](https://iamvirtual.ca/VAX11/VAX-11-software.html): includes Micro DPM, Micro MIC and Micro Patch tapes. See [recovery findings](firmware-recovery.md).
+- [Bitsavers binary-media mirror](https://bitsavers.trailing-edge.com/bits/DEC/vax/): targeted ROM/media checks recorded in the recovery findings.
+- [KDB50 microcode listing](https://archive.org/details/bitsavers_decvaxbiKDSep88_60898789): user-supplied VAXBI storage-controller reference for a future machine; not KA750 CPU microcode.

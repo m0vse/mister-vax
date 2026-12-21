@@ -1,0 +1,74 @@
+# KA750 firmware recovery — 2026-12-21
+
+## Current status
+
+**A complete base ROM is not recovered or verified. The full CPU microverify routine has not run.** CI now verifies original diagnostic media, extracts the PCS update, and tests all 1024 patch-store words against the two documented parity groups. This is distinct from CPU self-test and does not generate `rom/ucode.hex`.
+
+The most useful new source is the user's [TU58 archive](https://iamvirtual.ca/VAX11/VAX-11-software.html). `firmware/media.json` pins three original images by URL and SHA-256. They are downloaded into ignored `downloads/tu58/`; recovered files, a patch-store hex image and provenance reports are written under `reports/firmware/`.
+
+```sh
+python3 scripts/inspect_media.py --fetch
+python3 -m unittest discover -s tests -v
+```
+
+## Original binaries recovered
+
+| Cartridge | Extracted content |
+| --- | --- |
+| BE-S029O-DE, Micro DPM | ECKAA.EXE diagnostic monitor; ECKAB.EXE datapath diagnostics; ECKAF.EXE |
+| BE-S030M-DE, Micro MIC | ECKAA.EXE monitor; ECKAC.EXE memory-interconnect diagnostics; ECKAF.EXE |
+| BE-T538D-DE, Micro Patch | PCS750.BIN;11, from the PCS750KIT Files-11 volume |
+
+The diagnostic tapes use a single-segment RT-11 directory. The patch tape is an ODS-2 volume. The extractor validates primary-header checksums and retrieval-map bounds; it does not carve a payload based only on recognizable bytes. This intentionally limited ODS-2 reader scans file headers in the pinned image rather than implementing a general filesystem/path resolver. Unsupported formats fail explicitly.
+
+The patch file is 11264 bytes: 1024 bitmap bytes plus 1024 packed 80-bit words. This matches the layout described by the original [4.3BSD loader](https://retro11.de/ouxr/43bsd/usr/src/sys/stand/boot.c.html), which loads bitmap bits and then four 20-bit chunks per microword. Little-endian bit order is used. All 1024 words pass the documented parity tests. The bitmap has ten zero bits; the hardware interpretation and mapping still need checking against the PCS schematics before integration.
+
+Extracted DEC payload SHA-256:
+
+`25aa985e6c7c68dddbe03a1179c9f3033cd6fcd298ea9c34e24f76c7e1be0542`
+
+The tape's command procedure identifies CMT098. A separate [NetBSD pcs750.bin.uue](https://github.com/NetBSD/src/blob/trunk/sys/arch/vax/stand/pcs/pcs750.bin.uue) was also inspected. Its decoded contents differ by 212 bytes and five of its words fail these parity checks. Its revision, intentional exceptions or integrity are not established here; it is not substituted for the DEC image.
+
+The DPM executable contains named tests for control-store bus integrity, clocks, ALK/ALP operation, register paths and scratchpads. It is a VAX executable coordinated by the diagnostic monitor, not a ready-made ROM image that can be fed to CCS. Running it requires the diagnostic environment, including relevant RDM controls. This is a possible additional validation route, not an already-running test.
+
+## The cassette recollection
+
+DEC's [11/750 revision-control document](https://pbx.sh/files/comet/1175xrva.txt) explicitly identifies TU58 Tape #3, BE-T538A-DE, as containing PCS updates. A machine with L0008 but without the update tape could still run revision 94; loading the tape enabled later microcode revisions. Thus the cassette contains important microcode, but it does not replace the entire base PROM store.
+
+The later BE-T538D image above is a surviving update kit. This changes the plan: preserve base PROM and PCS updates separately and model their actual selection/loading hardware. Do not silently flatten the revision-98 PATCH bit into the current 80-bit CCS model.
+
+## Existing upstream artifacts
+
+In [issue 1](https://github.com/peterbjornx/comet-rtl/issues/1#issuecomment-3568307652), Peter Bosch said on 2025-11-23 that he was doing all-up testing with the microcode self-test, and that some work remained uncommitted on his hard drive. This is evidence that usable self-test inputs existed in his development environment, not proof of a complete public ROM release.
+
+Checked main, its ROM history, public tags/releases, the three public forks (Maverick-Shark, tadryanom and zzsczz), and the separate microcode/OCR repositories. No complete ROM image or all-up testbench was found in those checks. A concrete [artifact request](upstream-artifact-request.md) is prepared; nothing has been sent.
+
+Bob Supnik's [semiconductor archive](https://simh.trailing-edge.com/semi/) contains MICRO2 tools and later VAX microcode. Its published MICRO2 executable runs under VAX/VMS; the available index does not provide KA750 firmware.
+
+## Bitsavers checks
+
+The main domain returned HTTP 403 for several binary directories; the [trailing-edge mirror](https://bitsavers.trailing-edge.com/bits/DEC/) worked when requested with a normal client User-Agent.
+
+- `/pdf/dec/vax/750/`: original hardware documents and revision-98 microfiche.
+- `/bits/DEC/vax/`: contains 11/785 CIB and VCB02 PROM archives, plus software subdirectories; no KA750 base ROM was found in this index.
+- `/bits/DEC/pdp11/firmware/`, `/bits/DEC/pdp11/xxdp/`, neighboring diagnostic and mixed-media indexes: no KA750 base ROM found in the inspected entries.
+- `/bits/DEC/vax/vms/VMS_3.x/` and `VMS_4.x/`: operating-system media and some TU58 updates. These larger distributions have not been exhaustively unpacked.
+
+This is a record of targeted checks, not a claim that every Bitsavers file has been searched.
+
+## Scan-based recovery fallback
+
+The complete scan has 1427 PDF pages. The upstream OCR repository contains only 223 pages with a large gap. Internet Archive supplies an older OCR transcript of the full scan. Native macOS Vision accurate/fast passes were run over PDF pages 133–1190.
+
+`tools/microcode/recover.py` retains 81-bit encoded words, records OCR glyph substitutions, distinguishes source agreement from single-source candidates, and checks data parity. It does **not** emit a supposedly verified full ROM. OCR agreement can share errors, and parity does not protect the printed microaddress. Conflicting addresses and unresolved words must be checked against the scan or a trusted binary.
+
+`firmware/microverify-bus-fragment.json` contains twelve words manually checked against PDF pages 1135–1136 (printed pages 1128–1129). They cover the first walking-one R/W-bus datapath section, its error branches and exit. Unit tests check parity, single-bit-error detection across all 80 data bits, and selected branch targets. This fragment is not a complete ROM or a complete self-test.
+
+The scan is pinned by SHA-256 `f67b07718b5899a96900dec2ecc9a29005b8e72e04b709cd2c1c050f296369b6`. Revision 98 declares an 81-bit word including PATCH at bit 80; the physical data/parity portion remains 80 bits. The printed final nibble is part of the word, not a checksum. Unknown words and the extra bit must not be discarded or filled with invented values.
+
+## Next gates
+
+1. Obtain the author's existing image, generation recipe and all-up testbench, or continue independent scan recovery of the base PROM.
+2. Establish ROM revision, physical bit ordering, complete coverage and PCS mapping; retain a provenance manifest.
+3. Reproduce the datapath stage before enabling memory-dependent tests.
+4. Run full microverify in CI with explicit failure-address detection, missing-word rejection and bounded execution. A timeout or partial trace must never count as success.

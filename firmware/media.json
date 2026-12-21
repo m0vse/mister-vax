@@ -1,0 +1,5 @@
+[
+  {"id":"BE-S029O-DE","url":"https://iamvirtual.ca/VAX11/diagnostics/BE-S029O-DE.TAP","sha256":"fc278e5e362d0d0e1c4ba754627420ed43ac8b1f7ec80ee8d8c6f908ae203518","format":"rt11","purpose":"Micro DPM diagnostic tape 1"},
+  {"id":"BE-S030M-DE","url":"https://iamvirtual.ca/VAX11/diagnostics/BE-S030M-DE.TAP","sha256":"08235a0be316e9eb8a5332c4caeea5dd8b19f2fabafaa2f785011f8cd3d907be","format":"rt11","purpose":"Micro MIC diagnostic tape 2"},
+  {"id":"BE-T538D-DE","url":"https://iamvirtual.ca/VAX11/diagnostics/BE-T538D-DE.TAP","sha256":"553052f1876ae6e8f4c299fe2ff7c0c5492b446551374f1650c29d444b0dd39f","format":"ods2","purpose":"PCS750 update kit; identifies CMT098 in its command procedure"}
+]
