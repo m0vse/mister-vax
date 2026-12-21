@@ -84,6 +84,7 @@ jobs:
       - run: python scripts/run_wbus_diagnostic.py
       - run: python scripts/run_clock_diagnostic.py
       - run: python scripts/run_step_diagnostic.py
+      - run: python scripts/run_control_store_diagnostic.py
       - run: python -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         if: always()

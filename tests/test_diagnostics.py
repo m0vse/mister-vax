@@ -11,10 +11,12 @@ class InstructionTest(unittest.TestCase):
     def decode(self, data):
         return Overlay(1, 0, 1, 'test', 0, data, b'', b'', b'').instruction()
 
-    def test_dispatch_gap_is_preserved(self):
+    def test_dispatch_matches_assembled_table_addresses(self):
         self.assertEqual(OPCODES[36], 'END_PASS')
-        self.assertEqual(OPCODES[42], 'LOAD_FIELD')
-        for opcode in [1, 38, 40, 62]:
+        self.assertEqual(OPCODES[38], 'LOAD_FIELD')
+        self.assertEqual(OPCODES[40], 'LOAD_INDEX')
+        self.assertEqual(OPCODES[56], 'ENABLE_STALL')
+        for opcode in [1, 58, 60, 62]:
             with self.assertRaisesRegex(ValueError, 'Unknown opcode'):
                 self.decode(bytes([opcode, 0]))
 

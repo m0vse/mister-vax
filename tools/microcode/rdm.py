@@ -102,6 +102,16 @@ class RtlRdm:
         return {'b_edges': int(b), 'm_edges': int(m), 'b_level': int(b_level),
                 'm_level': int(m_level), 'address': int(address, 16), 'trap': int(trap, 16)}
 
+    def load_dcs(self, address, words):
+        self.write(0xf801, address)
+        for record in words:
+            if len(record) != 11:
+                raise ValueError('A DCS word must contain ten bytes and a control byte')
+            self.write(0xf800, record[10])
+            for value in record[:10]:
+                self.write(0xf800, value)
+        self.write(0xf801, 0)
+
     def close(self):
         if self.process.poll() is None:
             try:

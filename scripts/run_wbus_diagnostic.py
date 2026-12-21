@@ -23,14 +23,17 @@ def compile_bridge(folder):
     return executable
 
 
-def original_test(number=3):
+def original_file(name):
     entry = next(e for e in json.loads((ROOT/'firmware/media.json').read_text())
                  if e['id'] == 'BE-S029O-DE')
     tape = (ROOT/'downloads/tu58/BE-S029O-DE.TAP').read_bytes()
     if sha256(tape) != entry['sha256']:
         raise ValueError('Original DPM tape hash mismatch')
-    data = next(b for b, meta in rt11_files(tape) if meta['name'] == 'ECKAB.EXE')
-    version, overlays = read_module(data)
+    return next(b for b, meta in rt11_files(tape) if meta['name'] == name)
+
+
+def original_test(number=3):
+    version, overlays = read_module(original_file('ECKAB.EXE'))
     return version, overlays[number-1]
 
 

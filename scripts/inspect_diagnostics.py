@@ -40,8 +40,8 @@ report = {'module': 'ECKAB', 'version': version, 'sha256': sha256(data),
           'execution': {'status': 'not-run', 'hardware_pass': False,
                         'target_test': wb.number, 'target_title': wb.title,
                         'decoded_prefix': prefix,
-                        'blocker': 'RDM register/clock/DCS interface backend not implemented'}}
+                        'execution_command': 'python scripts/run_wbus_diagnostic.py'}}
 out = ROOT/'reports/firmware/dpm-diagnostics.json'
 out.write_text(json.dumps(report, indent=2)+'\n')
 print(f'Validated {len(rows)} {version} DPM overlays; decoded WBUS entry sequence.')
-print('Hardware diagnostics NOT RUN: RDM interface backend required.')
+print('Catalog only; execute RTL diagnostics with scripts/run_*_diagnostic.py.')

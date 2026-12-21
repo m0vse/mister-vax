@@ -3,9 +3,10 @@
 CI validates all 232 overlays in the original `BE-S029O-DE` TU58's
 `ECKAB.EXE` V09.01 and publishes `dpm-diagnostics.json` alongside the extracted
 firmware. **This command performs media/format validation.** The separate
-`dpm-diagnostics` job executes test 003 against the RDM WBUS RTL fixture and tests 004/005
+`dpm-diagnostics` job executes test 003 against the RDM WBUS RTL fixture and tests 004–006
 against the actual DPM top level. See [WBUS](rdm-wbus.md),
-[CPU Clock](dpm-clock.md) and [Single Tick and Step](dpm-step.md) for limits.
+[CPU Clock](dpm-clock.md), [Single Tick and Step](dpm-step.md) and
+[Control Store Bus Integrity](dpm-control-store.md) for limits.
 The report explicitly records `execution.status: not-run` and
 `hardware_pass: false`. No unsupported hardware operation is treated as a no-op.
 
@@ -22,7 +23,9 @@ Checked source sections:
 - READ_OVERLAY, source lines 3131 onward, PDF pp.90–95: record directory and
   register/control-store preloads.
 - INSTR_TABLE, source lines 1804–1832, PDF p.55: decimal opcode offsets.
-  The table jumps from 36 to 42; 38 and 40 are deliberately unsupported.
+  Assembled table addresses are contiguous: LOAD_FIELD=38, LOAD_INDEX=40.
+  Earlier documentation incorrectly inferred a gap from the comment column;
+  test 006 and the assembled addresses correct that interpretation.
 - OP_CODE_DISPATCH, source lines 5728 onward, PDF pp.153–155: opcode byte,
   argument-count byte and up to 16 argument bytes.
 - LOAD_REGISTER, source lines 6515 onward, PDF pp.171–172: writes to the
@@ -43,9 +46,10 @@ A preload count of FF means absent. Overlay record totals, bounds, printable
 titles and the first NEW_TEST identity are all checked. The logical module
 ends at byte 146688; the remaining file allocation is zero padding.
 
-A diagnostic control-store word is kept in original byte order. It is **not**
-yet converted into the CCS ROM bit layout: that conversion needs the monitor's
-WRITE_DCS wiring checked against the original hardware.
+The media parser preserves each diagnostic control-store word in original
+byte order. The test 006 runner now recovers the DCS permutation from the
+hash-verified monitor binary and drives micro-order pins through an RTL wiring
+map. This does not recover the missing base CPU ROM.
 
 Test 3, “Wbus Data Integrity,” is the initial execution target. The report
 decodes its instruction prefix through the first SKIP, including the five
@@ -60,7 +64,8 @@ timing and complete CPU initialization remain unverified. A passing RDM
 bus-loopback test must not be described as a passing DPM.
 Test 004 now verifies CPU clock halt and DC LOW restart through the DPM.
 Test 005 now checks single tick/step and M CLOCK-driven address capture.
-Subsequent tests need diagnostic control-store loading and broader visibility support. Test 1 also probes/initializes PCS, so it cannot simply
+Test 006 now loads DCS and exercises DPM parity. Subsequent tests need broader
+micro-order execution and visibility support. Test 1 also probes/initializes PCS, so it cannot simply
 be assumed to pass with only the DPM instantiated.
 
 Local reproduction:
@@ -71,5 +76,6 @@ python3 scripts/inspect_diagnostics.py
 python3 scripts/run_wbus_diagnostic.py
 python3 scripts/run_clock_diagnostic.py
 python3 scripts/run_step_diagnostic.py
+python3 scripts/run_control_store_diagnostic.py
 python3 -m unittest discover -s tests -v
 ```

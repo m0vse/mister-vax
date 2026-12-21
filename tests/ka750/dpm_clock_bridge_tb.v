@@ -7,6 +7,28 @@ module dpm_clock_bridge_tb;
     reg [7:0] write_data=0;
     reg [3:0] fault=0;
     reg init_fixture=0;
+    reg cstore_mode=0;
+    reg [79:0] stuck_low=0, stuck_high=0;
+    wire [7:0] dcs_control;
+    wire [79:0] physical_word, mapped_word;
+    reg [6:0] tie_a=0, tie_b=0;
+    reg tie_enable=0;
+    wire [79:0] base_word = cstore_mode ? ((mapped_word & ~stuck_low) | stuck_high) : 80'h80000000000000000000;
+    reg [79:0] control_word;
+    always @* begin
+        control_word=base_word;
+        if(tie_enable) begin
+            control_word[tie_a]=base_word[tie_a] & base_word[tie_b];
+            control_word[tie_b]=base_word[tie_a] & base_word[tie_b];
+        end
+    end
+    wire [7:0] control_file;
+    wire store_write_valid;
+    wire rd_write_valid;
+    wire cs_par_error;
+    reg front_parity=0;
+    reg [8:0] ubi_bus_fpa;
+    reg [7:0] high_next;
     wire [7:0] read_data, rd_control;
     wire read_valid, write_valid, clock_stopped, dc_low;
     wire [1:0] requested_clk_ctrl;
@@ -31,18 +53,34 @@ module dpm_clock_bridge_tb;
     assign visibility[28] = fault==4 ? 1'b0 : fault==5 ? 1'bx : disable_hi_next_h;
     assign visibility[38:29] = 10'bx;
     assign visibility[39] = mseq_init_l;
+    // UBI03 E2/E4 latch BUS/FPA on M CLOCK and use EVEN output of 74S280.
+    // CCS high-NEXT parity is a separate, latched external board contribution.
+    always @(posedge m_clk_l) begin
+        ubi_bus_fpa <= control_word[24:16];
+        high_next <= control_word[13:6];
+    end
+    wire ubi_busf_par = ~^ubi_bus_fpa;
+    wire hnext_par = ~^high_next;
+    always @(posedge b_clk_l or posedge dc_low or posedge reset) begin
+        if(reset || dc_low) front_parity <= 0;
+        else if(dcs_control[3]) front_parity <= front_parity | cs_par_error;
+    end
+    rdm_control_store dcs(host_clk,reset,write,address,write_data,cs_address,
+        dcs_control[2],store_write_valid,physical_word,control_file);
+    rdm_control_store_pins pins(physical_word,mapped_word);
     rdm_clock_registers rdm(
         .host_clk(host_clk), .reset(reset), .write(write), .address(address),
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
-        .write_valid(write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
+        .write_valid(rd_write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
         .m_clk_l(trace_m_clk_l), .cs_address(cs_address), .vbus_parallel(visibility),
         .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
-        .address_drive(rdm_address_drive));
+        .address_drive(rdm_address_drive), .dcs_control(dcs_control));
+    assign write_valid = rd_write_valid | (cstore_mode && store_write_valid);
     ka750_dpm dpm(
         .sac_reset_h(reset),
         .cs_addr_in_h(cs_address),
-        .ubi_busf_par_h(1'b0),
+        .ubi_busf_par_h(ubi_busf_par),
         .micro_vector_h(4'b0),
         .mseq_init_l(mseq_init_l),
         .micro_addr_inh_l(micro_addr_inh_l),
@@ -57,23 +95,23 @@ module dpm_clock_bridge_tb;
         .fpa_enabled_l(1'b1),
         .frnt_pnl_lock_h(1'b0),
         .prev_dest_inh_l(1'b1),
-        .cs_but_h(6'b0),
-        .cs_dtype_h(2'b0),
-        .cs_msrc_h(5'b0),
-        .cs_rsrc_h(6'b0),
-        .cs_rot_h(6'b0),
-        .cs_alpctl_h(10'b0),
-        .cs_spw_h(2'b0),
-        .cs_par_h(2'b0),
-        .cs_hnext_par_h(1'b0),
-        .cs_cc_h(2'b0),
-        .cs_istrm_h(1'b0),
-        .cs_lit_h(2'b0),
-        .cs_misc_ctl_h(5'b0),
-        .cs_clkx_h(1'b0),
-        .cs_next_h(6'b0),
-        .cs_jsr_h(1'b0),
-        .cs_wctrl_h(6'b0),
+        .cs_but_h(control_word[47:42]),
+        .cs_dtype_h(control_word[41:40]),
+        .cs_msrc_h(control_word[68:64]),
+        .cs_rsrc_h(control_word[39:34]),
+        .cs_rot_h(control_word[63:58]),
+        .cs_alpctl_h(control_word[57:48]),
+        .cs_spw_h(control_word[70:69]),
+        .cs_par_h(control_word[79:78]),
+        .cs_hnext_par_h(hnext_par),
+        .cs_cc_h(control_word[32:31]),
+        .cs_istrm_h(control_word[33]),
+        .cs_lit_h(control_word[77:76]),
+        .cs_misc_ctl_h(control_word[75:71]),
+        .cs_clkx_h(control_word[15]),
+        .cs_next_h(control_word[5:0]),
+        .cs_jsr_h(control_word[14]),
+        .cs_wctrl_h(control_word[30:25]),
         .cpu_osc_in_h(cpu_osc),
         .mic_mem_stall_h(1'b0),
         .wbus_h_in(32'hffffffff),
@@ -87,7 +125,8 @@ module dpm_clock_bridge_tb;
         .b_clk_l(b_clk_l),
         .m_clk_l(m_clk_l),
         .cs_addr_h(dpm_address_drive),
-        .disable_hi_next_h(disable_hi_next_h)
+        .disable_hi_next_h(disable_hi_next_h),
+        .cs_par_err_h(cs_par_error)
     );
     integer rc, operation, arg_address, arg_data;
     integer b_edges=0, m_edges=0;
@@ -109,10 +148,14 @@ module dpm_clock_bridge_tb;
                     $display("OK");
                 end
                 2: begin
+                    if(address==16'hf820 && cstore_mode) begin
+                        $display("DATA %02h",{2'b0,front_parity,5'b0});
+                    end else begin
                     if(read_valid!==1) $fatal(1,"Unsupported clock read %h",address);
                     // X in unrelated visibility bits may not hide a bad clock.
                     if(b_clk_l!==0 && b_clk_l!==1) $fatal(1,"Unknown DPM B CLOCK");
                     $display("DATA %02h",read_data);
+                    end
                 end
                 3: begin
                     init_fixture=1;reset=1;tick;settle;
@@ -128,6 +171,22 @@ module dpm_clock_bridge_tb;
                     $display("STEP %0d %0d %b %b %h %h",b_edges,m_edges,
                         b_clk_l,m_clk_l,cs_address,rdm.cs_trap);
                 end
+                8: begin cstore_mode=1;$display("OK");end
+                9: begin
+                    // Fault bit index and polarity; faults affect physical bus
+                    // logical lines before both DPM and external parity latches.
+                    if(arg_address>=80) $fatal(1,"Invalid CS fault index");
+                    if(arg_data==0) stuck_low[arg_address]=1;
+                    else stuck_high[arg_address]=1;
+                    $display("OK");
+                end
+                10: $display("CS %020h %b %b %b %b",control_word,cs_par_error,
+                    front_parity,ubi_busf_par,hnext_par);
+                11: begin
+                    if(arg_address>=80 || arg_data>=80) $fatal(1,"Invalid tied CS bit");
+                    tie_enable=1;tie_a=arg_address;tie_b=arg_data;$display("OK");
+                end
+                12: $display("STORE %02h %020h",control_file,physical_word);
                 default: $fatal(1,"Unknown clock bridge operation");
             endcase
             $fflush();

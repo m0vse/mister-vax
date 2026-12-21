@@ -19,7 +19,9 @@ def compile_clock_bridge(folder):
     sources = sorted((rtl/'src/dpm').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
     command = ['iverilog', '-g2012', '-I', str(rtl/'inc'), '-s', 'dpm_clock_bridge_tb',
                '-o', str(executable), str(ROOT/'tests/ka750/dpm_clock_bridge_tb.v'),
-               str(ROOT/'models/ka750/rdm/clock_registers.v')]+list(map(str, sources))
+               str(ROOT/'models/ka750/rdm/clock_registers.v'),
+               str(ROOT/'models/ka750/rdm/control_store.v'),
+               str(ROOT/'models/ka750/rdm/control_store_pins.v')]+list(map(str, sources))
     result = subprocess.run(command, capture_output=True, text=True, timeout=30)
     (folder/'compile.log').write_text(result.stdout+result.stderr)
     result.check_returncode()

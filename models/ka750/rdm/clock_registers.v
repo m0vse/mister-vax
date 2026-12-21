@@ -15,7 +15,8 @@ module rdm_clock_registers(
     output [7:0] rd_control,
     output clock_stopped,
     output micro_addr_inh_l,
-    output [13:0] address_drive
+    output [13:0] address_drive,
+    output [7:0] dcs_control
 );
     reg [7:0] dcscr, rdctrl, match_hi, match_lo;
     reg [13:0] cs_trap;
@@ -23,6 +24,7 @@ module rdm_clock_registers(
     reg previous_b;
     reg [5:0] age;
     reg clock_known;
+    assign dcs_control = dcscr;
     assign clk_ctrl_h = ~dcscr[6:5]; // DPM17: 00 HALT, 11 RUN
     assign dc_low = rdctrl[6];
     assign rd_control = rdctrl;

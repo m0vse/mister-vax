@@ -7,10 +7,11 @@ as instructions. Hardware execution requires an RDM backend.
 """
 from dataclasses import dataclass
 
-# Decimal byte offsets in the monitor's address dispatch table. Entries 38/40
-# are absent in the printed table: do not infer opcodes across that gap.
+# Byte offsets in the monitor's contiguous .ADDRESS dispatch table (03CE..0406).
+# The handwritten/comment opcode numbers after END_PASS are misleading; the
+# assembled addresses establish LOAD_FIELD=38 and LOAD_INDEX=40, with no holes.
 OPCODES = dict(zip(
-    list(range(0, 38, 2)) + list(range(42, 62, 2)),
+    range(0, 58, 2),
     ['LOAD_DCS', 'BURST_CLOCK', 'COMPARE_REG', 'COMPARE_REG_MSK',
      'BEGIN_LOOP', 'END_LOOP', 'END_TEST', 'ERROR_LOOP', 'PATTERN_GEN',
      'IF_ERROR', 'INIT_THE_WORLD', 'LOAD_REG', 'MASK', 'NEW_TEST', 'SKIP',

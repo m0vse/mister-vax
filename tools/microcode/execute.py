@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003/004/005.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–006.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -254,4 +254,89 @@ class CpuStepDiagnostic(CpuClockDiagnostic):
                 'Two single ticks must produce one M CLOCK pulse')
         require(len(steps) == 1, 'Expected one single-step request')
         result['pulse_checks'] = self.pulse_checks
+        return result
+
+
+class ControlStoreDiagnostic(CpuClockDiagnostic):
+    """Original test 006; parity is evaluated by RTL, never by the interpreter."""
+    number = 6
+    title = 'Control Store Bus Integrity'
+    scope = 'Actual ka750_dpm; functional RDM DCS, UBI/CCS parity boundary adapters'
+    extra_lengths = {'COMPARE_REG_MSK': 10, 'LOAD_FIELD': 15, 'LOAD_DCS': 5,
+                     'SUB_TEST': 1, 'IF_ERROR': tuple(range(4, 17))}
+
+    def __init__(self, overlay, hardware, bit_map):
+        super().__init__(overlay, hardware)
+        require(sorted(bit_map) == list(range(80)), 'Invalid DCS permutation')
+        self.bit_map = bit_map
+        self.subtest = None
+        self.loads = []
+        # This overlay has no INITIALIZE: enter in the monitor's stopped state.
+        self.hardware.command(8)
+        self.hardware.initialize_clock_fixture()
+        self.initialized = True
+
+    def field_bit(self, value, index_code):
+        if value & 0x8000:
+            return self.memory[self.position((value & 0x7fff)+self.index(index_code), 1)]
+        return value
+
+    def _execute(self, name, args):
+        if name == 'SUB_TEST':
+            require(1 <= args[0] <= 5, 'Unexpected control-store subtest')
+            self.subtest = args[0]
+        elif name == 'LOAD_FIELD':
+            require(args[3] in (1, 2, 4, 10), 'Unsupported field source stride')
+            require(args[10] == 255 and args[13] == 255 and args[14] in (0, 255),
+                    'Unsupported long-literal/parity/scramble form')
+            low = self.field_bit(self.word(args, 6), args[11])
+            high = self.field_bit(self.word(args, 8), args[12])
+            require(0 <= low <= high < 80, 'Invalid micro-order field bounds')
+            size = (high-low+8)//8
+            start = self.position(self.word(args, 0)+self.index(args[2])*args[3], size)
+            data = int.from_bytes(self.memory[start:start+size], 'little')
+            destination = self.position(self.word(args, 4), 10)
+            word = int.from_bytes(self.memory[destination:destination+10], 'little')
+            for source_bit, bit in enumerate(range(low, high+1)):
+                wire = bit if args[14] == 255 else self.bit_map[bit]
+                word = (word & ~(1 << wire)) | (((data >> source_bit) & 1) << wire)
+            self.memory[destination:destination+10] = word.to_bytes(10, 'little')
+        elif name == 'LOAD_DCS':
+            count = args[4]
+            require(count > 0 and args[3]+count <= 64, 'DCS load outside 64-word store')
+            start = self.position(self.word(args, 0)+self.index(args[2])*count*11, count*11)
+            records = [bytes(self.memory[start+i*11:start+(i+1)*11]) for i in range(count)]
+            self.hardware.load_dcs(args[3], records)
+            self.loads.append({'subtest': self.subtest, 'address': args[3],
+                               'records': [r.hex() for r in records]})
+        elif name == 'SKIP':
+            condition = args[2]
+            require(args[3:] == b'\xff\xff' and condition in (0, 1, 255),
+                    'Unsupported conditional SKIP')
+            jump = condition == 255 or (condition == 1 and self.pending_failure is None) or (
+                condition == 0 and self.pending_failure is not None)
+            if jump:
+                self.pc = self.position(self.word(args, 0), 2)
+        elif name == 'BEGIN_LOOP':
+            previous = self.indexes.get(args[0])
+            if previous:
+                require(previous['value'] == previous['end']+previous['increment'],
+                        'Loop reused before completion')
+                del self.indexes[args[0]]
+            self.pending_failure = None
+            super()._execute(name, args)
+        else:
+            if name == 'COMPARE_REG_MSK':
+                # ECKAA compare clears LOOP_ERROR on success. IF_ERROR diagnoses
+                # the current comparison, not an earlier subtest's probe.
+                self.pending_failure = None
+            super()._execute(name, args)
+            if name == 'COMPARE_REG_MSK':
+                self.comparisons[-1]['subtest'] = self.subtest
+
+    def run(self, budget=10000):
+        result = super().run(budget)
+        if any(not c['passed'] for c in self.comparisons):
+            raise DiagnosticFailure('Control-store parity probe failed without isolated IF_ERROR')
+        result['dcs_loads'] = self.loads
         return result

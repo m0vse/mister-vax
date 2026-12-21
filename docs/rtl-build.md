@@ -13,6 +13,7 @@ All downstream work is applied to a generated copy; the original submodule is un
 | Missing `ram_85S68` | Add 16x4 edge-written RAM with a transparent/holding output latch and independent output disable | DPM13, E36/E37, and DPM14 E38/E39; National DM85S68 truth table |
 | Missing `ram_93421`, `ram_93422`, `ram_93425` | Add level-sensitive 256x1 inverting, 256x4 non-inverting, and 1024x1 non-inverting SRAM models | Original Fairchild datasheets; disabled and write-mode outputs follow upstream's logic-1-as-high-Z convention |
 | SAC delayed clock-control register never updated | Sample CLK CTRL at the falling BASE CLOCK edge, alongside the HALT state update | DC617 reference pp.291–293, SAC Table 4; module regression fails without the update; see [single tick/step](dpm-step.md) |
+| Missing CS HNEXT PAR inversion in DPM parity | Invert the input before the final group B parity stage | DPM20 Q4 transistor between connector A10 and E12 D3; [parity regression](dpm-control-store.md) fails without it |
 | Missing `sn74s182` | Add carry-lookahead model with active-low group inputs and positive carry signals | TI SDLS206 pin definitions and truth tables |
 | Missing `cycseq.vh` | Reconstruct separate ADK, CAK, CMK and PRK sequencer variants | Original chip reference equations, with the ADK exception below |
 
@@ -52,4 +53,4 @@ The reconstructed sequencer as a whole still needs system-level differential/dia
 
 Remaining warnings are retained in artifacts. They include oversized upstream hex constants, repeated macro names and DPM's `gen_dest_inh_l` output being coerced to inout. These are not treated as proof of correct wiring. Further changes should be checked against the relevant schematic/chip definition rather than silencing diagnostics.
 
-Original tape diagnostics 003–005 now cover the WBUS fixture and selected DPM clock paths. No whole-CPU self-test, firmware assembly, OS boot, synthesis or MiSTer fit is claimed.
+Original tape diagnostics 003–006 now cover the WBUS fixture and selected DPM clock paths. No whole-CPU self-test, firmware assembly, OS boot, synthesis or MiSTer fit is claimed.
