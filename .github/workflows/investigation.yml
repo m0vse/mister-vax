@@ -1,0 +1,32 @@
+name: VAX hardware investigation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-audit
+          path: reports/audit.json
+  elaborate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - run: bash scripts/elaborate.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elaboration-results
+          path: reports/
