@@ -3,10 +3,11 @@
 CI validates all 232 overlays in the original `BE-S029O-DE` TU58's
 `ECKAB.EXE` V09.01 and publishes `dpm-diagnostics.json` alongside the extracted
 firmware. **This command performs media/format validation.** The separate
-`dpm-diagnostics` job executes test 003 against the RDM WBUS RTL fixture and tests 004–006
+`dpm-diagnostics` job executes test 003 against the RDM WBUS RTL fixture and tests 004–007
 against the actual DPM top level. See [WBUS](rdm-wbus.md),
 [CPU Clock](dpm-clock.md), [Single Tick and Step](dpm-step.md) and
-[Control Store Bus Integrity](dpm-control-store.md) for limits.
+[Control Store Bus Integrity](dpm-control-store.md) and
+[Long Literal to WBUS](dpm-long-literal.md) for limits.
 The report explicitly records `execution.status: not-run` and
 `hardware_pass: false`. No unsupported hardware operation is treated as a no-op.
 
@@ -64,8 +65,9 @@ timing and complete CPU initialization remain unverified. A passing RDM
 bus-loopback test must not be described as a passing DPM.
 Test 004 now verifies CPU clock halt and DC LOW restart through the DPM.
 Test 005 now checks single tick/step and M CLOCK-driven address capture.
-Test 006 now loads DCS and exercises DPM parity. Subsequent tests need broader
-micro-order execution and visibility support. Test 1 also probes/initializes PCS, so it cannot simply
+Test 006 loads DCS and exercises DPM parity. Test 007 now executes the original
+four-word long-literal sequence with control-file stop, trace and WBUS capture.
+Subsequent tests need broader micro-order execution and visibility support. Test 1 also probes/initializes PCS, so it cannot simply
 be assumed to pass with only the DPM instantiated.
 
 Local reproduction:
@@ -77,5 +79,6 @@ python3 scripts/run_wbus_diagnostic.py
 python3 scripts/run_clock_diagnostic.py
 python3 scripts/run_step_diagnostic.py
 python3 scripts/run_control_store_diagnostic.py
+python3 scripts/run_long_literal_diagnostic.py
 python3 -m unittest discover -s tests -v
 ```

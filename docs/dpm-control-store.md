@@ -34,8 +34,9 @@ The functional RDM DCS model stores 64 words of 80 data bits plus an 8-bit
 control file. F801 selects a word; consecutive F800 writes supply the control
 byte first and then ten data bytes, as ECKAA WRITE_DCS specifies. Tests check
 byte order, control-file preservation, word increment and unknown unwritten
-SRAM. The control-file byte is stored; a complete DCS trace/burst sequencer is
-not implemented. This diagnostic uses word zero with the CS address externally
+SRAM. The control-file byte is stored. [Test 007](dpm-long-literal.md) adds the
+STOP, TRACE and WBUS-capture execution subset; complete RDM sequencing remains
+outside the fixture. This diagnostic uses word zero with the CS address externally
 held at 1800 hex, so it does not need automatic DCS sequencing.
 
 The 80-bit DCS wiring permutation is recovered from the hash-verified tape

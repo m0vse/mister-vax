@@ -112,6 +112,55 @@ class RtlRdm:
                 self.write(0xf800, value)
         self.write(0xf801, 0)
 
+    def fetch_dcs_zero(self):
+        # ECKAA START_EXECUTION/FETCH: clear CF output, force DCS base address,
+        # step one microstate to load DPM latches, then release address inhibit.
+        self.write(0xf801, 0)
+        self.write(0xf802, 0xea)
+        self.write(0xf802, 0xe8)
+        self.write(0xf804, 0)
+        self.write(0xf805, 0x18)
+        self.write(0xf802, 0xa8)
+        self.write(0xf802, 0xe8)
+        self.write(0xf802, 0x60)
+        self.write(0xf804, 0)
+        self.write(0xf805, 0)
+        return {'pointer': self.read_masked(0xf827, 63),
+                'trace_address': self.read_masked(0xf822, 255) |
+                                 (self.read_masked(0xf823, 63) << 8)}
+
+    def burst_dcs(self, target, poll_budget=64):
+        # The loaded control file must stop the real SAC; never single-step
+        # according to a Python-computed address or data value.
+        self.write(0xf802, 0)
+        for _ in range(poll_budget):
+            if self.read_masked(0xf806, 0x80) == 0x80:
+                break
+        else:
+            raise RuntimeError('DCS burst did not stop within polling budget')
+        observation = {'target': target, 'pointer': self.read_masked(0xf827, 63),
+                       'trace_address': self.read_masked(0xf822, 255) |
+                                        (self.read_masked(0xf823, 63) << 8)}
+        # ECKAA CLEAR_DCS_CF uses the saved HALT control value while clearing
+        # the output latch. The requested mode must remain HALT afterward.
+        self.write(0xf802, 0x62)
+        self.write(0xf802, 0x60)
+        return observation
+
+    def microinstruction_trace(self):
+        response = self.exchange(16, 256)
+        match = re.fullmatch(r'EXEC_COUNT (\d+)', response)
+        if not match or not 0 <= int(match[1]) <= 64:
+            raise RuntimeError('Invalid microinstruction trace count: '+response)
+        trace = []
+        for index in range(int(match[1])):
+            response = self.exchange(16, index)
+            row = re.fullmatch(r'MICRO ([0-9a-fA-F]{4}) ([0-9a-fA-F]{20})', response)
+            if not row:
+                raise RuntimeError('Unknown/invalid DPM microinstruction: '+response)
+            trace.append({'address': int(row[1],16), 'word': row[2].lower()})
+        return trace
+
     def close(self):
         if self.process.poll() is None:
             try:

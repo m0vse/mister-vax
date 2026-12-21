@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–006.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–007.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -339,4 +339,48 @@ class ControlStoreDiagnostic(CpuClockDiagnostic):
         if any(not c['passed'] for c in self.comparisons):
             raise DiagnosticFailure('Control-store parity probe failed without isolated IF_ERROR')
         result['dcs_loads'] = self.loads
+        return result
+
+
+class LongLiteralDiagnostic(ControlStoreDiagnostic):
+    """Original test 007: the DPM executes four preserved DCS micro-words."""
+    number = 7
+    title = 'Long Literal Register to WBUS Data Path'
+    scope = 'Actual ka750_dpm executing DCS; functional RDM/CCS boundary adapters'
+    extra_lengths = {**CpuClockDiagnostic.extra_lengths, 'LOAD_DCS': 5,
+                     'ENABLE_TRAP': 0, 'FETCH_MIC_INSTR': 3, 'BURST_CLOCK': 2,
+                     'IF_ERROR': (6, 7)}
+
+    def __init__(self, overlay, hardware, bit_map):
+        WbusDiagnostic.__init__(self, overlay, hardware)
+        require(sorted(bit_map) == list(range(80)), 'Invalid DCS permutation')
+        self.bit_map = bit_map
+        self.loads = []
+        self.subtest = None
+        self.execution = []
+        self.expected_trap = False
+        hardware.command(13)
+
+    def _execute(self, name, args):
+        if name == 'ENABLE_TRAP':
+            self.expected_trap = True # monitor software flag, not a trap source
+        elif name == 'FETCH_MIC_INSTR':
+            require(args == b'\x00\xff\xff' and self.loads,
+                    'Only FETCH of loaded DCS word zero is implemented')
+            self.execution.append({'operation': 'fetch', **self.hardware.fetch_dcs_zero()})
+        elif name == 'BURST_CLOCK':
+            require(args == b'\x03\x00' and self.expected_trap and self.execution,
+                    'Unsupported burst form or missing fetch/trap flag')
+            # This fixture implements the four-word test's stored STOP CF.
+            records = self.loads[-1]['records']
+            require(len(records) == 4 and not (bytes.fromhex(records[3])[10] & 4),
+                    'Test 007 requires a stored STOP at word three')
+            self.execution.append({'operation': 'burst', **self.hardware.burst_dcs(args[0])})
+        else:
+            super()._execute(name, args)
+
+    def run(self, budget=1000):
+        result = super().run(budget)
+        result['micro_execution'] = self.execution
+        result['expected_microtrap_flag'] = self.expected_trap
         return result

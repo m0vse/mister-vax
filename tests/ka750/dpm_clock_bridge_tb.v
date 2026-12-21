@@ -7,7 +7,15 @@ module dpm_clock_bridge_tb;
     reg [7:0] write_data=0;
     reg [3:0] fault=0;
     reg init_fixture=0;
-    reg cstore_mode=0;
+    reg cstore_mode=0, literal_mode=0;
+    wire [31:0] dpm_wbus;
+    wire [31:0] resolved_wbus;
+    reg [31:0] wbus_stuck_low=0, wbus_stuck_high=0;
+    assign resolved_wbus=(dpm_wbus & ~wbus_stuck_low) | wbus_stuck_high;
+    wire cf_stop_clock, cf_trace_enable, exec_read_valid;
+    wire [7:0] exec_read_data;
+    wire [31:0] holding;
+    wire [5:0] execute_pointer;
     reg [79:0] stuck_low=0, stuck_high=0;
     wire [7:0] dcs_control;
     wire [79:0] physical_word, mapped_word;
@@ -32,7 +40,7 @@ module dpm_clock_bridge_tb;
     wire [7:0] read_data, rd_control;
     wire read_valid, write_valid, clock_stopped, dc_low;
     wire [1:0] requested_clk_ctrl;
-    wire [1:0] clk_ctrl_h = fault==1 ? 2'b11 :
+    wire [1:0] clk_ctrl_h = cf_stop_clock ? 2'b00 : fault==1 ? 2'b11 :
         fault==6 && requested_clk_ctrl==1 ? 2'b00 :
         fault==7 && requested_clk_ctrl==2 ? 2'b00 :
         fault==10 && requested_clk_ctrl==1 ? 2'b11 : requested_clk_ctrl;
@@ -43,7 +51,9 @@ module dpm_clock_bridge_tb;
     wire micro_addr_inh_l;
     wire [13:0] dpm_address_drive, rdm_address_drive;
     // Comet models released open-collector CS address drivers as logic 1.
-    wire [13:0] cs_address = dpm_address_drive & rdm_address_drive &
+    wire [13:0] next_address_drive = literal_mode && !disable_hi_next_h ?
+        {high_next,6'h3f} : 14'h3fff;
+    wire [13:0] cs_address = dpm_address_drive & rdm_address_drive & next_address_drive &
         (fault==8 ? 14'h3ffe : 14'h3fff);
     wire trace_m_clk_l = fault==9 ? 1'b1 : m_clk_l;
     // DPM21 E58/E50: DISABLE HI NEXT at scan position 1C, MSEQ INIT L at 27.
@@ -68,11 +78,19 @@ module dpm_clock_bridge_tb;
     rdm_control_store dcs(host_clk,reset,write,address,write_data,cs_address,
         dcs_control[2],store_write_valid,physical_word,control_file);
     rdm_control_store_pins pins(physical_word,mapped_word);
+    rdm_microcycle_control execution(
+        .host_clk(host_clk),.reset(reset),.enabled(literal_mode),
+        .capture_enable(fault!=11),.write(write),
+        .address(address),.write_data(write_data),.m_clk_l(m_clk_l),
+        .cs_address(cs_address),.control_file(control_file),.dcs_control(dcs_control),
+        .wbus(resolved_wbus),.stop_clock(cf_stop_clock),.trace_enable(cf_trace_enable),
+        .read_data(exec_read_data),.read_valid(exec_read_valid),.holding(holding),
+        .execute_pointer(execute_pointer));
     rdm_clock_registers rdm(
         .host_clk(host_clk), .reset(reset), .write(write), .address(address),
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
         .write_valid(rd_write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
-        .m_clk_l(trace_m_clk_l), .cs_address(cs_address), .vbus_parallel(visibility),
+        .m_clk_l(trace_m_clk_l), .cf_trace_enable(cf_trace_enable), .cs_address(cs_address), .vbus_parallel(visibility),
         .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
         .address_drive(rdm_address_drive), .dcs_control(dcs_control));
@@ -126,12 +144,25 @@ module dpm_clock_bridge_tb;
         .m_clk_l(m_clk_l),
         .cs_addr_h(dpm_address_drive),
         .disable_hi_next_h(disable_hi_next_h),
-        .cs_par_err_h(cs_par_error)
+        .cs_par_err_h(cs_par_error),
+        .wbus_h_out(dpm_wbus)
     );
     integer rc, operation, arg_address, arg_data;
     integer b_edges=0, m_edges=0;
     always @(negedge m_clk_l) m_edges=m_edges+1;
     always @(negedge b_clk_l) b_edges=b_edges+1;
+    integer executed_count=0;
+    reg [13:0] executed_address[0:63];
+    reg [79:0] executed_word[0:63];
+    always @(posedge m_clk_l or posedge reset) begin
+        if(reset) executed_count<=0;
+        else if(literal_mode && cs_address[13:6]==8'h60) begin
+            if(executed_count>=64) $fatal(1,"DCS microinstruction budget exhausted");
+            executed_address[executed_count]<=cs_address;
+            executed_word[executed_count]<=control_word;
+            executed_count<=executed_count+1;
+        end
+    end
     task tick; begin #5;host_clk=1;#5;host_clk=0;#5;end endtask
     task settle; begin #2000;end endtask
     initial begin
@@ -148,7 +179,9 @@ module dpm_clock_bridge_tb;
                     $display("OK");
                 end
                 2: begin
-                    if(address==16'hf820 && cstore_mode) begin
+                    if(exec_read_valid) begin
+                        $display("DATA %02h",exec_read_data);
+                    end else if(address==16'hf820 && cstore_mode) begin
                         $display("DATA %02h",{2'b0,front_parity,5'b0});
                     end else begin
                     if(read_valid!==1) $fatal(1,"Unsupported clock read %h",address);
@@ -187,6 +220,22 @@ module dpm_clock_bridge_tb;
                     tie_enable=1;tie_a=arg_address;tie_b=arg_data;$display("OK");
                 end
                 12: $display("STORE %02h %020h",control_file,physical_word);
+                13: begin literal_mode=1;cstore_mode=1;$display("OK");end
+                14: $display("LITERAL %h %h %h %h %h %h %02h %b",cs_address,
+                    dpm._lonlit_l,dpm.rbus_l,dpm_wbus,holding,rdm.cs_trap,
+                    execution.active_cf,clock_stopped);
+                15: begin
+                    if(arg_address>=32) $fatal(1,"Invalid WBUS fault bit");
+                    if(arg_data==0) wbus_stuck_low[arg_address]=1;
+                    else wbus_stuck_high[arg_address]=1;
+                    $display("OK");
+                end
+                16: begin
+                    if(arg_address==256) $display("EXEC_COUNT %0d",executed_count);
+                    else if(arg_address>=0 && arg_address<executed_count)
+                        $display("MICRO %04h %020h",executed_address[arg_address],executed_word[arg_address]);
+                    else $fatal(1,"Invalid microinstruction trace index");
+                end
                 default: $fatal(1,"Unknown clock bridge operation");
             endcase
             $fflush();

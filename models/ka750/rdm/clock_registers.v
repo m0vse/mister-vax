@@ -8,6 +8,7 @@ module rdm_clock_registers(
     output reg [7:0] read_data,
     output read_valid, write_valid,
     input reference_osc, b_clk_l, m_clk_l,
+    input cf_trace_enable,
     input [13:0] cs_address,
     input [39:0] vbus_parallel,
     output [1:0] clk_ctrl_h,
@@ -63,7 +64,7 @@ module rdm_clock_registers(
     // Ending edge of the active-low pulse; physical RDM edge remains provisional.
     always @(posedge m_clk_l or posedge reset) begin
         if (reset) cs_trap <= 0;
-        else if (dcscr[2]) cs_trap <= cs_address;
+        else if (dcscr[2] || cf_trace_enable) cs_trap <= cs_address;
     end
     always @(posedge host_clk) begin
         if (reset) begin
