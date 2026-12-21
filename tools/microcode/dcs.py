@@ -21,13 +21,9 @@ def unscramble(word, mapping):
     return sum(((word >> wire) & 1) << bit for bit, wire in enumerate(mapping))
 
 
-def insert_long_literal(record, value, mapping):
-    """ECKAA SA01PAT/INSERT_FIELD: complement into bits31..62, then parity."""
+def set_micro_parity(word):
+    """ECKAA CALC_PARITY: even group A, odd group B in a logical word."""
     from .recover import GROUP1, GROUP2
-    require(len(record) == 10 and 0 <= value < (1 << 32), 'Invalid long-literal field')
-    word = unscramble(int.from_bytes(record, 'little'), mapping)
-    field = ((1 << 32)-1) << 31
-    word = (word & ~field) | (((~value) & 0xffffffff) << 31)
     # Even group A and odd group B; these are input micro-word parity bits,
     # not a host-computed substitute for any diagnostic hardware observation.
     word &= ~((1 << 78) | (1 << 79))
@@ -35,4 +31,13 @@ def insert_long_literal(record, value, mapping):
         word |= 1 << 78
     if not bin(word & GROUP2).count('1') % 2:
         word |= 1 << 79
-    return scramble(word, mapping).to_bytes(10, 'little')
+    return word
+
+
+def insert_long_literal(record, value, mapping):
+    """ECKAA SA01PAT/INSERT_FIELD: complement into bits31..62, then parity."""
+    require(len(record) == 10 and 0 <= value < (1 << 32), 'Invalid long-literal field')
+    word = unscramble(int.from_bytes(record, 'little'), mapping)
+    field = ((1 << 32)-1) << 31
+    word = (word & ~field) | (((~value) & 0xffffffff) << 31)
+    return scramble(set_micro_parity(word), mapping).to_bytes(10, 'little')

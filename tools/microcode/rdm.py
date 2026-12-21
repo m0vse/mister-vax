@@ -172,6 +172,16 @@ class RtlRdm:
                 'trace_address', 'control_file', 'stopped']
         return dict(zip(keys, (int(value,16) for value in match.groups())))
 
+    def opcode_state(self):
+        response = self.exchange(19)
+        match = re.fullmatch(r'DECODE (\d+) ([0-9a-fA-F]{3}) ([0-9a-fA-F]{3}) '
+                             r'([0-9a-fA-F]{8}) ([0-9a-fA-F]{8})', response)
+        if not match or not 1 <= int(match[1]) <= 64:
+            raise RuntimeError('Unknown/invalid DPM opcode capture: '+response)
+        keys = ['alpctl', 'alp_opcode', 'rbus_l', 'wbus']
+        return {'capture_count':int(match[1]),
+                **dict(zip(keys,(int(value,16) for value in match.groups()[1:])))}
+
     def close(self):
         if self.process.poll() is None:
             try:

@@ -102,7 +102,7 @@ for captured WBUS values.
 
 ## CI and scope
 
-The `dpm-diagnostics` job runs tests 003–008 and the unit/module regressions.
+The `dpm-diagnostics` job runs tests 003–009 and the unit/module regressions.
 The named storage-bit probe and the ALP module regression also run in CI.
 Test 008 artifacts in `reports/diagnostics/literal-integrity/` contain loaded
 DCS words, monitor and hardware traces, six register snapshots, comparisons

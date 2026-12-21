@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–008.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–009.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -287,7 +287,7 @@ class ControlStoreDiagnostic(CpuClockDiagnostic):
             self.subtest = args[0]
         elif name == 'LOAD_FIELD':
             require(args[3] in (1, 2, 4, 10), 'Unsupported field source stride')
-            require(args[10] == 255 and args[13] == 255 and args[14] in (0, 255),
+            require(args[10] == 255 and args[13] in (0, 255) and args[14] in (0, 255),
                     'Unsupported long-literal/parity/scramble form')
             low = self.field_bit(self.word(args, 6), args[11])
             high = self.field_bit(self.word(args, 8), args[12])
@@ -300,6 +300,10 @@ class ControlStoreDiagnostic(CpuClockDiagnostic):
             for source_bit, bit in enumerate(range(low, high+1)):
                 wire = bit if args[14] == 255 else self.bit_map[bit]
                 word = (word & ~(1 << wire)) | (((data >> source_bit) & 1) << wire)
+            if args[13] == 0:
+                require(args[14] == 0, 'Parity generation requires scrambled micro-word')
+                from .dcs import unscramble, scramble, set_micro_parity
+                word = scramble(set_micro_parity(unscramble(word, self.bit_map)), self.bit_map)
             self.memory[destination:destination+10] = word.to_bytes(10, 'little')
         elif name == 'LOAD_DCS':
             count = args[4]
@@ -375,7 +379,7 @@ class LongLiteralDiagnostic(ControlStoreDiagnostic):
             # This fixture implements the four-word test's stored STOP CF.
             records = self.loads[-1]['records']
             require(len(records) == 4 and not (bytes.fromhex(records[3])[10] & 4),
-                    'Test 007 requires a stored STOP at word three')
+                    'Four-word DCS execution requires a stored STOP at word three')
             self.execution.append({'operation': 'burst', **self.hardware.burst_dcs(args[0])})
         else:
             super()._execute(name, args)
@@ -423,4 +427,29 @@ class LongLiteralIntegrityDiagnostic(LongLiteralDiagnostic):
     def run(self, budget=1000):
         result = super().run(budget)
         result['pattern_cycles'] = self.pattern_cycles
+        return result
+
+
+class OpcodeDecodeDiagnostic(LongLiteralDiagnostic):
+    """Original test 009: six ALK/ALP RBUS-to-WBUS opcode decodes."""
+    number = 9
+    title = 'ALK Gate Array,ALP Gate Array Opcode Decode,RBUS-to-WBUS'
+    requires_trap_flag = False
+    extra_lengths = {**LongLiteralDiagnostic.extra_lengths, 'LOAD_FIELD': 15,
+                     'IF_ERROR': 5}
+
+    def __init__(self, overlay, hardware, bit_map):
+        super().__init__(overlay, hardware, bit_map)
+        self.opcode_cycles = []
+
+    def _execute(self, name, args):
+        super()._execute(name, args)
+        if name == 'BURST_CLOCK':
+            self.opcode_cycles.append({'iteration': self.index(0),
+                                       'decode': self.hardware.opcode_state(),
+                                       **self.hardware.literal_state()})
+
+    def run(self, budget=1000):
+        result = super().run(budget)
+        result['opcode_cycles'] = self.opcode_cycles
         return result

@@ -54,4 +54,4 @@ The reconstructed sequencer as a whole still needs system-level differential/dia
 
 Remaining warnings are retained in artifacts. They include oversized upstream hex constants, repeated macro names and DPM's `gen_dest_inh_l` output being coerced to inout. These are not treated as proof of correct wiring. Further changes should be checked against the relevant schematic/chip definition rather than silencing diagnostics.
 
-Original tape diagnostics 003–008 now cover the WBUS fixture, DPM clock/parity paths and limited microcode execution. No whole-CPU self-test, firmware assembly, OS boot, synthesis or MiSTer fit is claimed.
+Original tape diagnostics 003–009 now cover the WBUS fixture, DPM clock/parity paths and limited microcode execution. No whole-CPU self-test, firmware assembly, OS boot, synthesis or MiSTer fit is claimed.

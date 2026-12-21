@@ -165,6 +165,21 @@ module dpm_clock_bridge_tb;
             executed_count<=executed_count+1;
         end
     end
+    // Observe actual DPM decode/data at the same edge as RDM WBUS capture.
+    // Keep observations unknown until a real capture occurs.
+    integer opcode_capture_count=0;
+    reg [9:0] captured_alpctl, captured_alp_opcode;
+    reg [31:0] captured_rbus_l, captured_wbus;
+    always @(negedge m_clk_l or posedge reset) begin
+        if(reset) opcode_capture_count<=0;
+        else if(literal_mode && !execution.active_cf[4]) begin
+            opcode_capture_count<=opcode_capture_count+1;
+            captured_alpctl<=dpm.alpctl_h;
+            captured_alp_opcode<=dpm.alps.alp_opc_h;
+            captured_rbus_l<=dpm.rbus_l;
+            captured_wbus<=dpm_wbus;
+        end
+    end
     task tick; begin #5;host_clk=1;#5;host_clk=0;#5;end endtask
     task settle; begin #2000;end endtask
     initial begin
@@ -249,6 +264,8 @@ module dpm_clock_bridge_tb;
                     else force dpm._litr_rbus_l=32'hffffffff;
                     $display("OK");
                 end
+                19: $display("DECODE %0d %03h %03h %08h %08h",opcode_capture_count,
+                    captured_alpctl,captured_alp_opcode,captured_rbus_l,captured_wbus);
                 default: $fatal(1,"Unknown clock bridge operation");
             endcase
             $fflush();

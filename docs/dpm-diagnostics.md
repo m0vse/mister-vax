@@ -69,7 +69,9 @@ Test 005 now checks single tick/step and M CLOCK-driven address capture.
 Test 006 loads DCS and exercises DPM parity. Test 007 now executes the original
 four-word long-literal sequence with control-file stop, trace and WBUS capture.
 Test 008 repeats that sequence for six patterns, checking long-literal field
-insertion, register updates and readback. Subsequent tests need broader
+insertion, register updates and readback. Test 009 executes six ALK/ALP
+RBUS-to-WBUS opcode selections and checks actual capture-edge decode signals.
+Subsequent tests need broader
 micro-order execution and visibility support. Test 1 also probes/initializes PCS, so it cannot simply
 be assumed to pass with only the DPM instantiated.
 
@@ -84,5 +86,6 @@ python3 scripts/run_step_diagnostic.py
 python3 scripts/run_control_store_diagnostic.py
 python3 scripts/run_long_literal_diagnostic.py
 python3 scripts/run_literal_integrity_diagnostic.py
+python3 scripts/run_opcode_diagnostic.py
 python3 -m unittest discover -s tests -v
 ```
