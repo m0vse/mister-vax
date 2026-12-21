@@ -49,3 +49,9 @@ The scans have been located, not yet exhaustively reviewed or transcribed.
 6. Add MiSTer infrastructure and repeat fit; implement console, memory and storage interfaces.
 
 A full-system fit or working build is not claimed by any initial CI result.
+
+## First CI result
+
+[Run 50893046754](https://github.com/m0vse/mister-vax/actions/runs/50893046754): source audit completed successfully; Icarus elaboration failed with syntax diagnostics. The harness currently feeds all RTL files to each board compilation, so failures are not isolated by board. Language compatibility and source-level issues need separation before interpreting these as functional defects. Detailed logs are attached to the run.
+
+The user supplied a broader [original-source collection](sources.md), including three schematic revisions and patchable control-store schematics. Use these for revision-aware hardware review.
