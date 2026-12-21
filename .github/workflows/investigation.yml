@@ -47,6 +47,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/inspect_media.py --fetch
+      - run: python scripts/inspect_diagnostics.py
       - run: python -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
         if: always()

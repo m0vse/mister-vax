@@ -29,7 +29,7 @@ Extracted DEC payload SHA-256:
 
 The tape's command procedure identifies CMT098. A separate [NetBSD pcs750.bin.uue](https://github.com/NetBSD/src/blob/trunk/sys/arch/vax/stand/pcs/pcs750.bin.uue) was also inspected. Its decoded contents differ by 212 bytes and five of its words fail these parity checks. Its revision, intentional exceptions or integrity are not established here; it is not substituted for the DEC image.
 
-The DPM executable contains named tests for control-store bus integrity, clocks, ALK/ALP operation, register paths and scratchpads. It is a VAX executable coordinated by the diagnostic monitor, not a ready-made ROM image that can be fed to CCS. Running it requires the diagnostic environment, including relevant RDM controls. This is a possible additional validation route, not an already-running test.
+The DPM executable contains named tests for control-store bus integrity, clocks, ALK/ALP operation, register paths and scratchpads. It is a stream of diagnostic pseudo-instructions interpreted by the RDM’s 8085 monitor, rather than VAX machine code or a CCS ROM image. The monitor can load diagnostic microwords without the base CPU ROM. Hardware execution still requires the RDM controls. See [DPM diagnostic bring-up](dpm-diagnostics.md) for the checked tape format and current CI scope.
 
 ## The cassette recollection
 
