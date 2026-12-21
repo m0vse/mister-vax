@@ -93,6 +93,15 @@ class RtlRdm:
         self.write(0xf805, 0)
         return values
 
+    def observe_step(self):
+        response = self.exchange(7)
+        match = re.fullmatch(r'STEP (\d+) (\d+) ([01]) ([01]) ([0-9a-fA-F]{4}) ([0-9a-fA-F]{4})', response)
+        if not match:
+            raise RuntimeError('Unknown/invalid step observation: '+response)
+        b, m, b_level, m_level, address, trap = match.groups()
+        return {'b_edges': int(b), 'm_edges': int(m), 'b_level': int(b_level),
+                'm_level': int(m_level), 'address': int(address, 16), 'trap': int(trap, 16)}
+
     def close(self):
         if self.process.poll() is None:
             try:

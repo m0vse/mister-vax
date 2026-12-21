@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003/004.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003/004/005.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -21,6 +21,7 @@ class WbusDiagnostic:
     scope = 'RDM WBUS functional RTL fixture'
     initialization_scope = 'WBUS fixture reset adapter; not full CPU_INIT'
     extra_lengths = {}
+    allow_reinitialize = False
 
     def __init__(self, overlay, hardware):
         require(overlay.number == self.number and overlay.title == self.title,
@@ -79,7 +80,7 @@ class WbusDiagnostic:
         if name == 'NEW_TEST':
             require(args[0] == self.overlay.number, 'Unexpected NEW_TEST identity')
         elif name == 'INIT_THE_WORLD':
-            require(not self.initialized, 'Repeated initialization unsupported')
+            require(not self.initialized or self.allow_reinitialize, 'Repeated initialization unsupported')
             getattr(self.hardware, self.initialization_method)()
             self.initialized = True
         else:
@@ -204,3 +205,53 @@ class CpuClockDiagnostic(WbusDiagnostic):
         self.comparisons.append(result)
         if not result['passed']:
             self.pending_failure = result
+
+
+class PulseCountFailure(DiagnosticFailure):
+    def __init__(self, observation):
+        self.observation = observation
+        super().__init__('DPM pulse count mismatch: '+str(observation))
+
+
+class CpuStepDiagnostic(CpuClockDiagnostic):
+    """Original test 005, including the two-tick loop and repeated INITIALIZE."""
+    number = 5
+    title = 'Test CPU Clock Single Tick and Step'
+    allow_reinitialize = True
+
+    def __init__(self, overlay, hardware):
+        super().__init__(overlay, hardware)
+        self.pulse_checks = []
+
+    def _execute(self, name, args):
+        if name == 'LOAD_REG' and self.word(args, 0) == 0xf802:
+            value = self.source(args, 2, args[4], args[5])
+            require(len(value) == 1, 'Clock control must be a byte')
+            before = self.hardware.observe_step()
+            super()._execute(name, args)
+            after = self.hardware.observe_step()
+            command = value[0]
+            require(command in (0xee, 0xcc, 0x60, 0xac), 'Unsupported test 005 clock command')
+            b = after['b_edges']-before['b_edges']
+            m = after['m_edges']-before['m_edges']
+            expected_b = {0xee: 0, 0xcc: 1, 0x60: 0, 0xac: 2}[command]
+            passed = b == expected_b and (m in (0, 1) if command == 0xcc else
+                                         m == (1 if command == 0xac else 0))
+            check = {'pc': self.trace[-1]['pc'], 'command': command,
+                     'b_edges': b, 'm_edges': m, 'before': before, 'after': after,
+                     'passed': passed}
+            self.pulse_checks.append(check)
+            if not passed:
+                raise PulseCountFailure(check)
+        else:
+            super()._execute(name, args)
+
+    def run(self, budget=1000):
+        result = super().run(budget)
+        ticks = [c for c in self.pulse_checks if c['command'] == 0xcc]
+        steps = [c for c in self.pulse_checks if c['command'] == 0xac]
+        require(len(ticks) == 2 and sum(c['m_edges'] for c in ticks) == 1,
+                'Two single ticks must produce one M CLOCK pulse')
+        require(len(steps) == 1, 'Expected one single-step request')
+        result['pulse_checks'] = self.pulse_checks
+        return result

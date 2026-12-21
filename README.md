@@ -17,16 +17,18 @@ python3 scripts/inspect_media.py --fetch
 python3 scripts/run_wbus_diagnostic.py
 # Original CPU Clock diagnostic against the actual DPM top level:
 python3 scripts/run_clock_diagnostic.py
+python3 scripts/run_step_diagnostic.py
 ```
 
 Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka750/rtl`, applies documented mechanical corrections, restores constants from the pinned DEC machine definition, and adds the component/sequencer overlay. Rebuilds replace only that generated directory. Logs, compiled simulation objects and a machine-readable summary appear in `reports/ka750/`.
 
-CI builds each board separately and runs component and sequencer regressions. It also executes the original six-pattern WBUS diagnostic against the functional RDM register RTL and checks all 64 individual stuck-bit faults. The CPU Clock diagnostic runs against the actual DPM top level, checking halt, DC LOW restart and visibility signals, with four injected faults. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
+CI builds each board separately and runs component and sequencer regressions. It also executes the original six-pattern WBUS diagnostic against the functional RDM register RTL and checks all 64 individual stuck-bit faults. The CPU Clock diagnostic runs against the actual DPM top level, checking halt, DC LOW restart and visibility signals, with four injected faults. Single Tick and Step runs on the same DPM, with measured pulse counts and five injected faults. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
 
 - [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
 - [Firmware recovery, original diagnostic tapes and remaining blockers](docs/firmware-recovery.md)
 - [WBUS diagnostic execution and RDM interface scope](docs/rdm-wbus.md)
 - [CPU Clock diagnostic against the DPM](docs/dpm-clock.md)
+- [Single Tick and Step diagnostic and SAC correction](docs/dpm-step.md)
 - [Original-source index](docs/sources.md)
 - [Initial feasibility findings](docs/feasibility.md)
 - [Model roadmap and other implementations](docs/models.md)

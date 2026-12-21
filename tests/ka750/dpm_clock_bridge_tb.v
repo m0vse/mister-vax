@@ -10,11 +10,20 @@ module dpm_clock_bridge_tb;
     wire [7:0] read_data, rd_control;
     wire read_valid, write_valid, clock_stopped, dc_low;
     wire [1:0] requested_clk_ctrl;
-    wire [1:0] clk_ctrl_h = fault==1 ? 2'b11 : requested_clk_ctrl;
+    wire [1:0] clk_ctrl_h = fault==1 ? 2'b11 :
+        fault==6 && requested_clk_ctrl==1 ? 2'b00 :
+        fault==7 && requested_clk_ctrl==2 ? 2'b00 :
+        fault==10 && requested_clk_ctrl==1 ? 2'b11 : requested_clk_ctrl;
     wire cpu_osc = fault==2 ? 1'b0 : reference_osc;
     // UBI DC LOW->MSEQ INIT boundary adapter, not a full UBI power sequencer.
     wire mseq_init_l = ~(init_fixture | (dc_low && fault!=3));
-    wire b_clk_l, disable_hi_next_h;
+    wire b_clk_l, m_clk_l, disable_hi_next_h;
+    wire micro_addr_inh_l;
+    wire [13:0] dpm_address_drive, rdm_address_drive;
+    // Comet models released open-collector CS address drivers as logic 1.
+    wire [13:0] cs_address = dpm_address_drive & rdm_address_drive &
+        (fault==8 ? 14'h3ffe : 14'h3fff);
+    wire trace_m_clk_l = fault==9 ? 1'b1 : m_clk_l;
     // DPM21 E58/E50: DISABLE HI NEXT at scan position 1C, MSEQ INIT L at 27.
     // Other boards' visibility bits are outside this fixture and remain X.
     wire [39:0] visibility;
@@ -22,16 +31,21 @@ module dpm_clock_bridge_tb;
     assign visibility[28] = fault==4 ? 1'b0 : fault==5 ? 1'bx : disable_hi_next_h;
     assign visibility[38:29] = 10'bx;
     assign visibility[39] = mseq_init_l;
-    rdm_clock_registers rdm(host_clk,reset,write,address,write_data,
-        read_data,read_valid,write_valid,reference_osc,b_clk_l,visibility,
-        requested_clk_ctrl,dc_low,rd_control,clock_stopped);
+    rdm_clock_registers rdm(
+        .host_clk(host_clk), .reset(reset), .write(write), .address(address),
+        .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
+        .write_valid(write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
+        .m_clk_l(trace_m_clk_l), .cs_address(cs_address), .vbus_parallel(visibility),
+        .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
+        .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
+        .address_drive(rdm_address_drive));
     ka750_dpm dpm(
         .sac_reset_h(reset),
-        .cs_addr_in_h(14'b0),
+        .cs_addr_in_h(cs_address),
         .ubi_busf_par_h(1'b0),
         .micro_vector_h(4'b0),
         .mseq_init_l(mseq_init_l),
-        .micro_addr_inh_l(1'b1),
+        .micro_addr_inh_l(micro_addr_inh_l),
         .xbuf_h(16'b0),
         .con_halt_l(1'b1),
         .fpa_present_l(1'b1),
@@ -71,10 +85,13 @@ module dpm_clock_bridge_tb;
         .clk_ctrl_h(clk_ctrl_h),
         .wcs_present_l(1'b1),
         .b_clk_l(b_clk_l),
+        .m_clk_l(m_clk_l),
+        .cs_addr_h(dpm_address_drive),
         .disable_hi_next_h(disable_hi_next_h)
     );
     integer rc, operation, arg_address, arg_data;
-    integer b_edges=0;
+    integer b_edges=0, m_edges=0;
+    always @(negedge m_clk_l) m_edges=m_edges+1;
     always @(negedge b_clk_l) b_edges=b_edges+1;
     task tick; begin #5;host_clk=1;#5;host_clk=0;#5;end endtask
     task settle; begin #2000;end endtask
@@ -106,6 +123,10 @@ module dpm_clock_bridge_tb;
                 6: begin
                     $display("CLOCK %0d %b %b %b %b",b_edges,b_clk_l,
                         mseq_init_l,disable_hi_next_h,clock_stopped);
+                end
+                7: begin
+                    $display("STEP %0d %0d %b %b %h %h",b_edges,m_edges,
+                        b_clk_l,m_clk_l,cs_address,rdm.cs_trap);
                 end
                 default: $fatal(1,"Unknown clock bridge operation");
             endcase
