@@ -3,6 +3,8 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import time
+from urllib.error import URLError
 from urllib.request import Request,urlopen
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -18,10 +20,19 @@ for entry in json.loads((ROOT/'firmware/media.json').read_text()):
     path=cache/(entry['id']+'.TAP')
     if not path.exists():
         if not args.fetch:raise SystemExit(f'Missing {path}; rerun with --fetch')
-        request=Request(entry['url'],headers={'User-Agent':'mister-vax firmware inspection'})
-        with urlopen(request,timeout=45) as response:data=response.read(262145)
-        if len(data)!=262144 or sha256(data)!=entry['sha256']:
-            raise ValueError('Downloaded media failed size/hash check: '+entry['id'])
+        for attempt in range(3):
+            try:
+                request=Request(entry['url'],headers={'User-Agent':'mister-vax firmware inspection'})
+                with urlopen(request,timeout=45) as response:
+                    data=response.read(262145)
+                if len(data)!=262144 or sha256(data)!=entry['sha256']:
+                    raise ValueError(f"Invalid media {entry['id']}: {len(data)} bytes, sha256={sha256(data)}")
+                break
+            except (URLError, OSError, ValueError) as error:
+                if attempt==2:
+                    raise
+                print(f"Media download attempt {attempt+1} failed: {error}; retrying",flush=True)
+                time.sleep(attempt+1)
         path.write_bytes(data)
     data=path.read_bytes()
     if sha256(data)!=entry['sha256']:raise ValueError('Media hash mismatch: '+str(path))
