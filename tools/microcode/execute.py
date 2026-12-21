@@ -1,7 +1,7 @@
-"""Execute the ECKAA pseudo-op subset used by original ECKAB test 003.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003/004.
 
 This replaces only the monitor's interpreter, not the hardware under test.
-INIT_THE_WORLD has an explicit WBUS-fixture adapter; a complete RDM/8085/CPU
+INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
 initialization is outside this runner. Unsupported instructions/operands fail.
 """
 from .diagnostics import require
@@ -15,9 +15,16 @@ class DiagnosticFailure(RuntimeError):
 
 
 class WbusDiagnostic:
+    number = 3
+    title = 'Wbus Data Integrity'
+    initialization_method = 'initialize_wbus_fixture'
+    scope = 'RDM WBUS functional RTL fixture'
+    initialization_scope = 'WBUS fixture reset adapter; not full CPU_INIT'
+    extra_lengths = {}
+
     def __init__(self, overlay, hardware):
-        require(overlay.number == 3 and overlay.title == 'Wbus Data Integrity',
-                'Only original DPM test 003 is supported')
+        require(overlay.number == self.number and overlay.title == self.title,
+                f'Expected original DPM test {self.number:03d}: {self.title}')
         require(not (overlay.rtemp or overlay.cache or overlay.dcs),
                 'Preload execution not supported')
         self.overlay = overlay
@@ -62,15 +69,18 @@ class WbusDiagnostic:
                    'PATTERN_GEN': 6, 'ERROR_LOOP': 0, 'LOAD_REG': 6,
                    'COMPARE_REG': 7, 'IF_ERROR': 6, 'END_LOOP': 1,
                    'SKIP': 5, 'END_TEST': 0}
+        lengths.update(self.extra_lengths)
         require(name in lengths, f'Unsupported instruction {name}')
-        require(len(args) == lengths[name], f'Unsupported {name} argument form')
+        allowed = lengths[name]
+        require(len(args) in (allowed if isinstance(allowed, tuple) else (allowed,)),
+                f'Unsupported {name} argument form')
         self.pc = ins['next_pc']
         self.trace.append({**ins, 'indexes': {k: v['value'] for k, v in self.indexes.items()}})
         if name == 'NEW_TEST':
             require(args[0] == self.overlay.number, 'Unexpected NEW_TEST identity')
         elif name == 'INIT_THE_WORLD':
             require(not self.initialized, 'Repeated initialization unsupported')
-            self.hardware.initialize_wbus_fixture()
+            getattr(self.hardware, self.initialization_method)()
             self.initialized = True
         else:
             require(self.initialized, 'Hardware operation before initialization')
@@ -112,7 +122,7 @@ class WbusDiagnostic:
                 self.pending_failure = result
         elif name == 'IF_ERROR':
             if self.pending_failure:
-                raise DiagnosticFailure(f'WBUS comparison failed: {self.pending_failure}; '
+                raise DiagnosticFailure(f'{self.title} comparison failed: {self.pending_failure}; '
                                         f'IF_ERROR arguments={args.hex()}')
         elif name == 'END_LOOP':
             require(args[0] in self.indexes, 'END_LOOP without BEGIN_LOOP')
@@ -141,9 +151,56 @@ class WbusDiagnostic:
         for _ in range(budget):
             self.step()
             if self.finished:
-                return {'status': 'passed', 'scope': 'RDM WBUS functional RTL fixture',
-                        'initialization': 'WBUS fixture reset adapter; not full CPU_INIT',
+                return {'status': 'passed', 'scope': self.scope,
+                        'initialization': self.initialization_scope,
                         'test': self.overlay.number, 'title': self.overlay.title,
                         'instructions': len(self.trace), 'comparisons': self.comparisons,
                         'trace': self.trace}
         raise DiagnosticFailure('Diagnostic instruction budget exhausted')
+
+
+class CpuClockDiagnostic(WbusDiagnostic):
+    """Original test 004: masked clock status and captured DPM visibility."""
+    number = 4
+    title = 'Test CPU Clock'
+    initialization_method = 'initialize_clock_fixture'
+    scope = 'Actual ka750_dpm top level; RDM clock/status/visibility adapter'
+    initialization_scope = 'DC LOW pulse, static external micro-orders; not full CPU_INIT/FETCH_0'
+    extra_lengths = {'COMPARE_REG_MSK': 10, 'COMPARE_VBUS': 3, 'IF_ERROR': (4, 5)}
+
+    def _execute(self, name, args):
+        if name == 'COMPARE_REG_MSK':
+            require(args[9] in (0, 255), 'Unsupported masked comparison mode')
+            address = self.word(args, 0)
+            size = args[8]
+            expected = self.source(args, 2, args[4], size)
+            mask = self.source(args, 5, args[7], size)
+            received = bytes(self.hardware.read_masked(address+i, mask[i])
+                             for i in range(size))
+            good = bytes(value & bits for value, bits in zip(expected, mask))
+            passed = received == good if args[9] == 0 else received != good
+            result = {'kind': 'masked-register', 'pc': self.trace[-1]['pc'],
+                      'register': address, 'mask': mask.hex(),
+                      'expected': good.hex(), 'received': received.hex(), 'passed': passed,
+                      'clock_observation': self.hardware.exchange(6)}
+        elif name == 'COMPARE_VBUS':
+            require(args[2] == 255, 'Indexed visibility table unsupported')
+            start = self.position(self.word(args, 0), 1)
+            count = self.memory[start]
+            require(0 < count <= 40, 'Invalid visibility table count')
+            self.position(self.word(args, 0)+1, count)
+            values = self.hardware.read_visibility()
+            bits = []
+            for item in self.memory[start+1:start+1+count]:
+                bit, expected = item & 127, item >> 7
+                require(bit < 40, 'Visibility bit outside scan chain')
+                if values[bit] is None:
+                    raise RuntimeError(f'Unknown DPM visibility bit {bit:#x}')
+                bits.append({'bit': bit, 'expected': expected, 'received': values[bit]})
+            result = {'kind': 'visibility', 'pc': self.trace[-1]['pc'], 'bits': bits,
+                      'passed': all(b['expected'] == b['received'] for b in bits)}
+        else:
+            return super()._execute(name, args)
+        self.comparisons.append(result)
+        if not result['passed']:
+            self.pending_failure = result

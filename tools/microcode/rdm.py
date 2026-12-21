@@ -1,15 +1,15 @@
-"""Strict simulation transport for the KC750 WBUS register subset."""
+"""Strict simulation transport for KC750 WBUS and CPU Clock fixtures."""
 import re
 import selectors
 import subprocess
 
 
 class RtlRdm:
-    def __init__(self, executable, log_path):
+    def __init__(self, executable, log_path, cwd=None):
         self.log = log_path.open('w')
         self.process = subprocess.Popen(['vvp', str(executable)], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.log,
-                                        text=True, bufsize=1)
+                                        text=True, bufsize=1, cwd=cwd)
         self.selector = selectors.DefaultSelector()
         self.selector.register(self.process.stdout, selectors.EVENT_READ)
         self.transactions = []
@@ -57,6 +57,41 @@ class RtlRdm:
         if not re.fullmatch(r'DATA [0-9a-fA-F]{2}', response):
             raise RuntimeError(f'Unknown/invalid RDM read at {address:#x}: {response}')
         return int(response[5:], 16)
+
+    def read_four_state(self, address):
+        response = self.exchange(2, address)
+        if not re.fullmatch(r'DATA [0-9a-fA-FxXzZ]{2}', response):
+            raise RuntimeError(f'Invalid RDM read: {response}')
+        value = known = 0
+        for digit in response[5:]:
+            value <<= 4
+            known <<= 4
+            if digit.lower() not in 'xz':
+                value |= int(digit, 16)
+                known |= 15
+        return value, known
+
+    def read_masked(self, address, mask):
+        value, known = self.read_four_state(address)
+        if mask & ~known:
+            raise RuntimeError(f'Unknown selected register bits at {address:#x}: mask={mask:#x}')
+        return value & mask
+
+    def initialize_clock_fixture(self):
+        self.command(3)
+
+    def read_visibility(self):
+        # ECKAA READ_V_BUS (p.98): sample STATUS bit0 then pulse F805 bit7.
+        # Unknown bits from absent boards stay unknown; only selected test bits
+        # can be compared. No host-side synthesis of expected visibility values.
+        values = []
+        for _ in range(40):
+            value, known = self.read_four_state(0xf806)
+            values.append(value & 1 if known & 1 else None)
+            self.write(0xf805, 0x80)
+            self.write(0xf805, 0)
+        self.write(0xf805, 0)
+        return values
 
     def close(self):
         if self.process.poll() is None:

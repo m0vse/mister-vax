@@ -1,0 +1,68 @@
+"""Execute original TU58 CPU Clock test 004 against the actual KA750 DPM RTL."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT/'scripts'))
+from prepare import prepare
+from run_wbus_diagnostic import original_test
+from tools.microcode.execute import CpuClockDiagnostic, DiagnosticFailure
+from tools.microcode.rdm import RtlRdm
+
+
+def compile_clock_bridge(folder):
+    rtl, _ = prepare('ka750')
+    executable = folder/'bridge.vvp'
+    sources = sorted((rtl/'src/dpm').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
+    command = ['iverilog', '-g2012', '-I', str(rtl/'inc'), '-s', 'dpm_clock_bridge_tb',
+               '-o', str(executable), str(ROOT/'tests/ka750/dpm_clock_bridge_tb.v'),
+               str(ROOT/'models/ka750/rdm/clock_registers.v')]+list(map(str, sources))
+    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    (folder/'compile.log').write_text(result.stdout+result.stderr)
+    result.check_returncode()
+    return executable, rtl
+
+
+def run(folder, faults=True):
+    folder.mkdir(parents=True, exist_ok=True)
+    report_path = folder/'execution.json'
+    report_path.write_text(json.dumps({'status': 'incomplete'})+'\n')
+    executable, rtl = compile_clock_bridge(folder)
+    version, overlay = original_test(4)
+    with RtlRdm(executable, folder/'rtl.log', cwd=rtl) as hardware:
+        result = CpuClockDiagnostic(overlay, hardware).run()
+        result.update(module_version=version, dpm_instantiated='ka750_dpm',
+                      full_cpu_initialization=False, transactions=hardware.transactions,
+                      final_clock_observation=hardware.exchange(6))
+    if len(result['comparisons']) != 3:
+        raise RuntimeError('Clock diagnostic did not execute all three comparisons')
+    result['fault_checks'] = []
+    if faults:
+        for code, name in [(1, 'CLK CTRL stuck at RUN'), (2, 'CPU oscillator disconnected'),
+                           (3, 'DC LOW disconnected'), (4, 'DISABLE HI NEXT stuck low')]:
+            with RtlRdm(executable, folder/f'fault-{code}.log', cwd=rtl) as hardware:
+                hardware.command(4, code)
+                diagnostic = CpuClockDiagnostic(overlay, hardware)
+                try:
+                    diagnostic.run()
+                except DiagnosticFailure:
+                    if diagnostic.pending_failure is None:
+                        raise RuntimeError('Fault detected by something other than comparison')
+                    result['fault_checks'].append({'name': name, 'detected': diagnostic.pending_failure})
+                else:
+                    raise RuntimeError('Undetected clock fault: '+name)
+    report_path.write_text(json.dumps(result, indent=2)+'\n')
+    print(f"PASS: original {version} test 004 against ka750_dpm; "
+          f"{result['instructions']} instructions, 3 comparisons, "
+          f"{len(result['fault_checks'])} detected faults")
+    return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--no-faults', action='store_true')
+    args = parser.parse_args()
+    run(ROOT/'reports/diagnostics/clock', faults=not args.no_faults)
