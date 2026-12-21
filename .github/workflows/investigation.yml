@@ -55,3 +55,23 @@ jobs:
           name: firmware-inspection
           path: reports/firmware/
           retention-days: 7
+  dpm-diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - run: python scripts/inspect_media.py --fetch
+      - run: python scripts/run_wbus_diagnostic.py
+      - run: python -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dpm-wbus-execution
+          path: reports/diagnostics/
+          retention-days: 7

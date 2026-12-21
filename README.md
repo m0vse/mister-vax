@@ -12,14 +12,18 @@ python3 -m unittest discover -s tests -v
 # Requires Icarus Verilog and Python 3:
 python3 scripts/build.py --model ka750
 python3 scripts/test_rtl.py
+# Original TU58 WBUS diagnostic against the RDM register RTL:
+python3 scripts/inspect_media.py --fetch
+python3 scripts/run_wbus_diagnostic.py
 ```
 
 Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka750/rtl`, applies documented mechanical corrections, restores constants from the pinned DEC machine definition, and adds the component/sequencer overlay. Rebuilds replace only that generated directory. Logs, compiled simulation objects and a machine-readable summary appear in `reports/ka750/`.
 
-CI builds each board separately and runs component and sequencer regressions. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
+CI builds each board separately and runs component and sequencer regressions. It also executes the original six-pattern WBUS diagnostic against the functional RDM register RTL and checks all 64 individual stuck-bit faults. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
 
 - [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
 - [Firmware recovery, original diagnostic tapes and remaining blockers](docs/firmware-recovery.md)
+- [WBUS diagnostic execution and RDM interface scope](docs/rdm-wbus.md)
 - [Original-source index](docs/sources.md)
 - [Initial feasibility findings](docs/feasibility.md)
 - [Model roadmap and other implementations](docs/models.md)

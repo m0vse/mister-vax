@@ -2,7 +2,9 @@
 
 CI validates all 232 overlays in the original `BE-S029O-DE` TU58's
 `ECKAB.EXE` V09.01 and publishes `dpm-diagnostics.json` alongside the extracted
-firmware. **This is media/format validation, not a diagnostic hardware pass.**
+firmware. **This command performs media/format validation.** The separate
+`dpm-diagnostics` job now executes test 003 against a functional RDM WBUS RTL
+fixture; see [implementation and verification limits](rdm-wbus.md).
 The report explicitly records `execution.status: not-run` and
 `hardware_pass: false`. No unsupported hardware operation is treated as a no-op.
 
@@ -49,14 +51,12 @@ decodes its instruction prefix through the first SKIP, including the five
 LOAD_REG operations and COMPARE_REG. It deliberately stops before inline
 pattern data; a linear disassembler would mistake this data for instructions.
 
-## Execution work remaining
+## Execution beyond test 003
 
-Implement the RDM register interface (WD, WH, control register and bus drive/
-capture), then the monitor's loop, pattern, register-compare and branch
-semantics needed by test 3. Check interface effects against RDM drawings before
-connecting them to the DPM top level. Compare failures, unknown signal values,
-unsupported operations and instruction-budget exhaustion must fail execution.
-A passing RDM bus-loopback test alone must not be described as a passing DPM.
+The WBUS register subset and host interpreter now execute test 003 in CI,
+including all 64 individual stuck-bit fault checks. RDM circuit-level capture
+timing and complete CPU initialization remain unverified. A passing RDM
+bus-loopback test must not be described as a passing DPM.
 Subsequent tests need diagnostic control-store loading, clock bursts and
 visibility-bus support. Test 1 also probes/initializes PCS, so it cannot simply
 be assumed to pass with only the DPM instantiated.
@@ -66,5 +66,6 @@ Local reproduction:
 ```sh
 python3 scripts/inspect_media.py --fetch
 python3 scripts/inspect_diagnostics.py
+python3 scripts/run_wbus_diagnostic.py
 python3 -m unittest discover -s tests -v
 ```
