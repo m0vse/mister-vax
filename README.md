@@ -1,16 +1,26 @@
-# MiSTer VAX-11/750 hardware investigation
+# MiSTer VAX hardware investigation
 
-Recreate the original KA750/COMET hardware in FPGA logic, using the original microcode. Initial target: DE10-Nano / MiSTer.
+Recreate original VAX hardware in FPGA logic, with machine-specific microcode and peripherals. First target: KA750 / VAX-11/750 COMET on DE10-Nano / MiSTer. The build harness selects a machine profile; **only KA750 is implemented so far**.
 
-This is an investigation and build harness, not a working VAX core. Upstream sources are pinned Git submodules and have not been modified.
+This is an experimental elaboration baseline, not a working VAX core or MiSTer bitstream. DPM, MIC and CCS compile with the downstream overlay. Missing firmware and system integration still prevent booting. One ADK state-latch reconstruction remains inferred; a passing build does not resolve it.
 
 ```sh
-git clone --recurse-submodules <this-repository>
+git clone --recurse-submodules https://github.com/m0vse/mister-vax.git
+cd mister-vax
 python3 scripts/audit.py
-# Linux, with Icarus Verilog installed:
-bash scripts/elaborate.sh
+python3 -m unittest discover -s tests -v
+# Requires Icarus Verilog and Python 3:
+python3 scripts/build.py --model ka750
+python3 scripts/test_rtl.py
 ```
 
-CI runs a static ROM/source audit and attempts board-level elaboration. Logs are uploaded even on failure. A green audit means the inventory ran, not that ROMs are complete. Elaboration is not simulation or synthesis. No bitstream is produced yet.
+Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka750/rtl`, applies documented mechanical corrections, restores constants from the pinned DEC machine definition, and adds the component/sequencer overlay. Rebuilds replace only that generated directory. Logs, compiled simulation objects and a machine-readable summary appear in `reports/ka750/`.
 
-See [initial findings](docs/feasibility.md). Upstream licensing and redistribution permissions must be established before publishing derived RTL or firmware artifacts; this repository references upstream commits rather than relicensing their contents.
+CI builds each board separately and runs component and sequencer regressions. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
+
+- [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
+- [Original-source index](docs/sources.md)
+- [Initial feasibility findings](docs/feasibility.md)
+- [Model roadmap and other implementations](docs/models.md)
+
+Upstream licensing and redistribution permissions remain to be established for derived firmware/RTL releases. Upstream commits are referenced as submodules; their contents are not relicensed here.

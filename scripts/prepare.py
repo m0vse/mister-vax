@@ -1,0 +1,96 @@
+"""Prepare a reproducible build copy; never edit pinned upstream submodules."""
+import argparse
+import json
+import re
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def normalize_literals(text):
+    # Underscores are visual separators, never placeholder bits. Leading ones
+    # after the radix are illegal in Verilog. Remove separators and excess zero
+    # padding without changing any digit, bit width, x/z, or numeric value.
+    def normalize(match):
+        digits = match[2].replace('_', '')
+        # Never trim zero padding before X/Z: a leading unknown would sign-fill
+        # the sized literal with unknowns instead of extending it with zeros.
+        if not any(c in digits.lower() for c in 'xz?'):
+            digits = digits.lstrip('0') or '0'
+        return match[1] + digits
+    return re.sub(r"(\d+'[bBhH])([0-9a-fA-F_xXzZ?]+)", normalize, text)
+
+
+def hoist_declarations(text):
+    # These board/chip files have no functions/tasks/generate-local declarations.
+    # Net declaration assignments remain continuous assignments at their old site.
+    module_start = re.search(r'\bmodule\s+\w+\s*\(', text).start()
+    pos = text.index(');', module_start) + 2
+    header, body = text[:pos], text[pos:]
+    declarations = []
+
+    def hoist(match):
+        declaration = match[0].strip()
+        if declaration.startswith('wire ') and '=' in declaration:
+            left, right = declaration[:-1].split('=', 1)
+            declarations.append(left.rstrip() + ';')
+            name = re.search(r'(\w+)\s*$', left)[1]
+            return '\n    assign ' + name + ' =' + right + ';'
+        declarations.append(declaration)
+        return '\n'
+
+    body = re.sub(r'^\s*(?:wire|reg)\s+[^;]+;', hoist, body, flags=re.M)
+    return header + '\n    ' + '\n    '.join(declarations) + '\n' + body
+
+
+def recovered_definitions():
+    # Numeric encodings come from DEC's recovered machine definition, not guesses.
+    definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
+    fields = {'MSRC': ['TEMP.R', 'TEMP.R+1', 'MDR', 'WDR', 'PSHSUB', 'PSHADD',
+                      'WBUS_RNUM', 'XB.PC_PC+I', 'MA', 'PCBACK', 'PC', 'VA',
+                      'READRBS', 'RNUM_WBUS', 'WB_RBSP', 'TB'],
+              'RSRC': ['LONLIT', 'ZERO', 'ZERO.CLRRBSP']}
+    result = '\n// Recovered from pinned CMT098 DEFIN.MIC; see docs/rtl-build.md.\n'
+    for field, names in fields.items():
+        section = definition.split(field + '/=<', 1)[1].split('.TOC', 1)[0]
+        for name in names:
+            value = re.search(r'^\s*' + re.escape(name) + r'=([0-9A-F]+)\b', section, re.M)
+            if not value:
+                raise ValueError('Missing definition: ' + field + '/' + name)
+            macro = name.replace('.','_').replace('+1','_P1').replace('+I','_I')
+            result += f"`define UC_{field}_{macro} {5 if field == 'MSRC' else 6}'h{value[1]}\n"
+    return result
+
+
+def prepare(model):
+    config = json.loads((ROOT / 'profiles' / (model + '.json')).read_text())
+    target = ROOT / 'build' / model / 'rtl'
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(ROOT / config['source'], target, ignore=shutil.ignore_patterns('.git'))
+    for path in (target / 'src').rglob('*.v'):
+        text = normalize_literals(path.read_text())
+        if '/mic/' in path.as_posix() or path.name in ['ccs.v', 'sac.v']:
+            text = hoist_declarations(text)
+        path.write_text(text)
+    defs = target / 'inc/ucodedef.vh'
+    defs.write_text(defs.read_text() + recovered_definitions())
+    # CAK's alias must follow the declaration supplied by the recovered header.
+    cak = target / 'src/mic/cak/cak.v'
+    text = cak.read_text()
+    text = text.replace('    assign inval_check_l = ~inval_check_h;', '')
+    text = text.replace('`include "cycseq.vh"', '`include "cycseq.vh"\n    assign inval_check_l = ~inval_check_h;')
+    cak.write_text(text)
+    shutil.copytree(ROOT / config['overlay'], target, dirs_exist_ok=True)
+    return target, config
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--model', choices=[p.stem for p in (ROOT/'profiles').glob('*.json')], default='ka750')
+    args = parser.parse_args()
+    target, config = prepare(args.model)
+    print(target)
+    for issue in config['experimental']:
+        print('EXPERIMENTAL: ' + issue)

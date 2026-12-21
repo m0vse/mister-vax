@@ -1,2 +1,6 @@
 reports/
 .DS_Store
+build/
+tmp/
+__pycache__/
+*.pyc

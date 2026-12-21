@@ -1,0 +1,8 @@
+{
+  "name": "ka750",
+  "description": "Original VAX-11/750 COMET board models",
+  "source": "comet-rtl",
+  "overlay": "models/ka750/overlay",
+  "experimental": ["ADK cycle-in-progress state latch inferred from related chip definitions"],
+  "boards": {"dpm": "ka750_dpm", "mic": "ka750_mic", "ccs": "ccs"}
+}
