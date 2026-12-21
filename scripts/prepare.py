@@ -44,6 +44,16 @@ def hoist_declarations(text):
     return header + '\n    ' + '\n    '.join(declarations) + '\n' + body
 
 
+def repair_sac_clock_control(text):
+    # DC617 reference pp.291-293, SAC Table 4: the HALT transition uses the
+    # preceding BASE CLOCK sample. Upstream declares this register but never
+    # updates it, repeatedly re-triggering the STOP->STEP transition.
+    marker = "    reg [1:0] delay_clk_ctrl_reg_h = 2'b0;"
+    if text.count(marker) != 1:
+        raise ValueError('SAC delayed-control repair anchor changed')
+    return text.replace(marker, marker + "\n    `FF_N( base_clk_h, clk_ctl_h, delay_clk_ctrl_reg_h )")
+
+
 def recovered_definitions():
     # Numeric encodings come from DEC's recovered machine definition, not guesses.
     definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
@@ -71,6 +81,8 @@ def prepare(model):
     shutil.copytree(ROOT / config['source'], target, ignore=shutil.ignore_patterns('.git'))
     for path in (target / 'src').rglob('*.v'):
         text = normalize_literals(path.read_text())
+        if path.name == 'sac.v':
+            text = repair_sac_clock_control(text)
         if '/mic/' in path.as_posix() or path.name in ['ccs.v', 'sac.v']:
             text = hoist_declarations(text)
         path.write_text(text)
