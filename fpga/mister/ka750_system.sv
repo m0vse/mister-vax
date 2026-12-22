@@ -49,10 +49,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] wd_data;
     wire wd_manual_enable, cf_drive_wbus, wd_write_valid;
     wire [31:0] rdm_wbus_drive = (cf_drive_wbus || wd_manual_enable) ? wd_data : 32'hffffffff;
-    wire [31:0] console_wbus,timer_wbus;
+    wire [31:0] console_wbus,timer_wbus,psl_wbus;
     wire timer_service,proc_init_l;
     assign external_wbus=rdm_wbus_drive & mic_wbus_drive &
-        (CONSOLE ? console_wbus & timer_wbus : 32'hffffffff);
+        (CONSOLE ? console_wbus & timer_wbus & psl_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid;
     wire [7:0] exec_read_data;
@@ -126,6 +126,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .d_clk_enable_h(dpm_d_en),.usec_clk_h(usec_clk_h),
         .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(timer_wbus),
         .service_h(timer_service),.timer_int_l());
+    ka750_psl psl_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
+        .d_clk_enable_h(dpm_d_en),.cs_wctrl_h(control_word[30:25]),
+        .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus));
     wire ubi_busf_par = ~^ubi_bus_fpa;
     wire hnext_par = ccs_hnext_par;
     always @(posedge b_clk_l or posedge dc_low or posedge reset) begin
@@ -218,7 +221,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .fpa_present_l(1'b1),
         .sync_aclo_h(1'b0),
         .fp_boot_h(PANEL_INPUTS ? panel_boot_h : 2'b0),
-        .fp_start_h(PANEL_INPUTS ? panel_start_h : 2'b0),
+        .fp_start_h(PANEL_INPUTS ? panel_start_h : CONSOLE ? 2'b11 : 2'b00),
         .mic_latched_mbus_15_l(mic_mbus15),
         .int_pend_l(1'b1),
         .fpa_enabled_l(1'b1),

@@ -55,7 +55,7 @@ module mister_rom_console_tb;
     endtask
     function [7:0] scan(input [7:0] ch);
         case(ch)
-            "D":scan=8'h23;"E":scan=8'h24;"G":scan=8'h34;"A":scan=8'h1c;
+            "D":scan=8'h23;"E":scan=8'h24;"G":scan=8'h34;"A":scan=8'h1c;"S":scan=8'h1b;
             "L":scan=8'h4b;"P":scan=8'h4d;"W":scan=8'h1d;"B":scan=8'h32;"C":scan=8'h21;"F":scan=8'h2b;
             "0":scan=8'h45;"1":scan=8'h16;"2":scan=8'h1e;"3":scan=8'h26;
             "4":scan=8'h25;"5":scan=8'h2e;"6":scan=8'h36;"7":scan=8'h3d;
@@ -114,13 +114,20 @@ module mister_rom_console_tb;
         command("E/P/L 5000","00005000      89ABCDEF");
         command("E/P/L 200000","?20");
         command("E/P/L 1000","00001000      BEEFAA78");
+        command("D/P/L 1000 56788FD0",">>>");
+        command("D/P/L 1004 00501234",">>>");
+        command("D/P/L 1008 000050D6",">>>");
+        command("S 1000","00001008  06");
+        command("E/G 0","00000000      12345678");
+        command("C","0000100B  06");
+        command("E/G 0","00000000      12345679");
         // The real console must reject input in Secure and recover in Local.
         dut.hps_io.controls[8:6]=1;repeat(8) @(negedge clk);transcript="";
         key("E");expect_text("\007");
         if(contains("E") || dut.machine.dpm.frnt_pnl_lock_h!==1)
             $fatal(1,"Secure console accepted a command character");
         dut.hps_io.controls[8:6]=0;repeat(8) @(negedge clk);
-        command("E/G 0","00000000      12345678");
+        command("E/G 0","00000000      12345679");
         if(dut.terminal.input_overrun) $fatal(1,"Keyboard FIFO lost input");
         // Capture actual combined panel/terminal pixels after commands complete.
         @(negedge dut.VGA_VS);@(posedge dut.VGA_VS);
@@ -145,7 +152,7 @@ module mister_rom_console_tb;
         if(dut.machine.reset!==0 || dut.machine.memory.slave.ram_bytes!==24'h020000 ||
            ddr.memory['h200]!==64'b0)
             $fatal(1,"RAM reconfiguration did not clear memory and release CPU");
-        $display("PASS: unchanged ROM IN.INIT and console execute; PS/2 CPU registers and CMI RAM, partial writes, NXM recovery; panel and terminal captured");
+        $display("PASS: unchanged ROM console; PS/2 START/CONTINUE execute RAM MOVL/INCL/HALT; CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;
     end
     initial begin #1500000000; $fatal(1,"ROM console test global timeout");end

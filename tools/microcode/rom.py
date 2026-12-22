@@ -36,6 +36,8 @@ def install(rtl):
     spec = manifest()
     source = CACHE/spec['images']['unmodified']['filename']
     data = source.read_bytes()
-    _, report = verify(data)
+    words, report = verify(data)
+    from scripts.ird_proms import validate_control_store
+    validate_control_store(words)
     (rtl/'rom/ucode.hex').write_bytes(data)
     return report

@@ -148,7 +148,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         dest.parent.mkdir(exist_ok=True)
         shutil.copy2(source,dest)
         sources.append(dest)
-    for name in ('console','timer'):
+    for name in ('console','timer','psl'):
         dest=PROJECT/'ubi'/f'{name}.v';dest.parent.mkdir(exist_ok=True)
         shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
     dest=PROJECT/'ram_slave.sv'
@@ -178,12 +178,14 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
-            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/console-boot.hex')},
+            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/console-boot.hex')+
+                tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
+        'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,
         'front_panel_art':panel_art,
-        'scope':'DPM/MIC/CCS plus functional RDM, UBI CON/TOK register boundaries, local terminal and standard MiSTer framework; maintenance-entry ROM console, no cold boot/PCS/8085/CMI memory',
+        'scope':'DPM/MIC/CCS plus functional RDM, UBI CON/TOK/INT PSL boundaries, CMI RAM, local terminal and MiSTer framework; maintenance-entry ROM console and MOV/INC subset, no cold boot/PCS/8085/full ISA',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
         'synthesis_adaptations':[
             'Expand nested R_RAM_BANK calls into identical R_RAM_BYTE calls for Quartus 17',

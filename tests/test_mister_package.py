@@ -150,5 +150,23 @@ class PackageTest(unittest.TestCase):
         self.write(self.fit/'rom-console.json',result)
         with self.assertRaisesRegex(ValueError,'original ROM console evidence'):self.build()
 
+    def test_program_image_requires_start_continue_evidence(self):
+        from package_mister import PROGRAM_COMMANDS
+        self.firmware_console_fixture(main_ram=True)
+        inputs=json.loads((self.fit/'inputs.json').read_text())
+        inputs['generated_source_sha256']['ubi/psl.v']='psl-registers'
+        for folder in (self.fit,self.sim):self.write(folder/'inputs.json',inputs)
+        p=self.sim/'memory-regression/execution.json';rom=json.loads(p.read_text())
+        rom['project_source_sha256']=inputs['generated_source_sha256'];self.write(p,rom)
+        with self.assertRaisesRegex(ValueError,'original ROM console evidence'):self.build()
+        evidence=json.loads((self.fit/'rom-console.json').read_text())
+        evidence['commands']+=PROGRAM_COMMANDS
+        self.write(self.fit/'rom-console.json',evidence)
+        with zipfile.ZipFile(self.build()) as archive:
+            prefix='mister-vax-test-1111111/'
+            self.assertTrue(json.loads(archive.read(prefix+'manifest.json'))['start_continue_ram_program'])
+            guide=archive.read(prefix+'README-FIRST.md').decode()
+            self.assertIn('S 1000',guide);self.assertIn('12345679',guide)
+
 
 if __name__=='__main__':unittest.main()

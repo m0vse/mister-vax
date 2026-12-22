@@ -37,6 +37,8 @@ jobs:
       - run: python3 scripts/test_rtl.py
       - name: MIC status, clock phase and reset regressions
         run: python3 scripts/run_mic_protocol_regression.py
+      - name: DEC instruction decoder and PSL register regressions
+        run: python3 scripts/run_decode_regression.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -82,7 +84,7 @@ jobs:
   dpm-diagnostics:
     needs: firmware
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,6 +108,8 @@ jobs:
         run: python scripts/run_console_firmware.py
       - name: Original console physical RAM round trips through native CMI RTL
         run: python scripts/run_console_memory.py
+      - name: Original console START and CONTINUE execute programs from RAM
+        run: python scripts/run_console_program.py
       - run: python scripts/run_wbus_diagnostic.py
       - run: python scripts/run_clock_diagnostic.py
       - run: python scripts/run_step_diagnostic.py

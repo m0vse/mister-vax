@@ -49,7 +49,7 @@ def compile_clock_bridge(folder, literal_faults=False, request_guard=True, with_
         defines = ['-DKA750_ROM']
     if with_console:
         if not with_rom: raise ValueError('Console requires original ROM')
-        sources += [ROOT/'models/ka750/ubi/console.v',ROOT/'models/ka750/ubi/timer.v']
+        sources += [ROOT/'models/ka750/ubi'/name for name in ('console.v','timer.v','psl.v')]
         defines += ['-DKA750_CONSOLE']
     if with_memory:
         if not with_console: raise ValueError('Memory console probe requires console')

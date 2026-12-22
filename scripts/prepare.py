@@ -206,6 +206,10 @@ def repair_mdr_datapath(text):
     # asserting it low freezes the CMI value (CMK asserts on falling B CLK L).
     text=replace_once(text,'`LATCH_N( snapshot_cmi_l, cmi_h, cmi_data_h )',
                       '`LATCH_P( snapshot_cmi_l, cmi_h, cmi_data_h )')
+    # DC607 p.221: upper XB byte drives except during unrotated XB->DBUS.
+    # The upstream enable is correct, but the output ternary reverses it.
+    text=replace_once(text,"xb_drv_h  ? {1'b1, xb_data_h[0]} : xb_data_h[1:0]",
+                      "xb_drv_h ? xb_data_h[1:0] : {1'b1, xb_data_h[0]}")
     # DC607 p.215 CACHE BUS carries WDR independently of CMI CBUS.
     text=replace_once(text,'ca_drv_h  ? cbus_h', 'ca_drv_h  ? wdr_h')
     # DC607 p.218 Table6: XB clocks only with CLK SEL=10.
@@ -296,6 +300,34 @@ def repair_phb(text):
                       "dec_wr_psw_h    = gd_sam_h == 3'h4")
     # The WBUS outputs are combinational functions of stored flags/counter.
     text=replace_once(text,'always @ ( dec_rd_pslsc_h or dec_rd_pslsf_h )','always @*')
+    # DC629 p.260 first-IRDX state, p.265 sections2.2.17/18.
+    controls="""    reg first_irdx_h;
+    wire first_irdx_enable_h=d_clk_en_h && ibut_l &&
+        (but_h==4 || but_h==5 || but_h==1);
+    `FF_EN_P(mclk_l,first_irdx_enable_h,but_h==1,first_irdx_h)
+    reg [1:0] operand_control_h;
+    always @* begin
+        operand_control_h=0;
+        if(!dis_cs_addr_h) begin
+            if(ibut_l && but_h==6'h19) operand_control_h=3;
+            else if(ibut_l && but_h==6'h18)
+                operand_control_h=psl_cm_h || ld_osr_l ? 2 : 3;
+            else if(ibut_l && psl_cm_h &&
+                    (but_h==4 || but_h==5)) operand_control_h=1;
+            else if(ibut_l && psl_cm_h && but_h==1 && !first_irdx_h)
+                operand_control_h=2;
+            else if(!psl_cm_h && !ld_osr_l &&
+                    (!ibut_l || but_h!=5)) operand_control_h=1;
+        end
+    end
+    assign ird_add_ctl=operand_control_h;
+    assign ird_ldrnum_h = !ld_osr_l || (d_clk_en_h &&
+        (misc_ctl_h==5'h11 || (ibut_l && but_h==1 &&
+         psl_cm_h && !first_irdx_h)));
+"""
+    text=replace_once(text,
+        'assign ird_ldrnum_h = (~ld_osr_l) | misc_ctl_h == 5\'h11; //TODO: IRD Stuff',
+        controls)
     return text
 
 
@@ -391,6 +423,14 @@ def prepare(model):
         text = normalize_literals(path.read_text())
         if path.name == 'dpath.v' and path.parent.name == 'dpm':
             text = repair_dpm_parity(text)
+            # DPM10 CCC WBUS pins and DPM18 IR bus are physical connections.
+            text=replace_once(text,'wbus_h_in & _alu_wbus_h & _spa_wbus_h & _but_wbus_h;',
+                'wbus_h_in & _alu_wbus_h & _spa_wbus_h & _but_wbus_h & _ccc_wbus_h;')
+            text=replace_once(text,'wbus_h_out = _alu_wbus_h & _spa_wbus_h & _but_wbus_h;',
+                'wbus_h_out = _alu_wbus_h & _spa_wbus_h & _but_wbus_h & _ccc_wbus_h;')
+            text=replace_once(text,'.ir_h(8\'h0),', '.ir_h(instruction_h),')
+            text=replace_once(text,'msid msid_instance (',
+                'wire [7:0] instruction_h;\n    msid msid_instance (\n        .ir_h(instruction_h),')
             # DPM13 E92 TOK pin 5 drives DPM16/SAC timer-service input.
             # The upstream internal net has no driver; expose this missing chip
             # contribution so the system's functional TOK can supply it.
@@ -400,6 +440,36 @@ def prepare(model):
                                 'wire tmr_svc_h = timer_service_h;')
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
+        if path.name in ('rom_82S137.v','rom_82S185.v'):
+            # DPM18/19 PROM dumps describe pin values, not inverted SRAM data.
+            text=replace_once(text,'CE ? (~stor[A])', 'CE ? stor[A]')
+        if path.name == 'ccc.v':
+            # DC610 p.94: ALU STATE clocks only for CC CTRL 5,6,7;
+            # all other cycles retain it. CTRL 4 sources those stored bits.
+            text=replace_once(text,"4'h6: alu_state_h <= { 2'bxx };",
+                "4'h6: alu_state_h <= {dz_psw_h[3] ^ dz_psw_h[1], dz_psw_h[2]};")
+            text=replace_once(text,'default: alu_state_h <= 2\'bxx;',
+                'default: alu_state_h <= alu_state_h;')
+            text=replace_once(text,"4'b1: ccbr_h <= 2'bxx; //",
+                "4'b0001: ccbr_h <= alu_state_h; // DC610 p.94")
+            text=replace_once(text,'assign wbus_out_h[3:0] = wmux_h;',
+                '''assign wbus_out_h[3:0] = wmux_h;
+    assign wbus_out_h[4] = 1'b1;
+    // DC610 Table2: MOVB/W/L and INCB/W/L; preserve C in both.
+    // Leave unsupported opcode operations unknown, rather than invent flags.
+    always @* begin
+        cc_op1_h=4'bxxxx;
+        cc_op2_h=4'bxxxx;
+        if(!comp_h && (ir_h==8'h90 || ir_h==8'hb0 || ir_h==8'hd0))
+            cc_op2_h={dz_psw_h[3:2],1'b0,cc_h[0]};
+        if(!comp_h && (ir_h==8'h96 || ir_h==8'hb6 || ir_h==8'hd6))
+            cc_op1_h={dz_psw_h[3:1],cc_h[0]};
+    end''')
+            text=replace_once(text,'always @ ( cmux_sel_h )','always @*')
+            text=replace_once(text,'always @ ( wmux_sel_h )','always @*')
+        if path.name == 'msid.v':
+            text=replace_once(text,'output [3:0] cc_ctrl_h,','output [3:0] cc_ctrl_h,\n    output [7:0] ir_h,')
+            text=replace_once(text,'wire [7:0] ir_h;', '')
         if path.name == 'msq.v':
             # DC621 p.254 Table2 and CMT098 CHARTS: microtrap 20-2F, service 10-17,
             # interrupts 38-3F. UBI/MIC/SAC supply the low vector bits.
@@ -528,6 +598,8 @@ def prepare(model):
     text = text.replace('`include "cycseq.vh"', '`include "cycseq.vh"\n    assign inval_check_l = ~inval_check_h;')
     cak.write_text(text)
     shutil.copytree(ROOT / config['overlay'], target, dirs_exist_ok=True)
+    from ird_proms import install as install_ird_proms
+    install_ird_proms(target)
     return target, config
 
 

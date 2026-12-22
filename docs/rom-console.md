@@ -47,8 +47,9 @@ promised: deposit a value before testing its readback.
 [CMI main RAM](cmi-main-ram.md) now supports physical-memory deposit/examine,
 partial writes and nonexistent-memory error recovery, with selectable installed
 capacity. Boot devices, full UBI interrupt handling, PCS and remote diagnostics
-are still absent. Virtual memory, START, CONTINUE and BOOT remain further
-bring-up work; service Reset recovers a stalled command. The MiSTer
+are still absent. [START and CONTINUE](ram-program-execution.md) now execute a
+tested MOVL/INCL/HALT program from RAM. Virtual memory, the remaining ISA and
+BOOT remain further bring-up work; service Reset recovers a stalled command. The MiSTer
 keyboard is connected locally; external UART routing is not implemented.
 
 ## Recovered hardware connections

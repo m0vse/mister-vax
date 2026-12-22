@@ -14,7 +14,7 @@ module dpm_clock_bridge_tb;
     wire [13:0] ccs_address_drive;
     wire ccs_hnext_par;
     reg mic_start_reset=0;
-    wire [31:0] console_wbus,timer_wbus;
+    wire [31:0] console_wbus,timer_wbus,psl_wbus;
     wire timer_service;
     wire console_halt_l;
 `ifdef KA750_CONSOLE
@@ -41,6 +41,7 @@ module dpm_clock_bridge_tb;
 `else
     assign console_wbus=32'hffffffff;
     assign timer_wbus=32'hffffffff;
+    assign psl_wbus=32'hffffffff;
     assign timer_service=0;
     assign console_halt_l=1;
 `endif
@@ -85,7 +86,7 @@ module dpm_clock_bridge_tb;
     wire [31:0] wd_drive_data=(wd_data & ~wd_stuck_low) | wd_stuck_high;
     wire [31:0] rdm_wbus_drive = fault==12 ? 32'hffffffff :
         (cf_drive_wbus || wd_manual_enable) ? wd_drive_data : 32'hffffffff;
-    assign external_wbus=console_wbus & timer_wbus & rdm_wbus_drive & (mic_mode ? mic_wbus_drive : 32'hffffffff);
+    assign external_wbus=console_wbus & timer_wbus & psl_wbus & rdm_wbus_drive & (mic_mode ? mic_wbus_drive : 32'hffffffff);
     wire mic_destination_inhibit_l = fault==13 ? 1'b0 : fault==14 ? 1'bz : 1'b1;
     assign resolved_wbus=((dpm_wbus & external_wbus) & ~wbus_stuck_low) | wbus_stuck_high;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid;
@@ -135,6 +136,9 @@ module dpm_clock_bridge_tb;
         (fault==8 ? 14'h3ffe : 14'h3fff);
     wire trace_m_clk_l = fault==9 ? 1'b1 : m_clk_l;
 `ifdef KA750_CONSOLE
+    ka750_psl psl_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
+        .d_clk_enable_h(dpm_d_en),.cs_wctrl_h(control_word[30:25]),
+        .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus));
     ka750_timer timer(.reset(reset | !mseq_init_l | !mic.proc_init_l),
         .m_clk_l(m_clk_l),.b_clk_l(b_clk_l),.d_clk_enable_h(dpm_d_en),
         .usec_clk_h(reference_osc),.cs_wctrl_h(control_word[30:25]),
@@ -266,7 +270,13 @@ module dpm_clock_bridge_tb;
         .fpa_present_l(1'b1),
         .sync_aclo_h(1'b0),
         .fp_boot_h(2'b0),
-        .fp_start_h(2'b0),
+        .fp_start_h(
+`ifdef KA750_CONSOLE
+            2'b11
+`else
+            2'b00
+`endif
+        ),
         .mic_latched_mbus_15_l(mic_mode ? mic_mbus15 : 1'b1),
         .int_pend_l(1'b1),
         .fpa_enabled_l(1'b1),
@@ -348,6 +358,22 @@ module dpm_clock_bridge_tb;
     always @(b_clk_l) if(protocol_csv_fd && mic_mode && cs_address>=14'h1814 && cs_address<=14'h1816) begin
         record_protocol(0); #1; record_protocol(1);
     end
+`ifdef KA750_MEMORY
+    reg [4095:0] program_trace_path;
+    integer program_trace_fd=0;
+    initial if($value$plusargs("program_trace=%s",program_trace_path)) begin
+        program_trace_fd=$fopen(program_trace_path,"w");
+        $fdisplay(program_trace_fd,"cs,ptr,addr,stack,phase,word,halt,crar,wbus,xb,ir,osr,ldir,ldosr,fetch,pc,mem,req,adr,data");
+    end
+    always @(posedge m_clk_l) if(program_trace_fd && rom_mode && !reset)
+        $fdisplay(program_trace_fd,"%h,%h,%h,%h,%b,%h,%b,%h,%h,%h,%h,%h,%b,%b,%b,%h,%d,%b,%h,%h",cs_address,
+            dpm.msid_instance.MSQ.ustkptr_h,dpm.msid_instance.ustk_addr_h,
+            dpm.msid_instance.ustk_q_h,dpm_phase1,control_word,console_halt_l,console.crar,resolved_wbus,mic_xbuf,
+            dpm.msid_instance.instrdec_instance.ir_h,dpm.msid_instance.instrdec_instance.gate_array.osr,
+            dpm.msid_instance.ld_ir_l,dpm_osr,dpm_fetch,
+            {mic.ADP.ADD3.pc_q_h,mic.ADP.ADD2.pc_q_h,mic.ADP.ADD1.pc_q_h,mic.ADP.ADD0.pc_q_h},
+            main_ram.transactions,mem_request,mem_address,mem_rdata);
+`endif
     integer rc, operation, arg_address, arg_data;
     integer b_edges=0, m_edges=0;
     always @(negedge m_clk_l) m_edges=m_edges+1;
@@ -505,6 +531,12 @@ module dpm_clock_bridge_tb;
                 end
 `ifdef KA750_MEMORY
                 43: $display("MEM %06h %0d",ram_bytes,main_ram.transactions);
+                45: $display("CPU cs=%h phase=%b stall=%b utrap=%b flags=%b%b%b%b%b%b%b%b are=%b cyc=%b sv=%b pc=%h",cs_address,dpm_phase1,mic_stall,mic_utrap_l,
+                    mic.PRK.delay_stall_h,mic.PRK.bus_cyc_stall_h,mic.PRK.xb_stall_h,
+                    mic.PRK.pa_bus_ph1_stall_h,mic.PRK.pa_bus_ph2_stall_h,mic.PRK.msrc_stall_h,
+                    mic.PRK.mdr_stall_h,mic.PRK.mem_cyc_stall_h,
+                    mic.PRK.add_reg_ena_h,mic.PRK.cyc_in_prog_h,mic.PRK.status_val_h,
+                    {mic.ADP.ADD3.pc_q_h,mic.ADP.ADD2.pc_q_h,mic.ADP.ADD1.pc_q_h,mic.ADP.ADD0.pc_q_h});
                 44: begin ram_bytes=arg_address;$display("OK");end
 `endif
                 42: $display("CON %04h %02h %b %b",cs_address,console.wctrl,console_rx_valid,console_halt_l);

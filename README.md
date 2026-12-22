@@ -9,7 +9,9 @@ path with local keyboard input and a scrolling terminal beneath the panel.
 F12 **Start VAX ROM console** enters it; `D/G 0 12345678` and `E/G 0` exercise
 the actual CPU register through the unchanged microcode. [CMI main RAM](docs/cmi-main-ram.md)
 adds physical-memory deposit/examine and selectable capacities from 128 KB to
-14 MB (2 MB default), using MiSTer DDR3. Full cold boot remains unimplemented.
+14 MB (2 MB default), using MiSTer DDR3. [START and CONTINUE](docs/ram-program-execution.md)
+execute a tested MOVL/INCL/HALT program from RAM. The remaining ISA and full cold
+boot remain further work.
 
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git
@@ -40,6 +42,8 @@ python3 scripts/run_remaining_diagnostics.py --verify
 python3 scripts/run_rom_initialization.py
 # Original ROM console and actual register deposit/examine:
 python3 scripts/run_console_firmware.py
+python3 scripts/run_decode_regression.py
+python3 scripts/run_console_program.py
 # Prepare the MiSTer project and check its connected hardware boundary:
 python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
 python3 scripts/check_mister.py
