@@ -24,7 +24,7 @@ def run():
     (report/'rom-console.json').write_text(json.dumps({'status':'passed',
         'source_revision':inputs['source_revision'],'rom':inputs['rom'],
         'scope':'Original console microcode via maintenance entry; real PS/2 -> CPU -> UBI -> terminal path; CMI RAM through MiSTer DDRAM; no cold boot or ECC',
-        'commands':['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0','D/P 1000 12345678','D/P/L 5000 89ABCDEF','E/P/L 1000','D/P/B 1001 AA','D/P/W 1002 BEEF','D/P/L 5000 89ABCDEF','E/P/L 1000','E/P/L 5000'],
+        'commands':['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0','D/P 1000 12345678','D/P/L 5000 89ABCDEF','E/P/L 1000','D/P/B 1001 AA','D/P/W 1002 BEEF','D/P/L 5000 89ABCDEF','E/P/L 1000','E/P/L 5000','E/P/L 200000','E/P/L 1000'],
         'hardware_tested':False},indent=2)+'\n')
 
 

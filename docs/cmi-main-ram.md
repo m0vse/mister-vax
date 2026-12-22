@@ -31,7 +31,9 @@ E/P/L 5000
 ```
 
 The first examine should return `12345678`; the final two should return
-`BEEFAA78` and `89ABCDEF`. The two addresses use the same cache index and different
+`BEEFAA78` and `89ABCDEF`. With the default 2 MB selected,
+`E/P/L 200000` reports `?20` and returns to the prompt; a subsequent valid
+examine must still return the deposited value. The two addresses use the same cache index and different
 tags, forcing the examines to read RAM. `/L` is explicit because the original
 console retains the last selected data width.
 
@@ -62,6 +64,19 @@ console retains the last selected data width.
   E4 circuit**, so this is a correction to the retained functional model, not a
   claim of gate-for-gate equivalence to that later board revision. See the
   [KA750 field-maintenance prints](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf).
+- MIC18 E22 pin10 is **DPM M CLK ENABLE H**, whereas E22 pin5 uses
+  MIC M CLK ENA L. The upstream pin10 inversion prevented E25 from capturing a
+  microtrap while memory stalled M clock. The original MIC18 drawing was
+  visually checked before correcting it.
+- [DC628 UTR specification](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-UTR-DC628.pdf),
+  printed p.381: ENA UVCTR HI H is UTRAP **OR** PTE CHECK/PROBE, not AND.
+  The wrong enable replaced the upper bits of the NXM vector with released ones.
+- [DC621 MSQ specification](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-MSQ-DC621.pdf),
+  printed p.254 Table2: vector bases are hex `20`, `10`, `30` for microtraps,
+  service and interrupts. The upstream binary literals encoded `10`, `08`, `1C`.
+  Correcting both UTR and MSQ routes the NXM trap to the original ROM at `0028`.
+- Maintenance entry now visits the original ROM halt sequence (`0001`, `0C9A`)
+  before `CN.TYPE.PC`, rather than bypassing its console HALT-state write.
 - [MS750 controller/array configurations](https://gunkies.org/wiki/MS750_Memory_System)
   describes the later L0016/L0022 capacities.
 - [MiSTer DDR usage](https://github.com/MiSTer-devel/Wiki_MiSTer/wiki/DDR-Usage):
@@ -83,12 +98,12 @@ all eight size boundaries, unmapped reads/writes without aliasing, byte lanes,
 DDR backpressure, cold clearing, cancelled reads and capacity changes.
 
 `python scripts/run_mic_protocol_regression.py` checks the MDR polarity, retained
-CMK commands/masks and completion latch, and requires isolated removal of each
+CMK commands/masks completion latch and documented microtrap routing, and requires isolated removal of each
 correction to fail its corresponding regression.
 
 `python scripts/run_console_memory.py` executes the unchanged physical ROM
-through native DPM/MIC/CCS RTL. Every command must complete exactly one CMI RAM
-transaction, and all executed ROM words are checked against the pinned dump.
+through native DPM/MIC/CCS RTL. Each mapped command must complete exactly one CMI RAM
+transaction; an out-of-range command must complete none and recover to the prompt, and all executed ROM words are checked against the pinned dump.
 
 The MiSTer fit workflow also runs `scripts/check_rom_console.py` through the
 actual sampled FPGA integration, PS/2 keyboard, production CMI/DDR adapter and a

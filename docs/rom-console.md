@@ -44,10 +44,11 @@ tests** to return to the diagnostic display. Starting the console again resets
 its terminal and reruns initialization. Register power-up contents are not
 promised: deposit a value before testing its readback.
 
-CMI RAM, boot devices, full UBI interrupt handling, PCS and remote diagnostics
-are still absent. Physical/virtual memory examine/deposit, START, CONTINUE and
-BOOT depend on those missing pieces and can stall. Use register commands for
-this bring-up image; service Reset recovers a stalled command. The MiSTer
+[CMI main RAM](cmi-main-ram.md) now supports physical-memory deposit/examine,
+partial writes and nonexistent-memory error recovery, with selectable installed
+capacity. Boot devices, full UBI interrupt handling, PCS and remote diagnostics
+are still absent. Virtual memory, START, CONTINUE and BOOT remain further
+bring-up work; service Reset recovers a stalled command. The MiSTer
 keyboard is connected locally; external UART routing is not implemented.
 
 ## Recovered hardware connections

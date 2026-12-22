@@ -83,7 +83,7 @@ module mister_rom_console_tb;
             key(13);expect_text(">>>");
             if(!contains(response)) $fatal(1,"Wrong original console response: %s",transcript);
             if(text.len()>3 && text.substr(1,2)=="/P" &&
-               dut.machine.memory.slave.transactions!=before_transactions+1)
+               dut.machine.memory.slave.transactions!=before_transactions+(text=="E/P/L 200000" ? 0 : 1))
                 $fatal(1,"Console command did not complete exactly one real CMI transaction");
             $display("ROM command %s -> %s",text,transcript);$fflush();
         end
@@ -112,6 +112,8 @@ module mister_rom_console_tb;
         command("D/P/L 5000 89ABCDEF",">>>");
         command("E/P/L 1000","00001000      BEEFAA78");
         command("E/P/L 5000","00005000      89ABCDEF");
+        command("E/P/L 200000","?20");
+        command("E/P/L 1000","00001000      BEEFAA78");
         // The real console must reject input in Secure and recover in Local.
         dut.hps_io.controls[8:6]=1;repeat(8) @(negedge clk);transcript="";
         key("E");expect_text("\007");
@@ -130,7 +132,7 @@ module mister_rom_console_tb;
             end
         end
         $fclose(f);
-        $display("PASS: unchanged ROM IN.INIT and console execute; PS/2 deposit/examine round trips on two actual CPU registers; panel and terminal captured");
+        $display("PASS: unchanged ROM IN.INIT and console execute; PS/2 CPU registers and CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;
     end
     initial begin #1500000000; $fatal(1,"ROM console test global timeout");end

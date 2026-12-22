@@ -400,6 +400,11 @@ def prepare(model):
                                 'wire tmr_svc_h = timer_service_h;')
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
+        if path.name == 'msq.v':
+            # DC621 p.254 Table2 and CMT098 CHARTS: microtrap 20-2F, service 10-17,
+            # interrupts 38-3F. UBI/MIC/SAC supply the low vector bits.
+            for old,new in [("6'b10000","6'h20"),("6'b1000","6'h10"),("6'b11100","6'h30")]:
+                text=replace_once(text,old,new)
         if path.name == 'cmk.v':
             # DC623 p.120: address/function outputs use functions captured
             # during ADD REG ENA, not the next live microinstruction.
@@ -421,6 +426,11 @@ def prepare(model):
                 '`FF_P( b_clk_l, _sv_d_h, status_valid_h )\n    assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
                 'reg status_master_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_master_h)\n    `LATCH_P(b_clk_l, status_master_h, status_valid_h)\n    assign status_valid_l = ~(status_master_h | status_valid_h);')
         if path.name == 'mic.v':
+            # MIC18 E22 pin10 is DPM17 M CLK ENABLE H, unlike E22 pin5's
+            # separate MIC05 M CLK ENA L input. Using the inverted net here
+            # prevents E25 from latching a microtrap while memory stalls M CLK.
+            text=replace_once(text,'wire _e22_8_l = mclk_ena_l | utrap_l;',
+                'wire _e22_8_l = dpm_m_clk_en_h | utrap_l;')
             # E4B has no clocked data updates: its asynchronous preset remains
             # effective when the dominant B-clock clear is released. The macro
             # listens only to assertion edges and misses this level condition.
@@ -428,6 +438,9 @@ def prepare(model):
                 "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
                 "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
         if path.name == 'utr.v':
+            # DC628 p.381: either microtrap or PTE/probe enables high bits.
+            text=replace_once(text,'utrap_h & pte_check_or_probe_h;',
+                'utrap_h | pte_check_or_probe_h;')
             # DC628 p.387 explicitly clocks ADD REG ENA DEL on falling B CLK L.
             # The upstream FF_RESET_N macro incorrectly uses posedge; scope
             # this repair to the documented UTR state, not every macro user.

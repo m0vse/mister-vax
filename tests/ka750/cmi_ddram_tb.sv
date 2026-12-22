@@ -21,6 +21,7 @@ module cmi_ddram_tb;
         .burst_count(burst_count),.address(address),.dout(dout),.dout_ready(dout_ready),
         .din(din),.be(be),.rd(rd),.we(we));
     reg [63:0] memory[0:3];
+    reg [63:0] last_word=0;
     reg pending=0;
     reg [28:0] pending_address;
     integer delay_count=0,reads=0,writes=0,i;
@@ -28,20 +29,23 @@ module cmi_ddram_tb;
     always @(posedge clk) begin
         dout_ready<=0;
         if(!power_reset && (rd || we) && !busy) begin
-            if(address<29'h6000000 || address>=29'h6000004 || burst_count!=1)
+            if(!((address>=29'h6000000 && address<29'h6000004) || address==29'h61bffff) || burst_count!=1)
                 $fatal(1,"Incorrect DDR window/address/burst");
             if(rd) begin
                 if(pending) $fatal(1,"Duplicate DDR read");
                 pending<=1;pending_address<=address;delay_count<=6;reads<=reads+1;
             end
             if(we) begin
-                for(i=0;i<8;i=i+1) if(be[i]) memory[address-29'h6000000][i*8 +:8]<=din[i*8 +:8];
+                for(i=0;i<8;i=i+1) if(be[i]) begin
+                    if(address==29'h61bffff) last_word[i*8 +:8]<=din[i*8 +:8];
+                    else memory[address-29'h6000000][i*8 +:8]<=din[i*8 +:8];
+                end
                 writes<=writes+1;
             end
         end
         if(pending) begin
             if(delay_count==0) begin
-                dout<=memory[pending_address-29'h6000000];dout_ready<=1;pending<=0;
+                dout<=pending_address==29'h61bffff ? last_word : memory[pending_address-29'h6000000];dout_ready<=1;pending<=0;
             end else delay_count<=delay_count-1;
         end
     end
@@ -94,14 +98,18 @@ module cmi_ddram_tb;
         abort_request=0;
         transaction(0,0,0,15,32'h12ee56ff);
         if(reads!=6 || writes!=7) $fatal(1,"Repeated/lost transactions reads=%d writes=%d",reads,writes);
+        transaction(1,22'h37ffff,32'hdeadbeef,15,0);
+        transaction(0,22'h37ffff,0,15,32'hdeadbeef);
+        transaction(0,22'h37fffe,0,15,0);
+        transaction(0,0,0,15,32'h12ee56ff);
         @(negedge clk);request=1;write_enable=0;word_address=1;
         wait(rd);@(negedge clk);request=0;abort_request=1;reconfigure=1;ram_bytes=16;
         @(negedge clk);reconfigure=0;
         if(initialized) $fatal(1,"Size change did not invalidate RAM readiness");
         wait(initialized);@(negedge clk);abort_request=0;
-        if(writes!=9) $fatal(1,"Reconfigured RAM clear length");
+        if(writes!=10) $fatal(1,"Reconfigured RAM clear length");
         transaction(0,0,0,15,0);
-        $display("PASS: RAM sizes; DDR cold clear, backpressure, byte lanes, adjacent words, cancelled read draining and size changes");
+        $display("PASS: RAM sizes; DDR cold clear, backpressure, byte lanes, adjacent words, highest 14 MB address, cancelled read draining and size changes");
         $finish;
     end
     initial begin #30000;$fatal(1,"Timeout");end

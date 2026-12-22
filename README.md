@@ -7,8 +7,9 @@ This is an experimental hardware recreation, not a working VAX system. DPM, MIC 
 The [original ROM console](docs/rom-console.md) now has a maintenance-entry
 path with local keyboard input and a scrolling terminal beneath the panel.
 F12 **Start VAX ROM console** enters it; `D/G 0 12345678` and `E/G 0` exercise
-the actual CPU register through the unchanged microcode. Full cold boot and
-CMI main RAM remain unimplemented.
+the actual CPU register through the unchanged microcode. [CMI main RAM](docs/cmi-main-ram.md)
+adds physical-memory deposit/examine and selectable capacities from 128 KB to
+14 MB (2 MB default), using MiSTer DDR3. Full cold boot remains unimplemented.
 
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git

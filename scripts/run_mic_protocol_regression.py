@@ -21,13 +21,16 @@ def run(folder):
              ('adk_cycle_reset_tb', None, 'missing-ADK-processor-initialize-reset'),
              ('mdr_cmi_snapshot_tb','src/mic/mdr/mdr.v','inverted-CMI-snapshot'),
              ('cmk_memory_command_tb','src/mic/cmk/cmk.v','unlatched-CMI-command'),
-             ('mic_completion_latch_tb','src/mic/mic.v','lost-completion-preset')]
+             ('mic_completion_latch_tb','src/mic/mic.v','lost-completion-preset'),
+             ('mic_utrap_clock_tb','src/mic/mic.v','inverted-microtrap-clock-enable'),
+             ('utr_enable_tb','src/mic/utr/utr.v','missing-microtrap-vector-enable'),
+             ('msq_service_vector_tb','src/dpm/msq/msq.v','incorrect-service-vector-bases')]
     for top, relative, fault in cases:
         row = {'bench': top, 'removed_correction': fault}
         for corrected in (True, False):
             path = folder/(top+('-corrected' if corrected else '-removed'))
             path.mkdir(exist_ok=True)
-            sources = sorted((rtl/'src/mic').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
+            sources = sorted((rtl/'src/mic').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v')) + [rtl/'src/dpm/msq/msq.v']
             includes = ['-I', str(rtl/'inc')]
             if not corrected:
                 if relative:
@@ -40,6 +43,15 @@ def run(folder):
                             '`LATCH_N( snapshot_cmi_l, cmi_h, cmi_data_h )')
                     elif fault == 'unlatched-CMI-command':
                         text=text.replace('ena_func_h ? cmi_function_h','ena_func_h ? cmi_d_h')
+                    elif fault == 'missing-microtrap-vector-enable':
+                        text=text.replace('utrap_h | pte_check_or_probe_h;',
+                            'utrap_h & pte_check_or_probe_h;')
+                    elif fault == 'incorrect-service-vector-bases':
+                        for old,new in [("6'h10","6'h08"),("6'h20","6'h10"),("6'h30","6'h1c")]:
+                            text=text.replace(old,new)
+                    elif fault == 'inverted-microtrap-clock-enable':
+                        text=text.replace('assign _e22_8_l = dpm_m_clk_en_h | utrap_l;',
+                            'assign _e22_8_l = mclk_ena_l | utrap_l;')
                     elif fault == 'lost-completion-preset':
                         text=text.replace('always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;',
                             "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )")

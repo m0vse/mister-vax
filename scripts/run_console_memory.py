@@ -36,7 +36,13 @@ def run():
         startup=receive()
         previous_transactions=int(h.exchange(43).split()[2])
         if b'00000000  03\r\n>>>' not in startup:raise ValueError('Original console prompt/PC missing: '+repr(startup))
-        for text,expected in [('D/P 1000 12345678','>>>'),('D/P/L 5000 89ABCDEF','>>>'),('E/P/L 1000','12345678'),('D/P/B 1001 AA','>>>'),('D/P/W 1002 BEEF','>>>'),('D/P/L 5000 89ABCDEF','>>>'),('E/P/L 1000','BEEFAA78'),('E/P/L 5000','89ABCDEF')]:
+        commands=[('D/P/L 1000 12345678','>>>',1),
+            ('D/P/L 5000 89ABCDEF','>>>',1),('E/P/L 1000','12345678',1),
+            ('D/P/B 1001 AA','>>>',1),('D/P/W 1002 BEEF','>>>',1),
+            ('D/P/L 5000 89ABCDEF','>>>',1),('E/P/L 1000','BEEFAA78',1),
+            ('E/P/L 5000','89ABCDEF',1),('E/P/L 200000','?20',0),
+            ('E/P/L 1000','BEEFAA78',1)]
+        for text,expected,expected_transactions in commands:
             output=b''
             for byte in (text+'\r').encode():
                 h.command(40,0,byte);h.command(38,400);output+=receive()
@@ -44,8 +50,8 @@ def run():
                 h.command(38,400);output+=receive()
                 if output.endswith(b'>>>'):break
             transactions=int(h.exchange(43).split()[2])
-            if transactions!=previous_transactions+1:
-                raise ValueError('Command did not complete exactly one CMI RAM transaction: '+text)
+            if transactions!=previous_transactions+expected_transactions:
+                raise ValueError('Incorrect number of mapped CMI RAM transactions: '+text)
             previous_transactions=transactions
             print('ROM command',text,'->',repr(output),flush=True)
             if expected.encode() not in output or not output.endswith(b'>>>'):
@@ -56,12 +62,12 @@ def run():
         for row in trace:
             if row['address']<0x1800 and int(row['word'],16)!=words[row['address']]:
                 raise ValueError('Executed ROM word was modified')
-        if not {0x879,0x884,0x8af}.issubset({r['address'] for r in trace}):
+        if not {0x879,0x001,0xc9a,0x884,0x8af,0x28}.issubset({r['address'] for r in trace}):
             raise ValueError('Original initialization and console paths not executed')
     result={'status':'passed','rom':rom,'startup':startup.decode('ascii'),
             'commands':responses,'executed_microinstructions':len(trace),
             'cmi_transactions':previous_transactions,
-            'scope':'Unchanged ROM and native DPM/MIC/CCS; CMI RAM writes and forced cache-miss reads, including byte/word masks; maintenance entry, no cold boot/ECC' }
+            'scope':'Unchanged ROM and native DPM/MIC/CCS; CMI RAM writes and forced cache-miss reads, including byte/word masks and nonexistent-memory recovery; maintenance entry, no cold boot/ECC' }
     (folder/'execution.json').write_text(json.dumps(result,indent=2)+'\n')
     print('PASS: unchanged ROM console, physical RAM longword/byte/word writes, cache-miss reads and ROM trace verified')
     return result

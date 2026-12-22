@@ -1,6 +1,6 @@
 """Maintenance-entry bootstrap for the unchanged KA750 ROM console.
 
-Runs ECKAA's CMI-disable helper and original IN.INIT, then enters CN.TYPE.PC.
+Runs ECKAA's CMI-disable helper and original IN.INIT, then enters the original halt/console path.
 This bypasses power-up microverify and memory sizing; it is not a cold boot.
 """
 from tools.microcode.dcs import scramble,set_micro_parity
@@ -12,6 +12,8 @@ def generate_console_boot(monitor,rom_words):
         raise ValueError('Original ECKAA CMI-disable helper signature changed')
     if rom_words[0x884]!=0x9000d370030024700885:
         raise ValueError('Original console entry signature changed')
+    if rom_words[1]!=0x1800d370036024700c9a or rom_words[0xc9a]!=0x1800d37003482c700884:
+        raise ValueError('Original halt/console entry signature changed')
     vectors=[3<<32]
     def write(a,d):vectors.append((1<<32)|(a<<16)|d)
     def check(a,d,mask=255):vectors.append((2<<32)|(a<<16)|(mask<<8)|d)
@@ -37,11 +39,12 @@ def generate_console_boot(monitor,rom_words):
     write(0xf802,0x62);write(0xf802,0x60)
     # DCS calls unchanged ROM IN.INIT. The second maintenance instruction
     # sets PC=2, using BO's original PC_ZLIT0[2] datapath controls, and jumps
-    # to CN.TYPE.PC (which displays PC-2). No ROM word is changed.
+    # to MS.HALT.MICRO (0001 -> 0C9A -> CN.TYPE.PC), setting the
+    # original console HALT state before displaying PC-2. No ROM word changes.
     # CMT098 printed p.134 line5358: PC_ZLIT0[2]. The physical ROM's
     # power-up flow has a different allocation at 081F, so do not borrow
     # that address from a different microcode revision.
-    pc_two=(0x5800c370d30148700804&~(0x3fff|(63<<42)))|0x884
+    pc_two=(0x5800c370d30148700804&~(0x3fff|(63<<42)))|0x001
     load([(0xc8000364030004704879,0x77),(pc_two,0x77)])
     fetch();write(0xf802,0)
     vectors.append((4<<32)|1000000)  # bounded startup allowance, fast clocks
