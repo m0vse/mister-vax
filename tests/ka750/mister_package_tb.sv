@@ -54,6 +54,8 @@ module mister_package_tb;
             while(dut.hps_io.ioctl_wait) @(negedge clk);
             dut.hps_io.downloading=0;settle;
             if(count==0 || count%3) $fatal(1,"Bad RDM record boundary %s",path);
+            if(dut.file_loaded!==1 || dut.file_bytes!==count)
+                $fatal(1,"File feedback wrong for %s: got %d bytes expected %d",path,dut.file_bytes,count);
         end
     endtask
     task readback(input string name,input [7:0] value,input [7:0] mask);

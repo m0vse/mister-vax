@@ -94,10 +94,12 @@ module emu (
         previous_download<=downloading;
         if(reset) begin file_loaded<=0;file_bytes<=0;end
         else begin
-            if(downloading && !previous_download) begin file_bytes<=0;file_loaded<=0;end
-            if(downloading && ioctl_wr && ioctl_index==1 && !(|settle_count) && !test_busy)
+            if(downloading && !previous_download) begin
+                file_bytes<=(ioctl_wr && ioctl_index==1 && !(|settle_count) && !test_busy) ? 1 : 0;
+                file_loaded<=0;
+            end else if(downloading && ioctl_wr && ioctl_index==1 && !(|settle_count) && !test_busy)
                 file_bytes<=file_bytes+1'b1;
-            if(!downloading && previous_download) file_loaded<=1;
+            if(!downloading && previous_download) file_loaded<=file_bytes!=0;
         end
     end
     wire [31:0] wh,display_wh;
