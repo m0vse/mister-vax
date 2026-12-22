@@ -11,6 +11,8 @@ jobs:
   quartus:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      inputs_sha256: ${{ steps.provenance.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +31,8 @@ jobs:
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/inspect_media.py --fetch
       - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
+      - id: provenance
+        run: echo "sha256=$(sha256sum reports/mister/inputs.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
         id: simulator-cache
         with:
@@ -90,12 +94,50 @@ jobs:
           name: mister-quartus-fit
           path: reports/mister/
           retention-days: 14
+      - name: Require analyzed timing and complete internal clock coverage
+        run: python scripts/check_mister_timing.py
+
+  diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      inputs_sha256: ${{ steps.provenance.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            downloads/ka750/
+            downloads/mister/
+            downloads/tu58/
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json') }}
+          restore-keys: mister-inputs-
+      - run: python scripts/inspect_rom.py --fetch
+      - run: python scripts/inspect_media.py --fetch
+      - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
+      - id: provenance
+        run: echo "sha256=$(sha256sum reports/mister/inputs.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: simulator-cache
+        with:
+          path: build/iverilog/install/
+          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
+      - name: Install pinned stable Icarus Verilog
+        run: bash scripts/install_ci_iverilog.sh
+      - uses: actions/cache/save@v4
+        if: steps.simulator-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/iverilog/install/
+          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
       - name: Original ROM initialization and 06B on the FPGA memory mapping
         run: python scripts/check_fpga_memories.py
       - name: Compare 41 DPM diagnostics with the native-clock FPGA reference
         run: python scripts/check_fpga_diagnostics.py
-      - name: Require analyzed timing and complete internal clock coverage
-        run: python scripts/check_mister_timing.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -105,3 +147,20 @@ jobs:
             reports/mister/state-diagnostics/
             reports/mister/inputs.json
           retention-days: 14
+
+  provenance:
+    needs: [quartus, diagnostics]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require identical fit and simulation inputs
+        env:
+          FIT_INPUTS: ${{ needs.quartus.outputs.inputs_sha256 }}
+          SIM_INPUTS: ${{ needs.diagnostics.outputs.inputs_sha256 }}
+        run: |
+          python - <<'PY'
+          import os
+          fitted=os.environ['FIT_INPUTS']
+          simulated=os.environ['SIM_INPUTS']
+          assert fitted and fitted==simulated, 'Fit/simulation input manifests differ'
+          print('PASS: identical source, ROM, clock adaptation and timing configuration manifests')
+          PY
