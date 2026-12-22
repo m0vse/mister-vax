@@ -14,7 +14,7 @@ from tools.microcode.execute import CpuClockDiagnostic, DiagnosticFailure
 from tools.microcode.rdm import RtlRdm
 
 
-def compile_clock_bridge(folder, literal_faults=False, request_guard=True):
+def compile_clock_bridge(folder, literal_faults=False, request_guard=True, with_rom=False):
     rtl, _ = prepare('ka750')
     executable = folder/'bridge.vvp'
     sources = sorted((rtl/'src/dpm').rglob('*.v')) + sorted((rtl/'src/mic').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
@@ -35,6 +35,18 @@ def compile_clock_bridge(folder, literal_faults=False, request_guard=True):
         instrumented = folder/'dpath-literal-fault.v'
         instrumented.write_text(text)
         sources = [instrumented if source==original else source for source in sources]
+    defines = []
+    if with_rom:
+        from tools.microcode.rom import install
+        install(rtl)
+        source = rtl/'src/ccs/ccs.v'
+        text = source.read_text()
+        anchor = '$readmemh( "rom/ucode.hex", stor );'
+        if text.count(anchor) != 1: raise ValueError('CCS ROM load anchor changed')
+        # Six physical 1K banks; leave the unimplemented upper array unknown.
+        source.write_text(text.replace(anchor, '$readmemh( "rom/ucode.hex", stor, 0, 6143 );'))
+        sources += [source]
+        defines = ['-DKA750_ROM']
     includes = ['-I', str(rtl/'inc')]
     if not request_guard:
         # Removal regression for our conservative functional adaptation.
@@ -44,7 +56,7 @@ def compile_clock_bridge(folder, literal_faults=False, request_guard=True):
             raise ValueError('Request-spacing fault anchors changed')
         (inc/'cycseq.vh').write_text(text.replace(' & status_valid_l;', ';'))
         includes = ['-I', str(inc)] + includes
-    command = ['iverilog', '-g2012'] + includes + ['-s', 'dpm_clock_bridge_tb',
+    command = ['iverilog', '-g2012'] + defines + includes + ['-s', 'dpm_clock_bridge_tb',
                '-o', str(executable), str(ROOT/'tests/ka750/dpm_clock_bridge_tb.v'),
                str(ROOT/'models/ka750/rdm/clock_registers.v'),
                str(ROOT/'models/ka750/rdm/wbus_registers.v'),

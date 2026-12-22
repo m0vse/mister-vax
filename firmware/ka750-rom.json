@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "upstream_commit": "f5d656919dd4c72097fea48af48490cbb3dd844a",
+  "source_url": "https://github.com/peterbjornx/comet-rtl/commit/f5d656919dd4c72097fea48af48490cbb3dd844a",
+  "words": 6144,
+  "bits_per_word": 80,
+  "intentional_parity_errors": ["17fd"],
+  "images": {
+    "unmodified": {
+      "filename": "ucode_unmodified.hex",
+      "sha256": "c725edee1b332afb0e14b071c1316c23f1fd7df0ba88dd4c4a95c4ba6b6380f1"
+    },
+    "working": {
+      "filename": "ucode.hex",
+      "sha256": "566951e2375fb1ab5a071da2f25076617c961be7a4566cf3596cdc9e92a15c52"
+    }
+  },
+  "working_image_changed_addresses": ["07df", "080f", "084d"],
+  "execution_image": "unmodified",
+  "verification_scope": "Physical-dump provenance, pinned bytes, complete shape/parity checks and twelve independently scan-verified words; not an independent verification of all 6144 encoded words"
+}

@@ -159,10 +159,11 @@ class RtlRdm:
         self.write(0xf802, 0x60)
         return observation
 
-    def microinstruction_trace(self):
-        response = self.exchange(16, 256)
+    def microinstruction_trace(self, limit=256):
+        if limit not in (256,32768): raise ValueError('Invalid trace limit')
+        response = self.exchange(16, 32768)
         match = re.fullmatch(r'EXEC_COUNT (\d+)', response)
-        if not match or not 0 <= int(match[1]) <= 256:
+        if not match or not 0 <= int(match[1]) <= limit:
             raise RuntimeError('Invalid microinstruction trace count: '+response)
         trace = []
         for index in range(int(match[1])):

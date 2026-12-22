@@ -1,0 +1,40 @@
+name: MiSTer Quartus fit
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quartus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            downloads/ka750/
+            downloads/mister/
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json') }}
+      - run: python scripts/inspect_rom.py --fetch
+      - run: python scripts/build_mister.py --fetch --prepare-only
+      - name: Quartus synthesis, fitting, timing and assembler
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD/build/mister:/project" theypsilon/quartus-lite-c5:17.0.2 \
+            quartus_sh --flow compile vax750 2>&1 | tee reports/mister/quartus.log
+      - name: Collect Quartus reports
+        if: always()
+        run: python scripts/build_mister.py --summarize-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mister-quartus-fit
+          path: reports/mister/
+          retention-days: 14

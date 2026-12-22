@@ -1,0 +1,126 @@
+"""Prepare and compile a pinned MiSTer/KA750 diagnostic fit experiment."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from urllib.request import Request, urlopen
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from prepare import prepare
+from tools.microcode.rom import install
+
+SPEC=json.loads((ROOT/'fpga/mister/framework.json').read_text())
+PROJECT=ROOT/'build/mister'
+
+
+def framework(fetch):
+    archive=ROOT/'downloads/mister/template.tar.gz'
+    if not archive.exists():
+        if not fetch:
+            raise ValueError('Missing MiSTer framework: use --fetch')
+        url=f"https://api.github.com/repos/{SPEC['repository']}/tarball/{SPEC['commit']}"
+        for attempt in range(3):
+            try:
+                with urlopen(Request(url,headers={'User-Agent':'mister-vax build'}),timeout=60) as response:
+                    data=response.read(10*1024*1024)
+                if hashlib.sha256(data).hexdigest()!=SPEC['archive_sha256']:
+                    raise ValueError('MiSTer framework archive hash mismatch')
+                archive.parent.mkdir(parents=True,exist_ok=True)
+                archive.write_bytes(data)
+                break
+            except OSError:
+                if attempt==2: raise
+                time.sleep(2)
+    if hashlib.sha256(archive.read_bytes()).hexdigest()!=SPEC['archive_sha256']:
+        raise ValueError('MiSTer framework archive hash mismatch')
+    with tarfile.open(archive) as tar:
+        for member in tar.getmembers():
+            relative=Path(*Path(member.name).parts[1:])
+            if not relative.parts: continue
+            if relative.is_absolute() or '..' in relative.parts or member.issym() or member.islnk():
+                raise ValueError('Unsafe framework archive member')
+            dest=PROJECT/relative
+            if member.isdir(): dest.mkdir(parents=True,exist_ok=True)
+            elif member.isfile():
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes(tar.extractfile(member).read())
+
+
+def prepare_project(fetch=False):
+    if PROJECT.exists(): shutil.rmtree(PROJECT)
+    PROJECT.mkdir(parents=True)
+    framework(fetch)
+    rtl,config=prepare('ka750')
+    rom=install(rtl)
+    shutil.copytree(rtl,PROJECT/'vax')
+    # All ROM references in the original boards are project-relative.
+    shutil.copytree(rtl/'rom',PROJECT/'rom')
+    for path in (ROOT/'fpga/mister').glob('*.sv'):
+        shutil.copy2(path,PROJECT/path.name)
+    shutil.copy2(ROOT/'fpga/mister/vax750.sdc',PROJECT/'vax750.sdc')
+    (PROJECT/'vax750.qpf').write_text('QUARTUS_VERSION = "17.0"\nPROJECT_REVISION = "vax750"\n')
+    qsf=(PROJECT/'Template.qsf').read_text()
+    qsf=qsf.replace('NUM_PARALLEL_PROCESSORS ALL','NUM_PARALLEL_PROCESSORS 2')
+    (PROJECT/'vax750.qsf').write_text(qsf)
+    sources=[]
+    for board in ('dpm','mic','ccs','logic_ic'):
+        sources+=sorted((PROJECT/'vax/src'/board).rglob('*.v'))
+    for name in ('clock_registers','wbus_registers','control_store','control_store_pins','microcycle_control'):
+        source=ROOT/'models/ka750/rdm'/f'{name}.v'
+        dest=PROJECT/'rdm'/source.name
+        dest.parent.mkdir(exist_ok=True)
+        shutil.copy2(source,dest)
+        sources.append(dest)
+    sources += [PROJECT/'ka750_system.sv',PROJECT/'emu.sv']
+    qip=['set_global_assignment -name SEARCH_PATH vax/inc',
+         'set_global_assignment -name VERILOG_MACRO "KA750_ROM=1"',
+         'set_global_assignment -name SDC_FILE vax750.sdc']
+    qip += ['set_global_assignment -name '+('SYSTEMVERILOG_FILE' if p.suffix=='.sv' else 'VERILOG_FILE')+
+            ' {'+p.relative_to(PROJECT).as_posix()+'}' for p in sources]
+    (PROJECT/'files.qip').write_text('\n'.join(qip)+'\n')
+    report=ROOT/'reports/mister';report.mkdir(parents=True,exist_ok=True)
+    (report/'inputs.json').write_text(json.dumps({
+        'framework':SPEC,'rom':rom,'experimental':config['experimental'],
+        'scope':'DPM/MIC/CCS plus functional RDM and standard MiSTer framework; no PCS/UBI/8085/memory/peripherals',
+        'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
+        'synthesis_adaptations':[]},indent=2)+'\n')
+    print(PROJECT)
+    return PROJECT
+
+
+def summarize():
+    folder=ROOT/'reports/mister';folder.mkdir(parents=True,exist_ok=True)
+    out=PROJECT/'output_files'
+    summaries={p.name:p.read_text(errors='replace') for p in out.glob('*.summary')}
+    for p in out.glob('*'):
+        if p.suffix in ('.rpt','.summary','.smsg','.rbf','.sof'):
+            shutil.copy2(p,folder/p.name)
+    result={'summaries':summaries,
+            'rbf_generated':(out/'vax750.rbf').exists(),
+            'hardware_tested':False,
+            'timing_closed':False,
+            'note':'Fit and timing reports require review; a generated RBF does not establish functional CPU behavior.'}
+    (folder/'result.json').write_text(json.dumps(result,indent=2)+'\n')
+    for name,body in summaries.items(): print(name+'\n'+body)
+    return result
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fetch',action='store_true')
+    parser.add_argument('--prepare-only',action='store_true')
+    parser.add_argument('--summarize-only',action='store_true')
+    args=parser.parse_args()
+    if args.summarize_only: summarize()
+    else:
+        prepare_project(args.fetch)
+        if not args.prepare_only:
+            code=subprocess.call(['quartus_sh','--flow','compile','vax750'],cwd=PROJECT)
+            summarize()
+            raise SystemExit(code)

@@ -8,12 +8,20 @@ module dpm_clock_bridge_tb;
     reg [3:0] fault=0;
     reg init_fixture=0;
     reg mic_mode=0;
+    reg rom_mode=0;
+    wire [79:0] ccs_word;
+    wire [13:0] cs_address;
+    wire [13:0] ccs_address_drive;
+    wire ccs_hnext_par;
     reg mic_start_reset=0;
     wire [31:0] mic_mbus_drive, mic_wbus_drive, dpm_mbus_drive;
     wire [31:0] external_mbus=mic_mode ? mic_mbus_drive : 32'hffffffff;
     wire [31:0] shared_mbus=dpm_mbus_drive & external_mbus;
     wire [31:0] external_wbus;
     wire [15:0] mic_xbuf;
+    wire [31:0] cmi_local_data;
+    wire [1:0] cmi_local_status;
+    wire cmi_local_dbbz_l, cmi_local_hold_l;
     wire [15:8] dpm_xbuf;
     wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
     wire [3:0] mic_vector;
@@ -41,7 +49,8 @@ module dpm_clock_bridge_tb;
     wire [79:0] physical_word, mapped_word;
     reg [6:0] tie_a=0, tie_b=0;
     reg tie_enable=0;
-    wire [79:0] base_word = cstore_mode ? ((mapped_word & ~stuck_low) | stuck_high) : 80'h80000000000000000000;
+    wire [79:0] selected_word = rom_mode && cs_address<14'h1800 ? ccs_word : mapped_word;
+    wire [79:0] base_word = cstore_mode ? ((selected_word & ~stuck_low) | stuck_high) : 80'h80000000000000000000;
     reg [79:0] control_word;
     always @* begin
         control_word=base_word;
@@ -73,7 +82,8 @@ module dpm_clock_bridge_tb;
     // Comet models released open-collector CS address drivers as logic 1.
     wire [13:0] next_address_drive = literal_mode && !disable_hi_next_h ?
         {high_next,6'h3f} : 14'h3fff;
-    wire [13:0] cs_address = dpm_address_drive & rdm_address_drive & next_address_drive &
+    assign cs_address = dpm_address_drive & rdm_address_drive & next_address_drive &
+        (rom_mode ? ccs_address_drive : 14'h3fff) &
         (fault==8 ? 14'h3ffe : 14'h3fff);
     wire trace_m_clk_l = fault==9 ? 1'b1 : m_clk_l;
     // DPM21 E58/E50: DISABLE HI NEXT at scan position 1C, MSEQ INIT L at 27.
@@ -90,11 +100,37 @@ module dpm_clock_bridge_tb;
         high_next <= control_word[13:6];
     end
     wire ubi_busf_par = ~^ubi_bus_fpa;
-    wire hnext_par = ~^high_next;
+    wire hnext_par = rom_mode ? ccs_hnext_par : ~^high_next;
     always @(posedge b_clk_l or posedge dc_low or posedge reset) begin
         if(reset || dc_low) front_parity <= 0;
         else if(dcs_control[3]) front_parity <= front_parity | cs_par_error;
     end
+`ifdef KA750_ROM
+    ccs ccs_board(.cs_addr_h(cs_address),.cs_addr_out_h(ccs_address_drive),
+        .m_clk_l(m_clk_l),.dis_hi_next_h(disable_hi_next_h),.cs_hnext_par_h(ccs_hnext_par),
+        .cs_next_h(ccs_word[13:0]),
+        .cs_jsr_h(ccs_word[14]),
+        .cs_clkx_h(ccs_word[15]),
+        .cs_fpa_h(ccs_word[19:16]),
+        .cs_bus_h(ccs_word[24:20]),
+        .cs_wctrl_h(ccs_word[30:25]),
+        .cs_cc_h(ccs_word[32:31]),
+        .cs_istrm_h(ccs_word[33]),
+        .cs_rsrc_h(ccs_word[39:34]),
+        .cs_dtype_h(ccs_word[41:40]),
+        .cs_but_h(ccs_word[47:42]),
+        .cs_alpctl_h(ccs_word[57:48]),
+        .cs_rot_h(ccs_word[63:58]),
+        .cs_msrc_h(ccs_word[68:64]),
+        .cs_spw_h(ccs_word[70:69]),
+        .cs_miscctl_h(ccs_word[75:71]),
+        .cs_lit_h(ccs_word[77:76]),
+        .cs_par_h(ccs_word[79:78]));
+`else
+    assign ccs_word={80{1'bx}};
+    assign ccs_address_drive=14'h3fff;
+    assign ccs_hnext_par=1'bx;
+`endif
     // ECKAA START_EXECUTION uses F801 for the initial word while forcing
     // CS base 1800. This is the functional RDM boundary, not its full netlist.
     wire [13:0] dcs_read_address=mic_mode && !micro_addr_inh_l ? {cs_address[13:6],dcs.pointer} : cs_address;
@@ -134,8 +170,12 @@ module dpm_clock_bridge_tb;
         .ubi_int_grant_h(1'b0),.dpm_psl_cm_h(dpm_cm),.dpm_ld_osr_l(dpm_osr),
         .xbuf_out_h(mic_xbuf),.xbuf_h(dpm_xbuf),.msrc_xb_h(mic_msrc_xb),.utrap_l(mic_utrap_l),
         .dpm_ird1_h(dpm_ird1),.ubi_rtut_dinh_l(1'b1),
-        .cmi_wait_l(1'b1),.cmi_data_h(32'hffffffff),.cmi_arb_l(8'hff),
-        .cmi_dbbz_l(1'b1),.cmi_hold_l(1'b1),.cmi_status_l(2'b11),.ubi_cmi_ub_inh_l(1'b1),
+        .cmi_wait_l(1'b1),.cmi_data_h(rom_mode ? cmi_local_data : 32'hffffffff),.cmi_arb_l(8'hff),
+        .cmi_data_out_h(cmi_local_data),.cmi_status_out_l(cmi_local_status),
+        .cmi_dbbz_out_l(cmi_local_dbbz_l),.cmi_hold_out_l(cmi_local_hold_l),
+        .cmi_dbbz_l(rom_mode ? cmi_local_dbbz_l : 1'b1),
+        .cmi_hold_l(rom_mode ? cmi_local_hold_l : 1'b1),
+        .cmi_status_l(rom_mode ? cmi_local_status : 2'b11),.ubi_cmi_ub_inh_l(1'b1),
         .dpm_instr_fetch_h(dpm_fetch),.dpm_isize_l(dpm_isize),.latched_mbus15_l(mic_mbus15),
         .sncd_ub_h(1'b0),.mem_stall_h(mic_stall),.gen_dest_inh_l(mic_dest_inh_l));
     ka750_dpm dpm(
@@ -241,12 +281,12 @@ module dpm_clock_bridge_tb;
     always @(negedge m_clk_l) m_edges=m_edges+1;
     always @(negedge b_clk_l) b_edges=b_edges+1;
     integer executed_count=0;
-    reg [13:0] executed_address[0:255];
-    reg [79:0] executed_word[0:255];
+    reg [13:0] executed_address[0:32767];
+    reg [79:0] executed_word[0:32767];
     always @(posedge m_clk_l or posedge reset) begin
         if(reset) executed_count<=0;
-        else if(literal_mode && cs_address[13:6]==8'h60) begin
-            if(executed_count>=256) $fatal(1,"DCS microinstruction budget exhausted");
+        else if(literal_mode && (rom_mode || cs_address[13:6]==8'h60)) begin
+            if(executed_count >= (rom_mode ? 32768 : 256)) $fatal(1,"Microinstruction budget exhausted");
             executed_address[executed_count]<=cs_address;
             executed_word[executed_count]<=control_word;
             executed_count<=executed_count+1;
@@ -373,6 +413,18 @@ module dpm_clock_bridge_tb;
                     tie_enable=1;tie_a=arg_address;tie_b=arg_data;$display("OK");
                 end
                 12: $display("STORE %02h %020h",control_file,physical_word);
+                37: begin
+`ifdef KA750_ROM
+                    rom_mode=1;literal_mode=1;cstore_mode=1;mic_mode=1;$display("OK");
+`else
+                    $fatal(1,"ROM support not compiled");
+`endif
+                end
+                38: begin
+                    if(arg_address<1 || arg_address>1000000) $fatal(1,"Invalid oscillator wait budget");
+                    repeat(arg_address) @(posedge reference_osc);
+                    $display("OK");
+                end
                 35: begin
                     invalid_tb_tags=0; invalid_cache_tags=0;
                     for(scan_index=0;scan_index<256;scan_index=scan_index+1) begin
@@ -414,7 +466,7 @@ module dpm_clock_bridge_tb;
                     $display("OK");
                 end
                 16: begin
-                    if(arg_address==256) $display("EXEC_COUNT %0d",executed_count);
+                    if(arg_address==32768) $display("EXEC_COUNT %0d",executed_count);
                     else if(arg_address>=0 && arg_address<executed_count)
                         $display("MICRO %04h %020h",executed_address[arg_address],executed_word[arg_address]);
                     else $fatal(1,"Invalid microinstruction trace index");
