@@ -74,4 +74,7 @@ def run():
     print(result.stdout);result.check_returncode()
 
 
-if __name__=='__main__': run()
+if __name__=='__main__':
+    run()
+    from check_front_panel import run as check_panel
+    check_panel()

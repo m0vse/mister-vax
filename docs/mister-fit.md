@@ -153,3 +153,7 @@ bus/latch network produced 1528-node and 3159-node combinational loops. The
 25 MHz/negative-edge revision targets the measured display setup and SRAM
 hold paths. Full clock/latch timing coverage remains a separate requirement;
 the build summary never equates successful fitting with timing closure.
+
+## Front panel
+
+The default video view now includes an [11/750 front panel](front-panel.md), with OSD switches connected to the DPM and an optional bus monitor. The indexed artwork uses an additional synchronous ROM; capacity figures from earlier fits exclude it. RUN remains explicitly unavailable until console state is implemented.

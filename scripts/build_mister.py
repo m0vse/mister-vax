@@ -104,6 +104,8 @@ def prepare_project(fetch=False,clocked_memory=False):
         shutil.copy2(path,PROJECT/path.name)
     shutil.copy2(ROOT/'fpga/mister/vax750.sdc',PROJECT/'vax750.sdc')
     shutil.copy2(ROOT/'fpga/mister/timing.tcl',PROJECT/'timing.tcl')
+    from front_panel_art import generate
+    panel_art=generate(PROJECT/'panel/front-panel.hex')
     memory_mapping=None
     if clocked_memory:
         from fpga_memories import adapt
@@ -121,7 +123,7 @@ def prepare_project(fetch=False,clocked_memory=False):
         dest.parent.mkdir(exist_ok=True)
         shutil.copy2(source,dest)
         sources.append(dest)
-    sources += [PROJECT/'ka750_system.sv',PROJECT/'status_capture.sv',PROJECT/'emu.sv']
+    sources += [PROJECT/'ka750_system.sv',PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'emu.sv']
     qip=['set_global_assignment -name SEARCH_PATH vax/inc',
          'set_global_assignment -name VERILOG_MACRO "KA750_ROM=1"',
          'set_global_assignment -name SDC_FILE vax750.sdc']
@@ -138,6 +140,7 @@ def prepare_project(fetch=False,clocked_memory=False):
         'generated_source_sha256':hashes,
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'clocked_memory_mapping':memory_mapping,
+        'front_panel_art':panel_art,
         'scope':'DPM/MIC/CCS plus functional RDM and standard MiSTer framework; no PCS/UBI/8085/memory/peripherals',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
         'synthesis_adaptations':[

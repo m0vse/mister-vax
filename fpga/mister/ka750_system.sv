@@ -1,8 +1,10 @@
 `timescale 1ns/1ps
 // Synthesizable integration boundary derived from the diagnostic fixture.
 // Functional RDM/UBI subset; no 8085, PCS, memory slave or peripheral devices.
-module ka750_system(
+module ka750_system #(parameter PANEL_INPUTS=0)(
     input reference_osc, host_clk, reset, write,
+    input [1:0] panel_boot_h, panel_start_h,
+    input panel_lock_h,
     input [15:0] address,
     input [7:0] write_data,
     output [7:0] host_read_data,
@@ -169,12 +171,12 @@ module ka750_system(
         .con_halt_l(1'b1),
         .fpa_present_l(1'b1),
         .sync_aclo_h(1'b0),
-        .fp_boot_h(2'b0),
-        .fp_start_h(2'b0),
+        .fp_boot_h(PANEL_INPUTS ? panel_boot_h : 2'b0),
+        .fp_start_h(PANEL_INPUTS ? panel_start_h : 2'b0),
         .mic_latched_mbus_15_l(mic_mbus15),
         .int_pend_l(1'b1),
         .fpa_enabled_l(1'b1),
-        .frnt_pnl_lock_h(1'b0),
+        .frnt_pnl_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
         .prev_dest_inh_l(1'b1),
         .cs_but_h(control_word[47:42]),
         .cs_dtype_h(control_word[41:40]),

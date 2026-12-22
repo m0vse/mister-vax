@@ -1,0 +1,45 @@
+`timescale 1ns/1ps
+module front_panel_video_tb;
+    reg clk=0;
+    always #5 clk=~clk;
+    reg [9:0] x=0,y=0;
+    reg power=1,parity=0,pressed=0,remote=0,known=0,running=0;
+    reg [1:0] boot=0,action=0;
+    reg [2:0] key=0;
+    wire [23:0] rgb;
+    vax750_panel_video dut(.clk(clk),.x(x),.y(y),.boot_position(boot),
+        .action_position(action),.key_position(key),.power_on(power),
+        .parity_error(parity),.reset_pressed(pressed),.remote_enabled(remote),
+        .run_known(known),.run_lamp(running),.rgb(rgb));
+    task pixel;
+        input integer xx,yy;
+        input [23:0] expected;
+        begin
+            @(negedge clk);x=xx;y=yy;
+            @(posedge clk);#1;@(posedge clk);#1;
+            if(rgb !== expected) $fatal(1,"Panel pixel (%d,%d) got %h expected %h",xx,yy,rgb,expected);
+        end
+    endtask
+    integer f,xx,yy;
+    initial begin
+        pixel(345,179,24'h3cdd82);
+        power=0;pixel(345,179,24'h163a29);power=1;
+        pixel(377,179,24'h555951);
+        known=1;running=1;pixel(377,179,24'h3cdd82);
+        running=0;pixel(377,179,24'h163a29);known=0;
+        parity=1;pixel(409,179,24'hf45245);parity=0;
+        pressed=1;pixel(441,179,24'hf8efba);pressed=0;
+        pixel(468,164,24'he1dfc4);boot=1;pixel(468,164,24'h8b8d7e);boot=0;
+        pixel(0,0,24'h080a0b);pixel(639,479,24'h080a0b);
+        f=$fopen("front-panel.ppm","w");
+        $fwrite(f,"P3\n640 128\n255\n");
+        for(yy=128;yy<256;yy=yy+1) for(xx=0;xx<640;xx=xx+1) begin
+            @(negedge clk);x=xx;y=yy;
+            @(posedge clk);#1;@(posedge clk);#1;
+            $fwrite(f,"%0d %0d %0d\n",rgb[23:16],rgb[15:8],rgb[7:0]);
+        end
+        $fclose(f);
+        $display("PASS: front panel video ROM, lamps, switch selection, pipeline and RTL preview");
+        $finish;
+    end
+endmodule

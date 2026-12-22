@@ -10,7 +10,11 @@ module emu (
     wire [15:0] ioctl_index;
     wire [26:0] ioctl_addr;
     wire [7:0] ioctl_dout;
-    localparam CONF_STR={"VAX750;;F1,RDM,Load register writes;T[0],Reset;V,v0.1;"};
+    localparam CONF_STR={"VAX750;;F1,RDM,Load register writes;",
+        "O[1],Display,Front panel,Bus monitor;O[3:2],Boot device,A,B,C,D;",
+        "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
+        "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
+        "T[9],Panel Reset;T[0],Core Reset (service);V,v0.2;"};
     hps_io #(.CONF_STR(CONF_STR)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
@@ -22,7 +26,15 @@ module emu (
     always @(posedge clk_sys or negedge pll_locked)
         if(!pll_locked) powerup<=0;
         else if (!(&powerup)) powerup<=powerup+1'b1;
-    wire reset=RESET | !pll_locked | status[0] | buttons[1] | !(&powerup);
+    wire [1:0] panel_boot, panel_start, panel_lrd;
+    wire panel_lock, panel_power, panel_init_l, panel_remote;
+    vax750_panel_controls panel_controls(
+        .boot_position(status[3:2]), .action_position(status[5:4]),
+        .key_position(status[8:6]), .reset_button(status[9]),
+        .power_good(pll_locked), .fp_boot_h(panel_boot), .fp_start_h(panel_start),
+        .lrd_h(panel_lrd), .fp_lock_h(panel_lock), .power_on(panel_power),
+        .pb_init_l(panel_init_l), .remote_enabled(panel_remote));
+    wire reset=!panel_power | !panel_init_l | RESET | !pll_locked | status[0] | buttons[1] | !(&powerup);
     // Slow oscillator for initial physical bring-up, not original CPU speed.
     reg [3:0] oscillator_divider=0;
     always @(posedge clk_sys) oscillator_divider<=oscillator_divider+1'b1;
@@ -55,7 +67,8 @@ module emu (
     wire [13:0] cs;
     wire [31:0] wbus, mbus, cmi;
     wire stopped, parity_error, b_clock, m_clock;
-    ka750_system machine(
+    ka750_system #(.PANEL_INPUTS(1)) machine(
+        .panel_boot_h(panel_boot), .panel_start_h(panel_start), .panel_lock_h(panel_lock),
         .reference_osc(oscillator_divider[3]), .host_clk(clk_sys),
         .reset(reset), .write(write), .address(address), .write_data(write_data),
         .host_read_data(read_data), .debug_cs(cs), .debug_wbus(wbus),
@@ -91,12 +104,26 @@ module emu (
     wire bit_on=x<512 && row[31-x[8:4]];
     assign CLK_VIDEO=clk_sys;
     assign CE_PIXEL=ce;
-    assign VGA_HS=!(x>=656 && x<752);
-    assign VGA_VS=!(y>=490 && y<492);
-    assign VGA_DE=visible;
-    assign VGA_R=visible ? (display_status[11] ? 8'h80 : 8'h00) : 8'h00;
-    assign VGA_G=visible && bit_on ? 8'hc0 : 8'h00;
-    assign VGA_B=visible && !bit_on ? 8'h20 : 8'h00;
+    wire [23:0] panel_rgb;
+    vax750_panel_video panel_video(.clk(clk_sys),.x(x),.y(y),
+        .boot_position(status[3:2]),.action_position(status[5:4]),.key_position(status[8:6]),
+        .power_on(panel_power),.parity_error(display_status[11]),
+        .reset_pressed(!panel_init_l),.remote_enabled(panel_remote),
+        .run_known(1'b0),.run_lamp(1'b0),.rgb(panel_rgb));
+    // Match both views and sync/blanking to the two-stage panel ROM pipeline.
+    reg [23:0] bus_rgb0,bus_rgb1;
+    reg [1:0] hs_pipe,vs_pipe,de_pipe;
+    always @(posedge clk_sys) begin
+        hs_pipe<={hs_pipe[0],!(x>=656 && x<752)};
+        vs_pipe<={vs_pipe[0],!(y>=490 && y<492)};
+        de_pipe<={de_pipe[0],visible};
+        bus_rgb0<={visible && display_status[11] ? 8'h80 : 8'h00,
+                   visible && bit_on ? 8'hc0 : 8'h00,
+                   visible && !bit_on ? 8'h20 : 8'h00};
+        bus_rgb1<=bus_rgb0;
+    end
+    assign VGA_HS=hs_pipe[1], VGA_VS=vs_pipe[1], VGA_DE=de_pipe[1];
+    assign {VGA_R,VGA_G,VGA_B}=status[1] ? bus_rgb1 : panel_rgb;
     assign VIDEO_ARX=13'd4, VIDEO_ARY=13'd3;
     assign VGA_SL=0, VGA_F1=0, VGA_SCALER=0, VGA_DISABLE=0;
     assign HDMI_FREEZE=0, HDMI_BLACKOUT=0, HDMI_BOB_DEINT=0;
