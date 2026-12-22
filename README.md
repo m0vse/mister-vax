@@ -2,7 +2,7 @@
 
 Recreate original VAX hardware in FPGA logic, with machine-specific microcode and peripherals. First target: KA750 / VAX-11/750 COMET on DE10-Nano / MiSTer. The build harness selects a machine profile; **only KA750 is implemented so far**.
 
-This is an experimental hardware recreation, not a working VAX system. DPM, MIC and CCS compile with the downstream overlay. The physical microcode ROM dump is recovered; system integration still prevents booting. A [MiSTer wrapper and Quartus synthesis/fit workflow](docs/mister-fit.md) now exercise the DE10-Nano target with the standard framework. MIC request spacing remains experimental; see the [protocol investigation](docs/mic-status-protocol.md).
+This is an experimental hardware recreation, not a working VAX system. DPM, MIC and CCS compile with the downstream overlay. The physical microcode ROM dump is recovered; system integration still prevents booting. A [MiSTer wrapper and Quartus synthesis/fit workflow](docs/mister-fit.md) now exercise the DE10-Nano target with the standard framework. The default video view includes an [11/750 front panel](docs/front-panel.md), with OSD switches wired to the DPM. MIC request spacing remains experimental; see the [protocol investigation](docs/mic-status-protocol.md).
 
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git

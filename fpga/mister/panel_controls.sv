@@ -10,13 +10,13 @@ module vax750_panel_controls(
     output fp_lock_h, power_on, pb_init_l, remote_enabled
 );
     assign fp_boot_h=~boot_position;
-    always @* case(action_position)
+    always_comb case(action_position)
         0: fp_start_h=2'b11;
         1: fp_start_h=2'b10;
         2: fp_start_h=2'b00;
         3: fp_start_h=2'b01;
     endcase
-    always @* case(key_position)
+    always_comb case(key_position)
         0: lrd_h=2'b10;
         1: lrd_h=2'b11;
         2: lrd_h=2'b01;

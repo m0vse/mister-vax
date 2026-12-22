@@ -8,10 +8,11 @@ def run():
     report=ROOT/'reports/mister'
     inputs=json.loads((report/'inputs.json').read_text())
     sources=[str(PROJECT/p) for p in inputs['source_files'] if p!='emu.sv']
-    for top in ('front_panel_tb','front_panel_video_tb'):
+    for top in ('front_panel_tb','front_panel_video_tb','front_panel_emu_tb'):
         exe=report/(top+'.vvp')
         result=subprocess.run(['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
-            '-s',top,'-o',str(exe),str(ROOT/'tests/ka750'/(top+'.sv'))]+sources,
+            '-I',str(PROJECT),'-s',top,'-o',str(exe),str(ROOT/'tests/ka750'/(top+'.sv'))]+sources+
+            ([str(PROJECT/'emu.sv')] if top=='front_panel_emu_tb' else []),
             capture_output=True,text=True,timeout=60)
         (report/(top+'-compile.log')).write_text(result.stdout+result.stderr)
         result.check_returncode()

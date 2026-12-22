@@ -7,6 +7,7 @@ module emu (
     wire [127:0] status;
     wire [1:0] buttons;
     wire downloading, ioctl_wr;
+    reg [11:0] settle_count=0;
     wire [15:0] ioctl_index;
     wire [26:0] ioctl_addr;
     wire [7:0] ioctl_dout;
@@ -46,7 +47,6 @@ module emu (
     reg write=0;
     // FETCH/STEP controls must settle through the slower CPU clock before
     // the next host write. Backpressure keeps that true for fast downloads.
-    reg [11:0] settle_count=0;
     always @(posedge clk_sys) begin
         write<=0;
         if(reset) settle_count<=0;

@@ -36,5 +36,6 @@ RUN is gray to indicate unavailable console state. The video module has separate
 - 512 combinations of switches, virtual power and Reset, including invalid key settings that default to Off.
 - The actual DPM FPS1/FPS2/FPS3 multiplexer RTL, connected to the panel encoder.
 - Video-ROM latency, live/unknown/off lamps and switch highlighting, with an RTL-generated PNG in `reports/mister/front-panel.png`.
+- The complete `emu` wrapper: OSD settings reach the actual DPM pins, secure positions inhibit Panel Reset, service Reset remains available, and Off holds the guest in reset. Only HPS/PLL inputs are stubbed for this integration test.
 
 These checks run before every MiSTer Quartus fit in CI, and the preview is included in the fit artifact. The underlying ROM initialization and diagnostic 06B tests still run against the FPGA memory adaptation after compilation. A fitted RBF remains an experimental diagnostic image, not an operating-system boot image.
