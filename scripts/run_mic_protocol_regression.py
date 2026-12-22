@@ -1,0 +1,72 @@
+"""Check documented MIC status/clock phases and reject each removed correction."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT/'scripts')]
+from prepare import prepare, normalize_literals, hoist_declarations
+
+
+def run(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    report_path = folder/'protocol.json'
+    report_path.write_text('{"status":"incomplete"}\n')
+    rtl, _ = prepare('ka750')
+    rows = []
+    cases = [('mic_status_protocol_tb', 'src/mic/cmk/cmk.v', 'original-status-gate'),
+             ('add_ma_phase_tb', 'src/mic/add/add.v', 'MA-transparent-in-low-phase'),
+             ('utr_address_phase_tb', 'src/mic/utr/utr.v', 'UTR-capture-on-rising-edge'),
+             ('adk_cycle_reset_tb', None, 'missing-ADK-processor-initialize-reset')]
+    for top, relative, fault in cases:
+        row = {'bench': top, 'removed_correction': fault}
+        for corrected in (True, False):
+            path = folder/(top+('-corrected' if corrected else '-removed'))
+            path.mkdir(exist_ok=True)
+            sources = sorted((rtl/'src/mic').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
+            includes = ['-I', str(rtl/'inc')]
+            if not corrected:
+                if relative:
+                    source = rtl/relative
+                    text = source.read_text()
+                    if fault == 'original-status-gate':
+                        text = hoist_declarations(normalize_literals((ROOT/'comet-rtl'/relative).read_text()))
+                    elif fault == 'MA-transparent-in-low-phase':
+                        old = 'lma_h = lma_reg_h & b_clk_l;'
+                        if text.count(old) != 1: raise ValueError('MA fault anchor changed')
+                        text = text.replace(old, 'lma_h = lma_reg_h & ~b_clk_l;')
+                    else:
+                        start = text.index('always @(negedge b_clk_l or posedge _ared_r_h)')
+                        end = text.index('else add_reg_ena_del_h <= _ared_d_h;', start)+len('else add_reg_ena_del_h <= _ared_d_h;')
+                        text = text[:start]+'`FF_RESET_N( b_clk_l, _ared_r_h, _ared_d_h, add_reg_ena_del_h )'+text[end:]
+                    copy = path/source.name; copy.write_text(text)
+                    sources = [copy if p == source else p for p in sources]
+                else:
+                    text = (rtl/'inc/cycseq.vh').read_text()
+                    anchor = 'wire _seq_cyc_reset_h = status_val_h | proc_init_h;'
+                    if text.count(anchor) != 2: raise ValueError('ADK reset fault anchor changed')
+                    start = text.rfind(anchor)
+                    text = text[:start]+text[start:].replace(anchor, 'wire _seq_cyc_reset_h = status_val_h;', 1)
+                    (path/'cycseq.vh').write_text(text)
+                    includes = ['-I', str(path)] + includes
+            executable = path/'test.vvp'
+            result = subprocess.run(['iverilog', '-g2012']+includes+['-s', top, '-o', str(executable),
+                                    str(ROOT/'tests/ka750'/(top+'.v'))]+list(map(str, sources)),
+                                    capture_output=True, text=True, timeout=30)
+            (path/'compile.log').write_text(result.stdout+result.stderr)
+            result.check_returncode()
+            result = subprocess.run(['vvp', str(executable)], capture_output=True, text=True, timeout=20)
+            (path/'execution.log').write_text(result.stdout+result.stderr)
+            if (result.returncode == 0) != corrected:
+                raise RuntimeError('Unexpected '+('failure' if corrected else 'pass')+' in '+top+': '+result.stdout)
+            row['corrected_passed' if corrected else 'removal_detected'] = True
+        rows.append(row)
+        print('PASS:', top, 'and isolated correction removal', flush=True)
+    report = {'status': 'passed', 'scope': 'Documented functional phases and reset behavior; no silicon timing equivalence claim',
+              'request_spacing_resolved': False, 'request_spacing_scope': 'Component tests do not resolve it; see original 06B guard-removal counterexample', 'tests': rows}
+    report_path.write_text(json.dumps(report, indent=2)+'\n')
+    return report
+
+
+if __name__ == '__main__':
+    run(ROOT/'reports/ka750/mic-protocol')

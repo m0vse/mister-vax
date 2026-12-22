@@ -4,13 +4,12 @@
   "source": "comet-rtl",
   "overlay": "models/ka750/overlay",
   "experimental": [
-    "ADK cycle-in-progress state latch inferred from related chip definitions",
-    "Conservative STATUS VALID request serialization in reconstructed cycle sequencer; not a recovered DEC equation",
-    "CMK status lookahead handoff modeled functionally across the clock edge; not ASIC propagation timing"
+    "Conservative STATUS VALID request serialization in reconstructed cycle sequencer; not a recovered DEC equation"
   ],
   "boards": {
     "dpm": "ka750_dpm",
     "mic": "ka750_mic",
     "ccs": "ccs"
-  }
+  },
+  "mic_controller": "DC623/CMK; later DC651/CML is not implemented"
 }

@@ -80,5 +80,7 @@ class PrefetchDiagnostic(CatalogDiagnostic):
                       initialization_trace=self.initialization_trace,
                       full_cpu_initialization=False,
                       initialization_scope='Standalone DCS/WBUS execution; no ROM-zero or 8085 monitor boot',
-                      timing_scope='Functional reconstructed sequencer with serialized status handoff; not ASIC timing proof')
+                      timing_scope='Phase-equivalent CMK master/slave status; additional experimental request serialization; not ASIC timing proof',
+                      request_spacing_resolved=False,
+                      mic_controller='DC623/CMK; DC651/CML is not implemented')
         return result

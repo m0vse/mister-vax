@@ -211,6 +211,31 @@ module dpm_clock_bridge_tb;
     end
     always @(posedge mic.proc_init_h) if(mic_mode) mic_proc_inits=mic_proc_inits+1;
     always @(negedge mic.ena_cmi_l) if(mic_mode) mic_cmi_cycles=mic_cmi_cycles+1;
+    // Optional read-only protocol evidence, restricted to 06B prefetch words.
+    // The #1 is only an observation after zero-delay events settle; it never
+    // drives a clock, state, bus, reset, stall, or expected diagnostic value.
+    reg [4095:0] protocol_csv_path;
+    integer protocol_csv_fd=0;
+    initial if($value$plusargs("mic_protocol_csv=%s",protocol_csv_path)) begin
+        protocol_csv_fd=$fopen(protocol_csv_path,"w");
+        if(!protocol_csv_fd) $fatal(1,"Cannot open MIC protocol trace");
+        $fdisplay(protocol_csv_fd,"time,settled,clock_l,address,prefetch_l,status_valid_l,cmk_status_q,adk_status,prk_status,prk_status_del,prk_are,adk_are,cak_are,cmk_are,prk_cycle,adk_cycle,cak_cycle,mad,pad,xb_select,xb_select_del,xb0_loaded,xb1_loaded,xb_clock_sel");
+    end
+    task record_protocol;
+        input settled;
+        begin
+            $fdisplay(protocol_csv_fd,"%0t,%b,%b,%h,%b,%b,%b,%b,%b,%b,%b,%b,%b,%b,%b,%b,%b,%h,%h,%b,%b,%b,%b,%b",
+                $time,settled,b_clk_l,cs_address,mic.prefetch_l,mic.status_valid_l,
+                mic.CMK.status_valid_h,mic.ADK.status_val_h,mic.PRK.status_val_h,mic.PRK.status_val_del_h,
+                mic.PRK.add_reg_ena_h,mic.ADK.add_reg_ena_h,mic.CAK.add_reg_ena_h,mic.CMK.add_reg_ena_h,
+                mic.PRK.cyc_in_prog_h,mic.ADK.cyc_in_prog_h,mic.CAK.cyc_in_prog_h,
+                mic.mad_h,mic.pad_h,mic.xb_select_h,mic.PRK.xb_sel_del_h,
+                mic.PRK.xb0_ldd_h,mic.PRK.xb1_ldd_h,mic.clk_sel_h);
+        end
+    endtask
+    always @(b_clk_l) if(protocol_csv_fd && mic_mode && cs_address>=14'h1814 && cs_address<=14'h1816) begin
+        record_protocol(0); #1; record_protocol(1);
+    end
     integer rc, operation, arg_address, arg_data;
     integer b_edges=0, m_edges=0;
     always @(negedge m_clk_l) m_edges=m_edges+1;

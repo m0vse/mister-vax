@@ -30,6 +30,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y iverilog
       - run: python3 scripts/build.py --model "${{ matrix.model }}"
       - run: python3 scripts/test_rtl.py
+      - name: MIC status, clock phase and reset regressions
+        run: python3 scripts/run_mic_protocol_regression.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

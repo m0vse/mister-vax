@@ -363,12 +363,20 @@ def prepare(model):
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
         if path.name == 'cmk.v':
-            # DC623 pp.124/127: low-phase lookahead hands off to the rising
-            # B CLK L status FF. Retain its low-phase sample across that edge
-            # so zero-delay simulation cannot invent an async-clear pulse.
+            # DC623 pp.124/127-128: realize the specified rising-edge status
+            # FF as a low-phase master and high-phase slave. During low phase
+            # master=D; during high phase master=Q. Thus master|Q implements
+            # (B_CLK_H & D)|Q without a simulator-created clear pulse.
             text=replace_once(text,
-                'assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
-                'reg status_early_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_early_h)\n    assign status_valid_l = ~(status_early_h | status_valid_h);')
+                '`FF_P( b_clk_l, _sv_d_h, status_valid_h )\n    assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
+                'reg status_master_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_master_h)\n    `LATCH_P(b_clk_l, status_master_h, status_valid_h)\n    assign status_valid_l = ~(status_master_h | status_valid_h);')
+        if path.name == 'utr.v':
+            # DC628 p.387 explicitly clocks ADD REG ENA DEL on falling B CLK L.
+            # The upstream FF_RESET_N macro incorrectly uses posedge; scope
+            # this repair to the documented UTR state, not every macro user.
+            text=replace_once(text,
+                '`FF_RESET_N( b_clk_l, _ared_r_h, _ared_d_h, add_reg_ena_del_h )',
+                'always @(negedge b_clk_l or posedge _ared_r_h)\n        if(_ared_r_h) add_reg_ena_del_h <= 0;\n        else add_reg_ena_del_h <= _ared_d_h;')
         if path.name == 'cak.v':
             # DC627 p.83: K = INVAL CHECK L + ENA ALLOCATE L.
             text = replace_once(text,'inval_check_l   & ~ena_allocate_h', 'inval_check_l | ~ena_allocate_h')
@@ -384,6 +392,10 @@ def prepare(model):
             text = repair_ccs_rom_select(text)
         if path.name == 'add.v':
             text = repair_add_incrementer(text)
+            # DC609 p.20: MA tracks in the high phase, holding the value at
+            # the previous falling edge when LATCH MA is sampled low.
+            text=replace_once(text,'lma_h = lma_reg_h & ~b_clk_l;',
+                              'lma_h = lma_reg_h & b_clk_l;')
         if path.name == 'cla.v':
             text = repair_cla_carries(text)
         if path.name == 'phb.v':

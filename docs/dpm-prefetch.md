@@ -56,28 +56,21 @@ Seven independent chip/board testbenches exercise these repairs, including all
 512 TB group/index entries and 1,024 SMDR decode combinations. Each bench
 must fail when its corresponding repaired source is replaced by upstream.
 
-## Experimental status handoff and request spacing
+## Status handoff and remaining request-spacing adaptation
 
-Two additional modeling choices are **not proof of original ASIC timing**:
+The follow-up [protocol investigation](mic-status-protocol.md) replaces the
+separate lookahead latch/edge-FF combination with a phase-checked master/slave
+realization of the documented CMK status flip-flop. It also corrects ADD MA
+transparency, UTR delayed address-enable clocking, and ADK processor-initialize
+reset. ADK p.32 explicitly defines the previously inferred cycle-state latch.
 
-- CMK's lookahead/status flip-flop handoff follows the stable phase behavior
-  on [DC623 pp.124/127](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-CMK-DC623.pdf).
-  A low-phase latch holds lookahead across the active edge. Without it,
-  zero-delay event ordering produces a false inactive STATUS VALID pulse
-  that asynchronously clears receiving ADK/CAK/UTR state. The latch models a
-  functional handoff; it does not recover physical propagation delays.
-- The reconstructed `cycseq.vh` additionally requires STATUS VALID inactive
-  before issuing another address-enable. **That qualification is additional
-  to the printed DEC equations.** It conservatively serializes requests to
-  avoid reusing the previous completion for the next prefetch. Removing it
-  reproduces the original XB1 failure: expected 55555555, observed AAAAAAAA.
-  Original hardware traces or a gate-level timing model are needed to decide
-  how silicon prevents this overlap. The earlier inferred ADK cycle-state
-  latch also remains explicitly experimental.
-
-The profile and JSON report disclose these limits. Passing 06B validates this
-functional model's original data comparisons; it does not establish cycle
-accuracy, ROM boot, synthesis readiness or MiSTer fit.
+**Request spacing remains experimental.** The additional STATUS VALID
+qualification in `cycseq.vh` is absent from the printed DEC equations. Removing
+it still causes XB1 to return AAAAAAAA instead of 55555555. CI records the
+actual overlapping request and exact fourth-comparison failure. A silicon
+capture or additional gate-array timing/ECO documentation is needed to settle
+this remaining difference. A passing functional diagnostic does not establish
+ASIC cycle accuracy, ROM boot, synthesis readiness or MiSTer fit.
 
 ## CI evidence
 

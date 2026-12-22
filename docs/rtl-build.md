@@ -41,16 +41,20 @@ Scans were downloaded and relevant pages rendered and visually inspected. The us
 
 Board prints do not expose internal gate-array circuitry. The gate-array reference is therefore the more direct source for those equations.
 
-## Explicit unresolved inference
+## Documented phases and unresolved request spacing
 
-The supplied ADK section uses `CYC IN PROG` in its equations but does not explicitly define that state latch in the reviewed pages. The overlay currently sets it on address enable and resets it on status completion, following the PRK convention. This is an inference, **not an independently verified ADK netlist**. It is called out in the machine profile, build output and JSON artifact. An ADK gate-level source, a silicon-derived netlist or original-hardware traces are needed before claiming faithful behaviour.
+ADK/DC626 p.32 explicitly defines its cycle-state RS latch, including the
+processor-initialize reset. The previous inference warning was incorrect;
+the reset is now complete and the state has an isolated removal regression.
+CMK status now uses a phase-equivalent master/slave realization of its
+specified rising-edge FF and lookahead output. ADD MA transparency and the
+UTR's falling-edge delayed address-enable also have source-checked repairs.
 
-**06B functional adaptations:** new address requests wait for STATUS VALID
-to become inactive, and CMK lookahead status is held across its flip-flop
-handoff to avoid a zero-delay asynchronous-clear glitch. These are conservative
-simulation/FPGA modeling choices, not recovered DEC propagation timing. The
-request qualification is additional to the printed equations. See the
-[06B evidence and removal regression](dpm-prefetch.md).
+The additional STATUS VALID request qualification remains experimental and
+is absent from the printed equations. Guard removal still reproduces the
+original XB1 failure. Read-only before/after protocol captures make that
+counterexample explicit in CI. See the [protocol evidence and remaining
+hardware dependency](mic-status-protocol.md).
 
 The reconstructed sequencer as a whole still needs system-level differential/diagnostic validation. Tests establish selected documented transitions, not full cycle accuracy or equivalence to original silicon. Registers in the reconstructed sequencer start at zero, consistent with surrounding upstream simulation models; exact power-on state is not validated. The RAM models leave unwritten storage unknown. Models are zero-delay and do not model electrical contention or analog timing.
 

@@ -2,7 +2,7 @@
 
 Recreate original VAX hardware in FPGA logic, with machine-specific microcode and peripherals. First target: KA750 / VAX-11/750 COMET on DE10-Nano / MiSTer. The build harness selects a machine profile; **only KA750 is implemented so far**.
 
-This is an experimental elaboration baseline, not a working VAX core or MiSTer bitstream. DPM, MIC and CCS compile with the downstream overlay. Missing firmware and system integration still prevent booting. ADK state reconstruction and MIC status handoff/request spacing remain experimental; see the [06B scope](docs/dpm-prefetch.md).
+This is an experimental elaboration baseline, not a working VAX core or MiSTer bitstream. DPM, MIC and CCS compile with the downstream overlay. Missing firmware and system integration still prevent booting. MIC request spacing remains experimental; status phases and ADK reset now have documented regressions. See the [protocol investigation](docs/mic-status-protocol.md).
 
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git

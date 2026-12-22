@@ -2,7 +2,7 @@
 // completion still asserts STATUS VALID. This qualification is deliberately
 // conservative; it is NOT a recovered DEC ASIC equation or timing model.
 // See docs/dpm-prefetch.md and the no-guard regression.
-// Reconstructed from EK-GA750-RM-001: ADK pp.28,30; PRK pp.275-277;
+// Reconstructed from EK-GA750-RM-001: ADK pp.28,30,32; PRK pp.275-277;
 // CAK pp.79-83; CMK pp.120,126-127. No include guard: instantiated per chip.
 // CHIP_* selectors are consumed and undefined here to prevent leakage.
 reg prefetch_del_h = 1'b0;
@@ -72,13 +72,13 @@ wire _seq_pref_clear_h;
         `FF_RESET_P(b_clk_l, ~inval_check_h, inval_check_h, inval_write_h)
         `undef CHIP_CAK
     `else
-        // ADK: the cycle-state latch is implied by the equations on pp.30-33;
-        // its reset follows the CAK/PRK status-completion convention. See review.
+        // ADK p.32 explicitly defines this RS state and both reset sources.
         wire prefetch_h = ~prefetch_l;
         assign _seq_pref_clear_h = ~prefetch_h | proc_init_h;
         assign _seq_inval_j_h = ~mmux_sel_s1_h & ~snapshot_cmi_l &
             (~mem_req_h | (add_reg_ena_h & reset_add_ena_h));
-        `RSFF(add_reg_ena_h, status_val_h, cyc_in_prog_h)
+        wire _seq_cyc_reset_h = status_val_h | proc_init_h;
+        `RSFF(add_reg_ena_h, _seq_cyc_reset_h, cyc_in_prog_h)
         `undef CHIP_ADK
     `endif
 `endif

@@ -32,6 +32,13 @@ class ReferenceRepairTest(unittest.TestCase):
                     if repaired:self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                     else:self.assertNotEqual(result.returncode,0)
 
+    def test_mic_protocol_phases_and_isolated_correction_removal(self):
+        from run_mic_protocol_regression import run
+        with tempfile.TemporaryDirectory() as temporary:
+            report = run(Path(temporary))
+            self.assertEqual(len(report['tests']),4)
+            self.assertTrue(all(r['corrected_passed'] and r['removal_detected'] for r in report['tests']))
+
     def test_mic_reference_repairs_and_removal(self):
         from prepare import normalize_literals,hoist_declarations
         rtl,_=prepare('ka750')

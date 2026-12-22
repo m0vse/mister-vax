@@ -5,9 +5,9 @@ import subprocess
 
 
 class RtlRdm:
-    def __init__(self, executable, log_path, cwd=None):
+    def __init__(self, executable, log_path, cwd=None, simulator_args=()):
         self.log = log_path.open('w')
-        self.process = subprocess.Popen(['vvp', str(executable)], stdin=subprocess.PIPE,
+        self.process = subprocess.Popen(['vvp', str(executable)]+list(simulator_args), stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.log,
                                         text=True, bufsize=1, cwd=cwd)
         self.selector = selectors.DefaultSelector()
