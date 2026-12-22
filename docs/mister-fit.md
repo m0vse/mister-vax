@@ -74,9 +74,11 @@ the display does not certify that a diagnostic passed.
 
 CI selects `--clocked-memory`. This threads the 25 MHz clock through the
 storage hierarchy, samples SRAM writes while their enables are active and
-registers reads by one fast-clock cycle. Memories sample on the falling
+registers reads by one fast-clock cycle. SRAM samples on the falling
 fast-clock edge, opposite the divider's CPU transitions, to avoid the
-coincident-edge hold failure measured in the first fit. The physical ROM contents are
+coincident-edge hold failure measured in the first fit. ROM samples on the
+rising edge: its host-clocked reset/address controls need a full fast-clock
+period, as shown by the second fit. The physical ROM contents are
 unchanged and mapped into M10K blocks. Chip select, output disable and
 inversion remain explicit. Unwritten SRAM remains unknown in simulation.
 

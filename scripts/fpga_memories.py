@@ -57,9 +57,14 @@ def adapt(rtl,wrapper):
     text=text.replace('reg [3:0] memory [0:', '(* ramstyle = "M10K" *) reg [3:0] memory [0:')
     path.write_text(text)
     path=rtl/'src/ccs/ccs.v';text=path.read_text()
-    text=once(text,'reg [79:0] stor [0:8191];','(* ramstyle = "M10K" *) reg [79:0] stor [0:6143];\n    reg [79:0] rom_data;\n    always @(negedge fpga_clk) rom_data <= stor[cs_addr_rom_h[12:0]];')
+    # ROM address includes host-clocked reset/address-inhibit control; using
+    # the rising edge gives that measured path a full fast-clock period.
+    # SRAM uses the opposite edge because its CPU-derived address transitions
+    # failed hold timing on the coincident rising edge.
+    text=once(text,'reg [79:0] stor [0:8191];','(* ramstyle = "M10K" *) reg [79:0] stor [0:6143];\n    reg [79:0] rom_data;\n    always @(posedge fpga_clk) rom_data <= stor[cs_addr_rom_h[12:0]];')
     text=once(text,' : stor[cs_addr_rom_h[12:0]];', ' : rom_data;')
     path.write_text(text)
     return {'modules':sorted(MODULES),'hierarchy_connections':connections,
-            'read_latency_fast_clocks':1,'memory_clock_edge':'falling','write_sampling':'every active-enable fast-clock edge',
+            'read_latency_fast_clocks':1,'sram_clock_edge':'falling','rom_clock_edge':'rising',
+            'write_sampling':'every active-enable falling fast-clock edge',
             'electrical_equivalence_claimed':False}
