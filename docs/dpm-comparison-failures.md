@@ -106,12 +106,19 @@ from A+B independently of carry-in. The generated model now follows those
 rules. The actual `memaddr` four-chip chain, including its 74S182, is tested
 across byte wraps and inter-byte arithmetic carries. Another regression
 extracts all 31 PC addresses from the hash-verified original 06B tape and
-checks their PC+4 results through the actual ADD/MEMADDR RTL. These 451 module
+checks their PC+4 results through the actual ADD/MEMADDR RTL. MIC03
+([print-set PDF p.65](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf#page=65))
+confirms ADDs E142/E109/E156/E163, their ICI/ICO cascade and the E164 74S182
+connections used by that test. These 451 module
 cases pass, and the upstream ADD model fails the regression.
 
 These module results do **not** replace 06B's original cache/XB comparisons.
 Full 06B remains a system-integration task requiring monitor cache/TB
-initialization and coherent MIC prefetch/trap/stall operation.
+initialization and coherent MIC prefetch/trap/stall operation. The original
+[ECKAA INIT_THE_WORLD listing](https://bitsavers.trailing-edge.com/pdf/dec/vax/microfiche/750/ECKAA-8.7__VAX_11-750__UDIAG_MONITOR__EP-ECKAA-DL-8.7__JUL_1986_bw.pdf#page=161),
+PDF p.161, calls CPU_INIT, DISABLE_CMI and FETCH_0. FETCH_0 (PDF p.113)
+fetches the real base control-store word at address zero; the standalone
+clock-reset adapter does not implement that original initialization sequence.
 
 ## CCS: verified bank-selection fix, complete 0DC needs the base ROM
 
