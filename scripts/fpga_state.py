@@ -14,6 +14,14 @@ STATE={'RSFF','LATCH_P','LATCH_N','FF_P','FF_N','FF_EN_P','FF_EN_N',
 HOST={'ka750_system':{'host_clk'},'rdm_clock_registers':{'host_clk'},
       'rdm_control_store':{'host_clk'},'rdm_wbus_registers':{'clk'}}
 
+# These physical feedback receivers otherwise leave combinational cycles even
+# after storage clocks are converted. Keep the original pin/driver equations;
+# receive their settled values one fast clock later in the FPGA implementation.
+FEEDBACK={'clkgen':('mic_mem_stall_h',),
+          'dc614_srk':('wbus_h',),
+          'dc615_alk':('wbus_h','a_so31_l','a_so0_l','q_so31_l',
+                       'q_so15_l','q_so7_l','q_so0_l')}
+
 
 def mask_comments(text):
     return re.sub(r'/\*.*?\*/|//[^\n]*',lambda m:' ' * len(m[0]),text,flags=re.S)
@@ -37,7 +45,8 @@ def adapt(project,sources,event_edge='rising',include_headers=False):
     files=[p for p in sources if p.name not in ('emu.sv','status_capture.sv','panel_controls.sv','panel_video.sv')]
     headers=[project/'vax/inc/cycseq.vh'] if include_headers else []
     files += headers
-    modules=set();stats={'state_macros':0,'edge_processes':0,'manual_latches':0,'modules':[]}
+    modules=set();stats={'state_macros':0,'edge_processes':0,'manual_latches':0,'modules':[],
+                         'feedback_receivers':{}}
     texts={p:p.read_text() for p in files}
     for text in texts.values(): modules.update(re.findall(r'\bmodule\s+(\w+)',mask_comments(text)))
     for path,text in texts.items():
@@ -166,7 +175,27 @@ def adapt(project,sources,event_edge='rising',include_headers=False):
                     body=f'if ({reset}) {out}<=0; else begin {body} end'
                 replacement=event_process(events,body,aliases,snapshots)
             text=text[:m.start()]+replacement+text[end:];stats['state_macros']+=1
+        # Apply after event conversion so the sampling register is not itself
+        # treated as a native clocked component. Only body uses are replaced;
+        # interface pin names and connection expressions stay unchanged.
+        declaration=re.search(r'\bmodule\s+(\w+)[\s\S]*?\);',mask_comments(text))
+        if declaration and declaration[1] in FEEDBACK:
+            pins=FEEDBACK[declaration[1]];body=text[declaration.end():]
+            samples=[];ranges={}
+            for pin in pins:
+                port=re.search(r'\binput\s*(\[[^]]+\])?\s*'+pin+r'\b',text[:declaration.end()])
+                if not port:
+                    raise ValueError('Missing feedback receiver: '+pin)
+                dimensions=port[1] or ''
+                sampled='_fpga_feedback_'+pin
+                body=re.sub(r'\b'+pin+r'\b',sampled,body)
+                samples.append(f'reg {dimensions} {sampled};\nalways @(posedge fpga_clk) {sampled} <= {pin};')
+                ranges[pin]=dimensions or 'scalar'
+            text=text[:declaration.end()]+'\n'+'\n'.join(samples)+'\n'+body
+            stats['feedback_receivers'][declaration[1]]=ranges
         path.write_text(text)
+    if include_headers and set(stats['feedback_receivers'])!=set(FEEDBACK):
+        raise ValueError('Incomplete FPGA feedback receiver coverage')
     stats['modules']=sorted(modules)
     stats['storage_headers']=[p.relative_to(project).as_posix() for p in headers]
     stats.update({'physical_clock':'fpga_clk; latches rising, events '+event_edge,'sampled_state':True,'data_alignment_fast_clocks':1,
