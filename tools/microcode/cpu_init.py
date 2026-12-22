@@ -29,6 +29,7 @@ class CpuInitialization:
     def monitor_reset_fetch_zero(self):
         h=self.hardware
         # ECKAA CPU_INIT (PDF112) DC LOW assert/release, FETCH_0 (PDF113).
+        h.write(0xf81d,0x05)  # Original TRAP_OFF | RES_ENABLE maintenance byte.
         h.write(0xf802,0x60)
         h.write(0xf81e,0x40);h.write(0xf81e,0)
         h.command(31)  # Clear the read-only trace, not CPU state.
@@ -66,6 +67,7 @@ class CpuInitialization:
         h.command(38,100000)  # Allow the real oscillator/STOP logic to run.
         require(h.read_masked(0xf806,0x80)==0x80,'Original ROM initialization did not return and stop')
         trace=h.microinstruction_trace(limit=32768)
+        require(len(trace)==2979,'Original ROM initialization execution length changed')
         require(trace[0]['address']==0x1800 and trace[-1]['address']==0x1801,
                 'ROM initialization did not return to the DCS caller')
         for row in trace:
@@ -85,6 +87,8 @@ class CpuInitialization:
         # reset, disable CMI, then fetch zero. This clears outstanding CMI state.
         self.monitor_reset_fetch_zero();self.disable_cmi();self.fetch_rom(0)
         final_fetch=h.microinstruction_trace(limit=32768);h.command(31)
+        require(final_fetch and all(r['address']==0 and int(r['word'],16)==self.words[0] for r in final_fetch),
+                'Final FETCH_0 did not fetch the physical ROM word zero')
         self.stages.append({'stage':'ECKAA_final_FETCH_0','trace':final_fetch})
         return {'rom_verification':self.rom_verification,'stages':self.stages,
                 'original_rom_initialization_executed':True,

@@ -59,6 +59,11 @@ def prepare_project(fetch=False):
     rtl,config=prepare('ka750')
     rom=install(rtl)
     shutil.copytree(rtl,PROJECT/'vax')
+    ccs=PROJECT/'vax/src/ccs/ccs.v'
+    text=ccs.read_text()
+    old='$readmemh( "rom/ucode.hex", stor );'
+    if text.count(old)!=1: raise ValueError('CCS ROM load anchor changed')
+    ccs.write_text(text.replace(old,'$readmemh( "rom/ucode.hex", stor, 0, 6143 );'))
     # Quartus 17 mishandles whitespace in arguments of this nested token-paste
     # macro. Invoke the same byte macro directly; all pins and names are kept.
     scratchpad=PROJECT/'vax/src/dpm/spadrarray.v'

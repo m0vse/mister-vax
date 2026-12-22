@@ -53,7 +53,7 @@ def run():
     result=subprocess.run(command,capture_output=True,text=True,timeout=60)
     (report/'wrapper-compile.log').write_text(result.stdout+result.stderr)
     result.check_returncode()
-    result=subprocess.run(['vvp',str(exe)],cwd=PROJECT,capture_output=True,text=True,timeout=60)
+    result=subprocess.run(['vvp',str(exe),f'+vectors={len(vectors)}'],cwd=PROJECT,capture_output=True,text=True,timeout=60)
     (report/'wrapper-test.log').write_text(result.stdout+result.stderr)
     print(result.stdout)
     result.check_returncode()

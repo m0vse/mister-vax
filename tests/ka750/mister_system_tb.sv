@@ -15,12 +15,13 @@ module mister_system_tb;
         .debug_cs(cs),.debug_wbus(wbus),.debug_stopped(stopped),.debug_parity(parity_error));
     // Operations: write register, masked compare, reset, finish.
     reg [39:0] commands[0:8191];
-    integer i,checks=0;
+    integer i,checks=0,vector_count;
     task settle; begin #40000; end endtask
     initial begin
-        $readmemh("wrapper-vectors.hex",commands);
+        if(!$value$plusargs("vectors=%d",vector_count)) $fatal(1,"Missing vector count");
+        $readmemh("wrapper-vectors.hex",commands,0,vector_count-1);
         settle;reset=0;settle;
-        for(i=0;i<8192;i=i+1) begin
+        for(i=0;i<vector_count;i=i+1) begin
             address=commands[i][31:16];data=commands[i][7:0];
             case(commands[i][39:32])
                 1: begin

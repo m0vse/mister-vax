@@ -54,6 +54,33 @@ def repair_sac_clock_control(text):
     return text.replace(marker, marker + "\n    `FF_N( base_clk_h, clk_ctl_h, delay_clk_ctrl_reg_h )")
 
 
+def repair_sac_ird_counter(text):
+    # DC617 p.296 section2.2.33, p.298 Table7: M CLOCK L rising clocks
+    # the internal D register, MSEQ INIT clears it directly, IRD1 drives 7
+    # on the output while loading zero into the register. The original
+    # two-clock process cannot describe that register or be synthesized.
+    text=replace_once(text,'output reg [2:0] ird_ctr_h,','output wire [2:0] ird_ctr_h,')
+    old="""always @ ( posedge ird1_h or posedge mclk_l ) begin
+        if ( ird1_h == 1'b1 && mclk_l == 1'b0 )
+            ird_ctr_h = 3'h7;
+        else if ( ird_inc_h == 1'b1 )
+            ird_ctr_h = ird_ctr_h + 3'h1;
+    end"""
+    new="""reg [2:0] ird_count_reg_h;
+    wire ird_counter_enabled_h = do_service_l & ~utrap_ff_h;
+    assign ird_ctr_h = (ird_counter_enabled_h & ird1_h) ? 3'd7 : ird_count_reg_h;
+    always @(posedge mclk_l or negedge mseq_init_l) begin
+        if (!mseq_init_l) ird_count_reg_h <= 0;
+        else if (ird_counter_enabled_h) begin
+            if (ird1_h) ird_count_reg_h <= 0;
+            else if ((!ld_osr_l && (!but_cc_a_h || but_h<=3 || but_h==6)) ||
+                     (ld_osr_l && psl_cm_h && but_cc_a_h && but_h==1 && ird_count_reg_h<=1))
+                ird_count_reg_h <= ird_count_reg_h+1'b1;
+        end
+    end"""
+    return replace_once(text,old,new)
+
+
 def repair_dpm_parity(text):
     # DPM20 Q4 (2N2369) inverts CS HNEXT PAR H before E12 input D3.
     original = 'par_h[1], cs_hnext_par_h, ubi_busf_par_h'
@@ -436,6 +463,7 @@ def prepare(model):
             text = repair_alp_bcd_bypass(text)
         if path.name == 'sac.v':
             text = repair_sac_clock_control(text)
+            text = repair_sac_ird_counter(text)
         if '/mic/' in path.as_posix() or path.name in ['ccs.v', 'sac.v']:
             text = hoist_declarations(text)
         path.write_text(text)
