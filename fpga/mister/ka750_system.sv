@@ -9,7 +9,7 @@ module ka750_system #(parameter PANEL_INPUTS=0)(
     input [7:0] write_data,
     output [7:0] host_read_data,
     output [13:0] debug_cs,
-    output [31:0] debug_wbus, debug_mbus, debug_cmi,
+    output [31:0] debug_wbus, debug_mbus, debug_cmi, debug_wh,
     output debug_stopped, debug_parity, debug_b_clock, debug_m_clock
 );
     wire [79:0] ccs_word;
@@ -216,6 +216,7 @@ module ka750_system #(parameter PANEL_INPUTS=0)(
     assign host_read_data = exec_read_valid ? exec_read_data :
         read_valid ? read_data : wd_read_valid ? wd_read_data : 8'hff;
     assign debug_cs=cs_address;
+    assign debug_wh=holding;
     assign debug_wbus=resolved_wbus;
     assign debug_mbus=shared_mbus;
     assign debug_cmi=cmi_local_data;

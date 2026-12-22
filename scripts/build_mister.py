@@ -106,6 +106,17 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     shutil.copy2(ROOT/'fpga/mister/timing.tcl',PROJECT/'timing.tcl')
     from front_panel_art import generate
     panel_art=generate(PROJECT/'panel/front-panel.mem')
+    from mister_programs import generate_vectors
+    from front_panel_art import FONT
+    vectors=generate_vectors()
+    if len(vectors)>512:raise ValueError('Diagnostic ROM overflow')
+    diag=PROJECT/'diagnostics';diag.mkdir()
+    (diag/'cpu-tests.hex').write_text(''.join(f'{v:010x}\n' for v in vectors+[0]*(512-len(vectors))))
+    glyphs=[]
+    for ch in range(128):
+        glyph=FONT.get(chr(ch),FONT[' '])
+        glyphs += [int(glyph[y*2:y*2+2],16) for y in range(7)]+[0]
+    (diag/'font.hex').write_text(''.join(f'{v:02x}\n' for v in glyphs))
     memory_mapping=None
     if clocked_memory:
         from fpga_memories import adapt
@@ -123,7 +134,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         dest.parent.mkdir(exist_ok=True)
         shutil.copy2(source,dest)
         sources.append(dest)
-    sources += [PROJECT/'ka750_system.sv',PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'emu.sv']
+    sources += [PROJECT/'ka750_system.sv',PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
     state_mapping=None
     if clocked_state:
         if not clocked_memory: raise ValueError('Clocked state requires clocked memories')
@@ -147,7 +158,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
-            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl')},
+            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex')},
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,
