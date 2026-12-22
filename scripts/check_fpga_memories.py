@@ -1,0 +1,48 @@
+"""Run original ROM initialization and 06B on the clocked FPGA memory mapping."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+ROOT=Path(__file__).resolve().parents[1]
+sys.path[:0]=[str(ROOT),str(ROOT/'scripts')]
+from build_mister import PROJECT
+from run_rom_initialization import RomInitializedPrefetch
+from run_wbus_diagnostic import original_file,original_test
+from tools.microcode.dcs import monitor_bit_map
+from tools.microcode.rdm import RtlRdm
+
+
+def run():
+    inputs=json.loads((ROOT/'reports/mister/inputs.json').read_text())
+    if not inputs['clocked_memory_mapping']: raise ValueError('Prepare with --clocked-memory first')
+    folder=ROOT/'reports/mister/memory-regression';folder.mkdir(parents=True,exist_ok=True)
+    tb=(ROOT/'tests/ka750/dpm_clock_bridge_tb.v').read_text()
+    tb=tb.replace('always #5 reference_osc=~reference_osc;',
+        'always #80 reference_osc=~reference_osc;\n    reg memory_clock=0;\n    always #5 memory_clock=~memory_clock;')
+    tb=tb.replace('begin #2000;end endtask','begin #32000;end endtask')
+    for call in ('ka750_dpm dpm(','ka750_mic mic(','ccs ccs_board('):
+        if tb.count(call)!=1: raise ValueError('FPGA memory fixture anchor changed')
+        tb=tb.replace(call,call+'.fpga_clk(memory_clock),')
+    source=folder/'bridge.sv';source.write_text(tb)
+    sources=[str(PROJECT/p) for p in inputs['source_files'] if p not in ('emu.sv','ka750_system.sv')]
+    exe=folder/'bridge.vvp'
+    result=subprocess.run(['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
+        '-s','dpm_clock_bridge_tb','-o',str(exe),str(source)]+sources,capture_output=True,text=True,timeout=60)
+    (folder/'compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
+    monitor=original_file('ECKAA.EXE');mapping,_=monitor_bit_map(monitor)
+    with RtlRdm(exe,folder/'rtl.log',cwd=PROJECT,response_timeout=120) as hardware:
+        diagnostic=RomInitializedPrefetch(original_test(0x6b)[1],hardware,mapping,monitor)
+        # 40000 oscillator ticks exceed the measured IN.INIT run length;
+        # this is only a wait budget. The actual RETURN/STOP and full trace
+        # remain mandatory, as are all original initialization loop counts.
+        diagnostic.initialization_oscillator_budget=40000
+        result=diagnostic.run()
+        if len(result['comparisons'])!=124: raise RuntimeError('FPGA memory mapping missed original comparisons')
+        result['original_initialization']=diagnostic.original_initialization
+        result['fpga_memory_mapping']=inputs['clocked_memory_mapping']
+        result['scope']='Sampled FPGA memories at fast:CPU oscillator ratio16; no hardware timing/electrical equivalence claim'
+    (folder/'execution.json').write_text(json.dumps(result,indent=2)+'\n')
+    print('PASS: clocked FPGA SRAM/ROM, unchanged ROM IN.INIT, original 06B 124 comparisons')
+
+
+if __name__=='__main__':run()

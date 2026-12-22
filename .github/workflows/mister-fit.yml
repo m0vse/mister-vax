@@ -21,9 +21,11 @@ jobs:
           path: |
             downloads/ka750/
             downloads/mister/
-          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json') }}
+            downloads/tu58/
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json') }}
       - run: python scripts/inspect_rom.py --fetch
-      - run: python scripts/build_mister.py --fetch --prepare-only
+      - run: python scripts/inspect_media.py --fetch
+      - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory
       - name: Check the synthesis integration boundary
         run: |
           sudo apt-get update && sudo apt-get install -y iverilog
@@ -40,6 +42,8 @@ jobs:
           quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
           docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
             quartus_sta -t timing.tcl 2>&1 | tee reports/mister/timing.log
+      - name: Original ROM initialization and 06B on the FPGA memory mapping
+        run: python scripts/check_fpga_memories.py
       - name: Collect Quartus reports
         if: always()
         run: python scripts/build_mister.py --summarize-only

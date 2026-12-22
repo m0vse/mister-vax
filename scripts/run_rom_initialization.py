@@ -14,8 +14,10 @@ from tools.microcode.rdm import RtlRdm
 
 
 class RomInitializedPrefetch(PrefetchDiagnostic):
+    initialization_oscillator_budget=100000
     def initialize_mic(self):
-        self.original_initialization=CpuInitialization(self.hardware,self.bit_map,self.monitor).run()
+        self.original_initialization=CpuInitialization(self.hardware,self.bit_map,self.monitor).run(
+            oscillator_budget=self.initialization_oscillator_budget)
         self.initialization_trace=[r for stage in self.original_initialization['stages'] for r in stage['trace']]
         self.hardware.load_dcs(0,[r for r in self.dcs_image if r is not None])
         self.mic_initialized=True

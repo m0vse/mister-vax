@@ -56,7 +56,7 @@ class CpuInitialization:
         h.command(31)
         self.stages.append({'stage':'ECKAA_DISABLE_CMI','trace':trace})
 
-    def run(self):
+    def run(self,oscillator_budget=100000):
         h=self.hardware
         h.command(37)  # Connect actual CCS and MIC before any FETCH clocks.
         self.monitor_reset_fetch_zero();self.disable_cmi()
@@ -64,7 +64,7 @@ class CpuInitialization:
         h.load_dcs(0,[self.record(0xc8000364030004704879,0x77),
                       self.record(0xc8000364030004701802,0x73)])
         h.fetch_dcs_zero();h.write(0xf802,0)
-        h.command(38,100000)  # Allow the real oscillator/STOP logic to run.
+        h.command(38,oscillator_budget)  # Allow the real oscillator/STOP logic to run.
         require(h.read_masked(0xf806,0x80)==0x80,'Original ROM initialization did not return and stop')
         trace=h.microinstruction_trace(limit=32768)
         require(len(trace)==2979,'Original ROM initialization execution length changed')

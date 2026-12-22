@@ -52,7 +52,7 @@ def framework(fetch):
                 dest.write_bytes(tar.extractfile(member).read())
 
 
-def prepare_project(fetch=False):
+def prepare_project(fetch=False,clocked_memory=False):
     if PROJECT.exists(): shutil.rmtree(PROJECT)
     PROJECT.mkdir(parents=True)
     framework(fetch)
@@ -95,6 +95,10 @@ def prepare_project(fetch=False):
         shutil.copy2(path,PROJECT/path.name)
     shutil.copy2(ROOT/'fpga/mister/vax750.sdc',PROJECT/'vax750.sdc')
     shutil.copy2(ROOT/'fpga/mister/timing.tcl',PROJECT/'timing.tcl')
+    memory_mapping=None
+    if clocked_memory:
+        from fpga_memories import adapt
+        memory_mapping=adapt(PROJECT/'vax',PROJECT/'ka750_system.sv')
     (PROJECT/'vax750.qpf').write_text('QUARTUS_VERSION = "17.0"\nPROJECT_REVISION = "vax750"\n')
     qsf=(PROJECT/'Template.qsf').read_text()
     qsf=qsf.replace('NUM_PARALLEL_PROCESSORS ALL','NUM_PARALLEL_PROCESSORS 2')
@@ -119,6 +123,7 @@ def prepare_project(fetch=False):
     report=ROOT/'reports/mister';report.mkdir(parents=True,exist_ok=True)
     (report/'inputs.json').write_text(json.dumps({
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
+        'clocked_memory_mapping':memory_mapping,
         'scope':'DPM/MIC/CCS plus functional RDM and standard MiSTer framework; no PCS/UBI/8085/memory/peripherals',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
         'synthesis_adaptations':[
@@ -154,10 +159,11 @@ if __name__=='__main__':
     parser.add_argument('--fetch',action='store_true')
     parser.add_argument('--prepare-only',action='store_true')
     parser.add_argument('--summarize-only',action='store_true')
+    parser.add_argument('--clocked-memory',action='store_true',help='Experimental 50MHz sampled SRAM and registered ROM reads')
     args=parser.parse_args()
     if args.summarize_only: summarize()
     else:
-        prepare_project(args.fetch)
+        prepare_project(args.fetch,args.clocked_memory)
         if not args.prepare_only:
             code=subprocess.call(['quartus_sh','--flow','compile','vax750'],cwd=PROJECT)
             if code==0:

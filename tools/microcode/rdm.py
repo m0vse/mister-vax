@@ -5,7 +5,8 @@ import subprocess
 
 
 class RtlRdm:
-    def __init__(self, executable, log_path, cwd=None, simulator_args=()):
+    def __init__(self, executable, log_path, cwd=None, simulator_args=(), response_timeout=5):
+        self.response_timeout=response_timeout
         self.log = log_path.open('w')
         self.process = subprocess.Popen(['vvp', str(executable)]+list(simulator_args), stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.log,
@@ -21,7 +22,7 @@ class RtlRdm:
             raise
 
     def _line(self):
-        if not self.selector.select(timeout=5):
+        if not self.selector.select(timeout=self.response_timeout):
             raise TimeoutError('RDM RTL response timed out')
         response = self.process.stdout.readline().strip()
         if not response:
