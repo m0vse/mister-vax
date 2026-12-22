@@ -140,9 +140,12 @@ module ka750_system(
 `endif
     // ECKAA START_EXECUTION uses F801 for the initial word while forcing
     // CS base 1800. This is the functional RDM boundary, not its full netlist.
-    wire [13:0] dcs_read_address=mic_mode && !micro_addr_inh_l ? {cs_address[13:6],dcs.pointer} : cs_address;
-    rdm_control_store dcs(host_clk,reset,write,address,write_data,dcs_read_address,
-        dcs_control[2],store_write_valid,physical_word,control_file);
+    wire [5:0] dcs_pointer;
+    wire [13:0] dcs_read_address=!micro_addr_inh_l ? {cs_address[13:6],dcs_pointer} : cs_address;
+    rdm_control_store dcs(.host_clk(host_clk),.reset(reset),.write(write),
+        .address(address),.write_data(write_data),.cs_address(dcs_read_address),
+        .trace_enable(dcs_control[2]),.write_valid(store_write_valid),
+        .physical_word(physical_word),.control_file(control_file),.read_pointer(dcs_pointer));
     rdm_control_store_pins pins(physical_word,mapped_word);
     rdm_microcycle_control execution(
         .host_clk(host_clk),.reset(reset),.enabled(literal_mode),
@@ -171,8 +174,8 @@ module ka750_system(
         .dpm_m_clk_en_h(dpm_m_en),.dpm_d_clk_en_h(dpm_d_en),.dpm_dst_rmode_h(dpm_dst),
         .dpm_d_size_h(dpm_size),.dpm_mseq_init_l(mseq_init_l),.cs_parity_error_h(mic_mode ? cs_par_error : 1'b0),
         .fp_res_op_l(1'b1),.ubi_force_tb_pe_l(1'b1),.ubi_force_cache_pe_l(1'b1),
-        .micro_vector_h(mic_vector),.cs_msrc_h(mic_mode ? control_word[68:64] : dpm.msrc_h),
-        .cs_wctrl_h(mic_mode ? control_word[30:25] : dpm.wctrl_h),.cs_bus_h(mic_mode ? control_word[24:20] : ubi_bus_fpa[8:4]),
+        .micro_vector_h(mic_vector),.cs_msrc_h(control_word[68:64]),
+        .cs_wctrl_h(control_word[30:25]),.cs_bus_h(ubi_bus_fpa[8:4]),
         .mbus_l(shared_mbus),.mbus_out_l(mic_mbus_drive),.wbus_h(resolved_wbus),.wbus_out_h(mic_wbus_drive),
         .ubi_int_grant_h(1'b0),.dpm_psl_cm_h(dpm_cm),.dpm_ld_osr_l(dpm_osr),
         .xbuf_out_h(mic_xbuf),.xbuf_h(dpm_xbuf),.msrc_xb_h(mic_msrc_xb),.utrap_l(mic_utrap_l),

@@ -8,11 +8,13 @@ module rdm_control_store(
     input trace_enable,
     output write_valid,
     output [79:0] physical_word,
-    output [7:0] control_file
+    output [7:0] control_file,
+    output [5:0] read_pointer
 );
     reg [87:0] store[0:63];
     reg [5:0] pointer;
     reg [3:0] lane;
+    assign read_pointer=pointer;
     assign write_valid = address==16'hf800 || address==16'hf801;
     // Trace mode uses this RAM for history rather than driving micro-orders.
     wire selected = cs_address[13:6]==8'h60 && !trace_enable;

@@ -13,7 +13,7 @@ module emu (
         .clk_sys(CLK_50M), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
         .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout),
-        .ioctl_wait(1'b0), .ioctl_din(8'hff), .ioctl_upload_req(1'b0),
+        .ioctl_wait(|settle_count), .ioctl_din(8'hff), .ioctl_upload_req(1'b0),
         .status_menumask(16'b0), .status_set(1'b0), .info_req(1'b0)
     );
     reg [9:0] powerup=0;
@@ -28,14 +28,22 @@ module emu (
     reg [15:0] address=0;
     reg [7:0] write_data=0;
     reg write=0;
+    // FETCH/STEP controls must settle through the slower CPU clock before
+    // the next host write. Backpressure keeps that true for fast downloads.
+    reg [11:0] settle_count=0;
     always @(posedge CLK_50M) begin
         write<=0;
+        if(reset) settle_count<=0;
+        else if(|settle_count) settle_count<=settle_count-1'b1;
         if(reset || !downloading) lane<=0;
-        else if(ioctl_wr && ioctl_index==1) begin
+        else if(ioctl_wr && ioctl_index==1 && !(|settle_count)) begin
             case(lane)
                 0: begin address[7:0]<=ioctl_dout; lane<=1; end
                 1: begin address[15:8]<=ioctl_dout; lane<=2; end
-                2: begin write_data<=ioctl_dout; write<=1; lane<=0; end
+                2: begin
+                    write_data<=ioctl_dout; write<=1; lane<=0;
+                    settle_count<=12'hfff;
+                end
             endcase
         end
     end
