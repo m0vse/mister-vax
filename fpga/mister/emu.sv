@@ -103,6 +103,13 @@ module emu (
         else if(status[11]) console_start_pending<=1;
         else if(ram_initialized) console_start_pending<=0;
     end
+    // A capacity change is a guest power cycle. Hold CPU reset throughout
+    // clearing, rather than giving slow B-clock state a one-host-clock pulse.
+    reg ram_configuring=0;
+    always @(posedge clk_sys or posedge asynchronous_reset)
+        if(asynchronous_reset) ram_configuring<=0;
+        else if(ram_reconfigure) ram_configuring<=1;
+        else if(ram_initialized) ram_configuring<=0;
     wire console_start=ram_initialized && (status[11] || console_start_pending);
     vax750_cmi_ddram main_ram(.clk(clk_sys),.power_reset(asynchronous_reset),
         .abort_request(reset | test_reset | boot_reset),.reconfigure(ram_reconfigure),
@@ -156,7 +163,7 @@ module emu (
         .console_halt_l(console_halt_l),.usec_clk_h(usec_divider<12),
         .panel_boot_h(panel_boot), .panel_start_h(panel_start), .panel_lock_h(panel_lock),
         .reference_osc(oscillator_divider[3]), .host_clk(clk_sys),
-        .reset(reset | test_reset | boot_reset), .write(boot_busy ? boot_write : test_busy ? test_write : write),
+        .reset(reset | test_reset | boot_reset | ram_configuring), .write(boot_busy ? boot_write : test_busy ? test_write : write),
         .address(machine_address), .write_data(boot_busy ? boot_data : test_busy ? test_data : write_data),
         .host_read_data(read_data), .debug_cs(cs), .debug_wbus(wbus),
         .debug_mbus(mbus), .debug_cmi(cmi), .debug_wh(wh), .debug_stopped(stopped),

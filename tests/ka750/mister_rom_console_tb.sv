@@ -132,6 +132,19 @@ module mister_rom_console_tb;
             end
         end
         $fclose(f);
+        // Capacity changes must hold the slow CPU in reset until DDR clear
+        // completes. Capture above preserves the useful console transcript.
+        dut.hps_io.controls[14:12]=1;repeat(8) @(negedge clk);
+        if(dut.ram_bytes!==24'h020000 || dut.ram_initialized!==0)
+            $fatal(1,"OSD RAM size change did not reach the backend");
+        while(!dut.ram_initialized) begin
+            if(dut.machine.reset!==1) $fatal(1,"CPU left reset during RAM reconfiguration");
+            @(negedge clk);
+        end
+        repeat(8) @(negedge clk);
+        if(dut.machine.reset!==0 || dut.machine.memory.slave.ram_bytes!==24'h020000 ||
+           ddr.memory['h200]!==64'b0)
+            $fatal(1,"RAM reconfiguration did not clear memory and release CPU");
         $display("PASS: unchanged ROM IN.INIT and console execute; PS/2 CPU registers and CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;
     end
