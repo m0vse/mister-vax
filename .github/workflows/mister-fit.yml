@@ -25,6 +25,7 @@ jobs:
             downloads/mister/
             downloads/tu58/
           key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json') }}
+          restore-keys: mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/inspect_media.py --fetch
       - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory

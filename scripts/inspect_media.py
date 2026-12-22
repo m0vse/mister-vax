@@ -54,6 +54,6 @@ for entry in json.loads((ROOT/'firmware/media.json').read_text()):
         result['file']=meta;result['validation']=validation
     results.append(result)
     print(entry['id']+': hash checked, extracted'+(' and all 1024 PCS words pass parity' if entry['format']=='ods2' else ' diagnostic catalog'))
-summary={'scope':'Original media and PCS patch verification; full base ROM and CPU self-test still unavailable',
+summary={'scope':'Original media and PCS patch verification only; base ROM is checked separately by inspect_rom.py; complete CPU self-test is not run here',
          'media':results,'full_base_rom_verified':False,'cpu_selftest':'not run'}
 (reports/'media.json').write_text(json.dumps(summary,indent=2)+'\n')
