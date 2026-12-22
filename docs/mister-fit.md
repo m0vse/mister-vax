@@ -157,3 +157,7 @@ the build summary never equates successful fitting with timing closure.
 ## Front panel
 
 The default video view now includes an [11/750 front panel](front-panel.md), with OSD switches connected to the DPM and an optional bus monitor. The indexed artwork uses an additional synchronous ROM; capacity figures from earlier fits exclude it. RUN remains explicitly unavailable until console state is implemented.
+
+## Measured 25 MHz baseline
+
+[Run 51041726861](https://github.com/m0vse/mister-vax/actions/runs/51041726861), commit `16c875e`, completed fitting and the FPGA-memory ROM/06B regression successfully before the panel artwork was added. It used 15,186 ALMs (36%), 949,650 memory bits (17%), 158 RAM blocks (29%) and 33 DSP blocks (29%). The split rising-edge ROM/falling-edge SRAM revision achieved analyzed setup **+0.096 ns**, hold **+0.248 ns**, recovery **+3.912 ns** and removal **+0.931 ns**. This improves the measured paths without treating CPU paths as false paths. Ten internal clocks remain unconstrained and the source bus/latch network still produces combinational loops, so this is not full timing closure. Later panel builds must be measured separately.

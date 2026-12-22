@@ -77,9 +77,11 @@ def generate(path):
     for cx in (490,541,596): circle(cx,55,2,3)
     text(25,111,'F12: PANEL CONTROLS / RUN AND TU58 AWAIT CONSOLE INTEGRATION',4)
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_text(''.join(f'{p:03x}\n' for p in pixels))
+    # Explicit 17-bit address depth avoids implicit Quartus ROM padding.
+    pixels += [0]*(131072-len(pixels))
+    path.write_text(''.join(f'{p:09b}\n' for p in pixels))
     return {'file':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
-            'width':width,'height':height,'bits_per_pixel':9,'source':'procedural original artwork'}
+            'width':width,'height':height,'bits_per_pixel':9,'address_depth':len(pixels),'source':'procedural original artwork'}
 
 if __name__=='__main__':
     import sys

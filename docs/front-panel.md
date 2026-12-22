@@ -23,13 +23,13 @@ The switches drive the existing DPM hardware inputs; they do not implement a boo
 
 ## Implemented scope
 
-POWER reflects virtual power with the FPGA PLL locked. ERROR displays the existing diagnostic parity latch; the original dim/bright control-store/double-error behavior is not yet reproduced. Reset drives the existing integration reset boundary while its unlocked pushbutton is held; exact PCS/UBI reset distribution is not yet implemented. The action selector reaches the DPM but does not cause a complete power-up boot in the current incomplete system.
+POWER reflects virtual power with the FPGA PLL locked. ERROR displays the existing diagnostic parity latch; the original dim/bright control-store/double-error behavior is not yet reproduced. Reset drives the existing integration reset boundary while its unlocked pushbutton is held, with one 25 MHz host-clock cycle of registered selection latency; exact PCS/UBI reset distribution is not yet implemented. The action selector reaches the DPM but does not cause a complete power-up boot in the current incomplete system.
 
 RUN is gray to indicate unavailable console state. The video module has separate `run_known`/`run_lamp` inputs for later console integration. TU58 activity and remote FAULT/TEST/CARRIER stay inactive until those devices exist. RDM register-file downloading is not represented as tape activity.
 
 ## Implementation and validation
 
-`panel_controls.sv` encodes the switches. `panel_video.sv` renders a two-clock synchronous 640×128 indexed ROM; `scripts/front_panel_art.py` generates its pixels with no external fonts or photographed image data. The artwork's SHA-256 is recorded in the build manifest. Both panel and bus views share aligned sync and blanking pipelines. The ROM adds 737,280 raw storage bits before FPGA packing; inspect each Quartus report for actual resource use.
+`panel_controls.sv` encodes the switches. `panel_video.sv` renders a two-clock synchronous 640×128 indexed ROM; `scripts/front_panel_art.py` generates its pixels with no external fonts or photographed image data. The artwork's SHA-256 is recorded in the build manifest. Both panel and bus views share aligned sync and blanking pipelines. Exact-width binary ROM words avoid hexadecimal padding/truncation warnings. The visible art contains 737,280 bits, with zero padding to the 17-bit ROM address depth; inspect each Quartus report for actual resource use.
 
 `python scripts/check_mister.py` runs the existing CPU integration checks plus:
 
@@ -39,3 +39,9 @@ RUN is gray to indicate unavailable console state. The video module has separate
 - The complete `emu` wrapper: OSD settings reach the actual DPM pins, secure positions inhibit Panel Reset, service Reset remains available, and Off holds the guest in reset. Only HPS/PLL inputs are stubbed for this integration test.
 
 These checks run before every MiSTer Quartus fit in CI, and the preview is included in the fit artifact. The underlying ROM initialization and diagnostic 06B tests still run against the FPGA memory adaptation after compilation. A fitted RBF remains an experimental diagnostic image, not an operating-system boot image.
+
+## Trying a fitted diagnostic image
+
+Download the `mister-quartus-fit` artifact from a successful [MiSTer workflow run](https://github.com/m0vse/mister-vax/actions/workflows/mister-fit.yml). Review `result.json` for that revision's resource and timing results. Copy its `vax750.rbf` to the MiSTer SD card's `_Computer` directory and select it from MiSTer. The archive also contains `front-panel.png`, build provenance, and the six `literal-*.RDM` programs.
+
+The first visual checks are a lit POWER lamp, gray RUN, boot A, action Halt, and key Local. OSD changes should move the highlighted switch positions. Off should extinguish POWER while retaining video and OSD access. To exercise the CPU, select Bus monitor and load a literal `.RDM` program through **Load register writes**. Inspect the host-readback row's low byte against the program filename as described in [the fit guide](mister-fit.md). This is a manual hardware check; simulation and a generated programming file do not establish successful operation on the board.

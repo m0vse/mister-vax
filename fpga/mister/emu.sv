@@ -35,7 +35,15 @@ module emu (
         .power_good(pll_locked), .fp_boot_h(panel_boot), .fp_start_h(panel_start),
         .lrd_h(panel_lrd), .fp_lock_h(panel_lock), .power_on(panel_power),
         .pb_init_l(panel_init_l), .remote_enabled(panel_remote));
-    wire reset=!panel_power | !panel_init_l | RESET | !pll_locked | status[0] | buttons[1] | !(&powerup);
+    // Register OSD/key decoding before it reaches the CPU's half-cycle RAM
+    // paths. Board reset/PLL loss still assert asynchronously; panel/service
+    // selection changes take one host clock, far shorter than a button press.
+    wire asynchronous_reset=RESET | !pll_locked;
+    wire reset_request=!panel_power | !panel_init_l | status[0] | buttons[1] | !(&powerup);
+    reg reset=1;
+    always @(posedge clk_sys or posedge asynchronous_reset)
+        if(asynchronous_reset) reset<=1;
+        else reset<=reset_request;
     // Slow oscillator for initial physical bring-up, not original CPU speed.
     reg [3:0] oscillator_divider=0;
     always @(posedge clk_sys) oscillator_divider<=oscillator_divider+1'b1;

@@ -9,8 +9,8 @@ module vax750_panel_video(
     input run_known, run_lamp,
     output reg [23:0] rgb
 );
-    (* ramstyle = "M10K" *) reg [8:0] art [0:81919];
-    initial $readmemh("panel/front-panel.hex",art);
+    (* ramstyle = "M10K" *) reg [8:0] art [0:131071];
+    initial $readmemb("panel/front-panel.mem",art);
     wire [16:0] row={10'b0,y[6:0]};
     wire [16:0] address=(row<<9)+(row<<7)+{7'b0,x};
     reg [8:0] pixel;

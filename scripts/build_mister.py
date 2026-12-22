@@ -105,7 +105,7 @@ def prepare_project(fetch=False,clocked_memory=False):
     shutil.copy2(ROOT/'fpga/mister/vax750.sdc',PROJECT/'vax750.sdc')
     shutil.copy2(ROOT/'fpga/mister/timing.tcl',PROJECT/'timing.tcl')
     from front_panel_art import generate
-    panel_art=generate(PROJECT/'panel/front-panel.hex')
+    panel_art=generate(PROJECT/'panel/front-panel.mem')
     memory_mapping=None
     if clocked_memory:
         from fpga_memories import adapt
