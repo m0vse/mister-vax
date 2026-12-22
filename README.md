@@ -4,6 +4,12 @@ Recreate original VAX hardware in FPGA logic, with machine-specific microcode an
 
 This is an experimental hardware recreation, not a working VAX system. DPM, MIC and CCS compile with the downstream overlay. The physical microcode ROM dump is recovered; system integration still prevents booting. A [MiSTer wrapper and Quartus synthesis/fit workflow](docs/mister-fit.md) now exercise the DE10-Nano target with the standard framework. The default video view includes an [11/750 front panel](docs/front-panel.md), with OSD switches wired to the DPM. MIC request spacing remains experimental; see the [protocol investigation](docs/mic-status-protocol.md).
 
+The [original ROM console](docs/rom-console.md) now has a maintenance-entry
+path with local keyboard input and a scrolling terminal beneath the panel.
+F12 **Start VAX ROM console** enters it; `D/G 0 12345678` and `E/G 0` exercise
+the actual CPU register through the unchanged microcode. Full cold boot and
+CMI main RAM remain unimplemented.
+
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git
 cd mister-vax
@@ -31,16 +37,19 @@ python3 scripts/run_d_diagnostic.py
 python3 scripts/run_remaining_diagnostics.py --verify
 # Original ROM IN.INIT, then original 06B with/without the experimental guard:
 python3 scripts/run_rom_initialization.py
+# Original ROM console and actual register deposit/examine:
+python3 scripts/run_console_firmware.py
 # Prepare the MiSTer project and check its connected hardware boundary:
 python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
 python3 scripts/check_mister.py
+python3 scripts/check_rom_console.py
 ```
 
 Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka750/rtl`, applies documented mechanical corrections, restores constants from the pinned DEC machine definition, and adds the component/sequencer overlay. Rebuilds replace only that generated directory. Logs, compiled simulation objects and a machine-readable summary appear in `reports/ka750/`.
 
 CI builds DPM, MIC and CCS separately and runs the original dedicated diagnostics 003–00D. A separate full-catalog sweep enforces 31 additional original passes, for **42 required DPM diagnostics out of 232**. Each new pass has an injected fault detected by its original comparison. The remaining **190 entries are explicitly blocked or failing**, with per-test evidence in CI artifacts; green CI does not mean the full catalog passes. 06B now runs with the actual MIC and explicit bus-executed cache/TB initialization. See the [full catalog report, repairs and limitations](docs/dpm-suite.md).
 
-The separate MiSTer fit now passes analyzed setup/hold/recovery/removal with zero unconstrained clocks and zero combinational loops, using 40% of ALMs and 17% of block-memory bits. See the [measured fit and remaining I/O coverage](docs/mister-fit.md). The sampled FPGA configuration passes ROM initialization/06B and forty other diagnostics locally and in CI; SPA 024 retains its documented baseline failure. This does not establish complete CPU self-test, OS boot or hardware validation.
+The separate MiSTer fit now passes analyzed setup/hold/recovery/removal with zero unconstrained clocks and zero combinational loops, in the earlier verified configuration. See the [measured fit and remaining I/O coverage](docs/mister-fit.md). The sampled FPGA configuration passes ROM initialization/06B and forty other diagnostics locally and in CI; SPA 024 retains its documented baseline failure. This does not establish complete CPU self-test, OS boot or hardware validation.
 
 - [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
 - [Firmware recovery, original diagnostic tapes and remaining blockers](docs/firmware-recovery.md)

@@ -65,6 +65,13 @@ keyboard is connected locally; external UART routing is not implemented.
 - [Gate-array manual](https://pbx.sh/files/comet/EK-GA750-RM-001/), CON pp.133–139:
   register aliasing, D-clock gating and halt state. The parallel byte transport
   replaces serial shifters; it does not claim original UART baud/framing timing.
+- The same print set, control-panel sheet D-CS-5413795-0-1, E1 pins8/12/13/11:
+  J1-5 LOCK is the second XOR's output, not the intermediate first XOR. Thus
+  LOCK is low in Local/Remote and high in the Secure positions. The older
+  model incorrectly exposed the intermediate output; the firmware rejected
+  every local input with BEL. The corrected LOCK also drives the original
+  FPS3 mux and CON Ctrl/P inhibit. SW4 passes that low level to PB INIT L.
+  CI now tests both real Local command round trips and Secure BEL rejection.
 - The same print set, DPM13 E92 (DC620 TOK), drives TIMER SERVICE to DPM16/SAC.
   Upstream declared this net without a driver, producing an unknown branch
   immediately after the first prompt. The system now supplies functional TOK

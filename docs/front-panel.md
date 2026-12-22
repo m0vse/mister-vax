@@ -21,7 +21,7 @@ The switches drive the existing DPM hardware inputs; they do not implement a boo
 
 ## Hardware references
 
-- [April 1985 KA750 maintenance prints](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf#page=278), sheet **D-CS-5413795-0-1**: boot/action contacts, key contacts, E1 XOR gates and reset pushbutton. The raw `FRONT PANEL LOCK H` output is high in Local/Remote and low in Secure/Remote-Secure. The signal name must not be used to infer its polarity.
+- [April 1985 KA750 maintenance prints](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf#page=278), sheet **D-CS-5413795-0-1**: boot/action contacts, key contacts, E1 XOR gates and reset pushbutton. E1 pin8 is the first XOR output; it feeds a second XOR with pin13 pulled high. J1-5 `FRONT PANEL LOCK H` comes from pin11 and is low in Local/Remote, high in Secure/Remote-Secure. The earlier model incorrectly used pin8; real console input exposed that polarity error. Panel Reset passes the low LOCK level through SW4 to PB INIT L.
 - Pinned upstream `comet-microcode/DEFIN.MIC`, notes 10/11: exact boot and action pin encodings. `INIT.MIC` consumes them through FPS1/FPS2.
 - Original **DPM15–17**, implemented by upstream `but.v`: FPS1 (`34`) reads `{CON HALT L, FP START[1:0]}`, FPS2 (`33`) reads `{0, FP BOOT[1:0]}`, FPS3 (`32`) reads `{0, SYNCHR ACLO H, FRONT PANEL LOCK H}`.
 - [VAX hardware handbook](https://www.vaxhaven.com/images/9/9c/EK-VAXV3-HB-001.pdf#page=114), printed pages 102–104: panel operation and lamp meanings. RUN indicates console program mode, rather than simply a running CPU clock.
@@ -36,7 +36,7 @@ The switches drive the existing DPM hardware inputs; they do not implement a boo
 
 POWER reflects virtual power with the FPGA PLL locked. ERROR displays the existing diagnostic parity latch; the original dim/bright control-store/double-error behavior is not yet reproduced. Reset drives the existing integration reset boundary while its unlocked pushbutton is held, with one 25 MHz host-clock cycle of registered selection latency; exact PCS/UBI reset distribution is not yet implemented. The action selector reaches the DPM but does not cause a complete power-up boot in the current incomplete system.
 
-RUN is gray to indicate unavailable console state. The video module has separate `run_known`/`run_lamp` inputs for later console integration. TU58 activity and remote FAULT/TEST/CARRIER stay inactive until those devices exist. RDM register-file downloading is not represented as tape activity.
+RUN is gray while console state is unavailable. With the [original ROM console](rom-console.md) active, the CON HALT state supplies the known program-mode lamp state; this is separate from whether CPU microclocks are running. TU58 activity and remote FAULT/TEST/CARRIER stay inactive until those devices exist. RDM register-file downloading is not represented as tape activity.
 
 ## Implementation and validation
 
@@ -68,5 +68,7 @@ The one-action engine uses the original six long-literal microprograms and
 54 register comparisons shared with the existing wrapper regression. Expected
 values are comparator inputs only; actual RDM readbacks determine the result.
 A broken-readback injection must report FAIL. Service Reset cancels a running
-test and clears its result. This is a CPU datapath smoke test; actual VAX
-console firmware and a complete CPU/system self-test remain unimplemented.
+test and clears its result. This is a CPU datapath smoke test. The separate
+**Start VAX ROM console** action now enters the real console microcode through
+a maintenance bootstrap; complete cold boot and CPU/system self-test remain
+unimplemented.

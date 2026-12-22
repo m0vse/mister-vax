@@ -87,6 +87,13 @@ module mister_rom_console_tb;
         command("D/G 1 89ABCDEF",">>>");
         command("E/G 1","00000001      89ABCDEF");
         command("E/G 0","00000000      12345678");
+        // The real console must reject input in Secure and recover in Local.
+        dut.hps_io.controls[8:6]=1;repeat(8) @(negedge clk);transcript="";
+        key("E");expect_text("\007");
+        if(contains("E") || dut.machine.dpm.frnt_pnl_lock_h!==1)
+            $fatal(1,"Secure console accepted a command character");
+        dut.hps_io.controls[8:6]=0;repeat(8) @(negedge clk);
+        command("E/G 0","00000000      12345678");
         if(dut.terminal.input_overrun) $fatal(1,"Keyboard FIFO lost input");
         // Capture actual combined panel/terminal pixels after commands complete.
         @(negedge dut.VGA_VS);@(posedge dut.VGA_VS);

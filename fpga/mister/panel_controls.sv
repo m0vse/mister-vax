@@ -23,9 +23,11 @@ module vax750_panel_controls(
         3: lrd_h=2'b00;
         default: lrd_h=2'b11;
     endcase
-    // Raw E1 XOR output: asserted in Local/Remote, despite signal's name.
-    assign fp_lock_h=lrd_h[0]^lrd_h[1];
+    // D-CS-5413795-0-1: E1 pins9/10 -> pin8 XOR, then pin8
+    // goes to pin12; pin13 is pulled high. J1-5 is pin11, the SECOND
+    // XOR output: LOCK is high in Secure/Remote-Secure, low in Local/Remote.
+    assign fp_lock_h=~(lrd_h[0]^lrd_h[1]);
     assign power_on=power_good && key_position<4;
-    assign pb_init_l=!(reset_button && power_on && fp_lock_h);
+    assign pb_init_l=!(reset_button && power_on && !fp_lock_h);
     assign remote_enabled=power_on && (key_position==2 || key_position==3);
 endmodule

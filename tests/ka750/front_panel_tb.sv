@@ -23,11 +23,12 @@ module front_panel_tb;
         for(p=0;p<2;p=p+1) for(g=0;g<2;g=g+1) begin
             key=k;boot=b;action=a;pressed=p;good=g;
             case(a) 0:expected_start=3;1:expected_start=2;2:expected_start=0;3:expected_start=1;endcase
-            expected_lock=(k==0 || k==2);
+            // Contact table + E1 pin11, not intermediate XOR pin8.
+            expected_lock=!(k==0 || k==2);
             expected_power=g && k<4;
             #10;
             if(fb !== (2'b11-boot) || fs !== expected_start || lock !== expected_lock ||
-               power !== expected_power || init_l !== !(p && expected_power && expected_lock) ||
+               power !== expected_power || init_l !== !(p && expected_power && !expected_lock) ||
                remote !== (expected_power && (k==2 || k==3)))
                 $fatal(1,"Panel encoder mismatch k=%d b=%d a=%d p=%d g=%d",k,b,a,p,g);
             selector=6'h34;#10;

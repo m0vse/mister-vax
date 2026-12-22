@@ -23,3 +23,16 @@ class ConsoleRegistersTest(unittest.TestCase):
                 str(ROOT/'models/ka750/ubi/timer.v')],check=True,capture_output=True,text=True,timeout=30)
             result=subprocess.run(['vvp',str(exe)],check=True,capture_output=True,text=True,timeout=30)
             self.assertIn('PASS:',result.stdout)
+
+    def test_keyboard_fifo_and_terminal_scroll(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);(root/'diagnostics').mkdir()
+            # This protocol-only test does not inspect glyph pixels. The full
+            # emu regression uses the generated real font and captures VGA.
+            (root/'diagnostics/font.hex').write_text('00\n'*1024)
+            exe=root/'terminal.vvp'
+            subprocess.run(['iverilog','-g2012','-s','terminal_tb','-o',str(exe),
+                str(ROOT/'tests/ka750/terminal_tb.sv'),str(ROOT/'fpga/mister/terminal.sv')],
+                check=True,capture_output=True,text=True,timeout=30)
+            result=subprocess.run(['vvp',str(exe)],cwd=root,check=True,capture_output=True,text=True,timeout=30)
+            self.assertIn('PASS:',result.stdout)

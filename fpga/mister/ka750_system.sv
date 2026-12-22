@@ -89,7 +89,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0)(
     end
     ka750_console console_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),
-        .panel_lock_h(PANEL_INPUTS ? ~panel_lock_h : 1'b0),
+        .panel_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
         .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(console_wbus),
         .rx_data(console_rx_data),.rx_valid(CONSOLE && console_rx_valid),.tx_ready(console_tx_ready),
         .rx_toggle(console_rx_toggle),.tx_toggle(console_tx_toggle),.tx_data(console_tx_data),

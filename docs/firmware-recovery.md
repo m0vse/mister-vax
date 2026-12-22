@@ -35,6 +35,16 @@ python3 scripts/run_rom_initialization.py
 python3 -m unittest discover -s tests -v
 ```
 
+## Interactive ROM console
+
+The [original console bring-up](rom-console.md) now runs the ROM parser through
+functional CON/TOK register interfaces. A maintenance bootstrap calls IN.INIT
+and enters CN.TYPE.PC; native execution verifies the real prompt and register
+deposit/examine round trips against the unmodified ROM. The same interaction
+is mandatory in the sampled MiSTer fit workflow. This is not complete original
+power-up initialization, memory sizing or microverify. The optional RDM 8085
+is separate from the normal CPU-microcoded console.
+
 ## Original binaries recovered
 
 | Cartridge | Extracted content |

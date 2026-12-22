@@ -27,7 +27,7 @@ module front_panel_emu_tb;
     initial begin
         settle;rst=0;repeat(1100) @(negedge clk);
         if(dut.reset !== 0 || dut.machine.dpm.fp_boot_h !== 3 ||
-           dut.machine.dpm.fp_start_h !== 3 || dut.machine.dpm.frnt_pnl_lock_h !== 1)
+           dut.machine.dpm.fp_start_h !== 3 || dut.machine.dpm.frnt_pnl_lock_h !== 0)
             $fatal(1,"Default panel not connected to actual DPM");
         dut.hps_io.controls[3:2]=3;dut.hps_io.controls[5:4]=2;settle;
         if(dut.machine.dpm.fp_boot_h !== 0 || dut.machine.dpm.fp_start_h !== 0)
@@ -35,7 +35,7 @@ module front_panel_emu_tb;
         dut.hps_io.controls[9]=1;settle;
         if(dut.reset !== 1) $fatal(1,"Local panel Reset ignored");
         dut.hps_io.controls[8:6]=1;settle;
-        if(dut.reset !== 0 || dut.machine.dpm.frnt_pnl_lock_h !== 0)
+        if(dut.reset !== 0 || dut.machine.dpm.frnt_pnl_lock_h !== 1)
             $fatal(1,"Secure key failed to inhibit panel Reset");
         dut.hps_io.controls[0]=1;settle;
         if(dut.reset !== 1) $fatal(1,"Explicit service reset failed");
