@@ -175,7 +175,7 @@ module ka750_system(
         .dpm_d_size_h(dpm_size),.dpm_mseq_init_l(mseq_init_l),.cs_parity_error_h(mic_mode ? cs_par_error : 1'b0),
         .fp_res_op_l(1'b1),.ubi_force_tb_pe_l(1'b1),.ubi_force_cache_pe_l(1'b1),
         .micro_vector_h(mic_vector),.cs_msrc_h(control_word[68:64]),
-        .cs_wctrl_h(control_word[30:25]),.cs_bus_h(ubi_bus_fpa[8:4]),
+        .cs_wctrl_h(control_word[30:25]),.cs_bus_h(control_word[24:20]),
         .mbus_l(shared_mbus),.mbus_out_l(mic_mbus_drive),.wbus_h(resolved_wbus),.wbus_out_h(mic_wbus_drive),
         .ubi_int_grant_h(1'b0),.dpm_psl_cm_h(dpm_cm),.dpm_ld_osr_l(dpm_osr),
         .xbuf_out_h(mic_xbuf),.xbuf_h(dpm_xbuf),.msrc_xb_h(mic_msrc_xb),.utrap_l(mic_utrap_l),
