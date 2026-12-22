@@ -89,6 +89,8 @@ jobs:
       - run: python scripts/run_literal_integrity_diagnostic.py
       - name: DPM 009 ALK and ALP opcode decode
         run: python scripts/run_opcode_diagnostic.py
+      - name: DPM 00A RTMP0 scratchpad operational test
+        run: python scripts/run_scratchpad_diagnostic.py
       - name: Literal storage-bit fault regression
         run: python scripts/probe_literal_register_fault.py --bit 2 --value 0
       - run: python -m unittest discover -s tests -v

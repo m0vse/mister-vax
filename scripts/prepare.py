@@ -73,6 +73,16 @@ def repair_alp_bcd_bypass(text):
     return text.replace(original, original + "\n\t\t(~dmove_h) &")
 
 
+def repair_destination_inhibit_port(text):
+    # DPM17 E69 DINH receives MIC07 GEN DEST INH L (connector B18), pin 29.
+    # Both hierarchy boundaries must receive this external MIC signal.
+    pattern = r'output(\s+)gen_dest_inh_l,'
+    text, count = re.subn(pattern, r'input\1gen_dest_inh_l,', text)
+    if count != 1:
+        raise ValueError('DPM destination-inhibit port repair anchor changed')
+    return text
+
+
 def recovered_definitions():
     # Numeric encodings come from DEC's recovered machine definition, not guesses.
     definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
@@ -102,6 +112,8 @@ def prepare(model):
         text = normalize_literals(path.read_text())
         if path.name == 'dpath.v' and path.parent.name == 'dpm':
             text = repair_dpm_parity(text)
+        if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
+            text = repair_destination_inhibit_port(text)
         if path.name == 'alpaludec.v':
             text = repair_alp_bcd_bypass(text)
         if path.name == 'sac.v':

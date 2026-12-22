@@ -38,6 +38,7 @@ def compile_clock_bridge(folder, literal_faults=False):
     command = ['iverilog', '-g2012', '-I', str(rtl/'inc'), '-s', 'dpm_clock_bridge_tb',
                '-o', str(executable), str(ROOT/'tests/ka750/dpm_clock_bridge_tb.v'),
                str(ROOT/'models/ka750/rdm/clock_registers.v'),
+               str(ROOT/'models/ka750/rdm/wbus_registers.v'),
                str(ROOT/'models/ka750/rdm/control_store.v'),
                str(ROOT/'models/ka750/rdm/control_store_pins.v'),
                str(ROOT/'models/ka750/rdm/microcycle_control.v')]+list(map(str, sources))

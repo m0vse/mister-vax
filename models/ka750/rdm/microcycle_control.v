@@ -1,6 +1,6 @@
 // Functional RDM control-file execution boundary. DPM latches micro-orders at
 // the ending edge of active-low M CLOCK; execute its CF during that microcycle.
-// CF bits are active-low: 2 STOP, 3 TRACE, 4 WBUS->WH.
+// CF bits are active-low: 2 STOP, 3 TRACE, 4 WBUS->WH, 5 WD->WBUS.
 module rdm_microcycle_control(
     input host_clk, reset, enabled, capture_enable,
     input write,
@@ -14,9 +14,11 @@ module rdm_microcycle_control(
     output reg [7:0] read_data,
     output read_valid,
     output reg [31:0] holding,
-    output reg [5:0] execute_pointer
+    output reg [5:0] execute_pointer,
+    output drive_wbus
 );
     reg [7:0] active_cf;
+    assign drive_wbus = enabled && !active_cf[5];
     assign stop_clock = enabled && !active_cf[2];
     assign trace_enable = enabled && !control_file[3];
     assign read_valid = enabled && (address==16'hf827 ||

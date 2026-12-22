@@ -6,12 +6,13 @@ module rdm_microcycle_tb;
     reg [13:0] cs=14'h1800;
     reg [7:0] cf=8'h77,control=0;
     reg [31:0] wbus=32'h11223344;
+    wire drive_wbus;
     wire stop_clock,trace_enable,read_valid;
     wire [7:0] data;
     wire [31:0] holding;
     wire [5:0] pointer;
     rdm_microcycle_control dut(1'b0,reset,enabled,capture,1'b0,address,8'b0,
-        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer);
+        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer,drive_wbus);
     initial begin
         reset=1;#5;reset=0;#5;
         if(holding!==0 || stop_clock!==0) $fatal(1,"reset state");
@@ -29,6 +30,14 @@ module rdm_microcycle_tb;
         control=2;#5;if(stop_clock!==0 || holding!==32'h11223344) $fatal(1,"CLEAR CF must preserve WH");
         control=0;mclk=0;#5;
         if(holding!==32'h11223344) $fatal(1,"cleared CF captured WBUS");
+        cf=8'h57;mclk=1;#5;
+        if(drive_wbus!==1) $fatal(1,"latched WBUSDR missing");
+        cf=8'h77;#5;
+        if(drive_wbus!==1) $fatal(1,"raw CF changed latched WD enable");
+        mclk=0;#5;mclk=1;#5;
+        if(drive_wbus!==0) $fatal(1,"WD enable did not release");
+        cf=8'h57;mclk=0;#5;mclk=1;#5;control=2;#5;
+        if(drive_wbus!==0) $fatal(1,"CLEAR CF must release WD");
         $display("PASS: CF latch/STOP, M CLOCK capture, WH hold and byte order");$finish;
     end
     initial begin #1000;$fatal(1,"CF adapter timeout");end

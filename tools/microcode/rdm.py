@@ -182,6 +182,18 @@ class RtlRdm:
         return {'capture_count':int(match[1]),
                 **dict(zip(keys,(int(value,16) for value in match.groups()[1:])))}
 
+    def scratchpad_state(self):
+        response = self.exchange(20)
+        match = re.fullmatch(r'SCRATCH ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) '
+                             r'([0-9a-fA-F]{8}) (\d+) ([0-9a-fA-F]) ([0-9a-fA-F]) '
+                             r'([0-9a-fA-F]{8})', response)
+        if not match:
+            raise RuntimeError('Unknown/invalid DPM scratchpad observation: '+response)
+        keys = ['rtmp0', 'wd', 'holding', 'write_address', 'write_enables', 'write_data']
+        fields = match.groups()
+        return {'write_count':int(fields[3]),
+                **dict(zip(keys,(int(value,16) for value in fields[:3]+fields[4:])))}
+
     def close(self):
         if self.process.poll() is None:
             try:

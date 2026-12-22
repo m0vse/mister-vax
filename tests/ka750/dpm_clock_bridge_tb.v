@@ -11,7 +11,14 @@ module dpm_clock_bridge_tb;
     wire [31:0] dpm_wbus;
     wire [31:0] resolved_wbus;
     reg [31:0] wbus_stuck_low=0, wbus_stuck_high=0;
-    assign resolved_wbus=(dpm_wbus & ~wbus_stuck_low) | wbus_stuck_high;
+    wire [31:0] wd_data;
+    wire wd_manual_enable, cf_drive_wbus, wd_write_valid;
+    reg [31:0] wd_stuck_low=0, wd_stuck_high=0;
+    wire [31:0] wd_drive_data=(wd_data & ~wd_stuck_low) | wd_stuck_high;
+    wire [31:0] rdm_wbus_drive = fault==12 ? 32'hffffffff :
+        (cf_drive_wbus || wd_manual_enable) ? wd_drive_data : 32'hffffffff;
+    wire mic_destination_inhibit_l = fault==13 ? 1'b0 : fault==14 ? 1'bz : 1'b1;
+    assign resolved_wbus=((dpm_wbus & rdm_wbus_drive) & ~wbus_stuck_low) | wbus_stuck_high;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid;
     wire [7:0] exec_read_data;
     wire [31:0] holding;
@@ -85,7 +92,11 @@ module dpm_clock_bridge_tb;
         .cs_address(cs_address),.control_file(control_file),.dcs_control(dcs_control),
         .wbus(resolved_wbus),.stop_clock(cf_stop_clock),.trace_enable(cf_trace_enable),
         .read_data(exec_read_data),.read_valid(exec_read_valid),.holding(holding),
-        .execute_pointer(execute_pointer));
+        .execute_pointer(execute_pointer),.drive_wbus(cf_drive_wbus));
+    rdm_wbus_registers wd_registers(.clk(host_clk),.reset(reset),.write(write),
+        .address(address),.write_data(write_data),.read_data(),.read_valid(),
+        .write_valid(wd_write_valid),.wbus_in(resolved_wbus),.wbus_data(wd_data),
+        .wbus_enable(wd_manual_enable),.maintenance_control());
     rdm_clock_registers rdm(
         .host_clk(host_clk), .reset(reset), .write(write), .address(address),
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
@@ -94,7 +105,7 @@ module dpm_clock_bridge_tb;
         .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
         .address_drive(rdm_address_drive), .dcs_control(dcs_control));
-    assign write_valid = rd_write_valid | (cstore_mode && store_write_valid);
+    assign write_valid = rd_write_valid | wd_write_valid | (cstore_mode && store_write_valid);
     ka750_dpm dpm(
         .sac_reset_h(reset),
         .cs_addr_in_h(cs_address),
@@ -132,10 +143,11 @@ module dpm_clock_bridge_tb;
         .cs_wctrl_h(control_word[30:25]),
         .cpu_osc_in_h(cpu_osc),
         .mic_mem_stall_h(1'b0),
-        .wbus_h_in(32'hffffffff),
+        .wbus_h_in(rdm_wbus_drive),
         .mbus_l_in(32'hffffffff),
         .msrc_xb_h(1'b0),
         .mic_utrap_l(1'b1),
+        .gen_dest_inh_l(mic_destination_inhibit_l), // MIC boundary: no pending destination inhibit
         .fpa_trap_l(1'b1),
         .fpa_stall_l(1'b1),
         .clk_ctrl_h(clk_ctrl_h),
@@ -178,6 +190,23 @@ module dpm_clock_bridge_tb;
             captured_alp_opcode<=dpm.alps.alp_opc_h;
             captured_rbus_l<=dpm.rbus_l;
             captured_wbus<=dpm_wbus;
+        end
+    end
+    // Observe physical RTMP0 SRAM slices and actual write-pin activity.
+    wire [31:0] rtmp0 = {dpm.spad_r.tmp_24_h.stor[0],dpm.spad_r.tmp_24_l.stor[0],
+        dpm.spad_r.tmp_16_h.stor[0],dpm.spad_r.tmp_16_l.stor[0],
+        dpm.spad_r.tmp_8_h.stor[0],dpm.spad_r.tmp_8_l.stor[0],
+        dpm.spad_r.tmp_0_h.stor[0],dpm.spad_r.tmp_0_l.stor[0]};
+    integer scratch_writes=0;
+    reg [3:0] scratch_write_address, scratch_write_enables;
+    reg [31:0] scratch_write_data;
+    always @(negedge dpm._ram_spw_l[0] or posedge reset) begin
+        if(reset) scratch_writes<=0;
+        else if(literal_mode && !dpm.rcs_tmp_l) begin
+            scratch_writes<=scratch_writes+1;
+            scratch_write_address<=dpm.rspa_h;
+            scratch_write_enables<=dpm._ram_spw_l;
+            scratch_write_data<=dpm.wbus_h;
         end
     end
     task tick; begin #5;host_clk=1;#5;host_clk=0;#5;end endtask
@@ -266,6 +295,19 @@ module dpm_clock_bridge_tb;
                 end
                 19: $display("DECODE %0d %03h %03h %08h %08h",opcode_capture_count,
                     captured_alpctl,captured_alp_opcode,captured_rbus_l,captured_wbus);
+                20: $display("SCRATCH %08h %08h %08h %0d %h %h %08h",rtmp0,wd_data,holding,
+                    scratch_writes,scratch_write_address,scratch_write_enables,scratch_write_data);
+                21: begin
+                    if(arg_address>=32) $fatal(1,"Invalid WD drive fault bit");
+                    if(arg_data==0) wd_stuck_low[arg_address]=1;
+                    else wd_stuck_high[arg_address]=1;
+                    $display("OK");
+                end
+                22: begin
+                    if(arg_address==0) force dpm._ram_spw_l=4'hf;
+                    else force dpm._spad_rbus_l=32'hffffffff;
+                    $display("OK");
+                end
                 default: $fatal(1,"Unknown clock bridge operation");
             endcase
             $fflush();
