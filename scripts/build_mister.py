@@ -56,6 +56,14 @@ def prepare_project(fetch=False,clocked_memory=False):
     if PROJECT.exists(): shutil.rmtree(PROJECT)
     PROJECT.mkdir(parents=True)
     framework(fetch)
+    # MiSTer routes CLK_VIDEO through PLL-only inputs of its clock muxes.
+    # Reuse the official core PLL wrapper, generating the 50MHz system/video
+    # clock used by this diagnostic core instead of the template's 20MHz.
+    pll=PROJECT/'rtl/pll/pll_0002.v'
+    text=pll.read_text()
+    old='.output_clock_frequency0("20.000000 MHz")'
+    if text.count(old)!=1: raise ValueError('MiSTer core PLL frequency anchor changed')
+    pll.write_text(text.replace(old,'.output_clock_frequency0("50.000000 MHz")'))
     rtl,config=prepare('ka750')
     rom=install(rtl)
     shutil.copytree(rtl,PROJECT/'vax')
