@@ -32,7 +32,7 @@ python3 scripts/run_remaining_diagnostics.py --verify
 # Original ROM IN.INIT, then original 06B with/without the experimental guard:
 python3 scripts/run_rom_initialization.py
 # Prepare the MiSTer project and check its connected hardware boundary:
-python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory
+python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
 python3 scripts/check_mister.py
 ```
 
@@ -40,7 +40,7 @@ Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka
 
 CI builds DPM, MIC and CCS separately and runs the original dedicated diagnostics 003–00D. A separate full-catalog sweep enforces 31 additional original passes, for **42 required DPM diagnostics out of 232**. Each new pass has an injected fault detected by its original comparison. The remaining **190 entries are explicitly blocked or failing**, with per-test evidence in CI artifacts; green CI does not mean the full catalog passes. 06B now runs with the actual MIC and explicit bus-executed cache/TB initialization. See the [full catalog report, repairs and limitations](docs/dpm-suite.md).
 
-Pinned-source elaboration and these regressions do not establish complete CPU self-test, firmware recovery, OS boot, synthesis, timing closure or MiSTer fit.
+The separate MiSTer fit now passes analyzed setup/hold/recovery/removal with zero unconstrained clocks and zero combinational loops, using 40% of ALMs and 17% of block-memory bits. See the [measured fit and remaining I/O coverage](docs/mister-fit.md). The sampled FPGA configuration passes ROM initialization/06B and forty other diagnostics locally and in CI; SPA 024 retains its documented baseline failure. This does not establish complete CPU self-test, OS boot or hardware validation.
 
 - [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
 - [Firmware recovery, original diagnostic tapes and remaining blockers](docs/firmware-recovery.md)

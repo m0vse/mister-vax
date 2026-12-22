@@ -2,6 +2,8 @@
 
 The native reconstruction retains the DEC clock, gate and latch model. The MiSTer build additionally selects `--clocked-memory --clocked-state`. This operates only on copied files in `build/mister`: original source submodules, native simulation overlays, microcode, diagnostic comparisons and the request-spacing guard stay unchanged.
 
+The [accepted routed fit](mister-fit.md#current-internal-timing-result), commit `7f6ff6c`, passes internal timing: **+0.453 ns setup, +0.192 ns hold, +3.836 ns recovery, +0.820 ns removal**, with **zero unconstrained clocks and zero combinational loops**. External I/O timing and hardware validation remain incomplete. The measurements below record the experiments that identified the required storage and receiver boundaries.
+
 ## Why change the FPGA implementation
 
 The first panel fit missed setup by 0.059 ns on an RDM-control-to-TLB RAM path and had eleven unconstrained clock roots. They were the SAC HALT register, E56 base/phase registers, four MIC address-enable registers, CMK snapshot, PRK X-buffer selection, CAK invalidation and UTR status. Data-dependent latch windows and asynchronous controls are not periodic oscillator outputs. Giving them nominal clock periods would not establish timing coverage.
@@ -78,3 +80,5 @@ The report collector now includes small-loop warnings (`332125`), in addition to
 That loop runs through PAD[23:20], I/O-address decoding, CAK cache-write control, the cache output gate and the MDR data/address muxes. [MIC05 / D-CS-L0003-0-5, PDF p.67](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf#page=67) shows E38 (74S20) decoding PAD[23:20] to IO ADDRESS L. The [DC627 CAK reference](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-CAK-DC627.pdf), printed p.79, qualifies WRITE CACHE H with IO ADDRESS L. The next experiment samples that single receiver at CAK, preserving the NAND polarity and write-allocation/status equations. This does not change the SRAM select/OE truth tables or introduce memory initialization.
 
 Fit and diagnostics now run as independent CI jobs. Their final provenance gate requires identical complete input-manifest hashes, covering the source revision, generated RTL, ROM, clock/memory mappings and timing configuration. Routing and diagnostic execution can overlap without treating evidence from different builds as interchangeable.
+
+Final acceptance: run `51087127380` passed fit/timing, original ROM/06B, the forty required sampled diagnostic passes and exact fit/simulation manifest equality. Native run `51087127653` also passed. The complete CI manifests match each other, and their generated RTL, configuration, ROM and adaptation hashes match the locally tested CAK-receiver build. SPA 024 remains an explicitly recorded baseline failure; external I/O coverage and physical board validation are still open.

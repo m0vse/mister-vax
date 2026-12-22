@@ -12,10 +12,46 @@ contains compiler logs, complete reports, input provenance and any generated
 programming files. A failed synthesis is not a fit measurement. A successful
 fit or generated RBF alone is not evidence of timing closure or CPU correctness.
 
+## Current internal timing result
+
+[Run 51087127380](https://github.com/m0vse/mister-vax/actions/runs/51087127380),
+commit `7f6ff6c`, passes the strict fit/timing gate with the sampled-state build.
+The native workflow, fit/timing job, diagnostic job and cross-job provenance
+gate all passed. ROM IN.INIT and all 124 original 06B comparisons passed;
+forty other sampled-state diagnostics passed. SPA 024 remains the same
+recorded baseline failure, rather than being counted as a pass.
+
+Original hardware connectivity and the FPGA latency changes are documented in
+[the clock adaptation evidence](fpga-state-timing.md).
+
+| Check | Routed result |
+| --- | --- |
+| Setup | +0.453 ns |
+| Hold | +0.192 ns |
+| Recovery | +3.836 ns |
+| Removal | +0.820 ns |
+| Unconstrained clocks | 0 |
+| Combinational loops, including small-loop warnings | 0 |
+| ALMs | 16,904 / 41,910 (40%) |
+| Block-memory bits | 950,064 / 5,662,720 (17%) |
+| RAM blocks | 165 / 553 (30%) |
+
+The complete MiSTer framework is included: DSP usage is 33 / 112 (29%) and
+PLL usage is 3 / 6 (50%). The external SDRAM module is not needed for this
+configuration's capacity. An RBF is available in the run's `mister-quartus-fit`
+artifact.
+
+**Internal timing passes; full board-level closure remains incomplete.** The
+standard framework still reports 14 unconstrained input and 84 output paths,
+so `timing_closed` correctly remains false. No I/O delays were invented to
+clear that field. The image has not been tested on physical MiSTer hardware
+and does not boot a VAX operating system.
+
 ## Reproducing the build
 
-Python 3 and Icarus Verilog are needed for preparation and the wrapper
-regression. Quartus Prime Lite 17.0.2 with Cyclone V support runs in Linux;
+Python 3 and stable Icarus Verilog 13.0 are needed for preparation and the
+sampled-state regressions; CI pins the exact simulator release commit.
+Quartus Prime Lite 17.0.2 with Cyclone V support runs in Linux;
 the workflow uses an immutable Docker image digest. The framework commit,
 archive hash, FPGA part and compiler image are in
 [`fpga/mister/framework.json`](../fpga/mister/framework.json).
