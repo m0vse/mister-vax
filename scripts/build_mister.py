@@ -53,7 +53,7 @@ def framework(fetch):
                 dest.write_bytes(tar.extractfile(member).read())
 
 
-def prepare_project(fetch=False,clocked_memory=False,clocked_state=False):
+def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=None):
     if PROJECT.exists(): shutil.rmtree(PROJECT)
     PROJECT.mkdir(parents=True)
     framework(fetch)
@@ -131,7 +131,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False):
         state_mapping=adapt_state(PROJECT,sources)
         memory_mapping['sram_clock_edge']='rising'
         memory_mapping['write_sampling']='every active-enable rising fast-clock edge'
-        (PROJECT/'vax750.sdc').write_text('derive_clock_uncertainty\nset_false_path -to [get_registers {*|display_capture|sample_async[*]}]\n')
+        shutil.copy2(ROOT/'fpga/mister/vax750-sampled.sdc',PROJECT/'vax750.sdc')
     qip=['set_global_assignment -name SEARCH_PATH vax/inc',
          'set_global_assignment -name VERILOG_MACRO "KA750_ROM=1"',
          'set_global_assignment -name SDC_FILE vax750.sdc']
@@ -139,13 +139,15 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False):
     qip += ['set_global_assignment -name SYSTEMVERILOG_FILE'+
             ' {'+p.relative_to(PROJECT).as_posix()+'}' for p in sources]
     (PROJECT/'files.qip').write_text('\n'.join(qip)+'\n')
-    report=ROOT/'reports/mister';report.mkdir(parents=True,exist_ok=True)
+    report=Path(report) if report is not None else ROOT/'reports/mister';report.mkdir(parents=True,exist_ok=True)
     revision=subprocess.run(['git','rev-parse','HEAD'],cwd=ROOT,capture_output=True,text=True)
     hashes={p.relative_to(PROJECT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sources+sorted((PROJECT/'vax/inc').glob('*.vh'))}
     (report/'inputs.json').write_text(json.dumps({
         'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
         'generated_source_sha256':hashes,
+        'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
+            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl')},
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,

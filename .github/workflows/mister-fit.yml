@@ -33,12 +33,30 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y iverilog
           python scripts/check_mister.py
-      - name: Quartus synthesis, fitting, timing and assembler
+      - name: Quartus analysis and synthesis
         run: |
           set -o pipefail
           quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
           docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
-            quartus_sh --flow compile vax750 2>&1 | tee reports/mister/quartus.log
+            quartus_map vax750 2>&1 | tee reports/mister/quartus-map.log
+      - name: Quartus fitting
+        run: |
+          set -o pipefail
+          quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
+          docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
+            quartus_fit vax750 2>&1 | tee reports/mister/quartus-fit.log
+      - name: Quartus timing analysis
+        run: |
+          set -o pipefail
+          quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
+          docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
+            quartus_sta vax750 2>&1 | tee reports/mister/quartus-sta.log
+      - name: Quartus assembler
+        run: |
+          set -o pipefail
+          quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
+          docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
+            quartus_asm vax750 2>&1 | tee reports/mister/quartus-asm.log
       - name: Report constrained and unconstrained timing paths
         run: |
           set -o pipefail
@@ -56,8 +74,10 @@ jobs:
           retention-days: 14
       - name: Original ROM initialization and 06B on the FPGA memory mapping
         run: python scripts/check_fpga_memories.py
-      - name: All 41 other required DPM diagnostics on the generated FPGA RTL
+      - name: Compare 41 DPM diagnostics with the native-clock FPGA reference
         run: python scripts/check_fpga_diagnostics.py
+      - name: Require analyzed timing and complete internal clock coverage
+        run: python scripts/check_mister_timing.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

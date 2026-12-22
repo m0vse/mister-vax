@@ -13,10 +13,13 @@ from tools.microcode.dcs import monitor_bit_map
 from tools.microcode.rdm import RtlRdm
 
 
-def run(components_only=False):
-    inputs=json.loads((ROOT/'reports/mister/inputs.json').read_text())
+def run(components_only=False,report=None,compile_only=False):
+    report=Path(report) if report is not None else ROOT/'reports/mister'
+    inputs=json.loads((report/'inputs.json').read_text())
     if not inputs['clocked_memory_mapping']: raise ValueError('Prepare with --clocked-memory first')
-    folder=ROOT/'reports/mister/memory-regression';folder.mkdir(parents=True,exist_ok=True)
+    folder=report/'memory-regression';folder.mkdir(parents=True,exist_ok=True)
+    if not components_only and not compile_only:
+        (folder/'execution.json').write_text(json.dumps({'status':'incomplete','source_revision':inputs['source_revision']})+'\n')
     component=folder/'components.vvp'
     result=subprocess.run(['iverilog','-g2012','-s','fpga_memory_tb','-o',str(component),
         str(ROOT/'tests/ka750/fpga_memory_tb.v'),str(PROJECT/'vax/src/logic_ic/ram_16x4.v'),
@@ -50,6 +53,8 @@ def run(components_only=False):
     if inputs.get('clocked_state_mapping'):
         tb=tb.replace('reg memory_clock=0;', 'reg memory_clock=0;\n    wire fpga_clk=memory_clock;')
         tb=tb.replace('mic_start_reset=1; #1; mic_start_reset=0; #1;', 'mic_start_reset=1; #20; mic_start_reset=0; #20;')
+        tb=tb.replace('repeat(arg_address) @(posedge reference_osc);',
+            'begin : wait_for_actual_stop\n integer ticks;\n for(ticks=0;ticks<arg_address;ticks=ticks+1) begin\n @(posedge reference_osc);\n if(clock_stopped===1\'b1) disable wait_for_actual_stop;\n end\n end')
     source.write_text(tb)
     if inputs.get('clocked_state_mapping'):
         from fpga_state import adapt as adapt_state
@@ -59,14 +64,20 @@ def run(components_only=False):
     result=subprocess.run(['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
         '-s','dpm_clock_bridge_tb','-o',str(exe),str(source)]+sources,capture_output=True,text=True,timeout=60)
     (folder/'compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
+    if compile_only:return exe
     monitor=original_file('ECKAA.EXE');mapping,_=monitor_bit_map(monitor)
-    with RtlRdm(exe,folder/'rtl.log',cwd=PROJECT,response_timeout=120) as hardware:
+    with RtlRdm(exe,folder/'rtl.log',cwd=PROJECT,response_timeout=120,simulator_args=['+mic_protocol_csv='+str(folder/'protocol.csv')]) as hardware:
         diagnostic=RomInitializedPrefetch(original_test(0x6b)[1],hardware,mapping,monitor)
         # 40000 oscillator ticks exceed the measured IN.INIT run length;
         # this is only a wait budget. The actual RETURN/STOP and full trace
         # remain mandatory, as are all original initialization loop counts.
         diagnostic.initialization_oscillator_budget=40000
-        result=diagnostic.run()
+        try:
+            result=diagnostic.run()
+        except Exception as error:
+            (folder/'failure.json').write_text(json.dumps({'error':str(error),'comparisons':diagnostic.comparisons,
+                'mic':hardware.mic_observation(),'transactions':hardware.transactions},indent=2)+'\n')
+            raise
         if len(result['comparisons'])!=124: raise RuntimeError('FPGA memory mapping missed original comparisons')
         result['original_initialization']=diagnostic.original_initialization
         result['fpga_memory_mapping']=inputs['clocked_memory_mapping']

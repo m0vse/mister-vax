@@ -32,7 +32,7 @@ def arguments(text,start):
     raise ValueError('Unterminated state macro')
 
 
-def adapt(project,sources):
+def adapt(project,sources,event_edge='rising'):
     project=Path(project)
     files=[p for p in sources if p.name not in ('emu.sv','status_capture.sv','panel_controls.sv','panel_video.sv')]
     modules=set();stats={'state_macros':0,'edge_processes':0,'manual_latches':0,'modules':[]}
@@ -63,7 +63,7 @@ def adapt(project,sources):
         # Expand state macros in this generated file only. Use the macro's
         # actual event semantics: upstream FF_RESET_N notably uses posedge.
         serial=0
-        def event_process(events,body,aliases=()):
+        def event_process(events,body,aliases=(),snapshots=()):
             nonlocal serial
             serial+=1;declarations=[];samples=[];conditions=[]
             for edge,signal in events:
@@ -75,7 +75,16 @@ def adapt(project,sources):
                 declarations.append(f'reg {previous}=1\'b{init};')
                 samples.append(f'{previous} <= {signal};')
                 conditions.append(f'(({signal}) && !{previous})' if edge=='posedge' else f'(!({signal}) && {previous})')
-            return '\n'.join(declarations)+ '\nalways @(posedge fpga_clk) begin\n'+ '\n'.join(samples)+ '\nif ('+' || '.join(conditions)+') begin\n'+body+'\nend\nend'
+            if snapshots:
+                primed=f'_fpga_primed_{serial}'
+                declarations.append(f'reg {primed}=0;')
+                samples.append(f'{primed} <= 1;')
+            for tag,expression,width in snapshots:
+                sampled=f'_fpga_sample_{serial}_{tag}'
+                declarations.append(f'reg [{width}-1:0] {sampled};')
+                samples.append(f'{sampled} <= {expression};')
+                body=body.replace('__FPGA_'+tag+'__',f'({primed} ? {sampled} : ({expression}))')
+            return '\n'.join(declarations)+ ('\nalways @(negedge fpga_clk) begin\n' if event_edge=='falling' else '\nalways @(posedge fpga_clk) begin\n')+ '\n'.join(samples)+ '\nif ('+' || '.join(conditions)+') begin\n'+body+'\nend\nend'
         # Manual genuine transparent/RS storage, not the surrounding decoders.
         manual={
             'mic.v':[r'always\s*@\s*\(\s*mbus_l\[15\]\s+or\s+phase1_l\s*\)'],
@@ -128,14 +137,18 @@ def adapt(project,sources):
                 # FF_RESET_N's name disagrees with its original definition.
                 edge='negedge' if name in ('FF_N','FF_EN_N','JKFF_N','JKFF_RESET_N','FF_PRESET_N') else 'posedge'
                 events=[(edge,clock)]
+                snapshots=[]
                 if name.startswith('JKFF'):
                     j,k=args[-3:-1]
-                    body=f"case ({{{j},{k}}}) 2'b00: {out}<={out}; 2'b01: {out}<=0; 2'b10: {out}<=1; 2'b11: {out}<=~{out}; endcase"
+                    snapshots += [('J',j,'1'),('K',k,'1')]
+                    body=f"case ({{__FPGA_J__,__FPGA_K__}}) 2'b00: {out}<={out}; 2'b01: {out}<=0; 2'b10: {out}<=1; 2'b11: {out}<=~{out}; endcase"
                 else:
                     data=args[-2]
-                    body=f'{out} <= {data};'
+                    snapshots.append(('DATA',data,f'$bits({out})'))
+                    body=f'{out} <= __FPGA_DATA__;'
                 if name in ('FF_EN_P','FF_EN_N','FF_RESET_EN_P','FF_PRESET_RESET_EN_P','FF_RESET_SZ_EN_P'):
-                    body=f'if ({args[-3]}) begin {body} end'
+                    snapshots.append(('ENABLE',args[-3],'1'))
+                    body=f'if (__FPGA_ENABLE__) begin {body} end'
                 if name=='FF_PRESET_RESET_EN_P':
                     preset,reset=args[1:3]
                     events += [('posedge',reset),('posedge',preset)]
@@ -147,11 +160,11 @@ def adapt(project,sources):
                     reset=args[2] if name=='FF_RESET_SZ_EN_P' else args[1]
                     events.append(('posedge',reset))
                     body=f'if ({reset}) {out}<=0; else begin {body} end'
-                replacement=event_process(events,body,aliases)
+                replacement=event_process(events,body,aliases,snapshots)
             text=text[:m.start()]+replacement+text[end:];stats['state_macros']+=1
         path.write_text(text)
     stats['modules']=sorted(modules)
-    stats.update({'physical_clock':'fpga_clk rising edge','sampled_state':True,
+    stats.update({'physical_clock':'fpga_clk; latches rising, events '+event_edge,'sampled_state':True,'data_alignment_fast_clocks':1,
                   'native_sources_changed':False,'electrical_equivalence_claimed':False})
     return stats
 

@@ -8,7 +8,7 @@ The first panel fit missed setup by 0.059 ns on an RDM-control-to-TLB RAM path a
 
 The FPGA adaptation samples the original edge events and level gates on the existing 25 MHz clock:
 
-- D and JK state keeps the original data/enable equations and selected edge. Per-event history detects a sampled rise or fall.
+- D and JK state keeps the original data/enable equations and selected edge. Per-event history detects a sampled rise or fall. D/JK/enable inputs are delayed alongside that event, so the consumer receives the data associated with the detected edge rather than the following fast-clock cycle. A first-sample valid flag avoids inventing initialized data.
 - Set/reset and preset/reset priorities remain the original priorities. Control assertions must span a sampling edge; they are sampled controls inside the adapted core.
 - Transparent and RS storage becomes fast-clocked state enabled by the original gate conditions. The sampled output can lag the native latch by fast-clock cycles as signals propagate through several state stages.
 - RDM/UBI integration boundaries use the same event sampling as the boards. Host register transactions retain their host clock.
@@ -31,6 +31,10 @@ The transformation preserves the **implemented** native macro semantics, includi
 
 `check_mister.py` retains all 54 original literal-program comparisons and panel/wrapper tests. `check_fpga_memories.py` compiles the actual generated boards and RDM, samples the fixture's integration boundaries consistently, and executes unchanged ROM IN.INIT and all 124 comparisons of original diagnostic 06B. Reset pulses in that sampled fixture span sampling edges; no expected values or synthetic STOPs are supplied.
 
-`check_fpga_diagnostics.py` adds all other 41 required original passes to the generated FPGA path. Test 003 retains its explicitly isolated RDM WBUS component boundary. DCS execution tests connect the actual recovered control ROM and MIC before FETCH: an absent store supplying zero words has invalid parity and is not a valid hardware startup state. The native diagnostic and fault checks continue independently in the main investigation workflow.
+`check_fpga_diagnostics.py` compares all other 41 original diagnostics against a native-clock FPGA reference using identical memory primitives. It rejects any new failure or changed failure signature. Existing failures in previously untested FPGA configurations are recorded as failures, not counted as diagnostic passes. Test 003 retains its explicitly isolated RDM WBUS component boundary. DCS execution tests connect the actual recovered control ROM and MIC before FETCH: an absent store supplying zero words has invalid parity and is not a valid hardware startup state. The native diagnostic and fault checks continue independently in the main investigation workflow.
 
 The original sources remain available by omitting `--clocked-state`. Fit summaries retain separate fields for analyzed slack, unconstrained clocks/I/O and combinational loops; a generated RBF alone is not timing closure or a board test.
+
+The sampled build also removes the old display-observer false path: its source state now shares the video PLL clock. The native-clock build retains its separate observation boundary. Timing constraints and build configuration hashes are included in input provenance.
+
+An external MiSTer SDRAM module is available for future memory integration or an alternative memory backend. The current issue is the state/event and memory interface contract, rather than on-chip memory capacity; moving storage alone does not establish that contract.
