@@ -39,7 +39,7 @@ Quartus reads `build/mister/vax750.qpf`. The original submodules are unchanged.
 ## Wrapper behavior and scope
 
 The core starts halted, with a power-on reset and an OSD reset action. The
-CPU oscillator is initially **3.125 MHz** (50 MHz divided by 16), to allow
+CPU oscillator is initially **1.5625 MHz** (25 MHz divided by 16), to allow
 conservative physical bring-up. This is not a claim about the original CPU's
 clock frequency or achieved performance.
 
@@ -68,9 +68,11 @@ the display does not certify that a diagnostic passed.
 
 ## FPGA memories
 
-CI selects `--clocked-memory`. This threads the 50MHz clock through the
+CI selects `--clocked-memory`. This threads the 25 MHz clock through the
 storage hierarchy, samples SRAM writes while their enables are active and
-registers reads by one fast-clock cycle. The physical ROM contents are
+registers reads by one fast-clock cycle. Memories sample on the falling
+fast-clock edge, opposite the divider's CPU transitions, to avoid the
+coincident-edge hold failure measured in the first fit. The physical ROM contents are
 unchanged and mapped into M10K blocks. Chip select, output disable and
 inversion remain explicit. Unwritten SRAM remains unknown in simulation.
 
@@ -119,3 +121,29 @@ The experimental STATUS VALID request-spacing guard remains enabled. The
 original ROM initialization does not resolve the unguarded 06B failure.
 Original gate-array timing, latch behavior in the FPGA and unconstrained
 paths still require review before any hardware success claim.
+
+## First measured fit
+
+The first complete fitted build used a 50 MHz core PLL and the original
+positive-edge memory adaptation. [CI run 51034503268](https://github.com/m0vse/mister-vax/actions/runs/51034503268)
+completed compilation and the ROM/06B FPGA-memory regression successfully:
+
+| Resource | Used | Device capacity |
+| --- | ---: | ---: |
+| ALMs | 15,235 (36%) | 41,910 |
+| Registers | 17,716 | — |
+| Memory bits | 949,505 (17%) | 5,662,720 |
+| M10K blocks | 156 (28%) | 553 |
+| DSP blocks | 33 (29%) | 112 |
+| PLLs | 3 (50%) | 6 |
+
+This includes the standard MiSTer infrastructure, not just an isolated CPU.
+It generated a 2.8 MiB RBF. The result establishes capacity for this partial
+system; missing UBI/PCS/peripherals are not included.
+
+That first build was not timing closed: setup slack was −8.214 ns, hold slack
+was −1.083 ns, eleven derived/control clocks were unconstrained, and the
+bus/latch network produced 1528-node and 3159-node combinational loops. The
+25 MHz/negative-edge revision targets the measured display setup and SRAM
+hold paths. Full clock/latch timing coverage remains a separate requirement;
+the build summary never equates successful fitting with timing closure.

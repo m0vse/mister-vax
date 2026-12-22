@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -156,11 +157,38 @@ def summarize():
         if p.suffix in ('.rpt','.summary','.smsg','.rbf','.sof','.tsv'):
             shutil.copy2(p,folder/p.name)
     fitter=summaries.get('vax750.fit.summary','')
+    slacks={}
+    slack_file=out/'vax750.slacks.tsv'
+    if slack_file.exists():
+        # Accept TSV and a literal backslash-t representation.
+        for line in slack_file.read_text().replace('\\t','\t').splitlines()[1:]:
+            key,value=line.split('\t')
+            try:slacks[key]=float(value)
+            except ValueError:slacks[key]=None
+    ucp=out/'vax750.unconstrained.rpt'
+    ucp_text=ucp.read_text(errors='replace') if ucp.exists() else ''
+    match=re.search(r';\s*Unconstrained Clocks\s*;\s*(\d+)',ucp_text)
+    unconstrained_clocks=int(match[1]) if match else None
+    unconstrained_ports={}
+    for kind in ('Input','Output'):
+        match=re.search(r';\s*Unconstrained '+kind+r' Port Paths\s*;\s*(\d+)',ucp_text)
+        unconstrained_ports[kind.lower()]=int(match[1]) if match else None
+    sta=out/'vax750.sta.rpt'
+    sta_text=sta.read_text(errors='replace') if sta.exists() else ''
+    loop_sizes=sorted(set(map(int,re.findall(r'Design contains combinational loop of (\d+) nodes',sta_text))))
+    analyzed_passed=(all(k in slacks and slacks[k] is not None and slacks[k]>=0
+                         for k in ('setup','hold','recovery','removal'))) if slacks else None
     result={'summaries':summaries,
             'fit_successful':'Fitter Status : Successful' in fitter,
             'rbf_generated':(out/'vax750.rbf').exists(),
             'hardware_tested':False,
-            'timing_closed':None,
+            'worst_slack_ns':slacks,
+            'analyzed_timing_requirements_met':analyzed_passed,
+            'unconstrained_clocks':unconstrained_clocks,
+            'unconstrained_io_paths':unconstrained_ports,
+            'combinational_loop_sizes':loop_sizes,
+            'timing_closed':bool(analyzed_passed and sta.exists() and unconstrained_clocks==0 and
+                                 all(n==0 for n in unconstrained_ports.values()) and not loop_sizes),
             'note':'Fit and timing reports require review; a generated RBF does not establish functional CPU behavior.'}
     (folder/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     for name,body in summaries.items(): print(name+'\n'+body)
