@@ -287,14 +287,19 @@ class ControlStoreDiagnostic(CpuClockDiagnostic):
             self.subtest = args[0]
         elif name == 'LOAD_FIELD':
             require(args[3] in (1, 2, 4, 10), 'Unsupported field source stride')
-            require(args[10] == 255 and args[13] in (0, 255) and args[14] in (0, 255),
+            require(args[10] in (0, 255) and args[13] in (0, 255) and args[14] in (0, 255),
                     'Unsupported long-literal/parity/scramble form')
             low = self.field_bit(self.word(args, 6), args[11])
             high = self.field_bit(self.word(args, 8), args[12])
             require(0 <= low <= high < 80, 'Invalid micro-order field bounds')
             size = (high-low+8)//8
-            start = self.position(self.word(args, 0)+self.index(args[2])*args[3], size)
-            data = int.from_bytes(self.memory[start:start+size], 'little')
+            # ECKAA LOAD_FIELD p.203: flag FF skips complement (JM);
+            # flag 00 complements four source bytes before INSERT_FIELD.
+            source_size = 4 if args[10] == 0 else size
+            start = self.position(self.word(args, 0)+self.index(args[2])*args[3], source_size)
+            data = int.from_bytes(self.memory[start:start+source_size], 'little')
+            if args[10] == 0:
+                data ^= 0xffffffff
             destination = self.position(self.word(args, 4), 10)
             word = int.from_bytes(self.memory[destination:destination+10], 'little')
             for source_bit, bit in enumerate(range(low, high+1)):

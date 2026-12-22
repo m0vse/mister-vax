@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "module_version": "V09.01",
+  "catalog_count": 232,
+  "scope": "Original comparisons on actual DPM with documented functional RDM/CCS boundaries",
+  "tests": [
+    {
+      "number": 2,
+      "hex": "002",
+      "title": "Test Control Store Address Bus Integrity",
+      "instructions": 41,
+      "comparisons": 5,
+      "microinstructions": 0
+    },
+    {
+      "number": 14,
+      "hex": "00E",
+      "title": "RTEMP Scratchpad Data Integrity",
+      "instructions": 54,
+      "comparisons": 6,
+      "microinstructions": 36
+    },
+    {
+      "number": 15,
+      "hex": "00F",
+      "title": "GPR Scratchpad Data Integrity",
+      "instructions": 54,
+      "comparisons": 6,
+      "microinstructions": 36
+    },
+    {
+      "number": 16,
+      "hex": "010",
+      "title": "IPR Scratchpad Data Integrity",
+      "instructions": 54,
+      "comparisons": 6,
+      "microinstructions": 36
+    },
+    {
+      "number": 17,
+      "hex": "011",
+      "title": "R Scratchpad Chip Select Test",
+      "instructions": 50,
+      "comparisons": 4,
+      "microinstructions": 44
+    },
+    {
+      "number": 19,
+      "hex": "013",
+      "title": "RTEMP,GPR,IPR Scratchpad Address Integrity Test",
+      "instructions": 622,
+      "comparisons": 60,
+      "microinstructions": 540
+    },
+    {
+      "number": 21,
+      "hex": "015",
+      "title": "RTEMP Scratchpad Byte Write,Word Write,Longword Write Test",
+      "instructions": 30,
+      "comparisons": 3,
+      "microinstructions": 27
+    },
+    {
+      "number": 22,
+      "hex": "016",
+      "title": "M Scratchpad Basic Operational Test",
+      "instructions": 12,
+      "comparisons": 1,
+      "microinstructions": 5
+    },
+    {
+      "number": 23,
+      "hex": "017",
+      "title": "M Scratchpad Data Integrity Test",
+      "instructions": 54,
+      "comparisons": 6,
+      "microinstructions": 36
+    },
+    {
+      "number": 24,
+      "hex": "018",
+      "title": "M Scratchpad Address Integrity Test",
+      "instructions": 206,
+      "comparisons": 20,
+      "microinstructions": 160
+    },
+    {
+      "number": 25,
+      "hex": "019",
+      "title": "MTEMP to RTEMP Cross Write Test",
+      "instructions": 11,
+      "comparisons": 1,
+      "microinstructions": 10
+    },
+    {
+      "number": 26,
+      "hex": "01A",
+      "title": "RTEMP to MTEMP Cross Write Test",
+      "instructions": 11,
+      "comparisons": 1,
+      "microinstructions": 10
+    },
+    {
+      "number": 30,
+      "hex": "01E",
+      "title": "RNUM Register Data Integrity Test",
+      "instructions": 30,
+      "comparisons": 3,
+      "microinstructions": 15
+    },
+    {
+      "number": 34,
+      "hex": "022",
+      "title": "SPA Gate Array Test #1",
+      "instructions": 11,
+      "comparisons": 1,
+      "microinstructions": 21
+    },
+    {
+      "number": 35,
+      "hex": "023",
+      "title": "SPA Gate Array Test #2",
+      "instructions": 11,
+      "comparisons": 1,
+      "microinstructions": 17
+    },
+    {
+      "number": 36,
+      "hex": "024",
+      "title": "SPA Gate Array Test #3",
+      "instructions": 54,
+      "comparisons": 6,
+      "microinstructions": 102
+    },
+    {
+      "number": 37,
+      "hex": "025",
+      "title": "SPA Gate Array Test #4",
+      "instructions": 76,
+      "comparisons": 5,
+      "microinstructions": 95
+    },
+    {
+      "number": 38,
+      "hex": "026",
+      "title": "SPA Gate Array Test #5",
+      "instructions": 46,
+      "comparisons": 4,
+      "microinstructions": 68
+    },
+    {
+      "number": 39,
+      "hex": "027",
+      "title": "SPA Gate Array Test #6",
+      "instructions": 30,
+      "comparisons": 3,
+      "microinstructions": 45
+    },
+    {
+      "number": 40,
+      "hex": "028",
+      "title": "ALU LOOP Flag Test",
+      "instructions": 30,
+      "comparisons": 3,
+      "microinstructions": 12
+    },
+    {
+      "number": 54,
+      "hex": "036",
+      "title": "Rotator Test  4 PLATCH 4:3 gets WBUS 1:0 Test",
+      "instructions": 54,
+      "comparisons": 6,
+      "microinstructions": 30
+    },
+    {
+      "number": 55,
+      "hex": "037",
+      "title": "Rotator Test  5 PLATCH writes to SBUS when SLATCH gets WBUS Test",
+      "instructions": 54,
+      "comparisons": 6,
+      "microinstructions": 30
+    },
+    {
+      "number": 93,
+      "hex": "05D",
+      "title": "Rotator Test 43 Unpack Floating Point Fraction Test",
+      "instructions": 63,
+      "comparisons": 7,
+      "microinstructions": 36
+    },
+    {
+      "number": 94,
+      "hex": "05E",
+      "title": "Rotator Test 44 Pack Floating Point Number Test",
+      "instructions": 63,
+      "comparisons": 7,
+      "microinstructions": 36
+    },
+    {
+      "number": 98,
+      "hex": "062",
+      "title": "Rotator Test 48 Convert Numeric to BCD Test",
+      "instructions": 63,
+      "comparisons": 7,
+      "microinstructions": 36
+    }
+  ]
+}

@@ -264,7 +264,8 @@ module dpm_clock_bridge_tb;
                     if(read_valid!==1) $fatal(1,"Unsupported clock read %h",address);
                     // X in unrelated visibility bits may not hide a bad clock.
                     if(b_clk_l!==0 && b_clk_l!==1) $fatal(1,"Unknown DPM B CLOCK");
-                    $display("DATA %02h",read_data);
+                    if(address==16'hf825) $display("BITS %08b",read_data);
+                    else $display("DATA %02h",read_data);
                     end
                 end
                 3: begin
@@ -533,6 +534,11 @@ module dpm_clock_bridge_tb;
                             else force dpm.alps.alps.alp_6h.alp.dp.dreg_l[3]=1'b1;
                         default: $fatal(1,"Invalid D-register fault bit");
                     endcase
+                    $display("OK");
+                end
+                31: begin
+                    if(clock_stopped!==1) $fatal(1,"Trace clear requires stopped CPU");
+                    executed_count=0;
                     $display("OK");
                 end
                 default: $fatal(1,"Unknown clock bridge operation");

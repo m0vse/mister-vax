@@ -106,3 +106,27 @@ jobs:
           name: dpm-diagnostic-execution
           path: reports/diagnostics/
           retention-days: 7
+  remaining-diagnostics:
+    needs: firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-tu58-media
+          path: downloads/tu58/
+      - name: Enforce 25 catalog passes and report remaining failures and blockers
+        run: python scripts/run_remaining_diagnostics.py --verify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remaining-dpm-diagnostics
+          path: reports/diagnostics/remaining/
+          retention-days: 14

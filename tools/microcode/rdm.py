@@ -60,6 +60,13 @@ class RtlRdm:
 
     def read_four_state(self, address):
         response = self.exchange(2, address)
+        binary = re.fullmatch(r'BITS ([01xXzZ]{8})',response)
+        if binary:
+            value=known=0
+            for digit in binary[1]:
+                value=(value<<1)|(digit=='1')
+                known=(known<<1)|(digit in '01')
+            return value,known
         if not re.fullmatch(r'DATA [0-9a-fA-FxXzZ]{2}', response):
             raise RuntimeError(f'Invalid RDM read: {response}')
         value = known = 0

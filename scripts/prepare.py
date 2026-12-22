@@ -83,6 +83,65 @@ def repair_destination_inhibit_port(text):
     return text
 
 
+def repair_srm_functions(text):
+    # DEC SRM/DC613 Table 3, pp.335/337: RR uses R on both sides;
+    # FP FRACT / BCD SWAP force SB28 high in slice ID3; conversion pin maps.
+    old = '~`PRI_EXTZ_RR: extz_bus_h <= { ~_mbus_l  , ~_mbus_l }'
+    if text.count(old) != 1:
+        raise ValueError('SRM RR repair anchor changed')
+    text = text.replace(old, '~`PRI_EXTZ_RR: extz_bus_h <= { ~_rbus_l  , ~_rbus_l }')
+    old = 'always @ ( extz_shf_h or sec_l or c8f_h or mbus_l)'
+    if text.count(old) != 1:
+        raise ValueError('SRM secondary sensitivity anchor changed')
+    text = text.replace(old, 'always @*')
+    replacements = {
+        'SEC_BCDSWAP': "{1'b0, (~_mbus_l[1] | c8f_h), ~_mbus_l[0], ~_mbus_l[3:2], ~_mbus_l[5:4], ~_mbus_l[7:6]}",
+        'SEC_FPFRACT': "{1'b0, (~_mbus_l[1] | c8f_h), ~_mbus_l[0], ~_mbus_l[7:6], ~_mbus_l[5:4], ~_rbus_l[7:6]}"}
+    for name, value in replacements.items():
+        pattern = r'(`'+name+r': sbus_sec_h <= )[^;]+;[^\n]*'
+        text,count = re.subn(pattern, lambda m:m[1]+value+'; // DEC SRM Table 3', text)
+        if count != 1:
+            raise ValueError('SRM function repair anchor changed: '+name)
+    anchor = '            //TODO: CVTPN'
+    # There are two TODO groups; add the actual secondary decode in the last.
+    pos = text.rfind(anchor)
+    if pos < 0:
+        raise ValueError('SRM conversion repair anchor changed')
+    text = text[:pos]+"""            `SEC_CVTPN: sbus_sec_h <= {1'b0, ~_rbus_l[4], ~_mbus_l[2], ~_rbus_l[0], ~_mbus_l[3], ~_rbus_l[1], ~_mbus_l[0], ~_rbus_l[2], ~_mbus_l[1]};
+            `SEC_CVTNP: sbus_sec_h <= {1'b0, ~_rbus_l[4], ~_rbus_l[6], ~_rbus_l[0], ~_rbus_l[2], ~_mbus_l[4], ~_mbus_l[6], ~_mbus_l[0], ~_mbus_l[2]};
+"""+text[pos:]
+    return text
+
+
+def repair_spa_wbus(text):
+    # SPA/DC616 p.304 section 2.3.13: these four WBUS outputs are
+    # controlled by MSRC alone; RBS size maps to 1,2,4,8.
+    anchor = "assign wbus_out_h = 4'b1111;//TODO: foo"
+    if text.count(anchor) != 1:
+        raise ValueError('SPA WBUS output repair anchor changed')
+    text = text.replace(anchor, """assign wbus_out_h = dec_wbrnum_h ? rnum_h :
+        dec_ldrbsp_h ? {1'b0,rbsp_h} :
+        dec_read_rbs_h ? (4'b0001 << rbs_q_h[5:4]) : 4'b1111;""")
+    # WB<-RBSP is a readback operation, not a load from WBUS.
+    anchor = '.load_h(dec_ldrbsp_h),'
+    if text.count(anchor) != 1:
+        raise ValueError('SPA RBSP readback repair anchor changed')
+    return text.replace(anchor, ".load_h(1'b0),")
+
+
+def repair_scratchpad_ram(text):
+    # 74S189 truth table: asynchronous write while selected, data/address
+    # changes remain effective; outputs are disabled in write mode.
+    old = 'always @(nCS or nWE)'
+    if text.count(old) != 1:
+        raise ValueError('74S189 write repair anchor changed')
+    text=text.replace(old,'always @(nCS or nWE or A or D)')
+    old='assign nQ = (!nCS) ? (~stor[A]) : {4\'b1111};'
+    if text.count(old) != 1:
+        raise ValueError('74S189 read repair anchor changed')
+    return text.replace(old,"assign nQ = (!nCS && nWE) ? (~stor[A]) : 4'b1111;")
+
+
 def recovered_definitions():
     # Numeric encodings come from DEC's recovered machine definition, not guesses.
     definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
@@ -114,6 +173,12 @@ def prepare(model):
             text = repair_dpm_parity(text)
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
+        if path.name == 'ram_16x4.v':
+            text = repair_scratchpad_ram(text)
+        if path.name == 'spa.v':
+            text = repair_spa_wbus(text)
+        if path.name == 'srm.v':
+            text = repair_srm_functions(text)
         if path.name == 'alpaludec.v':
             text = repair_alp_bcd_bypass(text)
         if path.name == 'sac.v':

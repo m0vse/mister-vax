@@ -31,7 +31,7 @@ module rdm_clock_registers(
     assign rd_control = rdctrl;
     assign micro_addr_inh_l = ~dcscr[7];
     assign address_drive = dcscr[7] ? {match_hi[5:0],match_lo} : 14'h3fff;
-    assign read_valid = address == 16'hf806 || address == 16'hf822 || address == 16'hf823;
+    assign read_valid = address == 16'hf806 || address == 16'hf822 || address == 16'hf823 || address == 16'hf824 || address == 16'hf825;
     assign write_valid = address == 16'hf802 || address == 16'hf81e ||
                          address == 16'hf805 || address == 16'hf804;
     assign clock_stopped = clock_known ? (age >= 16) : 1'bx;
@@ -39,6 +39,8 @@ module rdm_clock_registers(
         read_data = 8'hxx;
         case (address)
             16'hf806: read_data = {clock_stopped,6'b0,vbus[0]};
+            16'hf824: read_data=cs_address[7:0];
+            16'hf825: read_data={2'bxx,cs_address[13:8]};
             16'hf822: read_data = cs_trap[7:0];
             16'hf823: read_data = {2'b0,cs_trap[13:8]};
         endcase

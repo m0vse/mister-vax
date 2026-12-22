@@ -16,6 +16,9 @@ All downstream work is applied to a generated copy; the original submodule is un
 | Missing CS HNEXT PAR inversion in DPM parity | Invert the input before the final group B parity stage | DPM20 Q4 transistor between connector A10 and E12 D3; [parity regression](dpm-control-store.md) fails without it |
 | BCD adjust competes with BMUX bypass for data-move opcodes | Inhibit BCD-adjust selection while DMOVE is active | Original ALPCTL function chart D-BD-L0002-0-27; 8,192-case ALP regression fails without the repair; see [literal-storage probe](dpm-literal-integrity.md) |
 | GEN DEST INH L declared as a DPM/MSID output | Correct both ports to inputs and supply the inactive MIC boundary in the fixture | DPM17 E69 DINH pin29, connector B18 from MIC07; see [RTMP0 operational test](dpm-scratchpad-operational.md) |
+| SPA WBUS output tied to a placeholder | Implement documented RNUM/RBSP/RBS-size readback | SPA reference p.304; module removal regression and original 01E pass |
+| SRM wrong RR source, missing forced bits and conversion outputs | Restore Table 3 data and ID mappings and latched-input sensitivity | SRM reference pp.335/337; 12,288 module cases and original 05D/062 passes |
+| 74S189 ignores write-window data/address changes and drives during writes | Observe asynchronous write inputs and disable output in write mode | Original 74S189 datasheet; module regression fails without the correction |
 | Missing `sn74s182` | Add carry-lookahead model with active-low group inputs and positive carry signals | TI SDLS206 pin definitions and truth tables |
 | Missing `cycseq.vh` | Reconstruct separate ADK, CAK, CMK and PRK sequencer variants | Original chip reference equations, with the ADK exception below |
 
@@ -56,3 +59,5 @@ The reconstructed sequencer as a whole still needs system-level differential/dia
 Remaining warnings are retained in artifacts. They include oversized upstream hex constants, repeated macro names and other upstream source warnings. These are not treated as proof of correct wiring. Further changes should be checked against the relevant schematic/chip definition rather than silencing diagnostics.
 
 Original tape diagnostics 003–00D now cover the WBUS fixture, DPM clock/parity paths and limited microcode execution. No whole-CPU self-test, firmware assembly, OS boot, synthesis or MiSTer fit is claimed.
+
+The [full catalog sweep](dpm-suite.md) adds 25 required original passes and records all remaining blockers/failures.
