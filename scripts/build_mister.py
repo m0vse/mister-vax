@@ -81,7 +81,8 @@ def prepare_project(fetch=False):
     qip=['set_global_assignment -name SEARCH_PATH vax/inc',
          'set_global_assignment -name VERILOG_MACRO "KA750_ROM=1"',
          'set_global_assignment -name SDC_FILE vax750.sdc']
-    qip += ['set_global_assignment -name '+('SYSTEMVERILOG_FILE' if p.suffix=='.sv' else 'VERILOG_FILE')+
+    # Upstream .v files use SystemVerilog macro token pasting (``).
+    qip += ['set_global_assignment -name SYSTEMVERILOG_FILE'+
             ' {'+p.relative_to(PROJECT).as_posix()+'}' for p in sources]
     (PROJECT/'files.qip').write_text('\n'.join(qip)+'\n')
     report=ROOT/'reports/mister';report.mkdir(parents=True,exist_ok=True)

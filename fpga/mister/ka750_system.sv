@@ -82,7 +82,7 @@ module ka750_system(
         fault==10 && requested_clk_ctrl==1 ? 2'b11 : requested_clk_ctrl;
     wire cpu_osc = fault==2 ? 1'b0 : reference_osc;
     // UBI DC LOW->MSEQ INIT boundary adapter, not a full UBI power sequencer.
-    wire mseq_init_l = ~(init_fixture | (dc_low && fault!=3));
+    wire mseq_init_l = ~(reset | (dc_low && fault!=3));
     wire b_clk_l, m_clk_l, disable_hi_next_h;
     wire micro_addr_inh_l;
     wire [13:0] dpm_address_drive, rdm_address_drive;
