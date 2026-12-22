@@ -161,3 +161,15 @@ The default video view now includes an [11/750 front panel](front-panel.md), wit
 ## Measured 25 MHz baseline
 
 [Run 51041726861](https://github.com/m0vse/mister-vax/actions/runs/51041726861), commit `16c875e`, completed fitting and the FPGA-memory ROM/06B regression successfully before the panel artwork was added. It used 15,186 ALMs (36%), 949,650 memory bits (17%), 158 RAM blocks (29%) and 33 DSP blocks (29%). The split rising-edge ROM/falling-edge SRAM revision achieved analyzed setup **+0.096 ns**, hold **+0.248 ns**, recovery **+3.912 ns** and removal **+0.931 ns**. This improves the measured paths without treating CPU paths as false paths. Ten internal clocks remain unconstrained and the source bus/latch network still produces combinational loops, so this is not full timing closure. Later panel builds must be measured separately.
+
+## First measured panel build
+
+[Run 51045511777](https://github.com/m0vse/mister-vax/actions/runs/51045511777), commit `354815f`, completed full fitting, assembly, panel/wrapper regressions, original ROM initialization and all 124 FPGA-memory 06B comparisons. It generated an RBF with **17,522 ALMs (42%)**, **949,840 memory bits (17%)**, **161 RAM blocks (29%)** and **33 DSP blocks (29%)**. Quartus optimized the artwork substantially, so raw pixel-array size does not predict final memory use.
+
+The new raw key/reset decoding introduced a measured **−2.411 ns setup** path from HPS `status[8]` through CPU reset into MIC TLB RAM data; hold remained **+0.232 ns**. The subsequent wrapper registers reset selection at 25 MHz to remove that decode from the half-cycle memory path. Board reset and PLL loss retain asynchronous assertion. This is a wrapper timing adaptation, not a change to the original panel switch encodings or a timing exception. Hexadecimal initialization also produced per-word padding warnings; exact-width binary data and explicit address-depth padding replace it. The registered-reset revision must be assessed from its own fit report.
+
+## Registered-reset panel measurement
+
+[Run 51049497243](https://github.com/m0vse/mister-vax/actions/runs/51049497243), commit `24daf91`, successfully fitted and assembled the registered-reset panel image. It uses **17,667 ALMs (42%)**, **949,840 memory bits (17%)**, **161 RAM blocks (29%)**, **33 DSP blocks (29%)** and **3 PLLs (50%)**, including the standard MiSTer framework. The exact-width ROM removes the artwork padding/truncation warnings, and the panel reset path now has positive setup slack.
+
+The worst remaining analyzed path is RDM `rdctrl[6]` to MIC TLB RAM data, with **−0.059 ns setup**. Hold is **+0.206 ns**, recovery **+3.769 ns**, and removal **+0.624 ns**. Eleven clocks and 14 input/84 output paths remain unconstrained; the source network reports 1532-node and 3227-node combinational loops. The generated RBF therefore establishes capacity and provides an experimental diagnostic image, **not timing closure or a hardware-tested boot image**. The report records `timing_closed: false` rather than masking the remaining failure with an exception.

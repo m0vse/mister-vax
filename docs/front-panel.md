@@ -38,7 +38,7 @@ RUN is gray to indicate unavailable console state. The video module has separate
 - Video-ROM latency, live/unknown/off lamps and switch highlighting, with an RTL-generated PNG in `reports/mister/front-panel.png`.
 - The complete `emu` wrapper: OSD settings reach the actual DPM pins, secure positions inhibit Panel Reset, service Reset remains available, and Off holds the guest in reset. Only HPS/PLL inputs are stubbed for this integration test.
 
-These checks run before every MiSTer Quartus fit in CI, and the preview is included in the fit artifact. The underlying ROM initialization and diagnostic 06B tests still run against the FPGA memory adaptation after compilation. A fitted RBF remains an experimental diagnostic image, not an operating-system boot image.
+These checks run before every MiSTer Quartus fit in CI, and the preview is included in the fit artifact. The underlying ROM initialization and diagnostic 06B tests still run against the FPGA memory adaptation after compilation. The [registered-reset fit](mister-fit.md#registered-reset-panel-measurement) uses 42% of ALMs and 17% of memory bits. A fitted RBF remains an experimental diagnostic image, not an operating-system boot image; the measured 0.059 ns setup shortfall and incomplete clock coverage remain open.
 
 ## Trying a fitted diagnostic image
 
