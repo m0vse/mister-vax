@@ -377,6 +377,12 @@ def prepare(model):
             text=replace_once(text,
                 '`FF_RESET_N( b_clk_l, _ared_r_h, _ared_d_h, add_reg_ena_del_h )',
                 'always @(negedge b_clk_l or posedge _ared_r_h)\n        if(_ared_r_h) add_reg_ena_del_h <= 0;\n        else add_reg_ena_del_h <= _ared_d_h;')
+            # DC628 pp.396-397: independent output enables for bits 3, 2
+            # and 1:0. Upstream drives the entire four-bit port twice, with
+            # two-bit disabled values zero-extending onto the upper pins.
+            text=replace_once(text,
+                "assign micro_vector_out_h = ena_uvctr_hi_h ? mvec_d_h  : 2'b11;\n    assign micro_vector_out_h = ena_uvctr_h    ? uvector_h : 2'b11;",
+                "assign micro_vector_out_h[3] = ena_uvctr_hi_h ? mvec_d_h[3] : 1'b1;\n    assign micro_vector_out_h[2] = (ena_uvctr_hi_h & do_srvc_l) ? mvec_d_h[2] : 1'b1;\n    assign micro_vector_out_h[1:0] = ena_uvctr_h ? uvector_h[1:0] : 2'b11;")
         if path.name == 'cak.v':
             # DC627 p.83: K = INVAL CHECK L + ENA ALLOCATE L.
             text = replace_once(text,'inval_check_l   & ~ena_allocate_h', 'inval_check_l | ~ena_allocate_h')

@@ -34,6 +34,12 @@ jobs:
           quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
           docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
             quartus_sh --flow compile vax750 2>&1 | tee reports/mister/quartus.log
+      - name: Report constrained and unconstrained timing paths
+        run: |
+          set -o pipefail
+          quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
+          docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
+            quartus_sta -t timing.tcl 2>&1 | tee reports/mister/timing.log
       - name: Collect Quartus reports
         if: always()
         run: python scripts/build_mister.py --summarize-only

@@ -82,6 +82,7 @@ def prepare_project(fetch=False):
     for path in (ROOT/'fpga/mister').glob('*.sv'):
         shutil.copy2(path,PROJECT/path.name)
     shutil.copy2(ROOT/'fpga/mister/vax750.sdc',PROJECT/'vax750.sdc')
+    shutil.copy2(ROOT/'fpga/mister/timing.tcl',PROJECT/'timing.tcl')
     (PROJECT/'vax750.qpf').write_text('QUARTUS_VERSION = "17.0"\nPROJECT_REVISION = "vax750"\n')
     qsf=(PROJECT/'Template.qsf').read_text()
     qsf=qsf.replace('NUM_PARALLEL_PROCESSORS ALL','NUM_PARALLEL_PROCESSORS 2')
@@ -121,12 +122,14 @@ def summarize():
     out=PROJECT/'output_files'
     summaries={p.name:p.read_text(errors='replace') for p in out.glob('*.summary')}
     for p in out.glob('*'):
-        if p.suffix in ('.rpt','.summary','.smsg','.rbf','.sof'):
+        if p.suffix in ('.rpt','.summary','.smsg','.rbf','.sof','.tsv'):
             shutil.copy2(p,folder/p.name)
+    fitter=summaries.get('vax750.fit.summary','')
     result={'summaries':summaries,
+            'fit_successful':'Fitter Status : Successful' in fitter,
             'rbf_generated':(out/'vax750.rbf').exists(),
             'hardware_tested':False,
-            'timing_closed':False,
+            'timing_closed':None,
             'note':'Fit and timing reports require review; a generated RBF does not establish functional CPU behavior.'}
     (folder/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     for name,body in summaries.items(): print(name+'\n'+body)
@@ -144,5 +147,7 @@ if __name__=='__main__':
         prepare_project(args.fetch)
         if not args.prepare_only:
             code=subprocess.call(['quartus_sh','--flow','compile','vax750'],cwd=PROJECT)
+            if code==0:
+                code=subprocess.call(['quartus_sta','-t','timing.tcl'],cwd=PROJECT)
             summarize()
             raise SystemExit(code)

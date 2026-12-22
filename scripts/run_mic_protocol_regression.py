@@ -17,6 +17,7 @@ def run(folder):
     cases = [('mic_status_protocol_tb', 'src/mic/cmk/cmk.v', 'original-status-gate'),
              ('add_ma_phase_tb', 'src/mic/add/add.v', 'MA-transparent-in-low-phase'),
              ('utr_address_phase_tb', 'src/mic/utr/utr.v', 'UTR-capture-on-rising-edge'),
+             ('utr_vector_tb', 'src/mic/utr/utr.v', 'UTR-vector-multiple-drivers'),
              ('adk_cycle_reset_tb', None, 'missing-ADK-processor-initialize-reset')]
     for top, relative, fault in cases:
         row = {'bench': top, 'removed_correction': fault}
@@ -35,6 +36,11 @@ def run(folder):
                         old = 'lma_h = lma_reg_h & b_clk_l;'
                         if text.count(old) != 1: raise ValueError('MA fault anchor changed')
                         text = text.replace(old, 'lma_h = lma_reg_h & ~b_clk_l;')
+                    elif fault == 'UTR-vector-multiple-drivers':
+                        start=text.index('assign micro_vector_out_h[3] =')
+                        end=text.index("assign micro_vector_out_h[1:0] =",start)
+                        end=text.index(';',end)+1
+                        text=text[:start]+"assign micro_vector_out_h = ena_uvctr_hi_h ? mvec_d_h : 2'b11;\n    assign micro_vector_out_h = ena_uvctr_h ? uvector_h : 2'b11;"+text[end:]
                     else:
                         start = text.index('always @(negedge b_clk_l or posedge _ared_r_h)')
                         end = text.index('else add_reg_ena_del_h <= _ared_d_h;', start)+len('else add_reg_ena_del_h <= _ared_d_h;')

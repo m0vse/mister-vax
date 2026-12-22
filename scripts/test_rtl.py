@@ -21,6 +21,7 @@ def run_tb(top, sources):
         raise SystemExit(result.returncode)
 
 run_tb('components_tb', [ROOT/'tests/ka750/components_tb.v'] + sorted((rtl/'src/logic_ic').glob('*.v')))
+run_tb('utr_vector_tb', [ROOT/'tests/ka750/utr_vector_tb.v', rtl/'src/mic/utr/utr.v'])
 
 # All four selectors appear in one compilation unit: this also checks that the
 # reconstructed header does not leak CHIP_* macros into later instances.

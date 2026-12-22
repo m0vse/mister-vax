@@ -36,7 +36,7 @@ class ReferenceRepairTest(unittest.TestCase):
         from run_mic_protocol_regression import run
         with tempfile.TemporaryDirectory() as temporary:
             report = run(Path(temporary))
-            self.assertEqual(len(report['tests']),4)
+            self.assertEqual(len(report['tests']),5)
             self.assertTrue(all(r['corrected_passed'] and r['removal_detected'] for r in report['tests']))
 
     def test_mic_reference_repairs_and_removal(self):
