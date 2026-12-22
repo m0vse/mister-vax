@@ -427,6 +427,15 @@ def prepare(model):
             text = repair_tb_muxes(text)
         if path.name == 'mic.v':
             text = repair_mic_decode(text)
+            # MIC MDP drives all32 CMI data pins; CMK contributes only31:25.
+            # Resolve the separate drivers once, with all25 lower CMK pins
+            # released. Upstream bypasses the resolver and leaves MDP open.
+            text=replace_once(text,
+                '.cmi_data_out_h(cmi_data_out_h),',
+                '.cmi_data_out_h(_mdp_cmi_h),')
+            text=replace_once(text,
+                "_mdp_cmi_h & { _cmk_cmi_h, 25'h1FFFFF }",
+                "_mdp_cmi_h & { _cmk_cmi_h, {25{1'b1}} }")
         if path.name == 'ccs.v':
             text = repair_ccs_rom_select(text)
         if path.name == 'add.v':

@@ -1,0 +1,90 @@
+# MiSTer diagnostic synthesis and fitting
+
+The target is the DE10-Nano's **5CSEBA6U23I7**, using the complete standard
+MiSTer `sys_top` framework. The wrapper connects the actual KA750 DPM, MIC
+and CCS models to the existing functional RDM register interface. It includes
+the unchanged physical 6144-word ROM dump. This is a bring-up experiment,
+not a bootable VAX or a complete 11/750 implementation.
+
+The [Quartus workflow](../.github/workflows/mister-fit.yml) runs synthesis,
+fitting, assembly and timing analysis. Its `mister-quartus-fit` artifact
+contains compiler logs, complete reports, input provenance and any generated
+programming files. A failed synthesis is not a fit measurement. A successful
+fit or generated RBF alone is not evidence of timing closure or CPU correctness.
+
+## Reproducing the build
+
+Python 3 and Icarus Verilog are needed for preparation and the wrapper
+regression. Quartus Prime Lite 17.0.2 with Cyclone V support runs in Linux;
+the workflow uses an immutable Docker image digest. The framework commit,
+archive hash, FPGA part and compiler image are in
+[`fpga/mister/framework.json`](../fpga/mister/framework.json).
+
+```sh
+python3 scripts/inspect_rom.py --fetch
+python3 scripts/build_mister.py --fetch --prepare-only
+python3 scripts/check_mister.py
+# In Linux with Quartus installed:
+cd build/mister
+quartus_sh --flow compile vax750
+quartus_sta -t timing.tcl
+cd ../..
+python3 scripts/build_mister.py --summarize-only
+```
+
+Preparation replaces `build/mister`. The simulation preparation directory is
+copied into this independent project before FPGA-specific transformations.
+Quartus reads `build/mister/vax750.qpf`. The original submodules are unchanged.
+
+## Wrapper behavior and scope
+
+The core starts halted, with a power-on reset and an OSD reset action. The
+CPU oscillator is initially **3.125 MHz** (50 MHz divided by 16), to allow
+conservative physical bring-up. This is not a claim about the original CPU's
+clock frequency or achieved performance.
+
+The status screen shows live control-store address, WBUS, MBUS, CMI data and
+host readback in successive rows. Bits run from most significant on the left.
+Set bits are green; red indicates a latched control-store parity error.
+These are observations, not an on-screen diagnostic pass indication.
+
+The OSD can load an `.RDM` file consisting of repeating three-byte records:
+address low byte, address high byte, register write data. Downloads apply
+backpressure between register writes so FETCH/STEP operations can settle.
+The interface implements the existing diagnostic register subset, not an
+8085 or the physical RDM board. The local open-collector CMI drivers feed
+back into their inputs, with the external bus released. There is no CMI
+memory slave, full UBI/PCS, console firmware execution, TU58 controller,
+disk controller or OS boot path.
+
+The wrapper regression loads six original ECKAB 008 literal programs into
+the actual diagnostic store. It checks 54 register/stop results through the
+same connected DPM/MIC/CCS boundary used for synthesis. The existing original
+diagnostics and hardware fault/removal regressions remain separate CI checks.
+
+## Repairs exposed by Quartus
+
+* The source files require SystemVerilog macro token pasting. Quartus 17
+  additionally needs the nested scratchpad-bank calls expanded into their
+  identical byte calls.
+* Diagnostic-store pointer access uses an explicit module port.
+* FPGA skew-register reset blocks use an explicit asynchronous assertion
+  edge. This changes their response to reset release from the simulation
+  source; no capture is required on release. This is an FPGA adaptation.
+* CAK invalidation-write state had two identical procedural drivers. The
+  reconstructed sequencer now owns the single flip-flop.
+* UTR micro-vector outputs drove the entire four-bit port twice. The repair
+  follows [DC628 pp.396–397](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-UTR-DC628.pdf):
+  independent upper-pin enables, the additional DO SRVC L qualification on
+  bit2, and the separate low two pins. All 512 data/enable combinations
+  pass; removing the repair fails the regression.
+* The SAC IRD counter's two-clock process was unsynthesizable and lacked
+  its direct initialization clear. The replacement follows
+  [DC617 p.296 and Table7 p.298](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-SAC-DC617.pdf):
+  an M-clocked internal register and separate IRD1 output override. The
+  regression checks 256 control combinations and 2560 transitions.
+
+The experimental STATUS VALID request-spacing guard remains enabled. The
+original ROM initialization does not resolve the unguarded 06B failure.
+Original gate-array timing, latch behavior in the FPGA and unconstrained
+paths still require review before any hardware success claim.

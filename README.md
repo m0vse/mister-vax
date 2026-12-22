@@ -2,7 +2,7 @@
 
 Recreate original VAX hardware in FPGA logic, with machine-specific microcode and peripherals. First target: KA750 / VAX-11/750 COMET on DE10-Nano / MiSTer. The build harness selects a machine profile; **only KA750 is implemented so far**.
 
-This is an experimental elaboration baseline, not a working VAX core or MiSTer bitstream. DPM, MIC and CCS compile with the downstream overlay. Missing firmware and system integration still prevent booting. MIC request spacing remains experimental; status phases and ADK reset now have documented regressions. See the [protocol investigation](docs/mic-status-protocol.md).
+This is an experimental hardware recreation, not a working VAX system. DPM, MIC and CCS compile with the downstream overlay. The physical microcode ROM dump is recovered; system integration still prevents booting. A [MiSTer wrapper and Quartus synthesis/fit workflow](docs/mister-fit.md) now exercise the DE10-Nano target with the standard framework. MIC request spacing remains experimental; see the [protocol investigation](docs/mic-status-protocol.md).
 
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git
@@ -14,6 +14,7 @@ python3 scripts/build.py --model ka750
 python3 scripts/test_rtl.py
 # Original TU58 WBUS diagnostic against the RDM register RTL:
 python3 scripts/inspect_media.py --fetch
+python3 scripts/inspect_rom.py --fetch
 python3 scripts/run_wbus_diagnostic.py
 # Original CPU Clock diagnostic against the actual DPM top level:
 python3 scripts/run_clock_diagnostic.py
@@ -28,6 +29,11 @@ python3 scripts/run_q_diagnostic.py
 python3 scripts/run_d_diagnostic.py
 # Sweep every remaining catalog entry; require the 31 reviewed passes:
 python3 scripts/run_remaining_diagnostics.py --verify
+# Original ROM IN.INIT, then original 06B with/without the experimental guard:
+python3 scripts/run_rom_initialization.py
+# Prepare the MiSTer project and check its connected hardware boundary:
+python3 scripts/build_mister.py --fetch --prepare-only
+python3 scripts/check_mister.py
 ```
 
 Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka750/rtl`, applies documented mechanical corrections, restores constants from the pinned DEC machine definition, and adds the component/sequencer overlay. Rebuilds replace only that generated directory. Logs, compiled simulation objects and a machine-readable summary appear in `reports/ka750/`.
