@@ -12,7 +12,7 @@ module mdr_pa_reference_tb;
     dc607_mdr dut(.b_clk_l(clk),.id_h(id),.are_l(are),.as_h(asel),.ds_h(ds),
         .ms_h(ms),.cs_h(2'b0),.dr_h(2'b0),.xbs_h(1'b0),.pc_h(2'b0),
         .wbus_h(wb),.ma_h(ma),.mbus_ena_h(1'b0),.ena_cmi_l(1'b1),
-        .snapshot_cmi_l(1'b0),.ca_h(4'b0011),.cmi_h(4'b1100),.pa_h(3'b010),
+        .snapshot_cmi_l(1'b1),.ca_h(4'b0011),.cmi_h(4'b1100),.pa_h(3'b010),
         .xb_1_h(1'b0),.mb_l(mb),.ca_out_h(ca),.pa_out_h(pa),.xb_out_h(xo),.cmi_out_h(co));
     initial begin
         #2;
