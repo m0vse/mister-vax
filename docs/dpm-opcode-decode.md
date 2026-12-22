@@ -78,7 +78,7 @@ and parity bits, preserves the other three micro-words and every control-file
 byte, executes all six actual decode paths, rejects an uncaptured/unknown
 observation, and detects a bad sixth opcode after five passing iterations.
 
-The `dpm-diagnostics` CI job runs diagnostics 003–00B and uploads
+The `dpm-diagnostics` CI job runs diagnostics 003–00C and uploads
 `reports/diagnostics/opcode-decode/` with loaded DCS words, monitor trace,
 actual microinstruction trace, capture-edge decode/data observations, original
 comparisons and fault detections.

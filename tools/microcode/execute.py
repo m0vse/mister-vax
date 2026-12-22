@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–00B.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–00C.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -352,6 +352,7 @@ class LongLiteralDiagnostic(ControlStoreDiagnostic):
     title = 'Long Literal Register to WBUS Data Path'
     scope = 'Actual ka750_dpm executing DCS; functional RDM/CCS boundary adapters'
     requires_trap_flag = True
+    burst_target = 3
     extra_lengths = {**CpuClockDiagnostic.extra_lengths, 'LOAD_DCS': 5,
                      'ENABLE_TRAP': 0, 'FETCH_MIC_INSTR': 3, 'BURST_CLOCK': 2,
                      'IF_ERROR': (6, 7)}
@@ -374,12 +375,12 @@ class LongLiteralDiagnostic(ControlStoreDiagnostic):
                     'Only FETCH of loaded DCS word zero is implemented')
             self.execution.append({'operation': 'fetch', **self.hardware.fetch_dcs_zero()})
         elif name == 'BURST_CLOCK':
-            require(args == b'\x03\x00' and (not self.requires_trap_flag or self.expected_trap) and self.execution,
+            require(args == bytes([self.burst_target,0]) and (not self.requires_trap_flag or self.expected_trap) and self.execution,
                     'Unsupported burst form or missing fetch/trap flag')
-            # This fixture implements the four-word test's stored STOP CF.
+            # The stored control-file byte must stop the actual SAC.
             records = self.loads[-1]['records']
-            require(len(records) == 4 and not (bytes.fromhex(records[3])[10] & 4),
-                    'Four-word DCS execution requires a stored STOP at word three')
+            require(len(records) == self.burst_target+1 and not (bytes.fromhex(records[self.burst_target])[10] & 4),
+                    'DCS execution requires a stored STOP at the requested target')
             self.execution.append({'operation': 'burst', **self.hardware.burst_dcs(args[0])})
         else:
             super()._execute(name, args)
@@ -468,3 +469,18 @@ class Ipr0OperationalDiagnostic(ScratchpadOperationalDiagnostic):
     number = 11
     title = 'IPR0 Scratchpad Operational Test'
     extra_lengths = {**ScratchpadOperationalDiagnostic.extra_lengths, 'IF_ERROR': 5}
+
+
+class QRegisterDiagnostic(LongLiteralIntegrityDiagnostic):
+    """Original 00C: six patterns, three Q-to-WBUS opcodes, five micro-words."""
+    number = 12
+    title = 'Q Register Data Integrity and Data Path Test'
+    burst_target = 4
+    extra_lengths = {**LongLiteralIntegrityDiagnostic.extra_lengths,
+                     'LOAD_FIELD': 15, 'IF_ERROR': 5}
+
+    def _execute(self, name, args):
+        super()._execute(name, args)
+        if name == 'BURST_CLOCK':
+            self.pattern_cycles[-1].update(opcode_iteration=self.index(2),
+                q_register=self.hardware.q_register_state(),decode=self.hardware.opcode_state())

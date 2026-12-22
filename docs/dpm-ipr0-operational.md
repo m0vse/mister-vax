@@ -76,7 +76,7 @@ Unit regressions check preserved source micro-words/control bytes, actual
 IPR0 write/read and other-bank isolation, a WD bit fault stored in IPR0 before
 the original comparison, and the extra-selected-GPR case above.
 
-The `dpm-diagnostics` CI job runs diagnostics 003–00B and uploads
+The `dpm-diagnostics` CI job runs diagnostics 003–00C and uploads
 `reports/diagnostics/ipr0-operational/`: original comparisons, loaded DCS words,
 monitor and hardware traces, physical storage/write and read-select snapshots,
 RBUS/WBUS observations and all 70 comparison-based fault detections.

@@ -150,7 +150,7 @@ class RtlRdm:
     def microinstruction_trace(self):
         response = self.exchange(16, 256)
         match = re.fullmatch(r'EXEC_COUNT (\d+)', response)
-        if not match or not 0 <= int(match[1]) <= 64:
+        if not match or not 0 <= int(match[1]) <= 256:
             raise RuntimeError('Invalid microinstruction trace count: '+response)
         trace = []
         for index in range(int(match[1])):
@@ -207,6 +207,13 @@ class RtlRdm:
                 'read_address','read_selects']
         return dict(zip(keys,(int(value,10 if 4 <= i <= 7 else 16)
                               for i,value in enumerate(match.groups()))))
+
+    def q_register_state(self):
+        response = self.exchange(25)
+        match = re.fullmatch(r'QREGISTER ([0-9a-fA-F]{8})', response)
+        if not match:
+            raise RuntimeError('Unknown/invalid DPM Q-register capture: '+response)
+        return int(match[1],16)
 
     def close(self):
         if self.process.poll() is None:

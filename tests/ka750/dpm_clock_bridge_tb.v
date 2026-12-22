@@ -166,12 +166,12 @@ module dpm_clock_bridge_tb;
     always @(negedge m_clk_l) m_edges=m_edges+1;
     always @(negedge b_clk_l) b_edges=b_edges+1;
     integer executed_count=0;
-    reg [13:0] executed_address[0:63];
-    reg [79:0] executed_word[0:63];
+    reg [13:0] executed_address[0:255];
+    reg [79:0] executed_word[0:255];
     always @(posedge m_clk_l or posedge reset) begin
         if(reset) executed_count<=0;
         else if(literal_mode && cs_address[13:6]==8'h60) begin
-            if(executed_count>=64) $fatal(1,"DCS microinstruction budget exhausted");
+            if(executed_count>=256) $fatal(1,"DCS microinstruction budget exhausted");
             executed_address[executed_count]<=cs_address;
             executed_word[executed_count]<=control_word;
             executed_count<=executed_count+1;
@@ -232,6 +232,10 @@ module dpm_clock_bridge_tb;
             if(!dpm.mcs_tmp_l) mtmp_writes<=mtmp_writes+1;
         end
     end
+    wire [31:0] q_register = {dpm.alps.alps.alp_6h.alp.dp.qreg_h, dpm.alps.alps.alp_6l.alp.dp.qreg_h, dpm.alps.alps.alp_4h.alp.dp.qreg_h, dpm.alps.alps.alp_4l.alp.dp.qreg_h, dpm.alps.alps.alp_2h.alp.dp.qreg_h, dpm.alps.alps.alp_2l.alp.dp.qreg_h, dpm.alps.alps.alp_0h.alp.dp.qreg_h, dpm.alps.alps.alp_0l.alp.dp.qreg_h};
+    reg [31:0] captured_q;
+    always @(negedge m_clk_l)
+        if(literal_mode && !execution.active_cf[4]) captured_q<=q_register;
     task tick; begin #5;host_clk=1;#5;host_clk=0;#5;end endtask
     task settle; begin #2000;end endtask
     initial begin
@@ -338,6 +342,100 @@ module dpm_clock_bridge_tb;
                 24: begin
                     if(arg_address==0) force dpm.rcs_ipr_l=1'b1;
                     else force dpm.rcs_gpr_l=1'b0;
+                    $display("OK");
+                end
+                25: $display("QREGISTER %08h",captured_q);
+                26: begin
+                    if(arg_address==0) begin
+                        force dpm.alps.alps.alp_0l.alp.qreg_en_h=1'b0;
+                        force dpm.alps.alps.alp_0h.alp.qreg_en_h=1'b0;
+                        force dpm.alps.alps.alp_2l.alp.qreg_en_h=1'b0;
+                        force dpm.alps.alps.alp_2h.alp.qreg_en_h=1'b0;
+                        force dpm.alps.alps.alp_4l.alp.qreg_en_h=1'b0;
+                        force dpm.alps.alps.alp_4h.alp.qreg_en_h=1'b0;
+                        force dpm.alps.alps.alp_6l.alp.qreg_en_h=1'b0;
+                        force dpm.alps.alps.alp_6h.alp.qreg_en_h=1'b0;
+                    end
+                    else begin
+                        force dpm.alps.alps.alp_0l.wmux_oe_h=1'b0;
+                        force dpm.alps.alps.alp_0h.wmux_oe_h=1'b0;
+                        force dpm.alps.alps.alp_2l.wmux_oe_h=1'b0;
+                        force dpm.alps.alps.alp_2h.wmux_oe_h=1'b0;
+                        force dpm.alps.alps.alp_4l.wmux_oe_h=1'b0;
+                        force dpm.alps.alps.alp_4h.wmux_oe_h=1'b0;
+                        force dpm.alps.alps.alp_6l.wmux_oe_h=1'b0;
+                        force dpm.alps.alps.alp_6h.wmux_oe_h=1'b0;
+                    end
+                    $display("OK");
+                end
+                27: begin
+                    case(arg_address)
+                        0: if(arg_data==0) force dpm.alps.alps.alp_0l.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_0l.alp.dp.qreg_h[0]=1'b1;
+                        1: if(arg_data==0) force dpm.alps.alps.alp_0l.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_0l.alp.dp.qreg_h[1]=1'b1;
+                        2: if(arg_data==0) force dpm.alps.alps.alp_0l.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_0l.alp.dp.qreg_h[2]=1'b1;
+                        3: if(arg_data==0) force dpm.alps.alps.alp_0l.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_0l.alp.dp.qreg_h[3]=1'b1;
+                        4: if(arg_data==0) force dpm.alps.alps.alp_0h.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_0h.alp.dp.qreg_h[0]=1'b1;
+                        5: if(arg_data==0) force dpm.alps.alps.alp_0h.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_0h.alp.dp.qreg_h[1]=1'b1;
+                        6: if(arg_data==0) force dpm.alps.alps.alp_0h.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_0h.alp.dp.qreg_h[2]=1'b1;
+                        7: if(arg_data==0) force dpm.alps.alps.alp_0h.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_0h.alp.dp.qreg_h[3]=1'b1;
+                        8: if(arg_data==0) force dpm.alps.alps.alp_2l.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_2l.alp.dp.qreg_h[0]=1'b1;
+                        9: if(arg_data==0) force dpm.alps.alps.alp_2l.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_2l.alp.dp.qreg_h[1]=1'b1;
+                        10: if(arg_data==0) force dpm.alps.alps.alp_2l.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_2l.alp.dp.qreg_h[2]=1'b1;
+                        11: if(arg_data==0) force dpm.alps.alps.alp_2l.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_2l.alp.dp.qreg_h[3]=1'b1;
+                        12: if(arg_data==0) force dpm.alps.alps.alp_2h.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_2h.alp.dp.qreg_h[0]=1'b1;
+                        13: if(arg_data==0) force dpm.alps.alps.alp_2h.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_2h.alp.dp.qreg_h[1]=1'b1;
+                        14: if(arg_data==0) force dpm.alps.alps.alp_2h.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_2h.alp.dp.qreg_h[2]=1'b1;
+                        15: if(arg_data==0) force dpm.alps.alps.alp_2h.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_2h.alp.dp.qreg_h[3]=1'b1;
+                        16: if(arg_data==0) force dpm.alps.alps.alp_4l.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_4l.alp.dp.qreg_h[0]=1'b1;
+                        17: if(arg_data==0) force dpm.alps.alps.alp_4l.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_4l.alp.dp.qreg_h[1]=1'b1;
+                        18: if(arg_data==0) force dpm.alps.alps.alp_4l.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_4l.alp.dp.qreg_h[2]=1'b1;
+                        19: if(arg_data==0) force dpm.alps.alps.alp_4l.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_4l.alp.dp.qreg_h[3]=1'b1;
+                        20: if(arg_data==0) force dpm.alps.alps.alp_4h.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_4h.alp.dp.qreg_h[0]=1'b1;
+                        21: if(arg_data==0) force dpm.alps.alps.alp_4h.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_4h.alp.dp.qreg_h[1]=1'b1;
+                        22: if(arg_data==0) force dpm.alps.alps.alp_4h.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_4h.alp.dp.qreg_h[2]=1'b1;
+                        23: if(arg_data==0) force dpm.alps.alps.alp_4h.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_4h.alp.dp.qreg_h[3]=1'b1;
+                        24: if(arg_data==0) force dpm.alps.alps.alp_6l.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_6l.alp.dp.qreg_h[0]=1'b1;
+                        25: if(arg_data==0) force dpm.alps.alps.alp_6l.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_6l.alp.dp.qreg_h[1]=1'b1;
+                        26: if(arg_data==0) force dpm.alps.alps.alp_6l.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_6l.alp.dp.qreg_h[2]=1'b1;
+                        27: if(arg_data==0) force dpm.alps.alps.alp_6l.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_6l.alp.dp.qreg_h[3]=1'b1;
+                        28: if(arg_data==0) force dpm.alps.alps.alp_6h.alp.dp.qreg_h[0]=1'b0;
+                            else force dpm.alps.alps.alp_6h.alp.dp.qreg_h[0]=1'b1;
+                        29: if(arg_data==0) force dpm.alps.alps.alp_6h.alp.dp.qreg_h[1]=1'b0;
+                            else force dpm.alps.alps.alp_6h.alp.dp.qreg_h[1]=1'b1;
+                        30: if(arg_data==0) force dpm.alps.alps.alp_6h.alp.dp.qreg_h[2]=1'b0;
+                            else force dpm.alps.alps.alp_6h.alp.dp.qreg_h[2]=1'b1;
+                        31: if(arg_data==0) force dpm.alps.alps.alp_6h.alp.dp.qreg_h[3]=1'b0;
+                            else force dpm.alps.alps.alp_6h.alp.dp.qreg_h[3]=1'b1;
+                        default: $fatal(1,"Invalid Q-register fault bit");
+                    endcase
                     $display("OK");
                 end
                 default: $fatal(1,"Unknown clock bridge operation");

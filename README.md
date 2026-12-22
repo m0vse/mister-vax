@@ -24,11 +24,12 @@ python3 scripts/run_literal_integrity_diagnostic.py
 python3 scripts/run_opcode_diagnostic.py
 python3 scripts/run_scratchpad_diagnostic.py
 python3 scripts/run_ipr0_diagnostic.py
+python3 scripts/run_q_diagnostic.py
 ```
 
 Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka750/rtl`, applies documented mechanical corrections, restores constants from the pinned DEC machine definition, and adds the component/sequencer overlay. Rebuilds replace only that generated directory. Logs, compiled simulation objects and a machine-readable summary appear in `reports/ka750/`.
 
-CI builds each board separately and runs component and sequencer regressions. It also executes the original six-pattern WBUS diagnostic against the functional RDM register RTL and checks all 64 individual stuck-bit faults. The CPU Clock diagnostic runs against the actual DPM top level, checking halt, DC LOW restart and visibility signals, with four injected faults. Single Tick and Step runs on the same DPM, with measured pulse counts and five injected faults. Control Store Bus Integrity exercises all five original subtests and detects 166 injected bus faults. The Long Literal to WBUS test executes its four original micro-words on the DPM and checks the captured data. Long Literal Data Integrity repeats the sequence with all six original patterns and checks 130 data/control faults, including all 64 literal-storage stuck-bit cases. Diagnostic 009 checks all six original ALK/ALP RBUS-to-WBUS opcodes, observes the actual decode signals and detects 40 injected faults. Diagnostic 00A writes and reads the actual RTMP0 SRAM, checking 69 injected faults. Diagnostic 00B checks actual IPR0 storage and bank isolation, with 70 comparison-based fault detections. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
+CI builds each board separately and runs component and sequencer regressions. It also executes the original six-pattern WBUS diagnostic against the functional RDM register RTL and checks all 64 individual stuck-bit faults. The CPU Clock diagnostic runs against the actual DPM top level, checking halt, DC LOW restart and visibility signals, with four injected faults. Single Tick and Step runs on the same DPM, with measured pulse counts and five injected faults. Control Store Bus Integrity exercises all five original subtests and detects 166 injected bus faults. The Long Literal to WBUS test executes its four original micro-words on the DPM and checks the captured data. Long Literal Data Integrity repeats the sequence with all six original patterns and checks 130 data/control faults, including all 64 literal-storage stuck-bit cases. Diagnostic 009 checks all six original ALK/ALP RBUS-to-WBUS opcodes, observes the actual decode signals and detects 40 injected faults. Diagnostic 00A writes and reads the actual RTMP0 SRAM, checking 69 injected faults. Diagnostic 00B checks actual IPR0 storage and bank isolation, with 70 comparison-based fault detections. Diagnostic 00C checks six Q-register patterns through three read opcodes, with 132 fault detections. Artifacts are uploaded even if a build fails. A green source audit means the inventory ran, not that firmware is complete. Elaboration and these regressions do not demonstrate CPU self-test, synthesis, timing closure, or FPGA fit.
 
 - [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
 - [Firmware recovery, original diagnostic tapes and remaining blockers](docs/firmware-recovery.md)
@@ -41,6 +42,7 @@ CI builds each board separately and runs component and sequencer regressions. It
 - [ALK/ALP opcode decode diagnostic](docs/dpm-opcode-decode.md)
 - [RTMP0 scratchpad operational diagnostic and MIC input correction](docs/dpm-scratchpad-operational.md)
 - [IPR0 scratchpad operational diagnostic and bank isolation](docs/dpm-ipr0-operational.md)
+- [Q register integrity and read-path diagnostic](docs/dpm-q-register.md)
 - [Original-source index](docs/sources.md)
 - [Initial feasibility findings](docs/feasibility.md)
 - [Model roadmap and other implementations](docs/models.md)
