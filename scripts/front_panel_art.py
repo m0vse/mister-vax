@@ -75,7 +75,7 @@ def generate(path):
         text(x,y,label,4,15+i)
     for i,(dx,dy) in enumerate(((0,-11),(-8,-8),(8,8),(8,-8),(-8,8))): line(596,55,dx,dy,2,15+i)
     for cx in (490,541,596): circle(cx,55,2,3)
-    text(25,111,'F12: PANEL CONTROLS / RUN AND TU58 AWAIT CONSOLE INTEGRATION',4)
+    text(25,111,'F12: PANEL CONTROLS / START VAX ROM CONSOLE / CPU SMOKE TESTS',4)
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     # Explicit 17-bit address depth avoids implicit Quartus ROM padding.
     pixels += [0]*(131072-len(pixels))

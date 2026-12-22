@@ -1,4 +1,4 @@
-// Functional UBI12 CON (DC319/CHCR) parallel register boundary.
+// Functional UBI12 CON (CHCR) parallel register boundary.
 // EK-GA750-RM-001 CON tables 2/3 and MP01024 UBI12/UBI15.
 // Byte transport replaces the serial shifters, not the CPU console microcode.
 // rx_valid/data and tx_ready must remain stable over the CPU D-clock edge.
