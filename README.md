@@ -32,7 +32,7 @@ python3 scripts/run_remaining_diagnostics.py --verify
 # Original ROM IN.INIT, then original 06B with/without the experimental guard:
 python3 scripts/run_rom_initialization.py
 # Prepare the MiSTer project and check its connected hardware boundary:
-python3 scripts/build_mister.py --fetch --prepare-only
+python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory
 python3 scripts/check_mister.py
 ```
 

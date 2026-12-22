@@ -25,7 +25,9 @@ def run():
     # Original ECKAB 008's four logical microinstructions, with its six
     # documented patterns inserted into the complemented long-literal field.
     for pattern in (0xaaaaaaaa,0x55555555,0x33333333,0x0f0f0f0f,0x00ff00ff,0x0000ffff):
+        start=len(vectors)
         vectors.append(3<<32)
+        write(0xf81d,0x05)
         write(0xf802,0x60);write(0xf81e,0x40);write(0xf81e,0)
         words=[(0xc8000364030004701801,0x77),
                ((0x78002aaaaaaa84701802 & ~(((1<<32)-1)<<31)) | ((pattern^0xffffffff)<<31),0x77),
@@ -44,6 +46,11 @@ def run():
         check(0xf806,0x80,0x80);check(0xf827,4,63)
         check(0xf822,3);check(0xf823,0x18,63)
         for i,b in enumerate(pattern.to_bytes(4,'little')): check(0xf830+i,b)
+        # A hardware-loadable smoke program uses the same verified register
+        # writes. Select WH byte0 at the end for the status screen readback.
+        commands=[v for v in vectors[start:] if v>>32==1]
+        payload=b''.join(((v>>16)&65535).to_bytes(2,'little')+bytes([v&255]) for v in commands)
+        (report/f'literal-{pattern:08x}.RDM').write_bytes(payload+b'\x30\xf8\x00')
     vectors.append(255<<32)
     (PROJECT/'wrapper-vectors.hex').write_text('\n'.join(f'{v:010x}' for v in vectors)+'\n')
     exe=report/'wrapper.vvp'

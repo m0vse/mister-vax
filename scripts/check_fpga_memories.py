@@ -19,7 +19,13 @@ def run():
     tb=(ROOT/'tests/ka750/dpm_clock_bridge_tb.v').read_text()
     tb=tb.replace('always #5 reference_osc=~reference_osc;',
         'always #80 reference_osc=~reference_osc;\n    reg memory_clock=0;\n    always #5 memory_clock=~memory_clock;')
-    tb=tb.replace('begin #2000;end endtask','begin #32000;end endtask')
+    tb=tb.replace('begin #2000;end endtask',
+        "begin if(operation==1 && address!=16'hf802 && address!=16'hf81e) #160; else #6400;end endtask")
+    # Status polling consumes actual oscillator time. This permits longer
+    # programs to reach their own STOP without a large delay after every
+    # byte of a DCS download. No expected address/data controls the clocks.
+    tb=tb.replace('2: begin\n                    if(exec_read_valid)',
+        "2: begin\n                    if(address==16'hf806) repeat(16) @(posedge reference_osc);\n                    if(exec_read_valid)")
     for call in ('ka750_dpm dpm(','ka750_mic mic(','ccs ccs_board('):
         if tb.count(call)!=1: raise ValueError('FPGA memory fixture anchor changed')
         tb=tb.replace(call,call+'.fpga_clk(memory_clock),')

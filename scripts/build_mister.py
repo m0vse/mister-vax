@@ -129,7 +129,12 @@ def prepare_project(fetch=False,clocked_memory=False):
             ' {'+p.relative_to(PROJECT).as_posix()+'}' for p in sources]
     (PROJECT/'files.qip').write_text('\n'.join(qip)+'\n')
     report=ROOT/'reports/mister';report.mkdir(parents=True,exist_ok=True)
+    revision=subprocess.run(['git','rev-parse','HEAD'],cwd=ROOT,capture_output=True,text=True)
+    hashes={p.relative_to(PROJECT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sources+sorted((PROJECT/'vax/inc').glob('*.vh'))}
     (report/'inputs.json').write_text(json.dumps({
+        'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
+        'generated_source_sha256':hashes,
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'clocked_memory_mapping':memory_mapping,
         'scope':'DPM/MIC/CCS plus functional RDM and standard MiSTer framework; no PCS/UBI/8085/memory/peripherals',

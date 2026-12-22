@@ -22,7 +22,7 @@ archive hash, FPGA part and compiler image are in
 
 ```sh
 python3 scripts/inspect_rom.py --fetch
-python3 scripts/build_mister.py --fetch --prepare-only
+python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory
 python3 scripts/check_mister.py
 # In Linux with Quartus installed:
 cd build/mister
@@ -61,6 +61,31 @@ The wrapper regression loads six original ECKAB 008 literal programs into
 the actual diagnostic store. It checks 54 register/stop results through the
 same connected DPM/MIC/CCS boundary used for synthesis. The existing original
 diagnostics and hardware fault/removal regressions remain separate CI checks.
+The artifact also includes six `literal-*.RDM` smoke programs generated from
+the same register writes. After loading one, the low byte of the host-readback
+row should match the filename's low byte. This is a manual bring-up aid;
+the display does not certify that a diagnostic passed.
+
+## FPGA memories
+
+CI selects `--clocked-memory`. This threads the 50MHz clock through the
+storage hierarchy, samples SRAM writes while their enables are active and
+registers reads by one fast-clock cycle. The physical ROM contents are
+unchanged and mapped into M10K blocks. Chip select, output disable and
+inversion remain explicit. Unwritten SRAM remains unknown in simulation.
+
+The fast clock is sixteen times the CPU oscillator. Address/data/enables
+must settle across a fast-clock edge, and data must reach its consumer
+before the next CPU edge. This is a latency adaptation, not an electrical
+equivalence claim. `scripts/check_fpga_memories.py` executes the unchanged
+ROM initialization and all124 original 06B comparisons against these exact
+generated memory models. Status polling advances actual oscillator time;
+host software never supplies expected data or a synthetic STOP.
+
+Omitting `--clocked-memory` retains the level-sensitive SRAM models for
+comparison. The native scratchpad's simulation-only zero initialization is
+removed in both FPGA configurations: physical 74S189 power-up data is not
+guaranteed. The pinned upstream simulation sources are preserved.
 
 ## Repairs exposed by Quartus
 
