@@ -64,6 +64,14 @@ def run():
     (report/'wrapper-test.log').write_text(result.stdout+result.stderr)
     print(result.stdout)
     result.check_returncode()
+    observer=report/'status-observer.vvp'
+    result=subprocess.run(['iverilog','-g2012','-s','status_capture_tb','-o',str(observer),
+        str(ROOT/'tests/ka750/status_capture_tb.sv'),str(PROJECT/'status_capture.sv')],
+        capture_output=True,text=True,timeout=30)
+    (report/'status-observer-compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
+    result=subprocess.run(['vvp',str(observer)],capture_output=True,text=True,timeout=20)
+    (report/'status-observer-test.log').write_text(result.stdout+result.stderr)
+    print(result.stdout);result.check_returncode()
 
 
 if __name__=='__main__': run()

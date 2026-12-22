@@ -121,7 +121,7 @@ def prepare_project(fetch=False,clocked_memory=False):
         dest.parent.mkdir(exist_ok=True)
         shutil.copy2(source,dest)
         sources.append(dest)
-    sources += [PROJECT/'ka750_system.sv',PROJECT/'emu.sv']
+    sources += [PROJECT/'ka750_system.sv',PROJECT/'status_capture.sv',PROJECT/'emu.sv']
     qip=['set_global_assignment -name SEARCH_PATH vax/inc',
          'set_global_assignment -name VERILOG_MACRO "KA750_ROM=1"',
          'set_global_assignment -name SDC_FILE vax750.sdc']

@@ -62,6 +62,10 @@ module emu (
         .debug_mbus(mbus), .debug_cmi(cmi), .debug_stopped(stopped),
         .debug_parity(parity_error), .debug_b_clock(b_clock), .debug_m_clock(m_clock)
     );
+    wire [121:0] display_status;
+    mister_status_capture display_capture(.clk(clk_sys),
+        .asynchronous_data({cs,wbus,mbus,cmi,parity_error,stopped,b_clock,m_clock,read_data}),
+        .stable_data(display_status));
     // 640x480 status display at 25MHz pixel enable. Rows show the live CS,
     // WBUS, MBUS, CMI and host register readback, MSB on the left.
     wire ce=1'b1;
@@ -76,11 +80,11 @@ module emu (
     end
     reg [31:0] row;
     always @* case(y[8:6])
-        0: row={18'b0,cs};
-        1: row=wbus;
-        2: row=mbus;
-        3: row=cmi;
-        4: row={20'b0,parity_error,stopped,b_clock,m_clock,read_data};
+        0: row={18'b0,display_status[121:108]};
+        1: row=display_status[107:76];
+        2: row=display_status[75:44];
+        3: row=display_status[43:12];
+        4: row={20'b0,display_status[11:0]};
         default: row=0;
     endcase
     wire visible=x<640 && y<480;
@@ -90,7 +94,7 @@ module emu (
     assign VGA_HS=!(x>=656 && x<752);
     assign VGA_VS=!(y>=490 && y<492);
     assign VGA_DE=visible;
-    assign VGA_R=visible ? (parity_error ? 8'h80 : 8'h00) : 8'h00;
+    assign VGA_R=visible ? (display_status[11] ? 8'h80 : 8'h00) : 8'h00;
     assign VGA_G=visible && bit_on ? 8'hc0 : 8'h00;
     assign VGA_B=visible && !bit_on ? 8'h20 : 8'h00;
     assign VIDEO_ARX=13'd4, VIDEO_ARY=13'd3;

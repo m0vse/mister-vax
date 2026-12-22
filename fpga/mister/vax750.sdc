@@ -4,3 +4,8 @@ create_generated_clock -name vax_osc \
     -source [get_pins -compatibility_mode {emu|pll|pll_inst|altera_pll_i|general[0].gpll~PLL_OUTPUT_COUNTER|divclk}] \
     -divide_by 16 [get_registers {*|oscillator_divider[3]}]
 derive_clock_uncertainty
+
+# Only the human-facing status observer crosses into the video clock domain.
+# Its first stage may sample changing buses; its second stage remains timed.
+# No CPU/RDM/cache/control-store endpoint is covered by this exception.
+set_false_path -to [get_registers {*|display_capture|sample_async[*]}]

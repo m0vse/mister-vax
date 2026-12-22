@@ -47,6 +47,10 @@ The status screen shows live control-store address, WBUS, MBUS, CMI data and
 host readback in successive rows. Bits run from most significant on the left.
 Set bits are green; red indicates a latched control-store parity error.
 These are observations, not an on-screen diagnostic pass indication.
+The display uses a two-register asynchronous observer. Running buses can
+briefly show mixed values; stopped buses settle through both registers.
+Only its first observation register has a timing exception. CPU, RDM and
+memory paths are not covered by that exception.
 
 The OSD can load an `.RDM` file consisting of repeating three-byte records:
 address low byte, address high byte, register write data. Downloads apply

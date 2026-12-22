@@ -56,6 +56,8 @@ def run(components_only=False):
         if len(result['comparisons'])!=124: raise RuntimeError('FPGA memory mapping missed original comparisons')
         result['original_initialization']=diagnostic.original_initialization
         result['fpga_memory_mapping']=inputs['clocked_memory_mapping']
+        result['project_source_revision']=inputs['source_revision']
+        result['project_source_sha256']=inputs['generated_source_sha256']
         result['scope']='Sampled FPGA memories at fast:CPU oscillator ratio16; no hardware timing/electrical equivalence claim'
     (folder/'execution.json').write_text(json.dumps(result,indent=2)+'\n')
     print('PASS: clocked FPGA SRAM/ROM, unchanged ROM IN.INIT, original 06B 124 comparisons')
