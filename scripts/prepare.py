@@ -380,6 +380,12 @@ def prepare(model):
         if path.name == 'cak.v':
             # DC627 p.83: K = INVAL CHECK L + ENA ALLOCATE L.
             text = replace_once(text,'inval_check_l   & ~ena_allocate_h', 'inval_check_l | ~ena_allocate_h')
+            # cycseq.vh already owns this exact FF. INVAL CHECK L is the
+            # complement alias of INVAL CHECK H, so the two reset terms are
+            # identical. Keeping both creates multiple procedural drivers.
+            text = replace_once(text,
+                '`FF_RESET_P( b_clk_l, inval_check_l, inval_check_h, inval_write_h )',
+                '// INVAL WRITE FF is owned by cycseq.vh (same pins/equation).')
         if path.name == 'prk.v':
             text = repair_prk_prefetch(text)
         if path.name == 'mdr.v':

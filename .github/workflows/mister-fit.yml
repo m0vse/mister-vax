@@ -31,7 +31,8 @@ jobs:
       - name: Quartus synthesis, fitting, timing and assembler
         run: |
           set -o pipefail
-          docker run --rm -v "$PWD/build/mister:/project" theypsilon/quartus-lite-c5:17.0.2 \
+          quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
+          docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
             quartus_sh --flow compile vax750 2>&1 | tee reports/mister/quartus.log
       - name: Collect Quartus reports
         if: always()
