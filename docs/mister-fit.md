@@ -22,7 +22,7 @@ archive hash, FPGA part and compiler image are in
 
 ```sh
 python3 scripts/inspect_rom.py --fetch
-python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory
+python3 scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
 python3 scripts/check_mister.py
 # In Linux with Quartus installed:
 cd build/mister
@@ -173,3 +173,7 @@ The new raw key/reset decoding introduced a measured **−2.411 ns setup** path 
 [Run 51049497243](https://github.com/m0vse/mister-vax/actions/runs/51049497243), commit `24daf91`, successfully fitted and assembled the registered-reset panel image. It uses **17,667 ALMs (42%)**, **949,840 memory bits (17%)**, **161 RAM blocks (29%)**, **33 DSP blocks (29%)** and **3 PLLs (50%)**, including the standard MiSTer framework. The exact-width ROM removes the artwork padding/truncation warnings, and the panel reset path now has positive setup slack.
 
 The worst remaining analyzed path is RDM `rdctrl[6]` to MIC TLB RAM data, with **−0.059 ns setup**. Hold is **+0.206 ns**, recovery **+3.769 ns**, and removal **+0.624 ns**. Eleven clocks and 14 input/84 output paths remain unconstrained; the source network reports 1532-node and 3227-node combinational loops. The generated RBF therefore establishes capacity and provides an experimental diagnostic image, **not timing closure or a hardware-tested boot image**. The report records `timing_closed: false` rather than masking the remaining failure with an exception.
+
+## Sampled-state timing work
+
+CI now tests an opt-in [sampled-state FPGA adaptation](fpga-state-timing.md), which replaces data-dependent FPGA clock pins with fast-clock event enables. Its own fit reports are required; the measurements above describe the earlier native-clock builds.

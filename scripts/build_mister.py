@@ -53,7 +53,7 @@ def framework(fetch):
                 dest.write_bytes(tar.extractfile(member).read())
 
 
-def prepare_project(fetch=False,clocked_memory=False):
+def prepare_project(fetch=False,clocked_memory=False,clocked_state=False):
     if PROJECT.exists(): shutil.rmtree(PROJECT)
     PROJECT.mkdir(parents=True)
     framework(fetch)
@@ -124,6 +124,14 @@ def prepare_project(fetch=False,clocked_memory=False):
         shutil.copy2(source,dest)
         sources.append(dest)
     sources += [PROJECT/'ka750_system.sv',PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'emu.sv']
+    state_mapping=None
+    if clocked_state:
+        if not clocked_memory: raise ValueError('Clocked state requires clocked memories')
+        from fpga_state import adapt as adapt_state
+        state_mapping=adapt_state(PROJECT,sources)
+        memory_mapping['sram_clock_edge']='rising'
+        memory_mapping['write_sampling']='every active-enable rising fast-clock edge'
+        (PROJECT/'vax750.sdc').write_text('derive_clock_uncertainty\nset_false_path -to [get_registers {*|display_capture|sample_async[*]}]\n')
     qip=['set_global_assignment -name SEARCH_PATH vax/inc',
          'set_global_assignment -name VERILOG_MACRO "KA750_ROM=1"',
          'set_global_assignment -name SDC_FILE vax750.sdc']
@@ -140,6 +148,7 @@ def prepare_project(fetch=False,clocked_memory=False):
         'generated_source_sha256':hashes,
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'clocked_memory_mapping':memory_mapping,
+        'clocked_state_mapping':state_mapping,
         'front_panel_art':panel_art,
         'scope':'DPM/MIC/CCS plus functional RDM and standard MiSTer framework; no PCS/UBI/8085/memory/peripherals',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
@@ -203,11 +212,12 @@ if __name__=='__main__':
     parser.add_argument('--fetch',action='store_true')
     parser.add_argument('--prepare-only',action='store_true')
     parser.add_argument('--summarize-only',action='store_true')
+    parser.add_argument('--clocked-state',action='store_true',help='Sample original state events using the fast FPGA clock')
     parser.add_argument('--clocked-memory',action='store_true',help='Experimental fast-clock sampled SRAM and registered ROM reads')
     args=parser.parse_args()
     if args.summarize_only: summarize()
     else:
-        prepare_project(args.fetch,args.clocked_memory)
+        prepare_project(args.fetch,args.clocked_memory,args.clocked_state)
         if not args.prepare_only:
             code=subprocess.call(['quartus_sh','--flow','compile','vax750'],cwd=PROJECT)
             if code==0:

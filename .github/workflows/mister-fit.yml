@@ -10,7 +10,7 @@ permissions:
 jobs:
   quartus:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +28,7 @@ jobs:
           restore-keys: mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/inspect_media.py --fetch
-      - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory
+      - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
       - name: Check the synthesis integration boundary
         run: |
           sudo apt-get update && sudo apt-get install -y iverilog
@@ -56,11 +56,14 @@ jobs:
           retention-days: 14
       - name: Original ROM initialization and 06B on the FPGA memory mapping
         run: python scripts/check_fpga_memories.py
+      - name: All 41 other required DPM diagnostics on the generated FPGA RTL
+        run: python scripts/check_fpga_diagnostics.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mister-fpga-diagnostics
           path: |
             reports/mister/memory-regression/
+            reports/mister/state-diagnostics/
             reports/mister/inputs.json
           retention-days: 14

@@ -1,0 +1,36 @@
+# Sampled-state FPGA clock adaptation
+
+The native reconstruction retains the DEC clock, gate and latch model. The MiSTer build additionally selects `--clocked-memory --clocked-state`. This operates only on copied files in `build/mister`: original source submodules, native simulation overlays, microcode, diagnostic comparisons and the request-spacing guard stay unchanged.
+
+## Why change the FPGA implementation
+
+The first panel fit missed setup by 0.059 ns on an RDM-control-to-TLB RAM path and had eleven unconstrained clock roots. They were the SAC HALT register, E56 base/phase registers, four MIC address-enable registers, CMK snapshot, PRK X-buffer selection, CAK invalidation and UTR status. Data-dependent latch windows and asynchronous controls are not periodic oscillator outputs. Giving them nominal clock periods would not establish timing coverage.
+
+The FPGA adaptation samples the original edge events and level gates on the existing 25 MHz clock:
+
+- D and JK state keeps the original data/enable equations and selected edge. Per-event history detects a sampled rise or fall.
+- Set/reset and preset/reset priorities remain the original priorities. Control assertions must span a sampling edge; they are sampled controls inside the adapted core.
+- Transparent and RS storage becomes fast-clocked state enabled by the original gate conditions. The sampled output can lag the native latch by fast-clock cycles as signals propagate through several state stages.
+- RDM/UBI integration boundaries use the same event sampling as the boards. Host register transactions retain their host clock.
+- SRAM uses the same rising fast-clock edge as the other adapted state, rather than a half-cycle endpoint. The former CPU clock nets are data/enables, not FPGA clock pins. ROM words and SRAM select/OE/inversion tables remain unchanged.
+
+This is an FPGA latency adaptation, **not electrical or arbitrary-event equivalence**. It is tested at sixteen fast clocks per CPU oscillator period; the SAC base clock itself divides that oscillator by three. Sub-cycle input pulses and original analog propagation delays are outside this contract. External CMI/peripheral integration will need a corresponding interface contract.
+
+## Original hardware checks
+
+- [April 1985 field prints, PDF p.35](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf#page=35), **DPM17 / D-CS-L0002-0-17**: E56 74S112 clock polarities, SAC E69, and E65 gating of B/M/QD clocks. The HALT/Single Tick/Single Step/RUN control encodings remain unchanged.
+- [DC617 SAC specification](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-SAC-DC617.pdf), pp.285–298: oscillator/base/M-clock inputs, BASIC CLOCK register and SET CLK, order-controlled state, HALT and service state. The adaptation keeps the existing equations rather than replacing the clock generator with a host-computed instruction counter.
+- [MIC source and phase checks](mic-status-protocol.md): DC623 status/snapshot and address-enable state, DC624 prefetch/X-buffer state, DC626/627 cycle state, DC628 status latches, and DC609 address transparency. Gate polarities and implemented event edges are preserved by the generated-source transformation.
+- [Intel/Altera design recommendations](https://www.intel.com/programmable/technical-pdfs/683323.pdf#page=73) describe LUT latch hazards and the difficulty of reliable timing analysis with asynchronous logic. This motivates the FPGA adaptation; it does not replace DEC's specification.
+
+The transformation preserves the **implemented** native macro semantics, including the misleading `FF_RESET_N` macro whose existing definition uses a positive clock edge. It does not silently change that edge while changing clock implementation. Native-to-schematic discrepancies remain separate source repairs requiring their own regressions.
+
+## Verification
+
+`check_fpga_state.py` compares adapted storage with original macro implementations for 1,025 settled input/event combinations: both D/JK edges, enables, latch transparency/hold, RS priority and simultaneous reset/preset. It also rejects any remaining non-fast edge clock in generated core sources. Post-fit TimeQuest remains the authority for actual clock coverage and timing.
+
+`check_mister.py` retains all 54 original literal-program comparisons and panel/wrapper tests. `check_fpga_memories.py` compiles the actual generated boards and RDM, samples the fixture's integration boundaries consistently, and executes unchanged ROM IN.INIT and all 124 comparisons of original diagnostic 06B. Reset pulses in that sampled fixture span sampling edges; no expected values or synthetic STOPs are supplied.
+
+`check_fpga_diagnostics.py` adds all other 41 required original passes to the generated FPGA path. Test 003 retains its explicitly isolated RDM WBUS component boundary. DCS execution tests connect the actual recovered control ROM and MIC before FETCH: an absent store supplying zero words has invalid parity and is not a valid hardware startup state. The native diagnostic and fault checks continue independently in the main investigation workflow.
+
+The original sources remain available by omitting `--clocked-state`. Fit summaries retain separate fields for analyzed slack, unconstrained clocks/I/O and combinational loops; a generated RBF alone is not timing closure or a board test.

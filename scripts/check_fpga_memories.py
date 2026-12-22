@@ -39,7 +39,21 @@ def run(components_only=False):
     for call in ('ka750_dpm dpm(','ka750_mic mic(','ccs ccs_board('):
         if tb.count(call)!=1: raise ValueError('FPGA memory fixture anchor changed')
         tb=tb.replace(call,call+'.fpga_clk(memory_clock),')
-    source=folder/'bridge.sv';source.write_text(tb)
+    if inputs.get('clocked_state_mapping'):
+        for module,instance in [('rdm_control_store','dcs'),('rdm_microcycle_control','execution'),('rdm_wbus_registers','wd_registers'),('rdm_clock_registers','rdm')]:
+            anchor=module+' '+instance+'('
+            if tb.count(anchor)!=1: raise ValueError('Missing sampled RDM fixture: '+anchor)
+            tb=tb.replace(anchor,anchor+'.fpga_clk(memory_clock),')
+        tb=tb.replace('rdm_control_store_pins pins(physical_word,mapped_word);',
+            'rdm_control_store_pins pins(memory_clock,physical_word,mapped_word);')
+    source=folder/'bridge.sv'
+    if inputs.get('clocked_state_mapping'):
+        tb=tb.replace('reg memory_clock=0;', 'reg memory_clock=0;\n    wire fpga_clk=memory_clock;')
+        tb=tb.replace('mic_start_reset=1; #1; mic_start_reset=0; #1;', 'mic_start_reset=1; #20; mic_start_reset=0; #20;')
+    source.write_text(tb)
+    if inputs.get('clocked_state_mapping'):
+        from fpga_state import adapt as adapt_state
+        adapt_state(PROJECT,[source])
     sources=[str(PROJECT/p) for p in inputs['source_files'] if p not in ('emu.sv','ka750_system.sv')]
     exe=folder/'bridge.vvp'
     result=subprocess.run(['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
