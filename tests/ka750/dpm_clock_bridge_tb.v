@@ -182,6 +182,7 @@ module dpm_clock_bridge_tb;
     integer opcode_capture_count=0;
     reg [9:0] captured_alpctl, captured_alp_opcode;
     reg [31:0] captured_rbus_l, captured_wbus;
+    reg [3:0] captured_rspa, captured_bank_selects;
     always @(negedge m_clk_l or posedge reset) begin
         if(reset) opcode_capture_count<=0;
         else if(literal_mode && !execution.active_cf[4]) begin
@@ -190,6 +191,8 @@ module dpm_clock_bridge_tb;
             captured_alp_opcode<=dpm.alps.alp_opc_h;
             captured_rbus_l<=dpm.rbus_l;
             captured_wbus<=dpm_wbus;
+            captured_rspa<=dpm.rspa_h;
+            captured_bank_selects<={dpm.rcs_tmp_l,dpm.rcs_gpr_l,dpm.rcs_ipr_l,dpm.mcs_tmp_l};
         end
     end
     // Observe physical RTMP0 SRAM slices and actual write-pin activity.
@@ -207,6 +210,26 @@ module dpm_clock_bridge_tb;
             scratch_write_address<=dpm.rspa_h;
             scratch_write_enables<=dpm._ram_spw_l;
             scratch_write_data<=dpm.wbus_h;
+        end
+    end
+    wire [31:0] ipr0 = {dpm.spad_r.ipr_24_h.stor[0], dpm.spad_r.ipr_24_l.stor[0], dpm.spad_r.ipr_16_h.stor[0], dpm.spad_r.ipr_16_l.stor[0], dpm.spad_r.ipr_8_h.stor[0], dpm.spad_r.ipr_8_l.stor[0], dpm.spad_r.ipr_0_h.stor[0], dpm.spad_r.ipr_0_l.stor[0]};
+    wire [31:0] gpr0 = {dpm.spad_r.gpr_24_h.stor[0], dpm.spad_r.gpr_24_l.stor[0], dpm.spad_r.gpr_16_h.stor[0], dpm.spad_r.gpr_16_l.stor[0], dpm.spad_r.gpr_8_h.stor[0], dpm.spad_r.gpr_8_l.stor[0], dpm.spad_r.gpr_0_h.stor[0], dpm.spad_r.gpr_0_l.stor[0]};
+    wire [31:0] mtmp0 = {dpm.spad_m.mtmp_ram_24_h.stor[0], dpm.spad_m.mtmp_ram_24_l.stor[0], dpm.spad_m.mtmp_ram_16_h.stor[0], dpm.spad_m.mtmp_ram_16_l.stor[0], dpm.spad_m.mtmp_ram_8_h.stor[0], dpm.spad_m.mtmp_ram_8_l.stor[0], dpm.spad_m.mtmp_ram_0_h.stor[0], dpm.spad_m.mtmp_ram_0_l.stor[0]};
+    integer ipr_writes=0, gpr_writes=0, mtmp_writes=0;
+    reg [3:0] ipr_write_address, ipr_write_enables, ipr_write_selects;
+    reg [31:0] ipr_write_data;
+    always @(negedge dpm._ram_spw_l[0] or posedge reset) begin
+        if(reset) begin ipr_writes<=0;gpr_writes<=0;mtmp_writes<=0;end
+        else if(literal_mode) begin
+            if(!dpm.rcs_ipr_l) begin
+                ipr_writes<=ipr_writes+1;
+                ipr_write_address<=dpm.rspa_h;
+                ipr_write_enables<=dpm._ram_spw_l;
+                ipr_write_selects<={dpm.rcs_tmp_l,dpm.rcs_gpr_l,dpm.rcs_ipr_l,dpm.mcs_tmp_l};
+                ipr_write_data<=dpm.wbus_h;
+            end
+            if(!dpm.rcs_gpr_l) gpr_writes<=gpr_writes+1;
+            if(!dpm.mcs_tmp_l) mtmp_writes<=mtmp_writes+1;
         end
     end
     task tick; begin #5;host_clk=1;#5;host_clk=0;#5;end endtask
@@ -306,6 +329,15 @@ module dpm_clock_bridge_tb;
                 22: begin
                     if(arg_address==0) force dpm._ram_spw_l=4'hf;
                     else force dpm._spad_rbus_l=32'hffffffff;
+                    $display("OK");
+                end
+                23: $display("IPR %08h %08h %08h %08h %0d %0d %0d %0d %h %h %h %08h %h %h",
+                    ipr0,rtmp0,gpr0,mtmp0,ipr_writes,scratch_writes,gpr_writes,mtmp_writes,
+                    ipr_write_address,ipr_write_enables,ipr_write_selects,ipr_write_data,
+                    captured_rspa,captured_bank_selects);
+                24: begin
+                    if(arg_address==0) force dpm.rcs_ipr_l=1'b1;
+                    else force dpm.rcs_gpr_l=1'b0;
                     $display("OK");
                 end
                 default: $fatal(1,"Unknown clock bridge operation");

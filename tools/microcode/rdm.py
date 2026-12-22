@@ -194,6 +194,20 @@ class RtlRdm:
         return {'write_count':int(fields[3]),
                 **dict(zip(keys,(int(value,16) for value in fields[:3]+fields[4:])))}
 
+    def ipr0_state(self):
+        response = self.exchange(23)
+        match = re.fullmatch(r'IPR ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) '
+                             r'([0-9a-fA-F]{8}) (\d+) (\d+) (\d+) (\d+) '
+                             r'([0-9a-fA-F]) ([0-9a-fA-F]) ([0-9a-fA-F]) ([0-9a-fA-F]{8}) '
+                             r'([0-9a-fA-F]) ([0-9a-fA-F])', response)
+        if not match:
+            raise RuntimeError('Unknown/invalid DPM IPR0 observation: '+response)
+        keys = ['ipr0','rtmp0','gpr0','mtmp0','ipr_writes','rtmp_writes','gpr_writes',
+                'mtmp_writes','write_address','write_enables','write_selects','write_data',
+                'read_address','read_selects']
+        return dict(zip(keys,(int(value,10 if 4 <= i <= 7 else 16)
+                              for i,value in enumerate(match.groups()))))
+
     def close(self):
         if self.process.poll() is None:
             try:

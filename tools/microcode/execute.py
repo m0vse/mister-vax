@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–00A.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–00B.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -461,3 +461,10 @@ class ScratchpadOperationalDiagnostic(LongLiteralDiagnostic):
     title = 'RTMP0 Scratchpad Operational Test'
     requires_trap_flag = False
     extra_lengths = {**LongLiteralDiagnostic.extra_lengths, 'IF_ERROR': 6}
+
+
+class Ipr0OperationalDiagnostic(ScratchpadOperationalDiagnostic):
+    """Original 00B: WD->WBUS->IPR0, then IPR0->RBUS->ALP->WBUS->WH."""
+    number = 11
+    title = 'IPR0 Scratchpad Operational Test'
+    extra_lengths = {**ScratchpadOperationalDiagnostic.extra_lengths, 'IF_ERROR': 5}

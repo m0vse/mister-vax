@@ -72,6 +72,7 @@ Test 008 repeats that sequence for six patterns, checking long-literal field
 insertion, register updates and readback. Test 009 executes six ALK/ALP
 RBUS-to-WBUS opcode selections and checks actual capture-edge decode signals.
 Test 00A now writes and reads RTMP0 through the actual SRAM and DPM data path.
+Test 00B now writes and reads IPR0 while checking isolation from RTMP/GPR/MTMP.
 Subsequent tests need broader
 micro-order execution and visibility support. Test 1 also probes/initializes PCS, so it cannot simply
 be assumed to pass with only the DPM instantiated.
@@ -89,5 +90,6 @@ python3 scripts/run_long_literal_diagnostic.py
 python3 scripts/run_literal_integrity_diagnostic.py
 python3 scripts/run_opcode_diagnostic.py
 python3 scripts/run_scratchpad_diagnostic.py
+python3 scripts/run_ipr0_diagnostic.py
 python3 -m unittest discover -s tests -v
 ```
