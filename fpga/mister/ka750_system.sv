@@ -1,10 +1,14 @@
 `timescale 1ns/1ps
 // Synthesizable integration boundary derived from the diagnostic fixture.
 // Functional RDM/UBI subset; no 8085, PCS, memory slave or peripheral devices.
-module ka750_system #(parameter PANEL_INPUTS=0)(
+module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0)(
     input reference_osc, host_clk, reset, write,
     input [1:0] panel_boot_h, panel_start_h,
     input panel_lock_h,
+    input [7:0] console_rx_data,
+    input console_rx_valid,console_tx_ready,usec_clk_h,
+    output console_rx_toggle,console_tx_toggle,console_halt_l,
+    output [7:0] console_tx_data,
     input [15:0] address,
     input [7:0] write_data,
     output [7:0] host_read_data,
@@ -34,7 +38,10 @@ module ka750_system #(parameter PANEL_INPUTS=0)(
     wire [31:0] wd_data;
     wire wd_manual_enable, cf_drive_wbus, wd_write_valid;
     wire [31:0] rdm_wbus_drive = (cf_drive_wbus || wd_manual_enable) ? wd_data : 32'hffffffff;
-    assign external_wbus=rdm_wbus_drive & mic_wbus_drive;
+    wire [31:0] console_wbus,timer_wbus;
+    wire timer_service,proc_init_l;
+    assign external_wbus=rdm_wbus_drive & mic_wbus_drive &
+        (CONSOLE ? console_wbus & timer_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid;
     wire [7:0] exec_read_data;
@@ -80,6 +87,17 @@ module ka750_system #(parameter PANEL_INPUTS=0)(
         ubi_bus_fpa <= control_word[24:16];
         high_next <= control_word[13:6];
     end
+    ka750_console console_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
+        .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),
+        .panel_lock_h(PANEL_INPUTS ? ~panel_lock_h : 1'b0),
+        .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(console_wbus),
+        .rx_data(console_rx_data),.rx_valid(CONSOLE && console_rx_valid),.tx_ready(console_tx_ready),
+        .rx_toggle(console_rx_toggle),.tx_toggle(console_tx_toggle),.tx_data(console_tx_data),
+        .con_halt_l(console_halt_l),.debug_crar());
+    ka750_timer timer_device(.reset(reset | !proc_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
+        .d_clk_enable_h(dpm_d_en),.usec_clk_h(usec_clk_h),
+        .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(timer_wbus),
+        .service_h(timer_service),.timer_int_l());
     wire ubi_busf_par = ~^ubi_bus_fpa;
     wire hnext_par = ccs_hnext_par;
     always @(posedge b_clk_l or posedge dc_low or posedge reset) begin
@@ -137,7 +155,7 @@ module ka750_system #(parameter PANEL_INPUTS=0)(
         .address_drive(rdm_address_drive), .dcs_control(dcs_control));
     assign write_valid = rd_write_valid | wd_write_valid | store_write_valid;
     ka750_mic mic(
-        .sac_reset_h(reset),.b_clk_l(b_clk_l),.dpm_mcs_tmp_l(dpm_mcs),
+        .sac_reset_h(reset),.proc_init_l(proc_init_l),.b_clk_l(b_clk_l),.dpm_mcs_tmp_l(dpm_mcs),
         .dpm_phase1_h(dpm_phase1),.dpm_do_service_l(dpm_service),
         .dpm_m_clk_en_h(dpm_m_en),.dpm_d_clk_en_h(dpm_d_en),.dpm_dst_rmode_h(dpm_dst),
         .dpm_d_size_h(dpm_size),.dpm_mseq_init_l(mseq_init_l),.cs_parity_error_h(cs_par_error),
@@ -168,7 +186,7 @@ module ka750_system #(parameter PANEL_INPUTS=0)(
         .mseq_init_l(mseq_init_l),
         .micro_addr_inh_l(micro_addr_inh_l),
         .xbuf_h(mic_xbuf),
-        .con_halt_l(1'b1),
+        .con_halt_l(CONSOLE ? console_halt_l : 1'b1),.timer_service_h(CONSOLE ? timer_service : 1'b0),
         .fpa_present_l(1'b1),
         .sync_aclo_h(1'b0),
         .fp_boot_h(PANEL_INPUTS ? panel_boot_h : 2'b0),

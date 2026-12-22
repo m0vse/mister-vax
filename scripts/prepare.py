@@ -387,6 +387,13 @@ def prepare(model):
         text = normalize_literals(path.read_text())
         if path.name == 'dpath.v' and path.parent.name == 'dpm':
             text = repair_dpm_parity(text)
+            # DPM13 E92 TOK pin 5 drives DPM16/SAC timer-service input.
+            # The upstream internal net has no driver; expose this board pin
+            # so the system's functional TOK can supply the actual state.
+            text = replace_once(text, 'input             con_halt_l,',
+                                'input             con_halt_l,\n    input timer_service_h,')
+            text = replace_once(text, 'wire tmr_svc_h;',
+                                'wire tmr_svc_h = timer_service_h;')
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
         if path.name == 'cmk.v':

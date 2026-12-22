@@ -23,7 +23,7 @@ module dpm_parity_tb;
         .mseq_init_l(mseq_init_l),
         .micro_addr_inh_l(micro_addr_inh_l),
         .xbuf_h(16'b0),
-        .con_halt_l(1'b1),
+        .con_halt_l(1'b1),.timer_service_h(1'b0),
         .fpa_present_l(1'b1),
         .sync_aclo_h(1'b0),
         .fp_boot_h(2'b0),

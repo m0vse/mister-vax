@@ -7,7 +7,10 @@ module emu (
     wire [127:0] status;
     wire [1:0] buttons;
     wire downloading, ioctl_wr;
-    wire test_busy;
+    wire test_busy,boot_busy,console_active,boot_failed,boot_reset,boot_write;
+    wire [15:0] boot_address;
+    wire [7:0] boot_data;
+    wire [10:0] ps2_key;
     wire stopped, parity_error, b_clock, m_clock;
     reg [11:0] settle_count=0;
     wire [15:0] ioctl_index;
@@ -19,12 +22,12 @@ module emu (
         "O[3:2],Boot device,A,B,C,D;",
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
         "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
-        "R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.3;"};
+        "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.4;"};
     hps_io #(.CONF_STR(CONF_STR)) hps_io (
-        .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),
+        .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
         .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout),
-        .ioctl_wait((|settle_count) | test_busy), .ioctl_din(8'hff), .ioctl_upload_req(1'b0),
+        .ioctl_wait((|settle_count) | test_busy | boot_busy), .ioctl_din(8'hff), .ioctl_upload_req(1'b0),
         .status_menumask(16'b0), .status_set(1'b0), .info_req(1'b0)
     );
     reg [9:0] powerup=0;
@@ -81,10 +84,14 @@ module emu (
     wire [7:0] test_data,test_expected,test_received,test_mask;
     wire [6:0] test_checks;
     wire [8:0] test_pc;
-    wire [15:0] machine_address=test_busy ? test_address : address;
+    wire [15:0] machine_address=boot_busy ? boot_address : test_busy ? test_address : address;
+    mister_console_boot bootstrap(.clk(clk_sys),.reset(reset),.start(status[11]),
+        .cancel(downloading | status[10]),.read_data(read_data),.busy(boot_busy),
+        .active(console_active),.failed(boot_failed),.cpu_reset(boot_reset),
+        .write(boot_write),.address(boot_address),.write_data(boot_data));
     mister_diagnostic_runner tests(.clk(clk_sys),.reset(reset),.start(status[10]),
         .cpu_stopped(stopped),.parity_error(parity_error),
-        .download(downloading),.read_data(read_data),.busy(test_busy),.passed(test_passed),
+        .download(downloading | status[11]),.read_data(read_data),.busy(test_busy),.passed(test_passed),
         .failed(test_failed),.cpu_reset(test_reset),.write(test_write),.address(test_address),
         .write_data(test_data),.expected(test_expected),.received(test_received),.mask(test_mask),
         .checks(test_checks),.pc(test_pc));
@@ -106,11 +113,19 @@ module emu (
     mister_status_capture #(.WIDTH(32)) wh_capture(.clk(clk_sys),.asynchronous_data(wh),.stable_data(display_wh));
     wire [13:0] cs;
     wire [31:0] wbus, mbus, cmi;
-    ka750_system #(.PANEL_INPUTS(1)) machine(
+    wire [7:0] console_rx_data,console_tx_data;
+    wire console_rx_valid,console_tx_ready,console_rx_toggle,console_tx_toggle,console_halt_l;
+    reg [4:0] usec_divider=0;
+    always @(posedge clk_sys) usec_divider<=usec_divider==24 ? 0 : usec_divider+1'b1;
+    ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1)) machine(
+        .console_rx_data(console_rx_data),.console_rx_valid(console_rx_valid),
+        .console_tx_ready(console_tx_ready),.console_rx_toggle(console_rx_toggle),
+        .console_tx_toggle(console_tx_toggle),.console_tx_data(console_tx_data),
+        .console_halt_l(console_halt_l),.usec_clk_h(usec_divider<12),
         .panel_boot_h(panel_boot), .panel_start_h(panel_start), .panel_lock_h(panel_lock),
         .reference_osc(oscillator_divider[3]), .host_clk(clk_sys),
-        .reset(reset | test_reset), .write(test_busy ? test_write : write),
-        .address(machine_address), .write_data(test_busy ? test_data : write_data),
+        .reset(reset | test_reset | boot_reset), .write(boot_busy ? boot_write : test_busy ? test_write : write),
+        .address(machine_address), .write_data(boot_busy ? boot_data : test_busy ? test_data : write_data),
         .host_read_data(read_data), .debug_cs(cs), .debug_wbus(wbus),
         .debug_mbus(mbus), .debug_cmi(cmi), .debug_wh(wh), .debug_stopped(stopped),
         .debug_parity(parity_error), .debug_b_clock(b_clock), .debug_m_clock(m_clock)
@@ -139,13 +154,19 @@ module emu (
         .boot_position(status[3:2]),.action_position(status[5:4]),.key_position(status[8:6]),
         .power_on(panel_power),.parity_error(display_status[11]),
         .reset_pressed(!panel_init_l),.remote_enabled(panel_remote),
-        .run_known(1'b0),.run_lamp(1'b0),.rgb(panel_rgb));
+        .run_known(console_active && !boot_busy && !boot_failed),.run_lamp(console_halt_l),.rgb(panel_rgb));
     wire [23:0] console_rgb;
     mister_console_video console(.clk(clk_sys),.x(x),.y(y),.status(display_status),.wh(display_wh),
         .host_address(machine_address),.fail_address(test_address),.busy(test_busy),
         .passed(test_passed),.failed(test_failed),.power_on(panel_power),.loading(downloading),
         .file_loaded(file_loaded),.file_bytes(file_bytes),.checks(test_checks),
         .expected(test_expected),.received(test_received),.mask(test_mask),.rgb(console_rgb));
+    wire [23:0] terminal_rgb;
+    mister_terminal terminal(.clk(clk_sys),.reset(reset | boot_reset | test_reset),
+        .active(console_active),.starting(boot_busy),.failed(boot_failed),.ps2_key(ps2_key),
+        .tx_data(console_tx_data),.tx_toggle(console_tx_toggle),.rx_toggle(console_rx_toggle),
+        .tx_ready(console_tx_ready),.rx_valid(console_rx_valid),.rx_data(console_rx_data),
+        .input_overrun(),.x(x),.y(y),.rgb(terminal_rgb));
     reg [1:0] hs_pipe,vs_pipe,de_pipe,panel_pipe;
     always @(posedge clk_sys) begin
         hs_pipe<={hs_pipe[0],!(x>=656 && x<752)};
@@ -154,7 +175,7 @@ module emu (
         panel_pipe<={panel_pipe[0],y<128};
     end
     assign VGA_HS=hs_pipe[1], VGA_VS=vs_pipe[1], VGA_DE=de_pipe[1];
-    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[1] ? panel_rgb : console_rgb;
+    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[1] ? panel_rgb : console_active ? terminal_rgb : console_rgb;
     assign VIDEO_ARX=13'd4, VIDEO_ARY=13'd3;
     assign VGA_SL=0, VGA_F1=0, VGA_SCALER=0, VGA_DISABLE=0;
     assign HDMI_FREEZE=0, HDMI_BLACKOUT=0, HDMI_BOB_DEINT=0;

@@ -44,7 +44,7 @@ def arguments(text,start):
 
 def adapt(project,sources,event_edge='rising',include_headers=False):
     project=Path(project)
-    files=[p for p in sources if p.name not in ('emu.sv','status_capture.sv','panel_controls.sv','panel_video.sv','diagnostic_runner.sv','console_video.sv')]
+    files=[p for p in sources if p.name not in ('emu.sv','status_capture.sv','panel_controls.sv','panel_video.sv','diagnostic_runner.sv','console_video.sv','console_boot.sv','terminal.sv')]
     headers=[project/'vax/inc/cycseq.vh'] if include_headers else []
     files += headers
     modules=set();stats={'state_macros':0,'edge_processes':0,'manual_latches':0,'modules':[],

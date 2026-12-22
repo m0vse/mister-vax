@@ -112,9 +112,23 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     if len(vectors)>512:raise ValueError('Diagnostic ROM overflow')
     diag=PROJECT/'diagnostics';diag.mkdir()
     (diag/'cpu-tests.hex').write_text(''.join(f'{v:010x}\n' for v in vectors+[0]*(512-len(vectors))))
+    from console_boot import generate_console_boot
+    from run_wbus_diagnostic import original_file
+    from tools.microcode.rom import verify
+    words,_=verify((PROJECT/'rom/ucode.hex').read_bytes())
+    boot=generate_console_boot(original_file('ECKAA.EXE'),words)
+    (diag/'console-boot.hex').write_text(''.join(f'{v:010x}\n' for v in boot+[0]*(256-len(boot))))
+    FONT=dict(FONT, **{'>':'10080402040810','<':'01020408040201',
+        '?':'0E110102040004','=':'00001F001F0000','_':'0000000000001F',
+        '+':'0004041F040400',',':'00000000000408','!':'04040404040004',
+        '$':'040F140E051E04','(':'02040808080402',')':'08040202020408',
+        '^':'040A1100000000','%':'19190204081313','&':'0C12140C15120D',
+        '*':'00150E1F0E1500','|':'04040404040404',"'":'04040000000000',
+        '"':'0A0A0000000000','\\':'10080804020201','[':'0E08080808080E',
+        ']':'0E02020202020E','@':'0E11171517100F','#':'0A0A1F0A1F0A0A'})
     glyphs=[]
     for ch in range(128):
-        glyph=FONT.get(chr(ch),FONT[' '])
+        glyph=FONT.get(chr(ch),FONT['?' if ch>=32 else ' '])
         glyphs += [int(glyph[y*2:y*2+2],16) for y in range(7)]+[0]
     (diag/'font.hex').write_text(''.join(f'{v:02x}\n' for v in glyphs))
     memory_mapping=None
@@ -134,7 +148,10 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         dest.parent.mkdir(exist_ok=True)
         shutil.copy2(source,dest)
         sources.append(dest)
-    sources += [PROJECT/'ka750_system.sv',PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
+    for name in ('console','timer'):
+        dest=PROJECT/'ubi'/f'{name}.v';dest.parent.mkdir(exist_ok=True)
+        shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
+    sources += [PROJECT/'console_boot.sv',PROJECT/'terminal.sv',PROJECT/'ka750_system.sv' ,PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
     state_mapping=None
     if clocked_state:
         if not clocked_memory: raise ValueError('Clocked state requires clocked memories')
@@ -158,12 +175,12 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
-            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex')},
+            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/console-boot.hex')},
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,
         'front_panel_art':panel_art,
-        'scope':'DPM/MIC/CCS plus functional RDM and standard MiSTer framework; no PCS/UBI/8085/memory/peripherals',
+        'scope':'DPM/MIC/CCS plus functional RDM, UBI CON/TOK register boundaries, local terminal and standard MiSTer framework; maintenance-entry ROM console, no cold boot/PCS/8085/CMI memory',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
         'synthesis_adaptations':[
             'Expand nested R_RAM_BANK calls into identical R_RAM_BYTE calls for Quartus 17',

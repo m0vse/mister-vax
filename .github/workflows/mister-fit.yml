@@ -50,6 +50,7 @@ jobs:
           python tests/ka750/timing_report_tb.py
           python scripts/check_mister.py
           python scripts/check_mister_console.py
+          python scripts/check_rom_console.py
       - name: Quartus framework pre-flow
         run: |
           set -o pipefail

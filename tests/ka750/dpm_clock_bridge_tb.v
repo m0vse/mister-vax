@@ -14,6 +14,36 @@ module dpm_clock_bridge_tb;
     wire [13:0] ccs_address_drive;
     wire ccs_hnext_par;
     reg mic_start_reset=0;
+    wire [31:0] console_wbus,timer_wbus;
+    wire timer_service;
+    wire console_halt_l;
+`ifdef KA750_CONSOLE
+    reg [7:0] console_rx_data=0;
+    reg console_rx_valid=0;
+    wire console_rx_toggle,console_tx_toggle;
+    wire [7:0] console_tx_data;
+    reg console_previous_rx=0,console_previous_tx=0;
+    reg [7:0] console_output[0:8191];
+    integer console_output_count=0,console_output_read=0;
+    always @(negedge reference_osc) begin
+        if(reset) begin console_previous_rx=0;console_previous_tx=0;console_rx_valid=0;end
+        else begin
+            if(console_rx_toggle!==console_previous_rx) begin
+                console_rx_valid=0;console_previous_rx=console_rx_toggle;
+            end
+            if(console_tx_toggle!==console_previous_tx) begin
+                if(console_output_count>=8192) $fatal(1,"Console output overflow");
+                console_output[console_output_count]=console_tx_data;
+                console_output_count=console_output_count+1;console_previous_tx=console_tx_toggle;
+            end
+        end
+    end
+`else
+    assign console_wbus=32'hffffffff;
+    assign timer_wbus=32'hffffffff;
+    assign timer_service=0;
+    assign console_halt_l=1;
+`endif
     wire [31:0] mic_mbus_drive, mic_wbus_drive, dpm_mbus_drive;
     wire [31:0] external_mbus=mic_mode ? mic_mbus_drive : 32'hffffffff;
     wire [31:0] shared_mbus=dpm_mbus_drive & external_mbus;
@@ -37,7 +67,7 @@ module dpm_clock_bridge_tb;
     wire [31:0] wd_drive_data=(wd_data & ~wd_stuck_low) | wd_stuck_high;
     wire [31:0] rdm_wbus_drive = fault==12 ? 32'hffffffff :
         (cf_drive_wbus || wd_manual_enable) ? wd_drive_data : 32'hffffffff;
-    assign external_wbus=rdm_wbus_drive & (mic_mode ? mic_wbus_drive : 32'hffffffff);
+    assign external_wbus=console_wbus & timer_wbus & rdm_wbus_drive & (mic_mode ? mic_wbus_drive : 32'hffffffff);
     wire mic_destination_inhibit_l = fault==13 ? 1'b0 : fault==14 ? 1'bz : 1'b1;
     assign resolved_wbus=((dpm_wbus & external_wbus) & ~wbus_stuck_low) | wbus_stuck_high;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid;
@@ -86,6 +116,18 @@ module dpm_clock_bridge_tb;
         (rom_mode ? ccs_address_drive : 14'h3fff) &
         (fault==8 ? 14'h3ffe : 14'h3fff);
     wire trace_m_clk_l = fault==9 ? 1'b1 : m_clk_l;
+`ifdef KA750_CONSOLE
+    ka750_timer timer(.reset(reset | !mseq_init_l | !mic.proc_init_l),
+        .m_clk_l(m_clk_l),.b_clk_l(b_clk_l),.d_clk_enable_h(dpm_d_en),
+        .usec_clk_h(reference_osc),.cs_wctrl_h(control_word[30:25]),
+        .wbus_h(resolved_wbus),.wbus_out_h(timer_wbus),.service_h(timer_service),.timer_int_l());
+    ka750_console console(.reset(~mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
+        .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),.panel_lock_h(1'b0),
+        .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(console_wbus),
+        .rx_data(console_rx_data),.rx_valid(console_rx_valid),.tx_ready(1'b1),
+        .rx_toggle(console_rx_toggle),.tx_toggle(console_tx_toggle),.tx_data(console_tx_data),
+        .con_halt_l(console_halt_l),.debug_crar());
+`endif
     // DPM21 E58/E50: DISABLE HI NEXT at scan position 1C, MSEQ INIT L at 27.
     // Other boards' visibility bits are outside this fixture and remain X.
     wire [39:0] visibility;
@@ -192,7 +234,7 @@ module dpm_clock_bridge_tb;
         .mseq_init_l(mseq_init_l),
         .micro_addr_inh_l(micro_addr_inh_l),
         .xbuf_h(mic_mode ? mic_xbuf : 16'b0),
-        .con_halt_l(1'b1),
+        .con_halt_l(console_halt_l),.timer_service_h(timer_service),
         .fpa_present_l(1'b1),
         .sync_aclo_h(1'b0),
         .fp_boot_h(2'b0),
@@ -422,6 +464,19 @@ module dpm_clock_bridge_tb;
                     $fatal(1,"ROM support not compiled");
 `endif
                 end
+`ifdef KA750_CONSOLE
+                40: begin
+                    if(console_rx_valid) $fatal(1,"Console receive overrun");
+                    console_rx_data=arg_data;console_rx_valid=1;$display("OK");
+                end
+                41: begin
+                    if(console_output_read<console_output_count) begin
+                        $display("CHAR %02h",console_output[console_output_read]);
+                        console_output_read=console_output_read+1;
+                    end else $display("EMPTY");
+                end
+                42: $display("CON %04h %02h %b %b",cs_address,console.wctrl,console_rx_valid,console_halt_l);
+`endif
                 38: begin
                     if(arg_address<1 || arg_address>1000000) $fatal(1,"Invalid oscillator wait budget");
                     repeat(arg_address) @(posedge reference_osc);

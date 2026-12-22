@@ -14,7 +14,7 @@ from tools.microcode.execute import CpuClockDiagnostic, DiagnosticFailure
 from tools.microcode.rdm import RtlRdm
 
 
-def compile_clock_bridge(folder, literal_faults=False, request_guard=True, with_rom=False):
+def compile_clock_bridge(folder, literal_faults=False, request_guard=True, with_rom=False, with_console=False):
     rtl, _ = prepare('ka750')
     executable = folder/'bridge.vvp'
     sources = sorted((rtl/'src/dpm').rglob('*.v')) + sorted((rtl/'src/mic').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
@@ -47,6 +47,10 @@ def compile_clock_bridge(folder, literal_faults=False, request_guard=True, with_
         source.write_text(text.replace(anchor, '$readmemh( "rom/ucode.hex", stor, 0, 6143 );'))
         sources += [source]
         defines = ['-DKA750_ROM']
+    if with_console:
+        if not with_rom: raise ValueError('Console requires original ROM')
+        sources += [ROOT/'models/ka750/ubi/console.v',ROOT/'models/ka750/ubi/timer.v']
+        defines += ['-DKA750_CONSOLE']
     includes = ['-I', str(rtl/'inc')]
     if not request_guard:
         # Removal regression for our conservative functional adaptation.

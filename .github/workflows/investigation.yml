@@ -102,6 +102,8 @@ jobs:
           path: downloads/ka750/
       - name: Original ROM initialization and ROM-backed 06B guard-removal retry
         run: python scripts/run_rom_initialization.py
+      - name: Original ROM console register deposit and examine
+        run: python scripts/run_console_firmware.py
       - run: python scripts/run_wbus_diagnostic.py
       - run: python scripts/run_clock_diagnostic.py
       - run: python scripts/run_step_diagnostic.py
