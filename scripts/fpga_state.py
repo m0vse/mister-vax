@@ -18,6 +18,7 @@ HOST={'ka750_system':{'host_clk'},'rdm_clock_registers':{'host_clk'},
 # after storage clocks are converted. Keep the original pin/driver equations;
 # receive their settled values one fast clock later in the FPGA implementation.
 FEEDBACK={'ka750_mic':('dpm_m_clk_en_h','dpm_d_clk_en_h'),
+          'dc627_cak':('io_address_l',),
           'dc614_srk':('wmuxz_h',),
           'dc615_alk':('wbus_h','a_so31_l','a_so0_l','q_so31_l',
                        'q_so15_l','q_so7_l','q_so0_l'),
