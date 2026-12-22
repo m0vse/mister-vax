@@ -5,7 +5,7 @@ import json
 import tempfile
 import unittest
 import zipfile
-from scripts.package_mister import package,PATTERNS,SELECTORS
+from scripts.package_mister import package,PATTERNS,SELECTORS,REGISTER_COMMANDS,MEMORY_COMMANDS
 
 
 class PackageTest(unittest.TestCase):
@@ -99,15 +99,16 @@ class PackageTest(unittest.TestCase):
             self.assertIn('Run CPU smoke tests',z.read(prefix+'README-FIRST.md').decode())
             self.assertEqual(z.read(prefix+'guide/console-screen.png'),b'combined panel and console')
 
-    def firmware_console_fixture(self):
+    def firmware_console_fixture(self,main_ram=False):
         inputs=json.loads((self.fit/'inputs.json').read_text())
         inputs['generated_source_sha256'].update({'console_video.sv':'new','console_boot.sv':'boot'})
+        if main_ram:inputs['generated_source_sha256'].update({'ram_slave.sv':'ram','cmi_ddram.sv':'ddr','ram_size.sv':'size'})
         inputs['rom']={'sha256':'pinned-rom'}
         for folder in (self.fit,self.sim):self.write(folder/'inputs.json',inputs)
         p=self.sim/'memory-regression/execution.json';rom=json.loads(p.read_text())
         rom['project_source_sha256']=inputs['generated_source_sha256'];self.write(p,rom)
         self.write(self.fit/'rom-console.json',{'status':'passed','source_revision':self.revision,
-            'rom':inputs['rom'],'commands':['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0']})
+            'rom':inputs['rom'],'commands':REGISTER_COMMANDS+(MEMORY_COMMANDS if main_ram else [])})
         (self.fit/'rom-console-test.log').write_text('PASS: actual CPU register round trips')
         (self.fit/'console-screen.png').write_bytes(b'diagnostics')
         (self.fit/'rom-console-screen.png').write_bytes(b'original ROM terminal')
@@ -124,6 +125,23 @@ class PackageTest(unittest.TestCase):
             self.assertEqual(z.read(prefix+'guide/rom-console-screen.png'),b'original ROM terminal')
         result=json.loads((self.fit/'rom-console.json').read_text());result['status']='failed'
         self.write(self.fit/'rom-console.json',result)
+        with self.assertRaisesRegex(ValueError,'original ROM console evidence'):self.build()
+
+    def test_ram_image_requires_memory_and_nxm_evidence_and_packages_capacity_guide(self):
+        self.firmware_console_fixture(main_ram=True)
+        with zipfile.ZipFile(self.build()) as z:
+            prefix='mister-vax-test-1111111/'
+            manifest=json.loads(z.read(prefix+'manifest.json'))
+            self.assertTrue(manifest['cmi_main_ram'])
+            self.assertEqual(manifest['default_ram_bytes'],2097152)
+            self.assertEqual(manifest['ram_sizes_bytes'][-1],14680064)
+            guide=z.read(prefix+'README-FIRST.md').decode()
+            for text in ('14 MB','D/P/B 1001 AA','E/P/L 200000','?20','built-in DDR3'):
+                self.assertIn(text,guide)
+            self.assertNotIn('CMI main RAM, boot devices',guide)
+        evidence=json.loads((self.fit/'rom-console.json').read_text())
+        evidence['commands'].remove('E/P/L 200000')
+        self.write(self.fit/'rom-console.json',evidence)
         with self.assertRaisesRegex(ValueError,'original ROM console evidence'):self.build()
 
     def test_original_console_evidence_must_match_the_image(self):

@@ -13,7 +13,7 @@ on:
     inputs:
       source_run:
         description: Successful MiSTer Quartus fit run to package
-        default: '51151923594'
+        default: '51174801336'
         required: true
       allow_feature_build:
         description: Package a verified experimental branch build
@@ -36,8 +36,8 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '51151923594' }}
-      ALLOW_FEATURE_BUILD: ${{ inputs.allow_feature_build || (github.event_name == 'push' && (github.ref_name == 'mister-usability' || github.ref_name == 'vax-console-firmware')) }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '51174801336' }}
+      ALLOW_FEATURE_BUILD: ${{ inputs.allow_feature_build || (github.event_name == 'push' && (github.ref_name == 'mister-usability' || github.ref_name == 'vax-console-firmware' || github.ref_name == 'cmi-main-ram')) }}
     steps:
       - uses: actions/checkout@v4
         with:

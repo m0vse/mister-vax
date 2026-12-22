@@ -109,3 +109,22 @@ The MiSTer fit workflow also runs `scripts/check_rom_console.py` through the
 actual sampled FPGA integration, PS/2 keyboard, production CMI/DDR adapter and a
 variable-latency Avalon slave model. It retains the CPU-register, Secure/Local
 key and video-capture checks, and adds the RAM commands above.
+
+## Verified build
+
+Source `b70c9a973cc2255da8029db40b296cb7dae79cad` passed
+[native CI](https://github.com/m0vse/mister-vax/actions/runs/51174801459) and
+[FPGA fit/diagnostic CI](https://github.com/m0vse/mister-vax/actions/runs/51174801336).
+The fitted design uses 20,841/41,910 ALMs (50%), 25,571 registers and
+966,896/5,662,720 block-memory bits (17%). RAM capacity does not consume
+additional FPGA block memory.
+
+Worst analyzed setup slack is +0.657 ns, hold +0.197 ns, recovery +3.719 ns
+and removal +0.549 ns. There are zero unconstrained clocks and no combinational
+loops. The existing 14 input and 84 output paths remain unconstrained; physical
+I/O timing is not closed. The 124 ROM/06B comparisons passed and the FPGA suite
+retained 40 passes with the existing diagnostic 024 failure.
+
+The resulting RBF is an experimental hardware-test image, with its console,
+RAM, size-change and panel behavior verified in simulation. This revision has
+not yet been tested on a physical MiSTer.

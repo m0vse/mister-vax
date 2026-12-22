@@ -11,6 +11,11 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from check_mister_timing import validate
 
+REGISTER_COMMANDS=['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0']
+MEMORY_COMMANDS=['D/P 1000 12345678','D/P/L 5000 89ABCDEF','E/P/L 1000',
+    'D/P/B 1001 AA','D/P/W 1002 BEEF','D/P/L 5000 89ABCDEF',
+    'E/P/L 1000','E/P/L 5000','E/P/L 200000','E/P/L 1000']
+
 PATTERNS=(0xaaaaaaaa,0x55555555,0x33333333,0x0f0f0f0f,0x00ff00ff,0x0000ffff)
 SELECTORS={**{f'wh-byte-{i}':0xf830+i for i in range(4)},
            'clock-status':0xf806,'trace-low':0xf822,'trace-high':0xf823,'execute-pointer':0xf827}
@@ -52,9 +57,10 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
         raise ValueError('Diagnostic pass count differs from individual results')
     if 'console_boot.sv' in inputs['generated_source_sha256']:
         console=read_json(fit/'rom-console.json')
+        commands=REGISTER_COMMANDS+(MEMORY_COMMANDS if 'ram_slave.sv' in inputs['generated_source_sha256'] else [])
         if (console.get('status')!='passed' or console.get('source_revision')!=revision
                 or console.get('rom')!=inputs.get('rom')
-                or console.get('commands')!=['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0']):
+                or console.get('commands')!=commands):
             raise ValueError('Missing/mismatched original ROM console evidence')
     if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
     return inputs,result,rom,suite
@@ -64,6 +70,7 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
     inputs,result,rom,suite=validate_inputs(fit,diagnostics,run,allow_feature_build)
     console='console_video.sv' in inputs['generated_source_sha256']
     firmware_console='console_boot.sv' in inputs['generated_source_sha256']
+    main_ram='ram_slave.sv' in inputs['generated_source_sha256']
     short=inputs['source_revision'][:7]
     date=run['created_at'][:10].replace('-','')
     if not re.fullmatch(r'\d{8}',date):raise ValueError('Invalid CI build date')
@@ -92,15 +99,17 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
     for name,address in SELECTORS.items():
         files[f'games/VAX750/Diagnostics/Inspect/{name}.RDM']=address.to_bytes(2,'little')+b'\0'
     suffix='' if console else '-legacy'
-    guide_path=ROOT/('docs/mister-rom-console-guide.md' if firmware_console else f'docs/mister-test-guide{suffix}.md')
+    guide_path=ROOT/('docs/mister-cmi-ram-guide.md' if main_ram else 'docs/mister-rom-console-guide.md' if firmware_console else f'docs/mister-test-guide{suffix}.md')
     guide=guide_path.read_text()
     guide=guide.replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf).replace('@SHORT@',short)
     files['README-FIRST.md']=guide.encode()
-    files['TEST-RESULTS.md']=(ROOT/('docs/mister-rom-console-results.md' if firmware_console else f'docs/mister-test-results{suffix}.md')).read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
+    files['TEST-RESULTS.md']=(ROOT/('docs/mister-cmi-ram-results.md' if main_ram else 'docs/mister-rom-console-results.md' if firmware_console else f'docs/mister-test-results{suffix}.md')).read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
     manifest={'format':1,'source_revision':inputs['source_revision'],'source_run':run['id'],
               'source_ci':run['html_url'],'source_branch':run['head_branch'],
-              'rbf':rbf,'hardware_tested':False,'built_in_cpu_tests':console,'original_rom_console':firmware_console,
-              'scope':('Original ROM console through maintenance entry, local keyboard and terminal; CPU smoke tests; no cold boot or CMI RAM' if firmware_console else 'One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else
+              'rbf':rbf,'hardware_tested':False,'built_in_cpu_tests':console,'original_rom_console':firmware_console,'cmi_main_ram':main_ram,
+              'ram_sizes_bytes':([131072,262144,524288,1048576,2097152,4194304,8388608,14680064] if main_ram else []),
+              'default_ram_bytes':2097152 if main_ram else None,
+              'scope':('Original ROM console and selectable CMI RAM through MiSTer DDR3, local keyboard and terminal; no cold boot or OS boot' if main_ram else 'Original ROM console through maintenance entry, local keyboard and terminal; CPU smoke tests; no cold boot or CMI RAM' if firmware_console else 'One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else
                        'Manual CPU long-literal smoke tests and front-panel checks; no OS boot or full on-board self-test'),
               'packager_sha256':digest(Path(__file__).read_bytes()),'programs':programs,
               'files':{name:{'bytes':len(data),'sha256':digest(data)} for name,data in sorted(files.items())}}
