@@ -107,7 +107,7 @@ def repair_srm_functions(text):
     pos = text.rfind(anchor)
     if pos < 0:
         raise ValueError('SRM conversion repair anchor changed')
-    text = text[:pos]+"""            `SEC_CVTPN: sbus_sec_h <= {1'b0, ~_rbus_l[4], ~_mbus_l[2], ~_rbus_l[0], ~_mbus_l[3], ~_rbus_l[1], ~_mbus_l[0], ~_rbus_l[2], ~_mbus_l[1]};
+    text = text[:pos]+"""            `SEC_CVTPN: sbus_sec_h <= {1'b0, ~_rbus_l[4], ~_mbus_l[2], ~_rbus_l[0], ~_mbus_l[3], ~_rbus_l[1], ~_mbus_l[0], ~_rbus_l[0], ~_mbus_l[1]};
             `SEC_CVTNP: sbus_sec_h <= {1'b0, ~_rbus_l[4], ~_rbus_l[6], ~_rbus_l[0], ~_rbus_l[2], ~_mbus_l[4], ~_mbus_l[6], ~_mbus_l[0], ~_mbus_l[2]};
 """+text[pos:]
     return text
@@ -142,6 +142,132 @@ def repair_scratchpad_ram(text):
     return text.replace(old,"assign nQ = (!nCS && nWE) ? (~stor[A]) : 4'b1111;")
 
 
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError('RTL repair anchor changed: '+old)
+    return text.replace(old,new)
+
+
+def repair_ccs_rom_select(text):
+    # EK-KA750-TD-002 Fig.2-27 (p.2-51): only six 1K ROM banks.
+    # All 80 open-collector data outputs release outside 0000..17FF.
+    return replace_once(text,
+        "assign cs_q_h = cs_addr_rom_h[13] ? 80'hFFFFFFFFFF : stor[cs_addr_rom_h[12:0]];",
+        "assign cs_q_h = (cs_addr_rom_h[13] || (&cs_addr_rom_h[12:11])) ? {80{1'b1}} : stor[cs_addr_rom_h[12:0]];")
+
+
+def repair_cla_carries(text):
+    # DC612 pp.110/112 Table 2: binary order 0..7; BCD order
+    # (least significant first) 6,7,4,5,2,3,0,1.
+    start=text.index('    wire [8:0] cbus_h;')
+    end=text.index('    //TODO-FPA:',start)
+    return text[:start]+"""    wire [8:0] binary_carry, decimal_carry;
+    assign binary_carry[0] = ~ci_l;
+    assign decimal_carry[0] = ~ci_l;
+    genvar digit;
+    generate for(digit=0;digit<8;digit=digit+1) begin: carries
+        localparam integer BCD_SLICE = 6 - (digit/2)*2 + (digit%2);
+        assign binary_carry[digit+1] = gin_h[digit] | (pin_h[digit] & binary_carry[digit]);
+        assign decimal_carry[digit+1] = gin_h[BCD_SLICE] | (pin_h[BCD_SLICE] & decimal_carry[digit]);
+        assign co_l[BCD_SLICE] = ~(bcd_l ? binary_carry[BCD_SLICE] : decimal_carry[digit]);
+    end endgenerate
+    assign bin8_l = bcd_l ? ~binary_carry[8] : 1'b1;
+    assign bcd8_l = bcd_l ? 1'b1 : ~decimal_carry[8];
+    assign c_h = |(~co_l) | ~bin8_l | ~bcd8_l;
+
+"""+text[end:]
+
+
+def repair_add_incrementer(text):
+    # DC609 pp.19/21: low byte PC+4 ignores ICI; upper bytes PC+carry.
+    # Both incrementer carry pins are active low. Adder G excludes CI.
+    text=replace_once(text,"assign inc_q_h = pc_q_h + {3'b0, ~ici_l} + {1'b0, ~id_h, 2'b0};",
+                      "assign inc_q_h = pc_q_h + (id_h ? {7'b0,~ici_l} : 8'd4);")
+    text=replace_once(text,'assign ico_l = id_h ? (&pc_q_h & ~ici_l) : &pc_q_h[7:2];',
+                      'assign ico_l = ~(id_h ? (&pc_q_h & ~ici_l) : &pc_q_h[7:2]);')
+    for name in ('cg1_h','cg2_h'):
+        text,count=re.subn(r'assign '+name+r' = adder_q_h\[8\] \| &adder_q_h\[7:0\];',
+                           'assign '+name+" = ({1'b0,amux_h} + {1'b0,bmux_h}) >= 9'h0ff;",text)
+        if count!=1:raise ValueError('ADD carry anchor changed')
+    return text
+
+
+def repair_phb(text):
+    # DC629 pp.257-260: flags use GS=5, PSL uses GS=7, PSW GS=4.
+    text=replace_once(text,'dec_wr_sflags_h = gd_sam_h == `GS_WRITE_STEPC',
+                      'dec_wr_sflags_h = gd_sam_h == `GS_WRITE_SFLAGS')
+    text=replace_once(text,'dec_wr_psl_h    = gd_sam_h == `GS_WRITE_PSL',
+                      "dec_wr_psl_h    = gd_sam_h == 3'h7")
+    text=replace_once(text,'dec_wr_psw_h    = gd_sam_h == `GS_WRITE_PSW',
+                      "dec_wr_psw_h    = gd_sam_h == 3'h4")
+    # The WBUS outputs are combinational functions of stored flags/counter.
+    text=replace_once(text,'always @ ( dec_rd_pslsc_h or dec_rd_pslsf_h )','always @*')
+    return text
+
+
+def repair_alp_shift(text):
+    # DC608 p.63: right shift receives pin3; left shift receives pin0.
+    return replace_once(text,'assign a_sio_l3_in_h = ~a_si0_l;',
+                         'assign a_sio_l3_in_h = ~a_si3_l;')
+
+
+def repair_alp_carry_flags(text):
+    # DC608 Table 2 p.67; quasi-BCD add Tables 3/4 pp.68/69.
+    # Keep the raw arithmetic network; derive pad flags from its X/Z terms.
+    flags="""    wire binary_propagate = &aluX_l;
+    wire binary_generate = aluZ_h[3] | (aluX_l[3] & aluZ_h[2]) |
+        (&aluX_l[3:2] & aluZ_h[1]) | (&aluX_l[3:1] & aluZ_h[0]);
+    reg [15:0] bcd_propagate_row, bcd_generate_row;
+    always @* begin
+        case(amux_h)
+            0: begin bcd_propagate_row=16'haa00; bcd_generate_row=16'hfc00;end
+            1: begin bcd_propagate_row=16'h5500; bcd_generate_row=16'hfe00;end
+            2: begin bcd_propagate_row=16'haa80; bcd_generate_row=16'hff00;end
+            3: begin bcd_propagate_row=16'h5540; bcd_generate_row=16'hff80;end
+            4: begin bcd_propagate_row=16'haaa0; bcd_generate_row=16'hcfc0;end
+            5: begin bcd_propagate_row=16'h5550; bcd_generate_row=16'hefe0;end
+            6: begin bcd_propagate_row=16'haaa8; bcd_generate_row=16'hfff0;end
+            7: begin bcd_propagate_row=16'h5554; bcd_generate_row=16'hfff8;end
+            8,10,14: begin bcd_propagate_row=16'haaaa; bcd_generate_row=16'hfffc;end
+            9,11,15: begin bcd_propagate_row=16'h5555; bcd_generate_row=16'hfffe;end
+            12: begin bcd_propagate_row=16'haaaa; bcd_generate_row=16'hffcf;end
+            13: begin bcd_propagate_row=16'h5555; bcd_generate_row=16'hffef;end
+            default: begin bcd_propagate_row=16'hxxxx; bcd_generate_row=16'hxxxx;end
+        endcase
+        // Rows 10,11,14,15 generate for every B value.
+        if(amux_h==10 || amux_h==11 || amux_h==14 || amux_h==15)
+            bcd_generate_row=16'hffff;
+    end
+    wire decimal_add = !bcd_op_l && bcd_add_h;
+    wire pad_propagate = decimal_add ? bcd_propagate_row[bmux_h] : binary_propagate;
+    wire pad_generate = decimal_add ? bcd_generate_row[bmux_h] : binary_generate;
+"""
+    for name,value in [('p_out_ctl','carry_in_h'),('p_out_in1',"1'b1"),('p_out_in2','pad_propagate'),
+                       ('g_out_ctl',"1'b1"),('g_out_in1',"1'b1"),('g_out_in2','pad_generate')]:
+        text,count=re.subn(r'assign '+name+r' =[^;]+;', 'assign '+name+' = '+value+';',text)
+        if count!=1:raise ValueError('ALP carry flag anchor changed: '+name)
+    return text.replace('/* Propagate output */', flags+'\n/* Propagate output */')
+
+
+def repair_alk_double(text):
+    # DC615 pp.42/49: only MULFAST/DIVFAST loop cycles double QD clocks.
+    text=replace_once(text,'input [9:0] alpctl_h,','input [9:0] alpctl_h,\n    input long_lit_l,')
+    pattern=r'assign muldiv_fast_l =[^;]+;'
+    text,count=re.subn(pattern,"assign muldiv_fast_l = ~(long_lit_l & loop_flag_h &\n        (alpctl_h[9:6]==4'h9) & alpctl_h[5] & alpctl_h[3] &\n        ~alpctl_h[1] & (alpctl_h[2] ^ alpctl_h[0]));",text)
+    if count!=1:raise ValueError('ALK fast decode anchor changed')
+    return text
+
+
+def repair_alk_q_size(text):
+    # DC615 Q SIO word boundary is DSIZE=01, not longword DSIZE=10.
+    for name in ('q_shl16_en_l','q_shr16_en_l'):
+        import re
+        pattern=r'(wire '+name+r'[^;]+)2\'b10'
+        text,count=re.subn(pattern,lambda m:m[1]+"2'b01",text)
+        if count!=1:raise ValueError('ALK Q size anchor changed')
+    return text
+
+
 def recovered_definitions():
     # Numeric encodings come from DEC's recovered machine definition, not guesses.
     definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
@@ -173,6 +299,28 @@ def prepare(model):
             text = repair_dpm_parity(text)
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
+        if path.name == 'ccs.v':
+            text = repair_ccs_rom_select(text)
+        if path.name == 'add.v':
+            text = repair_add_incrementer(text)
+        if path.name == 'cla.v':
+            text = repair_cla_carries(text)
+        if path.name == 'phb.v':
+            text = repair_phb(text)
+        if path.name == 'alp.v':
+            text = repair_alp_shift(text)
+        if path.name == 'alpaludp.v':
+            text = repair_alp_carry_flags(text)
+        if path.name == 'alpaluctl.v':
+            text = replace_once(text,'(~bcd_op_l) & ~alu_h[2]', '(~bcd_op_l) & alu_h[2]')
+        if path.name == 'alp.v':
+            text = replace_once(text,'`NAND( { ~p_in_l, p_out_ctl } ) &\n\t\t`NAND( { ~g_in_l, g_out_ctl } )', '(~p_in_l & carry_in_h) | ~g_in_l')
+        if path.name == 'alkctldec.v':
+            text = repair_alk_double(text)
+        if path.name == 'alkdec.v':
+            text = replace_once(text,'alkctldec ctldec(', 'alkctldec ctldec(\n        .long_lit_l(long_lit_l),')
+        if path.name == 'alkqsio.v':
+            text = repair_alk_q_size(text)
         if path.name == 'ram_16x4.v':
             text = repair_scratchpad_ram(text)
         if path.name == 'spa.v':

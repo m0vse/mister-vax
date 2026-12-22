@@ -2,8 +2,8 @@
 
 The hash-verified ECKAB V09.01 tape contains **232 diagnostics (001–0E8)**.
 The dedicated runners cover 003–00D (11 tests). The batch runner now requires
-**25 more original tests to pass on actual `ka750_dpm`**, including 002,
-bringing required CI coverage to **36 diagnostics**.
+**30 more original tests to pass on actual `ka750_dpm`**, including 002,
+bringing required CI coverage to **41 diagnostics**.
 
 ```sh
 python3 scripts/run_remaining_diagnostics.py --verify
@@ -22,14 +22,14 @@ a pass.
 
 | Status among the 221 remaining entries | Count |
 | --- | ---: |
-| Required passes, each with an original-comparison negative check | 25 |
+| Required passes, each with an original-comparison negative check | 30 |
 | RTEMP or cache preload prerequisites not available | 137 |
 | Execution failures, including incomplete initialization/clock/branch support | 38 |
 | Unsupported monitor operand/instruction forms | 11 |
-| Original comparisons still fail in this fixture | 7 |
+| Original comparisons still fail in this fixture | 2 |
 | Selected data remain unknown | 3 |
 
-Thus **196 diagnostics still do not pass**. CI green means the 36 required
+Thus **191 diagnostics still do not pass**. CI green means the 41 required
 passes and the regression suite succeeded, **not that the complete catalog
 passed**. The JSON report explicitly sets `all_remaining_passed: false`.
 
@@ -41,14 +41,13 @@ Tests requiring PCS, the base CPU ROM, complete MIC/UBI/CCS interaction,
 console/TU58/timer/interrupt behavior or FPA integration have further system
 prerequisites. No missing board is replaced with expected-value responses.
 
-The seven comparison failures are 01D (ALU functions), 030 (ALK test 5),
-063 (BCD-to-numeric conversion), 06B (prefetch incrementer), 0B7/0B8
-(WCTRL status/step-counter functions) and 0DC (CCS parity). The selected-data
-unknowns are 020 (default MTEMP write), 038 (rotator latch interaction) and
-060 (find-most-significant-bit). These are failures in the current fixture;
-not all have been isolated to a specific RTL defect. Every remaining entry
-has its own title, status, reason and available execution evidence in the
-CI artifact.
+The comparison failures now remaining are 06B (prefetch/cache/XB integration)
+and 0DC (complete CCS ROM parity scan). The selected-data unknowns are 020
+(default MTEMP write), 038 (rotator latch interaction) and 060
+(find-most-significant-bit). These are failures in the current fixture;
+not all are isolated RTL defects. See the [seven-failure repair report](dpm-comparison-failures.md)
+for the five complete new passes, independently verified ADD/CCS fixes, original
+source evidence and the two remaining system prerequisites.
 
 ## Required new passes
 
@@ -66,6 +65,7 @@ CI artifact.
 | 018 | M Scratchpad Address Integrity Test | 20 | 160 |
 | 019 | MTEMP to RTEMP Cross Write Test | 1 | 10 |
 | 01A | RTEMP to MTEMP Cross Write Test | 1 | 10 |
+| 01D | ALU Functions Test | 88 | 880 |
 | 01E | RNUM Register Data Integrity Test | 3 | 15 |
 | 022 | SPA Gate Array Test #1 | 1 | 21 |
 | 023 | SPA Gate Array Test #2 | 1 | 17 |
@@ -74,11 +74,15 @@ CI artifact.
 | 026 | SPA Gate Array Test #5 | 4 | 68 |
 | 027 | SPA Gate Array Test #6 | 3 | 45 |
 | 028 | ALU LOOP Flag Test | 3 | 12 |
+| 030 | ALK Gate Array Test #5 | 4 | 26 |
 | 036 | Rotator Test  4 PLATCH 4:3 gets WBUS 1:0 Test | 6 | 30 |
 | 037 | Rotator Test  5 PLATCH writes to SBUS when SLATCH gets WBUS Test | 6 | 30 |
 | 05D | Rotator Test 43 Unpack Floating Point Fraction Test | 7 | 36 |
 | 05E | Rotator Test 44 Pack Floating Point Number Test | 7 | 36 |
 | 062 | Rotator Test 48 Convert Numeric to BCD Test | 7 | 36 |
+| 063 | Rotator Test 49 Convert BCD to Numeric Test | 7 | 36 |
+| 0B7 | TEST STATUS FLAGS WITH WCTRL FUNCTIONS | 4 | 20 |
+| 0B8 | TEST STEP COUNTER USING WCTRL FUNCTIONS | 4 | 20 |
 
 The pass manifest is [`firmware/dpm-suite.json`](../firmware/dpm-suite.json).
 CI checks each title, instruction count, comparison count and actual hardware
@@ -108,8 +112,9 @@ remain unchanged.
   RBUS/MBUS pin mappings for CVTPN/CVTNP. The generated model corrects the
   wrong RR source and forced-bit logic, uses latched inputs with complete
   combinational sensitivity, and implements the missing conversion mappings.
-  The original 05D fraction test and 062 numeric-to-BCD test now pass; 063
-  still has a failing comparison, which remains reported.
+  The original 05D fraction, 062 numeric-to-BCD and 063 BCD-to-numeric tests
+  now pass. A subsequent high-resolution review corrected CVTPN SB04 from the
+  earlier misreading R08 to the documented R00; the regression was corrected too.
 - **74S189 scratchpad RAM.** The [original 74S/74LS189 datasheet](https://robu.in/wp-content/uploads/2021/10/74ls189-ic-datasheet.pdf#page=2),
   function table and write timing: writes occur while selected and write
   enabled, final data must be observed, read output is inverted, and output
@@ -125,6 +130,9 @@ remain unchanged.
   addresses are now connected. The unimplemented upper two bits remain X;
   a binary four-state transport preserves the known address bits without
   fabricating the unknown bits. Selecting the unknown bits still fails.
+
+Further source-checked ALP/CLA/ALK/PHB/ADD/CCS corrections and independent
+chip regressions are detailed in the [comparison-failure report](dpm-comparison-failures.md).
 
 ## Regression and scope
 

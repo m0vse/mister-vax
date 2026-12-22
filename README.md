@@ -26,13 +26,13 @@ python3 scripts/run_scratchpad_diagnostic.py
 python3 scripts/run_ipr0_diagnostic.py
 python3 scripts/run_q_diagnostic.py
 python3 scripts/run_d_diagnostic.py
-# Sweep every remaining catalog entry; require the 25 reviewed passes:
+# Sweep every remaining catalog entry; require the 30 reviewed passes:
 python3 scripts/run_remaining_diagnostics.py --verify
 ```
 
 Pinned upstream submodules are unchanged. `scripts/prepare.py` creates `build/ka750/rtl`, applies documented mechanical corrections, restores constants from the pinned DEC machine definition, and adds the component/sequencer overlay. Rebuilds replace only that generated directory. Logs, compiled simulation objects and a machine-readable summary appear in `reports/ka750/`.
 
-CI builds DPM, MIC and CCS separately and runs the original dedicated diagnostics 003–00D. A separate full-catalog sweep enforces 25 additional original passes, for **36 required DPM diagnostics out of 232**. Each new pass has an injected fault detected by its original comparison. The remaining **196 entries are explicitly blocked or failing**, with per-test evidence in CI artifacts; green CI does not mean the full catalog passes. See the [full catalog report, repairs and limitations](docs/dpm-suite.md).
+CI builds DPM, MIC and CCS separately and runs the original dedicated diagnostics 003–00D. A separate full-catalog sweep enforces 30 additional original passes, for **41 required DPM diagnostics out of 232**. Each new pass has an injected fault detected by its original comparison. The remaining **191 entries are explicitly blocked or failing**, with per-test evidence in CI artifacts; green CI does not mean the full catalog passes. See the [full catalog report, repairs and limitations](docs/dpm-suite.md).
 
 Pinned-source elaboration and these regressions do not establish complete CPU self-test, firmware recovery, OS boot, synthesis, timing closure or MiSTer fit.
 

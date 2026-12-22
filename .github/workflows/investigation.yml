@@ -122,7 +122,7 @@ jobs:
         with:
           name: verified-tu58-media
           path: downloads/tu58/
-      - name: Enforce 25 catalog passes and report remaining failures and blockers
+      - name: Enforce 30 catalog passes and report remaining failures and blockers
         run: python scripts/run_remaining_diagnostics.py --verify
       - uses: actions/upload-artifact@v4
         if: always()

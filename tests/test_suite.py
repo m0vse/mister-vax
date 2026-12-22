@@ -32,6 +32,57 @@ class ReferenceRepairTest(unittest.TestCase):
                     if repaired:self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                     else:self.assertNotEqual(result.returncode,0)
 
+    def test_arithmetic_control_reference_and_upstream_removal(self):
+        rtl,_=prepare('ka750')
+        from prepare import normalize_literals
+        with tempfile.TemporaryDirectory() as temporary:
+            folder=Path(temporary)
+            for kind,top in [('alp','alp_arithmetic_reference_tb'),('cla','cla_reference_tb'),
+                             ('alk','alk_reference_tb'),('phb','phb_wctrl_reference_tb'),
+                             ('add','add_incrementer_reference_tb')]:
+                for repaired in (True,False):
+                    path=folder/(kind+str(repaired));path.mkdir()
+                    originals=rtl if repaired else ROOT/'comet-rtl'
+                    sources=[]
+                    for source in (originals/f'src/{"mic" if kind=="add" else "dpm"}/{kind}').glob('*.v'):
+                        text=normalize_literals(source.read_text())
+                        if not repaired and source.name=='alkctldec.v':
+                            # Port-only compatibility for the independent decode
+                            # test; preserve every original logic equation.
+                            text=text.replace('input [9:0] alpctl_h,',
+                                              'input [9:0] alpctl_h, input long_lit_l,')
+                        copy=path/source.name;copy.write_text(text);sources.append(copy)
+                    if kind=='add':
+                        sources += [rtl/'src/mic/memaddr.v',rtl/'src/logic_ic/sn74s182.v']
+                    executable=path/'test.vvp'
+                    command=['iverilog','-g2012','-I',str(rtl/'inc'),'-s',top,'-o',str(executable),
+                             str(ROOT/f'tests/ka750/{top}.v')]+list(map(str,sources))
+                    subprocess.run(command,capture_output=True,text=True,check=True,timeout=30)
+                    result=subprocess.run(['vvp',str(executable)],capture_output=True,text=True,timeout=30)
+                    if repaired:self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                    else:self.assertNotEqual(result.returncode,0,'Upstream unexpectedly passed '+kind)
+
+    def test_ccs_verified_fragment_and_missing_rom_are_distinct(self):
+        import json
+        from prepare import normalize_literals,hoist_declarations
+        rtl,_=prepare('ka750')
+        fragment=json.loads((ROOT/'firmware/microverify-bus-fragment.json').read_text())
+        words={int(a,16):int(w,16)&((1<<80)-1) for a,w in fragment['words81'].items()}
+        with tempfile.TemporaryDirectory() as temporary:
+            folder=Path(temporary);(folder/'rom').mkdir()
+            (folder/'rom/ucode.hex').write_text(''.join(f'@{a:04x}\n{w:020x}\n' for a,w in words.items()))
+            (folder/'vectors.hex').write_text(''.join(f'{(a<<80)|w:024x}\n' for a,w in words.items()))
+            for repaired in (True,False):
+                source=rtl/'src/ccs/ccs.v' if repaired else ROOT/'comet-rtl/src/ccs/ccs.v'
+                copy=folder/'ccs.v';copy.write_text(hoist_declarations(normalize_literals(source.read_text())))
+                executable=folder/'test.vvp'
+                subprocess.run(['iverilog','-g2012','-I',str(rtl/'inc'),'-s','ccs_reference_tb',
+                                '-o',str(executable),str(ROOT/'tests/ka750/ccs_reference_tb.v'),str(copy)],
+                               capture_output=True,text=True,check=True,timeout=30)
+                result=subprocess.run(['vvp',str(executable)],cwd=folder,capture_output=True,text=True,timeout=20)
+                if repaired:self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                else:self.assertNotEqual(result.returncode,0,'Upstream CCS select unexpectedly passed')
+
 
 @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp') and
                      (ROOT/'downloads/tu58/BE-S029O-DE.TAP').exists(), 'Icarus and tape required')
@@ -54,13 +105,36 @@ class CatalogExecutionTest(unittest.TestCase):
         from tools.microcode.rdm import RtlRdm
         from tools.microcode.suite import CatalogDiagnostic
         for number,counts in {14:(54,6,36),19:(622,60,540),30:(30,3,15),
-                              54:(54,6,30),93:(63,7,36),98:(63,7,36)}.items():
+                              54:(54,6,30),93:(63,7,36),98:(63,7,36),
+                              0x1d:(892,88,880),0x30:(51,4,26),0x63:(63,7,36),
+                              0xb7:(34,4,20),0xb8:(34,4,20)}.items():
             with self.subTest(number=number), RtlRdm(self.executable,self.path/'catalog.log',cwd=self.rtl) as hardware:
                 result=CatalogDiagnostic(original_test(number)[1],hardware,self.mapping).run()
                 self.assertEqual((result['instructions'],len(result['comparisons']),
                                   len(result['microinstruction_trace'])),counts)
                 self.assertTrue(all(c['passed'] for c in result['comparisons']))
                 self.assertTrue(all(b['microinstructions']<=256 for b in result['bursts']))
+
+    def test_original_prefetch_addresses_on_actual_add_incrementer(self):
+        from run_wbus_diagnostic import original_test
+        overlay=original_test(0x6b)[1]
+        instruction=overlay.instruction(148)
+        self.assertEqual(instruction['name'],'LOAD_REG')
+        self.assertEqual(instruction['arguments'],'2cf8f2000004')
+        start=overlay.stream_offset+0xf2
+        addresses=[int.from_bytes(overlay.data[start+i*4:start+(i+1)*4],'little') for i in range(31)]
+        self.assertEqual(addresses[:3],[0xfffffff8,0xfffffff4,0xffffffec])
+        vectors=self.path/'prefetch-addresses.hex'
+        vectors.write_text(''.join(f'{a:08x}\n' for a in addresses))
+        executable=self.path/'incrementer.vvp'
+        command=['iverilog','-g2012','-I',str(self.rtl/'inc'),'-s','add_incrementer_reference_tb',
+                 '-o',str(executable),str(ROOT/'tests/ka750/add_incrementer_reference_tb.v'),
+                 str(self.rtl/'src/mic/add/add.v'),str(self.rtl/'src/mic/memaddr.v'),
+                 str(self.rtl/'src/logic_ic/sn74s182.v')]
+        subprocess.run(command,capture_output=True,text=True,check=True,timeout=30)
+        result=subprocess.run(['vvp',str(executable),'+addresses='+str(vectors)],capture_output=True,text=True,timeout=20)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('451 cases',result.stdout)
 
     def test_cs_address_mask_preserves_known_bits_without_hiding_unknown_inputs(self):
         from tools.microcode.rdm import RtlRdm

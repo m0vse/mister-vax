@@ -60,4 +60,13 @@ Remaining warnings are retained in artifacts. They include oversized upstream he
 
 Original tape diagnostics 003–00D now cover the WBUS fixture, DPM clock/parity paths and limited microcode execution. No whole-CPU self-test, firmware assembly, OS boot, synthesis or MiSTer fit is claimed.
 
-The [full catalog sweep](dpm-suite.md) adds 25 required original passes and records all remaining blockers/failures.
+The [full catalog sweep](dpm-suite.md) adds 30 required original passes and records all remaining blockers/failures.
+
+## Arithmetic, WCTRL and board-selection regressions
+
+The [seven-comparison-failure investigation](dpm-comparison-failures.md) adds
+ALP/CLA carry and serial-pin repairs, ALK word/fast-clock decoding, PHB writes
+and live readback, corrected SRM CVTPN wiring, ADD incrementer carries and CCS
+ROM bank selection. All apply to the generated copy. The five completed tape
+diagnostics bring required coverage to 41/232. ADD/CCS module tests are not
+substitutes for the still-failing complete prefetch and ROM-scan diagnostics.

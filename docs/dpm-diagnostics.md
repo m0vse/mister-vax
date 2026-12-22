@@ -98,4 +98,4 @@ python3 scripts/run_d_diagnostic.py
 python3 -m unittest discover -s tests -v
 ```
 
-The [full-catalog sweep](dpm-suite.md) now accounts for all 232 tests, requires 36 passes across both CI jobs, and records 196 blocked or failing entries.
+The [full-catalog sweep](dpm-suite.md) now accounts for all 232 tests, requires 41 passes across both CI jobs, and records 191 blocked or failing entries.

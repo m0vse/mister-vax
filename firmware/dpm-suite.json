@@ -101,6 +101,13 @@
       "microinstructions": 10
     },
     {
+      "number": 29,
+      "title": "ALU Functions Test",
+      "instructions": 892,
+      "comparisons": 88,
+      "microinstructions": 880
+    },
+    {
       "number": 30,
       "hex": "01E",
       "title": "RNUM Register Data Integrity Test",
@@ -165,6 +172,13 @@
       "microinstructions": 12
     },
     {
+      "number": 48,
+      "title": "ALK Gate Array Test #5",
+      "instructions": 51,
+      "comparisons": 4,
+      "microinstructions": 26
+    },
+    {
       "number": 54,
       "hex": "036",
       "title": "Rotator Test  4 PLATCH 4:3 gets WBUS 1:0 Test",
@@ -203,6 +217,27 @@
       "instructions": 63,
       "comparisons": 7,
       "microinstructions": 36
+    },
+    {
+      "number": 99,
+      "title": "Rotator Test 49 Convert BCD to Numeric Test",
+      "instructions": 63,
+      "comparisons": 7,
+      "microinstructions": 36
+    },
+    {
+      "number": 183,
+      "title": "TEST STATUS FLAGS WITH WCTRL FUNCTIONS",
+      "instructions": 34,
+      "comparisons": 4,
+      "microinstructions": 20
+    },
+    {
+      "number": 184,
+      "title": "TEST STEP COUNTER USING WCTRL FUNCTIONS",
+      "instructions": 34,
+      "comparisons": 4,
+      "microinstructions": 20
     }
   ]
 }

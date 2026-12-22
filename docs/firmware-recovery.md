@@ -72,3 +72,14 @@ The scan is pinned by SHA-256 `f67b07718b5899a96900dec2ecc9a29005b8e72e04b709cd2
 2. Establish ROM revision, physical bit ordering, complete coverage and PCS mapping; retain a provenance manifest.
 3. Reproduce the datapath stage before enabling memory-dependent tests.
 4. Run full microverify in CI with explicit failure-address detection, missing-word rejection and bounded execution. A timeout or partial trace must never count as success.
+
+## Intentional parity exception required by diagnostic 0DC
+
+The original ECKAB 0DC description (PDF pp.1296–1297 of the
+[ECKAB source listing](https://bitsavers.trailing-edge.com/pdf/dec/vax/microfiche/750/ECKAB-9.2__11-750_DPM___MICRO_DIAG__EP-ECKAB-DL-9.2__JUN_1987_bw.pdf#page=1296))
+states that the CPU control store deliberately contains a parity error at
+17FD. The scan expects to stop two addresses later, at 17FF. A complete ROM
+recovery must preserve and verify this exception against the correct hardware
+revision; blindly correcting every parity mismatch would invalidate that test.
+The currently reviewed twelve-word fragment does not include 17FD. No complete
+ROM or 0DC pass is claimed. See the [comparison-failure report](dpm-comparison-failures.md).
