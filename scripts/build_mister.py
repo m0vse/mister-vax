@@ -59,6 +59,15 @@ def prepare_project(fetch=False):
     rtl,config=prepare('ka750')
     rom=install(rtl)
     shutil.copytree(rtl,PROJECT/'vax')
+    # Quartus 17 mishandles whitespace in arguments of this nested token-paste
+    # macro. Invoke the same byte macro directly; all pins and names are kept.
+    scratchpad=PROJECT/'vax/src/dpm/spadrarray.v'
+    text=scratchpad.read_text()
+    for bank in ('tmp','gpr','ipr'):
+        old=f'`R_RAM_BANK( {bank} )'
+        if text.count(old)!=1: raise ValueError('Scratchpad macro anchor changed')
+        text=text.replace(old,'\n'.join(f'`R_RAM_BYTE({bank},{i})' for i in (0,8,16,24)))
+    scratchpad.write_text(text)
     # All ROM references in the original boards are project-relative.
     shutil.copytree(rtl/'rom',PROJECT/'rom')
     for path in (ROOT/'fpga/mister').glob('*.sv'):
@@ -90,7 +99,7 @@ def prepare_project(fetch=False):
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'scope':'DPM/MIC/CCS plus functional RDM and standard MiSTer framework; no PCS/UBI/8085/memory/peripherals',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
-        'synthesis_adaptations':[]},indent=2)+'\n')
+        'synthesis_adaptations':['Expand nested R_RAM_BANK calls into identical R_RAM_BYTE calls for Quartus 17']},indent=2)+'\n')
     print(PROJECT)
     return PROJECT
 
