@@ -1,0 +1,22 @@
+"""Independent MS750 bus and MiSTer Avalon interface regressions."""
+from pathlib import Path
+import shutil,subprocess,tempfile,unittest
+ROOT=Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),'Icarus required')
+class CmiRamTest(unittest.TestCase):
+    def simulate(self,name,sources):
+        with tempfile.TemporaryDirectory() as folder:
+            exe=Path(folder)/'test.vvp'
+            subprocess.run(['iverilog','-g2012','-s',name,'-o',str(exe),
+                str(ROOT/'tests/ka750'/f'{name}.sv')]+[str(ROOT/p) for p in sources],
+                check=True,capture_output=True,text=True,timeout=30)
+            result=subprocess.run(['vvp',str(exe)],check=True,capture_output=True,text=True,timeout=30)
+            self.assertIn('PASS:',result.stdout)
+
+    def test_cmi_phases_and_installed_capacity(self):
+        self.simulate('cmi_ram_tb',['models/ka750/cmi/ram_slave.sv','fpga/mister/ram_size.sv'])
+
+    def test_ddram_protocol_and_byte_lanes(self):
+        self.simulate('cmi_ddram_tb',['fpga/mister/cmi_ddram.sv','fpga/mister/ram_size.sv'])

@@ -202,6 +202,10 @@ def repair_mdr_datapath(text):
                     ("3'b11  : pamux_h", "3'b111  : pamux_h"),
                     ("3'b1zz  : pamux_h", "3'b0zz  : pamux_h")]:
         text=replace_once(text,old,new)
+    # DC607 p.216: SNAPSHOT CMI L high makes the receive latch transparent;
+    # asserting it low freezes the CMI value (CMK asserts on falling B CLK L).
+    text=replace_once(text,'`LATCH_N( snapshot_cmi_l, cmi_h, cmi_data_h )',
+                      '`LATCH_P( snapshot_cmi_l, cmi_h, cmi_data_h )')
     # DC607 p.215 CACHE BUS carries WDR independently of CMI CBUS.
     text=replace_once(text,'ca_drv_h  ? cbus_h', 'ca_drv_h  ? wdr_h')
     # DC607 p.218 Table6: XB clocks only with CLK SEL=10.
@@ -397,6 +401,18 @@ def prepare(model):
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
         if path.name == 'cmk.v':
+            # DC623 p.120: address/function outputs use functions captured
+            # during ADD REG ENA, not the next live microinstruction.
+            text=replace_once(text,'assign cmi_out_h[31:28] = ena_func_h ? cmi_d_h[31:28]',
+                'reg [31:25] cmi_function_h;\n    `LATCH_P(add_reg_ena_h, cmi_d_h, cmi_function_h)\n    assign cmi_out_h[31:28] = ena_func_h ? cmi_function_h[31:28]')
+            text=replace_once(text,'assign cmi_out_h[27:25] = ena_func_h ? cmi_d_h[27:25]',
+                'assign cmi_out_h[27:25] = ena_func_h ? cmi_function_h[27:25]')
+            text=replace_once(text,'always @ ( latched_bus_h ) begin\n        casez( latched_bus_h )',
+                'always @* begin\n        casez( latched_bus_h )')
+            # DC623 pp.120-121: write masks depend on latched D-SIZE;
+            # reads use all remaining lanes. The upstream base mask was unused.
+            text=replace_once(text,"wire [3:0] cmi_31_28_rw_h = 4'b1111 << mad_h;",
+                'wire [3:0] cmi_31_28_rw_h = cmi_bm_base_h << mad_h;')
             # DC623 pp.124/127-128: realize the specified rising-edge status
             # FF as a low-phase master and high-phase slave. During low phase
             # master=D; during high phase master=Q. Thus master|Q implements
@@ -404,6 +420,13 @@ def prepare(model):
             text=replace_once(text,
                 '`FF_P( b_clk_l, _sv_d_h, status_valid_h )\n    assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
                 'reg status_master_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_master_h)\n    `LATCH_P(b_clk_l, status_master_h, status_valid_h)\n    assign status_valid_l = ~(status_master_h | status_valid_h);')
+        if path.name == 'mic.v':
+            # E4B has no clocked data updates: its asynchronous preset remains
+            # effective when the dominant B-clock clear is released. The macro
+            # listens only to assertion edges and misses this level condition.
+            text=replace_once(text,
+                "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
+                "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
         if path.name == 'utr.v':
             # DC628 p.387 explicitly clocks ADD REG ENA DEL on falling B CLK L.
             # The upstream FF_RESET_N macro incorrectly uses posedge; scope

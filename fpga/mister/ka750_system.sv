@@ -1,8 +1,16 @@
 `timescale 1ns/1ps
 // Synthesizable integration boundary derived from the diagnostic fixture.
-// Functional RDM/UBI subset; no 8085, PCS, memory slave or peripheral devices.
-module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0)(
+// Functional RDM/UBI subset; no 8085, PCS or peripheral devices.
+module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     input reference_osc, host_clk, reset, write,
+    input [23:0] ram_bytes,
+    output ram_request,ram_write,
+    output [21:0] ram_word_address,
+    output [31:0] ram_write_data,
+    output [3:0] ram_byte_enable,
+    input ram_ready,
+    input [31:0] ram_read_data,
+    input [1:0] ram_response_status,
     input [1:0] panel_boot_h, panel_start_h,
     input panel_lock_h,
     input [7:0] console_rx_data,
@@ -28,6 +36,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0)(
     wire [31:0] cmi_local_data;
     wire [1:0] cmi_local_status;
     wire cmi_local_dbbz_l, cmi_local_hold_l;
+    wire [31:0] cmi_mic_data,cmi_memory_data;
+    wire [1:0] cmi_mic_status,cmi_memory_status;
+    wire cmi_mic_dbbz_l,cmi_memory_dbbz_l;
     wire [15:8] dpm_xbuf;
     wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
     wire [3:0] mic_vector;
@@ -87,6 +98,23 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0)(
         ubi_bus_fpa <= control_word[24:16];
         high_next <= control_word[13:6];
     end
+    assign cmi_local_data=cmi_mic_data & (MAIN_RAM ? cmi_memory_data : 32'hffffffff);
+    assign cmi_local_status=cmi_mic_status & (MAIN_RAM ? cmi_memory_status : 2'b11);
+    assign cmi_local_dbbz_l=cmi_mic_dbbz_l & (MAIN_RAM ? cmi_memory_dbbz_l : 1'b1);
+    generate if(MAIN_RAM) begin: memory
+        ka750_cmi_ram slave(.clk(host_clk),.reset(!mseq_init_l),.b_clk_l(b_clk_l),
+            .ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_mic_dbbz_l),
+            .data_out_h(cmi_memory_data),.status_out_l(cmi_memory_status),.dbbz_out_l(cmi_memory_dbbz_l),
+            .request(ram_request),.write_enable(ram_write),.word_address(ram_word_address),
+            .write_data(ram_write_data),.byte_enable(ram_byte_enable),.ready(ram_ready),
+            .read_data(ram_read_data),.response_status(ram_response_status),.transactions());
+    end else begin: no_memory
+        assign cmi_memory_data=32'hffffffff;
+        assign cmi_memory_status=2'b11;
+        assign cmi_memory_dbbz_l=1;
+        assign ram_request=0;assign ram_write=0;assign ram_word_address=0;
+        assign ram_write_data=0;assign ram_byte_enable=0;
+    end endgenerate
     ka750_console console_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),
         .panel_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
@@ -167,8 +195,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0)(
         .xbuf_out_h(mic_xbuf),.xbuf_h(dpm_xbuf),.msrc_xb_h(mic_msrc_xb),.utrap_l(mic_utrap_l),
         .dpm_ird1_h(dpm_ird1),.ubi_rtut_dinh_l(1'b1),
         .cmi_wait_l(1'b1),.cmi_data_h(cmi_local_data),.cmi_arb_l(8'hff),
-        .cmi_data_out_h(cmi_local_data),.cmi_status_out_l(cmi_local_status),
-        .cmi_dbbz_out_l(cmi_local_dbbz_l),.cmi_hold_out_l(cmi_local_hold_l),
+        .cmi_data_out_h(cmi_mic_data),.cmi_status_out_l(cmi_mic_status),
+        .cmi_dbbz_out_l(cmi_mic_dbbz_l),.cmi_hold_out_l(cmi_local_hold_l),
         .cmi_dbbz_l(cmi_local_dbbz_l),
         .cmi_hold_l(cmi_local_hold_l),
         .cmi_status_l(cmi_local_status),.ubi_cmi_ub_inh_l(1'b1),

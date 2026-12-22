@@ -1,0 +1,96 @@
+# 11/750 main RAM
+
+The MiSTer core supplies a functional MS750 memory slave on the actual MIC CMI
+bus. The unchanged console ROM can deposit/examine physical memory. RAM uses
+MiSTer's built-in DDR3 port; an external SDRAM module is not required.
+
+F12 → RAM selects 128 KB, 256 KB, 512 KB, 1 MB, **2 MB (default)**, 4 MB, 8 MB
+or 14 MB. Changing capacity resets the guest and clears the newly configured
+RAM. Panel/service resets preserve its contents. Start the ROM console again
+after changing capacity. A console-start action issued during RAM initialization
+is retained until initialization finishes.
+
+The smaller sizes correspond to original L0011 configurations using 128/256 KB
+arrays (maximum 2 MB). L0016 configurations reach 8 MB; the L0022 upgrade reaches
+14 MB using two 4 MB arrays and six 1 MB arrays. These are installed capacities,
+not a claim that each controller's complete gate array has been reconstructed.
+
+## Console check
+
+Start **F12 → Start VAX ROM console**, then type:
+
+```text
+D/P/L 1000 12345678
+D/P/L 5000 89ABCDEF
+E/P/L 1000
+D/P/B 1001 AA
+D/P/W 1002 BEEF
+D/P/L 5000 89ABCDEF
+E/P/L 1000
+E/P/L 5000
+```
+
+The first examine should return `12345678`; the final two should return
+`BEEFAA78` and `89ABCDEF`. The two addresses use the same cache index and different
+tags, forcing the examines to read RAM. `/L` is explicit because the original
+console retains the last selected data width.
+
+## Hardware references and implementation
+
+- [EK-MS750-TD-001, September 1980](https://bitsavers.trailing-edge.com/pdf/dec/vax/750/EK-MS750-TD-001_VAX-11_750_Memory_System_Technical_Description_198009.pdf),
+  sections 2.1, 2.4 and 2.5: multiplexed address/data, byte masks, function,
+  DBBZ ownership and status. Address bits 23:2 select a longword; data byte lanes
+  are enabled individually. Status pins are active-low: successful completion
+  drives `00`; released `11` denotes nonexistent memory. Unmapped addresses do
+  not wrap onto installed RAM.
+- [MP01404 memory-controller drawings, June 1982](https://bitsavers.trailing-edge.com/pdf/dec/vax/750/MP01404_750_Engineering_Drawings_Memory_Controller_198206.pdf),
+  MU07 address latching/decoding and MU10 bus-clocked signals: address/mask
+  latches, DBBZ and status drivers. These drawings were visually checked.
+- [DC623 CMK specification](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-CMK-DC623.pdf),
+  printed pp.120–121: functions are captured during ADD REG ENA and write byte
+  masks depend on D-SIZE and MA. Preparation now retains the command until its
+  CMI address phase and uses the previously unused D-SIZE mask. The mask decoder
+  also responds to all its inputs, rather than only bus-function changes.
+- [DC607 MDR specification](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-MDR-DC607.pdf),
+  printed p.216: SNAPSHOT CMI L high makes the CMI input latch transparent; low
+  retains its value. The upstream latch polarity was reversed. This corrects
+  that polarity; it does not claim a complete transistor-level timing model.
+- The retained upstream MIC E4B completion model has an asynchronous preset and
+  B-clock clear, with no enabled data-clock operation. Its old macro missed a
+  still-asserted preset when the dominant clear was released. Preparation fixes
+  that level condition. **The later MIC18 revision F print omits this earlier
+  E4 circuit**, so this is a correction to the retained functional model, not a
+  claim of gate-for-gate equivalence to that later board revision. See the
+  [KA750 field-maintenance prints](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf).
+- [MS750 controller/array configurations](https://gunkies.org/wiki/MS750_Memory_System)
+  describes the later L0016/L0022 capacities.
+- [MiSTer DDR usage](https://github.com/MiSTer-devel/Wiki_MiSTer/wiki/DDR-Usage):
+  the core uses guest addresses within the DDR window beginning at physical
+  `0x30000000`, single-beat commands, 64-bit word addresses, byte enables and
+  BUSY/DOUT_READY handshakes. Read requests are issued once. Cancelled reads
+  drain before another request is accepted. The DDR controller supplies physical
+  DRAM refresh; the functional CMI slave holds DBBZ across variable latency.
+
+This is the CMI bus boundary, not a reconstruction of CMC DRAM timing, ECC,
+refresh-ROM sequencing, memory-controller registers or array-presence reporting.
+Cold initialization writes zeros to the selected RAM; a full VAX cold boot and
+operating-system boot remain separate bring-up work.
+
+## Verification
+
+`python -m unittest discover -s tests -p test_cmi_ram.py -v` checks bus phases,
+all eight size boundaries, unmapped reads/writes without aliasing, byte lanes,
+DDR backpressure, cold clearing, cancelled reads and capacity changes.
+
+`python scripts/run_mic_protocol_regression.py` checks the MDR polarity, retained
+CMK commands/masks and completion latch, and requires isolated removal of each
+correction to fail its corresponding regression.
+
+`python scripts/run_console_memory.py` executes the unchanged physical ROM
+through native DPM/MIC/CCS RTL. Every command must complete exactly one CMI RAM
+transaction, and all executed ROM words are checked against the pinned dump.
+
+The MiSTer fit workflow also runs `scripts/check_rom_console.py` through the
+actual sampled FPGA integration, PS/2 keyboard, production CMI/DDR adapter and a
+variable-latency Avalon slave model. It retains the CPU-register, Secure/Local
+key and video-capture checks, and adds the RAM commands above.

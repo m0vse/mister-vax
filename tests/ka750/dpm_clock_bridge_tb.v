@@ -49,9 +49,27 @@ module dpm_clock_bridge_tb;
     wire [31:0] shared_mbus=dpm_mbus_drive & external_mbus;
     wire [31:0] external_wbus;
     wire [15:0] mic_xbuf;
-    wire [31:0] cmi_local_data;
     wire [1:0] cmi_local_status;
     wire cmi_local_dbbz_l, cmi_local_hold_l;
+    wire [31:0] cmi_local_data,cmi_mic_drive;
+    wire [1:0] cmi_mic_status;
+    wire cmi_mic_dbbz,cmi_mic_hold;
+`ifdef KA750_MEMORY
+    wire [31:0] memory_drive,mem_wdata,mem_rdata;
+    wire memory_dbbz,mem_request,mem_write,mem_ready;
+    wire [1:0] memory_status,mem_response;
+    wire [21:0] mem_address;
+    wire [3:0] mem_mask;
+    reg [23:0] ram_bytes=24'h200000;
+    assign cmi_local_data=cmi_mic_drive & memory_drive;
+    assign cmi_local_dbbz_l=cmi_mic_dbbz & memory_dbbz;
+    assign cmi_local_status=cmi_mic_status & memory_status;
+`else
+    assign cmi_local_data=cmi_mic_drive;
+    assign cmi_local_dbbz_l=cmi_mic_dbbz;
+    assign cmi_local_status=cmi_mic_status;
+`endif
+    assign cmi_local_hold_l=cmi_mic_hold;
     wire [15:8] dpm_xbuf;
     wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
     wire [3:0] mic_vector;
@@ -127,6 +145,16 @@ module dpm_clock_bridge_tb;
         .rx_data(console_rx_data),.rx_valid(console_rx_valid),.tx_ready(1'b1),
         .rx_toggle(console_rx_toggle),.tx_toggle(console_tx_toggle),.tx_data(console_tx_data),
         .con_halt_l(console_halt_l),.debug_crar());
+`endif
+`ifdef KA750_MEMORY
+    ka750_cmi_ram main_ram(.clk(reference_osc),.reset(reset),.b_clk_l(b_clk_l),.ram_bytes(ram_bytes),
+        .cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_mic_dbbz),.data_out_h(memory_drive),
+        .dbbz_out_l(memory_dbbz),.status_out_l(memory_status),.request(mem_request),
+        .write_enable(mem_write),.word_address(mem_address),.write_data(mem_wdata),.byte_enable(mem_mask),
+        .ready(mem_ready),.read_data(mem_rdata),.response_status(mem_response),.transactions());
+    cmi_test_ram backing(.clk(reference_osc),.reset(reset),.request(mem_request),.write_enable(mem_write),
+        .word_address(mem_address),.write_data(mem_wdata),.byte_enable(mem_mask),
+        .ready(mem_ready),.read_data(mem_rdata),.response_status(mem_response));
 `endif
     // DPM21 E58/E50: DISABLE HI NEXT at scan position 1C, MSEQ INIT L at 27.
     // Other boards' visibility bits are outside this fixture and remain X.
@@ -215,8 +243,8 @@ module dpm_clock_bridge_tb;
         .xbuf_out_h(mic_xbuf),.xbuf_h(dpm_xbuf),.msrc_xb_h(mic_msrc_xb),.utrap_l(mic_utrap_l),
         .dpm_ird1_h(dpm_ird1),.ubi_rtut_dinh_l(1'b1),
         .cmi_wait_l(1'b1),.cmi_data_h(rom_mode ? cmi_local_data : 32'hffffffff),.cmi_arb_l(8'hff),
-        .cmi_data_out_h(cmi_local_data),.cmi_status_out_l(cmi_local_status),
-        .cmi_dbbz_out_l(cmi_local_dbbz_l),.cmi_hold_out_l(cmi_local_hold_l),
+        .cmi_data_out_h(cmi_mic_drive),.cmi_status_out_l(cmi_mic_status),
+        .cmi_dbbz_out_l(cmi_mic_dbbz),.cmi_hold_out_l(cmi_mic_hold),
         .cmi_dbbz_l(rom_mode ? cmi_local_dbbz_l : 1'b1),
         .cmi_hold_l(rom_mode ? cmi_local_hold_l : 1'b1),
         .cmi_status_l(rom_mode ? cmi_local_status : 2'b11),.ubi_cmi_ub_inh_l(1'b1),
@@ -475,6 +503,10 @@ module dpm_clock_bridge_tb;
                         console_output_read=console_output_read+1;
                     end else $display("EMPTY");
                 end
+`ifdef KA750_MEMORY
+                43: $display("MEM %06h %0d",ram_bytes,main_ram.transactions);
+                44: begin ram_bytes=arg_address;$display("OK");end
+`endif
                 42: $display("CON %04h %02h %b %b",cs_address,console.wctrl,console_rx_valid,console_halt_l);
 `endif
                 38: begin

@@ -44,7 +44,7 @@ def arguments(text,start):
 
 def adapt(project,sources,event_edge='rising',include_headers=False):
     project=Path(project)
-    files=[p for p in sources if p.name not in ('emu.sv','status_capture.sv','panel_controls.sv','panel_video.sv','diagnostic_runner.sv','console_video.sv','console_boot.sv','terminal.sv')]
+    files=[p for p in sources if p.name not in ('emu.sv','ram_size.sv','cmi_ddram.sv','ram_slave.sv','status_capture.sv','panel_controls.sv','panel_video.sv','diagnostic_runner.sv','console_video.sv','console_boot.sv','terminal.sv')]
     headers=[project/'vax/inc/cycseq.vh'] if include_headers else []
     files += headers
     modules=set();stats={'state_macros':0,'edge_processes':0,'manual_latches':0,'modules':[],
@@ -102,7 +102,7 @@ def adapt(project,sources,event_edge='rising',include_headers=False):
         # Manual genuine transparent/RS storage, not the surrounding decoders.
         manual={
             'ram_85S68.v':[r'always\s*@\s*\*\s*(?=if\s*\(nOS\))'],
-            'mic.v':[r'always\s*@\s*\(\s*mbus_l\[15\]\s+or\s+phase1_l\s*\)'],
+            'mic.v':[r'always\s*@\s*\(status_valid_h or b_clk_h\)',r'always\s*@\s*\(\s*mbus_l\[15\]\s+or\s+phase1_l\s*\)'],
             'cak.v':[r'always\s*@\s*\(\s*add_reg_ena_h\s+or\s+bus_h\s+or\s+prefetch_h\s*\)'],
             'prk.v':[r'always\s*@\s*\(\s*_lxs_s_h\s+or\s+_lxs_r_h\s*\)',
                       r'always\s*@\s*\(\s*init_h\s*,\s*status_valid_l\s*\)']}

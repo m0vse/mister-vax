@@ -18,7 +18,10 @@ def run(folder):
              ('add_ma_phase_tb', 'src/mic/add/add.v', 'MA-transparent-in-low-phase'),
              ('utr_address_phase_tb', 'src/mic/utr/utr.v', 'UTR-capture-on-rising-edge'),
              ('utr_vector_tb', 'src/mic/utr/utr.v', 'UTR-vector-multiple-drivers'),
-             ('adk_cycle_reset_tb', None, 'missing-ADK-processor-initialize-reset')]
+             ('adk_cycle_reset_tb', None, 'missing-ADK-processor-initialize-reset'),
+             ('mdr_cmi_snapshot_tb','src/mic/mdr/mdr.v','inverted-CMI-snapshot'),
+             ('cmk_memory_command_tb','src/mic/cmk/cmk.v','unlatched-CMI-command'),
+             ('mic_completion_latch_tb','src/mic/mic.v','lost-completion-preset')]
     for top, relative, fault in cases:
         row = {'bench': top, 'removed_correction': fault}
         for corrected in (True, False):
@@ -32,6 +35,14 @@ def run(folder):
                     text = source.read_text()
                     if fault == 'original-status-gate':
                         text = hoist_declarations(normalize_literals((ROOT/'comet-rtl'/relative).read_text()))
+                    elif fault == 'inverted-CMI-snapshot':
+                        text=text.replace('`LATCH_P( snapshot_cmi_l, cmi_h, cmi_data_h )',
+                            '`LATCH_N( snapshot_cmi_l, cmi_h, cmi_data_h )')
+                    elif fault == 'unlatched-CMI-command':
+                        text=text.replace('ena_func_h ? cmi_function_h','ena_func_h ? cmi_d_h')
+                    elif fault == 'lost-completion-preset':
+                        text=text.replace('always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;',
+                            "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )")
                     elif fault == 'MA-transparent-in-low-phase':
                         old = 'lma_h = lma_reg_h & b_clk_l;'
                         if text.count(old) != 1: raise ValueError('MA fault anchor changed')

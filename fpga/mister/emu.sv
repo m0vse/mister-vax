@@ -22,6 +22,7 @@ module emu (
         "O[3:2],Boot device,A,B,C,D;",
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
         "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
+        "O[14:12],RAM,2 MB,128 KB,256 KB,512 KB,1 MB,4 MB,8 MB,14 MB;",
         "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.4;"};
     hps_io #(.CONF_STR(CONF_STR)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
@@ -46,7 +47,12 @@ module emu (
     // paths. Board reset/PLL loss still assert asynchronously; panel/service
     // selection changes take one host clock, far shorter than a button press.
     wire asynchronous_reset=RESET | !pll_locked;
-    wire reset_request=!panel_power | !panel_init_l | status[0] | buttons[1] | !(&powerup);
+    wire [23:0] ram_bytes;
+    vax750_ram_size ram_size(.selection(status[14:12]),.bytes(ram_bytes));
+    reg [2:0] previous_ram_selection=0;
+    always @(posedge clk_sys) previous_ram_selection<=status[14:12];
+    wire ram_reconfigure=previous_ram_selection!=status[14:12];
+    wire reset_request=!panel_power | !panel_init_l | status[0] | buttons[1] | ram_reconfigure | !(&powerup);
     reg reset=1;
     always @(posedge clk_sys or posedge asynchronous_reset)
         if(asynchronous_reset) reset<=1;
@@ -85,7 +91,29 @@ module emu (
     wire [6:0] test_checks;
     wire [8:0] test_pc;
     wire [15:0] machine_address=boot_busy ? boot_address : test_busy ? test_address : address;
-    mister_console_boot bootstrap(.clk(clk_sys),.reset(reset),.start(status[11]),
+    wire ram_initialized,ram_request,ram_write,ram_ready;
+    wire [21:0] ram_word_address;
+    wire [31:0] ram_write_data,ram_read_data;
+    wire [3:0] ram_byte_enable;
+    wire [1:0] ram_response_status;
+    // Keep a console-start action pending while installed RAM is initialized.
+    reg console_start_pending=0;
+    always @(posedge clk_sys) begin
+        if(reset || downloading || status[10]) console_start_pending<=0;
+        else if(status[11]) console_start_pending<=1;
+        else if(ram_initialized) console_start_pending<=0;
+    end
+    wire console_start=ram_initialized && (status[11] || console_start_pending);
+    vax750_cmi_ddram main_ram(.clk(clk_sys),.power_reset(asynchronous_reset),
+        .abort_request(reset | test_reset | boot_reset),.reconfigure(ram_reconfigure),
+        .ram_bytes(ram_bytes),.initialized(ram_initialized),.request(ram_request),
+        .write_enable(ram_write),.word_address(ram_word_address),.write_data(ram_write_data),
+        .byte_enable(ram_byte_enable),.ready(ram_ready),.read_data(ram_read_data),
+        .response_status(ram_response_status),.busy(DDRAM_BUSY),.burst_count(DDRAM_BURSTCNT),
+        .address(DDRAM_ADDR),.dout(DDRAM_DOUT),.dout_ready(DDRAM_DOUT_READY),
+        .din(DDRAM_DIN),.be(DDRAM_BE),.rd(DDRAM_RD),.we(DDRAM_WE));
+    assign DDRAM_CLK=clk_sys;
+    mister_console_boot bootstrap(.clk(clk_sys),.reset(reset),.start(console_start),
         .cancel(downloading | status[10]),.read_data(read_data),.busy(boot_busy),
         .active(console_active),.failed(boot_failed),.cpu_reset(boot_reset),
         .write(boot_write),.address(boot_address),.write_data(boot_data));
@@ -117,7 +145,11 @@ module emu (
     wire console_rx_valid,console_tx_ready,console_rx_toggle,console_tx_toggle,console_halt_l;
     reg [4:0] usec_divider=0;
     always @(posedge clk_sys) usec_divider<=usec_divider==24 ? 0 : usec_divider+1'b1;
-    ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1)) machine(
+    ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1),.MAIN_RAM(1)) machine(
+        .ram_bytes(ram_bytes),.ram_request(ram_request),.ram_write(ram_write),
+        .ram_word_address(ram_word_address),.ram_write_data(ram_write_data),
+        .ram_byte_enable(ram_byte_enable),.ram_ready(ram_ready),.ram_read_data(ram_read_data),
+        .ram_response_status(ram_response_status),
         .console_rx_data(console_rx_data),.console_rx_valid(console_rx_valid),
         .console_tx_ready(console_tx_ready),.console_rx_toggle(console_rx_toggle),
         .console_tx_toggle(console_tx_toggle),.console_tx_data(console_tx_data),
@@ -188,6 +220,4 @@ module emu (
     assign {SD_SCK,SD_MOSI,SD_CS}='z;
     assign {SDRAM_DQ,SDRAM_A,SDRAM_BA,SDRAM_CLK,SDRAM_CKE,SDRAM_DQML,
             SDRAM_DQMH,SDRAM_nWE,SDRAM_nCAS,SDRAM_nRAS,SDRAM_nCS}='z;
-    assign {DDRAM_CLK,DDRAM_BURSTCNT,DDRAM_ADDR,DDRAM_DIN,
-            DDRAM_BE,DDRAM_RD,DDRAM_WE}='0;
 endmodule

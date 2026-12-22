@@ -151,6 +151,9 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     for name in ('console','timer'):
         dest=PROJECT/'ubi'/f'{name}.v';dest.parent.mkdir(exist_ok=True)
         shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
+    dest=PROJECT/'ram_slave.sv'
+    shutil.copy2(ROOT/'models/ka750/cmi/ram_slave.sv',dest);sources.append(dest)
+    sources += [PROJECT/'ram_size.sv',PROJECT/'cmi_ddram.sv']
     sources += [PROJECT/'console_boot.sv',PROJECT/'terminal.sv',PROJECT/'ka750_system.sv' ,PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
     state_mapping=None
     if clocked_state:
