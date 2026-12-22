@@ -20,7 +20,7 @@ All downstream work is applied to a generated copy; the original submodule is un
 | SRM wrong RR source, missing forced bits and conversion outputs | Restore Table 3 data and ID mappings and latched-input sensitivity | SRM reference pp.335/337; 12,288 module cases and original 05D/062 passes |
 | 74S189 ignores write-window data/address changes and drives during writes | Observe asynchronous write inputs and disable output in write mode | Original 74S189 datasheet; module regression fails without the correction |
 | Missing `sn74s182` | Add carry-lookahead model with active-low group inputs and positive carry signals | TI SDLS206 pin definitions and truth tables |
-| Missing `cycseq.vh` | Reconstruct separate ADK, CAK, CMK and PRK sequencer variants | Original chip reference equations, with the ADK exception below |
+| Missing `cycseq.vh` | Reconstruct separate ADK, CAK, CMK and PRK sequencer variants | Original chip reference equations, with the experimental boundaries below |
 
 The missing include was not found in the upstream Git history. No constant-zero dummy modules or empty include were used. The ROM image `rom/ucode.hex` remains missing and is never replaced with invented firmware. Compiling CCS does not load its ROM.
 
@@ -45,6 +45,13 @@ Board prints do not expose internal gate-array circuitry. The gate-array referen
 
 The supplied ADK section uses `CYC IN PROG` in its equations but does not explicitly define that state latch in the reviewed pages. The overlay currently sets it on address enable and resets it on status completion, following the PRK convention. This is an inference, **not an independently verified ADK netlist**. It is called out in the machine profile, build output and JSON artifact. An ADK gate-level source, a silicon-derived netlist or original-hardware traces are needed before claiming faithful behaviour.
 
+**06B functional adaptations:** new address requests wait for STATUS VALID
+to become inactive, and CMK lookahead status is held across its flip-flop
+handoff to avoid a zero-delay asynchronous-clear glitch. These are conservative
+simulation/FPGA modeling choices, not recovered DEC propagation timing. The
+request qualification is additional to the printed equations. See the
+[06B evidence and removal regression](dpm-prefetch.md).
+
 The reconstructed sequencer as a whole still needs system-level differential/diagnostic validation. Tests establish selected documented transitions, not full cycle accuracy or equivalence to original silicon. Registers in the reconstructed sequencer start at zero, consistent with surrounding upstream simulation models; exact power-on state is not validated. The RAM models leave unwritten storage unknown. Models are zero-delay and do not model electrical contention or analog timing.
 
 ## Validation
@@ -60,7 +67,7 @@ Remaining warnings are retained in artifacts. They include oversized upstream he
 
 Original tape diagnostics 003–00D now cover the WBUS fixture, DPM clock/parity paths and limited microcode execution. No whole-CPU self-test, firmware assembly, OS boot, synthesis or MiSTer fit is claimed.
 
-The [full catalog sweep](dpm-suite.md) adds 30 required original passes and records all remaining blockers/failures.
+The [full catalog sweep](dpm-suite.md) adds 31 required original passes and records all remaining blockers/failures.
 
 ## Arithmetic, WCTRL and board-selection regressions
 
@@ -68,5 +75,7 @@ The [seven-comparison-failure investigation](dpm-comparison-failures.md) adds
 ALP/CLA carry and serial-pin repairs, ALK word/fast-clock decoding, PHB writes
 and live readback, corrected SRM CVTPN wiring, ADD incrementer carries and CCS
 ROM bank selection. All apply to the generated copy. The five completed tape
-diagnostics bring required coverage to 41/232. ADD/CCS module tests are not
-substitutes for the still-failing complete prefetch and ROM-scan diagnostics.
+diagnostics bring required coverage to 42/232. ADD/CCS module tests are not
+substitutes for complete diagnostics. [06B now passes](dpm-prefetch.md) with
+connected MIC RTL and an explicit functional initialization/timing boundary;
+0DC still needs the complete ROM.

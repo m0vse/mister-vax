@@ -14,11 +14,19 @@ from tools.microcode.dcs import monitor_bit_map
 from tools.microcode.execute import DiagnosticFailure
 from tools.microcode.rdm import RtlRdm
 from tools.microcode.suite import CatalogDiagnostic
+from tools.microcode.prefetch import PrefetchDiagnostic
+
+def diagnostic_for(overlay,hardware,mapping):
+    if overlay.number==0x6b:
+        return PrefetchDiagnostic(overlay,hardware,mapping,original_file('ECKAA.EXE'))
+    return CatalogDiagnostic(overlay,hardware,mapping)
 
 
 def verify_fault(executable,rtl,path,overlay,mapping,baseline):
     comparison=baseline['comparisons'][0]
-    if overlay.number==2:
+    if overlay.number==0x6b:
+        fault={'kind':'actual-xb0-storage-bit0-stuck-high'}
+    elif overlay.number==2:
         fault={'kind':'cs-address-bit0-stuck-low'}
     else:
         mask=int.from_bytes(bytes.fromhex(comparison.get('mask','ff'*len(bytes.fromhex(comparison['expected'])))),'little')
@@ -28,9 +36,10 @@ def verify_fault(executable,rtl,path,overlay,mapping,baseline):
         expected=int.from_bytes(bytes.fromhex(comparison['expected']),'little')
         fault={'kind':'wbus-capture-stuck','bit':bit,'value':1-((expected>>bit)&1)}
     with RtlRdm(executable,path/'fault.log',cwd=rtl) as hardware:
-        if overlay.number==2:hardware.command(4,8)
+        if overlay.number==0x6b:hardware.command(34,3)
+        elif overlay.number==2:hardware.command(4,8)
         else:hardware.command(15,fault['bit'],fault['value'])
-        diagnostic=CatalogDiagnostic(overlay,hardware,mapping)
+        diagnostic=diagnostic_for(overlay,hardware,mapping)
         try:diagnostic.run()
         except DiagnosticFailure:
             if diagnostic.pending_failure is None:
@@ -50,7 +59,7 @@ def run(folder,selected=None,verify=False):
         raise RuntimeError('Diagnostic catalog changed')
     rows=[]
     report={'version':version,'catalog_count':len(overlays),'dedicated_ci':list(range(3,14)),
-            'scope':'Actual DPM with documented functional boundaries; discovery, not certification',
+            'scope':'Actual DPM and MIC for 06B with documented functional initialization/timing boundaries; discovery, not certification',
             'tests':rows}
     def save():
         report['counts']=dict(Counter(r['status'] for r in rows))
@@ -69,7 +78,7 @@ def run(folder,selected=None,verify=False):
             diagnostic=None
             with RtlRdm(executable,path/'rtl.log',cwd=rtl) as hardware:
                 try:
-                    diagnostic=CatalogDiagnostic(overlay,hardware,mapping)
+                    diagnostic=diagnostic_for(overlay,hardware,mapping)
                     result=diagnostic.run()
                 except (ValueError,RuntimeError,TimeoutError) as error:
                     status=('comparison-failed' if isinstance(error,DiagnosticFailure) and diagnostic and diagnostic.pending_failure

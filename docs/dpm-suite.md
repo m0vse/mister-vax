@@ -2,8 +2,8 @@
 
 The hash-verified ECKAB V09.01 tape contains **232 diagnostics (001–0E8)**.
 The dedicated runners cover 003–00D (11 tests). The batch runner now requires
-**30 more original tests to pass on actual `ka750_dpm`**, including 002,
-bringing required CI coverage to **41 diagnostics**.
+**31 more original tests to pass on actual `ka750_dpm`**, including 002,
+bringing required CI coverage to **42 diagnostics**.
 
 ```sh
 python3 scripts/run_remaining_diagnostics.py --verify
@@ -22,14 +22,14 @@ a pass.
 
 | Status among the 221 remaining entries | Count |
 | --- | ---: |
-| Required passes, each with an original-comparison negative check | 30 |
+| Required passes, each with an original-comparison negative check | 31 |
 | RTEMP or cache preload prerequisites not available | 137 |
 | Execution failures, including incomplete initialization/clock/branch support | 38 |
 | Unsupported monitor operand/instruction forms | 11 |
-| Original comparisons still fail in this fixture | 2 |
+| Original comparisons still fail in this fixture | 1 |
 | Selected data remain unknown | 3 |
 
-Thus **191 diagnostics still do not pass**. CI green means the 41 required
+Thus **190 diagnostics still do not pass**. CI green means the 42 required
 passes and the regression suite succeeded, **not that the complete catalog
 passed**. The JSON report explicitly sets `all_remaining_passed: false`.
 
@@ -41,13 +41,11 @@ Tests requiring PCS, the base CPU ROM, complete MIC/UBI/CCS interaction,
 console/TU58/timer/interrupt behavior or FPA integration have further system
 prerequisites. No missing board is replaced with expected-value responses.
 
-The comparison failures now remaining are 06B (prefetch/cache/XB integration)
-and 0DC (complete CCS ROM parity scan). The selected-data unknowns are 020
-(default MTEMP write), 038 (rotator latch interaction) and 060
-(find-most-significant-bit). These are failures in the current fixture;
-not all are isolated RTL defects. See the [seven-failure repair report](dpm-comparison-failures.md)
-for the five complete new passes, independently verified ADD/CCS fixes, original
-source evidence and the two remaining system prerequisites.
+06B now passes on connected DPM/MIC RTL with explicit standalone initialization;
+see the [prefetch integration report](dpm-prefetch.md) for evidence and the
+experimental sequencer timing boundary. The remaining comparison failure is
+0DC (complete CCS ROM parity scan). Selected-data unknowns remain 020, 038
+and 060. These are fixture outcomes, not all isolated RTL defects.
 
 ## Required new passes
 
@@ -81,6 +79,7 @@ source evidence and the two remaining system prerequisites.
 | 05E | Rotator Test 44 Pack Floating Point Number Test | 7 | 36 |
 | 062 | Rotator Test 48 Convert Numeric to BCD Test | 7 | 36 |
 | 063 | Rotator Test 49 Convert BCD to Numeric Test | 7 | 36 |
+| 06B | Prefetch Incrementer Test | 124 | 5688 |
 | 0B7 | TEST STATUS FLAGS WITH WCTRL FUNCTIONS | 4 | 20 |
 | 0B8 | TEST STEP COUNTER USING WCTRL FUNCTIONS | 4 | 20 |
 
@@ -88,7 +87,7 @@ The pass manifest is [`firmware/dpm-suite.json`](../firmware/dpm-suite.json).
 CI checks each title, instruction count, comparison count and actual hardware
 trace count against that committed manifest. Each new pass must also detect
 an injected fault through an original tape comparison: a CS-address bit fault
-for 002, or a selected WBUS capture bit stuck opposite the first expected
+for 002, an actual XB0 storage fault for 06B, or a selected WBUS capture bit stuck opposite the first expected
 comparison bit. Unknown results never count as successful fault detection.
 
 ## Corrections and original evidence

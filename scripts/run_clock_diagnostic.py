@@ -14,10 +14,10 @@ from tools.microcode.execute import CpuClockDiagnostic, DiagnosticFailure
 from tools.microcode.rdm import RtlRdm
 
 
-def compile_clock_bridge(folder, literal_faults=False):
+def compile_clock_bridge(folder, literal_faults=False, request_guard=True):
     rtl, _ = prepare('ka750')
     executable = folder/'bridge.vvp'
-    sources = sorted((rtl/'src/dpm').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
+    sources = sorted((rtl/'src/dpm').rglob('*.v')) + sorted((rtl/'src/mic').rglob('*.v')) + sorted((rtl/'src/logic_ic').glob('*.v'))
     if literal_faults:
         # Test-only register fault build; the baseline uses the prepared DPM
         # unchanged. Mask the value at its real latch write, keeping all clock,
@@ -35,7 +35,16 @@ def compile_clock_bridge(folder, literal_faults=False):
         instrumented = folder/'dpath-literal-fault.v'
         instrumented.write_text(text)
         sources = [instrumented if source==original else source for source in sources]
-    command = ['iverilog', '-g2012', '-I', str(rtl/'inc'), '-s', 'dpm_clock_bridge_tb',
+    includes = ['-I', str(rtl/'inc')]
+    if not request_guard:
+        # Removal regression for our conservative functional adaptation.
+        inc = folder/'inc'; inc.mkdir(exist_ok=True)
+        text = (rtl/'inc/cycseq.vh').read_text()
+        if text.count(' & status_valid_l;') != 3:
+            raise ValueError('Request-spacing fault anchors changed')
+        (inc/'cycseq.vh').write_text(text.replace(' & status_valid_l;', ';'))
+        includes = ['-I', str(inc)] + includes
+    command = ['iverilog', '-g2012'] + includes + ['-s', 'dpm_clock_bridge_tb',
                '-o', str(executable), str(ROOT/'tests/ka750/dpm_clock_bridge_tb.v'),
                str(ROOT/'models/ka750/rdm/clock_registers.v'),
                str(ROOT/'models/ka750/rdm/wbus_registers.v'),

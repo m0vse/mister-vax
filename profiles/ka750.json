@@ -3,6 +3,14 @@
   "description": "Original VAX-11/750 COMET board models",
   "source": "comet-rtl",
   "overlay": "models/ka750/overlay",
-  "experimental": ["ADK cycle-in-progress state latch inferred from related chip definitions"],
-  "boards": {"dpm": "ka750_dpm", "mic": "ka750_mic", "ccs": "ccs"}
+  "experimental": [
+    "ADK cycle-in-progress state latch inferred from related chip definitions",
+    "Conservative STATUS VALID request serialization in reconstructed cycle sequencer; not a recovered DEC equation",
+    "CMK status lookahead handoff modeled functionally across the clock edge; not ASIC propagation timing"
+  ],
+  "boards": {
+    "dpm": "ka750_dpm",
+    "mic": "ka750_mic",
+    "ccs": "ccs"
+  }
 }

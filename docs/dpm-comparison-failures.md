@@ -1,21 +1,21 @@
 # Seven comparison failures: repairs and remaining system dependencies
 
-Five complete original diagnostics now pass on `ka750_dpm`, with all original
-comparisons retained and an injected WBUS fault detected by each test:
+Six complete original diagnostics now pass on `ka750_dpm`, with all original
+comparisons retained and an injected real-path fault detected by each test:
 
 | Test | Description | Instructions | Comparisons | Executed microinstructions |
 | --- | --- | ---: | ---: | ---: |
 | 01D | ALU Functions | 892 | 88 | 880 |
 | 030 | ALK Gate Array #5 | 51 | 4 | 26 |
 | 063 | BCD to Numeric | 63 | 7 | 36 |
+| 06B | Prefetch incrementer (connected MIC, functional timing boundary) | 4034 | 124 | 5688 |
 | 0B7 | Status flags using WCTRL | 34 | 4 | 20 |
 | 0B8 | Step counter using WCTRL | 34 | 4 | 20 |
 
-**06B and 0DC still fail in the standalone DPM fixture.** Their initial
-comparison failures do not establish isolated DPM defects: both require
-hardware outside that fixture. Independently verified ADD and CCS corrections
-and regressions are included, but do not count as complete passes for those
-two tape diagnostics. Required original-diagnostic coverage is now 41/232.
+**06B now also passes** with actual MIC integration, explicit cache/TB
+initialization and a documented functional sequencer adaptation. See the
+[prefetch report](dpm-prefetch.md). **0DC remains failing** pending the complete
+verified ROM and parity-scan implementation. Required coverage is now 42/232.
 
 ## ALP/CLA arithmetic and shifting: 01D
 
@@ -84,7 +84,7 @@ Samaritan ROM decode. The ROM outputs themselves were already correct.
 Regression: all 64 flag values, independent counter writes, PSL/PSW high-flag
 preservation, and live readback while the read select stays asserted.
 
-## Prefetch incrementer: verified ADD fixes, complete 06B still failing
+## Prefetch incrementer: verified ADD fixes, complete 06B now integrated
 
 The original [ECKAB listing](https://bitsavers.trailing-edge.com/pdf/dec/vax/microfiche/750/ECKAB-9.2__11-750_DPM___MICRO_DIAG__EP-ECKAB-DL-9.2__JUN_1987_bw.pdf#page=522),
 PDF p.522, explicitly explains that PC+4 cannot be read directly onto MBUS.
@@ -93,10 +93,10 @@ cache/TB, disables CMI, enables memory management/TB/cache, writes address-tagge
 data into cache, then checks XB0/XB1. It requires a working MIC and the
 original CPU initialization sequence.
 
-A full-MIC integration probe reproduced the failed first cache/XB comparison
-and exposed initialization/trap/stall dependencies. Simply connecting MIC
-outputs does not implement those prerequisites. That probe is not installed
-as a passing baseline, and no host writes populate cache, TB or XB arrays.
+The connected DPM/MIC runner now executes all 124 original comparisons.
+Initialization uses DCS/WBUS writes; no host writes populate SRAM/XB arrays.
+The [06B report](dpm-prefetch.md) separates source-checked corrections from
+the conservative request-spacing adaptation and missing full CPU boot.
 
 The [DC609 ADD reference](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-ADD-DC609.pdf),
 printed pp.19–21, did establish separate real defects: the low byte adds four
@@ -112,13 +112,9 @@ confirms ADDs E142/E109/E156/E163, their ICI/ICO cascade and the E164 74S182
 connections used by that test. These 451 module
 cases pass, and the upstream ADD model fails the regression.
 
-These module results do **not** replace 06B's original cache/XB comparisons.
-Full 06B remains a system-integration task requiring monitor cache/TB
-initialization and coherent MIC prefetch/trap/stall operation. The original
-[ECKAA INIT_THE_WORLD listing](https://bitsavers.trailing-edge.com/pdf/dec/vax/microfiche/750/ECKAA-8.7__VAX_11-750__UDIAG_MONITOR__EP-ECKAA-DL-8.7__JUL_1986_bw.pdf#page=161),
-PDF p.161, calls CPU_INIT, DISABLE_CMI and FETCH_0. FETCH_0 (PDF p.113)
-fetches the real base control-store word at address zero; the standalone
-clock-reset adapter does not implement that original initialization sequence.
+The complete original cache/XB comparisons now supplement these module results.
+The standalone initialization remains distinct from original ROM-zero CPU_INIT
+and an 8085 monitor boot; those are not claimed as working.
 
 ## CCS: verified bank-selection fix, complete 0DC needs the base ROM
 
@@ -146,9 +142,9 @@ hard-coded 17FF response would invalidate the test. Full 0DC remains failing.
 
 ## CI enforcement
 
-The five new full passes are added to `firmware/dpm-suite.json` with exact
+The six full passes are added to `firmware/dpm-suite.json` with exact
 instruction/comparison/hardware-trace counts. Each must detect a real WBUS
-capture fault through an original tape comparison. The unit regressions above
+capture or XB0 storage fault through an original tape comparison. The unit regressions above
 run in the existing required diagnostic job; the catalog sweep retains the
-unresolved complete 06B/0DC failures in its artifact. Upstream submodule
+unresolved complete 0DC failure in its artifact. Upstream submodule
 revisions are unchanged: all chip repairs apply to the generated build copy.

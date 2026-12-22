@@ -119,10 +119,12 @@ class RtlRdm:
                 self.write(0xf800, value)
         self.write(0xf801, 0)
 
-    def fetch_dcs_zero(self):
+    def fetch_dcs(self, address=0):
+        if not 0 <= address < 64:
+            raise ValueError('DCS fetch address out of range')
         # ECKAA START_EXECUTION/FETCH: clear CF output, force DCS base address,
         # step one microstate to load DPM latches, then release address inhibit.
-        self.write(0xf801, 0)
+        self.write(0xf801, address)
         self.write(0xf802, 0xea)
         self.write(0xf802, 0xe8)
         self.write(0xf804, 0)
@@ -135,6 +137,9 @@ class RtlRdm:
         return {'pointer': self.read_masked(0xf827, 63),
                 'trace_address': self.read_masked(0xf822, 255) |
                                  (self.read_masked(0xf823, 63) << 8)}
+
+    def fetch_dcs_zero(self):
+        return self.fetch_dcs(0)
 
     def burst_dcs(self, target, poll_budget=64):
         # The loaded control file must stop the real SAC; never single-step
@@ -167,6 +172,15 @@ class RtlRdm:
                 raise RuntimeError('Unknown/invalid DPM microinstruction: '+response)
             trace.append({'address': int(row[1],16), 'word': row[2].lower()})
         return trace
+
+    def mic_observation(self):
+        response = self.exchange(35)
+        match = re.fullmatch(r'MIC (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)', response)
+        if not match:
+            raise RuntimeError('Invalid MIC observation: '+response)
+        keys = ['invalid_tb_tags', 'invalid_cache_tags', 'prefetch_requests',
+                'xb0_loads', 'xb1_loads', 'stall_edges', 'proc_init_pulses', 'cmi_cycles']
+        return dict(zip(keys, map(int, match.groups())))
 
     def literal_state(self):
         response = self.exchange(14)

@@ -7,6 +7,18 @@ module dpm_clock_bridge_tb;
     reg [7:0] write_data=0;
     reg [3:0] fault=0;
     reg init_fixture=0;
+    reg mic_mode=0;
+    reg mic_start_reset=0;
+    wire [31:0] mic_mbus_drive, mic_wbus_drive, dpm_mbus_drive;
+    wire [31:0] external_mbus=mic_mode ? mic_mbus_drive : 32'hffffffff;
+    wire [31:0] shared_mbus=dpm_mbus_drive & external_mbus;
+    wire [31:0] external_wbus;
+    wire [15:0] mic_xbuf;
+    wire [15:8] dpm_xbuf;
+    wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
+    wire [3:0] mic_vector;
+    wire dpm_phase1,dpm_service,dpm_m_en,dpm_d_en,dpm_dst,dpm_cm,dpm_osr,dpm_ird1,dpm_fetch,dpm_mcs;
+    wire [1:0] dpm_size,dpm_isize;
     reg cstore_mode=0, literal_mode=0;
     wire [31:0] dpm_wbus;
     wire [31:0] resolved_wbus;
@@ -17,8 +29,9 @@ module dpm_clock_bridge_tb;
     wire [31:0] wd_drive_data=(wd_data & ~wd_stuck_low) | wd_stuck_high;
     wire [31:0] rdm_wbus_drive = fault==12 ? 32'hffffffff :
         (cf_drive_wbus || wd_manual_enable) ? wd_drive_data : 32'hffffffff;
+    assign external_wbus=rdm_wbus_drive & (mic_mode ? mic_wbus_drive : 32'hffffffff);
     wire mic_destination_inhibit_l = fault==13 ? 1'b0 : fault==14 ? 1'bz : 1'b1;
-    assign resolved_wbus=((dpm_wbus & rdm_wbus_drive) & ~wbus_stuck_low) | wbus_stuck_high;
+    assign resolved_wbus=((dpm_wbus & external_wbus) & ~wbus_stuck_low) | wbus_stuck_high;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid;
     wire [7:0] exec_read_data;
     wire [31:0] holding;
@@ -82,7 +95,10 @@ module dpm_clock_bridge_tb;
         if(reset || dc_low) front_parity <= 0;
         else if(dcs_control[3]) front_parity <= front_parity | cs_par_error;
     end
-    rdm_control_store dcs(host_clk,reset,write,address,write_data,cs_address,
+    // ECKAA START_EXECUTION uses F801 for the initial word while forcing
+    // CS base 1800. This is the functional RDM boundary, not its full netlist.
+    wire [13:0] dcs_read_address=mic_mode && !micro_addr_inh_l ? {cs_address[13:6],dcs.pointer} : cs_address;
+    rdm_control_store dcs(host_clk,reset,write,address,write_data,dcs_read_address,
         dcs_control[2],store_write_valid,physical_word,control_file);
     rdm_control_store_pins pins(physical_word,mapped_word);
     rdm_microcycle_control execution(
@@ -106,20 +122,40 @@ module dpm_clock_bridge_tb;
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
         .address_drive(rdm_address_drive), .dcs_control(dcs_control));
     assign write_valid = rd_write_valid | wd_write_valid | (cstore_mode && store_write_valid);
+    ka750_mic mic(
+        .sac_reset_h(reset | mic_start_reset),.b_clk_l(mic_mode ? b_clk_l : 1'b1),.dpm_mcs_tmp_l(dpm_mcs),
+        .dpm_phase1_h(dpm_phase1),.dpm_do_service_l(dpm_service),
+        .dpm_m_clk_en_h(dpm_m_en),.dpm_d_clk_en_h(dpm_d_en),.dpm_dst_rmode_h(dpm_dst),
+        .dpm_d_size_h(dpm_size),.dpm_mseq_init_l(mseq_init_l),.cs_parity_error_h(mic_mode ? cs_par_error : 1'b0),
+        .fp_res_op_l(1'b1),.ubi_force_tb_pe_l(1'b1),.ubi_force_cache_pe_l(1'b1),
+        .micro_vector_h(mic_vector),.cs_msrc_h(mic_mode ? control_word[68:64] : dpm.msrc_h),
+        .cs_wctrl_h(mic_mode ? control_word[30:25] : dpm.wctrl_h),.cs_bus_h(mic_mode ? control_word[24:20] : ubi_bus_fpa[8:4]),
+        .mbus_l(shared_mbus),.mbus_out_l(mic_mbus_drive),.wbus_h(resolved_wbus),.wbus_out_h(mic_wbus_drive),
+        .ubi_int_grant_h(1'b0),.dpm_psl_cm_h(dpm_cm),.dpm_ld_osr_l(dpm_osr),
+        .xbuf_out_h(mic_xbuf),.xbuf_h(dpm_xbuf),.msrc_xb_h(mic_msrc_xb),.utrap_l(mic_utrap_l),
+        .dpm_ird1_h(dpm_ird1),.ubi_rtut_dinh_l(1'b1),
+        .cmi_wait_l(1'b1),.cmi_data_h(32'hffffffff),.cmi_arb_l(8'hff),
+        .cmi_dbbz_l(1'b1),.cmi_hold_l(1'b1),.cmi_status_l(2'b11),.ubi_cmi_ub_inh_l(1'b1),
+        .dpm_instr_fetch_h(dpm_fetch),.dpm_isize_l(dpm_isize),.latched_mbus15_l(mic_mbus15),
+        .sncd_ub_h(1'b0),.mem_stall_h(mic_stall),.gen_dest_inh_l(mic_dest_inh_l));
     ka750_dpm dpm(
         .sac_reset_h(reset),
+        .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.m_clk_enable_h(dpm_m_en),
+        .d_clk_enable_h(dpm_d_en),.dst_rmode_h(dpm_dst),.d_size_h(dpm_size),
+        .psl_cm_h(dpm_cm),.ld_osr_l(dpm_osr),.ird1_h(dpm_ird1),.instr_fetch_h(dpm_fetch),
+        .isize_l(dpm_isize),.mcs_tmp_l(dpm_mcs),.mbus_l_out(dpm_mbus_drive),.xbuf_out_h(dpm_xbuf),
         .cs_addr_in_h(cs_address),
         .ubi_busf_par_h(ubi_busf_par),
-        .micro_vector_h(4'b0),
+        .micro_vector_h(mic_mode ? mic_vector : 4'b0),
         .mseq_init_l(mseq_init_l),
         .micro_addr_inh_l(micro_addr_inh_l),
-        .xbuf_h(16'b0),
+        .xbuf_h(mic_mode ? mic_xbuf : 16'b0),
         .con_halt_l(1'b1),
         .fpa_present_l(1'b1),
         .sync_aclo_h(1'b0),
         .fp_boot_h(2'b0),
         .fp_start_h(2'b0),
-        .mic_latched_mbus_15_l(1'b1),
+        .mic_latched_mbus_15_l(mic_mode ? mic_mbus15 : 1'b1),
         .int_pend_l(1'b1),
         .fpa_enabled_l(1'b1),
         .frnt_pnl_lock_h(1'b0),
@@ -142,12 +178,12 @@ module dpm_clock_bridge_tb;
         .cs_jsr_h(control_word[14]),
         .cs_wctrl_h(control_word[30:25]),
         .cpu_osc_in_h(cpu_osc),
-        .mic_mem_stall_h(1'b0),
-        .wbus_h_in(rdm_wbus_drive),
-        .mbus_l_in(32'hffffffff),
-        .msrc_xb_h(1'b0),
-        .mic_utrap_l(1'b1),
-        .gen_dest_inh_l(mic_destination_inhibit_l), // MIC boundary: no pending destination inhibit
+        .mic_mem_stall_h(mic_mode ? mic_stall : 1'b0),
+        .wbus_h_in(external_wbus),
+        .mbus_l_in(external_mbus),
+        .msrc_xb_h(mic_mode ? mic_msrc_xb : 1'b0),
+        .mic_utrap_l(mic_mode ? mic_utrap_l : 1'b1),
+        .gen_dest_inh_l(mic_mode ? mic_dest_inh_l : mic_destination_inhibit_l), // Standalone boundary only when MIC is disconnected
         .fpa_trap_l(1'b1),
         .fpa_stall_l(1'b1),
         .clk_ctrl_h(clk_ctrl_h),
@@ -161,6 +197,20 @@ module dpm_clock_bridge_tb;
     );
     // Masks consumed only by the separately compiled register-fault variant.
     reg [31:0] literal_stuck_low=0, literal_stuck_high=0;
+    // Read-only activity evidence. SRAM starts unknown; initialization writes
+    // use the real DPM/MIC path, never these hierarchical observation paths.
+    integer mic_prefetches=0, mic_xb0_loads=0, mic_xb1_loads=0;
+    integer mic_stalls=0, mic_proc_inits=0, mic_cmi_cycles=0;
+    integer scan_index, invalid_tb_tags, invalid_cache_tags;
+    always @(negedge mic.add_reg_ena_l)
+        if(mic_mode && !mic.prefetch_l) mic_prefetches=mic_prefetches+1;
+    always @(posedge b_clk_l) if(mic_mode) begin
+        if(mic.MDP.MDR0.xbs_xb0_en_h) mic_xb0_loads=mic_xb0_loads+1;
+        if(mic.MDP.MDR0.xbs_xb1_en_h) mic_xb1_loads=mic_xb1_loads+1;
+        if(mic_stall) mic_stalls=mic_stalls+1;
+    end
+    always @(posedge mic.proc_init_h) if(mic_mode) mic_proc_inits=mic_proc_inits+1;
+    always @(negedge mic.ena_cmi_l) if(mic_mode) mic_cmi_cycles=mic_cmi_cycles+1;
     integer rc, operation, arg_address, arg_data;
     integer b_edges=0, m_edges=0;
     always @(negedge m_clk_l) m_edges=m_edges+1;
@@ -298,6 +348,36 @@ module dpm_clock_bridge_tb;
                     tie_enable=1;tie_a=arg_address;tie_b=arg_data;$display("OK");
                 end
                 12: $display("STORE %02h %020h",control_file,physical_word);
+                35: begin
+                    invalid_tb_tags=0; invalid_cache_tags=0;
+                    for(scan_index=0;scan_index<256;scan_index=scan_index+1) begin
+                        if((^{mic.TLB.GRP0.TAG.TTAG0.memory[scan_index],mic.TLB.GRP0.TAG.TTAG1.memory[scan_index],mic.TLB.GRP0.TAG.TTAG2.memory[scan_index],mic.TLB.GRP0.TAG.TTAG3.memory[scan_index],mic.TLB.GRP0.TAG.TPAR.memory[scan_index]}) !== 1'bx &&
+                           mic.TLB.GRP0.TAG.TTAG3.memory[scan_index][3] === 1'b0) invalid_tb_tags=invalid_tb_tags+1;
+                        if((^{mic.TLB.GRP1.TAG.TTAG0.memory[scan_index],mic.TLB.GRP1.TAG.TTAG1.memory[scan_index],mic.TLB.GRP1.TAG.TTAG2.memory[scan_index],mic.TLB.GRP1.TAG.TTAG3.memory[scan_index],mic.TLB.GRP1.TAG.TPAR.memory[scan_index]}) !== 1'bx &&
+                           mic.TLB.GRP1.TAG.TTAG3.memory[scan_index][3] === 1'b0) invalid_tb_tags=invalid_tb_tags+1;
+                    end
+                    for(scan_index=0;scan_index<1024;scan_index=scan_index+1)
+                        if(mic.CDP.TAG.CTAG12.memory[scan_index] === 1'b0) invalid_cache_tags=invalid_cache_tags+1;
+                    $display("MIC %0d %0d %0d %0d %0d %0d %0d %0d",invalid_tb_tags,invalid_cache_tags,
+                        mic_prefetches,mic_xb0_loads,mic_xb1_loads,mic_stalls,mic_proc_inits,mic_cmi_cycles);
+                end
+                34: begin
+                    // Negative runs only: faults in the actual incrementer,
+                    // cache write-data register, or instruction buffer storage.
+                    case(arg_address)
+                        1: force mic.ADP.ADD0.inc_q_h[2]=1'b0;
+                        2: force mic.MDP.MDR1.wdr_h[0]=1'b0;
+                        3: force mic.MDP.MDR0.xb0_h[0]=1'b1;
+                        default: $fatal(1,"Invalid MIC fault");
+                    endcase
+                    $display("OK");
+                end
+                32: begin
+                    // Prime the isolated board from the already fetched DPM
+                    // word, then connect its real stall/trap/bus outputs.
+                    if(!mic_mode) begin mic_start_reset=1; #1; mic_start_reset=0; #1; end
+                    mic_mode=1; $display("OK");
+                end
                 13: begin literal_mode=1;cstore_mode=1;$display("OK");end
                 14: $display("LITERAL %h %h %h %h %h %h %02h %b",cs_address,
                     dpm._lonlit_l,dpm.rbus_l,dpm_wbus,holding,rdm.cs_trap,

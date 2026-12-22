@@ -1,3 +1,7 @@
+// Functional adaptation: do not issue another address-enable while the old
+// completion still asserts STATUS VALID. This qualification is deliberately
+// conservative; it is NOT a recovered DEC ASIC equation or timing model.
+// See docs/dpm-prefetch.md and the no-guard regression.
 // Reconstructed from EK-GA750-RM-001: ADK pp.28,30; PRK pp.275-277;
 // CAK pp.79-83; CMK pp.120,126-127. No include guard: instantiated per chip.
 // CHIP_* selectors are consumed and undefined here to prevent leakage.
@@ -21,7 +25,7 @@ wire _seq_pref_clear_h;
     assign replacement_h = status_val_h & ~add_ena_del_h & read_h;
     assign mem_req_h = prefetch_del_h |
         (bus_cyc_dec_h & prefetch_l & ~replacement_h);
-    assign _seq_add_j_h = mem_req_h & ~inval_check_h & ~cyc_in_prog_h;
+    assign _seq_add_j_h = mem_req_h & ~inval_check_h & ~cyc_in_prog_h & status_valid_l;
     assign _seq_inval_j_h = ~mmux_sel_s1_h & ~snapshot_cmi_l &
         (~mem_req_h | (~add_reg_ena_h & cyc_in_prog_h) |
          (add_reg_ena_h & reset_add_ena_h));
@@ -39,7 +43,7 @@ wire _seq_pref_clear_h;
     assign replacement_h = status_valid_h & ~add_ena_del_h & read_h;
     assign mem_req_h = (prefetch_del_h |
         (bus_cyc_dec_h & prefetch_l & ~replacement_h)) & ~busy_h & ~cmi_in_prog_h;
-    assign _seq_add_j_h = mem_req_h & ~inval_check_h;
+    assign _seq_add_j_h = mem_req_h & ~inval_check_h & status_valid_l;
     assign _seq_inval_j_h = ~mmux_sel_s1_h & snapshot_cmi_h &
         (~mem_req_h | (add_reg_ena_h & reset_add_ena_h));
     // CMK p.120: this is a transparent latch, not the ADK/CAK/PRK FF.
@@ -56,7 +60,7 @@ wire _seq_pref_clear_h;
     assign mem_req_h = (prefetch_del_h |
         (bus_cyc_dec_h & prefetch_l & ~replacement_h)) &
         (add_reg_ena_h | ~cyc_in_prog_h);
-    assign _seq_add_j_h = mem_req_h & ~inval_check_h;
+    assign _seq_add_j_h = mem_req_h & ~inval_check_h & status_valid_l;
     `FF_PRESET_P(b_clk_l, prefetch_del_h, prefetch_del_h, prefetch_cyc_h)
     `ifdef CHIP_CAK
         reg inval_write_h = 1'b0;

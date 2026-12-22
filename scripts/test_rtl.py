@@ -32,6 +32,7 @@ input status_val_h, status_valid_h, mmux_sel_s1_h, snapshot_cmi_l,
 input snapshot_cmi_h, busy_h, cmi_in_prog_h, read_h,
 output req, add, delayed, invalid);
 '''
+    wrappers += 'wire status_valid_l = ~status_valid_h;\n'
     if variant in ['CAK','PRK']:
         wrappers += 'wire prefetch_h = ~prefetch_l;\n'
     wrappers += f'''`define CHIP_{variant}
@@ -62,6 +63,12 @@ initial begin
  en=1;tick;busreq=0;en=0;status=1;#2;status=0;#2;
  if(add !== 0) $fatal(1,"address enable did not clear");
  if(req !== 0) $fatal(1,"request did not clear");
+ // Functional policy: no new address-enable during old completion.
+ status=1;busreq=1;tick;
+ if(add !== 0) $fatal(1,"request overlapped active STATUS VALID");
+ status=0;tick;
+ if(add !== 4'b1111) $fatal(1,"request did not resume after STATUS VALID");
+ en=1;tick;busreq=0;en=0;status=1;#2;status=0;#2;
  // DMA invalidation must be captured by all four local sequencers.
  mux=0;snapl=0;tick;
  if(invalid !== 4'b1111) $fatal(1,"DMA invalidation not captured");

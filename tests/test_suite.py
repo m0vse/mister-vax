@@ -32,6 +32,32 @@ class ReferenceRepairTest(unittest.TestCase):
                     if repaired:self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                     else:self.assertNotEqual(result.returncode,0)
 
+    def test_mic_reference_repairs_and_removal(self):
+        from prepare import normalize_literals,hoist_declarations
+        rtl,_=prepare('ka750')
+        with tempfile.TemporaryDirectory() as temporary:
+            folder=Path(temporary)
+            for kind,top in [('tlb','tlb_reference_tb'),('mdr','mdr_pa_reference_tb'),('mdr','mdr_data_reference_tb'),('prk','prk_prefetch_reference_tb'),
+                             ('cak','cak_allocate_reference_tb'),('cmk','cmk_status_reference_tb'),
+                             ('mic','mic_decode_reference_tb')]:
+                relative='src/mic/'+(kind+'/'+kind+'.v' if kind in ('mdr','prk','cak','cmk') else kind+'.v')
+                for repaired in (True,False):
+                    source=rtl/relative
+                    text=source.read_text() if repaired else hoist_declarations(normalize_literals((ROOT/'comet-rtl'/relative).read_text()))
+                    if kind=='cak' and not repaired:
+                        text=text.replace('    assign inval_check_l = ~inval_check_h;','')
+                        text=text.replace('`include \"cycseq.vh\"','`include \"cycseq.vh\"\n    assign inval_check_l = ~inval_check_h;')
+                    copy=folder/(kind+str(repaired)+'.v');copy.write_text(text)
+                    sources=[p for p in (rtl/'src/mic').rglob('*.v') if p!=source]
+                    sources+=list((rtl/'src/logic_ic').glob('*.v'))
+                    exe=folder/'test.vvp'
+                    subprocess.run(['iverilog','-g2012','-I',str(rtl/'inc'),'-s',top,'-o',str(exe),
+                                    str(ROOT/f'tests/ka750/{top}.v'),str(copy)]+list(map(str,sources)),
+                                   capture_output=True,text=True,check=True,timeout=30)
+                    result=subprocess.run(['vvp',str(exe)],capture_output=True,text=True,timeout=30)
+                    if repaired:self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                    else:self.assertNotEqual(result.returncode,0,'Upstream unexpectedly passed '+kind)
+
     def test_arithmetic_control_reference_and_upstream_removal(self):
         rtl,_=prepare('ka750')
         from prepare import normalize_literals
@@ -114,6 +140,27 @@ class CatalogExecutionTest(unittest.TestCase):
                                   len(result['microinstruction_trace'])),counts)
                 self.assertTrue(all(c['passed'] for c in result['comparisons']))
                 self.assertTrue(all(b['microinstructions']<=256 for b in result['bursts']))
+
+    def test_original_prefetch_integration_and_storage_fault(self):
+        from run_wbus_diagnostic import original_file, original_test
+        from tools.microcode.prefetch import PrefetchDiagnostic
+        from tools.microcode.rdm import RtlRdm
+        from tools.microcode.execute import DiagnosticFailure
+        monitor = original_file('ECKAA.EXE')
+        for fault in (False, True):
+            with self.subTest(fault=fault), RtlRdm(self.executable,self.path/'prefetch.log',cwd=self.rtl) as hardware:
+                if fault: hardware.command(34,3)
+                diagnostic = PrefetchDiagnostic(original_test(0x6b)[1],hardware,self.mapping,monitor)
+                if fault:
+                    with self.assertRaises(DiagnosticFailure): diagnostic.run()
+                    self.assertIsNotNone(diagnostic.pending_failure)
+                else:
+                    result = diagnostic.run()
+                    self.assertEqual((result['instructions'],len(result['comparisons']),len(result['microinstruction_trace'])),
+                                     (4034,124,5688))
+                    self.assertEqual(result['mic_observations']['after_tb_initialization']['invalid_tb_tags'],512)
+                    self.assertEqual(result['mic_observations']['before_prefetch']['invalid_cache_tags'],1024)
+                    self.assertEqual(result['mic_observations']['final']['cmi_cycles'],0)
 
     def test_original_prefetch_addresses_on_actual_add_incrementer(self):
         from run_wbus_diagnostic import original_test

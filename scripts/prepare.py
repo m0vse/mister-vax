@@ -148,6 +148,69 @@ def replace_once(text, old, new):
     return text.replace(old,new)
 
 
+def repair_mic_decode(text):
+    # MIC04 E62 is a 74S260: NOR of the five positive input signals.
+    return replace_once(text,
+        'assign smdr_dec_h = ~(~msrc_mi_l & ~latched_msrc_h[3] & ~latched_msrc_h[0] & \n                                       ~latched_bus_h[3]  & ~latched_bus_h[1] );',
+        'assign smdr_dec_h = ~(msrc_mi_l | latched_msrc_h[3] | latched_msrc_h[0] | latched_bus_h[3] | latched_bus_h[1]);')
+
+
+def repair_tb_muxes(text):
+    # MIC16 E18/E39/E60/E80 route the selected group's DATA, not parity;
+    # E100/E101/E120 select AC3..0 (stored bits8..5), valid is PAD08.
+    text=replace_once(text,'tb_hit_h[1] ?  t1_par_out_h : t0_tb_data_h',
+                      'tb_hit_h[1] ? t1_tb_data_h : t0_tb_data_h')
+    text=replace_once(text,'pte_check_l ? _tb_out_mux[8:4] : pad_h[7:4]',
+                      'pte_check_l ? _tb_out_mux[8:5] : pad_h[7:4]')
+    return replace_once(text,'pte_check_l ? tb_val_h : pad_h[8:5]',
+                        'pte_check_l ? tb_val_h : pad_h[8]')
+
+
+def repair_mdr_datapath(text):
+    # DC607 pp.217-218 Table4 and p.221: disabled PA driver forces MA;
+    # enabled driver uses the AMUX selection, including DBUS for TB writes.
+    for old,new in [("3'b0  : pamux_h", "3'b100  : pamux_h"),
+                    ("3'b1  : pamux_h", "3'b101  : pamux_h"),
+                    ("3'b10  : pamux_h", "3'b110  : pamux_h"),
+                    ("3'b11  : pamux_h", "3'b111  : pamux_h"),
+                    ("3'b1zz  : pamux_h", "3'b0zz  : pamux_h")]:
+        text=replace_once(text,old,new)
+    # DC607 p.215 CACHE BUS carries WDR independently of CMI CBUS.
+    text=replace_once(text,'ca_drv_h  ? cbus_h', 'ca_drv_h  ? wdr_h')
+    # DC607 p.218 Table6: XB clocks only with CLK SEL=10.
+    text=replace_once(text,'xbs_xb0_en_h = ~xbs_h;', 'xbs_xb0_en_h = cs_xb_en_h & ~xbs_h;')
+    text=replace_once(text,'xbs_xb1_en_h =  xbs_h;', 'xbs_xb1_en_h = cs_xb_en_h & xbs_h;')
+    return text
+
+
+def repair_prk_prefetch(text):
+    # DC624 pp.278-279: independent XB1/XB0 reset inputs, B CLK L
+    # rising edge for XB SEL, and PREFETCH CYC L in PREFETCH REQ.
+    text=replace_once(text,'reset_xb0_ldd_h & ~reset_xb0_ldd_h',
+                      'reset_xb1_ldd_h & ~reset_xb0_ldd_h')
+    text=replace_once(text,'`JKFF_P( b_clk_h, _xbs_j_h, reset_xb0_ldd_h, xb_sel_h )',
+                      '`JKFF_P( b_clk_l, _xbs_j_h, reset_xb0_ldd_h, xb_sel_h )')
+    text=replace_once(text,'( prefetch_cyc_h | aborted_cyc_h ));',
+                      '( ~prefetch_cyc_h | aborted_cyc_h ));')
+    text=replace_once(text,'( ena_msrc_add_h | msrc_h[1] )',
+                      '( ena_msrc_add_h & msrc_h[1] )')
+    # DC624 pp.273-274: crossing is a sum of three products; PC CLK REQ
+    # samples on the falling edge, before MA selection at the rising edge.
+    text=replace_once(text,
+        '( xb_pc_h[1] | bytes_req_1_h  & bytes_req_0_h ) &  \n        ( xb_pc_h[0] | bytes_req_1_h  & bytes_req_0_h ) &\n        ( &xb_pc_h[1:0] | bytes_req_1_h );',
+        '(xb_pc_h[1] & bytes_req_1_h & bytes_req_0_h) |\n        (xb_pc_h[0] & bytes_req_1_h & bytes_req_0_h) |\n        (&xb_pc_h & bytes_req_1_h);')
+    text=replace_once(text,'`JKFF_P( b_clk_l, _pcr_j, _pcr_k, pc_clk_req_h )',
+                      '`JKFF_N( b_clk_l, _pcr_j, _pcr_k, pc_clk_req_h )')
+    # DC624 pp.279-280: two OR groups in LATCH MA J; its delayed
+    # FF receives the positive latch state, not the active-low output pin.
+    text=replace_once(text,'( ~inval_check_h & inval_write_h)',
+                      '( ~inval_check_h | inval_write_h)')
+    text=replace_once(text,'( add_reg_ena_h & ~cyc_in_prog_h)',
+                      '( add_reg_ena_h | ~cyc_in_prog_h)')
+    return replace_once(text,'`FF_P( b_clk_l, latch_ma_l, latch_ma_del_h )',
+                        '`FF_P( b_clk_l, latch_ma_h, latch_ma_del_h )')
+
+
 def repair_ccs_rom_select(text):
     # EK-KA750-TD-002 Fig.2-27 (p.2-51): only six 1K ROM banks.
     # All 80 open-collector data outputs release outside 0000..17FF.
@@ -299,6 +362,24 @@ def prepare(model):
             text = repair_dpm_parity(text)
         if path.name in ('dpath.v', 'msid.v') and path.parent.name == 'dpm':
             text = repair_destination_inhibit_port(text)
+        if path.name == 'cmk.v':
+            # DC623 pp.124/127: low-phase lookahead hands off to the rising
+            # B CLK L status FF. Retain its low-phase sample across that edge
+            # so zero-delay simulation cannot invent an async-clear pulse.
+            text=replace_once(text,
+                'assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
+                'reg status_early_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_early_h)\n    assign status_valid_l = ~(status_early_h | status_valid_h);')
+        if path.name == 'cak.v':
+            # DC627 p.83: K = INVAL CHECK L + ENA ALLOCATE L.
+            text = replace_once(text,'inval_check_l   & ~ena_allocate_h', 'inval_check_l | ~ena_allocate_h')
+        if path.name == 'prk.v':
+            text = repair_prk_prefetch(text)
+        if path.name == 'mdr.v':
+            text = repair_mdr_datapath(text)
+        if path.name == 'tlb.v':
+            text = repair_tb_muxes(text)
+        if path.name == 'mic.v':
+            text = repair_mic_decode(text)
         if path.name == 'ccs.v':
             text = repair_ccs_rom_select(text)
         if path.name == 'add.v':

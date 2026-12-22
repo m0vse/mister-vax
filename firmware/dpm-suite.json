@@ -2,7 +2,7 @@
   "version": 1,
   "module_version": "V09.01",
   "catalog_count": 232,
-  "scope": "Original comparisons on actual DPM with documented functional RDM/CCS boundaries",
+  "scope": "Original comparisons on actual DPM, and MIC for 06B, with documented functional RDM/CCS/sequencer boundaries",
   "tests": [
     {
       "number": 2,
@@ -224,6 +224,14 @@
       "instructions": 63,
       "comparisons": 7,
       "microinstructions": 36
+    },
+    {
+      "number": 107,
+      "hex": "06B",
+      "title": "Prefetch Incrementer Test",
+      "instructions": 4034,
+      "comparisons": 124,
+      "microinstructions": 5688
     },
     {
       "number": 183,
