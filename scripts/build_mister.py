@@ -189,7 +189,9 @@ def summarize():
         unconstrained_ports[kind.lower()]=int(match[1]) if match else None
     sta=out/'vax750.sta.rpt'
     sta_text=sta.read_text(errors='replace') if sta.exists() else ''
-    loop_sizes=sorted(set(map(int,re.findall(r'Design contains combinational loop of (\d+) nodes',sta_text))))
+    # Include small loops reported as warnings, not only the large loops whose
+    # delay estimation also produces a critical warning.
+    loop_sizes=sorted(set(map(int,re.findall(r'(?:Found|Design contains) combinational loop of (\d+) nodes',sta_text))))
     analyzed_passed=(all(k in slacks and slacks[k] is not None and slacks[k]>=0
                          for k in ('setup','hold','recovery','removal'))) if slacks else None
     result={'summaries':summaries,

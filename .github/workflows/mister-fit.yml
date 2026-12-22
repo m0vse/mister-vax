@@ -42,7 +42,9 @@ jobs:
           path: build/iverilog/install/
           key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
       - name: Check the synthesis integration boundary
-        run: python scripts/check_mister.py
+        run: |
+          python tests/ka750/timing_report_tb.py
+          python scripts/check_mister.py
       - name: Quartus framework pre-flow
         run: |
           set -o pipefail

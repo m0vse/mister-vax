@@ -20,7 +20,8 @@ HOST={'ka750_system':{'host_clk'},'rdm_clock_registers':{'host_clk'},
 FEEDBACK={'ka750_mic':('dpm_m_clk_en_h','dpm_d_clk_en_h'),
           'dc614_srk':('wmuxz_h',),
           'dc615_alk':('wbus_h','a_so31_l','a_so0_l','q_so31_l',
-                       'q_so15_l','q_so7_l','q_so0_l')}
+                       'q_so15_l','q_so7_l','q_so0_l'),
+          'tlb':('pad_h',)}
 
 
 def mask_comments(text):
@@ -108,6 +109,16 @@ def adapt(project,sources,event_edge='rising',include_headers=False):
             text,count=re.subn(pattern,'always @(posedge fpga_clk)',text)
             if count!=1:raise ValueError('Manual latch anchor changed: '+pattern)
             stats['manual_latches']+=count
+        if path.name=='prk.v':
+            # The PREFETCH/NO PREFETCH equations include PREFETCH L feedback:
+            # this is implicit order storage, not a feed-forward decoder.
+            old='wire prefetch_h;'
+            if text.count(old)!=1:raise ValueError('Missing PRK prefetch declaration')
+            text=text.replace(old,'reg prefetch_h;')
+            old='assign prefetch_h = ~no_prefetch_h & ~no_prefetch_a_h;'
+            if text.count(old)!=1:raise ValueError('Missing PRK prefetch feedback equation')
+            text=text.replace(old,'always @(posedge fpga_clk) prefetch_h <= ~no_prefetch_h & ~no_prefetch_a_h;')
+            stats['manual_latches']+=1
         # Convert manual edge processes before expanding the sampled macros.
         declaration=re.search(r'\bmodule\s+(\w+)',mask_comments(text))
         aliases=HOST.get(declaration[1],set()) if declaration else set()
