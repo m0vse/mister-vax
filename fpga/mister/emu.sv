@@ -13,11 +13,13 @@ module emu (
     wire [15:0] ioctl_index;
     wire [26:0] ioctl_addr;
     wire [7:0] ioctl_dout;
+    // R actions pulse the selected status bit and close the OSD, so results
+    // are immediately visible: https://mister-devel.github.io/MkDocs_MiSTer/developer/conf_str/
     localparam CONF_STR={"VAX750;;F1,RDM,Load register writes;",
         "O[3:2],Boot device,A,B,C,D;",
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
         "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
-        "T[10],Run CPU smoke tests;T[9],Panel Reset;T[0],Core Reset (service);V,v0.3;"};
+        "R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.3;"};
     hps_io #(.CONF_STR(CONF_STR)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
