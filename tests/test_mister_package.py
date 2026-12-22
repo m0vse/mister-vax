@@ -99,5 +99,38 @@ class PackageTest(unittest.TestCase):
             self.assertIn('Run CPU smoke tests',z.read(prefix+'README-FIRST.md').decode())
             self.assertEqual(z.read(prefix+'guide/console-screen.png'),b'combined panel and console')
 
+    def firmware_console_fixture(self):
+        inputs=json.loads((self.fit/'inputs.json').read_text())
+        inputs['generated_source_sha256'].update({'console_video.sv':'new','console_boot.sv':'boot'})
+        inputs['rom']={'sha256':'pinned-rom'}
+        for folder in (self.fit,self.sim):self.write(folder/'inputs.json',inputs)
+        p=self.sim/'memory-regression/execution.json';rom=json.loads(p.read_text())
+        rom['project_source_sha256']=inputs['generated_source_sha256'];self.write(p,rom)
+        self.write(self.fit/'rom-console.json',{'status':'passed','source_revision':self.revision,
+            'rom':inputs['rom'],'commands':['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0']})
+        (self.fit/'rom-console-test.log').write_text('PASS: actual CPU register round trips')
+        (self.fit/'console-screen.png').write_bytes(b'diagnostics')
+        (self.fit/'rom-console-screen.png').write_bytes(b'original ROM terminal')
+
+    def test_original_console_image_requires_verified_interaction_and_packages_it(self):
+        self.firmware_console_fixture()
+        with zipfile.ZipFile(self.build()) as z:
+            prefix='mister-vax-test-1111111/'
+            self.assertTrue(json.loads(z.read(prefix+'manifest.json'))['original_rom_console'])
+            guide=z.read(prefix+'README-FIRST.md').decode()
+            self.assertIn('Start VAX ROM console',guide)
+            self.assertIn('D/G 0 12345678',guide)
+            self.assertNotIn('@SHORT@',guide)
+            self.assertEqual(z.read(prefix+'guide/rom-console-screen.png'),b'original ROM terminal')
+        result=json.loads((self.fit/'rom-console.json').read_text());result['status']='failed'
+        self.write(self.fit/'rom-console.json',result)
+        with self.assertRaisesRegex(ValueError,'original ROM console evidence'):self.build()
+
+    def test_original_console_evidence_must_match_the_image(self):
+        self.firmware_console_fixture()
+        result=json.loads((self.fit/'rom-console.json').read_text());result['source_revision']='2'*40
+        self.write(self.fit/'rom-console.json',result)
+        with self.assertRaisesRegex(ValueError,'original ROM console evidence'):self.build()
+
 
 if __name__=='__main__':unittest.main()

@@ -5,6 +5,7 @@ module pll(input refclk,rst,output outclk_0,locked);
     assign outclk_0=refclk,locked=~rst;
 endmodule
 module hps_io #(parameter CONF_STR="")(
+    output [10:0] ps2_key,
     input clk_sys,inout [45:0] HPS_BUS,output [127:0] status,
     output [1:0] buttons,output ioctl_download,ioctl_wr,
     output [15:0] ioctl_index,output [26:0] ioctl_addr,output [7:0] ioctl_dout,
@@ -12,6 +13,8 @@ module hps_io #(parameter CONF_STR="")(
     input [15:0] status_menumask,input status_set,info_req
 );
     reg [127:0] controls=0;
+    reg [10:0] keyboard=0;
+    assign ps2_key=keyboard;
     reg downloading=0,wr=0;
     reg [26:0] address=0;
     reg [7:0] data=0;

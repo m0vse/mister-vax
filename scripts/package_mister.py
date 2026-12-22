@@ -50,6 +50,12 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
     if suite.get('source_revision')!=revision:raise ValueError('Diagnostic suite revision differs')
     if sum(r['candidate']['status']=='passed' for r in suite['tests'])!=40:
         raise ValueError('Diagnostic pass count differs from individual results')
+    if 'console_boot.sv' in inputs['generated_source_sha256']:
+        console=read_json(fit/'rom-console.json')
+        if (console.get('status')!='passed' or console.get('source_revision')!=revision
+                or console.get('rom')!=inputs.get('rom')
+                or console.get('commands')!=['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0']):
+            raise ValueError('Missing/mismatched original ROM console evidence')
     if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
     return inputs,result,rom,suite
 
@@ -57,6 +63,7 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
 def payloads(fit,diagnostics,run,allow_feature_build=False):
     inputs,result,rom,suite=validate_inputs(fit,diagnostics,run,allow_feature_build)
     console='console_video.sv' in inputs['generated_source_sha256']
+    firmware_console='console_boot.sv' in inputs['generated_source_sha256']
     short=inputs['source_revision'][:7]
     date=run['created_at'][:10].replace('-','')
     if not re.fullmatch(r'\d{8}',date):raise ValueError('Invalid CI build date')
@@ -70,6 +77,10 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
            'evidence/fpga-diagnostics.json':json_bytes(suite)}
     if console:files['guide/console-screen.png']=(fit/'console-screen.png').read_bytes()
     else:files['guide/bus-monitor.svg']=(ROOT/'docs/images/bus-monitor-guide.svg').read_bytes()
+    if firmware_console:
+        files['guide/rom-console-screen.png']=(fit/'rom-console-screen.png').read_bytes()
+        files['evidence/rom-console.json']=json_bytes(read_json(fit/'rom-console.json'))
+        files['evidence/rom-console-test.log']=(fit/'rom-console-test.log').read_bytes()
     programs=[]
     for pattern in PATTERNS:
         name=f'literal-{pattern:08x}.RDM';data=(fit/name).read_bytes()
@@ -81,14 +92,15 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
     for name,address in SELECTORS.items():
         files[f'games/VAX750/Diagnostics/Inspect/{name}.RDM']=address.to_bytes(2,'little')+b'\0'
     suffix='' if console else '-legacy'
-    guide=(ROOT/f'docs/mister-test-guide{suffix}.md').read_text()
-    guide=guide.replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf)
+    guide_path=ROOT/('docs/mister-rom-console-guide.md' if firmware_console else f'docs/mister-test-guide{suffix}.md')
+    guide=guide_path.read_text()
+    guide=guide.replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf).replace('@SHORT@',short)
     files['README-FIRST.md']=guide.encode()
-    files['TEST-RESULTS.md']=(ROOT/f'docs/mister-test-results{suffix}.md').read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
+    files['TEST-RESULTS.md']=(ROOT/('docs/mister-rom-console-results.md' if firmware_console else f'docs/mister-test-results{suffix}.md')).read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
     manifest={'format':1,'source_revision':inputs['source_revision'],'source_run':run['id'],
               'source_ci':run['html_url'],'source_branch':run['head_branch'],
-              'rbf':rbf,'hardware_tested':False,'built_in_cpu_tests':console,
-              'scope':('One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else
+              'rbf':rbf,'hardware_tested':False,'built_in_cpu_tests':console,'original_rom_console':firmware_console,
+              'scope':('Original ROM console through maintenance entry, local keyboard and terminal; CPU smoke tests; no cold boot or CMI RAM' if firmware_console else 'One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else
                        'Manual CPU long-literal smoke tests and front-panel checks; no OS boot or full on-board self-test'),
               'packager_sha256':digest(Path(__file__).read_bytes()),'programs':programs,
               'files':{name:{'bytes':len(data),'sha256':digest(data)} for name,data in sorted(files.items())}}

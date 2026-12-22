@@ -227,3 +227,34 @@ passes setup **+0.663 ns**, hold **+0.188 ns**, recovery **+3.401 ns**, removal
 **+1.098 ns**, with zero unconstrained clocks and zero loops. Usage is 17,633
 ALMs (42%), 958,256 memory bits (17%), 166 RAM blocks (30%) and 33 DSPs (29%).
 External I/O coverage and physical hardware validation remain open.
+
+## Original ROM console fit
+
+Revision `4d3d452` adds functional CON/TOK register interfaces, maintenance
+entry to the unchanged ROM console, a keyboard FIFO and scrolling terminal.
+[Quartus job evidence](https://github.com/m0vse/mister-vax/actions/runs/51151923594)
+reports:
+
+| Resource/check | Result |
+| --- | --- |
+| ALMs | 20,744 / 41,910 (49%) |
+| Registers | 25,033 |
+| Block-memory bits | 966,896 / 5,662,720 (17%) |
+| RAM blocks | 168 / 553 (30%) |
+| DSP blocks | 33 / 112 (29%) |
+| Worst setup slack | +0.529 ns |
+| Worst hold slack | +0.181 ns |
+| Worst recovery slack | +4.021 ns |
+| Worst removal slack | +0.999 ns |
+| Unconstrained clocks / combinational loops | 0 / 0 |
+
+The actual sampled emu simulation executes the ROM initialization and parser,
+accepts PS/2 deposit/examine commands for R0 and R1, checks that Secure rejects
+input and Local restores it, and captures the [combined console screen](images/rom-console-screen.png).
+No ROM word is patched. This is a maintenance entry, not full cold boot.
+See [ROM console bring-up](rom-console.md).
+
+Internal analyzed timing passes; the existing 14 unconstrained input and 84
+output paths still prevent a complete board-level timing-closure claim.
+The earlier diagnostic image has a [user hardware report](hardware-validation.md);
+physical validation of this new console image is separate.

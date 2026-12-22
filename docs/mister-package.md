@@ -83,3 +83,14 @@ retain their original instructions, while console images include the combined
 RTL preview and one-action instructions. A verified experimental branch image
 requires explicit `--allow-feature-build`, and its branch/revision are recorded
 in the manifest. This does not relax any timing, diagnostic or source-hash gate.
+
+## Original ROM console image
+
+The `4d3d452` source build adds **Start VAX ROM console** to F12. The package
+includes a console-specific guide and the real ROM-console CI transcript,
+register-round-trip evidence and captured VGA preview. Packaging rejects a
+console image without successful matching-revision console evidence.
+
+[Console instructions](mister-rom-console-guide.md) cover `D/G` and `E/G`,
+reset/lock checks and the existing CPU smoke tests. Entry bypasses cold-start
+microverify and memory sizing; CMI RAM and OS boot remain unimplemented.
