@@ -215,6 +215,13 @@ class RtlRdm:
             raise RuntimeError('Unknown/invalid DPM Q-register capture: '+response)
         return int(match[1],16)
 
+    def d_register_state(self):
+        response = self.exchange(28)
+        match = re.fullmatch(r'DREGISTER ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8})', response)
+        if not match:
+            raise RuntimeError('Unknown/invalid DPM D-register capture: '+response)
+        return {'d_register':int(match[1],16),'d_storage_l':int(match[2],16)}
+
     def close(self):
         if self.process.poll() is None:
             try:

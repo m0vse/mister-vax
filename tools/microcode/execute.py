@@ -1,4 +1,4 @@
-"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–00C.
+"""Execute the ECKAA pseudo-op subsets used by original ECKAB tests 003–00D.
 
 This replaces only the monitor's interpreter, not the hardware under test.
 INIT_THE_WORLD has explicit per-fixture adapters; a complete RDM/8085/CPU
@@ -484,3 +484,17 @@ class QRegisterDiagnostic(LongLiteralIntegrityDiagnostic):
         if name == 'BURST_CLOCK':
             self.pattern_cycles[-1].update(opcode_iteration=self.index(2),
                 q_register=self.hardware.q_register_state(),decode=self.hardware.opcode_state())
+
+
+class DRegisterDiagnostic(LongLiteralIntegrityDiagnostic):
+    """Original 00D: three LONLIT patterns transferred through D and Q to WBUS."""
+    number = 13
+    title = 'D Register Data Test'
+    burst_target = 5
+    extra_lengths = {**LongLiteralIntegrityDiagnostic.extra_lengths, 'IF_ERROR': 5}
+
+    def _execute(self, name, args):
+        super()._execute(name, args)
+        if name == 'BURST_CLOCK':
+            self.pattern_cycles[-1].update(q_register=self.hardware.q_register_state(),
+                decode=self.hardware.opcode_state(),**self.hardware.d_register_state())

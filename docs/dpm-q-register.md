@@ -90,7 +90,7 @@ bytes and all non-field/non-parity bits; verify a Q bit fault after three
 passing comparisons; and distinguish disabled Q writes from disabled Q
 output with real Q observations.
 
-The `dpm-diagnostics` CI job runs diagnostics 003–00C and uploads
+The `dpm-diagnostics` CI job runs diagnostics 003–00D and uploads
 `reports/diagnostics/q-register/`: original comparisons, DCS words, monitor
 and hardware traces, capture-edge Q/decode/data observations and all 132
 fault detections.

@@ -90,7 +90,7 @@ checks verify preserved original micro-words, physical storage/write-pin
 observations, write inhibition, a WD fault stored before comparison, and
 latched CF WBUSDR enable/release/CLEAR behavior.
 
-The CI job runs diagnostics 003–00C and uploads
+The CI job runs diagnostics 003–00D and uploads
 `reports/diagnostics/scratchpad-operational/`: original comparisons, DCS words,
 monitor/hardware traces, physical storage/write observations, capture-edge
 RBUS/WBUS observations and fault results.
