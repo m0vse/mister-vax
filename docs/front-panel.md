@@ -38,10 +38,12 @@ RUN is gray to indicate unavailable console state. The video module has separate
 - Video-ROM latency, live/unknown/off lamps and switch highlighting, with an RTL-generated PNG in `reports/mister/front-panel.png`.
 - The complete `emu` wrapper: OSD settings reach the actual DPM pins, secure positions inhibit Panel Reset, service Reset remains available, and Off holds the guest in reset. Only HPS/PLL inputs are stubbed for this integration test.
 
-These checks run before every MiSTer Quartus fit in CI, and the preview is included in the fit artifact. The underlying ROM initialization and diagnostic 06B tests still run against the FPGA memory adaptation after compilation. The [registered-reset fit](mister-fit.md#registered-reset-panel-measurement) uses 42% of ALMs and 17% of memory bits. A fitted RBF remains an experimental diagnostic image, not an operating-system boot image; the measured 0.059 ns setup shortfall and incomplete clock coverage remain open.
+These checks run before every MiSTer Quartus fit in CI, and the preview is included in the fit artifact. Original ROM initialization and diagnostic 06B run in the parallel diagnostic job. The [current sampled-state fit](mister-fit.md#current-internal-timing-result) uses 40% of ALMs and 17% of memory bits, with positive analyzed timing, zero unconstrained clocks and zero combinational loops. External I/O timing and physical hardware validation remain open.
 
 ## Trying a fitted diagnostic image
 
 Download the `mister-quartus-fit` artifact from a successful [MiSTer workflow run](https://github.com/m0vse/mister-vax/actions/workflows/mister-fit.yml). Review `result.json` for that revision's resource and timing results. Copy its `vax750.rbf` to the MiSTer SD card's `_Computer` directory and select it from MiSTer. The archive also contains `front-panel.png`, build provenance, and the six `literal-*.RDM` programs.
+
+The [test-image package](mister-package.md) collects these files with all-byte readback selectors, a bit-display reference, reset/key checks and a results checklist. Its files are replayed through the actual `emu` downloader and panel logic in the packaging workflow.
 
 The first visual checks are a lit POWER lamp, gray RUN, boot A, action Halt, and key Local. OSD changes should move the highlighted switch positions. Off should extinguish POWER while retaining video and OSD access. To exercise the CPU, select Bus monitor and load a literal `.RDM` program through **Load register writes**. Inspect the host-readback row's low byte against the program filename as described in [the fit guide](mister-fit.md). This is a manual hardware check; simulation and a generated programming file do not establish successful operation on the board.

@@ -1,0 +1,115 @@
+"""Package an existing, verified CI image; never synthesize or patch its RBF."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+import zipfile
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'scripts'))
+from check_mister_timing import validate
+
+PATTERNS=(0xaaaaaaaa,0x55555555,0x33333333,0x0f0f0f0f,0x00ff00ff,0x0000ffff)
+SELECTORS={**{f'wh-byte-{i}':0xf830+i for i in range(4)},
+           'clock-status':0xf806,'trace-low':0xf822,'trace-high':0xf823,'execute-pointer':0xf827}
+
+
+def read_json(path):return json.loads(path.read_text())
+def json_bytes(value):return (json.dumps(value,indent=2,sort_keys=True)+'\n').encode()
+def digest(data):return hashlib.sha256(data).hexdigest()
+
+
+def validate_inputs(fit,diagnostics,run):
+    inputs=read_json(fit/'inputs.json')
+    if inputs!=read_json(diagnostics/'inputs.json'):raise ValueError('Fit/simulation manifests differ')
+    revision=inputs['source_revision']
+    if not re.fullmatch(r'[0-9a-f]{40}',revision):raise ValueError('Invalid source revision')
+    if (run.get('status'),run.get('conclusion'),run.get('head_sha'))!=('completed','success',revision):
+        raise ValueError('Source CI run must have succeeded at the fitted revision')
+    if run.get('repository',{}).get('full_name')!='m0vse/mister-vax':raise ValueError('Wrong source repository')
+    if run.get('head_branch')!='main':raise ValueError('Test images require a successful main build')
+    if run.get('path')!='.github/workflows/mister-fit.yml':raise ValueError('Wrong source workflow')
+    if run.get('html_url')!=f'https://github.com/m0vse/mister-vax/actions/runs/{run["id"]}':
+        raise ValueError('Invalid source CI URL')
+    result=read_json(fit/'result.json')
+    validate(result,(fit/'vax750.sta.rpt').read_text())
+    rom=read_json(diagnostics/'memory-regression/execution.json')
+    if rom.get('status')!='passed' or len(rom.get('comparisons',[]))!=124:
+        raise ValueError('Missing original ROM/06B evidence')
+    if any(c.get('passed') is not True for c in rom['comparisons']):raise ValueError('Failed 06B comparison')
+    if rom.get('project_source_revision')!=revision or rom.get('project_source_sha256')!=inputs['generated_source_sha256']:
+        raise ValueError('ROM/06B evidence belongs to different RTL')
+    suite=read_json(diagnostics/'state-diagnostics/execution.json')
+    if (suite.get('status'),suite.get('candidate_passes'),suite.get('existing_failures'))!=('no-regressions',40,[0x24]):
+        raise ValueError('Unexpected FPGA diagnostic baseline')
+    if len(suite.get('tests',[]))!=41 or any(r.get('regression') for r in suite['tests']):
+        raise ValueError('Incomplete/regressed FPGA diagnostic suite')
+    if suite.get('source_revision')!=revision:raise ValueError('Diagnostic suite revision differs')
+    if sum(r['candidate']['status']=='passed' for r in suite['tests'])!=40:
+        raise ValueError('Diagnostic pass count differs from individual results')
+    if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
+    return inputs,result,rom,suite
+
+
+def payloads(fit,diagnostics,run):
+    inputs,result,rom,suite=validate_inputs(fit,diagnostics,run)
+    short=inputs['source_revision'][:7]
+    date=run['created_at'][:10].replace('-','')
+    if not re.fullmatch(r'\d{8}',date):raise ValueError('Invalid CI build date')
+    rbf=f'_Computer/VAX750_{date}_{short}.rbf'
+    files={rbf:(fit/'vax750.rbf').read_bytes(),
+           'guide/front-panel.png':(fit/'front-panel.png').read_bytes(),
+           'guide/bus-monitor.svg':(ROOT/'docs/images/bus-monitor-guide.svg').read_bytes(),
+           'evidence/inputs.json':json_bytes(inputs),'evidence/timing.json':json_bytes(result),
+           'evidence/timequest.rpt':(fit/'vax750.sta.rpt').read_bytes(),
+           'evidence/source-ci.json':json_bytes(run),
+           'evidence/rom-and-06b.json':json_bytes(rom),
+           'evidence/fpga-diagnostics.json':json_bytes(suite)}
+    programs=[]
+    for pattern in PATTERNS:
+        name=f'literal-{pattern:08x}.RDM';data=(fit/name).read_bytes()
+        if len(data)!=183 or data[-3:]!=bytes.fromhex('30f800'):
+            raise ValueError('Unexpected diagnostic register program: '+name)
+        files['games/VAX750/Diagnostics/CPU/'+name]=data
+        programs.append({'file':name,'holding_hex':f'{pattern:08X}',
+                         'bytes_low_to_high':[f'{b:02X}' for b in pattern.to_bytes(4,'little')]})
+    for name,address in SELECTORS.items():
+        files[f'games/VAX750/Diagnostics/Inspect/{name}.RDM']=address.to_bytes(2,'little')+b'\0'
+    guide=(ROOT/'docs/mister-test-guide.md').read_text()
+    guide=guide.replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf)
+    files['README-FIRST.md']=guide.encode()
+    files['TEST-RESULTS.md']=(ROOT/'docs/mister-test-results.md').read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
+    manifest={'format':1,'source_revision':inputs['source_revision'],'source_run':run['id'],
+              'source_ci':run['html_url'],'rbf':rbf,'hardware_tested':False,
+              'scope':'Manual CPU long-literal smoke tests and front-panel checks; no OS boot or full on-board self-test',
+              'packager_sha256':digest(Path(__file__).read_bytes()),'programs':programs,
+              'files':{name:{'bytes':len(data),'sha256':digest(data)} for name,data in sorted(files.items())}}
+    files['manifest.json']=json_bytes(manifest)
+    files['CHECKSUMS.sha256']=''.join(f'{digest(data)}  {name}\n' for name,data in sorted(files.items())).encode()
+    return f'mister-vax-test-{short}',files
+
+
+def package(fit,diagnostics,run_info,output):
+    name,files=payloads(Path(fit),Path(diagnostics),read_json(Path(run_info)))
+    output=Path(output);output.mkdir(parents=True,exist_ok=True)
+    archive=output/(name+'.zip')
+    with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as zipped:
+        for path,data in sorted(files.items()):
+            info=zipfile.ZipInfo(name+'/'+path,date_time=(2000,1,1,0,0,0))
+            info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16
+            zipped.writestr(info,data)
+    (output/(archive.name+'.sha256')).write_text(digest(archive.read_bytes())+'  '+archive.name+'\n')
+    # Also expose the guide beside the ZIP for review without extraction.
+    (output/(name+'-README.md')).write_bytes(files['README-FIRST.md'])
+    return archive
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fit-report',type=Path,required=True)
+    parser.add_argument('--diagnostic-report',type=Path,required=True)
+    parser.add_argument('--run-info',type=Path,required=True)
+    parser.add_argument('--output',type=Path,default=ROOT/'build/releases')
+    args=parser.parse_args();print(package(args.fit_report,args.diagnostic_report,args.run_info,args.output))

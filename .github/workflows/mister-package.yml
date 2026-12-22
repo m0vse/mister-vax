@@ -1,0 +1,97 @@
+name: MiSTer test image package
+on:
+  push:
+    paths:
+      - '.github/workflows/mister-package.yml'
+      - 'scripts/package_mister.py'
+      - 'scripts/check_mister_package.py'
+      - 'tests/test_mister_package.py'
+      - 'tests/ka750/mister_package_tb.sv'
+      - 'docs/mister-test*.md'
+      - 'docs/images/bus-monitor-guide.svg'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Successful main MiSTer Quartus fit run to package
+        default: '51096096342'
+        required: true
+  workflow_run:
+    workflows: ['MiSTer Quartus fit']
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '51096096342' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch successful source-run evidence
+        run: |
+          python -c 'import os; assert os.environ["SOURCE_RUN"].isdigit()'
+          mkdir -p reports/package-inputs
+          gh api "repos/m0vse/mister-vax/actions/runs/$SOURCE_RUN" \
+            --jq '{id,head_sha,head_branch,conclusion,status,html_url,created_at,path,repository:{full_name:.repository.full_name}}' \
+            > reports/package-inputs/run.json
+          gh run download "$SOURCE_RUN" --name mister-quartus-fit --dir reports/package-inputs/fit
+          gh run download "$SOURCE_RUN" --name mister-fpga-diagnostics --dir reports/package-inputs/diagnostics
+      - name: Test packaging integrity and rejection checks
+        run: python -m unittest discover -s tests -p test_mister_package.py -v
+      - name: Assemble unchanged RBF, diagnostics, guide and evidence
+        run: |
+          python scripts/package_mister.py --fit-report reports/package-inputs/fit \
+            --diagnostic-report reports/package-inputs/diagnostics --run-info reports/package-inputs/run.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            downloads/ka750/
+            downloads/mister/
+          key: mister-package-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json') }}
+          restore-keys: |
+            mister-package-inputs-
+            mister-inputs-
+      - run: python scripts/inspect_rom.py --fetch
+      - uses: actions/cache/restore@v4
+        id: simulator-cache
+        with:
+          path: build/iverilog/install/
+          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
+      - run: bash scripts/install_ci_iverilog.sh
+      - uses: actions/cache/save@v4
+        if: steps.simulator-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/iverilog/install/
+          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
+      - name: Replay distributed files through the actual emu downloader and panel
+        run: |
+          archive=$(find build/releases -maxdepth 1 -name '*.zip' -print -quit)
+          python scripts/check_mister_package.py --archive "$archive" --fit-report reports/package-inputs/fit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mister-vax-test-image
+          path: build/releases/
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mister-package-replay
+          path: |
+            reports/mister/package-replay/compile.log
+            reports/mister/package-replay/replay.log
+            reports/mister/package-replay/inputs.json
+            reports/mister/package-replay/result.json
+          retention-days: 90

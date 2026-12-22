@@ -1,0 +1,82 @@
+"""Package integrity and rejection of mismatched/failed build evidence."""
+from pathlib import Path
+import hashlib
+import json
+import tempfile
+import unittest
+import zipfile
+from scripts.package_mister import package,PATTERNS,SELECTORS
+
+
+class PackageTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name);self.fit=self.root/'fit';self.sim=self.root/'sim'
+        self.fit.mkdir();self.sim.mkdir()
+        self.revision='1'*40
+        inputs={'source_revision':self.revision,'generated_source_sha256':{'emu.sv':'abc'}}
+        for folder in (self.fit,self.sim):self.write(folder/'inputs.json',inputs)
+        self.write(self.fit/'result.json',{'fit_successful':True,'rbf_generated':True,
+            'analyzed_timing_requirements_met':True,'unconstrained_clocks':0,'combinational_loop_sizes':[]})
+        (self.fit/'vax750.sta.rpt').write_text('TimeQuest report without warnings')
+        (self.fit/'vax750.rbf').write_bytes(b'unchanged FPGA configuration\0\xff')
+        (self.fit/'front-panel.png').write_bytes(b'preview')
+        for pattern in PATTERNS:
+            (self.fit/f'literal-{pattern:08x}.RDM').write_bytes(b'\0'*180+bytes.fromhex('30f800'))
+        self.write(self.sim/'memory-regression/execution.json',{'status':'passed',
+            'comparisons':[{'passed':True} for _ in range(124)],
+            'project_source_revision':self.revision,'project_source_sha256':inputs['generated_source_sha256']})
+        self.write(self.sim/'state-diagnostics/execution.json',{'status':'no-regressions',
+            'source_revision':self.revision,'candidate_passes':40,'existing_failures':[0x24],
+            'tests':[{'candidate':{'status':'passed' if i<40 else 'execution-failed'},'regression':False} for i in range(41)]})
+        self.run=self.root/'run.json'
+        self.write(self.run,{'id':123,'status':'completed','conclusion':'success','head_sha':self.revision,
+            'head_branch':'main','repository':{'full_name':'m0vse/mister-vax'},
+            'html_url':'https://github.com/m0vse/mister-vax/actions/runs/123',
+            'path':'.github/workflows/mister-fit.yml','created_at':'2026-12-22T12:00:00Z'})
+
+    def write(self,path,value):
+        path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(value))
+
+    def build(self):return package(self.fit,self.sim,self.run,self.root/'out')
+
+    def test_archive_is_reproducible_and_copies_image_exactly(self):
+        path=self.build();first=path.read_bytes();self.assertEqual(first,self.build().read_bytes())
+        with zipfile.ZipFile(path) as z:
+            prefix='mister-vax-test-'+self.revision[:7]+'/'
+            manifest=json.loads(z.read(prefix+'manifest.json'))
+            self.assertEqual(z.read(prefix+manifest['rbf']),(self.fit/'vax750.rbf').read_bytes())
+            for line in z.read(prefix+'CHECKSUMS.sha256').decode().splitlines():
+                sha,name=line.split('  ',1)
+                self.assertEqual(hashlib.sha256(z.read(prefix+name)).hexdigest(),sha)
+            for name,address in SELECTORS.items():
+                self.assertEqual(z.read(prefix+f'games/VAX750/Diagnostics/Inspect/{name}.RDM'),
+                    address.to_bytes(2,'little')+b'\0')
+            self.assertEqual(len(manifest['programs']),6)
+            self.assertFalse(manifest['hardware_tested'])
+
+    def test_rejects_mismatched_manifests(self):
+        self.write(self.sim/'inputs.json',{'source_revision':'2'*40})
+        with self.assertRaisesRegex(ValueError,'manifests differ'):self.build()
+
+    def test_rejects_failed_or_unrelated_ci(self):
+        x=json.loads(self.run.read_text());x['conclusion']='failure';self.write(self.run,x)
+        with self.assertRaisesRegex(ValueError,'must have succeeded'):self.build()
+        x['conclusion']='success';x['head_sha']='2'*40;self.write(self.run,x)
+        with self.assertRaisesRegex(ValueError,'fitted revision'):self.build()
+
+    def test_rejects_unreported_small_loop(self):
+        (self.fit/'vax750.sta.rpt').write_text('Warning (332125): Found combinational loop of 4 nodes')
+        with self.assertRaisesRegex(RuntimeError,'raw TimeQuest'):self.build()
+
+    def test_rejects_truncated_cpu_file(self):
+        (self.fit/'literal-aaaaaaaa.RDM').write_bytes(b'\x30\xf8')
+        with self.assertRaisesRegex(ValueError,'register program'):self.build()
+
+    def test_rejects_failed_original_comparison(self):
+        p=self.sim/'memory-regression/execution.json';x=json.loads(p.read_text())
+        x['comparisons'][0]['passed']=False;self.write(p,x)
+        with self.assertRaisesRegex(ValueError,'Failed 06B'):self.build()
+
+
+if __name__=='__main__':unittest.main()
