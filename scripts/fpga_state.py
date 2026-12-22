@@ -17,7 +17,7 @@ HOST={'ka750_system':{'host_clk'},'rdm_clock_registers':{'host_clk'},
 # These physical feedback receivers otherwise leave combinational cycles even
 # after storage clocks are converted. Keep the original pin/driver equations;
 # receive their settled values one fast clock later in the FPGA implementation.
-FEEDBACK={'clkgen':('mic_mem_stall_h',),
+FEEDBACK={'ka750_mic':('dpm_m_clk_en_h','dpm_d_clk_en_h'),
           'dc614_srk':('wbus_h',),
           'dc615_alk':('wbus_h','a_so31_l','a_so0_l','q_so31_l',
                        'q_so15_l','q_so7_l','q_so0_l')}

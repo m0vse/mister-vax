@@ -24,6 +24,11 @@ CLASSES={3:WbusDiagnostic,4:CpuClockDiagnostic,5:CpuStepDiagnostic,
     9:OpcodeDecodeDiagnostic,10:ScratchpadOperationalDiagnostic,11:Ipr0OperationalDiagnostic,
     12:QRegisterDiagnostic,13:DRegisterDiagnostic}
 
+# The validated 4c4b9c4 sampled implementation passed forty tests, including
+# four that failed in the native-clock FPGA reference. Preserve those gains.
+# SPA 024 remains an explicitly recorded, matching baseline failure.
+SAMPLED_BASELINE_FAILURES={0x24}
+
 
 def compile_wbus(project,folder,sampled):
     exe=folder/'wbus.vvp';tb=folder/'wbus.sv'
@@ -109,7 +114,8 @@ def run(report=None):
             if row['failure']:
                 f=row['failure'];return (row['status'],f.get('pc'),f.get('register'),f.get('expected'),f.get('received'))
             return (row['status'],row['pc'],row['comparisons'],row['error'])
-        regression=new['status']!='passed' and signature(new)!=signature(old)
+        regression=new['status']!='passed' and (
+            number not in SAMPLED_BASELINE_FAILURES or signature(new)!=signature(old))
         rows.append({'number':number,**outcomes,'regression':regression});save()
         if regression:raise RuntimeError(f'New sampled-state FPGA regression in {number:03X}: {new}')
         print(f'FPGA {number:03X}: reference={old["status"]}, candidate={new["status"]}',flush=True)
