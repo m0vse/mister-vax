@@ -73,6 +73,13 @@ def prepare_project(fetch=False):
         if text.count(old)!=1: raise ValueError('Scratchpad macro anchor changed')
         text=text.replace(old,'\n'.join(f'`R_RAM_BYTE({bank},{i})' for i in (0,8,16,24)))
     scratchpad.write_text(text)
+    # 74S189 has no power-up initialization guarantee. Quartus cannot
+    # initialize the level-sensitive latch array used by the simulation model.
+    ram=PROJECT/'vax/src/logic_ic/ram_16x4.v'
+    text=ram.read_text()
+    old="initial \n  for(j = 0; j < 16; j = j+1) \n    stor[j] = 4'b0;"
+    if text.count(old)!=1: raise ValueError('Scratchpad initialization anchor changed')
+    ram.write_text(text.replace(old,'// Physical SRAM contents are unspecified at power-up.'))
     # These blocks describe asynchronous active-high reset plus an edge clock.
     # The simulation source also wakes on reset release; FPGA flops require
     # the assertion edge to be explicit. No data/polarity/clock edge changes.
@@ -116,6 +123,7 @@ def prepare_project(fetch=False):
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
         'synthesis_adaptations':[
             'Expand nested R_RAM_BANK calls into identical R_RAM_BYTE calls for Quartus 17',
+            'Remove simulation-only zero initialization from physical 74S189 scratchpad RAM',
             'Make active-high asynchronous simulation reset assertion edge explicit in MIC/DPM skew registers'
         ]},indent=2)+'\n')
     print(PROJECT)

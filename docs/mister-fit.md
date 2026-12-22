@@ -84,6 +84,12 @@ diagnostics and hardware fault/removal regressions remain separate CI checks.
   an M-clocked internal register and separate IRD1 output override. The
   regression checks 256 control combinations and 2560 transitions.
 
+The MIC CMI resolver also needed its MDP connection restored and its lower
+25-bit released mask corrected. The September 1980 prints, MIC01/MIC02
+(data routing) and MIC07 (CMK), show all32 data-path pins and the additional
+CMK drivers on31:25. A 4096-case regression checks the resolved bus and its
+released state.
+
 The experimental STATUS VALID request-spacing guard remains enabled. The
 original ROM initialization does not resolve the unguarded 06B failure.
 Original gate-array timing, latch behavior in the FPGA and unconstrained
