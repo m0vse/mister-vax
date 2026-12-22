@@ -42,8 +42,6 @@ jobs:
           quartus_image=$(python -c 'import json; print(json.load(open("fpga/mister/framework.json"))["quartus_container"])')
           docker run --rm -v "$PWD/build/mister:/project" "$quartus_image" \
             quartus_sta -t timing.tcl 2>&1 | tee reports/mister/timing.log
-      - name: Original ROM initialization and 06B on the FPGA memory mapping
-        run: python scripts/check_fpga_memories.py
       - name: Collect Quartus reports
         if: always()
         run: python scripts/build_mister.py --summarize-only
@@ -52,4 +50,14 @@ jobs:
         with:
           name: mister-quartus-fit
           path: reports/mister/
+          retention-days: 14
+      - name: Original ROM initialization and 06B on the FPGA memory mapping
+        run: python scripts/check_fpga_memories.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mister-fpga-diagnostics
+          path: |
+            reports/mister/memory-regression/
+            reports/mister/inputs.json
           retention-days: 14

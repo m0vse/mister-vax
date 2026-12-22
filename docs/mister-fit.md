@@ -78,7 +78,7 @@ The fast clock is sixteen times the CPU oscillator. Address/data/enables
 must settle across a fast-clock edge, and data must reach its consumer
 before the next CPU edge. This is a latency adaptation, not an electrical
 equivalence claim. `scripts/check_fpga_memories.py` executes the unchanged
-ROM initialization and all124 original 06B comparisons against these exact
+ROM initialization and all 124 original 06B comparisons against these exact
 generated memory models. Status polling advances actual oscillator time;
 host software never supplies expected data or a synthetic STOP.
 
@@ -111,8 +111,8 @@ guaranteed. The pinned upstream simulation sources are preserved.
 
 The MIC CMI resolver also needed its MDP connection restored and its lower
 25-bit released mask corrected. The September 1980 prints, MIC01/MIC02
-(data routing) and MIC07 (CMK), show all32 data-path pins and the additional
-CMK drivers on31:25. A 4096-case regression checks the resolved bus and its
+(data routing) and MIC07 (CMK), show all 32 data-path pins and the additional
+CMK drivers on 31:25. A 4096-case regression checks the resolved bus and its
 released state.
 
 The experimental STATUS VALID request-spacing guard remains enabled. The

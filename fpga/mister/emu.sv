@@ -64,10 +64,9 @@ module emu (
     );
     // 640x480 status display at 25MHz pixel enable. Rows show the live CS,
     // WBUS, MBUS, CMI and host register readback, MSB on the left.
-    reg ce=0;
+    wire ce=1'b1;
     reg [9:0] x=0,y=0;
     always @(posedge clk_sys) begin
-        ce<=~ce;
         if(ce) begin
             if(x==799) begin
                 x<=0;

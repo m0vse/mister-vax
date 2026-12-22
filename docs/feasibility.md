@@ -1,5 +1,10 @@
 # Initial findings — 2026-12-21
 
+This is the historical initial audit. The base ROM is now recovered and the
+MiSTer wrapper and Quartus workflow are implemented; see the current
+[firmware status](firmware-recovery.md) and [fit investigation](mister-fit.md).
+The blockers and capacity estimate below describe the initial checkout.
+
 ## Reproducible baseline
 
 - RTL: https://github.com/peterbjornx/comet-rtl at 04d7e9fc0dac8563b4662657d8c2d049309cec57.

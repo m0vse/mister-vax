@@ -57,13 +57,13 @@ def prepare_project(fetch=False,clocked_memory=False):
     PROJECT.mkdir(parents=True)
     framework(fetch)
     # MiSTer routes CLK_VIDEO through PLL-only inputs of its clock muxes.
-    # Reuse the official core PLL wrapper, generating the 50MHz system/video
-    # clock used by this diagnostic core instead of the template's 20MHz.
+    # Reuse the official core PLL wrapper at the conservative bring-up clock
+    # selected by the manifest instead of the template's 20MHz.
     pll=PROJECT/'rtl/pll/pll_0002.v'
     text=pll.read_text()
     old='.output_clock_frequency0("20.000000 MHz")'
     if text.count(old)!=1: raise ValueError('MiSTer core PLL frequency anchor changed')
-    pll.write_text(text.replace(old,'.output_clock_frequency0("50.000000 MHz")'))
+    pll.write_text(text.replace(old,f'.output_clock_frequency0("{SPEC["core_clock_mhz"]:.6f} MHz")'))
     rtl,config=prepare('ka750')
     rom=install(rtl)
     shutil.copytree(rtl,PROJECT/'vax')
@@ -172,7 +172,7 @@ if __name__=='__main__':
     parser.add_argument('--fetch',action='store_true')
     parser.add_argument('--prepare-only',action='store_true')
     parser.add_argument('--summarize-only',action='store_true')
-    parser.add_argument('--clocked-memory',action='store_true',help='Experimental 50MHz sampled SRAM and registered ROM reads')
+    parser.add_argument('--clocked-memory',action='store_true',help='Experimental fast-clock sampled SRAM and registered ROM reads')
     args=parser.parse_args()
     if args.summarize_only: summarize()
     else:

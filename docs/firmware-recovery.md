@@ -1,13 +1,37 @@
-# KA750 firmware recovery — 2026-12-21
+# KA750 firmware recovery — updated 2026-12-22
 
 ## Current status
 
-**A complete base ROM is not recovered or verified. The full CPU microverify routine has not run.** CI now verifies original diagnostic media, extracts the PCS update, and tests all 1024 patch-store words against the two documented parity groups. This is distinct from CPU self-test and does not generate `rom/ucode.hex`.
+**The complete upstream physical ROM dump is now pinned and integrated. Full CPU microverify and system boot have not run.**
+
+[`firmware/ka750-rom.json`](../firmware/ka750-rom.json) pins upstream commit
+`f5d656919dd4c72097fea48af48490cbb3dd844a`. Its unmodified image contains
+6144 80-bit words. Verification checks its exact SHA-256, every word's parity
+(preserving the deliberate 17FD exception), and all twelve independently
+scan-verified fragment words. This verifies provenance, coverage, parity and
+those twelve words; it is not independent validation of every dump word.
+The upstream working image changes 07DF, 080F and 084D; execution uses the
+unmodified image.
+
+The original ROM IN.INIT routine at 0879 now returns to its DCS caller after
+2979 microinstructions, including all 1024 cache-clear iterations, the 768-step
+IORESET loop, and initialization of both TB banks (512 tags). It also passes
+with the FPGA clocked-memory mapping. Original 06B then passes 124 comparisons
+with the experimental request guard; removing the guard still fails. These
+checks execute the ROM routine and monitor register sequence, not complete
+power-up ROM flow, UBI/PCS/8085 boot or microverify. See [MiSTer fitting](mister-fit.md).
+
+CI also verifies original diagnostic media, extracts the PCS update, and
+tests all 1024 patch-store words against the two documented parity groups.
+The PCS update remains separate from the base ROM and is not loaded by the
+current CCS model.
 
 The most useful new source is the user's [TU58 archive](https://iamvirtual.ca/VAX11/VAX-11-software.html). `firmware/media.json` pins three original images by URL and SHA-256. They are downloaded into ignored `downloads/tu58/`; recovered files, a patch-store hex image and provenance reports are written under `reports/firmware/`.
 
 ```sh
 python3 scripts/inspect_media.py --fetch
+python3 scripts/inspect_rom.py --fetch
+python3 scripts/run_rom_initialization.py
 python3 -m unittest discover -s tests -v
 ```
 
@@ -41,7 +65,11 @@ The later BE-T538D image above is a surviving update kit. This changes the plan:
 
 In [issue 1](https://github.com/peterbjornx/comet-rtl/issues/1#issuecomment-3568307652), Peter Bosch said on 2025-11-23 that he was doing all-up testing with the microcode self-test, and that some work remained uncommitted on his hard drive. This is evidence that usable self-test inputs existed in his development environment, not proof of a complete public ROM release.
 
-Checked main, its ROM history, public tags/releases, the three public forks (Maverick-Shark, tadryanom and zzsczz), and the separate microcode/OCR repositories. No complete ROM image or all-up testbench was found in those checks. The [artifact request](upstream-artifact-request.md) was posted to the upstream issue with the user’s authorization: https://github.com/peterbjornx/comet-rtl/issues/1#issuecomment-7927121861 .
+The initial search checked main, ROM history, public tags/releases, three
+public forks and the separate microcode/OCR repositories before the complete
+dump became available. The [artifact request](upstream-artifact-request.md)
+was posted with the user's authorization. The later upstream ROM commit
+listed above supersedes that initial missing-ROM finding.
 
 Bob Supnik's [semiconductor archive](https://simh.trailing-edge.com/semi/) contains MICRO2 tools and later VAX microcode. Its published MICRO2 executable runs under VAX/VMS; the available index does not provide KA750 firmware.
 
@@ -68,10 +96,12 @@ The scan is pinned by SHA-256 `f67b07718b5899a96900dec2ecc9a29005b8e72e04b709cd2
 
 ## Next gates
 
-1. Obtain the author's existing image, generation recipe and all-up testbench, or continue independent scan recovery of the base PROM.
-2. Establish ROM revision, physical bit ordering, complete coverage and PCS mapping; retain a provenance manifest.
-3. Reproduce the datapath stage before enabling memory-dependent tests.
-4. Run full microverify in CI with explicit failure-address detection, missing-word rejection and bounded execution. A timeout or partial trace must never count as success.
+1. Establish the exact physical ROM revision and implement PCS selection/loading.
+2. Extend original diagnostic coverage beyond the 42 required DPM passes.
+3. Run full microverify in CI with explicit failure-address detection,
+   missing-word rejection and bounded execution. A timeout or partial trace
+   must never count as success.
+4. Complete UBI/console, memory and peripheral integration for system boot.
 
 ## Intentional parity exception required by diagnostic 0DC
 
@@ -81,5 +111,6 @@ states that the CPU control store deliberately contains a parity error at
 17FD. The scan expects to stop two addresses later, at 17FF. A complete ROM
 recovery must preserve and verify this exception against the correct hardware
 revision; blindly correcting every parity mismatch would invalidate that test.
-The currently reviewed twelve-word fragment does not include 17FD. No complete
-ROM or 0DC pass is claimed. See the [comparison-failure report](dpm-comparison-failures.md).
+The physical dump includes 17FD, and its verification requires this to be the
+sole parity exception. A 0DC pass is not yet claimed. See the
+[comparison-failure report](dpm-comparison-failures.md).

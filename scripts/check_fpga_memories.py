@@ -1,5 +1,6 @@
 """Run original ROM initialization and 06B on the clocked FPGA memory mapping."""
 import json
+import argparse
 from pathlib import Path
 import subprocess
 import sys
@@ -12,10 +13,19 @@ from tools.microcode.dcs import monitor_bit_map
 from tools.microcode.rdm import RtlRdm
 
 
-def run():
+def run(components_only=False):
     inputs=json.loads((ROOT/'reports/mister/inputs.json').read_text())
     if not inputs['clocked_memory_mapping']: raise ValueError('Prepare with --clocked-memory first')
     folder=ROOT/'reports/mister/memory-regression';folder.mkdir(parents=True,exist_ok=True)
+    component=folder/'components.vvp'
+    result=subprocess.run(['iverilog','-g2012','-s','fpga_memory_tb','-o',str(component),
+        str(ROOT/'tests/ka750/fpga_memory_tb.v'),str(PROJECT/'vax/src/logic_ic/ram_16x4.v'),
+        str(PROJECT/'vax/src/logic_ic/ram_934xx.v')],capture_output=True,text=True,timeout=30)
+    (folder/'components-compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
+    result=subprocess.run(['vvp',str(component)],capture_output=True,text=True,timeout=20)
+    (folder/'components-test.log').write_text(result.stdout+result.stderr)
+    print(result.stdout);result.check_returncode()
+    if components_only:return
     tb=(ROOT/'tests/ka750/dpm_clock_bridge_tb.v').read_text()
     tb=tb.replace('always #5 reference_osc=~reference_osc;',
         'always #80 reference_osc=~reference_osc;\n    reg memory_clock=0;\n    always #5 memory_clock=~memory_clock;')
@@ -51,4 +61,7 @@ def run():
     print('PASS: clocked FPGA SRAM/ROM, unchanged ROM IN.INIT, original 06B 124 comparisons')
 
 
-if __name__=='__main__':run()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--components-only',action='store_true')
+    run(parser.parse_args().components_only)
