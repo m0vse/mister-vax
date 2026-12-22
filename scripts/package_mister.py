@@ -21,7 +21,7 @@ def json_bytes(value):return (json.dumps(value,indent=2,sort_keys=True)+'\n').en
 def digest(data):return hashlib.sha256(data).hexdigest()
 
 
-def validate_inputs(fit,diagnostics,run):
+def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
     inputs=read_json(fit/'inputs.json')
     if inputs!=read_json(diagnostics/'inputs.json'):raise ValueError('Fit/simulation manifests differ')
     revision=inputs['source_revision']
@@ -29,7 +29,8 @@ def validate_inputs(fit,diagnostics,run):
     if (run.get('status'),run.get('conclusion'),run.get('head_sha'))!=('completed','success',revision):
         raise ValueError('Source CI run must have succeeded at the fitted revision')
     if run.get('repository',{}).get('full_name')!='m0vse/mister-vax':raise ValueError('Wrong source repository')
-    if run.get('head_branch')!='main':raise ValueError('Test images require a successful main build')
+    if run.get('head_branch')!='main' and not allow_feature_build:
+        raise ValueError('A feature build requires explicit --allow-feature-build')
     if run.get('path')!='.github/workflows/mister-fit.yml':raise ValueError('Wrong source workflow')
     if run.get('html_url')!=f'https://github.com/m0vse/mister-vax/actions/runs/{run["id"]}':
         raise ValueError('Invalid source CI URL')
@@ -53,20 +54,22 @@ def validate_inputs(fit,diagnostics,run):
     return inputs,result,rom,suite
 
 
-def payloads(fit,diagnostics,run):
-    inputs,result,rom,suite=validate_inputs(fit,diagnostics,run)
+def payloads(fit,diagnostics,run,allow_feature_build=False):
+    inputs,result,rom,suite=validate_inputs(fit,diagnostics,run,allow_feature_build)
+    console='console_video.sv' in inputs['generated_source_sha256']
     short=inputs['source_revision'][:7]
     date=run['created_at'][:10].replace('-','')
     if not re.fullmatch(r'\d{8}',date):raise ValueError('Invalid CI build date')
     rbf=f'_Computer/VAX750_{date}_{short}.rbf'
     files={rbf:(fit/'vax750.rbf').read_bytes(),
            'guide/front-panel.png':(fit/'front-panel.png').read_bytes(),
-           'guide/bus-monitor.svg':(ROOT/'docs/images/bus-monitor-guide.svg').read_bytes(),
            'evidence/inputs.json':json_bytes(inputs),'evidence/timing.json':json_bytes(result),
            'evidence/timequest.rpt':(fit/'vax750.sta.rpt').read_bytes(),
            'evidence/source-ci.json':json_bytes(run),
            'evidence/rom-and-06b.json':json_bytes(rom),
            'evidence/fpga-diagnostics.json':json_bytes(suite)}
+    if console:files['guide/console-screen.png']=(fit/'console-screen.png').read_bytes()
+    else:files['guide/bus-monitor.svg']=(ROOT/'docs/images/bus-monitor-guide.svg').read_bytes()
     programs=[]
     for pattern in PATTERNS:
         name=f'literal-{pattern:08x}.RDM';data=(fit/name).read_bytes()
@@ -77,13 +80,16 @@ def payloads(fit,diagnostics,run):
                          'bytes_low_to_high':[f'{b:02X}' for b in pattern.to_bytes(4,'little')]})
     for name,address in SELECTORS.items():
         files[f'games/VAX750/Diagnostics/Inspect/{name}.RDM']=address.to_bytes(2,'little')+b'\0'
-    guide=(ROOT/'docs/mister-test-guide.md').read_text()
+    suffix='' if console else '-legacy'
+    guide=(ROOT/f'docs/mister-test-guide{suffix}.md').read_text()
     guide=guide.replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf)
     files['README-FIRST.md']=guide.encode()
-    files['TEST-RESULTS.md']=(ROOT/'docs/mister-test-results.md').read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
+    files['TEST-RESULTS.md']=(ROOT/f'docs/mister-test-results{suffix}.md').read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
     manifest={'format':1,'source_revision':inputs['source_revision'],'source_run':run['id'],
-              'source_ci':run['html_url'],'rbf':rbf,'hardware_tested':False,
-              'scope':'Manual CPU long-literal smoke tests and front-panel checks; no OS boot or full on-board self-test',
+              'source_ci':run['html_url'],'source_branch':run['head_branch'],
+              'rbf':rbf,'hardware_tested':False,'built_in_cpu_tests':console,
+              'scope':('One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else
+                       'Manual CPU long-literal smoke tests and front-panel checks; no OS boot or full on-board self-test'),
               'packager_sha256':digest(Path(__file__).read_bytes()),'programs':programs,
               'files':{name:{'bytes':len(data),'sha256':digest(data)} for name,data in sorted(files.items())}}
     files['manifest.json']=json_bytes(manifest)
@@ -91,8 +97,8 @@ def payloads(fit,diagnostics,run):
     return f'mister-vax-test-{short}',files
 
 
-def package(fit,diagnostics,run_info,output):
-    name,files=payloads(Path(fit),Path(diagnostics),read_json(Path(run_info)))
+def package(fit,diagnostics,run_info,output,allow_feature_build=False):
+    name,files=payloads(Path(fit),Path(diagnostics),read_json(Path(run_info)),allow_feature_build)
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     archive=output/(name+'.zip')
     with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as zipped:
@@ -112,4 +118,5 @@ if __name__=='__main__':
     parser.add_argument('--diagnostic-report',type=Path,required=True)
     parser.add_argument('--run-info',type=Path,required=True)
     parser.add_argument('--output',type=Path,default=ROOT/'build/releases')
-    args=parser.parse_args();print(package(args.fit_report,args.diagnostic_report,args.run_info,args.output))
+    parser.add_argument('--allow-feature-build',action='store_true',help='Explicitly package a verified experimental branch build')
+    args=parser.parse_args();print(package(args.fit_report,args.diagnostic_report,args.run_info,args.output,args.allow_feature_build))

@@ -213,3 +213,17 @@ The worst remaining analyzed path is RDM `rdctrl[6]` to MIC TLB RAM data, with *
 ## Sampled-state timing work
 
 CI now tests an opt-in [sampled-state FPGA adaptation](fpga-state-timing.md), which replaces data-dependent FPGA clock pins with fast-clock event enables. Its own fit reports are required; the measurements above describe the earlier native-clock builds.
+
+## Readable-console / one-action test image
+
+Experimental revision `13acd0f` keeps the panel artwork at the top and adds a
+readable hexadecimal console beneath it. F12 **Run CPU smoke tests** executes
+the original six programs and all 54 comparisons in FPGA logic. Expected data
+is used only by the comparator. The CI test also injects a broken readback,
+requires FAIL and checks that reset clears the result.
+
+[Fit run 51117900729](https://github.com/m0vse/mister-vax/actions/runs/51117900729)
+passes setup **+0.663 ns**, hold **+0.188 ns**, recovery **+3.401 ns**, removal
+**+1.098 ns**, with zero unconstrained clocks and zero loops. Usage is 17,633
+ALMs (42%), 958,256 memory bits (17%), 166 RAM blocks (30%) and 33 DSPs (29%).
+External I/O coverage and physical hardware validation remain open.

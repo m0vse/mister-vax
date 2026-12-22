@@ -2,10 +2,13 @@
 
 The `mister-vax-test-image` artifact from the **MiSTer test image package**
 workflow contains a ready-to-copy ZIP, ZIP checksum and standalone test guide.
-The image is copied unchanged from a successful main-branch fit; packaging
+The image is copied unchanged from a successful verified fit; packaging
 does not resynthesize the FPGA or change the ROM. The first package uses
 [main run 51096096342](https://github.com/m0vse/mister-vax/actions/runs/51096096342),
 revision `1297bf74b3481c5f1a2c7866259aa0da99ba7000`.
+The readable-console replacement uses verified experimental build
+[51117900729](https://github.com/m0vse/mister-vax/actions/runs/51117900729),
+revision `13acd0f`, with explicit feature-build packaging.
 
 Extract the ZIP, open its top-level folder and read **README-FIRST.md**.
 Copy the included `_Computer` and `games` folders to the SD-card root,
@@ -47,15 +50,16 @@ pinned simulator installer. Download both artifacts and save the source-run
 metadata, then build and replay:
 
 ```sh
-gh run download 51096096342 --name mister-quartus-fit --dir reports/package-inputs/fit
-gh run download 51096096342 --name mister-fpga-diagnostics --dir reports/package-inputs/diagnostics
-gh api repos/m0vse/mister-vax/actions/runs/51096096342 \
+gh run download 51117900729 --name mister-quartus-fit --dir reports/package-inputs/fit
+gh run download 51117900729 --name mister-fpga-diagnostics --dir reports/package-inputs/diagnostics
+gh api repos/m0vse/mister-vax/actions/runs/51117900729 \
   --jq '{id,head_sha,head_branch,conclusion,status,html_url,created_at,path,repository:{full_name:.repository.full_name}}' \
   > reports/package-inputs/run.json
 python3 scripts/package_mister.py --fit-report reports/package-inputs/fit \
-  --diagnostic-report reports/package-inputs/diagnostics --run-info reports/package-inputs/run.json
+  --diagnostic-report reports/package-inputs/diagnostics --run-info reports/package-inputs/run.json \
+  --allow-feature-build
 python3 scripts/inspect_rom.py --fetch
-python3 scripts/check_mister_package.py --archive build/releases/mister-vax-test-1297bf7.zip \
+python3 scripts/check_mister_package.py --archive build/releases/mister-vax-test-13acd0f.zip \
   --fit-report reports/package-inputs/fit
 ```
 
@@ -63,3 +67,19 @@ The replay refuses a source tree whose generated hardware differs from the
 selected image. Future successful main fits trigger packaging automatically
 once this workflow is installed on the default branch; workflow dispatch also
 accepts a successful source run ID. Artifacts are retained for 90 days.
+
+## Readable-console revision
+
+The v0.3 image keeps the existing panel at the top and displays a readable
+hexadecimal diagnostic console below it. **F12 / Run CPU smoke tests** executes
+the six original programs and all 54 register comparisons without loading
+files or interpreting bit strips. A result is accepted only after every
+comparison, CPU stop state and parity check succeeds. The full eight-digit WH
+result is visible, as are the failing address/value/mask when a comparison
+fails. OSD test/reset actions close the menu automatically.
+
+The package selects the guide matching its fitted image: original images
+retain their original instructions, while console images include the combined
+RTL preview and one-action instructions. A verified experimental branch image
+requires explicit `--allow-feature-build`, and its branch/revision are recorded
+in the manifest. This does not relax any timing, diagnostic or source-hash gate.

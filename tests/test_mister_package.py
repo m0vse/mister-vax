@@ -78,5 +78,26 @@ class PackageTest(unittest.TestCase):
         x['comparisons'][0]['passed']=False;self.write(p,x)
         with self.assertRaisesRegex(ValueError,'Failed 06B'):self.build()
 
+    def test_feature_image_requires_explicit_opt_in(self):
+        x=json.loads(self.run.read_text());x['head_branch']='mister-usability';self.write(self.run,x)
+        with self.assertRaisesRegex(ValueError,'explicit --allow-feature-build'):self.build()
+        archive=package(self.fit,self.sim,self.run,self.root/'feature',allow_feature_build=True)
+        with zipfile.ZipFile(archive) as z:
+            x=json.loads(z.read('mister-vax-test-1111111/manifest.json'))
+            self.assertEqual(x['source_branch'],'mister-usability')
+
+    def test_console_image_uses_console_guide_and_preview(self):
+        x=json.loads((self.fit/'inputs.json').read_text());x['generated_source_sha256']['console_video.sv']='new'
+        for folder in (self.fit,self.sim):self.write(folder/'inputs.json',x)
+        p=self.sim/'memory-regression/execution.json';rom=json.loads(p.read_text())
+        rom['project_source_sha256']=x['generated_source_sha256'];self.write(p,rom)
+        (self.fit/'console-screen.png').write_bytes(b'combined panel and console')
+        with zipfile.ZipFile(self.build()) as z:
+            prefix='mister-vax-test-1111111/'
+            manifest=json.loads(z.read(prefix+'manifest.json'))
+            self.assertTrue(manifest['built_in_cpu_tests'])
+            self.assertIn('Run CPU smoke tests',z.read(prefix+'README-FIRST.md').decode())
+            self.assertEqual(z.read(prefix+'guide/console-screen.png'),b'combined panel and console')
+
 
 if __name__=='__main__':unittest.main()

@@ -1,35 +1,21 @@
-# MiSTer VAX-11/750 hardware test results
+# MiSTer VAX hardware results
 
 - Image revision: `@REVISION@`
-- Date:
-- MiSTer software version:
-- DE10-Nano / SDRAM module:
-- HDMI / analog video and display:
-- Keyboard/controller:
-- Saved core settings or configuration changes:
-- Checksum verification:
+- MiSTer software version / video connection:
+- Built-in test first run (PASS/FAIL, comparison count):
+- Built-in test repeat:
+- Captured WH / CS / CPU clock state:
+- If FAIL: address / expected / received / mask / parity:
 
-Record actual values; use `not tested` for an unfinished check.
-
-| CPU file | WH byte 0 | Byte 1 | Byte 2 | Byte 3 | Stopped bit 7 | Pointer | Trace low/high | ERROR |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| aaaaaaaa | | | | | | | | |
-| 55555555 | | | | | | | | |
-| 33333333 | | | | | | | | |
-| 0f0f0f0f | | | | | | | | |
-| 00ff00ff | | | | | | | | |
-| 0000ffff | | | | | | | | |
-
-| Front-panel check | Observed result |
+| Check | Actual observation |
 | --- | --- |
-| A/B/C/D selection highlight | |
-| All power-on action highlights | |
-| Local Panel Reset clears AA to 00 | |
-| Secure Panel Reset preserves AA | |
-| Secure service Reset clears AA to 00 | |
-| Remote lamp and unlocked Panel Reset | |
-| Remote-Secure lamp and locked Panel Reset | |
-| Off extinguishes POWER, holds guest reset, retains video/OSD | |
-| Return to Local and repeat a CPU test | |
+| Panel and readable console visible together | |
+| All boot/action highlights move | |
+| Manual AA file shows WH AAAAAAAA | |
+| Local Panel Reset clears WH | |
+| Secure Panel Reset preserves WH | |
+| Service Reset works while Secure | |
+| Remote / Remote-Secure behavior | |
+| Off clears POWER and CPU state, retains display/OSD | |
 
-Photos, unexpected behavior, exact file/action sequence and retry result:
+Photos, file/action sequence and other observations:

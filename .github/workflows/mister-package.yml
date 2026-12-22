@@ -13,8 +13,12 @@ on:
     inputs:
       source_run:
         description: Successful main MiSTer Quartus fit run to package
-        default: '51096096342'
+        default: '51117900729'
         required: true
+      allow_feature_build:
+        description: Package a verified experimental branch build
+        type: boolean
+        default: false
   workflow_run:
     workflows: ['MiSTer Quartus fit']
     types: [completed]
@@ -32,7 +36,8 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '51096096342' }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '51117900729' }}
+      ALLOW_FEATURE_BUILD: ${{ inputs.allow_feature_build || (github.event_name == 'push' && github.ref_name == 'mister-usability') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,8 +58,13 @@ jobs:
         run: python -m unittest discover -s tests -p test_mister_package.py -v
       - name: Assemble unchanged RBF, diagnostics, guide and evidence
         run: |
-          python scripts/package_mister.py --fit-report reports/package-inputs/fit \
-            --diagnostic-report reports/package-inputs/diagnostics --run-info reports/package-inputs/run.json
+          python - <<'PY'
+          import os
+          from scripts.package_mister import package
+          package('reports/package-inputs/fit','reports/package-inputs/diagnostics',
+                  'reports/package-inputs/run.json','build/releases',
+                  allow_feature_build=os.environ['ALLOW_FEATURE_BUILD'].lower()=='true')
+          PY
       - uses: actions/cache@v4
         with:
           path: |

@@ -1,159 +1,116 @@
-# VAX-11/750 MiSTer test image
+# VAX-11/750 MiSTer test image — readable console
 
-**Start here.** This is an experimental CPU/front-panel test image for a
-DE10-Nano MiSTer. It runs six short long-literal microprograms through the
-actual DPM, MIC, control store and RDM interface. A VAX console prompt,
-operating-system boot and a complete on-board CPU self-test are not available.
-
-Image source: `@REVISION@`  
-Verified build: [source CI run](@CI_URL@)  
+Image: `@REVISION@`
+Verified build: [CI run](@CI_URL@)
 Core file: `@RBF@`
 
-## 1. Install and start
+## Start
 
-1. Extract the ZIP on your computer. Open its `mister-vax-test-…` folder.
-2. Merge its `_Computer` and `games` folders into the root of your MiSTer SD
-   card. On MiSTer Linux that root is normally `/media/fat`. Preserve the
-   existing contents of those folders. Keep the guide and evidence on your
-   computer for reference.
-3. Select the supplied VAX750 `.rbf` from MiSTer's Computer menu.
-4. Open the OSD, normally **F12**. Set **Boot device → A**,
-   **Power-on action → Halt**, **Key switch → Local** and
-   **Display → Front panel**. Saved MiSTer settings may override initial defaults.
-5. Select **Core Reset (service)** once, then close the OSD.
+1. Extract the ZIP and copy its `_Computer` and `games` folders to the root of
+   your MiSTer SD card, preserving existing files.
+2. Load the supplied VAX750 RBF from the Computer menu.
+3. Press **F12**. Set Boot device **A**, Power-on action **Halt**, Key switch
+   **Local**, then choose **Core Reset (service)**.
+4. Close the OSD. The front panel stays visible at the top. A readable
+   diagnostic console is below it; there is no separate Display selection.
 
-The ROM is embedded in the RBF; no external ROM or tape file is needed.
-The SDRAM module can remain fitted. This configuration uses on-chip memory
-and does not require an SDRAM setting. Keyboard/OSD control is sufficient.
+The existing panel artwork is preserved. The ROM is embedded. Your SDRAM
+module can remain installed; these tests use on-chip storage.
 
-## 2. Initial panel check
+## Run the CPU checks
 
-Compare the display with the [RTL-rendered panel preview](guide/front-panel.png).
-POWER should be green, ERROR unlit, and the selected positions A / Halt / Local
-highlighted. RUN is deliberately gray: console program-mode state is not yet
-implemented. Tape activity and remote FAULT/TEST/CARRIER indicators remain inactive.
+Open F12 and choose **Run CPU smoke tests**. The menu closes automatically
+and the result appears below the panel.
+No diagnostic file selection or manual bit counting is needed.
 
-Use the OSD to cycle Boot device A/B/C/D and all four Power-on action choices.
-Check that the matching positions are highlighted. These selections reach the
-DPM contacts; Boot and Restart selections do not currently start a VAX boot.
-Return to A / Halt / Local for the CPU checks.
+Expected result:
 
-## 3. Run the CPU smoke tests
+- **PASS — ALL 54 COMPARISONS** in green.
+- **CHECKS 54 / 54**.
+- CPU **HALTED**, with captured **WH 0000FFFF** after the final pattern.
+- ERROR lamp clear, with no PARITY ERROR message.
 
-1. In the OSD choose **Display → Bus monitor**.
-2. Choose **Key switch → Local**, then **Core Reset (service)** before each
-   new CPU program. Leave the key in Local while loading files.
-3. Choose **Load register writes** and load a file from
-   `games/VAX750/Diagnostics/CPU/`. Close the OSD and allow two seconds to settle.
-4. Read the fifth horizontal band, the **host-readback/status** row, using
-   the [bus-monitor reference](guide/bus-monitor.svg). The rightmost eight
-   displayed bit positions are the readback byte. Green is 1; dark is 0.
-5. Record the byte against the table below. The program selects WH byte 0
-   automatically after loading.
+[Combined-screen preview from the actual RTL](guide/console-screen.png)
 
-| CPU program | Expected WH, 32 bits | WH byte 0 / 1 / 2 / 3 | Initial visible byte, bit 7 → 0 |
-| --- | --- | --- | --- |
-| `literal-aaaaaaaa.RDM` | `AAAAAAAA` | `AA AA AA AA` | `10101010` |
-| `literal-55555555.RDM` | `55555555` | `55 55 55 55` | `01010101` |
-| `literal-33333333.RDM` | `33333333` | `33 33 33 33` | `00110011` |
-| `literal-0f0f0f0f.RDM` | `0F0F0F0F` | `0F 0F 0F 0F` | `00001111` |
-| `literal-00ff00ff.RDM` | `00FF00FF` | `FF 00 FF 00` | `11111111` |
-| `literal-0000ffff.RDM` | `0000FFFF` | `FF FF 00 00` | `11111111` |
+The action resets the CPU integration boundary, loads and executes the same
+six original long-literal microprograms used by the verified register tests,
+and compares actual RDM register readbacks. Expected values are used only by
+its comparator. They are not supplied as CPU results. The checks cover the
+six data patterns, stopped state, execution pointer and trace address.
 
-WH is the hardware WBUS holding register. These patterns exercise loading the
-long-literal micro-order, its data path onto WBUS, capture into WH and stopping
-at the end of the downloaded microprogram. The core does not display an
-automatic PASS message. Use the host-readback row for the recorded results;
-the other rows show live buses.
+Run it again to check repeatability. Service Reset clears the result and
+returns the console to READY. If you get **FAIL**, record the displayed
+address, expected value, received value, mask, CS and parity state before
+resetting. A readback-fault injection must produce FAIL in the CI regression.
 
-### Check all four bytes and the stop location
+This is a CPU datapath smoke test. A complete CPU self-test, real VAX console
+firmware, terminal prompt and operating-system boot are still unimplemented.
+The gray RUN lamp represents unavailable console program-mode state; the
+console's CPU HALTED/RUNNING text shows the actual clock state.
 
-After a CPU program, use **Load register writes** again to load files from
-`games/VAX750/Diagnostics/Inspect/`. **Keep the captured result: perform these
-inspection loads without resetting or loading another CPU program.** The
-three-byte selector files only select read-only register addresses; they do
-not execute another microprogram or change the holding register.
+## Check the panel
 
-| Inspection file | Expected readback / check |
+Use F12 to cycle the boot and action selectors. Their highlighted positions
+should change while the console remains visible. Those contacts reach the
+DPM, but selecting Boot does not yet start a VAX boot sequence.
+
+For reset and lock checks, use the optional manual AA program as a visible
+nonzero marker:
+
+1. Set Local, service-reset, then choose **Load register writes** and load
+   `games/VAX750/Diagnostics/CPU/literal-aaaaaaaa.RDM`.
+2. The console should say **FILE LOADED**, and show captured **WH AAAAAAAA**.
+3. With key Local, **Panel Reset** should clear WH to `00000000`.
+4. Reload the AA file from Local after service Reset. Change to Secure and
+   select Panel Reset. WH should remain `AAAAAAAA`.
+5. Still in Secure, **Core Reset (service)** should clear WH. It is the
+   maintenance reset and remains available while the virtual panel is locked.
+6. Repeat with Remote and Remote-Secure: REMOTE should illuminate, Remote
+   permits Panel Reset and Remote-Secure locks it.
+7. Off extinguishes POWER and holds the guest CPU reset. The panel, console
+   and MiSTer OSD stay visible. Return to Local/A/Halt and service-reset.
+
+Remote transport and TU58 activity are not implemented. The on-screen
+switches and lamps do not require a physical panel accessory.
+
+## Optional manual files
+
+Each CPU file can still be loaded through **Load register writes**. Set Local
+and service-reset before a new CPU program. Read the full captured WH value
+in hexadecimal directly on the console:
+
+| File | Expected WH |
 | --- | --- |
-| `wh-byte-0.RDM` | Byte 0 in the CPU table, least significant byte |
-| `wh-byte-1.RDM` | Byte 1 |
-| `wh-byte-2.RDM` | Byte 2 |
-| `wh-byte-3.RDM` | Byte 3, most significant byte |
-| `clock-status.RDM` | Bit 7 is 1, meaning stopped; bit 0 is not part of this check |
-| `execute-pointer.RDM` | `04` |
-| `trace-low.RDM` | `03` |
-| `trace-high.RDM` | `18`; together with trace-low this is `1803` |
+| `literal-aaaaaaaa.RDM` | `AAAAAAAA` |
+| `literal-55555555.RDM` | `55555555` |
+| `literal-33333333.RDM` | `33333333` |
+| `literal-0f0f0f0f.RDM` | `0F0F0F0F` |
+| `literal-00ff00ff.RDM` | `00FF00FF` |
+| `literal-0000ffff.RDM` | `0000FFFF` |
 
-The status row also shows PARITY at bit 11, STOPPED at bit 10, B clock at bit 9
-and M clock at bit 8. STOPPED should be green after the program. ERROR/PARITY
-should remain clear. The running-clock levels are observations, not pass bits.
+The Inspect folder selects individual original RDM readback registers. The
+console's HOST/READ fields show their address/value in hex. WH byte 0 is at
+F830 and byte 3 at F833. `clock-status.RDM` requires bit 7 set;
+`execute-pointer.RDM` should read `04`, and trace-low/high should read `03`/`18`.
+Perform inspection loads without resetting if you want to keep the capture.
+Loading a file clears any previous automatic-test PASS indication, because
+that result does not certify the newly loaded program.
 
-Repeat all six programs, resetting before each CPU program and inspecting all
-four bytes before the next reset. In particular, the final two programs share
-byte 0; their other bytes distinguish the 32-bit results.
+## Record results and build scope
 
-## 4. Verify front-panel reset and key behavior
+Fill in `TEST-RESULTS.md`. For a failure include a photo of the entire screen,
+MiSTer software version, video connection, key/action settings and the exact
+sequence leading to the failure. If the display is absent, note whether F12
+still works and whether other cores display normally using the same settings.
 
-Use `literal-aaaaaaaa.RDM` as a visible nonzero CPU-state marker. Select
-`wh-byte-0.RDM` after any other inspection so the displayed byte is `AA`.
+The RBF is copied unchanged from the linked successful CI build. Internal
+timing and clock/loop checks must pass before packaging. Original ROM IN.INIT
+and all 124 comparisons in 06B run in CI, alongside forty other FPGA passes;
+SPA 024 remains a recorded baseline failure. These full adaptive tests are CI
+evidence, not on-board menu options. External board I/O timing coverage and
+physical hardware validation remain open.
 
-1. **Local reset:** with Key switch Local, load the AA program, then select
-   **Panel Reset**. WH readback should clear to `00`. Switch to Front panel
-   to check that the ERROR lamp is clear.
-2. **Secure lock:** return to Local, service-reset and reload the AA program.
-   Set Key switch Secure and select **Panel Reset**. WH should remain `AA`.
-   If necessary return to Bus monitor; changing the display does not reset WH.
-3. **Service reset while locked:** while still Secure, select
-   **Core Reset (service)**. WH should clear to `00`. This is the maintenance
-   reset and deliberately remains available when the virtual panel is locked.
-4. **Remote positions:** Remote and Remote-Secure should highlight their
-   respective key positions and illuminate REMOTE. Remote permits Panel Reset;
-   Remote-Secure locks it. Repeat the AA marker check to verify each case.
-   A remote control connection is not implemented.
-5. **Off:** choose Key switch Off. POWER should extinguish and the guest CPU
-   should stay reset, with WH zero. Video and the MiSTer OSD remain available.
-   Return to Local, restore A / Halt, then service-reset before another CPU test.
-
-## 5. Record the result
-
-Fill in `TEST-RESULTS.md`, including the displayed bytes for every pattern,
-the reset/lock results and a photo of the Bus monitor if anything differs.
-Include the image revision, MiSTer software version, video connection, input
-device and any saved core settings. An unexpected red background indicates
-the parity/error latch: record which file was loaded and the control-store row
-before using service Reset and retrying from Local.
-
-If no panel appears, record whether the MiSTer OSD still opens and whether
-other cores display normally with the same video settings. If a program fails,
-retry once with Local, service Reset and the same unmodified file, and retain
-both observations. The package has no serial-console output or network RDM
-transport to use as an alternative readout.
-
-## What has been verified before packaging
-
-The packaging check replays these exact RDM files through the actual MiSTer
-`emu` byte downloader, CPU and display observer, including its backpressure,
-all-byte readback and locked/unlocked reset checks. External HPS and PLL
-inputs are stubbed for this simulation; the CPU and panel logic are the RTL
-used by the fitted image.
-
-The supplied RBF is copied unchanged from the successful linked CI run. The
-fit passes internal setup/hold/recovery/removal timing with zero unconstrained
-clocks and zero combinational loops. CI also passed original ROM IN.INIT,
-all 124 comparisons in diagnostic 06B, and forty other FPGA diagnostics.
-SPA 024 remains an explicitly recorded baseline failure. Full comparisons and
-source/ROM hashes are in `evidence/`; those JSON files are CI records, not
-additional files to load through the OSD.
-
-The manual files cover the six CPU smoke programs above. Full ROM/06B and the
-other adaptive diagnostics currently run in the simulation harness; this image
-has no on-board interpreter for those complete tests. External board I/O timing
-coverage and physical hardware validation remain open. The first hardware
-results will come from your checks, rather than from the CI pass indication.
-
-`manifest.json` identifies the RBF and each CPU pattern. `CHECKSUMS.sha256`
-covers every packaged payload, including that manifest. On Linux use
-`sha256sum -c CHECKSUMS.sha256` inside the extracted package folder; on macOS
-use `shasum -a 256 -c CHECKSUMS.sha256`. A separate ZIP checksum is supplied
-alongside the archive.
+Source, timing and comparison evidence are in `evidence/`. `manifest.json`
+records the image and its checksums. To verify the extracted files use
+`sha256sum -c CHECKSUMS.sha256` on Linux or
+`shasum -a 256 -c CHECKSUMS.sha256` on macOS.

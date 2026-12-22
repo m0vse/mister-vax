@@ -4,7 +4,18 @@ The default video view recreates the 11/750 panel in original pixel art, based o
 
 ![Simulated 11/750 panel](images/front-panel.png)
 
-Open MiSTer's OSD (normally F12) to select the boot device, power-on action and key position, or press **Panel Reset**. **Display → Bus monitor** retains the CS/WBUS/MBUS/CMI diagnostic view. **Core Reset (service)** remains available independently of the virtual key lock. Downloadable `.RDM` register-write programs still work in either view.
+The panel remains at the top of the screen, with a readable diagnostic console
+below it. Open F12 to select **Run CPU smoke tests**: the menu closes and the
+console shows the real comparison progress and PASS/FAIL result. All eight
+hexadecimal WH digits are visible, alongside CS, clock state, WBUS, MBUS, CMI
+and host register readback. There is no longer a choice between seeing the
+panel and seeing the CPU status.
+
+F12 also selects boot device, power-on action and key position, **Panel Reset**
+and **Core Reset (service)**. Downloadable `.RDM` files remain available for
+manual inspection; loading one clears any preceding automatic-test result.
+
+![Combined panel and diagnostic console](images/console-screen.png)
 
 The switches drive the existing DPM hardware inputs; they do not implement a boot device or console in software. The key's Off position holds the guest CPU in reset without switching off the DE10-Nano or MiSTer Linux. Secure positions inhibit Panel Reset. Remote positions select the corresponding key contacts and illuminate REMOTE; remote diagnostic transport is not implemented.
 
@@ -46,4 +57,16 @@ Download the `mister-quartus-fit` artifact from a successful [MiSTer workflow ru
 
 The [test-image package](mister-package.md) collects these files with all-byte readback selectors, a bit-display reference, reset/key checks and a results checklist. Its files are replayed through the actual `emu` downloader and panel logic in the packaging workflow.
 
-The first visual checks are a lit POWER lamp, gray RUN, boot A, action Halt, and key Local. OSD changes should move the highlighted switch positions. Off should extinguish POWER while retaining video and OSD access. To exercise the CPU, select Bus monitor and load a literal `.RDM` program through **Load register writes**. Inspect the host-readback row's low byte against the program filename as described in [the fit guide](mister-fit.md). This is a manual hardware check; simulation and a generated programming file do not establish successful operation on the board.
+The first visual checks are a lit POWER lamp, gray RUN, boot A, action Halt,
+and key Local. Choose **Run CPU smoke tests** in F12 and expect PASS with 54/54
+comparisons. WH should finish at `0000FFFF`. OSD switches move their existing
+panel highlights. Off extinguishes POWER and holds the guest reset while the
+panel and console remain visible. The packaged guide gives the reset/lock
+checks and optional manual-program expectations.
+
+The one-action engine uses the original six long-literal microprograms and
+54 register comparisons shared with the existing wrapper regression. Expected
+values are comparator inputs only; actual RDM readbacks determine the result.
+A broken-readback injection must report FAIL. Service Reset cancels a running
+test and clears its result. This is a CPU datapath smoke test; actual VAX
+console firmware and a complete CPU/system self-test remain unimplemented.
