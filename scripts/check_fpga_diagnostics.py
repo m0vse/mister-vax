@@ -56,7 +56,8 @@ def execute(number,project,exe,wbus_exe,folder,mapping,expected):
             if any(word in message for word in ('FATAL:','EOF','timeout','exited')):raise
             failure=diagnostic.pending_failure if diagnostic else None
             row={'status':'comparison-failed' if isinstance(error,DiagnosticFailure) else 'execution-failed',
-                 'error':message,'failure':failure}
+                 'error':message,'failure':failure,'pc':diagnostic.pc if diagnostic else None,
+                 'comparisons':len(diagnostic.comparisons) if diagnostic else 0}
             result=row
         (folder/f'{number:03x}.json').write_text(json.dumps(result,indent=2)+'\n')
         return row
@@ -107,7 +108,7 @@ def run(report=None):
             if row['status']=='passed':return ('passed',row['comparisons'])
             if row['failure']:
                 f=row['failure'];return (row['status'],f.get('pc'),f.get('register'),f.get('expected'),f.get('received'))
-            return (row['status'],row['error'])
+            return (row['status'],row['pc'],row['comparisons'],row['error'])
         regression=new['status']!='passed' and signature(new)!=signature(old)
         rows.append({'number':number,**outcomes,'regression':regression});save()
         if regression:raise RuntimeError(f'New sampled-state FPGA regression in {number:03X}: {new}')

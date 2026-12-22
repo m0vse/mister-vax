@@ -29,10 +29,15 @@ jobs:
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/inspect_media.py --fetch
       - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
+      - uses: actions/cache@v4
+        id: simulator-cache
+        with:
+          path: build/iverilog/install/
+          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
+      - name: Install pinned stable Icarus Verilog
+        run: bash scripts/install_ci_iverilog.sh
       - name: Check the synthesis integration boundary
-        run: |
-          sudo apt-get update && sudo apt-get install -y iverilog
-          python scripts/check_mister.py
+        run: python scripts/check_mister.py
       - name: Quartus analysis and synthesis
         run: |
           set -o pipefail

@@ -38,3 +38,7 @@ The original sources remain available by omitting `--clocked-state`. Fit summari
 The sampled build also removes the old display-observer false path: its source state now shares the video PLL clock. The native-clock build retains its separate observation boundary. Timing constraints and build configuration hashes are included in input provenance.
 
 An external MiSTer SDRAM module is available for future memory integration or an alternative memory backend. The current issue is the state/event and memory interface contract, rather than on-chip memory capacity; moving storage alone does not establish that contract.
+
+## Simulation toolchain
+
+The FPGA workflow pins stable Icarus Verilog 13.0 to commit `dfeee909ed9f20b4870dd93423156c0170c0e1ff`, matching the successful local runs. Ubuntu's Icarus 12 aborts internally in `vvp_fun_signal4_sa::recv_vec4` on the generated sampled-state netlist; that abort is not a diagnostic result. The installed simulator is cached by the pinned manifest. The original native CI continues exercising its established distribution toolchain.
