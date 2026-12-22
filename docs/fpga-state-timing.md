@@ -42,3 +42,11 @@ An external MiSTer SDRAM module is available for future memory integration or an
 ## Simulation toolchain
 
 The FPGA workflow pins stable Icarus Verilog 13.0 to commit `dfeee909ed9f20b4870dd93423156c0170c0e1ff`, matching the successful local runs. Ubuntu's Icarus 12 aborts internally in `vvp_fun_signal4_sa::recv_vec4` on the generated sampled-state netlist; that abort is not a diagnostic result. The installed simulator is cached by the pinned manifest. The original native CI continues exercising its established distribution toolchain.
+
+## Storage coverage and hold optimization
+
+The first prototype's post-fit report exposed state inside `cycseq.vh` and the DM85S68 output-store latches that the initial source-file-only transformation missed. The complete adaptation includes that shared header, uses per-file register namespaces, and samples the microstack output-store enable. The clock audit now preprocesses the complete generated design before checking sensitivity lists, so included storage cannot escape the audit.
+
+The [DM85S68 model evidence](https://bitsavers.trailing-edge.com/components/national/_dataBooks/1987_National_Random_Access_Memory_Databook.pdf#page=49) and DPM13/DPM14 microstack wiring distinguish the write clock from the output-store level gate. A component regression checks all 16 addresses, unspecified power-up data, write-edge qualification, output hold and output-disable polarity. No RAM contents are seeded by the adaptation.
+
+The first fully timed prototype also exposed short internal MDR hold paths. The sampled build selects `OPTIMIZE_HOLD_TIMING "ALL PATHS"`, the [documented Quartus setting](https://docs.altera.com/r/docs/d815780/17.1/quartus-prime-standard-edition-settings-file-reference-manual/optimize_hold_timing) that lets the fitter add delay to internal hold paths. This changes placement/routing optimization, not functional timing constraints or expected diagnostic values.

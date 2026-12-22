@@ -113,7 +113,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     (PROJECT/'vax750.qpf').write_text('QUARTUS_VERSION = "17.0"\nPROJECT_REVISION = "vax750"\n')
     qsf=(PROJECT/'Template.qsf').read_text()
     qsf=qsf.replace('NUM_PARALLEL_PROCESSORS ALL','NUM_PARALLEL_PROCESSORS 2')
-    (PROJECT/'vax750.qsf').write_text(qsf)
+    (PROJECT/'vax750.qsf').write_text(qsf+('\nset_global_assignment -name OPTIMIZE_HOLD_TIMING \"ALL PATHS\"\n' if clocked_state else ''))
     sources=[]
     for board in ('dpm','mic','ccs','logic_ic'):
         sources+=sorted((PROJECT/'vax/src'/board).rglob('*.v'))
@@ -128,7 +128,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     if clocked_state:
         if not clocked_memory: raise ValueError('Clocked state requires clocked memories')
         from fpga_state import adapt as adapt_state
-        state_mapping=adapt_state(PROJECT,sources)
+        state_mapping=adapt_state(PROJECT,sources,include_headers=True)
         memory_mapping['sram_clock_edge']='rising'
         memory_mapping['write_sampling']='every active-enable rising fast-clock edge'
         shutil.copy2(ROOT/'fpga/mister/vax750-sampled.sdc',PROJECT/'vax750.sdc')

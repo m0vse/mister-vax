@@ -32,9 +32,11 @@ def arguments(text,start):
     raise ValueError('Unterminated state macro')
 
 
-def adapt(project,sources,event_edge='rising'):
+def adapt(project,sources,event_edge='rising',include_headers=False):
     project=Path(project)
     files=[p for p in sources if p.name not in ('emu.sv','status_capture.sv','panel_controls.sv','panel_video.sv')]
+    headers=[project/'vax/inc/cycseq.vh'] if include_headers else []
+    files += headers
     modules=set();stats={'state_macros':0,'edge_processes':0,'manual_latches':0,'modules':[]}
     texts={p:p.read_text() for p in files}
     for text in texts.values(): modules.update(re.findall(r'\bmodule\s+(\w+)',mask_comments(text)))
@@ -63,6 +65,7 @@ def adapt(project,sources,event_edge='rising'):
         # Expand state macros in this generated file only. Use the macro's
         # actual event semantics: upstream FF_RESET_N notably uses posedge.
         serial=0
+        namespace=re.sub(r'\W','_',path.stem)
         def event_process(events,body,aliases=(),snapshots=()):
             nonlocal serial
             serial+=1;declarations=[];samples=[];conditions=[]
@@ -70,23 +73,24 @@ def adapt(project,sources,event_edge='rising'):
                 if signal=='fpga_clk' or signal in aliases:
                     if edge!='posedge':raise ValueError('Unexpected falling host clock')
                     conditions.append("1'b1");continue
-                previous=f'_fpga_seen_{serial}_{len(samples)}'
+                previous=f'_fpga_{namespace}_seen_{serial}_{len(samples)}'
                 init=0 if edge=='posedge' else 1
                 declarations.append(f'reg {previous}=1\'b{init};')
                 samples.append(f'{previous} <= {signal};')
                 conditions.append(f'(({signal}) && !{previous})' if edge=='posedge' else f'(!({signal}) && {previous})')
             if snapshots:
-                primed=f'_fpga_primed_{serial}'
+                primed=f'_fpga_{namespace}_primed_{serial}'
                 declarations.append(f'reg {primed}=0;')
                 samples.append(f'{primed} <= 1;')
             for tag,expression,width in snapshots:
-                sampled=f'_fpga_sample_{serial}_{tag}'
+                sampled=f'_fpga_{namespace}_sample_{serial}_{tag}'
                 declarations.append(f'reg [{width}-1:0] {sampled};')
                 samples.append(f'{sampled} <= {expression};')
                 body=body.replace('__FPGA_'+tag+'__',f'({primed} ? {sampled} : ({expression}))')
             return '\n'.join(declarations)+ ('\nalways @(negedge fpga_clk) begin\n' if event_edge=='falling' else '\nalways @(posedge fpga_clk) begin\n')+ '\n'.join(samples)+ '\nif ('+' || '.join(conditions)+') begin\n'+body+'\nend\nend'
         # Manual genuine transparent/RS storage, not the surrounding decoders.
         manual={
+            'ram_85S68.v':[r'always\s*@\s*\*\s*(?=if\s*\(nOS\))'],
             'mic.v':[r'always\s*@\s*\(\s*mbus_l\[15\]\s+or\s+phase1_l\s*\)'],
             'cak.v':[r'always\s*@\s*\(\s*add_reg_ena_h\s+or\s+bus_h\s+or\s+prefetch_h\s*\)'],
             'prk.v':[r'always\s*@\s*\(\s*_lxs_s_h\s+or\s+_lxs_r_h\s*\)',
@@ -96,8 +100,8 @@ def adapt(project,sources,event_edge='rising'):
             if count!=1:raise ValueError('Manual latch anchor changed: '+pattern)
             stats['manual_latches']+=count
         # Convert manual edge processes before expanding the sampled macros.
-        module_name=re.search(r'\bmodule\s+(\w+)',mask_comments(text))[1]
-        aliases=HOST.get(module_name,set())
+        declaration=re.search(r'\bmodule\s+(\w+)',mask_comments(text))
+        aliases=HOST.get(declaration[1],set()) if declaration else set()
         masked=mask_comments(text)
         pattern=r'\balways\s*@\s*\(([^)]*\b(?:posedge|negedge)\b[^)]*)\)'
         replacements=[]
@@ -119,7 +123,7 @@ def adapt(project,sources,event_edge='rising'):
         for start,end,replacement in reversed(replacements):text=text[:start]+replacement+text[end:]
         pattern=r'`('+ '|'.join(sorted(STATE,key=len,reverse=True))+r')\s*\('
         while True:
-            m=re.compile(pattern).search(mask_comments(text),mask_comments(text).find('module '))
+            m=re.compile(pattern).search(mask_comments(text),max(0,mask_comments(text).find('module ')))
             if not m:break
             args,end=arguments(text,m.end()-1);name=m[1]
             if name=='ORDERLATCH_ORIG':
@@ -164,6 +168,7 @@ def adapt(project,sources,event_edge='rising'):
             text=text[:m.start()]+replacement+text[end:];stats['state_macros']+=1
         path.write_text(text)
     stats['modules']=sorted(modules)
+    stats['storage_headers']=[p.relative_to(project).as_posix() for p in headers]
     stats.update({'physical_clock':'fpga_clk; latches rising, events '+event_edge,'sampled_state':True,'data_alignment_fast_clocks':1,
                   'native_sources_changed':False,'electrical_equivalence_claimed':False})
     return stats

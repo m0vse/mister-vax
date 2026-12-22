@@ -21,16 +21,41 @@ def run():
     (report/'compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
     result=subprocess.run(['vvp',str(exe)],capture_output=True,text=True,timeout=20)
     (report/'test.log').write_text(result.stdout+result.stderr);print(result.stdout);result.check_returncode()
-    # Source check is complementary to TimeQuest's post-fit clock report.
-    # No data-dependent signal may remain in an edge sensitivity list.
+    stack=report/'microstack.vvp'
+    result=subprocess.run(['iverilog','-g2012','-s','fpga_microstack_tb','-o',str(stack),
+        str(ROOT/'tests/ka750/fpga_microstack_tb.sv'),str(PROJECT/'vax/src/logic_ic/ram_85S68.v')],
+        capture_output=True,text=True,timeout=30)
+    (report/'microstack-compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
+    result=subprocess.run(['vvp',str(stack)],capture_output=True,text=True,timeout=20)
+    (report/'microstack-test.log').write_text(result.stdout+result.stderr);print(result.stdout);result.check_returncode()
+    # Inspect the preprocessed design so storage in shared headers cannot
+    # escape the clock audit. Definitions alone are not clock endpoints.
+    preprocessed=report/'preprocessed.sv'
+    sources=[str(PROJECT/p) for p in inputs['source_files'] if p!='emu.sv']
+    result=subprocess.run(['iverilog','-E','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
+        '-o',str(preprocessed)]+sources,capture_output=True,text=True,timeout=30)
+    (report/'preprocess.log').write_text(result.stdout+result.stderr);result.check_returncode()
     count=0
-    for name in inputs['source_files']:
-        text=mask_comments((PROJECT/name).read_text())
-        for edge,clock in re.findall(r'\b(posedge|negedge)\s+([\w.\[\]:]+)',text):
-            if clock not in ('fpga_clk','host_clk','clk','clk_sys','pll_locked','asynchronous_reset'):
-                raise RuntimeError('Unconverted edge clock in '+name+': '+clock)
-            count+=1
-    (report/'clock-uses.json').write_text(json.dumps({'edge_uses':count,'unconverted_data_clocks':0},indent=2)+'\n')
+    text=mask_comments(preprocessed.read_text())
+    for edge,clock in re.findall(r'\b(posedge|negedge)\s+([\w.\[\]:]+)',text):
+        if clock not in ('fpga_clk','host_clk','clk'):
+            raise RuntimeError('Unconverted edge clock in preprocessed core: '+clock)
+        count+=1
+    # Regression for the shared-header omission found by TimeQuest. Override
+    # the include in a separate directory; never alter the prepared project.
+    negative=report/'negative-include';negative.mkdir(exist_ok=True)
+    header=(PROJECT/'vax/inc/cycseq.vh').read_text()
+    mutant=header.replace('posedge fpga_clk','posedge deliberately_unconverted_clock',1)
+    if mutant==header:raise RuntimeError('Missing sampled shared-header storage')
+    (negative/'cycseq.vh').write_text(mutant)
+    bad_source=report/'negative-preprocessed.sv'
+    result=subprocess.run(['iverilog','-E','-g2012','-DKA750_ROM','-I',str(negative),
+        '-I',str(PROJECT/'vax/inc'),'-o',str(bad_source)]+sources,capture_output=True,text=True,timeout=30)
+    result.check_returncode()
+    if 'posedge deliberately_unconverted_clock' not in mask_comments(bad_source.read_text()):
+        raise RuntimeError('Shared-header negative clock probe was not observed')
+    (report/'clock-uses.json').write_text(json.dumps({'edge_uses':count,'unconverted_data_clocks':0,
+        'shared_header_negative_probe_detected':True},indent=2)+'\n')
     print('PASS: generated core storage uses the fast FPGA clock; original data strobes are sampled enables')
 
 if __name__=='__main__':run()
