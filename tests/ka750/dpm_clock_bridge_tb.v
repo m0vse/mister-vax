@@ -138,13 +138,16 @@ module dpm_clock_bridge_tb;
 `ifdef KA750_CONSOLE
     ka750_psl psl_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.cs_wctrl_h(control_word[30:25]),
-        .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus));
+        .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus),.proc_init_l(1'b1),
+        .do_service_l(1'b1),.utrap_l(1'b1),.pte_check_or_probe_h(1'b0),.uvector_branch_h(1'b0),
+        .power_fail_l(1'b1),.write_error_l(1'b1),.corrected_data_l(1'b1),
+        .timer_int_l(1'b1),.serial_int_l(1'b1),.bus_request_h(4'b0));
     ka750_timer timer(.reset(reset | !mseq_init_l | !mic.proc_init_l),
         .m_clk_l(m_clk_l),.b_clk_l(b_clk_l),.d_clk_enable_h(dpm_d_en),
         .usec_clk_h(reference_osc),.cs_wctrl_h(control_word[30:25]),
         .wbus_h(resolved_wbus),.wbus_out_h(timer_wbus),.service_h(timer_service),.timer_int_l());
     ka750_console console(.reset(~mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
-        .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),.panel_lock_h(1'b0),
+        .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),.panel_lock_h(1'b0),.tape_select(1'b0),
         .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(console_wbus),
         .rx_data(console_rx_data),.rx_valid(console_rx_valid),.tx_ready(1'b1),
         .rx_toggle(console_rx_toggle),.tx_toggle(console_tx_toggle),.tx_data(console_tx_data),

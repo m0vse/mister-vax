@@ -6,7 +6,8 @@ import shutil
 FIT = 'mister-quartus-raw'
 DIAGNOSTICS = 'mister-fpga-diagnostics'
 REGRESSIONS = ('mister-regression-integration', 'mister-regression-rom-console',
-               'mister-regression-rdm', 'mister-regression-native-dpm')
+               'mister-regression-rdm', 'mister-regression-native-dpm-0',
+               'mister-regression-native-dpm-1', 'mister-regression-native-dpm-2')
 
 
 def merge(source, output):

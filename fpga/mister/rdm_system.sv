@@ -10,6 +10,9 @@ module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND
  output reg terminal_rx_toggle=0,terminal_tx_toggle=0,output reg [7:0] terminal_tx_data=0,
  output media_request,output [17:0] media_address,input [7:0] media_data,input media_ready,
  input cartridge_present,output tape_error,output [15:0] tape_reads,output tape_motion,
+ input cpu_tape_select,cpu_tape_reset,cpu_tape_tx_valid,cpu_tape_rx_ready,
+ input [7:0] cpu_tape_tx_data,
+ output cpu_tape_rx_valid,output [7:0] cpu_tape_rx_data,
  output [15:0] debug_pc,output reg fault=0);
 wire [15:0] bus_addr,stack_wr_addr,cpu_pc,cpu_sp;
 wire [7:0] bus_data_out,stack_wr_data_lo,stack_wr_data_hi,io_port,io_data_out;
@@ -27,6 +30,8 @@ wire [31:0] tx_data,modes,commands;
 wire uart_selected=bus_addr>=16'hf808 && bus_addr<=16'hf80f;
 wire [7:0] uart_read;
 wire tape_valid;wire [7:0] tape_data;
+assign cpu_tape_rx_valid=cpu_tape_select && tape_valid;
+assign cpu_tape_rx_data=tape_data;
 wire local_receive=terminal_rx_valid && rx_enabled[1] && !rx_irq[1];
 wire [3:0] uart_irq=tx_irq|rx_irq;
 wire int_req=uart_irq[0]||uart_irq[1]||uart_irq[3];
@@ -57,15 +62,18 @@ always @(posedge clk)begin
 end
 ka750_rdm_uart_bank uart(.clk(clk),.reset(reset),.select(uart_selected),
  .rd(reply_ready),.wr(bus_wr),.address(bus_addr[2:0]),.data_in(bus_data_out),.data_out(uart_read),
- .cts(4'h7),.dsr(4'h7),.rx_valid({1'b0,tape_valid && rx_enabled[2],local_receive,1'b0}),
+ .cts(4'h7),.dsr(4'h7),.rx_valid({1'b0,!cpu_tape_select && tape_valid && rx_enabled[2],local_receive,1'b0}),
  .rx_data({8'b0,tape_data,terminal_rx_data,8'b0}),
  .tx_ready({1'b1,1'b1,terminal_tx_ready,1'b1}),
  .rx_parity_error(4'b0),.rx_framing_error(4'b0),.rx_break(4'b0),
  .rx_enabled(rx_enabled),.tx_valid(tx_valid),.tx_data(tx_data),.tx_irq(tx_irq),.rx_irq(rx_irq),
  .dtr(),.rts(),.modes(modes),.commands(commands));
 mister_tu58 #(.CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),.TURNAROUND_CYCLES(TAPE_TURNAROUND_CYCLES)) tape(
- .clk(clk),.reset(reset),.send_break(commands[19]),.host_valid(tx_valid[2]),.host_data(tx_data[23:16]),
- .device_valid(tape_valid),.device_data(tape_data),.device_ready(rx_enabled[2]),
+ .clk(clk),.reset(cpu_tape_select ? cpu_tape_reset : reset),
+ .send_break(!cpu_tape_select && commands[19]),
+ .host_valid(cpu_tape_select ? cpu_tape_tx_valid : tx_valid[2]),
+ .host_data(cpu_tape_select ? cpu_tape_tx_data : tx_data[23:16]),
+ .device_valid(tape_valid),.device_data(tape_data),.device_ready(cpu_tape_select ? cpu_tape_rx_ready : rx_enabled[2]),
  .present(cartridge_present),.media_address(media_address),.media_data(media_data),.media_request(media_request),.media_ready(media_ready),
  .protocol_error(tape_error),.read_commands(tape_reads),.tape_motion(tape_motion));
 wire reset_n=!reset;

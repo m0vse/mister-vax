@@ -17,6 +17,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     input console_rx_valid,console_tx_ready,usec_clk_h,
     output console_rx_toggle,console_tx_toggle,console_halt_l,
     output [7:0] console_tx_data,
+    input [7:0] tape_rx_data,
+    input tape_rx_valid,tape_tx_ready,
+    output tape_rx_toggle,tape_tx_toggle,
+    output [7:0] tape_tx_data,
     input [15:0] address,
     input [7:0] write_data,
     output [7:0] host_read_data,
@@ -42,6 +46,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [15:8] dpm_xbuf;
     wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
     wire [3:0] mic_vector;
+    wire [2:0] int_vector;
+    wire mic_pte_probe,mic_write_error_l,mic_corrected_data_l,int_pending_l,serial_int_l;
     wire dpm_phase1,dpm_service,dpm_m_en,dpm_d_en,dpm_dst,dpm_cm,dpm_osr,dpm_ird1,dpm_fetch,dpm_mcs;
     wire [1:0] dpm_size,dpm_isize;
     wire [31:0] dpm_wbus;
@@ -49,11 +55,12 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] wd_data;
     wire wd_manual_enable, cf_drive_wbus, wd_write_valid;
     wire [31:0] rdm_wbus_drive = (cf_drive_wbus || wd_manual_enable) ? wd_data : 32'hffffffff;
-    wire [31:0] console_wbus,timer_wbus,psl_wbus;
+    wire [31:0] console_wbus,tape_wbus,timer_wbus,psl_wbus;
+    wire tape_int_l;
     wire timer_service,timer_int_l,proc_init_l;
     wire dpm_uvctr;
     assign external_wbus=rdm_wbus_drive & mic_wbus_drive &
-        (CONSOLE ? console_wbus & timer_wbus & psl_wbus : 32'hffffffff);
+        (CONSOLE ? console_wbus & tape_wbus & timer_wbus & psl_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid,trap_clock_stop,cf_vbus_load;
     wire [7:0] exec_read_data;
@@ -129,18 +136,29 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     end endgenerate
     ka750_console console_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),
-        .panel_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
+        .panel_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),.tape_select(1'b0),
         .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(console_wbus),
         .rx_data(console_rx_data),.rx_valid(CONSOLE && console_rx_valid),.tx_ready(console_tx_ready),
         .rx_toggle(console_rx_toggle),.tx_toggle(console_tx_toggle),.tx_data(console_tx_data),
-        .con_halt_l(console_halt_l),.debug_crar());
+        .con_halt_l(console_halt_l),.serial_int_l(serial_int_l),.debug_crar());
+    ka750_console tape_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
+        .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),.panel_lock_h(1'b1),.tape_select(1'b1),
+        .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(tape_wbus),
+        .rx_data(tape_rx_data),.rx_valid(CONSOLE && tape_rx_valid),.tx_ready(tape_tx_ready),
+        .rx_toggle(tape_rx_toggle),.tx_toggle(tape_tx_toggle),.tx_data(tape_tx_data),
+        .con_halt_l(),.serial_int_l(tape_int_l),.debug_crar());
     ka750_timer timer_device(.reset(reset | !proc_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.usec_clk_h(usec_clk_h),
         .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(timer_wbus),
         .service_h(timer_service),.timer_int_l(timer_int_l));
     ka750_psl psl_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.cs_wctrl_h(control_word[30:25]),
-        .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus));
+        .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus),.proc_init_l(proc_init_l),
+        .do_service_l(dpm_service),.utrap_l(mic_utrap_l),.pte_check_or_probe_h(mic_pte_probe),
+        .uvector_branch_h(dpm_uvctr),.power_fail_l(1'b1),.write_error_l(mic_write_error_l),
+        .corrected_data_l(mic_corrected_data_l),.timer_int_l(CONSOLE ? timer_int_l : 1'b1),
+        .serial_int_l(CONSOLE ? serial_int_l & tape_int_l : 1'b1),.bus_request_h(4'b0),
+        .int_pending_l(int_pending_l),.vector_out_h(int_vector));
     wire ubi_busf_par = ~^ubi_bus_fpa;
     wire hnext_par = ccs_hnext_par;
     always @(posedge b_clk_l or posedge dc_low or posedge reset) begin
@@ -215,7 +233,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cmi_hold_l(cmi_local_hold_l),
         .cmi_status_l(cmi_local_status),.ubi_cmi_ub_inh_l(1'b1),
         .dpm_instr_fetch_h(dpm_fetch),.dpm_isize_l(dpm_isize),.latched_mbus15_l(mic_mbus15),
-        .sncd_ub_h(1'b0),.mem_stall_h(mic_stall),.gen_dest_inh_l(mic_dest_inh_l));
+        .sncd_ub_h(1'b0),.mem_stall_h(mic_stall),.gen_dest_inh_l(mic_dest_inh_l),
+        .pte_check_or_probe_h(mic_pte_probe),.wr_bus_err_int_l(mic_write_error_l),
+        .corr_data_int_l(mic_corrected_data_l));
     ka750_dpm dpm(
         .sac_reset_h(reset),
         .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.uvctr_branch_h(dpm_uvctr),.m_clk_enable_h(dpm_m_en),
@@ -224,7 +244,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .isize_l(dpm_isize),.mcs_tmp_l(dpm_mcs),.mbus_l_out(dpm_mbus_drive),.xbuf_out_h(dpm_xbuf),
         .cs_addr_in_h(cs_address),
         .ubi_busf_par_h(ubi_busf_par),
-        .micro_vector_h(mic_vector),
+        .micro_vector_h(mic_vector & {1'b1,int_vector}),
         .mseq_init_l(mseq_init_l),
         .micro_addr_inh_l(micro_addr_inh_l),
         .xbuf_h(mic_xbuf),
@@ -234,7 +254,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .fp_boot_h(PANEL_INPUTS ? panel_boot_h : 2'b0),
         .fp_start_h(PANEL_INPUTS ? panel_start_h : CONSOLE ? 2'b11 : 2'b00),
         .mic_latched_mbus_15_l(mic_mbus15),
-        .int_pend_l(1'b1),
+        .int_pend_l(int_pending_l),
         .fpa_enabled_l(1'b1),
         .frnt_pnl_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
         .prev_dest_inh_l(1'b1),

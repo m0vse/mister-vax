@@ -5,7 +5,7 @@
 // The transport consumes RX on rx_toggle and consumes TX on tx_toggle.
 module ka750_console(
     input reset, m_clk_l, b_clk_l, d_clk_enable_h, instr_fetch_h,
-    input panel_lock_h,
+    input panel_lock_h,tape_select,
     input [5:0] cs_wctrl_h,
     input [31:0] wbus_h,
     output [31:0] wbus_out_h,
@@ -14,6 +14,7 @@ module ka750_console(
     output reg rx_toggle, tx_toggle,
     output reg [7:0] tx_data,
     output con_halt_l,
+    output serial_int_l,
     output [1:0] debug_crar
 );
     reg [5:0] wctrl;
@@ -21,8 +22,13 @@ module ka750_console(
     reg rx_ie, tx_ie, halt, halt_pending;
     reg saved_fetch;
     wire d_clk_l=b_clk_l | ~d_clk_enable_h;
-    wire read_reg=wctrl==6'h1e;
-    wire write_reg=wctrl==6'h16;
+    // UBI12 and UBI15 use the same DC611 array with opposite CHIP SEL.
+    wire [5:0] load_address=tape_select ? 6'h13 : 6'h12;
+    wire [5:0] read_address=tape_select ? 6'h1b : 6'h1a;
+    wire [5:0] read_register=tape_select ? 6'h1f : 6'h1e;
+    wire [5:0] write_register=tape_select ? 6'h17 : 6'h16;
+    wire read_reg=wctrl==read_register;
+    wire write_reg=wctrl==write_register;
     reg [7:0] read_byte;
     // CRAR 0 aliases receive-data (read) / transmit-data (write).
     // CRAR 1 is TX status; 2 RX status; 3 halt / pending controls.
@@ -35,8 +41,9 @@ module ka750_console(
         endcase
     end
     assign wbus_out_h=read_reg ? {8'hff,read_byte,16'hffff} :
-        wctrl==6'h1a ? {6'h3f,crar,24'hffffff} : 32'hffffffff;
+        wctrl==read_address ? {6'h3f,crar,24'hffffff} : 32'hffffffff;
     assign con_halt_l=~halt;
+    assign serial_int_l=~((rx_valid & rx_ie) | (tx_ready & tx_ie));
     assign debug_crar=crar;
     always @(posedge m_clk_l or posedge reset) begin
         if(reset) wctrl<=0;
@@ -47,7 +54,7 @@ module ka750_console(
             crar<=0;rx_ie<=0;tx_ie<=0;halt_pending<=0;
             rx_toggle<=0;tx_toggle<=0;tx_data<=0;
         end else begin
-            if(wctrl==6'h12) crar<=wbus_h[23:22];
+            if(wctrl==load_address) crar<=wbus_h[23:22];
             if(read_reg && crar==0 && rx_valid) rx_toggle<=~rx_toggle;
             if(write_reg) begin
                 case(crar)
@@ -59,7 +66,7 @@ module ka750_console(
             end
             // In program mode an unlocked Ctrl/P requests a halt instead
             // of delivering a normal received character (CON p.138).
-            if(rx_valid && rx_data[6:0]==7'h10 && !halt && !panel_lock_h) begin
+            if(!tape_select && rx_valid && rx_data[6:0]==7'h10 && !halt && !panel_lock_h) begin
                 halt_pending<=1;rx_toggle<=~rx_toggle;
             end
         end

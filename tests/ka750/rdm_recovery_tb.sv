@@ -3,14 +3,20 @@
 // monitor regression separately executes the CPU rather than forcing its bus.
 module rdm_recovery_tb;
 reg clk=0,reset=1,rd=0,wr=0,rx_valid=0;
+reg cpu_tape_select=0,cpu_tape_reset=1,cpu_tape_tx_valid=0,cpu_tape_rx_ready=0;
+wire cpu_tape_rx_valid;
+wire [7:0] cpu_tape_rx_data;
 reg [15:0] address=0;
 reg [7:0] data=0;
 always #5 clk=~clk;
-mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16)) dut(
+mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16),.TAPE_CHARACTER_CYCLES(2),.TAPE_TURNAROUND_CYCLES(4)) dut(
  .clk(clk),.reset(reset),.panel_boot(2'b11),.panel_start(2'b11),.panel_lrd(2'b10),
  .panel_lock(1'b0),.panel_init_l(1'b1),.parity_error(1'b0),.cpu_running(1'b0),
  .machine_read(8'h5a),.terminal_rx_data(8'h41),.terminal_rx_valid(rx_valid),.terminal_tx_ready(1'b1),
- .media_request(),.media_address(),.media_data(8'b0),.media_ready(1'b1),.cartridge_present(1'b1));
+ .media_request(),.media_address(),.media_data(8'b0),.media_ready(1'b1),.cartridge_present(1'b1),
+ .cpu_tape_select(cpu_tape_select),.cpu_tape_reset(cpu_tape_reset),.cpu_tape_tx_valid(cpu_tape_tx_valid),
+ .cpu_tape_tx_data(8'h04),.cpu_tape_rx_ready(cpu_tape_rx_ready),
+ .cpu_tape_rx_valid(cpu_tape_rx_valid),.cpu_tape_rx_data(cpu_tape_rx_data));
 task tick;begin @(negedge clk);end endtask
 task write_byte(input [15:0] a,input [7:0] d);
  begin address=a;data=d;wr=1;tick;wr=0;end
@@ -43,6 +49,16 @@ initial begin
  if(ticks<15 || dut.bus_data_in!==8'h41 || dut.rx_irq[1])$fatal(1,"Delayed UART reply/consume failed");
  repeat(5)begin tick;if(dut.bus_ready)replies=replies+1;end
  if(replies!=0)$fatal(1,"Pending read replied more than once");
+ // Switching the physical cartridge to the CPU keeps the same TU58 protocol
+ // engine accessible while the RDM CPU and UARTs are held in reset.
+ cpu_tape_select=1;reset=1;tick;cpu_tape_reset=0;tick;
+ cpu_tape_tx_valid=1;tick;cpu_tape_tx_valid=0;tick;
+ cpu_tape_tx_valid=1;tick;cpu_tape_tx_valid=0;
+ repeat(8)tick;
+ if(!cpu_tape_rx_valid || cpu_tape_rx_data!==8'h10)$fatal(1,"CPU TU58 INIT did not return CONTINUE");
+ repeat(3)tick;if(!cpu_tape_rx_valid)$fatal(1,"CPU tape response lost under backpressure");
+ cpu_tape_rx_ready=1;tick;cpu_tape_rx_ready=0;tick;
+ if(cpu_tape_rx_valid)$fatal(1,"CPU tape response repeated after acknowledgement");
  $display("PASS synchronous ROM, maintenance wait states, one-shot pending reply and UART consumption");$finish;
 end
 initial begin #10000;$fatal(1,"Recovery unit timeout");end

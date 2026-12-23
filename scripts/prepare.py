@@ -112,7 +112,8 @@ def repair_destination_inhibit_port(text):
 
 def repair_srm_functions(text):
     # DEC SRM/DC613 Table 3, pp.335/337: RR uses R on both sides;
-    # FP FRACT / BCD SWAP force SB28 high in slice ID3; conversion pin maps.
+    # FP FRACT forces SB28 high in slice ID3; BCD SWAP preserves all bits
+    # (CPU TD byte swap and ECKAB test 061). Conversion pin maps follow table 3.
     old = '~`PRI_EXTZ_RR: extz_bus_h <= { ~_mbus_l  , ~_mbus_l }'
     if text.count(old) != 1:
         raise ValueError('SRM RR repair anchor changed')
@@ -122,7 +123,7 @@ def repair_srm_functions(text):
         raise ValueError('SRM secondary sensitivity anchor changed')
     text = text.replace(old, 'always @*')
     replacements = {
-        'SEC_BCDSWAP': "{1'b0, (~_mbus_l[1] | c8f_h), ~_mbus_l[0], ~_mbus_l[3:2], ~_mbus_l[5:4], ~_mbus_l[7:6]}",
+        'SEC_BCDSWAP': "{1'b0, ~_mbus_l[1:0], ~_mbus_l[3:2], ~_mbus_l[5:4], ~_mbus_l[7:6]}",
         'SEC_FPFRACT': "{1'b0, (~_mbus_l[1] | c8f_h), ~_mbus_l[0], ~_mbus_l[7:6], ~_mbus_l[5:4], ~_rbus_l[7:6]}"}
     for name, value in replacements.items():
         pattern = r'(`'+name+r': sbus_sec_h <= )[^;]+;[^\n]*'
@@ -573,6 +574,11 @@ def prepare(model):
                 '`FF_P( b_clk_l, _sv_d_h, status_valid_h )\n    assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
                 'reg status_master_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_master_h)\n    `LATCH_P(b_clk_l, status_master_h, status_valid_h)\n    assign status_valid_l = ~(status_master_h | status_valid_h);')
         if path.name == 'mic.v':
+            # MIC CMK corrected-data interrupt is a UBI INT input on the
+            # backplane. Export the existing driven net at the board boundary.
+            text=replace_once(text,'output        wr_bus_err_int_l);',
+                'output        wr_bus_err_int_l,\n    output        corr_data_int_l);')
+            text=replace_once(text,'    wire        corr_data_int_l;','')
             # MIC18 E22 pin10 is DPM17 M CLK ENABLE H, unlike E22 pin5's
             # separate MIC05 M CLK ENA L input. Using the inverted net here
             # prevents E25 from latching a microtrap while memory stalls M CLK.
@@ -711,6 +717,11 @@ def prepare(model):
             # CPU TD Table 2-55 (p.2-236): ASL.R.P uses -(PL).
             text,count = re.subn(r'(`UC_ROT_ASL_R_P\s*:[^;]*?)pl_plus_sl_h\[4:0\]',r'\g<1>pl_q[4:0]',text)
             if count!=1:raise ValueError('SRK ASL.R.P position anchor changed')
+            # DC614 p.320: PL<-MSS rotates the most significant nonzero
+            # byte to SBUS<7:0>; SHF POS = M,N,0,0,0.
+            text,count = re.subn(r"(`UC_ROT_PL_MSS\s*:[^;]*?)3'b0, plmss_43_h",
+                                r"\g<1>plmss_43_h, 3'b000",text)
+            if count!=1:raise ValueError('SRK PL<-MSS byte rotation anchor changed')
         if path.name == 'srm.v':
             text = repair_srm_functions(text)
         if path.name == 'adk.v':

@@ -20,7 +20,7 @@ module srm_reference_tb;
                 for(operation=0;operation<4;operation=operation+1) begin
                     case(operation)
                         0: begin sec=`SEC_FPFRACT;expected={1'b0,(m[1]|(id==3)),m[0],m[7:4],r[7:6]};end
-                        1: begin sec=`SEC_BCDSWAP;expected={1'b0,(m[1]|(id==3)),m[0],m[3:2],m[5:4],m[7:6]};end
+                        1: begin sec=`SEC_BCDSWAP;expected={1'b0,m[1:0],m[3:2],m[5:4],m[7:6]};end
                         2: begin sec=`SEC_CVTPN;expected={1'b0,r[4],m[2],r[0],m[3],r[1],m[0],r[0],m[1]};end
                         3: begin sec=`SEC_CVTNP;expected={1'b0,r[4],r[6],r[0],r[2],m[4],m[6],m[0],m[2]};end
                     endcase

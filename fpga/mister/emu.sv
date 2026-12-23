@@ -224,6 +224,27 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     wire [31:0] wbus, mbus, cmi;
     wire [7:0] console_rx_data,console_tx_data;
     wire console_rx_valid,console_tx_ready,console_rx_toggle,console_tx_toggle,console_halt_l;
+    wire [7:0] cpu_tape_tx_data,tape_device_data;
+    wire cpu_tape_tx_toggle,cpu_tape_rx_toggle,tape_device_valid;
+    reg previous_tape_tx=0,previous_tape_rx=0,previous_tape_owner=1;
+    reg [7:0] cpu_tape_rx_data=0;
+    reg cpu_tape_rx_valid=0;
+    wire tape_owner_changed=rdm_active!=previous_tape_owner;
+    wire cpu_tape_reset=reset | boot_reset | ram_configuring | tape_owner_changed |
+                         cartridge_downloading | status[16];
+    wire cpu_tape_tx_valid=!rdm_active && cpu_tape_tx_toggle!=previous_tape_tx;
+    wire cpu_tape_rx_ready=!rdm_active && !cpu_tape_rx_valid && !cpu_tape_reset;
+    always @(posedge clk_sys) begin
+        previous_tape_owner<=rdm_active;
+        previous_tape_tx<=cpu_tape_tx_toggle;
+        previous_tape_rx<=cpu_tape_rx_toggle;
+        if(rdm_active || cpu_tape_reset) cpu_tape_rx_valid<=0;
+        else if(cpu_tape_rx_toggle!=previous_tape_rx) cpu_tape_rx_valid<=0;
+        else if(tape_device_valid && cpu_tape_rx_ready) begin
+            cpu_tape_rx_data<=tape_device_data;
+            cpu_tape_rx_valid<=1;
+        end
+    end
     reg [4:0] usec_divider=0;
     always @(posedge clk_sys) usec_divider<=usec_divider==24 ? 0 : usec_divider+1'b1;
     ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1),.MAIN_RAM(1)) machine(
@@ -235,6 +256,8 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .console_tx_ready(console_tx_ready),.console_rx_toggle(console_rx_toggle),
         .console_tx_toggle(console_tx_toggle),.console_tx_data(console_tx_data),
         .console_halt_l(console_halt_l),.usec_clk_h(usec_divider<12),
+        .tape_rx_data(cpu_tape_rx_data),.tape_rx_valid(cpu_tape_rx_valid),.tape_tx_ready(1'b1),
+        .tape_rx_toggle(cpu_tape_rx_toggle),.tape_tx_toggle(cpu_tape_tx_toggle),.tape_tx_data(cpu_tape_tx_data),
         .panel_boot_h(panel_boot), .panel_start_h(panel_start), .panel_lock_h(panel_lock),
         .reference_osc(oscillator_divider[3]), .host_clk(clk_sys),
         .reset(reset | test_reset | boot_reset | ram_configuring), .write(rdm_active ? rdm_write : boot_busy ? boot_write : test_busy ? test_write : write),
@@ -253,6 +276,9 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .terminal_rx_toggle(rdm_rx_toggle),.terminal_tx_toggle(rdm_tx_toggle),.terminal_tx_data(rdm_tx_data),
         .media_request(media_request),.media_address(media_address),.media_ready(media_ready),.media_data(media_data),
         .cartridge_present(cartridge_present),.tape_error(rdm_tape_error),.tape_reads(rdm_tape_reads),.tape_motion(rdm_tape_motion),
+        .cpu_tape_select(!rdm_active),.cpu_tape_reset(cpu_tape_reset),.cpu_tape_tx_valid(cpu_tape_tx_valid),
+        .cpu_tape_tx_data(cpu_tape_tx_data),.cpu_tape_rx_ready(cpu_tape_rx_ready),
+        .cpu_tape_rx_valid(tape_device_valid),.cpu_tape_rx_data(tape_device_data),
         .debug_pc(rdm_pc),.fault(rdm_fault));
     wire [121:0] display_status;
     mister_status_capture display_capture(.clk(clk_sys),

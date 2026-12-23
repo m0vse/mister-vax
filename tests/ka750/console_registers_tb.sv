@@ -8,10 +8,17 @@ module console_registers_tb;
     wire [31:0] out;
     wire rt,tt,halt_l;
     wire [7:0] tx;
+    wire [31:0] tape_out;
+    wire tape_rt,tape_tt,tape_irq;
+    wire [7:0] tape_tx;
     ka750_console dut(.reset(reset),.m_clk_l(m),.b_clk_l(b),.d_clk_enable_h(en),
-        .instr_fetch_h(fetch),.panel_lock_h(lock),.cs_wctrl_h(wc),.wbus_h(wb),.wbus_out_h(out),
+        .instr_fetch_h(fetch),.panel_lock_h(lock),.tape_select(1'b0),.cs_wctrl_h(wc),.wbus_h(wb),.wbus_out_h(out),
         .rx_data(rx),.rx_valid(valid),.tx_ready(ready),.rx_toggle(rt),.tx_toggle(tt),
         .tx_data(tx),.con_halt_l(halt_l),.debug_crar());
+    ka750_console tape(.reset(reset),.m_clk_l(m),.b_clk_l(b),.d_clk_enable_h(en),
+        .instr_fetch_h(fetch),.panel_lock_h(1'b1),.tape_select(1'b1),.cs_wctrl_h(wc),.wbus_h(wb),.wbus_out_h(tape_out),
+        .rx_data(rx),.rx_valid(valid),.tx_ready(ready),.rx_toggle(tape_rt),.tx_toggle(tape_tt),
+        .tx_data(tape_tx),.con_halt_l(),.serial_int_l(tape_irq),.debug_crar());
     task latch(input [5:0] f);begin wc=f;m=0;#2;m=1;#2;end endtask
     task data(input [7:0] v);begin wb={8'hff,v,16'hffff};b=0;#2;b=1;#2;end endtask
     task address(input [1:0] a);begin latch(6'h12);data({a,6'b0});end endtask
@@ -41,6 +48,18 @@ module console_registers_tb;
         lock=0;data(0);valid=0;latch(0);latch(0);
         if(dut.halt_pending!==1 || rt!==0 || halt_l!==0)
             $fatal(1,"Unlocked Ctrl/P did not request and enter halt");
+        // The second CON array decodes the odd WCTRL orders and has its own
+        // address and IE storage, while sharing the same WBUS pins.
+        latch(6'h13);data(8'h40);latch(6'h1b);#1;
+        if(tape_out!==32'hfdffffff || out!==32'hffffffff)$fatal(1,"TRAR readback or chip selection");
+        latch(6'h17);data(8'h40);latch(6'h1f);#1;
+        if(tape_out!==32'hffc0ffff || tape_irq!==0)$fatal(1,"TU58 TX status/interrupt enable");
+        latch(6'h13);data(8'h00);latch(6'h17);data(8'h04);
+        if(tape_tt!==1 || tape_tx!==8'h04)$fatal(1,"TU58 transmitter data register");
+        rx=8'h10;valid=1;latch(6'h1f);#1;
+        if(tape_out!==32'hff10ffff || tape_rt!==0)$fatal(1,"TU58 receiver data register");
+        data(0);if(tape_rt!==1)$fatal(1,"TU58 receiver did not acknowledge read");
+        if(tape.halt_pending!==0)$fatal(1,"TU58 byte incorrectly treated as console halt");
         $display("PASS: original CON register lanes, data/status alias, RX acknowledgement, TX backpressure, halt set/clear");
         $finish;
     end

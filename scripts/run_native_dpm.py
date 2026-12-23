@@ -136,6 +136,7 @@ def main():
     parser.add_argument('start', nargs='?', type=lambda value: int(value, 16))
     parser.add_argument('end', nargs='?', type=lambda value: int(value, 16))
     parser.add_argument('--required', action='store_true')
+    parser.add_argument('--shard', type=int, choices=range(3), help='Run one of the three CI required-span groups')
     parser.add_argument('--trace', action='store_true')
     parser.add_argument('--reuse', action='store_true')
     parser.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
@@ -150,7 +151,11 @@ def main():
             parser.error('Use --required or an explicit span')
         spans = [(int(row['start'],16),int(row['end'],16)) for row in
                  json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_dpm_spans']]
+        if args.shard is not None:
+            spans = spans[args.shard::3]
     else:
+        if args.shard is not None:
+            parser.error('--shard requires --required')
         if args.start is None:
             parser.error('Specify a span or --required')
         spans = [(args.start,args.end or args.start)]

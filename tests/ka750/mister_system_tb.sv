@@ -11,6 +11,7 @@ module mister_system_tb;
     wire [31:0] wbus;
     wire stopped,parity_error;
     ka750_system dut(.host_clk(host),.reference_osc(osc),.reset(reset),
+        .tape_rx_data(8'b0),.tape_rx_valid(1'b0),.tape_tx_ready(1'b1),
         .write(write),.address(address),.write_data(data),.host_read_data(read_data),
         .debug_cs(cs),.debug_wbus(wbus),.debug_stopped(stopped),.debug_parity(parity_error));
     // Operations: write register, masked compare, reset, finish.

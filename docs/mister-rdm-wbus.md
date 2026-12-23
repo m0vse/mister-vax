@@ -240,3 +240,23 @@ out PSL TP. Three repetitions each of 001 and 02A with deterministic
 variable DDR response timing pass in the sampled RTL simulation. The
 intermittent FPGA observations remain open pending physical retest;
 CI repeats both comparisons and checks ECKAC with varied DDR timing.
+
+On the e8be472 fitted image, physical MiSTer tests 02D–030 and 051–059
+completed successfully, and 001 passed on the reported run. The next CI
+revision targets 107 DPM tests, dividing the native monitor ranges among
+three concurrent jobs to accommodate the longer rotator iterations.
+Bounded runs complete 03F–041 and 042–050. DC614 p.320 specifies the
+PL<-MSS position as the byte-priority bits followed by three zero bits.
+The corrected byte rotation completes 060. ECKAB test 061 confirms that
+BCD swap preserves all data bits; the forced most-significant bit applies
+to FP FRACT. The revised SRM passes 060–063.
+
+The UBI now implements DC630 interrupt priority and REI checks (pp.150–161),
+including the original interrupt vector and pending-level register, and
+routing the real timer, serial, and MIC error inputs. Test 081 completes
+through the original monitor. The two DC611 CON arrays use separate
+register-address selections and the existing TU58 protocol controller is
+shared between the CPU and RDM byte paths. The original monitor completes
+06D–070 before the next clock stall at 071. The UNIBUS device request and
+grant sequencer and the full CPU tape boot sequence still require further
+integration and validation.
