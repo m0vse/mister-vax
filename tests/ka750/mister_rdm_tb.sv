@@ -127,16 +127,19 @@ task hex_number(input integer number);
   hex_digit(number[3:0]);
  end
 endtask
-task screenshot(input string name);
- integer file_handle,xx,yy;
+task automatic screenshot(input string name);
+ integer file_handle;
  begin
-  file_handle=$fopen(name,"w");$fwrite(file_handle,"P3\n1024 768\n255\n");
+  file_handle=$fopen(name,"w");
+  if(!file_handle)$fatal(1,"Could not open screenshot %s",name);
+  $fwrite(file_handle,"P3\n1024 768\n255\n");
   @(negedge dut.VGA_VS);@(posedge dut.VGA_DE);@(negedge dut.CLK_VIDEO);
-  for(yy=0;yy<768*1024;yy=yy+1)begin
+  repeat(768*1024)begin
    while(!dut.VGA_DE)@(negedge dut.CLK_VIDEO);
    $fwrite(file_handle,"%0d %0d %0d\n",dut.VGA_R,dut.VGA_G,dut.VGA_B);
    @(negedge dut.CLK_VIDEO);
   end
+  $fflush(file_handle);
   $fclose(file_handle);
  end
 endtask
@@ -168,8 +171,10 @@ initial begin
  if(range_mode && (native_start<1 || native_end<native_start || native_end>232))
   $fatal(1,"Invalid diagnostic span");
  if($value$plusargs("CYCLE_LIMIT=%d",cycle_limit))begin end
- if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)
+ if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)begin
   force dut.machine.execution.manual_wh_strobe=1'b0;
+  dut.pll.pixel_enabled=0;
+ end
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
  if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
  if(dut.cartridge_present)$fatal(1,"Slot must be empty at cold boot");

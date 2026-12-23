@@ -46,14 +46,18 @@ def run():
     # Both cold boots use identical firmware and the same compiled RTL.
     # The fault run writes only its own log; the normal run captures RAM
     # and screenshots. Independent simulations use separate CPU cores.
-    def execute(log_name, arguments):
+    def execute(log_name, arguments, workdir):
+        workdir.mkdir()
+        for directory in ('rdm', 'rom', 'diagnostics', 'panel'):
+            (workdir/directory).symlink_to(PROJECT/directory, target_is_directory=True)
         with (folder/log_name).open('w') as log:
             subprocess.run([str(output/'Vmister_rdm_tb')]+arguments,
-                           cwd=PROJECT,stdout=log,stderr=subprocess.STDOUT,
+                           cwd=workdir,stdout=log,stderr=subprocess.STDOUT,
                            timeout=1800,check=True)
+    normal_dir=output/'normal'
     with ThreadPoolExecutor(max_workers=2) as pool:
-        normal=pool.submit(execute,'rdm-console-test.log',['+REPLACEMENT='+str(replacement)])
-        fault=pool.submit(execute,'rdm-wbus-fault-test.log',['+NO_MANUAL_WH=1'])
+        normal=pool.submit(execute,'rdm-console-test.log',['+REPLACEMENT='+str(replacement)],normal_dir)
+        fault=pool.submit(execute,'rdm-wbus-fault-test.log',['+NO_MANUAL_WH=1'],output/'fault')
         normal.result()
         fault.result()
     log=(folder/'rdm-console-test.log').read_text()
@@ -69,12 +73,17 @@ def run():
     maintenance=[int(x,16) for x in re.findall(r'^DIAG WRITE f81d ([0-9a-fA-F]{2}) ',log,re.M)]
     if sum(maintenance[i:i+4]==[0x15,0x1d,0x15,0x05] for i in range(len(maintenance)))!=6:
         raise ValueError('Original WBUS maintenance-strobe sequence did not execute six times')
-    loaded=bytes(int(x,16) for x in (PROJECT/'rdm-loaded.mem').read_text().split())
+    loaded=bytes(int(x,16) for x in (normal_dir/'rdm-loaded.mem').read_text().split())
     expected,meta=next((d,m)for d,m in rt11_files((ROOT/'downloads/tu58/BE-S029O-DE.TAP').read_bytes())if m['name']=='ECKAA.EXE')
     if loaded!=expected:raise ValueError('Loaded monitor differs from original cartridge')
     from check_mister_console import ppm_png
-    ppm_png(PROJECT/'rdm-screen.ppm',folder/'rdm-screen.png')
-    ppm_png(PROJECT/'rdm-screen-132.ppm',folder/'rdm-screen-132.png')
+    for name in ('rdm-screen','rdm-screen-132'):
+        source=normal_dir/(name+'.ppm')
+        try:
+            ppm_png(source,folder/(name+'.png'))
+        except Exception:
+            shutil.copy2(source,folder/(name+'.ppm'))
+            raise
     # Reboot the same unmodified firmware with the repaired manual capture
     # disabled. Require the monitor's original compare failure at TPC 005C,
     # rather than counting a timeout or an unrelated CPU/clock error as success.
