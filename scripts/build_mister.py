@@ -75,7 +75,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     stages=[]
     for name,width in fields.items():
         mux=re.sub(r'\b'+name+r'\b',name+'_host',mux)
-        stages.append(f'(* altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [{width-1}:0] {name}_host_async;')
+        stages.append(f'(* preserve, altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [{width-1}:0] {name}_host_async;')
         stages.append(f'reg [{width-1}:0] {name}_host;')
         stages.append(f'always @(posedge clk_sys) begin {name}_host_async <= {name}; {name}_host <= {name}_host_async; end')
     # Place the new processes after the original declarations.
@@ -93,7 +93,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     stages=[]
     for name,width in osd_fields.items():
         pixels=re.sub(r'\b'+name+r'\b',name+'_pixel',pixels)
-        stages.append(f'(* altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [{width-1}:0] {name}_pixel_async;')
+        stages.append(f'(* preserve, altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [{width-1}:0] {name}_pixel_async;')
         stages.append(f'reg [{width-1}:0] {name}_pixel;')
         stages.append(f'always @(posedge clk_video) begin {name}_pixel_async <= {name}; {name}_pixel <= {name}_pixel_async; end')
     osd.write_text(host+'\n'.join(stages)+'\n'+pixels)
@@ -105,7 +105,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     anchor='\twire [15:0] lltune;'
     if top_text.count(anchor)!=1:raise ValueError('HDMI configuration anchor changed')
     top_text=top_text.replace(anchor,anchor+"""
-    (* altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
+    (* preserve, altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
     reg cfg_input_async=0, cfg_output_async=0;
     reg cfg_input=0,cfg_output=0;
     always @(posedge clk_ihdmi) begin
@@ -118,6 +118,22 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         lltune[5]&cfg_input,lltune[4]&cfg_output,lltune[3:0]&{4{cfg_input}}};
 """)
     top_text=top_text.replace('.lltune({16{cfg_done}} & lltune)', '.lltune(lltune_configured)')
+    aspect_start=top_text.index('always @(posedge clk_vid) begin\n\treg [11:0] hmini')
+    aspect_end=top_text.index('\nend',aspect_start)+len('\nend')
+    aspect=top_text[aspect_start:aspect_end]
+    aspect_fields={'VSET':12,'HSET':12,'WIDTH':12,'HEIGHT':12,'HDMI_PR':1,
+                   'arc1x':13,'arc1y':13,'arc2x':13,'arc2y':13,'LFB_EN':1,
+                   'LFB_HMIN':12,'LFB_HMAX':12,'LFB_VMIN':12,'LFB_VMAX':12,
+                   'FREESCALE':1,'LFB_FLT':1,'lowlat':1,'scaler_flt':3}
+    aspect_stages=[]
+    for name,width in aspect_fields.items():
+        aspect=re.sub(r'\b'+name+r'\b',name+'_aspect',aspect)
+        aspect_stages.append(f'(* preserve, altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [{width-1}:0] {name}_aspect_async;')
+        aspect_stages.append(f'reg [{width-1}:0] {name}_aspect;')
+        aspect_stages.append(f'always @(posedge clk_vid) begin {name}_aspect_async <= {name}; {name}_aspect <= {name}_aspect_async; end')
+    top_text=top_text[:aspect_start]+'\n'.join(aspect_stages)+'\n'+aspect+top_text[aspect_end:]
+    top_text=top_text.replace(".mode     ({~lowlat,LFB_EN ? LFB_FLT : |scaler_flt,2'b00})",
+                              ".mode     ({~lowlat_aspect,LFB_EN_aspect ? LFB_FLT_aspect : |scaler_flt_aspect,2'b00})")
     top.write_text(top_text)
     # MiSTer routes CLK_VIDEO through PLL-only inputs of its clock muxes.
     # Reuse the official core PLL wrapper at the conservative bring-up clock
@@ -268,6 +284,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         memory_mapping['sram_clock_edge']='rising'
         memory_mapping['write_sampling']='every active-enable rising fast-clock edge'
         shutil.copy2(ROOT/'fpga/mister/vax750-sampled.sdc',PROJECT/'vax750.sdc')
+    with (PROJECT/'vax750.sdc').open('a') as constraints:
+        constraints.write('\n'+(ROOT/'fpga/mister/video-cdc.sdc').read_text())
     qip=['set_global_assignment -name SEARCH_PATH vax/inc',
          'set_global_assignment -name VERILOG_MACRO "KA750_ROM=1"',
          'set_global_assignment -name SDC_FILE vax750.sdc']

@@ -9,14 +9,3 @@ derive_clock_uncertainty
 # Its first stage may sample changing buses; its second stage remains timed.
 # No CPU/RDM/cache/control-store endpoint is covered by this exception.
 set_false_path -to [get_registers {*|display_capture|sample_async[*]}]
-
-# HPS video statistics are observation only. The two-stage synchronization
-# boundary accepts transient samples; subsequent host read logic remains timed.
-set_false_path -to [get_registers {*|video_calc|*_host_async[*]}]
-
-# The framework's OSD settings and HDMI configuration enable change at
-# host-command rate. Only the first stage of their synchronizers is exempt.
-set_false_path -to [get_registers {*_osd|*_pixel_async[*]}]
-set_false_path -to [get_registers {cfg_input_async cfg_output_async}]
-# The display snapshots carry only human-facing observations.
-set_false_path -to [get_registers {*|panel_snapshot|sample_async[*] *|monitor_snapshot|sample_async[*] *|metadata|sample_async[*] *|terminal_selector|sample_async[*]}]

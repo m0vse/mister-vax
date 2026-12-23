@@ -7,7 +7,7 @@ module mister_video_snapshot #(parameter WIDTH=1)(
  output [WIDTH-1:0] stable_data
 );
 reg [WIDTH-1:0] source_snapshot;
-(* altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
+(* preserve, altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
 reg [WIDTH-1:0] sample_async;
 reg [WIDTH-1:0] sample_stable;
 always @(posedge source_clk)source_snapshot<=data;

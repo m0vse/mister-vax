@@ -17,6 +17,7 @@ foreach output {0 1} {
     report_timing -setup -to_clock $clock -npaths 40 -detail full_path \
         -file output_files/vax750.setup-core-$output.rpt
 }
+report_timing -setup -to_clock [get_clocks {pll_hdmi|pll_hdmi_inst|altera_pll_i|cyclonev_pll|counter[0].output_counter|divclk}] -npaths 40 -detail full_path -file output_files/vax750.setup-hdmi.rpt
 set result [open output_files/vax750.slacks.tsv w]
 puts $result "check\tworst_slack_ns"
 foreach kind {setup hold recovery removal} {
