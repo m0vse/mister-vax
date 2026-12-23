@@ -49,6 +49,10 @@ jobs:
         run: |
           python tests/ka750/timing_report_tb.py
           python scripts/check_mister.py
+      - name: Exhaustive HDMI scaler RGB maximum equivalence
+        run: |
+          sudo apt-get update && sudo apt-get install -y ghdl
+          python scripts/check_framework_video.py
       - name: Check keyboard, terminal and front-panel integration
         run: python scripts/check_mister_console.py
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL

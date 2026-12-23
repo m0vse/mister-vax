@@ -57,6 +57,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     if PROJECT.exists(): shutil.rmtree(PROJECT)
     PROJECT.mkdir(parents=True)
     framework(fetch)
+    from framework_video import adapt as adapt_framework_video
+    video_adaptation=adapt_framework_video(PROJECT/'sys/ascal.vhd')
     # MiSTer routes CLK_VIDEO through PLL-only inputs of its clock muxes.
     # Reuse the official core PLL wrapper at the conservative bring-up clock
     # selected by the manifest instead of the template's 20MHz.
@@ -179,9 +181,10 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
             for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/console-boot.hex')+
-                tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
+                ('sys/ascal.vhd',)+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
         'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),
+        'framework_video_adaptation':video_adaptation,
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,
         'front_panel_art':panel_art,

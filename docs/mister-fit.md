@@ -258,3 +258,25 @@ Internal analyzed timing passes; the existing 14 unconstrained input and 84
 output paths still prevent a complete board-level timing-closure claim.
 The earlier diagnostic image has a [user hardware report](hardware-validation.md);
 physical validation of this new console image is separate.
+
+## RAM-program build: HDMI maximum timing path
+
+The first START/CONTINUE fit (`8c30f41`, run51199942336) fitted at 49% ALMs
+and passed both native and sampled CPU regressions. Its setup failure was
+in the standard framework's HDMI adaptive scaler, from `o_h_lum_pix.r` to
+`o_poly_lum`: −0.155 ns at 148.5 MHz. The VAX sampled-state clock had
++8.056 ns setup slack. There were no unconstrained clocks or combinational
+loops. That image is not a verified timing pass.
+
+`scripts/framework_video.py` applies a reproducible adaptation to the pinned
+MiSTer `sys/ascal.vhd`: compute all three channel comparisons in parallel and
+select their maximum with mutually exclusive masks. The previous function
+selected max(R,G) before comparing that muxed result with B. Register stages,
+pixel values, clocks and timing constraints remain unchanged.
+
+`scripts/check_framework_video.py` extracts the actual original function from
+the hash-verified framework archive and the prepared VHDL function. GHDL
+compares both with the mathematical maximum for every one of the 16,777,216
+RGB input values. CI runs this before the new fit. The function hashes and
+prepared VHDL file hash are included in build provenance. Fit and timing results
+must still pass independently; functional equivalence alone is not closure.
