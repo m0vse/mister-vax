@@ -29,9 +29,10 @@ jobs:
             downloads/rdm/
             downloads/rdm-cpu/
             downloads/cartridges/
-          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json') }}
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
           restore-keys: mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
+      - run: python scripts/fetch_cartridges.py --fetch --seed-primary
       - run: python scripts/inspect_media.py --fetch
       - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
       - id: provenance
@@ -63,7 +64,6 @@ jobs:
       - name: Original RDM and TU58 on the exact synthesis RTL
         run: |
           sudo apt-get update && sudo apt-get install -y verilator
-          python scripts/fetch_cartridges.py --fetch
           python scripts/check_mister_rdm.py
       - name: Quartus framework pre-flow
         run: |
@@ -134,9 +134,10 @@ jobs:
             downloads/rdm/
             downloads/rdm-cpu/
             downloads/cartridges/
-          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json') }}
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
           restore-keys: mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
+      - run: python scripts/fetch_cartridges.py --fetch --seed-primary
       - run: python scripts/inspect_media.py --fetch
       - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
       - id: provenance

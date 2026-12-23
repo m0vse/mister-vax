@@ -31,6 +31,7 @@ python3 -m unittest discover -s tests -v
 python3 scripts/build.py --model ka750
 python3 scripts/test_rtl.py
 # Original TU58 WBUS diagnostic against the RDM register RTL:
+python3 scripts/fetch_cartridges.py --fetch --seed-primary
 python3 scripts/inspect_media.py --fetch
 python3 scripts/inspect_rom.py --fetch
 python3 scripts/run_wbus_diagnostic.py

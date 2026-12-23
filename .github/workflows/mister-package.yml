@@ -72,7 +72,7 @@ jobs:
             downloads/rdm/
             downloads/rdm-cpu/
             downloads/cartridges/
-          key: mister-package-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/cartridges.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json') }}
+          key: mister-package-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/cartridges.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridge-bundle.json') }}
           restore-keys: |
             mister-package-inputs-
             mister-inputs-

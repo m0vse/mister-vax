@@ -51,7 +51,13 @@ this internal byte link does not generate physical RS-232 waveforms.
 [Twenty preserved images](../firmware/cartridges.json) come from the
 [user-referenced software archive](https://iamvirtual.ca/VAX11/VAX-11-software.html).
 `python scripts/fetch_cartridges.py --fetch` verifies exact lengths and SHA-256
-hashes. They remain downloaded assets rather than committed firmware binaries.
+hashes. The [versioned build-input mirror](https://github.com/m0vse/mister-vax/releases/tag/tu58-media-20261223)
+keeps CI independent of the original site's anti-bot page. The ZIP's length and
+SHA-256 are pinned in `firmware/cartridge-bundle.json`; its source catalog and
+every extracted image must also match the original catalog before use.
+They remain downloaded assets rather than committed firmware binaries.
+`--seed-primary` supplies the original three media inputs to the existing
+inspection tools after that verification.
 The catalog preserves the archive descriptions, including differing filename
 and caption suffixes. Inclusion is not a claim that all VAX-native media can
 boot on the current CPU implementation.
