@@ -10,7 +10,7 @@ mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16)) dut(
  .clk(clk),.reset(reset),.panel_boot(2'b11),.panel_start(2'b11),.panel_lrd(2'b10),
  .panel_lock(1'b0),.panel_init_l(1'b1),.parity_error(1'b0),.cpu_running(1'b0),
  .machine_read(8'h5a),.terminal_rx_data(8'h41),.terminal_rx_valid(rx_valid),.terminal_tx_ready(1'b1),
- .cartridge_write(1'b0),.cartridge_address(18'b0),.cartridge_data(8'b0),.cartridge_present(1'b1));
+ .media_request(),.media_address(),.media_data(8'b0),.media_ready(1'b1),.cartridge_present(1'b1));
 task tick;begin @(negedge clk);end endtask
 task write_byte(input [15:0] a,input [7:0] d);
  begin address=a;data=d;wr=1;tick;wr=0;end

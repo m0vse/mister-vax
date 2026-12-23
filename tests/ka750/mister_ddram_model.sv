@@ -9,7 +9,7 @@ module mister_ddram_model(
     output reg [63:0] dout=0,
     output reg dout_ready=0
 );
-    reg [63:0] memory[0:1835007]; // architectural 14 MB maximum
+    reg [63:0] memory[0:1867775]; // architectural 14 MB plus 256 KiB TU58
     reg [3:0] cycle=0;
     reg pending=0;
     reg [20:0] read_address;
@@ -21,7 +21,7 @@ module mister_ddram_model(
         if(reset) pending<=0;
         else begin
             if((rd || we) && !busy) begin
-                if(address<29'h6000000 || address>=29'h61c0000 || burst_count!=1 || (rd && we))
+                if(address<29'h6000000 || address>=29'h61c8000 || burst_count!=1 || (rd && we))
                     $fatal(1,"Illegal DDRAM transaction");
                 if(we) for(lane=0;lane<8;lane=lane+1)
                     if(be[lane]) memory[address-29'h6000000][lane*8 +:8]<=din[lane*8 +:8];

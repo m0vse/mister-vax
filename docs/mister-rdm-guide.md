@@ -7,8 +7,8 @@ it has not yet been tested on a physical MiSTer.
 ## Install and reach MIC>
 
 1. Extract the ZIP and copy `_Computer` and `games` to the root of your MiSTer SD card.
-2. Launch `@RBF@`. The simulated panel shows the inserted `BE-S029O-DE` cartridge,
-   with its label printed on the cartridge inside the TU58 slot.
+2. Launch `@RBF@`. In F12 → **Load TU58 cartridge**, select `BE-S029O-DE.TAP`
+   from the supplied diagnostic cartridges. Its label appears inside the TU58 slot.
 3. The RDM starts automatically. Keep the key switch at **Local**.
    F12 → **Start RDM console** restarts it if needed.
 4. Press **Ctrl+D**. The original ROM performs its memory checks, prints the CPU
@@ -56,7 +56,7 @@ native monitor.
 
 F12 → **Load TU58 cartridge** accepts a raw 262,144-byte `.TAP` or `.BIN` image.
 The package includes 20 preserved diagnostic/update and console cartridges in
-`games/VAX750/Cartridges`. The default DPM tape is also embedded in the RBF.
+`games/VAX750/Cartridges`. Cartridge contents are stored in the MiSTer DDR3 memory.
 
 Loading restarts the RDM and clears the terminal. The slot shows `LOADING`
 until a complete image arrives. Recognized tapes show their printed ID;
@@ -67,8 +67,7 @@ unmounted, preventing partial media from appearing loaded.
 
 **Eject TU58 cartridge** makes the slot empty and restarts the RDM. Press
 Ctrl+D to return to `RDM>`. Reload a cartridge before using tape commands.
-A service reset preserves the cartridge contents. Reload this RBF to restore
-the embedded DPM cartridge after replacing it.
+A service reset preserves the cartridge contents. Reload the DPM TAP file to restore that cartridge after replacing it.
 
 Only the DPM cartridge's ECKAA-to-MIC> sequence is claimed verified here.
 The other preserved tapes include VAX-native diagnostics, console bootstrap

@@ -37,7 +37,7 @@ module vax750_cmi_ddram(
             if(reconfigure) begin reconfigure_pending<=1;initialized<=0;end
             if((abort_request || reconfigure || reconfigure_pending) && state!=IDLE && state!=CLEAR) cancelled<=1;
             case(state)
-                CLEAR: if(reconfigure_pending) begin
+                CLEAR: if(reconfigure_pending && (!we || !busy)) begin
                     we<=0;rd<=0;clear_address<=0;configured_bytes<=ram_bytes;reconfigure_pending<=0;
                 end else begin
                     address<=29'h6000000+clear_address;

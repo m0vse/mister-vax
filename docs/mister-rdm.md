@@ -5,7 +5,8 @@ The MiSTer boundary includes the corrected 8085, unchanged 8 KiB RDM firmware,
 controller. RDM ROM/RAM and a replaceable 256 KiB cartridge use synchronous
 block RAM. The RDM owns the existing DPM/MIC/CCS maintenance bus while selected;
 OSD actions switch ownership back to the VAX console or CPU smoke tests.
-The original RDM starts by default, with the DPM cartridge inserted.
+The original RDM starts by default with an empty slot. Load the DPM cartridge
+from the F12 menu before executing TE/C.
 
 `python scripts/check_mister_rdm.py` cold-boots the exact prepared synthesis RTL.
 Only HPS/PLL and DDR backing are test stimulus models. It enters Ctrl/D through
@@ -90,3 +91,16 @@ The hardware test guide is [here](mister-rdm-guide.md).
 
 Native diagnostic fixes and their evidence are described in
 [the WBUS monitor regression](mister-rdm-wbus.md).
+
+
+### DDR3 cartridge backing
+
+The removable 256 KiB cartridge occupies byte addresses 0x30e00000–0x30e3ffff,
+immediately above the maximum guest RAM range. The core does not allocate
+any block RAM for the cartridge image. A one-word cache fetches eight bytes
+at a time, and the tape controller waits for a valid cache word before it
+emits a data byte. HPS download writes wait for acceptance by the shared DDR
+port; the image is mounted only after the complete download is committed.
+A small arbiter holds an outstanding read until its response and keeps
+blocked commands stable. The included DPM TAP is loaded through the same
+interface as any other cartridge.

@@ -8,7 +8,7 @@ module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND
  input [7:0] machine_read,
  input [7:0] terminal_rx_data,input terminal_rx_valid,terminal_tx_ready,
  output reg terminal_rx_toggle=0,terminal_tx_toggle=0,output reg [7:0] terminal_tx_data=0,
- input cartridge_write,input [17:0] cartridge_address,input [7:0] cartridge_data,
+ output media_request,output [17:0] media_address,input [7:0] media_data,input media_ready,
  input cartridge_present,output tape_error,output [15:0] tape_reads,
  output [15:0] debug_pc,output reg fault=0);
 wire [15:0] bus_addr,stack_wr_addr,cpu_pc,cpu_sp;
@@ -37,15 +37,11 @@ assign write=bus_wr && bus_addr>=16'hf800 && !uart_selected;
 assign debug_pc=cpu_pc;
 (* ramstyle="M10K" *) reg [7:0] rom[0:8191];
 (* ramstyle="M10K" *) reg [7:0] ram_even[0:7167],ram_odd[0:7167];
-(* ramstyle="M10K" *) reg [7:0] cartridge[0:262143];
-initial begin $readmemh("rdm/RDM.mem",rom);$readmemh("rdm/cartridge.mem",cartridge);end
-reg [7:0] rom_q,even_q,odd_q,media_q;
-wire [17:0] media_address;
+initial begin $readmemh("rdm/RDM.mem",rom);end
+reg [7:0] rom_q,even_q,odd_q;
 always @(posedge clk)begin
  rom_q<=rom[bus_addr[12:0]];
  even_q<=ram_even[bus_addr[13:1]];odd_q<=ram_odd[bus_addr[13:1]];
- media_q<=cartridge[media_address];
- if(cartridge_write)cartridge[cartridge_address]<=cartridge_data;
  if(stack_wr && stack_wr_addr>=16'h8000 && stack_wr_addr<16'hb7ff)begin
   if(!stack_wr_addr[0])begin
    ram_even[stack_wr_addr[13:1]]<=stack_wr_data_lo;
@@ -70,7 +66,7 @@ ka750_rdm_uart_bank uart(.clk(clk),.reset(reset),.select(uart_selected),
 mister_tu58 #(.CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),.TURNAROUND_CYCLES(TAPE_TURNAROUND_CYCLES)) tape(
  .clk(clk),.reset(reset),.send_break(commands[19]),.host_valid(tx_valid[2]),.host_data(tx_data[23:16]),
  .device_valid(tape_valid),.device_data(tape_data),.device_ready(rx_enabled[2]),
- .present(cartridge_present),.media_address(media_address),.media_data(media_q),
+ .present(cartridge_present),.media_address(media_address),.media_data(media_data),.media_request(media_request),.media_ready(media_ready),
  .protocol_error(tape_error),.read_commands(tape_reads));
 wire reset_n=!reset;
     i8085_cpu cpu (

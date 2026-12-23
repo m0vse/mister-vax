@@ -219,7 +219,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         f'                32\'h{row["crc32"]}:cartridge_label<={i};\n'
         for i,row in enumerate(catalog['cartridges'],1)))
     sources += [PROJECT/'rdm_system.sv',PROJECT/'tu58.sv']
-    sources += [PROJECT/'ram_size.sv',PROJECT/'cmi_ddram.sv']
+    sources += [PROJECT/'ram_size.sv',PROJECT/'cmi_ddram.sv',PROJECT/'tu58_ddram.sv',PROJECT/'ddram_mux.sv']
     sources += [PROJECT/'video_timing.sv',PROJECT/'video_snapshot.sv']
     sources += [PROJECT/'console_boot.sv',PROJECT/'terminal.sv',PROJECT/'ka750_system.sv' ,PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
     state_mapping=None

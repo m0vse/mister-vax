@@ -20,3 +20,7 @@ class CmiRamTest(unittest.TestCase):
 
     def test_ddram_protocol_and_byte_lanes(self):
         self.simulate('cmi_ddram_tb',['fpga/mister/cmi_ddram.sv','fpga/mister/ram_size.sv'])
+
+    def test_shared_ddram_cartridge(self):
+        self.simulate('tu58_ddram_tb',['fpga/mister/tu58_ddram.sv',
+            'fpga/mister/ddram_mux.sv','tests/ka750/mister_ddram_model.sv'])

@@ -6,7 +6,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     pll pll(.refclk(CLK_50M),.rst(RESET),.outclk_0(clk_sys),.outclk_1(clk_video),.locked(pll_locked));
     wire [127:0] status;
     wire [1:0] buttons;
-    wire downloading, ioctl_wr;
+    wire downloading, ioctl_wr,tape_download_wait;
     wire test_busy,boot_busy,console_active,boot_failed,boot_reset,boot_write;
     wire [15:0] boot_address;
     wire [7:0] boot_data;
@@ -30,7 +30,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
         .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout),
-        .ioctl_wait((|settle_count) | test_busy | boot_busy), .ioctl_din(8'hff), .ioctl_upload_req(1'b0),
+        .ioctl_wait((|settle_count) | test_busy | boot_busy | tape_download_wait), .ioctl_din(8'hff), .ioctl_upload_req(1'b0),
         .status_menumask(16'b0), .status_set(1'b0), .info_req(1'b0)
     );
     reg [9:0] powerup=0;
@@ -93,9 +93,9 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         else if(status[15] || status[16] || (downloading && ioctl_index==2))rdm_active<=1;
     end
     wire cartridge_downloading=downloading && ioctl_index==2;
-    reg cartridge_previous=0,cartridge_present=1,cartridge_bad=0;
+    reg cartridge_previous=0,cartridge_present=0,cartridge_bad=0,cartridge_mount_pending=0;
     reg [18:0] cartridge_count=0;
-    reg [4:0] cartridge_label=1;
+    reg [4:0] cartridge_label=0;
     reg [31:0] cartridge_crc=32'hffffffff;
     function [31:0] crc_byte(input [31:0] crc,input [7:0] value);
         reg [31:0] c;integer bit_index;
@@ -107,24 +107,27 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     endfunction
     always @(posedge clk_sys)begin
         cartridge_previous<=cartridge_downloading;
-        if(status[16])cartridge_present<=0;
+        if(status[16] || asynchronous_reset)begin cartridge_present<=0;cartridge_mount_pending<=0;end
         if(cartridge_downloading && !cartridge_previous)begin
-            cartridge_present<=0;cartridge_bad<=0;
+            cartridge_present<=0;cartridge_bad<=0;cartridge_mount_pending<=0;
             cartridge_count<=ioctl_wr?1:0;
             cartridge_crc<=ioctl_wr?crc_byte(32'hffffffff,ioctl_dout):32'hffffffff;
-            if(ioctl_wr && ioctl_addr!=0)cartridge_bad<=1;
+            if(ioctl_wr && (ioctl_addr!=0 || tape_download_wait))cartridge_bad<=1;
         end else if(cartridge_downloading && ioctl_wr)begin
-            if(ioctl_addr!=cartridge_count || cartridge_count>=262144)cartridge_bad<=1;
+            if(ioctl_addr!=cartridge_count || cartridge_count>=262144 || tape_download_wait)cartridge_bad<=1;
             if(cartridge_count<262145)cartridge_count<=cartridge_count+1'b1;
             cartridge_crc<=crc_byte(cartridge_crc,ioctl_dout);
         end
         if(!cartridge_downloading && cartridge_previous)begin
-            cartridge_present<=!cartridge_bad && cartridge_count==262144;
+            cartridge_mount_pending<=!cartridge_bad && cartridge_count==262144;
             case(~cartridge_crc)
                 // CRC selects the printed label; SHA-256 pins package provenance.
                 `include "rdm/cartridge_crc.vh"
                 default:cartridge_label<=0;
             endcase
+        end
+        if(cartridge_mount_pending && !tape_download_wait && !cartridge_downloading && !status[16] && !asynchronous_reset)begin
+            cartridge_present<=1;cartridge_mount_pending<=0;
         end
     end
     wire rdm_reset=reset || !rdm_active || status[15] || status[16] || cartridge_downloading;
@@ -158,14 +161,38 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         else if(ram_reconfigure) ram_configuring<=1;
         else if(ram_initialized) ram_configuring<=0;
     wire console_start=ram_initialized && (status[11] || console_start_pending);
+    wire [28:0] cmi_ddr_address,tape_ddr_address;
+    wire [63:0] cmi_ddr_din,tape_ddr_din;
+    wire [7:0] cmi_ddr_be,tape_ddr_be;
+    wire cmi_ddr_rd,cmi_ddr_we,cmi_ddr_busy,cmi_ddr_ready;
+    wire tape_ddr_rd,tape_ddr_we,tape_ddr_busy,tape_ddr_ready;
+    wire media_request,media_ready;
+    wire [17:0] media_address;
+    wire [7:0] media_data;
+    mister_tu58_ddram cartridge_storage(
+        .clk(clk_sys),.power_reset(asynchronous_reset),
+        .invalidate(cartridge_downloading || status[16]),
+        .download_write(cartridge_downloading && ioctl_wr && ioctl_addr<262144),
+        .download_address(ioctl_addr[17:0]),.download_data(ioctl_dout),.download_wait(tape_download_wait),
+        .media_request(media_request),.media_address(media_address),.media_ready(media_ready),.media_data(media_data),
+        .busy(tape_ddr_busy),.dout(DDRAM_DOUT),.dout_ready(tape_ddr_ready),
+        .address(tape_ddr_address),.din(tape_ddr_din),.be(tape_ddr_be),.rd(tape_ddr_rd),.we(tape_ddr_we));
+    mister_ddram_mux shared_ddr(
+        .clk(clk_sys),.reset(asynchronous_reset),
+        .a_address(cmi_ddr_address),.a_din(cmi_ddr_din),.a_be(cmi_ddr_be),
+        .a_rd(cmi_ddr_rd),.a_we(cmi_ddr_we),.a_busy(cmi_ddr_busy),.a_ready(cmi_ddr_ready),
+        .b_address(tape_ddr_address),.b_din(tape_ddr_din),.b_be(tape_ddr_be),
+        .b_rd(tape_ddr_rd),.b_we(tape_ddr_we),.b_busy(tape_ddr_busy),.b_ready(tape_ddr_ready),
+        .busy(DDRAM_BUSY),.dout_ready(DDRAM_DOUT_READY),
+        .address(DDRAM_ADDR),.din(DDRAM_DIN),.be(DDRAM_BE),.rd(DDRAM_RD),.we(DDRAM_WE));
     vax750_cmi_ddram main_ram(.clk(clk_sys),.power_reset(asynchronous_reset),
         .abort_request(reset | test_reset | boot_reset),.reconfigure(ram_reconfigure),
         .ram_bytes(ram_bytes),.initialized(ram_initialized),.request(ram_request),
         .write_enable(ram_write),.word_address(ram_word_address),.write_data(ram_write_data),
         .byte_enable(ram_byte_enable),.ready(ram_ready),.read_data(ram_read_data),
-        .response_status(ram_response_status),.busy(DDRAM_BUSY),.burst_count(DDRAM_BURSTCNT),
-        .address(DDRAM_ADDR),.dout(DDRAM_DOUT),.dout_ready(DDRAM_DOUT_READY),
-        .din(DDRAM_DIN),.be(DDRAM_BE),.rd(DDRAM_RD),.we(DDRAM_WE));
+        .response_status(ram_response_status),.busy(cmi_ddr_busy),.burst_count(DDRAM_BURSTCNT),
+        .address(cmi_ddr_address),.dout(DDRAM_DOUT),.dout_ready(cmi_ddr_ready),
+        .din(cmi_ddr_din),.be(cmi_ddr_be),.rd(cmi_ddr_rd),.we(cmi_ddr_we));
     assign DDRAM_CLK=clk_sys;
     mister_console_boot bootstrap(.clk(clk_sys),.reset(reset),.start(console_start),
         .cancel(downloading | status[10] | status[15] | (rdm_active && !status[11])),.read_data(read_data),.busy(boot_busy),
@@ -224,8 +251,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .terminal_rx_data(console_rx_data),.terminal_rx_valid(rdm_active && console_rx_valid),
         .terminal_tx_ready(rdm_active && console_tx_ready),
         .terminal_rx_toggle(rdm_rx_toggle),.terminal_tx_toggle(rdm_tx_toggle),.terminal_tx_data(rdm_tx_data),
-        .cartridge_write(cartridge_downloading && ioctl_wr && ioctl_addr<262144),
-        .cartridge_address(ioctl_addr[17:0]),.cartridge_data(ioctl_dout),
+        .media_request(media_request),.media_address(media_address),.media_ready(media_ready),.media_data(media_data),
         .cartridge_present(cartridge_present),.tape_error(rdm_tape_error),.tape_reads(rdm_tape_reads),
         .debug_pc(rdm_pc),.fault(rdm_fault));
     wire [121:0] display_status;

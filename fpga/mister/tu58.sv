@@ -4,6 +4,7 @@ module mister_tu58 #(parameter CHARACTER_CYCLES=13021, TURNAROUND_CYCLES=52084)(
  input clk,reset,send_break,host_valid,input [7:0] host_data,
  output device_valid,output reg [7:0] device_data,input device_ready,
  input present,output [17:0] media_address,input [7:0] media_data,
+ output media_request,input media_ready,
  output reg protocol_error=0,output reg [15:0] read_commands=0);
 reg [7:0] cmd[0:11];
 reg [3:0] rx_index=0;
@@ -32,7 +33,8 @@ wire [18:0] available=19'd262144-requested_offset;
 wire [16:0] transfer_count=available<requested_count?available[16:0]:requested_count;
 wire [8:0] packet_end=state==DATA?{1'b0,length}+9'd3:9'd13;
 assign media_address=offset+index-2;
-assign device_valid=state!=IDLE && delay_count==0 && !paused && (!mrsp || credit) && !send_break && !reset;
+assign media_request=state==DATA && index>=2 && index<packet_end-1 && !reset && !send_break;
+assign device_valid=(!media_request || media_ready) && state!=IDLE && delay_count==0 && !paused && (!mrsp || credit) && !send_break && !reset;
 always @* begin
  device_data=0;
  if(state==CONTINUE)device_data=16;

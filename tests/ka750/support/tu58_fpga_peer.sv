@@ -13,6 +13,6 @@ always @(posedge clk)data<=cartridge[address];
 mister_tu58 #(.CHARACTER_CYCLES(CHARACTER_CYCLES),.TURNAROUND_CYCLES(TURNAROUND_CYCLES)) controller(
  .clk(clk),.reset(reset),.send_break(send_break),.host_valid(host_valid),.host_data(host_data),
  .device_valid(valid),.device_data(device_data),.device_ready(receive_enabled),
- .present(1'b1),.media_address(address),.media_data(data),.protocol_error(error),.read_commands());
+ .present(1'b1),.media_address(address),.media_data(data),.media_ready(1'b1),.media_request(),.protocol_error(error),.read_commands());
 always @(posedge clk)if(error)$fatal(1,"Bad host TU58 checksum or protocol");
 endmodule

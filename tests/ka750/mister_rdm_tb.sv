@@ -99,12 +99,31 @@ task screenshot(input string name);
  end
 endtask
 reg [7:0] replacement[0:262143];reg [4095:0] replacement_path;
+task insert_cartridge(input [4:0] expected_label);
+ integer n;
+ begin
+  dut.hps_io.downloading=1;@(negedge clk);
+  for(n=0;n<262144;n=n+1)begin
+   while(dut.hps_io.ioctl_wait)@(negedge clk);
+   dut.hps_io.address=n;dut.hps_io.data=replacement[n];dut.hps_io.wr=1;
+   @(negedge clk);dut.hps_io.wr=0;@(negedge clk);
+  end
+  while(dut.hps_io.ioctl_wait)@(negedge clk);
+  dut.hps_io.downloading=0;repeat(8)@(negedge clk);
+  if(!dut.cartridge_present || dut.cartridge_label!=expected_label || dut.cartridge_bad)
+   $fatal(1,"DDR cartridge/label failed");
+  for(n=0;n<262144;n=n+1)
+   if(ddr.memory[1835008+n/8][(n%8)*8 +:8]!==replacement[n])
+    $fatal(1,"Downloaded DDR cartridge byte %0d differs",n);
+ end
+endtask
 initial begin
  if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)
   force dut.machine.execution.manual_wh_strobe=1'b0;
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
  if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
- if(!dut.cartridge_present || dut.cartridge_label!=1)$fatal(1,"Built-in cartridge absent");
+ if(dut.cartridge_present)$fatal(1,"Slot must be empty at cold boot");
+ $readmemh("rdm/cartridge.mem",replacement);insert_cartridge(1);
  dut.hps_io.controls[15]=1;repeat(8)@(negedge clk);dut.hps_io.controls[15]=0;
  wait(dut.rdm.rx_enabled[1]);repeat(20000)@(negedge clk);control_d;
  wait(rdm_prompt_seen);@(negedge clk);
@@ -142,14 +161,7 @@ initial begin
  // Use the real byte downloader to replace the cartridge and identify its label.
  if(!$value$plusargs("REPLACEMENT=%s",replacement_path))$fatal(1,"Missing replacement tape");
  $readmemh(replacement_path,replacement);
- dut.hps_io.downloading=1;@(negedge clk);
- for(i=0;i<262144;i=i+1)begin
-  dut.hps_io.address=i;dut.hps_io.data=replacement[i];dut.hps_io.wr=1;
-  @(negedge clk);dut.hps_io.wr=0;@(negedge clk);
- end
- dut.hps_io.downloading=0;repeat(8)@(negedge clk);
- if(!dut.cartridge_present || dut.cartridge_label!=2 || dut.cartridge_bad)$fatal(1,"Replacement cartridge/label failed");
- for(i=0;i<262144;i=i+1)if(dut.rdm.cartridge[i]!==replacement[i])$fatal(1,"Downloaded cartridge byte %0d differs",i);
+ insert_cartridge(2);
  dut.hps_io.controls[16]=1;repeat(8)@(negedge clk);dut.hps_io.controls[16]=0;
  if(dut.cartridge_present)$fatal(1,"Cartridge eject failed");
  // Truncated downloads cannot leave the previous cartridge mounted.
