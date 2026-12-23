@@ -25,7 +25,7 @@ module ccc_state_tb;
             if(branch!==saved)$fatal(1,"ALUS changed with D clock disabled");en=1;
             ctl=6;tick;saved={sign^overflow,&z};
             if(branch!==saved)$fatal(1,"Signed ALUS");
-            ctl=0;tick;ctl=1;#2;if(branch!==saved)$fatal(1,"CTRL1 ALUS routing");
+            ctl=0;tick;ctl=9;#2;if(branch!==saved)$fatal(1,"CTRL9 ALUS routing");
         end
         // Initialize C through the actual CC write path, then execute both
         // instruction-specific operations and read the stored flags.
@@ -33,9 +33,9 @@ module ccc_state_tb;
         ctl=3;#2;if(out[3:0]!==1)$fatal(1,"MOVL must clear V and retain C");
         sign=1;ctl=14;tick;ctl=3;#2;
         if(out[3:0]!==9)$fatal(1,"MOVL negative flag");
-        opcode=8'hd6;sign=1;overflow=1;z=0;ctl=12;tick;ctl=3;#2;
-        if(out[3:0]!==11)$fatal(1,"INCL overflow/negative flags and retained C");
-        sign=0;overflow=0;z=15;ctl=12;tick;ctl=3;#2;
+        opcode=8'hd6;sign=1;overflow=1;z=0;carry=0;ctl=12;tick;ctl=3;#2;
+        if(out[3:0]!==11)$fatal(1,"INCL overflow/negative flags and carry");
+        sign=0;overflow=0;z=15;carry=0;ctl=12;tick;ctl=3;#2;
         if(out[3:0]!==5)$fatal(1,"INCL zero flag");
         $display("PASS: signed/unsigned ALUS, idle retention and D clock gating");$finish;
     end

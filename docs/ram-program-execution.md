@@ -1,5 +1,9 @@
 # Programs from RAM through the original console
 
+The MOV/INC-only recovery described below is the original milestone. See
+[native integer instruction recovery](native-integer-instructions.md) for the
+expanded 97-opcode table, circuit corrections, current CI scope and open probes.
+
 The original ROM's `S` (START) and `C` (CONTINUE) commands execute a small native
 VAX program deposited into CMI RAM. The test uses the actual DPM/MIC/CCS RTL;
 there is no host VAX instruction interpreter or substitute console parser.
@@ -37,8 +41,8 @@ single-letter commands; typing the full words is not supported by this parser.
   DPM10/DPM18: connect the actual IR bus to CCC and include CCC's WBUS
   contribution in the DPM wired-AND resolver. Release CCC's unused WBUS4 pin.
   DC610 pp.94–96 and CMT098 Table2 specify retained ALUS state, signed/unsigned
-  state and MOV/INC condition codes. Other instruction-specific CCC operations
-  remain unimplemented and deliberately produce unknown values.
+  state and MOV/INC condition codes. The expanded integer flag implementation and remaining unknown operations
+  are described in the follow-up linked above.
 - UBI15 E98 and DC630 pp.150–151: functional INT register subset for PSL
   IS/current mode/previous mode/IPL, ASTLVL and highest software priority.
   START writes these fields and HALT reads them to check privilege. Interrupt

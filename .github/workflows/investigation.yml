@@ -108,7 +108,7 @@ jobs:
         run: python scripts/run_console_firmware.py
       - name: Original console physical RAM round trips through native CMI RTL
         run: python scripts/run_console_memory.py
-      - name: Original console START and CONTINUE execute programs from RAM
+      - name: Original console executes integer RAM programs and checks flags
         run: python scripts/run_console_program.py
       - run: python scripts/run_wbus_diagnostic.py
       - run: python scripts/run_clock_diagnostic.py

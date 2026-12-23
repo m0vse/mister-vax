@@ -56,6 +56,7 @@ CI builds DPM, MIC and CCS separately and runs the original dedicated diagnostic
 
 The separate MiSTer fit now passes analyzed setup/hold/recovery/removal with zero unconstrained clocks and zero combinational loops, in the earlier verified configuration. See the [measured fit and remaining I/O coverage](docs/mister-fit.md). The sampled FPGA configuration passes ROM initialization/06B and forty other diagnostics locally and in CI; SPA 024 retains its documented baseline failure. This does not establish complete CPU self-test, OS boot or hardware validation.
 
+- [Native integer instruction recovery and execution scope](docs/native-integer-instructions.md)
 - [RTL fixes, evidence and remaining uncertainty](docs/rtl-build.md)
 - [Firmware recovery, original diagnostic tapes and remaining blockers](docs/firmware-recovery.md)
 - [WBUS diagnostic execution and RDM interface scope](docs/rdm-wbus.md)

@@ -428,9 +428,15 @@ def prepare(model):
                 'wbus_h_in & _alu_wbus_h & _spa_wbus_h & _but_wbus_h & _ccc_wbus_h;')
             text=replace_once(text,'wbus_h_out = _alu_wbus_h & _spa_wbus_h & _but_wbus_h;',
                 'wbus_h_out = _alu_wbus_h & _spa_wbus_h & _but_wbus_h & _ccc_wbus_h;')
-            text=replace_once(text,'.ir_h(8\'h0),', '.ir_h(instruction_h),')
+            text=replace_once(text,'.ir_h(8\'h0),', '.ir_h(ccc_instruction_h),')
             text=replace_once(text,'msid msid_instance (',
-                'wire [7:0] instruction_h;\n    msid msid_instance (\n        .ir_h(instruction_h),')
+                '''wire [7:0] instruction_h;
+    // MP01024 DPM10 E13 74LS374: IRD bus is registered on BUF M CLK L
+    // before it reaches CCC. Direct wiring exposes the next opcode too soon.
+    wire [7:0] ccc_instruction_h;
+    ka750_ccc_ir_buffer E13(.m_clk_l(buf_m_clk_l),.ir_h(instruction_h),.q_h(ccc_instruction_h));
+    msid msid_instance (
+        .ir_h(instruction_h),''')
             # DPM13 E92 TOK pin 5 drives DPM16/SAC timer-service input.
             # The upstream internal net has no driver; expose this missing chip
             # contribution so the system's functional TOK can supply it.
@@ -443,6 +449,20 @@ def prepare(model):
         if path.name in ('rom_82S137.v','rom_82S185.v'):
             # DPM18/19 PROM dumps describe pin values, not inverted SRAM data.
             text=replace_once(text,'CE ? (~stor[A])', 'CE ? stor[A]')
+        if path.name == 'microdec.v':
+            # DPM19 data-size mux is combinational, including DSIZE latch changes.
+            text=replace_once(text,'always @ ( dtype_h or disp_isize_h or dsize_sel_h )','always @*')
+            # CMT098 DEFIN: WCTRL=2F is MDR<-ZEXT(OSR), CCBR=BRATST.
+            # DPM20 E13 is a decode PROM; the upstream case omitted this row.
+            text=replace_once(text,"9'b000000zzz  : cc_rom_q_h", "9'b101111zzz  : cc_rom_q_h <= 4'h1; // MDR_OSR, BRATST\n            9'b000000zzz  : cc_rom_q_h")
+            # CC is independently encoded in DEFIN.MIC bits32:31. E13's
+            # general CC rows apply to WCTRL actions such as WDR<-WB (2E),
+            # not just WCTRL values matching the upstream zzz01z pattern.
+            for cc_bits in ('00','01','10','11'):
+                text=replace_once(text,"9'bzzz01z"+cc_bits+"0", "9'bzzzzzz"+cc_bits+"0")
+        if path.name == 'alp.v':
+            # DC608 p.64: extended M is selected only with MB EXTEND EN L low.
+            text=replace_once(text,'.ext_ena_h  ( mbxe_l     )', '.ext_ena_h  ( ~mbxe_l    )')
         if path.name == 'ccc.v':
             # DC610 p.94: ALU STATE clocks only for CC CTRL 5,6,7;
             # all other cycles retain it. CTRL 4 sources those stored bits.
@@ -451,20 +471,15 @@ def prepare(model):
             text=replace_once(text,'default: alu_state_h <= 2\'bxx;',
                 'default: alu_state_h <= alu_state_h;')
             text=replace_once(text,"4'b1: ccbr_h <= 2'bxx; //",
-                "4'b0001: ccbr_h <= alu_state_h; // DC610 p.94")
+                "4'b0001: ccbr_h <= {1'b0,branch_true_h}; // DC610 pp.93–94")
             text=replace_once(text,'assign wbus_out_h[3:0] = wmux_h;',
                 '''assign wbus_out_h[3:0] = wmux_h;
     assign wbus_out_h[4] = 1'b1;
-    // DC610 Table2: MOVB/W/L and INCB/W/L; preserve C in both.
-    // Leave unsupported opcode operations unknown, rather than invent flags.
     always @* begin
-        cc_op1_h=4'bxxxx;
-        cc_op2_h=4'bxxxx;
-        if(!comp_h && (ir_h==8'h90 || ir_h==8'hb0 || ir_h==8'hd0))
-            cc_op2_h={dz_psw_h[3:2],1'b0,cc_h[0]};
-        if(!comp_h && (ir_h==8'h96 || ir_h==8'hb6 || ir_h==8'hd6))
-            cc_op1_h={dz_psw_h[3:1],cc_h[0]};
+        `include "ccc_native_ops.vh"
     end''')
+            text=replace_once(text,'always @ ( cc_ctrl_h or dz_psw_h or alu_state_h )','always @*')
+            text=replace_once(text,'wire alus_5_1_h',"`include \"ccc_branch.vh\"\n    wire alus_5_1_h")
             text=replace_once(text,'always @ ( cmux_sel_h )','always @*')
             text=replace_once(text,'always @ ( wmux_sel_h )','always @*')
         if path.name == 'msid.v':

@@ -1,0 +1,61 @@
+`timescale 1ns/1ps
+// Independent DC610 pp.95–98 vectors through the actual stored CC interface.
+module ccc_integer_tb;
+    reg clk=1;
+    reg [3:0] ctl=10,z=0;
+    reg [1:0] size=2;
+    reg sign=0,carry_l=0,overflow=0;
+    reg [7:0] opcode=0,data=0;
+    wire [7:0] out;
+    dc610_ccc dut(.b_clk_l(clk),.d_clk_en_h(1'b1),.cc_ctrl_h(ctl),.d_size_h(size),
+        .wmuxz_h(z),.ir_h(opcode),.fpa_z_l(1'b1),.fpa_v_l(1'b1),.fpa_present_l(1'b1),
+        .wbus_31_h(sign),.wbus_15_h(sign),.wbus_h({sign,data[6:0]}),.wbus_out_h(out),
+        .aluv_31_h(overflow),.aluv_15_h(overflow),.aluv_7_h(overflow),
+        .aluc_31_l(carry_l),.aluc_15_l(carry_l),.aluc_7_l(carry_l));
+    task tick;begin #2;clk=0;#2;clk=1;#2;end endtask
+    integer group,variant,n,sz,op;
+    reg take;
+    reg [3:0] expected;
+    reg old_c,negative,zero,ov,borrow;
+    initial begin
+        for(sz=0;sz<4;sz=sz+1) for(group=0;group<9;group=group+1)
+        for(variant=0;variant<3;variant=variant+1) for(n=0;n<32;n=n+1) begin
+            size=sz;{negative,zero,ov,borrow,old_c}=n[4:0];
+            // Seed old C with opposite/new-result combinations, so retention
+            // cannot accidentally pass for an instruction that updates C.
+            sign=0;data={7'b0,old_c};ctl=10;tick;
+            sign=negative;z={4{zero}};overflow=ov;carry_l=borrow;
+            op=variant*32;
+            case(group)
+                0:begin opcode=8'h80+op;ctl=12;expected={negative,zero,ov,!borrow};end // ADD
+                1:begin opcode=8'h82+op;ctl=14;expected={negative,zero,ov,borrow};end // SUB
+                2:begin opcode=8'h91+op;ctl=12;expected={negative^ov,zero,1'b0,borrow};end // CMP
+                3:begin opcode=8'h95+op;ctl=12;expected={negative,zero,2'b00};end // TST
+                4:begin opcode=8'h96+op;ctl=12;expected={negative,zero,ov,!borrow};end // INC
+                5:begin opcode=8'h97+op;ctl=12;expected={negative,zero,ov,borrow};end // DEC
+                6:begin opcode=8'h8e+op;ctl=12;expected={negative,zero,ov,borrow};end // NEG
+                7:begin opcode=8'h88+op;ctl=14;expected={negative,zero,1'b0,old_c};end // BIS
+                8:begin opcode=8'h90+op;ctl=14;expected={negative,zero,1'b0,old_c};end // MOV
+            endcase
+            tick;ctl=3;#2;
+            if(out[3:0]!==expected)
+                $fatal(1,"CC opcode=%h size=%d vector=%d got=%b expected=%b",opcode,size,n,out[3:0],expected);
+        end
+        // DC610 pp.93–94 native branch truth table, all16 NZVC states.
+        for(n=0;n<16;n=n+1) for(op=18;op<32;op=op+1) if(op!=22 && op!=23) begin
+            sign=0;data=n;ctl=10;tick;opcode=op;ctl=1;#2;
+            case(op)
+                18:take=!n[2];19:take=n[2];
+                20:take=!(n[3]|n[2]);21:take=n[3]|n[2];
+                24:take=!n[3];25:take=n[3];
+                26:take=!(n[0]|n[2]);27:take=n[0]|n[2];
+                28:take=!n[1];29:take=n[1];
+                30:take=!n[0];31:take=n[0];
+            endcase
+            if(dut.ccbr_h!=={1'b0,take})$fatal(1,"Native branch opcode=%h NZVC=%h",opcode,n);
+        end
+        opcode=8'hff;ctl=12;tick;ctl=3;#2;
+        if(!$isunknown(out[3:0]))$fatal(1,"Unsupported operation silently invented flags");
+        $display("PASS: 3456 DEC CCC integer flag vectors, all data sizes; unknown unsupported operation");$finish;
+    end
+endmodule

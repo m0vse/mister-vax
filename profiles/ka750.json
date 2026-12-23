@@ -5,7 +5,7 @@
   "overlay": "models/ka750/overlay",
   "experimental": [
     "Conservative STATUS VALID request serialization in reconstructed cycle sequencer; not a recovered DEC equation",
-    "MOV/INC native IRDX PROM subset recovered from matching CMT098 routines; remaining auxiliary decode entries unverified",
+    "97 INTLOG native opcodes (776 IRDX entries) recovered from CMT098; other auxiliary decode groups remain unverified",
     "Functional INT PSL register subset; interrupt arbitration and REI vectors unimplemented"
   ],
   "boards": {
