@@ -106,7 +106,11 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
     guide_path=ROOT/('docs/mister-cmi-ram-guide.md' if main_ram else 'docs/mister-rom-console-guide.md' if firmware_console else f'docs/mister-test-guide{suffix}.md')
     guide=guide_path.read_text()
     guide=guide.replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf).replace('@SHORT@',short)
-    if program_execution:guide+='\n'+(ROOT/'docs/mister-program-test.md').read_text()
+    if program_execution:
+        guide=guide.replace('Virtual memory, START, CONTINUE and\nBOOT remain further bring-up work;',
+            'START and CONTINUE support the included MOV/INC/HALT test. Virtual memory,\nfull instruction support and BOOT remain further bring-up work;')
+        guide=guide.replace('## Reset and diagnostics',
+            (ROOT/'docs/mister-program-test.md').read_text()+'\n## Reset and diagnostics',1)
     files['README-FIRST.md']=guide.encode()
     files['TEST-RESULTS.md']=(ROOT/('docs/mister-cmi-ram-results.md' if main_ram else 'docs/mister-rom-console-results.md' if firmware_console else f'docs/mister-test-results{suffix}.md')).read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
     manifest={'format':1,'source_revision':inputs['source_revision'],'source_run':run['id'],

@@ -117,6 +117,7 @@ module mister_rom_console_tb;
         command("D/P/L 1000 56788FD0",">>>");
         command("D/P/L 1004 00501234",">>>");
         command("D/P/L 1008 000050D6",">>>");
+        command("D/G 0 0",">>>");
         command("S 1000","00001008  06");
         command("E/G 0","00000000      12345678");
         command("C","0000100B  06");

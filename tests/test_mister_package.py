@@ -167,6 +167,8 @@ class PackageTest(unittest.TestCase):
             self.assertTrue(json.loads(archive.read(prefix+'manifest.json'))['start_continue_ram_program'])
             guide=archive.read(prefix+'README-FIRST.md').decode()
             self.assertIn('S 1000',guide);self.assertIn('12345679',guide)
+            self.assertNotIn('Virtual memory, START, CONTINUE',guide)
+            self.assertLess(guide.index('S 1000'),guide.index('## Reset and diagnostics'))
 
 
 if __name__=='__main__':unittest.main()

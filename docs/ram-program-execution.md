@@ -11,6 +11,7 @@ Set the front panel to **Local**, power-on action **Halt**, and select
 D/P/L 1000 56788FD0
 D/P/L 1004 00501234
 D/P/L 1008 000050D6
+D/G 0 0
 S 1000
 E/G 0
 C
@@ -92,7 +93,7 @@ isolated removal of its correction.
 
 `scripts/run_console_program.py` deposits the program through the real console,
 checks both R0 results and both HALT resume PCs, and verifies every executed
-control-store word against the pinned dump. It drains its observational trace
+ROM word against the pinned dump. It drains its observational trace
 through RDM while the console is idle; it does not change architectural state.
 
 The MiSTer integration bench repeats the commands through keyboard events,

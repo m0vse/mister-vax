@@ -49,7 +49,7 @@ def run():
         if b'00000000  03\r\n>>>' not in startup:raise ValueError('Original console prompt/PC missing: '+repr(startup))
         checkpoint()
         commands=[('D/P/L 1000 56788FD0','>>>',1),('D/P/L 1004 00501234','>>>',1),
-            ('D/P/L 1008 000050D6','>>>',1),('S 1000','00001008  06',None),
+            ('D/P/L 1008 000050D6','>>>',1),('D/G 0 0','>>>',0),('S 1000','00001008  06',None),
             ('E/G 0','12345678',None),('C','0000100B  06',None),('E/G 0','12345679',None)]
         for text,expected,expected_transactions in commands:
             output=b''
