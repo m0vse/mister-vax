@@ -81,7 +81,7 @@ not execute another microprogram or change the holding register.
 | `wh-byte-2.RDM` | Byte 2 |
 | `wh-byte-3.RDM` | Byte 3, most significant byte |
 | `clock-status.RDM` | Bit 7 is 1, meaning stopped; bit 0 is not part of this check |
-| `execute-pointer.RDM` | `04` |
+| `execute-pointer.RDM` | `C4` (pointer `04`, clock controls `11` in bits 7–6) |
 | `trace-low.RDM` | `03` |
 | `trace-high.RDM` | `18`; together with trace-low this is `1803` |
 

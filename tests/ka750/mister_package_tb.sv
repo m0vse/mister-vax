@@ -92,13 +92,15 @@ module mister_package_tb;
                     $fatal(1,"Inspection file changed CPU capture");
             end
             readback("clock-status",8'h80,8'h80);
-            readback("execute-pointer",8'h04,8'hff);
+            // F827[7:6] return the requested CPU clock controls; the
+            // execution pointer occupies [5:0]. Check both fields.
+            readback("execute-pointer",8'hc4,8'hff);
             readback("trace-low",8'h03,8'hff);
             readback("trace-high",8'h18,8'hff);
             readback("wh-byte-0",patterns[n][7:0],8'hff);
             if(n==0) begin
                 dut.hps_io.controls[9]=1;settle;
-                if(dut.reset!==1 || dut.display_status[7:0]!==0)
+                if(dut.reset!==1 || dut.machine.execution.holding!==0 || dut.rdm_active!==1)
                     $fatal(1,"Local panel Reset did not clear captured CPU result");
                 dut.hps_io.controls[9]=0;settle;
             end
@@ -107,7 +109,8 @@ module mister_package_tb;
                 if(dut.reset!==0 || dut.machine.execution.holding!==patterns[n])
                     $fatal(1,"Secure panel Reset changed CPU capture");
                 dut.hps_io.controls[9]=0;service_reset;
-                if(dut.display_status[7:0]!==0) $fatal(1,"Secure service Reset failed");
+                if(dut.machine.execution.holding!==0 || dut.rdm_active!==1)
+                    $fatal(1,"Secure service Reset failed");
             end
             $display("PASS: actual emu downloader, literal-%08x, four WH bytes, STOP/pointer/trace",patterns[n]);
         end

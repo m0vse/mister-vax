@@ -61,6 +61,8 @@ nonzero marker:
    `games/VAX750/Diagnostics/CPU/literal-aaaaaaaa.RDM`.
 2. The console should say **FILE LOADED**, and show captured **WH AAAAAAAA**.
 3. With key Local, **Panel Reset** should clear WH to `00000000`.
+   Reset returns to the RDM console; load `Inspect/wh-byte-0.RDM` to select
+   the bus monitor again without changing the cleared capture.
 4. Reload the AA file from Local after service Reset. Change to Secure and
    select Panel Reset. WH should remain `AAAAAAAA`.
 5. Still in Secure, **Core Reset (service)** should clear WH. It is the
@@ -91,7 +93,8 @@ in hexadecimal directly on the console:
 The Inspect folder selects individual original RDM readback registers. The
 console's HOST/READ fields show their address/value in hex. WH byte 0 is at
 F830 and byte 3 at F833. `clock-status.RDM` requires bit 7 set;
-`execute-pointer.RDM` should read `04`, and trace-low/high should read `03`/`18`.
+`execute-pointer.RDM` should read `C4`: pointer `04` in bits 5–0 and clock
+controls `11` in bits 7–6. Trace-low/high should read `03`/`18`.
 Perform inspection loads without resetting if you want to keep the capture.
 Loading a file clears any previous automatic-test PASS indication, because
 that result does not certify the newly loaded program.
