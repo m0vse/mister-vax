@@ -9,13 +9,13 @@ module rdm_microcycle_tb;
     reg [13:0] cs=14'h1800;
     reg [7:0] cf=8'h77,control=0;
     reg [31:0] wbus=32'h11223344;
-    wire drive_wbus;
+    wire drive_wbus,vbus_load;
     wire stop_clock,trace_enable,read_valid;
     wire [7:0] data;
     wire [31:0] holding;
     wire [5:0] pointer;
     rdm_microcycle_control dut(host_clk,reset,enabled,capture,write,address,write_data,
-        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer,drive_wbus);
+        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer,drive_wbus,vbus_load);
     task maintenance(input [7:0] value);
         begin
             @(negedge host_clk);address=16'hf81d;write_data=value;write=1;
@@ -58,6 +58,11 @@ module rdm_microcycle_tb;
         wbus=32'hfedcba98;mclk=0;#5;
         if(holding!==32'hfedcba98) $fatal(1,"CF capture did not replace manual WH");
         reset=1;#5;if(holding!==0) $fatal(1,"shared WH reset");
+        reset=0;cf=8'h76;mclk=0;#5;mclk=1;#5;
+        if(!vbus_load)$fatal(1,"CF bit zero did not assert VBUS load");
+        cf=8'h77;#5;if(!vbus_load)$fatal(1,"Unlatched CF released VBUS load");
+        mclk=0;#5;mclk=1;#5;
+        if(vbus_load)$fatal(1,"CF VBUS load did not release");
         $display("PASS: CF latch/STOP, shared manual/M CLOCK WH capture, hold and byte order");$finish;
     end
     initial begin #1000;$fatal(1,"CF adapter timeout");end

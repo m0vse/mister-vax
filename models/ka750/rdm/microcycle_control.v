@@ -15,11 +15,14 @@ module rdm_microcycle_control(
     output read_valid,
     output reg [31:0] holding,
     output reg [5:0] execute_pointer,
-    output drive_wbus
+    output drive_wbus,
+    output vbus_load
 );
     reg [7:0] active_cf;
     assign drive_wbus = enabled && !active_cf[5];
     assign stop_clock = enabled && !active_cf[2];
+    // CF bit 0 drives the active-low visibility shift-register load.
+    assign vbus_load = enabled && !active_cf[0];
     assign trace_enable = enabled && !control_file[3];
     assign read_valid = enabled && (address==16'hf827 ||
         (address>=16'hf830 && address<=16'hf833));

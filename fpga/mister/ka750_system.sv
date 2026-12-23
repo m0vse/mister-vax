@@ -55,7 +55,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     assign external_wbus=rdm_wbus_drive & mic_wbus_drive &
         (CONSOLE ? console_wbus & timer_wbus & psl_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
-    wire cf_stop_clock, cf_trace_enable, exec_read_valid,trap_clock_stop;
+    wire cf_stop_clock, cf_trace_enable, exec_read_valid,trap_clock_stop,cf_vbus_load;
     wire [7:0] exec_read_data;
     wire [31:0] holding;
     wire [5:0] execute_pointer;
@@ -174,7 +174,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_address(cs_address),.control_file(control_file),.dcs_control(dcs_control),
         .wbus(resolved_wbus),.stop_clock(cf_stop_clock),.trace_enable(cf_trace_enable),
         .read_data(exec_read_data),.read_valid(exec_read_valid),.holding(holding),
-        .execute_pointer(execute_pointer),.drive_wbus(cf_drive_wbus));
+        .execute_pointer(execute_pointer),.drive_wbus(cf_drive_wbus),.vbus_load(cf_vbus_load));
     rdm_wbus_registers wd_registers(.clk(host_clk),.reset(reset),.write(write),
         .address(address),.write_data(write_data),.read_data(wd_read_data),.read_valid(wd_read_valid),
         .write_valid(wd_write_valid),.wbus_in(resolved_wbus),.wbus_data(wd_data),
@@ -183,7 +183,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .host_clk(host_clk), .reset(reset), .write(write), .address(address),
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
         .write_valid(rd_write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
-        .m_clk_l(m_clk_l), .cf_trace_enable(cf_trace_enable), .microtrap_l(mic_utrap_l), .cs_address(cs_address), .vbus_parallel(visibility),
+        .m_clk_l(m_clk_l), .cf_trace_enable(cf_trace_enable), .microtrap_l(mic_utrap_l),.cf_vbus_load(cf_vbus_load), .cs_address(cs_address), .vbus_parallel(visibility),
         .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
         .address_drive(rdm_address_drive), .dcs_control(dcs_control),.trap_clock_stop(trap_clock_stop));

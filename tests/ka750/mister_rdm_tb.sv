@@ -63,6 +63,14 @@ always @(negedge clk)begin
  previous_tx=dut.rdm_tx_toggle;
  if(diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr>=16'hf800)
   $display("DIAG WRITE %h %h WBUS=%h WH=%h",dut.rdm.bus_addr,dut.rdm.bus_data_out,dut.machine.resolved_wbus,dut.machine.holding);
+ if(range_mode && diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf81e && dut.rdm.bus_data_out[4])
+  $display("MIC VBUS CAPTURE vbus=%010h dtype=%h isize=%h dsize=%h select=%h xb=%b longlit_l=%b istrm=%b lit=%h",
+    dut.machine.visibility,dut.machine.dpm.msid_instance.microdec_instance.dtype_h,
+    dut.machine.dpm_isize,dut.machine.dpm_size,
+    dut.machine.dpm.msid_instance.microdec_instance.dsize_sel_h,
+    dut.machine.mic_msrc_xb,dut.machine.dpm.msid_instance.microdec_instance.long_lit_l,
+    dut.machine.dpm.msid_instance.microdec_instance.istrm_h,
+    dut.machine.dpm.msid_instance.microdec_instance.lit_h);
  if(diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf81d)
   $display("DIAG DRIVERS CS=%h WORD=%h DPM=%h MIC=%h CON=%h TIMER=%h PSL=%h WD=%h",dut.machine.cs_address,dut.machine.control_word,dut.machine.dpm_wbus,dut.machine.mic_wbus_drive,dut.machine.console_wbus,dut.machine.timer_wbus,dut.machine.psl_wbus,dut.machine.wd_data);
  if(diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf81d)

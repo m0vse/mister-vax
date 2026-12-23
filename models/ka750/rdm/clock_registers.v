@@ -8,7 +8,7 @@ module rdm_clock_registers(
     output reg [7:0] read_data,
     output read_valid, write_valid,
     input reference_osc, b_clk_l, m_clk_l,
-    input cf_trace_enable, microtrap_l,
+    input cf_trace_enable, microtrap_l, cf_vbus_load,
     input [13:0] cs_address,
     input [39:0] vbus_parallel,
     output [1:0] clk_ctrl_h,
@@ -88,8 +88,8 @@ module rdm_clock_registers(
             match_hi <= 0;
             match_lo <= 0;
             vbus <= 0;
-        end else if (write) begin
-            case (address)
+        end else begin
+            if(write)case (address)
                 16'hf802: dcscr <= write_data;
                 16'hf804: match_lo <= write_data;
                 16'hf81e: begin
@@ -102,6 +102,9 @@ module rdm_clock_registers(
                         vbus <= {1'b0,vbus[39:1]};
                 end
             endcase
+            // The 74LS165 parallel inputs are live while SH/LD is low.
+            // Hold the last captured values when the CF load is released.
+            if(cf_vbus_load) vbus<=vbus_parallel;
         end
     end
 endmodule

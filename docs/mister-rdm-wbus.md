@@ -143,6 +143,13 @@ the documented clock/address/trap boundary.
 
 DPM21 (print set PDF p.39, E58/E50 DH through DA) also now supplies
 all sixteen DPM visibility scan signals from actual DPM/timer wiring.
-The remaining 24 scan positions belong to other boards. Test 014
-still identifies a missing visibility bit, so that diagnostic is
-outside the required 001–013 range.
+The remaining 24 scan positions belong to other boards. Test 014 still failed after connecting those signals because the original
+microcode used the control-file V_BUS_STROBE (bit 0), not the host
+RDCTRL BUS_LOAD (bit 4). ECKAA p.40 defines the active-low control-file
+order, and DPM21 wires the RDM V LOAD H signal to the two 74LS165
+shift/load pins. The clock register model now samples the actual
+visibility pins throughout the asserted latched CF load interval and
+retains them on release. Both the latch and retained readback are
+tested independently. An uninterrupted original monitor run
+then completed tests 001–01E (30 diagnostics).
+Test 01F exposes a separate RBS pointer comparison failure.

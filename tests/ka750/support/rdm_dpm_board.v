@@ -34,7 +34,7 @@ assign write_valid=clock_write || wd_write || store_write;
 rdm_clock_registers clocks(.host_clk(clk),.reset(reset),.write(write),
  .address(address),.write_data(write_data),.read_data(clock_data),.read_valid(clock_valid),
  .write_valid(clock_write),.reference_osc(clk),.b_clk_l(b_clk_l),.m_clk_l(m_clk_l),
- .cf_trace_enable(cf_trace),.microtrap_l(1'b1),.cs_address(cs_address),.vbus_parallel(visibility),
+ .cf_trace_enable(cf_trace),.microtrap_l(1'b1),.cf_vbus_load(1'b0),.cs_address(cs_address),.vbus_parallel(visibility),
  .clk_ctrl_h(requested_clk_ctrl),.dc_low(dc_low),.rd_control(rd_control),
  .clock_stopped(clock_stopped),.micro_addr_inh_l(micro_addr_inh_l),
  .address_drive(rdm_address),.dcs_control(dcs_control));

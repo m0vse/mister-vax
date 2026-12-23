@@ -4,14 +4,15 @@ module rdm_trap_halt_tb;
     reg [15:0] address=0;
     reg [7:0] data=0;
     reg [13:0] cs=0;
+    reg vbus_load=0;reg [39:0] visibility=0;
     wire trap_stop;
     wire [7:0] result;
     always #5 clk=~clk;
     rdm_clock_registers dut(.host_clk(clk),.reset(reset),.write(write),
         .address(address),.write_data(data),.read_data(result),.read_valid(),
         .write_valid(),.reference_osc(clk),.b_clk_l(1'b1),.m_clk_l(m_clk),
-        .cf_trace_enable(trace),.microtrap_l(microtrap_l),.cs_address(cs),
-        .vbus_parallel(40'b0),.clk_ctrl_h(),.dc_low(),.rd_control(),.clock_stopped(),
+        .cf_trace_enable(trace),.microtrap_l(microtrap_l),.cf_vbus_load(vbus_load),.cs_address(cs),
+        .vbus_parallel(visibility),.clk_ctrl_h(),.dc_low(),.rd_control(),.clock_stopped(),
         .micro_addr_inh_l(),.address_drive(),.dcs_control(),.trap_clock_stop(trap_stop));
     task control(input [7:0] value);
         begin
@@ -46,6 +47,11 @@ module rdm_trap_halt_tb;
         control(0);if(trap_stop!==0)$fatal(1,"Master halt disable did not release latch");
         edge_m(14'h1804,0);expect_vector(14'h1804);
         trace=0;control(8'h28);edge_m(14'h002f,1);expect_vector(14'h002f);
+        // CF visibility load is level-sensitive, then retained.
+        vbus_load=1;visibility=40'h123456789a;repeat(2)@(negedge clk);
+        visibility=40'habcdef0123;repeat(2)@(negedge clk);
+        vbus_load=0;visibility=0;repeat(2)@(negedge clk);
+        if(dut.vbus!==40'habcdef0123)$fatal(1,"CF visibility load did not retain latest pins");
         $display("PASS: RDM real trap-vector capture, halt enable, retention and release");$finish;
     end
 endmodule
