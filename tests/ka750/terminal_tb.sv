@@ -31,6 +31,20 @@ module terminal_tb;
     endtask
     integer i;
     initial begin
+        // Check every ROM entry used by the raster, including margins.
+        #1;
+        for(i=0;i<2048;i=i+1) begin
+            if(dut.geometry80[i] !== ((i>=72 && i<952) ?
+                (12'h800 | (((i-72)/11)<<3) | ((((i-72)%11)*2)/3)) : 0))
+                $fatal(1,"80-column geometry at %d",i);
+            if(dut.geometry132[i] !== ((i>=50 && i<974) ?
+                (12'h800 | (((i-50)/7)<<3) | ((i-50)%7)) : 0))
+                $fatal(1,"132-column geometry at %d",i);
+        end
+        for(i=0;i<1024;i=i+1)
+            if(dut.geometry_y[i] !== ((i>=208 && i<768) ?
+                (11'h400 | (((i-208)/22)<<4) | ((((i-208)%22)*2)/3)) : 0))
+                $fatal(1,"Vertical geometry at %d",i);
         repeat(4) tick;reset=0;active=1;repeat(4226) tick;
         if(!ready) $fatal(1,"Terminal clear did not release backpressure");
         stroke(8'h23);stroke(8'h4a);receive("D");receive("/");

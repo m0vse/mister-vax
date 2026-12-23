@@ -59,6 +59,28 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     framework(fetch)
     from framework_video import adapt as adapt_framework_video
     video_adaptation=adapt_framework_video(PROJECT/'sys/ascal.vhd')
+    # HPS video statistics were read directly from the video domain in
+    # the framework. With separate core and pixel clocks, sample them twice
+    # before the host's read mux. These values are observation only.
+    hps=PROJECT/'sys/hps_io.sv'
+    hps_text=hps.read_text()
+    start=hps_text.index('module video_calc\n')
+    end=hps_text.index('endmodule',start)
+    video_calc=hps_text[start:end]
+    fields={'vid_int':2,'vid_nres':8,'vid_hcnt':32,'vid_vcnt':32,
+            'vid_ccnt':32,'vid_pixrep':8,'vid_de_h':16,'vid_de_v':8,'vid_fclks':24}
+    mux_start=video_calc.index('always @(posedge clk_sys)')
+    mux_end=video_calc.index('reg [31:0] vid_hcnt',mux_start)
+    mux=video_calc[mux_start:mux_end]
+    stages=[]
+    for name,width in fields.items():
+        mux=re.sub(r'\b'+name+r'\b',name+'_host',mux)
+        stages.append(f'(* altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [{width-1}:0] {name}_host_async;')
+        stages.append(f'reg [{width-1}:0] {name}_host;')
+        stages.append(f'always @(posedge clk_sys) begin {name}_host_async <= {name}; {name}_host <= {name}_host_async; end')
+    # Place the new processes after the original declarations.
+    video_calc=video_calc[:mux_start]+mux+video_calc[mux_end:]+'\n'.join(stages)+'\n'
+    hps.write_text(hps_text[:start]+video_calc+hps_text[end:])
     # MiSTer routes CLK_VIDEO through PLL-only inputs of its clock muxes.
     # Reuse the official core PLL wrapper at the conservative bring-up clock
     # selected by the manifest instead of the template's 20MHz.
@@ -224,7 +246,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
             for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/font-hd.hex','diagnostics/console-boot.hex',
-                         'rtl/pll.v','rtl/pll/pll_0002.v','panel/front-panel.mem','panel/pointers.mem','panel/label-regions.vh')+
+                         'rtl/pll.v','rtl/pll/pll_0002.v','sys/hps_io.sv','panel/front-panel.mem','panel/pointers.mem','panel/label-regions.vh')+
                 ('sys/ascal.vhd','rdm/RDM.mem','rdm/cartridge.mem','rdm/cartridge_labels.vh','rdm/cartridge_crc.vh')+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
         'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),

@@ -8,8 +8,9 @@ rendered pixels, independently of the MiSTer scaler's selected HDMI mode.
 The original core PLL supplies two related outputs: 25 MHz for CPU/RDM/memory
 interfaces and 65 MHz for video. No DEC strobe becomes an FPGA clock. Core
 timing, maintenance recovery and TU58 character spacing retain their previous
-timebase. Both generated clocks and their crossings remain timed, with no
-asynchronous-clock timing exemption.
+timebase. Both generated clocks are constrained. Video-to-host measurement statistics
+use a two-stage observation synchronizer. Only its first stage is exempt from
+setup and hold analysis; the host read mux remains timed.
 
 ## Display boundary
 
@@ -23,6 +24,9 @@ The paper uses a 32-line buffer and a 24-line viewport that follows the cursor.
 Both 80 and 132 columns use the same text height and 22-pixel line pitch.
 Only horizontal pitch changes: eleven pixels for 80 columns, seven for 132.
 Both use the public-domain Fixed 6x13 font, scaled vertically identically.
+Registered geometry ROMs resolve pixel coordinates before the character RAM
+address stage. The four-cycle terminal pipeline is matched by the panel,
+bus monitor and raster sync outputs.
 Narrowing clamps
 an off-screen cursor; changing width preserves the character buffer without
 reflowing existing lines. Font source and notice are in `third_party/x11-fixed`.

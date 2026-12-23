@@ -129,14 +129,55 @@ module mister_terminal(
     mister_video_snapshot #(.WIDTH(25)) metadata(.source_clk(clk),.pixel_clk(pixel_clk),
         .data({cx,cy,top,state,columns_132,rdm_active,tape_fault,failed,input_overrun}),
         .stable_data({video_cx,video_cy,video_top,video_state,video_wide,video_rdm,video_tape_fault,video_failed,video_overrun}));
-    wire [9:0] yy=y-208;
-    wire [5:0] row=yy/22;
+    // The raster geometry is constant. Use synchronous ROMs instead of
+    // synthesizing division and remainder networks on the pixel clock.
+    reg [11:0] geometry80[0:2047],geometry132[0:2047];
+    reg [10:0] geometry_y[0:1023];
+    integer pixel;
+    initial begin
+        for(pixel=0;pixel<2048;pixel=pixel+1) begin
+            geometry80[pixel]=0;
+            geometry132[pixel]=0;
+            if(pixel>=72 && pixel<952)
+                geometry80[pixel]=12'h800 | (((pixel-72)/11)<<3) | ((((pixel-72)%11)*2)/3);
+            if(pixel>=50 && pixel<974)
+                geometry132[pixel]=12'h800 | (((pixel-50)/7)<<3) | ((pixel-50)%7);
+        end
+        for(pixel=0;pixel<1024;pixel=pixel+1) begin
+            geometry_y[pixel]=0;
+            if(pixel>=208 && pixel<768)
+                geometry_y[pixel]=11'h400 | (((pixel-208)/22)<<4) | ((((pixel-208)%22)*2)/3);
+        end
+    end
+    reg [11:0] h80,h132;
+    reg [10:0] vgeometry;
+    reg wide1;
+    always @(posedge pixel_clk) begin
+        h80<=geometry80[x];h132<=geometry132[x];
+        vgeometry<=geometry_y[y];wide1<=video_wide;
+    end
+    wire [11:0] hgeometry=wide1 ? h132 : h80;
+    wire [5:0] row=vgeometry[9:4];
     wire [4:0] view_skip=video_cy>23 ? video_cy-23 : 0;
     wire [4:0] view_top=video_top+view_skip;
-    wire [10:0] text_x=x-(video_wide ? 50 : 72);
-    wire [7:0] column=video_wide ? text_x/7 : text_x/11;
-    wire text_visible=video_wide ? (x>=50 && x<974) : (x>=72 && x<952);
+    wire [7:0] column=hgeometry[10:3];
+    wire text_visible=hgeometry[11];
     wire [12:0] video_address=physical_row(row-1'b1,view_top)*13'd132+column;
+    reg [25:0] blink=0;
+    reg [12:0] read_address;
+    reg [5:0] read_column;
+    reg read_banner,read_body,read_cursor,read_visible;
+    reg [2:0] read_fx;
+    reg [3:0] read_fy;
+    always @(posedge pixel_clk) begin
+        read_address<=video_address;
+        read_column<=column;
+        read_banner<=row==0 && text_visible && column<40;
+        read_body<=row>=1 && row<=24 && text_visible;
+        read_cursor<=text_visible && row==({1'b0,video_cy-view_skip}+6'd1) && column==video_cx && blink[25] && video_state==1;
+        read_visible<=vgeometry[10];
+        read_fx<=hgeometry[2:0];read_fy<=vgeometry[3:0];
+    end
     reg [319:0] banner;
     always_comb begin
         banner="                                        ";
@@ -149,22 +190,22 @@ module mister_terminal(
     reg [3:0] fy1,fy2;
     reg visible1,visible2,cursor1,cursor2,banner1,banner2;
     reg [7:0] glyph;
-    reg [25:0] blink=0;
     always @(posedge pixel_clk) begin
         blink<=blink+1'b1;
-        if((row==0) && text_visible && column<40) character<=banner[319-column*8 -:8];
-        else if(row>=1 && row<=24 && column<(video_wide ? 132 : 80) && text_visible) character<=cells[video_address];
+        if(read_banner) character<=banner[319-read_column*8 -:8];
+        else if(read_body) character<=cells[read_address];
         else character<=32;
-        fx1<=video_wide ? text_x%7 : ((text_x%11)*2)/3;fy1<=((yy%22)*2)/3;fx2<=fx1;fy2<=fy1;
-        visible1<=x<1024 && y>=208 && y<768;visible2<=visible1;
-        cursor1<=text_visible && row==({1'b0,video_cy-view_skip}+6'd1) && column==video_cx && blink[25] && video_state==1;
-        cursor2<=cursor1;banner1<=row==0;banner2<=banner1;
+        fx1<=read_fx;fy1<=read_fy;fx2<=fx1;fy2<=fy1;
+        visible1<=read_visible;visible2<=visible1;
+        cursor1<=read_cursor;cursor2<=cursor1;
+        banner1<=read_banner;banner2<=banner1;
         glyph<=font[{character,fy1}];
     end
-    reg [10:0] paper_x1,paper_x2;
-    reg [9:0] paper_y1,paper_y2;
+    reg [10:0] paper_x0,paper_xa,paper_x1,paper_x2;
+    reg [9:0] paper_y0,paper_ya,paper_y1,paper_y2;
     always @(posedge pixel_clk)begin
-        paper_x1<=x;paper_x2<=paper_x1;paper_y1<=y;paper_y2<=paper_y1;
+        paper_x0<=x;paper_xa<=paper_x0;paper_x1<=paper_xa;paper_x2<=paper_x1;
+        paper_y0<=y;paper_ya<=paper_y0;paper_y1<=paper_ya;paper_y2<=paper_y1;
     end
     wire tractor_margin=(paper_x2>=25 && paper_x2<43) || (paper_x2>=981 && paper_x2<999);
     wire [4:0] hole_y=(paper_y2-208)%32;
