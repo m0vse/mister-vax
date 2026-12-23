@@ -229,7 +229,7 @@ module dpm_clock_bridge_tb;
         .host_clk(host_clk), .reset(reset), .write(write), .address(address),
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
         .write_valid(rd_write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
-        .m_clk_l(trace_m_clk_l), .cf_trace_enable(cf_trace_enable), .cs_address(cs_address), .vbus_parallel(visibility),
+        .m_clk_l(trace_m_clk_l), .cf_trace_enable(cf_trace_enable), .microtrap_l(1'b1), .cs_address(cs_address), .vbus_parallel(visibility),
         .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
         .address_drive(rdm_address_drive), .dcs_control(dcs_control));

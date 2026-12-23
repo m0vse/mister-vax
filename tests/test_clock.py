@@ -1,6 +1,7 @@
 """Original CPU Clock diagnostic on the real DPM; no clock/status stubs."""
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -27,6 +28,15 @@ class ClockTest(unittest.TestCase):
         self.hardware = RtlRdm(self.executable, self.path/'test.log', cwd=self.rtl)
         self.addCleanup(self.hardware.close)
         self.hardware.initialize_clock_fixture()
+
+    def test_rdm_trap_halt_latches_real_vector_and_releases(self):
+        exe = self.path/'trap-halt.vvp'
+        subprocess.run(['iverilog','-g2012','-s','rdm_trap_halt_tb','-o',str(exe),
+                        str(ROOT/'tests/ka750/rdm_trap_halt_tb.sv'),
+                        str(ROOT/'models/ka750/rdm/clock_registers.v')],
+                       check=True,capture_output=True,text=True,timeout=30)
+        result = subprocess.run(['vvp',str(exe)],check=True,capture_output=True,text=True,timeout=30)
+        self.assertIn('PASS: RDM real trap-vector',result.stdout)
 
     def test_halt_and_run_status_follow_dpm_edges(self):
         h = self.hardware

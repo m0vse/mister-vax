@@ -11,6 +11,7 @@ wire [1:0] requested_clk_ctrl;
 wire [13:0] rdm_address,dpm_address,cs_address;
 wire [31:0] dpm_wbus,wd_data,external_wbus,resolved_wbus;
 wire wd_enable,cf_drive,cf_stop,cf_trace;
+wire [1:0] effective_clk_ctrl=cf_stop ? 2'b00 : requested_clk_ctrl;
 wire [79:0] physical_word,control_word;
 wire [7:0] control_file;
 wire [39:0] visibility;
@@ -27,13 +28,13 @@ assign read_valid=clock_valid || exec_valid || wd_valid;
 // STATUS TRAP_OFF is high with no diagnostic breakpoint/trap source active;
 // CMI is idle. The remaining status bits come from clock/visibility registers.
 assign read_data=address==16'hf806 ? (clock_data|8'h02) :
-                 address==16'hf827 ? {requested_clk_ctrl[0],requested_clk_ctrl[1],exec_data[5:0]} :
+                 address==16'hf827 ? {~effective_clk_ctrl[0],~effective_clk_ctrl[1],exec_data[5:0]} :
                  exec_valid?exec_data:clock_valid?clock_data:wd_read;
 assign write_valid=clock_write || wd_write || store_write;
 rdm_clock_registers clocks(.host_clk(clk),.reset(reset),.write(write),
  .address(address),.write_data(write_data),.read_data(clock_data),.read_valid(clock_valid),
  .write_valid(clock_write),.reference_osc(clk),.b_clk_l(b_clk_l),.m_clk_l(m_clk_l),
- .cf_trace_enable(cf_trace),.cs_address(cs_address),.vbus_parallel(visibility),
+ .cf_trace_enable(cf_trace),.microtrap_l(1'b1),.cs_address(cs_address),.vbus_parallel(visibility),
  .clk_ctrl_h(requested_clk_ctrl),.dc_low(dc_low),.rd_control(rd_control),
  .clock_stopped(clock_stopped),.micro_addr_inh_l(micro_addr_inh_l),
  .address_drive(rdm_address),.dcs_control(dcs_control));
@@ -69,7 +70,7 @@ ka750_dpm dpm(.sac_reset_h(reset),.cs_addr_in_h(cs_address),
  .cs_wctrl_h(control_word[30:25]),.cpu_osc_in_h(clk),.mic_mem_stall_h(1'b0),
  .wbus_h_in(external_wbus),.mbus_l_in(32'hffffffff),.msrc_xb_h(1'b0),
  .mic_utrap_l(1'b1),.gen_dest_inh_l(1'b1),.fpa_trap_l(1'b1),.fpa_stall_l(1'b1),
- .clk_ctrl_h(cf_stop?2'b00:requested_clk_ctrl),.wcs_present_l(1'b1),
+ .clk_ctrl_h(effective_clk_ctrl),.wcs_present_l(1'b1),
  .b_clk_l(b_clk_l),.m_clk_l(m_clk_l),.cs_addr_h(dpm_address),
  .disable_hi_next_h(disable_hi_next_h),.cs_par_err_h(parity_error),.wbus_h_out(dpm_wbus));
 endmodule

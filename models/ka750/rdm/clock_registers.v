@@ -8,7 +8,7 @@ module rdm_clock_registers(
     output reg [7:0] read_data,
     output read_valid, write_valid,
     input reference_osc, b_clk_l, m_clk_l,
-    input cf_trace_enable,
+    input cf_trace_enable, microtrap_l,
     input [13:0] cs_address,
     input [39:0] vbus_parallel,
     output [1:0] clk_ctrl_h,
@@ -17,7 +17,8 @@ module rdm_clock_registers(
     output clock_stopped,
     output micro_addr_inh_l,
     output [13:0] address_drive,
-    output [7:0] dcs_control
+    output [7:0] dcs_control,
+    output reg trap_clock_stop
 );
     reg [7:0] dcscr, rdctrl, match_hi, match_lo;
     reg [13:0] cs_trap;
@@ -64,9 +65,21 @@ module rdm_clock_registers(
     // CSTRP is supplied only by the actual control-store address bus at M
     // CLOCK. Trace enable must be asserted; changing CSAMR alone cannot fill it.
     // Ending edge of the active-low pulse; physical RDM edge remains provisional.
+    // RDCTRL bits 3 and 5 enable the master halt and microtrap halt.
+    // Observe the actual MIC UTRAP L signal at the microinstruction latch
+    // edge, when the DPM drives the trap vector on the CS address bus.
+    wire trap_enabled=rdctrl[3] && rdctrl[5];
+    wire clear_trap_halt=reset || !trap_enabled;
+    always @(posedge m_clk_l or posedge clear_trap_halt) begin
+        if(clear_trap_halt) trap_clock_stop<=0;
+        else if(!microtrap_l) trap_clock_stop<=1;
+    end
     always @(posedge m_clk_l or posedge reset) begin
         if (reset) cs_trap <= 0;
-        else if (dcscr[2] || cf_trace_enable) cs_trap <= cs_address;
+        else if (!trap_clock_stop) begin
+            if ((trap_enabled && !microtrap_l) || dcscr[2] || cf_trace_enable)
+                cs_trap <= cs_address;
+        end
     end
     always @(posedge host_clk) begin
         if (reset) begin

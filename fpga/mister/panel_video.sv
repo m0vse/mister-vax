@@ -1,4 +1,4 @@
-// Native 1024x208 panel, two pixel-clock pipeline. Four-bit antialiased
+// Native 1024x208 panel, three pixel-clock pipeline. Four-bit antialiased
 // background plus compact live pointer masks keep block-RAM use bounded.
 module vax750_panel_video(
     input clk,
@@ -18,13 +18,13 @@ module vax750_panel_video(
         $readmemb("panel/pointers.mem",pointers);
         $readmemh("diagnostics/font-hd.hex",font);
     end
-    reg [3:0] pixel;
-    reg [10:0] px;
-    reg [9:0] py;
+    reg [3:0] pixel,pixel1;
+    reg [10:0] px,px1;
+    reg [9:0] py,py1;
     reg [3:0] marker_index;
     reg [5:0] marker_x,marker_y;
-    reg marker_here,marker_visible;
-    reg [1:0] marker_coverage;
+    reg marker_here,marker_visible,marker_visible1;
+    reg [1:0] marker_coverage,marker_coverage1;
     always_comb begin
         marker_index=0;marker_x=0;marker_y=0;marker_here=0;
         if(y>=56 && y<120) begin
@@ -44,19 +44,26 @@ module vax750_panel_video(
         endcase
     end
     wire [7:0] label_x=x-310;
-    wire [3:0] label_cell=label_x/7;
+    reg [3:0] label_cell,label_row;
     wire [7:0] label_character=label_text[87-label_cell*8 -:8];
     reg [7:0] label_glyph;
-    reg [2:0] label_column;
-    reg label_visible;
+    reg [2:0] label_column,label_column1;
+    reg label_visible,label_visible1;
     always @(posedge clk)begin
-        px<=x;py<=y;
-        if(x<1024 && y<208)pixel<=art[{y[7:0],x[9:0]}];else pixel<=0;
-        marker_coverage<=pointers[{marker_index,marker_y,marker_x}];
-        marker_visible<=marker_here;
-        label_glyph<=font[{label_character[6:0],y[3:0]-4'd12}];
-        label_column<=label_x%7;
-        label_visible<=x>=310 && x<387 && y>=76 && y<89;
+        px1<=x;py1<=y;px<=px1;py<=py1;
+        if(x<1024 && y<208)pixel1<=art[{y[7:0],x[9:0]}];else pixel1<=0;
+        pixel<=pixel1;
+        marker_coverage1<=pointers[{marker_index,marker_y,marker_x}];
+        marker_coverage<=marker_coverage1;
+        marker_visible1<=marker_here;marker_visible<=marker_visible1;
+        // Register the label geometry before the character mux/font ROM.
+        label_cell<=label_x/7;
+        label_row<=y[3:0]-4'd12;
+        label_column1<=label_x%7;
+        label_visible1<=x>=310 && x<387 && y>=76 && y<89;
+        label_glyph<=font[{label_character[6:0],label_row}];
+        label_column<=label_column1;
+        label_visible<=label_visible1;
     end
     reg [23:0] color;
     reg lit;

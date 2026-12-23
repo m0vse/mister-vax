@@ -45,9 +45,9 @@ integer b_edges=0,m_edges=0;
 always @(negedge dut.b_clock)b_edges=b_edges+1;
 always @(negedge dut.m_clock)m_edges=m_edges+1;
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
- $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d",
+ $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d UTRAP=%b LATCH=%b VECTOR=%h",
   dut.machine.cs_address,dut.machine.control_file,dut.machine.execution.active_cf,
-  dut.machine.execute_pointer,b_edges,m_edges);
+  dut.machine.execute_pointer,b_edges,m_edges,dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,dut.machine.mic_vector);
 always @(negedge clk)begin
  cycles=cycles+1;
  if(dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf80a)begin $display("LOCAL TX WRITE %h PC=%h",dut.rdm.bus_data_out,dut.rdm_pc);$fflush();end

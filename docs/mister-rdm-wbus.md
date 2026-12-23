@@ -94,11 +94,55 @@ preserves the 80-bit word and a different executing CF.
 
 The original ECKAB test 007 listing (PDF pp.84–85) requires a stop at
 1803 and WH=55555555; the DPM12 literal path is documented separately.
-With the readback implemented, the original monitor runs diagnostics
-002–00C consecutively. Test 001's PCS detection and test 00D's remaining
-clock-stop issue after a long test span are tracked separately. Test 00D passes
-when requested by itself (DI TE:D D), and CI checks that span independently. The early-suite CI regression
+With this readback implemented, the original monitor first progressed
+through diagnostics 002–00C consecutively. The subsequent clock-mode
+and microtrap corrections extend the native span to 001–013. The early-suite CI regression
 uses the actual captured original ECKAA image, PS/2 commands and DDR
 cartridge path. Its independent pixel clock model is paused during the
 diagnostic-only run; the normal monitor and display checks still exercise
 the real display clock.
+
+
+## Effective clock-mode readback
+
+The original ECKAA BURST_CLOCK routine (PDF p.196, lines 7597–7635) starts
+the clock by asserting the active-low DCS control bits and then polls both
+F827 high bits. A nonzero field means stop to this routine. A longer test
+span made this defect reproducible: during test 00D, the monitor observed
+F827=C4 while microinstruction 1804 was still executing, wrote HALT and
+reported the wrong stopped address. A cold 00D happened to finish before
+the first poll.
+
+F827 now returns the inverted effective positive SAC clock-control inputs,
+including the CF STOP override, with the execution pointer in bits 5:0.
+DPM17 and the DC617 SAC function table establish the positive HALT/RUN pin
+polarity; ECKAA pp.40 and 42 establish the readback bit positions and
+p.196 establishes their use. The RDM circuit drawing itself is unavailable.
+The native board regression exercises all four control modes, and the
+original monitor range regression exercises the failure boundary.
+
+
+## PCS probe with no L0008 installed
+
+ECKAB test 001 (PDF pp.59–64) expects an absent optional PCS to generate
+a machine check and the masked Bus Error Register value 0A000000. The
+original ROM already generated the NXM microvector, which was observed
+on the actual CS bus at 0028 with MIC UTRAP L asserted. However the
+clock continued into the ROM exception handler. The RDM now latches
+the actual CS address at the M-clock edge of an enabled microtrap
+(RDCTRL master halt and trap halt enables, bits 3 and 5; ECKAA PDF
+p.41 and CPU_INIT p.161). It requests HALT and preserves CSTRP until
+the monitor disables the halt. The original ECKAA handler then reads
+the real BER via diagnostic microcode. CI requires the 0028 vector,
+the NXM bit comparison and the quiet monitor completion.
+
+The KA750 CPU Technical Description, section 2.2.6 microsequencing,
+describes microtraps at the end of a microcycle and MIC vector selection.
+The exact L0006 circuit remains unrecovered; this implementation uses
+the documented clock/address/trap boundary.
+
+DPM21 (print set PDF p.39, E58/E50 DH through DA) also now supplies
+all sixteen DPM visibility scan signals from actual DPM/timer wiring.
+The remaining 24 scan positions belong to other boards. Test 014
+still identifies a missing visibility bit, so that diagnostic is
+outside the required 001–013 range.

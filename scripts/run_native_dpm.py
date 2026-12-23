@@ -29,6 +29,27 @@ def compile_monitor(output):
     return output/'Vmister_rdm_tb'
 
 
+def monitor_result(transcript, start, end):
+    """Accept only the documented bounded-range completion transcript."""
+    banner = re.search(rb'DPM\(L0002\)-V[0-9.]+\r\n', transcript)
+    body = transcript[banner.end():] if banner else b''
+    tokens = [int(t,16) for t in re.findall(rb'(?<![0-9A-F])([0-9A-F]{2,3}),', body)]
+    quiet = (re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
+             and tokens == list(range(start,end+1)))
+    return tokens, quiet
+
+
+def pcs_absent_probe(log):
+    """Observe the real machine-check vector and the monitor's BER read."""
+    vector = re.search(r'^MIC M EDGE CS=0028 .*UTRAP=0 LATCH=0 VECTOR=8$',log,re.M | re.I)
+    values = re.findall(r'^DIAG READ f83([0-3]) ([0-9a-f]{2})$',log[vector.end():],re.M | re.I) if vector else []
+    if len(values)<4 or [index for index,_ in values[:4]]!=list('0123'):
+        return {'passed':False}
+    ber = sum(int(value,16) << (8*int(index)) for index,value in values[:4])
+    return {'passed':(ber & 0x0f000000)==0x0a000000,'vector':'0028',
+            'bus_error_register':f'{ber:08X}'}
+
+
 def run_span(executable, start, end, folder, trace=False, timeout=3600):
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
@@ -40,7 +61,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
             target.symlink_to(PROJECT/directory, target_is_directory=True)
     command = [str(executable), f'+MIC_START={start:X}', f'+MIC_END={end:X}',
                '+CYCLE_LIMIT=500000000', '+MIC_NO_VIDEO']
-    if trace:
+    if trace or start==1:
         command.append('+MIC_TRACE')
     with log_path.open('w') as log:
         try:
@@ -52,19 +73,15 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
     log = log_path.read_text(errors='replace')
     transcript = bytes(int(byte, 16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', log, re.M))
     (folder/'terminal.txt').write_bytes(transcript)
-    # MIC prints test numbers as comma-separated hexadecimal tokens. The
-    # diagnostic banner precedes these, so exclude command echoes and versions.
-    banner = re.search(rb'DPM\(L0002\)-V[0-9.]+\r\n', transcript)
-    body = transcript[banner.end():] if banner else b''
-    tokens = [int(t, 16) for t in re.findall(rb'(?<![0-9A-F])([0-9A-F]{2,3}),', body)]
+    tokens, quiet = monitor_result(transcript, start, end)
     loaded_path = folder/'rdm-loaded.mem'
     loaded = bytes.fromhex(loaded_path.read_text()) if loaded_path.exists() else b''
     expected = next(data for data, meta in rt11_files((ROOT/'downloads/tu58/BE-S029O-DE.TAP').read_bytes())
                     if meta['name']=='ECKAA.EXE')
     firmware_verified = loaded == expected
-    passed = (firmware_verified and returncode == 0 and 'MIC RANGE' in log and banner is not None
-              and transcript.endswith(b'MIC>') and b'?' not in body
-              and b'UNEXPECTED CLOCK' not in body and tokens == list(range(start, end+1)))
+    pcs_probe = pcs_absent_probe(log) if start==1 else None
+    passed = ((pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
+              and quiet)
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     report = {'status': 'passed' if passed else 'failed',
               'source_revision': inputs['source_revision'],
@@ -72,6 +89,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
               'start': f'{start:03X}', 'end': f'{end:03X}', 'passed': passed,
               'returncode': returncode, 'firmware_verified': firmware_verified, 'loaded_sha256': sha256(loaded), 'printed_tests': [f'{t:03X}' for t in tokens],
               'terminal': transcript.decode('ascii', errors='replace')}
+    if pcs_probe is not None:
+        report['pcs_absent_probe']=pcs_probe
     for directory in ('rdm','rom','diagnostics','panel'):
         (folder/directory).unlink()
     (folder/'execution.json').write_text(json.dumps(report, indent=2)+'\n')

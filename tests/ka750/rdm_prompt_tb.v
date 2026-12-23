@@ -99,7 +99,7 @@ always @(posedge clk)if(reset_n)begin
   else if(bus_addr==16'hf821)bus_data_in<={fp_lock,pb_init_l,3'b111,rd_control[2:0]};
   else if(bus_addr==16'hf806)bus_data_in<=8'h02; // Idle DPM: no active trap, no CMI transaction.
   else if(bus_addr==16'hf820)bus_data_in<={lrd,2'b00,fp_start,fp_boot};
-  else if(bus_addr==16'hf827)bus_data_in<={~dcs_control[5],~dcs_control[6],6'b0};
+  else if(bus_addr==16'hf827)bus_data_in<={dcs_control[5],dcs_control[6],6'b0};
   else if(bus_addr>=16'hf822 && bus_addr<=16'hf825)bus_data_in<=0; // Static DPM address inputs.
   else $fatal(1,"Unmapped read %h PC=%h",bus_addr,cpu_pc);
  end

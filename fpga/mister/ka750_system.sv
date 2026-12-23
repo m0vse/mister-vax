@@ -50,11 +50,12 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire wd_manual_enable, cf_drive_wbus, wd_write_valid;
     wire [31:0] rdm_wbus_drive = (cf_drive_wbus || wd_manual_enable) ? wd_data : 32'hffffffff;
     wire [31:0] console_wbus,timer_wbus,psl_wbus;
-    wire timer_service,proc_init_l;
+    wire timer_service,timer_int_l,proc_init_l;
+    wire dpm_uvctr;
     assign external_wbus=rdm_wbus_drive & mic_wbus_drive &
         (CONSOLE ? console_wbus & timer_wbus & psl_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
-    wire cf_stop_clock, cf_trace_enable, exec_read_valid;
+    wire cf_stop_clock, cf_trace_enable, exec_read_valid,trap_clock_stop;
     wire [7:0] exec_read_data;
     wire [31:0] holding;
     wire [5:0] execute_pointer;
@@ -73,7 +74,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire wd_read_valid;
     wire read_valid, write_valid, clock_stopped, dc_low;
     wire [1:0] requested_clk_ctrl;
-    wire [1:0] clk_ctrl_h = cf_stop_clock ? 2'b00 : requested_clk_ctrl;
+    wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop) ? 2'b00 : requested_clk_ctrl;
     wire cpu_osc=reference_osc;
     // Functional UBI DC LOW -> MSEQ INIT boundary, plus FPGA power-on reset.
     wire mseq_init_l=~(reset | dc_low);
@@ -85,13 +86,14 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         {high_next,6'h3f} : 14'h3fff;
     assign cs_address = dpm_address_drive & rdm_address_drive & next_address_drive &
         ccs_address_drive;
-    // DPM21 E58/E50: DISABLE HI NEXT at scan position 1C, MSEQ INIT L at 27.
-    // Other boards' visibility bits are outside this fixture and remain X.
+    // DPM21 (D-CS-L0002-0-21), E58 then E50, shift DH first.
+    // RDM/MIC positions 00–17 still require the other board scan chains.
     wire [39:0] visibility;
-    assign visibility[27:0] = 28'bx;
-    assign visibility[28] = disable_hi_next_h;
-    assign visibility[38:29] = 10'bx;
-    assign visibility[39] = mseq_init_l;
+    assign visibility[23:0] = 24'bx;
+    assign visibility[31:24] = {dpm_cm,dpm_osr,cs_par_error,disable_hi_next_h,
+                                dpm_uvctr,dpm_ird1,dpm_service,dpm_fetch};
+    assign visibility[39:32] = {mseq_init_l,dpm_mcs,dpm_size[1],dpm_size[0],
+                                timer_int_l,dpm_dst,dpm_isize[1],dpm_isize[0]};
     // UBI03 E2/E4 latch BUS/FPA on M CLOCK and use EVEN output of 74S280.
     // CCS high-NEXT parity is a separate, latched external board contribution.
     always @(posedge m_clk_l) begin
@@ -125,7 +127,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     ka750_timer timer_device(.reset(reset | !proc_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.usec_clk_h(usec_clk_h),
         .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(timer_wbus),
-        .service_h(timer_service),.timer_int_l());
+        .service_h(timer_service),.timer_int_l(timer_int_l));
     ka750_psl psl_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.cs_wctrl_h(control_word[30:25]),
         .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus));
@@ -181,10 +183,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .host_clk(host_clk), .reset(reset), .write(write), .address(address),
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
         .write_valid(rd_write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
-        .m_clk_l(m_clk_l), .cf_trace_enable(cf_trace_enable), .cs_address(cs_address), .vbus_parallel(visibility),
+        .m_clk_l(m_clk_l), .cf_trace_enable(cf_trace_enable), .microtrap_l(mic_utrap_l), .cs_address(cs_address), .vbus_parallel(visibility),
         .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
-        .address_drive(rdm_address_drive), .dcs_control(dcs_control));
+        .address_drive(rdm_address_drive), .dcs_control(dcs_control),.trap_clock_stop(trap_clock_stop));
     assign write_valid = rd_write_valid | wd_write_valid | store_write_valid;
     ka750_mic mic(
         .sac_reset_h(reset),.proc_init_l(proc_init_l),.b_clk_l(b_clk_l),.dpm_mcs_tmp_l(dpm_mcs),
@@ -208,7 +210,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .sncd_ub_h(1'b0),.mem_stall_h(mic_stall),.gen_dest_inh_l(mic_dest_inh_l));
     ka750_dpm dpm(
         .sac_reset_h(reset),
-        .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.m_clk_enable_h(dpm_m_en),
+        .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.uvctr_branch_h(dpm_uvctr),.m_clk_enable_h(dpm_m_en),
         .d_clk_enable_h(dpm_d_en),.dst_rmode_h(dpm_dst),.d_size_h(dpm_size),
         .psl_cm_h(dpm_cm),.ld_osr_l(dpm_osr),.ird1_h(dpm_ird1),.instr_fetch_h(dpm_fetch),
         .isize_l(dpm_isize),.mcs_tmp_l(dpm_mcs),.mbus_l_out(dpm_mbus_drive),.xbuf_out_h(dpm_xbuf),
@@ -263,7 +265,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_par_err_h(cs_par_error),
         .wbus_h_out(dpm_wbus)
     );
-    assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {requested_clk_ctrl[0],requested_clk_ctrl[1],exec_read_data[5:0]} : exec_read_valid ? exec_read_data :
+    // ECKAA BURST_CLOCK polls both F827 clock-control bits and exits
+    // when either is set. Return the stop-state sense of the effective control
+    // lines, including a latched CF STOP, rather than the RUN request.
+    assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {~clk_ctrl_h[0],~clk_ctrl_h[1],exec_read_data[5:0]} : exec_read_valid ? exec_read_data :
         read_valid ? read_data : wd_read_valid ? wd_read_data : 8'hff;
     assign debug_cs=cs_address;
     assign debug_wh=holding;

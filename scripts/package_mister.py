@@ -81,6 +81,10 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
                 or native.get('firmware_verified') is not True
                 or native.get('printed_tests')!=[f'{test:03X}' for test in range(start,end+1)]):
             raise ValueError('Missing/mismatched native DPM span evidence')
+        if start==1:
+            probe=native.get('pcs_absent_probe',{})
+            if probe.get('passed') is not True or probe.get('vector')!='0028' or int(probe.get('bus_error_register','0'),16)&0x0f000000!=0x0a000000:
+                raise ValueError('Missing original PCS-absent machine-check evidence')
     if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
     return inputs,result,rom,suite
 

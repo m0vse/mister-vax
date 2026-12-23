@@ -314,7 +314,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .tx_ready(console_tx_ready),.rx_valid(console_rx_valid),.rx_data(console_rx_data),
         .input_overrun(),.x(x),.y(y),.rgb(terminal_rgb));
     reg [3:0] hs_pipe,vs_pipe,de_pipe,panel_pipe;
-    reg [23:0] panel_rgb1,panel_rgb2,console_rgb1,console_rgb2;
+    reg [23:0] panel_rgb1,console_rgb1,console_rgb2;
     wire video_terminal_active;
     mister_video_snapshot terminal_selector(.source_clk(clk_sys),.pixel_clk(clk_video),
         .data(console_active || rdm_active),.stable_data(video_terminal_active));
@@ -323,11 +323,11 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         vs_pipe<={vs_pipe[2:0],raw_vs};
         de_pipe<={de_pipe[2:0],visible};
         panel_pipe<={panel_pipe[2:0],y<208};
-        panel_rgb1<=panel_rgb;panel_rgb2<=panel_rgb1;
+        panel_rgb1<=panel_rgb;
         console_rgb1<=console_rgb;console_rgb2<=console_rgb1;
     end
     assign VGA_HS=hs_pipe[3], VGA_VS=vs_pipe[3], VGA_DE=de_pipe[3];
-    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[3] ? panel_rgb2 : video_terminal_active ? terminal_rgb : console_rgb2;
+    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[3] ? panel_rgb1 : video_terminal_active ? terminal_rgb : console_rgb2;
     assign VIDEO_ARX=13'd4, VIDEO_ARY=13'd3;
     assign VGA_SL=0, VGA_F1=0, VGA_SCALER=0, VGA_DISABLE=0;
     assign HDMI_FREEZE=0, HDMI_BLACKOUT=0, HDMI_BOB_DEINT=0;

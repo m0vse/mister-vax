@@ -18,7 +18,7 @@ module front_panel_video_tb;
         input [23:0] expected;
         begin
             @(negedge clk);x=xx;y=yy;
-            @(posedge clk);#1;@(posedge clk);#1;
+            repeat(3)begin @(posedge clk);#1;end
             if(rgb !== expected) $fatal(1,"Panel pixel (%d,%d) got %h expected %h",xx,yy,rgb,expected);
         end
     endtask
@@ -42,7 +42,7 @@ module front_panel_video_tb;
         $fwrite(f,"P3\n1024 208\n255\n");
         for(yy=0;yy<208;yy=yy+1) for(xx=0;xx<1024;xx=xx+1) begin
             @(negedge clk);x=xx;y=yy;
-            @(posedge clk);#1;@(posedge clk);#1;
+            repeat(3)begin @(posedge clk);#1;end
             $fwrite(f,"%0d %0d %0d\n",rgb[23:16],rgb[15:8],rgb[7:0]);
         end
         $fclose(f);

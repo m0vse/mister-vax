@@ -1,0 +1,51 @@
+`timescale 1ns/1ps
+module rdm_trap_halt_tb;
+    reg clk=0,reset=1,write=0,m_clk=0,microtrap_l=1,trace=0;
+    reg [15:0] address=0;
+    reg [7:0] data=0;
+    reg [13:0] cs=0;
+    wire trap_stop;
+    wire [7:0] result;
+    always #5 clk=~clk;
+    rdm_clock_registers dut(.host_clk(clk),.reset(reset),.write(write),
+        .address(address),.write_data(data),.read_data(result),.read_valid(),
+        .write_valid(),.reference_osc(clk),.b_clk_l(1'b1),.m_clk_l(m_clk),
+        .cf_trace_enable(trace),.microtrap_l(microtrap_l),.cs_address(cs),
+        .vbus_parallel(40'b0),.clk_ctrl_h(),.dc_low(),.rd_control(),.clock_stopped(),
+        .micro_addr_inh_l(),.address_drive(),.dcs_control(),.trap_clock_stop(trap_stop));
+    task control(input [7:0] value);
+        begin
+            @(negedge clk);address=16'hf81e;data=value;write=1;
+            @(negedge clk);write=0;
+        end
+    endtask
+    task edge_m(input [13:0] current_cs,input trap_active);
+        begin
+            cs=current_cs;microtrap_l=!trap_active;#5;m_clk=1;#5;m_clk=0;#5;
+        end
+    endtask
+    task expect_vector(input [13:0] captured);
+        begin
+            address=16'hf822;#1;if(result!==captured[7:0])$fatal(1,"Wrong captured low address");
+            address=16'hf823;#1;if(result!=={2'b00,captured[13:8]})$fatal(1,"Wrong captured high address");
+        end
+    endtask
+    initial begin
+        repeat(2)@(negedge clk);reset=0;
+        control(8'h20);edge_m(14'h0028,1);
+        if(trap_stop!==0)$fatal(1,"Master halt disabled");
+        control(8'h08);edge_m(14'h002a,1);
+        if(trap_stop!==0)$fatal(1,"Trap halt disabled");
+        control(8'h28);edge_m(14'h1805,0);
+        if(trap_stop!==0)$fatal(1,"Ordinary microinstruction halted");
+        edge_m(14'h0028,1);
+        if(trap_stop!==1)$fatal(1,"Microtrap did not latch halt");
+        expect_vector(14'h0028);
+        trace=1;edge_m(14'h0123,0);
+        expect_vector(14'h0028);
+        control(0);if(trap_stop!==0)$fatal(1,"Master halt disable did not release latch");
+        edge_m(14'h1804,0);expect_vector(14'h1804);
+        trace=0;control(8'h28);edge_m(14'h002f,1);expect_vector(14'h002f);
+        $display("PASS: RDM real trap-vector capture, halt enable, retention and release");$finish;
+    end
+endmodule

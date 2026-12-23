@@ -2,7 +2,6 @@
   "module": "ECKAB",
   "version": "V09.01",
   "required_spans": [
-    {"start": "002", "end": "00C"},
-    {"start": "00D", "end": "00D"}
+    {"start": "001", "end": "013"}
   ]
 }

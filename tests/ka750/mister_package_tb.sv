@@ -90,7 +90,7 @@ module mister_package_tb;
                     $fatal(1,"Inspection file changed CPU capture");
             end
             readback("clock-status",8'h80,8'h80);
-            // F827[7:6] return the requested CPU clock controls; the
+            // F827[7:6] return the effective stopped-clock controls; the
             // execution pointer occupies [5:0]. Check both fields.
             readback("execute-pointer",8'hc4,8'hff);
             readback("trace-low",8'h03,8'hff);

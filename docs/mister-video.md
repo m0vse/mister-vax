@@ -30,7 +30,8 @@ Only horizontal pitch changes: eleven pixels for 80 columns, seven for 132.
 Both use the public-domain Fixed 6x13 font, scaled vertically identically.
 Registered geometry ROMs resolve pixel coordinates before the character RAM
 address stage. The four-cycle terminal pipeline is matched by the panel,
-bus monitor and raster sync outputs.
+bus monitor and raster sync outputs. The panel registers the cartridge
+label geometry before the character mux and font ROM to meet pixel timing.
 Narrowing clamps
 an off-screen cursor; changing width preserves the character buffer without
 reflowing existing lines. Font source and notice are in `third_party/x11-fixed`.

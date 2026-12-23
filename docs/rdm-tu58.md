@@ -51,6 +51,8 @@ interfaces. DPM B/M clock activity is required before the prompt can pass.
 The dedicated board regression checks F804/F805 address driving and all four
 F827 clock readback combinations. The CLK_CTRL0/1 bits occupy bits 7/6
 respectively (ECKAA register definitions, PDF pp.39–42; DPM17 clock controls).
+The readback uses the stopped-clock sense of the effective SAC controls,
+including CF STOP, as required by ECKAA BURST_CLOCK (PDF p.196).
 
 The adapter follows the existing `dpm_clock_bridge_tb` shared-bus wiring and
 DCS physical-bit mapper (ECKAA PDF pp.65–66 and tape V08.05). It retains those
