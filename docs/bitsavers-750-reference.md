@@ -45,6 +45,29 @@ RDM-facing connector signals, but no identified L0006 RDM circuit-sheet set.
 Search hits for `8251` in CCS PROM sheets include OCR of `82S137`, so those are
 not evidence of recovered UART schematics.
 
+## MP01024 / MP01377 sheet-index check
+
+Following the user's suggestion, both supplied print sets were checked beyond
+keyword hits, using their contents pages and drawing title blocks:
+
+- **MP01024, September 1980 scan, 153 PDF pages:** contents on pp.1–2 enumerate
+  L0002 DPM, L0003 MIC, L0004 UBI, L0005 CCS, M9313 UET and the control panel.
+  The panel circuit is `D-CS-5413795-0-1` on p.150. No L0006 section is listed.
+- **MP01377, December 1982 scan, 64 PDF pages:** contents on pp.2–3 and the
+  drawing directory on pp.8–13 cover the base system, cabinets, harnesses,
+  backplane and serial TU58 electronics. The schematics on pp.48–49 are
+  `D-CS-5413489-0-1`, titled TU58 Electronics / Serial. That controller has
+  its own 8085 and 6402 UART; it is distinct from the four-UART L0006 RDM.
+- The previously used **April 1985 MP01024 scan, 282 PDF pages**, also has a
+  contents page covering DPM/MIC/UBI/PCS/UET/panel; no L0006 entry was found
+  there. This does not rule out an RDM supplement or another edition.
+
+The Stuttgart FTP directory contains the same sixteen files indexed below.
+Its microfiche/750 directory includes an ECKAF KC750 RDM diagnostic listing,
+which is software documentation rather than an identified L0006 circuit set.
+The conclusion remains limited to the copies checked, not a claim that no
+L0006 schematic exists anywhere.
+
 ## Inventory
 
 | File | PDF pages | SHA-256 |
