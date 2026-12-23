@@ -69,7 +69,7 @@ def prepare(fetch=False):
         if not destination.exists() or destination.read_text() != source:
             destination.write_text(source)
         sources.append(str(destination))
-    spec['downstream_corrections'] = ['interrupt-boundary-and-stack', 'EI-delay', 'RST75-and-TRAP-latches', 'SIM-accumulator', 'conditional-stack-effects', 'XTHL-address-and-SP', 'INR-DCR-memory-flags', 'logical-carry-and-auxiliary-flags']
+    spec['downstream_corrections'] = ['interrupt-boundary-and-stack', 'EI-delay', 'RST75-and-TRAP-latches', 'SIM-accumulator', 'conditional-stack-effects', 'XTHL-address-and-SP', 'INR-DCR-memory-flags', 'logical-carry-and-auxiliary-flags', 'two-byte-load-bus-accesses']
     spec['prepared_sha256'] = {Path(p).name: hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in sources}
     return spec, sources
 
@@ -134,6 +134,19 @@ def patch_interrupts(source):
                     ei_pending <= (fetched_op == 8'hfb);
                     if (fetched_op == 8'h20) trap_rim_pending <= 0;''')
     source = replace_once(source, '                    r_rst75_pending <= next_rst75_pending;', '''                    if (fetched_op == 8'h30 && r_a[4]) r_rst75_pending <= 0;''')
+    source = replace_once(source, '''                        stk_lo_buf <= bus_data_in;
+                        r_bus_addr <= r_bus_addr + 16'd1;
+                        bus_rd <= 1'b1;
+                        fsm_state <= S_READ_STK_HI;''', '''                        stk_lo_buf <= bus_data_in;
+                        // LHLD/LHLX already read the low byte in S_WAIT_MEM;
+                        // this is their high byte. Do not read a third byte.
+                        if (fetched_op == 8'h2a || fetched_op == 8'hed)
+                            fsm_state <= S_EXECUTE;
+                        else begin
+                            r_bus_addr <= r_bus_addr + 16'd1;
+                            bus_rd <= 1'b1;
+                            fsm_state <= S_READ_STK_HI;
+                        end''')
     start = source.index('                S_HALTED: begin')
     end = source.index('\n                default:', start)
     source = source[:start] + '                S_HALTED: begin end\n' + source[end:]

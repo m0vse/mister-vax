@@ -23,6 +23,7 @@ supplies the instruction semantics:
 | Conditional stack effects | CALL/RET descriptions: untaken conditional forms do not push/pop. |
 | XTHL address and SP | Printed p.3-69: exchange at SP/SP+1 and preserve SP. |
 | INR/DCR M flags | INR/DCR descriptions: flags reflect the modified operand and carry is preserved. |
+| Two-byte load accesses | LHLD description: read the addressed byte and its successor, without an extra read of a neighbouring I/O register. The same FSM sequencing correction covers LHLX. |
 | Logical carry and auxiliary flags | ANA, XRA and ORA descriptions: clear carry; ANA sets AC while XRA/ORA clear it. |
 
 Interrupt requests use the existing decoded INTR vector interface plus the
@@ -64,9 +65,9 @@ serial connection would additionally require a serial engine.
 ## Regression boundary
 
 Run `python3 scripts/run_rdm_console.py --fetch`, or `--units-only` for the
-focused tests. Six benches cover interrupts, stack operations, all 512
+focused tests. Seven benches cover interrupts, stack operations, all 512
 INR/DCR memory values, all 589824 logical operand/addressing combinations,
-UART registers/buffering/errors, and four-channel selection. Removing each of five corrections
+UART registers/buffering/errors, and four-channel selection. Removing each of six corrections
 must make its regression fail.
 The existing `run_rdm_startup.py` ROM/RAM fault checks remain in CI.
 The pinned upstream 60-test CPU suite also runs with the corrected sources;
@@ -107,8 +108,8 @@ uses bytes actually transmitted by the local
 UART. Raw bytes, readable terminal output, compile/simulation logs and source
 hashes are saved under `reports/diagnostics/rdm-console/`.
 
-The locally verified cold run takes 17,496,620 FSM clock cycles and accepts
-177 UART interrupts through two prompts and the version command. The original
+The execution report records the FSM clock count and UART interrupts through
+two prompts and the version command. The original
 ROM and RAM fault probes retain FE and FF respectively. These counts describe
 this functional fixture and are not physical 8085 T-state measurements.
 

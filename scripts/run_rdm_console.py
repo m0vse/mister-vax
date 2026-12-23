@@ -47,7 +47,7 @@ def run(fetch=False, units_only=False):
     uart_sources = [str(ROOT / 'models/ka750/rdm' / name)
                     for name in ('uart8251.v', 'uart_bank.v')]
     uart_sources.append(str(ROOT / 'fpga/mister/panel_controls.sv'))
-    for top, files in (('rdm_interrupt_tb', sources), ('rdm_stack_tb', sources),
+    for top, files in (('rdm_interrupt_tb', sources), ('rdm_stack_tb', sources), ('rdm_word_access_tb', sources),
                        ('rdm_memory_flags_tb', sources), ('rdm_logic_flags_tb', sources),
                        ('rdm_uart_tb', uart_sources), ('rdm_uart_bank_tb', uart_sources)):
         simulate(folder, top, files)
@@ -60,6 +60,8 @@ def run(fetch=False, units_only=False):
          '(is_sim & byte2[3])', 'rdm_interrupt_tb'),
         ('XTHL-stack', 'i8085_core_parity_opt.v', 'is_xthl ? state_sp : sp_m2',
          'sp_m2', 'rdm_stack_tb'),
+        ('word-read', 'i8085_cpu.v', "if (fetched_op == 8'h2a || fetched_op == 8'hed)\n                            fsm_state <= S_EXECUTE;",
+         "if (1'b0)\n                            fsm_state <= S_EXECUTE;", 'rdm_word_access_tb'),
         ('logical-carry', 'i8085_core_parity_opt.v', "wire alu_cout = (alu_op == 3'b100 || alu_op == 3'b101 || alu_op == 3'b110) ? 1'b0 : (alu_is_sub ? ~alu_sum[8] : alu_sum[8]);",
          'wire alu_cout = alu_is_sub ? ~alu_sum[8] : alu_sum[8];', 'rdm_logic_flags_tb'),
         ('memory-flags', 'i8085_core_parity_opt.v', '(is_inr) ? inr_result :',
