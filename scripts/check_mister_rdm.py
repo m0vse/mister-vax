@@ -8,6 +8,12 @@ import shutil
 from build_mister import ROOT,PROJECT
 from tools.microcode.media import rt11_files,sha256
 
+PATTERNS=(0xaaaaaaaa,0x55555555,0x33333333,0x0f0f0f0f,0x00ff00ff,0x0000ffff)
+
+
+def wbus_readbacks(log):
+    return [(int(a,16),int(d,16)) for a,d in re.findall(r'^DIAG READ (f83[0-3]) ([0-9a-fA-F]{2})$',log,re.M)]
+
 
 def run():
     folder=ROOT/'reports/mister';inputs=json.loads((folder/'inputs.json').read_text())
@@ -20,6 +26,10 @@ def run():
     negative=unit/'bad-checksum';negative.mkdir(exist_ok=True)
     simulate(negative,'tu58_drive_tb',peer,['+TAPE='+str(tape),'+BAD_CHECKSUM'],expect_pass=False)
     sources=[str(PROJECT/p) for p in inputs['source_files']]
+    simulate(unit,'tristate_startup_tb',[],bench=ROOT/'tests/ka750/tristate_startup_tb.sv',
+             compile_args=['-I',str(PROJECT/'vax/inc')])
+    simulate(unit,'rdm_recovery_tb',sources,bench=ROOT/'tests/ka750/rdm_recovery_tb.sv',
+             compile_args=['-DKA750_ROM','-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT)],cwd=PROJECT)
     simulate(unit,'mister_rdm_mode_tb',sources,bench=ROOT/'tests/ka750/mister_rdm_mode_tb.sv',
              compile_args=['-DKA750_ROM','-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT),'-I',str(ROOT/'tests/ka750')],cwd=PROJECT)
     replacement=PROJECT/'rdm/replacement.mem'
@@ -40,19 +50,47 @@ def run():
     if 'PASS original RDM cold boot' not in log:raise ValueError('Missing RDM cold boot result')
     transcript=bytes(int(x,16) for x in re.findall(r'^TERM ([0-9a-fA-F]{2})',log,re.M))
     (folder/'rdm-terminal.txt').write_bytes(transcript)
+    if (b'MIC>DI TE:3 3' not in transcript or b'DPM(L0002)-V09.01' not in transcript
+        or not transcript.endswith(b'\r\n03,\r\nMIC>') or transcript.count(b'MIC>')!=2
+        or b'?' in transcript or b'UNEXPECTED CLOCK' in transcript):
+        raise ValueError('Original monitor did not complete WBUS test 003 cleanly: '+repr(transcript))
+    expected_reads=[(0xf830+i,(word>>(8*i))&255) for word in PATTERNS for i in range(4)]
+    if wbus_readbacks(log)!=expected_reads:raise ValueError('Missing/incorrect native six-pattern WH readback')
+    maintenance=[int(x,16) for x in re.findall(r'^DIAG WRITE f81d ([0-9a-fA-F]{2}) ',log,re.M)]
+    if sum(maintenance[i:i+4]==[0x15,0x1d,0x15,0x05] for i in range(len(maintenance)))!=6:
+        raise ValueError('Original WBUS maintenance-strobe sequence did not execute six times')
     loaded=bytes(int(x,16) for x in (PROJECT/'rdm-loaded.mem').read_text().split())
     expected,meta=next((d,m)for d,m in rt11_files((ROOT/'downloads/tu58/BE-S029O-DE.TAP').read_bytes())if m['name']=='ECKAA.EXE')
     if loaded!=expected:raise ValueError('Loaded monitor differs from original cartridge')
     from check_mister_console import ppm_png
     ppm_png(PROJECT/'rdm-screen.ppm',folder/'rdm-screen.png')
+    ppm_png(PROJECT/'rdm-screen-132.ppm',folder/'rdm-screen-132.png')
+    # Reboot the same unmodified firmware with the repaired manual capture
+    # disabled. Require the monitor's original compare failure at TPC 005C,
+    # rather than counting a timeout or an unrelated CPU/clock error as success.
+    with (folder/'rdm-wbus-fault-test.log').open('w') as fault_log:
+        rejected=subprocess.run([str(output/'Vmister_rdm_tb'),'+NO_MANUAL_WH=1'],
+            cwd=PROJECT,stdout=fault_log,stderr=subprocess.STDOUT,timeout=1800)
+    rejected.check_returncode()
+    fault_log=(folder/'rdm-wbus-fault-test.log').read_text()
+    fault_text=bytes(int(x,16) for x in re.findall(r'^TERM ([0-9a-fA-F]{2})',fault_log,re.M))
+    (folder/'rdm-wbus-fault-terminal.txt').write_bytes(fault_text)
+    if (not re.search(rb'\?ERROR:\s*005C\s+TEST:\s*03\s+SUBTEST:\s*01',fault_text)
+        or b'END OF PASS ' in fault_text or b'UNEXPECTED CLOCK' in fault_text
+        or wbus_readbacks(fault_log)!=[(0xf830+i,0) for i in range(4)]):
+        raise ValueError('Manual WH fault was not detected by the original WBUS comparison: '+repr(fault_text))
     report.write_text(json.dumps({'status':'passed','source_revision':inputs['source_revision'],
         'simulator':subprocess.run(['verilator','--version'],capture_output=True,text=True,check=True).stdout.strip(),
         'cold_reset':True,'rdm_prompt':True,'mic_prompt':True,'monitor':meta,'loaded_sha256':sha256(loaded),
+        'wbus_test':{'command':'DI TE:3 3','test':3,'status':'passed','returned_to_mic':True,
+                     'comparisons':[{'expected':word,'received':word,'passed':True} for word in PATTERNS],
+                     'manual_capture_fault_detected':True,'fault_error':'005C','fault_received':0},
         'cartridge_download_verified':True,'cartridge_label_verified':True,'cartridge_eject_verified':True,
+        'terminal_columns':[80,132],
         'truncated_cartridge_rejected':True,'generated_source_sha256':inputs['generated_source_sha256'],
         'scope':'Actual sampled MiSTer emu, original 8085 firmware, synchronous ROM/RAM and synthesizable TU58, PS/2 and terminal. HPS/PLL and DDR backing are stimulus models; not a physical hardware test.'},indent=2)+'\n')
     shutil.rmtree(output)
-    print('PASS: original RDM cold boot -> TE/C -> byte-identical ECKAA -> MIC> on synthesis RTL')
+    print('PASS: original RDM -> TE/C -> ECKAA -> DI TE:3 3, six WH comparisons and original monitor fault detection on synthesis RTL')
 
 
 if __name__=='__main__':run()

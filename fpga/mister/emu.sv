@@ -24,7 +24,8 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
         "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
         "O[14:12],RAM,2 MB,128 KB,256 KB,512 KB,1 MB,4 MB,8 MB,14 MB;",
-        "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.5;"};
+        "O[17],Console columns,80,132;",
+        "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.6;"};
     hps_io #(.CONF_STR(CONF_STR)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
@@ -261,6 +262,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .expected(test_expected),.received(test_received),.mask(test_mask),.rgb(console_rgb));
     wire [23:0] terminal_rgb;
     mister_terminal terminal(.clk(clk_sys),.reset(reset | boot_reset | test_reset | status[15] | status[16] | cartridge_downloading),
+        .columns_132(status[17]),
         .rdm_active(rdm_active),.cartridge_present(cartridge_present),.tape_fault(rdm_tape_error || rdm_fault),
         .active(console_active || rdm_active),.starting(boot_busy),.failed(boot_failed),.ps2_key(ps2_key),
         .tx_data(rdm_active ? rdm_tx_data : console_tx_data),.tx_toggle(rdm_active ? rdm_tx_toggle : console_tx_toggle),.rx_toggle(rdm_active ? rdm_rx_toggle : console_rx_toggle),

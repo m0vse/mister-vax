@@ -11,7 +11,11 @@ The original RDM starts by default, with the DPM cartridge inserted.
 Only HPS/PLL and DDR backing are test stimulus models. It enters Ctrl/D through
 the real PS/2 FIFO, sends TE/C, captures the firmware-loaded RAM before ECKAA
 executes and checks all 11776 bytes against the pinned DPM cartridge. It then
-requires MIC> from the real transmit path, captures the actual video stream,
+requires MIC> from the real transmit path, types `DI TE:3 3` through PS/2,
+requires an error-free return to MIC> and all six original WH readbacks, and
+captures the actual video stream. A second cold boot disables manual WH
+capture and requires the monitor's original error 005C in test 03/subtest 01;
+timeouts and clock errors do not count as fault detection. The first run also
 downloads the MIC tape through the HPS byte interface, checks every cartridge
 byte and the displayed label selection, and checks eject/truncated-download
 handling. The controller also runs the independent RSP/MRSP packet, checksum,
@@ -66,7 +70,11 @@ The slot displays the recognized image's ID on a light cartridge label.
 An unknown complete raw image gets USER TAPE; an eject leaves the slot dark;
 LOADING appears during download. CRC32 selects known labels only; SHA-256 pins
 source provenance. The framework does not supply full filenames to the core.
-The terminal has warm continuous paper, tractor-feed holes and dark output.
+The terminal has selectable 80/132 columns, 30 lines, warm continuous paper,
+tractor-feed holes and dark output. The default 80-column font uses 5x7 pixels;
+132 columns use the preserved CC0 Tom Thumb font in four-pixel cells, showing
+the whole line within the existing 640x480 video. Existing paper is retained
+without reflow on width changes. See [font attribution](../third_party/tom-thumb/NOTICE.md).
 Normal headers, command hints and panel instruction text have been removed.
 
 Complete L0006 schematics remain unavailable. UART routing and maintenance
@@ -74,3 +82,6 @@ register timing retain their documented functional reconstruction limits.
 CPU-channel forwarding, remote modem, full RDM timer/breakpoint circuitry,
 writable cartridges and the VAX TU58 bootstrap path remain further work.
 The hardware test guide is [here](mister-rdm-guide.md).
+
+Native diagnostic fixes and their evidence are described in
+[the WBUS monitor regression](mister-rdm-wbus.md).

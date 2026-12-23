@@ -606,6 +606,13 @@ def prepare(model):
         path.write_text(text)
     defs = target / 'inc/ucodedef.vh'
     defs.write_text(defs.read_text() + recovered_definitions())
+    # These drivers are combinational, including at time zero. An explicit
+    # event list can leave a constant-disabled driver at zero in two-state
+    # simulation, incorrectly pulling WBUS low instead of releasing it.
+    macros=target/'inc/chipmacros.vh'
+    text=macros.read_text();old='always @ ( Data or Oe ) begin'
+    if text.count(old)!=2:raise ValueError('Tristate/open-drain sensitivity anchors changed')
+    macros.write_text(text.replace(old,'always_comb begin'))
     # CAK's alias must follow the declaration supplied by the recovered header.
     cak = target / 'src/mic/cak/cak.v'
     text = cak.read_text()

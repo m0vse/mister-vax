@@ -39,10 +39,21 @@ module rdm_microcycle_control(
         if(clear_cf) active_cf<=8'hff;
         else if(enabled) active_cf<=control_file;
     end
-    // M CLOCK H rising (M CLOCK L falling), after micro-orders have settled.
-    always @(negedge m_clk_l or posedge reset) begin
+    // The maintenance WB->WH order and CF HRWBUS order address the same
+    // physical WH register (ECKAA equates pp.39-41; ECKAB test 003 pp.67-68).
+    // Keep one capture path so manual and microcycle reads cannot diverge.
+    reg manual_wh_strobe;
+    always @(posedge host_clk or posedge reset) begin
+        if(reset) manual_wh_strobe<=0;
+        else if(write && address==16'hf81d) manual_wh_strobe<=write_data[3];
+    end
+    // Functional strobe combination; exact L0006 latch circuitry is unknown.
+    // CF capture occurs at M CLOCK H rising, after micro-orders settle.
+    wire wh_capture_h=enabled && capture_enable &&
+        (manual_wh_strobe || (!m_clk_l && !active_cf[4]));
+    always @(posedge wh_capture_h or posedge reset) begin
         if(reset) holding<=0;
-        else if(enabled && capture_enable && !active_cf[4]) holding<=wbus;
+        else holding<=wbus;
     end
     // Counter used by the monitor to verify the stopped DCS location.
     always @(posedge m_clk_l or posedge reset) begin

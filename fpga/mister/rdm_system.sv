@@ -1,6 +1,7 @@
 // Original KC750 firmware on corrected 8085 RTL. All storage/serial/bus
 // interfaces use clk; the CPU's stack port writes independent even/odd banks.
-module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND_CYCLES=52084)(
+module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND_CYCLES=52084,
+ parameter MAINTENANCE_RECOVERY_CYCLES=256)(
  input clk,reset,input [1:0] panel_boot,panel_start,panel_lrd,
  input panel_lock,panel_init_l,parity_error,cpu_running,
  output [15:0] address,output [7:0] write_data,output write,
@@ -13,6 +14,11 @@ module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND
 wire [15:0] bus_addr,stack_wr_addr,cpu_pc,cpu_sp;
 wire [7:0] bus_data_out,stack_wr_data_lo,stack_wr_data_hi,io_port,io_data_out;
 reg [7:0] bus_data_in=0;reg bus_ready=0;reg read_pending=0;
+// The MiSTer VAX oscillator is divided by 16 for sampled-state operation.
+// Wait states on the next CPU read preserve maintenance control levels long
+// enough for SAC stepping. UART character transfers retain their own timing.
+reg [$clog2(MAINTENANCE_RECOVERY_CYCLES+2)-1:0] maintenance_recovery=0;
+wire reply_ready=read_pending && maintenance_recovery==0;
 wire bus_rd,bus_wr,stack_wr,io_rd,io_wr;
 wire [7:0] cpu_a,cpu_b,cpu_c,cpu_d,cpu_e,cpu_h,cpu_l;
 wire cpu_halted,cpu_inte,cpu_flag_z,cpu_flag_c,cpu_mask_55,cpu_mask_65,cpu_mask_75,cpu_rst75_pending,cpu_sod;
@@ -54,7 +60,7 @@ always @(posedge clk)begin
  end
 end
 ka750_rdm_uart_bank uart(.clk(clk),.reset(reset),.select(uart_selected),
- .rd(read_pending),.wr(bus_wr),.address(bus_addr[2:0]),.data_in(bus_data_out),.data_out(uart_read),
+ .rd(reply_ready),.wr(bus_wr),.address(bus_addr[2:0]),.data_in(bus_data_out),.data_out(uart_read),
  .cts(4'h7),.dsr(4'h7),.rx_valid({1'b0,tape_valid && rx_enabled[2],local_receive,1'b0}),
  .rx_data({8'b0,tape_data,terminal_rx_data,8'b0}),
  .tx_ready({1'b1,1'b1,terminal_tx_ready,1'b1}),
@@ -93,10 +99,12 @@ wire reset_n=!reset;
 reg [7:0] rd_control=0;
 always @(posedge clk)begin
  if(reset)begin
-  bus_ready<=0;read_pending<=0;terminal_rx_toggle<=0;terminal_tx_toggle<=0;fault<=0;rd_control<=0;
+  bus_ready<=0;read_pending<=0;maintenance_recovery<=0;terminal_rx_toggle<=0;terminal_tx_toggle<=0;fault<=0;rd_control<=0;
  end else begin
-  read_pending<=bus_rd;bus_ready<=read_pending;
-  if(read_pending)begin
+  if(bus_wr && bus_addr>=16'hf800 && !uart_selected)maintenance_recovery<=MAINTENANCE_RECOVERY_CYCLES;
+  else if(maintenance_recovery!=0)maintenance_recovery<=maintenance_recovery-1'b1;
+  read_pending<=bus_rd || (read_pending && !reply_ready);bus_ready<=reply_ready;
+  if(reply_ready)begin
    if(bus_addr<16'h2000)bus_data_in<=rom_q;
    else if(bus_addr>=16'h8000 && bus_addr<16'hb800)bus_data_in<=bus_addr[0]?odd_q:even_q;
    else if(uart_selected)bus_data_in<=uart_read;

@@ -30,6 +30,7 @@ class ConsoleRegistersTest(unittest.TestCase):
             # This protocol-only test does not inspect glyph pixels. The full
             # emu regression uses the generated real font and captures VGA.
             (root/'diagnostics/font.hex').write_text('00\n'*1024)
+            (root/'diagnostics/font132.hex').write_text('00\n'*1024)
             exe=root/'terminal.vvp'
             subprocess.run(['iverilog','-g2012','-s','terminal_tb','-o',str(exe),
                 str(ROOT/'tests/ka750/terminal_tb.sv'),str(ROOT/'fpga/mister/terminal.sv')],

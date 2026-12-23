@@ -61,7 +61,7 @@ jobs:
         run: python scripts/check_mister_console.py
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
         run: python scripts/check_rom_console.py
-      - name: Original RDM and TU58 on the exact synthesis RTL
+      - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         run: |
           sudo apt-get update && sudo apt-get install -y verilator
           python scripts/check_mister_rdm.py

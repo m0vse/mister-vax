@@ -26,6 +26,30 @@ The FPGA does not parse that command or replace the firmware's file services.
 The panel stays visible above the paper-style terminal. Normal text comes
 only from the firmware; there are no command hints or decorative banners.
 
+F12 → **Console columns** selects **80** (the larger default font) or **132**
+(a compact font showing the entire line). Both modes show 30 paper lines.
+Changing width preserves existing text without reflowing it; future output
+wraps at the selected width. These are display settings, not an LA34 serial
+printer emulation or a change to the original monitor's output formatting.
+
+## Run the WBUS Data Integrity test
+
+At `MIC>`, type **DI TE:3 3** and press Enter. The original monitor loads
+ECKAB from the inserted DPM cartridge and executes test 003 once. A successful
+run prints the monitor/module versions, followed by:
+
+```text
+03,
+MIC>
+```
+
+There should be no `?ERROR` or unexpected clock-stop message. This bounded
+test range returns quietly; `END OF PASS` is not expected. CI checks all six
+32-bit patterns through the original monitor and actual synthesis RTL, plus
+a fault run that must produce error 005C. Running the entire suite with `DI`
+still exercises additional paths that have not been verified through the
+native monitor.
+
 ## Replace or eject a cartridge
 
 F12 → **Load TU58 cartridge** accepts a raw 262,144-byte `.TAP` or `.BIN` image.

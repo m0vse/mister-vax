@@ -1,12 +1,12 @@
 `timescale 1ns/1ps
 module terminal_tb;
-    reg clk=0,reset=1,active=0,tt=0,rt=0;
+    reg clk=0,reset=1,active=0,tt=0,rt=0,wide=0;
     reg [10:0] key=0;
     reg [7:0] tx=0;
     always #5 clk=~clk;
     wire ready,valid,overrun;
     wire [7:0] rx;
-    mister_terminal dut(.clk(clk),.reset(reset),.active(active),.starting(1'b0),.failed(1'b0),
+    mister_terminal dut(.clk(clk),.reset(reset),.active(active),.starting(1'b0),.failed(1'b0),.columns_132(wide),
         .ps2_key(key),.tx_data(tx),.tx_toggle(tt),.rx_toggle(rt),
         .tx_ready(ready),.rx_valid(valid),.rx_data(rx),.input_overrun(overrun),
         .x(10'd0),.y(10'd0),.rgb());
@@ -29,7 +29,7 @@ module terminal_tb;
     endtask
     integer i;
     initial begin
-        repeat(4) tick;reset=0;active=1;repeat(802) tick;
+        repeat(4) tick;reset=0;active=1;repeat(3962) tick;
         if(!ready) $fatal(1,"Terminal clear did not release backpressure");
         stroke(8'h23);stroke(8'h4a);receive("D");receive("/");
         event_key(8'h12,1);stroke(8'h16);event_key(8'h12,0);receive("!");
@@ -41,13 +41,33 @@ module terminal_tb;
         if(!overrun) $fatal(1,"Full input FIFO did not report overflow");
         for(i=0;i<64;i=i+1) receive("A");
         if(valid) $fatal(1,"Overflow overwrote buffered keys");
-        active=0;tick;tick;active=1;repeat(802) tick;
-        for(i=0;i<21;i=i+1) begin send("A"+i);send(13);send(10);end
+        active=0;tick;tick;active=1;repeat(3962) tick;
+        for(i=0;i<79;i=i+1) send("X");
+        if(dut.cx!==79 || dut.cy!==0) $fatal(1,"Terminal wrapped before column 80");
+        send("Y");
+        if(dut.cx!==0 || dut.cy!==1 || dut.cells[79]!=="Y") $fatal(1,"80-column wrap failed");
+        send("Z");
+        if(dut.cells[132]!=="Z") $fatal(1,"Wrapped character address wrong");
+        active=0;tick;tick;active=1;repeat(3962) tick;
+        for(i=0;i<31;i=i+1) begin send("A"+i);send(13);send(10);end
         while(!ready) tick;
-        if(dut.top!==2 || dut.cy!==19 || dut.cx!==0 ||
-           dut.cells[80]!=="C" || dut.cells[0]!=="U" || dut.cells[40]!==" ")
+        if(dut.top!==2 || dut.cy!==29 || dut.cx!==0 ||
+           dut.cells[264]!=="C" || dut.cells[0]!=="_" || dut.cells[132]!==" ")
             $fatal(1,"Terminal scroll dropped/reordered lines");
-        $display("PASS: keyboard modifiers, rubout, bounded FIFO/overflow, terminal scrolling and backpressure");
+        wide=1;active=0;tick;tick;active=1;repeat(3962) tick;
+        for(i=0;i<131;i=i+1) send("X");
+        if(dut.cx!==131 || dut.cy!==0) $fatal(1,"Terminal wrapped before column 132");
+        send("Y");send("Z");
+        if(dut.cx!==1 || dut.cy!==1 || dut.cells[131]!=="Y" || dut.cells[132]!=="Z")
+            $fatal(1,"132-column wrap failed");
+        send(13);
+        for(i=0;i<100;i=i+1)send("K");
+        wide=0;tick;tick;
+        if(dut.cx!==79 || !ready || dut.cells[131]!=="Y" || dut.cells[231]!=="K")
+            $fatal(1,"Width change lost paper or left cursor off-screen");
+        send("W");
+        if(dut.cx!==0 || dut.cy!==2)$fatal(1,"80-column wrap after width change failed");
+        $display("PASS: keyboard modifiers, rubout, bounded FIFO/overflow, 80/132-column wrapping and width switching, terminal scrolling and backpressure");
         $finish;
     end
 endmodule

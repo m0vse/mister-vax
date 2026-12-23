@@ -133,6 +133,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         glyph=FONT.get(chr(ch),FONT['?' if ch>=32 else ' '])
         glyphs += [int(glyph[y*2:y*2+2],16) for y in range(7)]+[0]
     (diag/'font.hex').write_text(''.join(f'{v:02x}\n' for v in glyphs))
+    from terminal_font import compact_font
+    (diag/'font132.hex').write_text(''.join(f'{v:02x}\n' for v in compact_font()))
     memory_mapping=None
     if clocked_memory:
         from fpga_memories import adapt
@@ -206,7 +208,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
-            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/console-boot.hex')+
+            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/font132.hex','diagnostics/console-boot.hex')+
                 ('sys/ascal.vhd','rdm/RDM.mem','rdm/cartridge.mem','rdm/cartridge_labels.vh','rdm/cartridge_crc.vh')+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
         'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),

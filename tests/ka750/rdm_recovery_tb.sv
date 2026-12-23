@@ -1,0 +1,49 @@
+`timescale 1ns/1ps
+// Memory-controller unit stimulus at the real 8085 bus boundary. The native
+// monitor regression separately executes the CPU rather than forcing its bus.
+module rdm_recovery_tb;
+reg clk=0,reset=1,rd=0,wr=0,rx_valid=0;
+reg [15:0] address=0;
+reg [7:0] data=0;
+always #5 clk=~clk;
+mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16)) dut(
+ .clk(clk),.reset(reset),.panel_boot(2'b11),.panel_start(2'b11),.panel_lrd(2'b10),
+ .panel_lock(1'b0),.panel_init_l(1'b1),.parity_error(1'b0),.cpu_running(1'b0),
+ .machine_read(8'h5a),.terminal_rx_data(8'h41),.terminal_rx_valid(rx_valid),.terminal_tx_ready(1'b1),
+ .cartridge_write(1'b0),.cartridge_address(18'b0),.cartridge_data(8'b0),.cartridge_present(1'b1));
+task tick;begin @(negedge clk);end endtask
+task write_byte(input [15:0] a,input [7:0] d);
+ begin address=a;data=d;wr=1;tick;wr=0;end
+endtask
+integer ticks,replies;
+initial begin
+ force dut.bus_addr=address;force dut.bus_data_out=data;
+ force dut.bus_rd=rd;force dut.bus_wr=wr;
+ force dut.stack_wr=1'b0;force dut.io_rd=1'b0;force dut.io_wr=1'b0;
+ repeat(4)tick;reset=0;tick;
+ // A pulse-only read must survive after the request drops, without a second
+ // request, and return exactly one reply after the synchronous ROM pipeline.
+ address=0;rd=1;tick;rd=0;replies=0;
+ repeat(5)begin tick;if(dut.bus_ready)begin replies=replies+1;
+  if(dut.bus_data_in!==8'h3e)$fatal(1,"Wrong original ROM byte");end end
+ if(replies!=1)$fatal(1,"ROM reply count %0d",replies);
+ // Configure local 8251 and give it one received byte.
+ write_byte(16'hf80b,8'h4e);tick;write_byte(16'hf80b,8'h37);tick;
+ rx_valid=1;tick;rx_valid=0;
+ if(!dut.rx_irq[1])$fatal(1,"Local UART did not receive test byte");
+ // A maintenance write delays the next CPU read, even though bus_rd pulses
+ // only once. UART read side effects must wait with the read completion.
+ write_byte(16'hf81d,8'h05);
+ address=16'hf80a;rd=1;tick;rd=0;ticks=0;replies=0;
+ while(!dut.bus_ready)begin
+  if(dut.maintenance_recovery!=0 && !dut.rx_irq[1])$fatal(1,"UART consumed during wait states");
+  tick;ticks=ticks+1;
+  if(ticks>20)$fatal(1,"Maintenance recovery lost pending read");
+ end
+ if(ticks<15 || dut.bus_data_in!==8'h41 || dut.rx_irq[1])$fatal(1,"Delayed UART reply/consume failed");
+ repeat(5)begin tick;if(dut.bus_ready)replies=replies+1;end
+ if(replies!=0)$fatal(1,"Pending read replied more than once");
+ $display("PASS synchronous ROM, maintenance wait states, one-shot pending reply and UART consumption");$finish;
+end
+initial begin #10000;$fatal(1,"Recovery unit timeout");end
+endmodule

@@ -18,7 +18,9 @@ assign status=controls,buttons=0,ps2_key=keyboard;
 assign ioctl_download=downloading,ioctl_wr=wr,ioctl_index=index,ioctl_addr=address,ioctl_dout=data;
 endmodule
 `include "mister_ddram_model.sv"
+`include "tristate_startup_tb.sv"
 module mister_rdm_tb;
+tristate_startup_probe startup_probe();
 reg clk=0,rst=1;always #20 clk=~clk;
 wire [45:0] hps;
 wire ddr_clk,ddr_busy,ddr_rd,ddr_we,ddr_valid;
@@ -34,7 +36,13 @@ string transcript="";
 reg previous_tx=0,entered=0;
 reg [39:0] terminal_tail=0;
 reg rdm_prompt_seen=0,mic_prompt_seen=0;
+integer mic_prompts=0;
+reg diagnostic_active=0;
+integer no_manual_wh=0;
 integer cycles=0,f,i,x,y;
+integer b_edges=0,m_edges=0;
+always @(negedge dut.b_clock)b_edges=b_edges+1;
+always @(negedge dut.m_clock)m_edges=m_edges+1;
 always @(negedge clk)begin
  cycles=cycles+1;
  if(dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf80a)begin $display("LOCAL TX WRITE %h PC=%h",dut.rdm.bus_data_out,dut.rdm_pc);$fflush();end
@@ -44,10 +52,20 @@ always @(negedge clk)begin
   transcript={transcript,$sformatf("%c",dut.rdm_tx_data)};
   terminal_tail={terminal_tail[31:0],dut.rdm_tx_data};
   if(terminal_tail==40'h52444d3e20)rdm_prompt_seen=1; // RDM> followed by a space
-  if(terminal_tail[31:0]==32'h4d49433e)mic_prompt_seen=1; // MIC>
+  if(terminal_tail[31:0]==32'h4d49433e)begin mic_prompt_seen=1;mic_prompts=mic_prompts+1;end // MIC>
   $display("TERM %02h",dut.rdm_tx_data);
  end
  previous_tx=dut.rdm_tx_toggle;
+ if(diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr>=16'hf800)
+  $display("DIAG WRITE %h %h WBUS=%h WH=%h",dut.rdm.bus_addr,dut.rdm.bus_data_out,dut.machine.resolved_wbus,dut.machine.holding);
+ if(diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf81d)
+  $display("DIAG DRIVERS CS=%h WORD=%h DPM=%h MIC=%h CON=%h TIMER=%h PSL=%h WD=%h",dut.machine.cs_address,dut.machine.control_word,dut.machine.dpm_wbus,dut.machine.mic_wbus_drive,dut.machine.console_wbus,dut.machine.timer_wbus,dut.machine.psl_wbus,dut.machine.wd_data);
+ if(diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf81d)
+  $display("DIAG DPM ALPCTL=%h WCTRL=%h ALU=%h BUT=%h CCC=%h SPA=%h ALK=%h",dut.machine.dpm.alpctl_h,dut.machine.dpm.wctrl_h,dut.machine.dpm._alu_wbus_h,dut.machine.dpm._but_wbus_h,dut.machine.dpm._ccc_wbus_h,dut.machine.dpm._spa_wbus_h,dut.machine.dpm.alps._alk_wbus_h);
+ if(diagnostic_active && dut.rdm.bus_wr && (dut.rdm.bus_addr==16'hf802 || dut.rdm.bus_addr==16'hf81e))
+  $display("DIAG CLOCK cycles=%0d CS=%h B=%0d M=%0d STALL=%b CTRL=%h",cycles,dut.machine.cs_address,b_edges,m_edges,dut.machine.mic_stall,dut.machine.dcs_control);
+ if(diagnostic_active && dut.rdm.read_pending && dut.rdm.bus_addr>=16'hf830 && dut.rdm.bus_addr<=16'hf833)
+  $display("DIAG READ %h %h",dut.rdm.bus_addr,dut.rdm.machine_read);
  if(!dut.rdm_reset && dut.rdm_pc==16'h8400 && !entered)begin
   entered=1;f=$fopen("rdm-loaded.mem","w");
   for(i=16'h8400;i<16'hb200;i=i+1)begin
@@ -64,6 +82,11 @@ endtask
 task control_d;
  begin keycode(8'h14,1);keycode(8'h23,1);keycode(8'h23,0);keycode(8'h14,0);end
 endtask
+// Pace interactive commands like a 19200-baud terminal, allowing the ROM's
+// line-input service to finish arming after printing its prompt.
+task terminal_key(input [7:0] scan);
+ begin keycode(scan,1);keycode(scan,0);repeat(13021)@(negedge clk);end
+endtask
 task screenshot(input string name);
  integer file_handle,xx,yy;
  begin
@@ -79,6 +102,8 @@ task screenshot(input string name);
 endtask
 reg [7:0] replacement[0:262143];reg [4095:0] replacement_path;
 initial begin
+ if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)
+  force dut.machine.execution.manual_wh_strobe=1'b0;
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
  if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
  if(!dut.cartridge_present || dut.cartridge_label!=1)$fatal(1,"Built-in cartridge absent");
@@ -94,7 +119,28 @@ initial begin
  wait(mic_prompt_seen);@(negedge clk);
  $display("REACHED MIC> PC=%h",dut.rdm_pc);$fflush();
  if(!entered || dut.rdm_tape_reads!=2 || dut.rdm_tape_error || dut.rdm_fault)$fatal(1,"Invalid firmware boot result");
+ diagnostic_active=1;
+ repeat(130210)@(negedge clk);
+ terminal_key(8'h23); // D
+ terminal_key(8'h43); // I
+ terminal_key(8'h29);
+ terminal_key(8'h2c); // T
+ terminal_key(8'h24); // E
+ keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0); // :
+ repeat(13021)@(negedge clk);
+ terminal_key(8'h26); // 3
+ terminal_key(8'h29);
+ terminal_key(8'h26); // 3
+ terminal_key(8'h5a);
+ wait(mic_prompts==2);@(negedge clk);
+ $display("WBUS monitor result: %s",transcript);$fflush();
+ diagnostic_active=0;
+ if(no_manual_wh)begin $display("PASS original monitor fault run completed");$finish;end
  screenshot("rdm-screen.ppm");
+ dut.hps_io.controls[17]=1;repeat(8)@(negedge clk);
+ if(!dut.terminal.columns_132)$fatal(1,"132-column OSD selection did not reach terminal");
+ screenshot("rdm-screen-132.ppm");
+ dut.hps_io.controls[17]=0;repeat(8)@(negedge clk);
  // Use the real byte downloader to replace the cartridge and identify its label.
  if(!$value$plusargs("REPLACEMENT=%s",replacement_path))$fatal(1,"Missing replacement tape");
  $readmemh(replacement_path,replacement);
