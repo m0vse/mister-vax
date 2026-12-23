@@ -61,7 +61,7 @@ def run(components_only=False,report=None,compile_only=False):
         adapt_state(PROJECT,[source])
     sources=[str(PROJECT/p) for p in inputs['source_files'] if p not in ('emu.sv','ka750_system.sv')]
     exe=folder/'bridge.vvp'
-    result=subprocess.run(['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
+    result=subprocess.run(['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT),
         '-s','dpm_clock_bridge_tb','-o',str(exe),str(source)]+sources,capture_output=True,text=True,timeout=60)
     (folder/'compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
     if compile_only:return exe

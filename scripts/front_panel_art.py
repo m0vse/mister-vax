@@ -52,8 +52,7 @@ def generate(path):
         rect(27+i*7,42,6,15,6);text(28+i*7,46,ch,1)
     text(84,43,'VAX11/750',6,sy=2)
     rect(160,34,116,35,2);rect(163,37,110,29,0)
-    rect(170,43,96,16,1);rect(195,47,38,7,3)
-    rect(221,48,10,5,5);rect(173,58,91,2,2)
+    rect(170,43,96,16,1,23);rect(173,58,91,2,2)
     circle(151,51,3,1,6);text(166,77,'TU58',4)
     for yy,label,overlay in ((29,'REMOTE',5),(40,'FAULT',20),(51,'TEST',21),(62,'CARRIER',22)):
         text(286,yy,label,2,overlay)
@@ -75,7 +74,6 @@ def generate(path):
         text(x,y,label,4,15+i)
     for i,(dx,dy) in enumerate(((0,-11),(-8,-8),(8,8),(8,-8),(-8,8))): line(596,55,dx,dy,2,15+i)
     for cx in (490,541,596): circle(cx,55,2,3)
-    text(25,111,'F12: PANEL CONTROLS / START VAX ROM CONSOLE / CPU SMOKE TESTS',4)
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     # Explicit 17-bit address depth avoids implicit Quartus ROM padding.
     pixels += [0]*(131072-len(pixels))

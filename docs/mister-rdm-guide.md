@@ -1,0 +1,66 @@
+# VAX-11/750 RDM and TU58 hardware test
+
+Source: `@REVISION@` · [Successful build and regressions](@CI_URL@).
+This package has passed synthesis-RTL simulation, fitting and timing checks;
+it has not yet been tested on a physical MiSTer.
+
+## Install and reach MIC>
+
+1. Extract the ZIP and copy `_Computer` and `games` to the root of your MiSTer SD card.
+2. Launch `@RBF@`. The simulated panel shows the inserted `BE-S029O-DE` cartridge,
+   with its label printed on the cartridge inside the TU58 slot.
+3. The RDM starts automatically. Keep the key switch at **Local**.
+   F12 → **Start RDM console** restarts it if needed.
+4. Press **Ctrl+D**. The original ROM performs its memory checks, prints the CPU
+   status and displays `RDM>`. Keyboard input can queue while it starts.
+5. Type **TE/C** and press Enter. Wait for the tape transfer to finish. Success is:
+
+   ```text
+   RDM> TE/C
+
+   MIC>
+   ```
+
+`TE/C` executes the real RDM loader and ECKAA monitor from the DPM cartridge.
+The FPGA does not parse that command or replace the firmware's file services.
+The panel stays visible above the paper-style terminal. Normal text comes
+only from the firmware; there are no command hints or decorative banners.
+
+## Replace or eject a cartridge
+
+F12 → **Load TU58 cartridge** accepts a raw 262,144-byte `.TAP` or `.BIN` image.
+The package includes 20 preserved diagnostic/update and console cartridges in
+`games/VAX750/Cartridges`. The default DPM tape is also embedded in the RBF.
+
+Loading restarts the RDM and clears the terminal. The slot shows `LOADING`
+until a complete image arrives. Recognized tapes show their printed ID;
+other valid images show `USER TAPE`. The pinned MiSTer framework supplies no
+full filename. CRC32 selects known labels; package SHA-256 hashes establish
+source provenance. Incomplete, oversized or nonsequential downloads remain
+unmounted, preventing partial media from appearing loaded.
+
+**Eject TU58 cartridge** makes the slot empty and restarts the RDM. Press
+Ctrl+D to return to `RDM>`. Reload a cartridge before using tape commands.
+A service reset preserves the cartridge contents. Reload this RBF to restore
+the embedded DPM cartridge after replacing it.
+
+Only the DPM cartridge's ECKAA-to-MIC> sequence is claimed verified here.
+The other preserved tapes include VAX-native diagnostics, console bootstrap
+media and updates; their inclusion does not establish that they can boot or
+run with the currently implemented VAX instruction and peripheral support.
+See `evidence/cartridges.json` for source URLs, descriptions, lengths and hashes.
+
+## Existing console and tests
+
+F12 → **Start VAX ROM console** and **Run CPU smoke tests** select the existing
+paths and release the RDM's maintenance-bus ownership. Their instructions are
+in `VAX-CONSOLE-AND-SMOKE-TESTS.md`. Select **Start RDM console** to return.
+The original RDM CPU-channel forwarding, remote modem and full breakpoint/
+timer hardware remain further work; use the explicit console selector.
+
+If startup fails, record the displayed text, cartridge ID and key setting.
+Use **Start RDM console** to restart without reloading the cartridge. A brief fault message appears if a latched RDM/TU58 fault occurs.
+
+The original TU58 protocol and RDM register definitions informed the interfaces.
+Complete L0006 schematics remain unavailable, so the functional maintenance
+boundary is not claimed as a complete electrical reconstruction.

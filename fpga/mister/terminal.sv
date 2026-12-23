@@ -2,6 +2,7 @@
 // originates at the CPU console's transmit register; there is no command parser.
 module mister_terminal(
     input clk,reset,active,starting,failed,
+    input rdm_active,cartridge_present,tape_fault,
     input [10:0] ps2_key,
     input [7:0] tx_data,
     input tx_toggle,rx_toggle,
@@ -118,15 +119,16 @@ module mister_terminal(
     end
     wire [9:0] yy=y-128;
     wire [4:0] row=yy[8:4];
-    wire [5:0] column=x[9:4];
+    wire [9:0] text_x=x-40;
+    wire [5:0] column=text_x/14;
+    wire text_visible=x>=40 && x<600;
     wire [9:0] video_address=physical_row(row-1'b1,top)*10'd40+column;
     reg [319:0] banner;
-    always @* begin
-        if(row==0) banner="VAX ROM CONSOLE - F12: CPU SMOKE TESTS  ";
-        else if(failed) banner="CONSOLE START FAILED - CORE RESET       ";
-        else if(starting) banner="STARTING ORIGINAL CONSOLE MICROCODE     ";
-        else if(input_overrun) banner="KEYBOARD FULL - RETYPE COMMAND          ";
-        else banner="TRY E/G 0 OR D/G 0 12345678             ";
+    always_comb begin
+        banner="                                        ";
+        if(tape_fault && rdm_active)banner="RDM / TU58 FAULT                        ";
+        else if(failed)banner="CONSOLE START FAILED                    ";
+        else if(input_overrun)banner="KEYBOARD BUFFER FULL                    ";
     end
     reg [6:0] character;
     reg [2:0] fx1,fy1,fx2,fy2;
@@ -135,15 +137,28 @@ module mister_terminal(
     reg [24:0] blink=0;
     always @(posedge clk) begin
         blink<=blink+1'b1;
-        if(row==0 || row==21) character<=banner[319-column*8 -:8];
-        else if(row>=1 && row<=20 && column<40) character<=cells[video_address];
+        if((row==0 || row==21) && text_visible) character<=banner[319-column*8 -:8];
+        else if(row>=1 && row<=20 && column<40 && text_visible) character<=cells[video_address];
         else character<=32;
-        fx1<=x[3:1];fy1<=yy[3:1];fx2<=fx1;fy2<=fy1;
+        fx1<=(text_x%14)>>1;fy1<=yy[3:1];fx2<=fx1;fy2<=fy1;
         visible1<=x<640 && y>=128 && y<480;visible2<=visible1;
-        cursor1<=row==cy+1'b1 && column==cx && blink[24] && state==1;
+        cursor1<=text_visible && row==cy+1'b1 && column==cx && blink[24] && state==1;
         cursor2<=cursor1;banner1<=row==0 || row==21;banner2<=banner1;
         glyph<=font[{character,fy1}];
     end
+    reg [9:0] paper_x1,paper_x2,paper_y1,paper_y2;
+    always @(posedge clk)begin
+        paper_x1<=x;paper_x2<=paper_x1;paper_y1<=y;paper_y2<=paper_y1;
+    end
+    wire tractor_margin=(paper_x2>=18 && paper_x2<35) || (paper_x2>=605 && paper_x2<622);
+    wire [4:0] hole_y=(paper_y2-128)%24;
+    wire [9:0] hole_x=paper_x2<320?paper_x2-26:paper_x2-614;
+    // Unsigned distance also covers the positive half of each tractor hole.
+    wire hole=tractor_margin && (hole_x<=3 || hole_x>=1021) && hole_y>=9 && hole_y<=15;
+    wire fold=(paper_x2==38 || paper_x2==601) && paper_y2[2:0]<3;
+    wire perforation=paper_y2==472 && paper_x2[2:0]<4;
     wire ink=(fx2<5 && fy2<7 && glyph[4-fx2]) || (cursor2 && fy2==7 && fx2<6);
-    assign rgb=visible2 && ink ? (banner2 ? 24'h72cff5 : 24'hdce4e8) : 24'h10161c;
+    wire [23:0] paper=(paper_x2<16 || paper_x2>=624 || hole)?24'h252923:
+                             fold || perforation?24'hc4bea8:24'hf5f0df;
+    assign rgb=visible2 && ink ? (banner2 ? 24'h8b332a : 24'h292923) : paper;
 endmodule

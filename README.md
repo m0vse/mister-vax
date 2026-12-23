@@ -18,7 +18,9 @@ on corrected 8085 RTL in simulation, reaches `RDM>`, and answers `SH/V`.
 Its [native TU58 boot regression](docs/rdm-tu58.md) loads the original
 ECKAA with `TE/C`, checks the loaded image byte for byte, and reaches `MIC>`
 with the DPM RTL attached. Protocol and interrupt regressions run in CI.
-Connecting that RDM subsystem to the DPM and MiSTer remains further work.
+The [MiSTer RDM image](docs/mister-rdm.md) integrates that CPU and a
+synthesizable TU58 controller, with a labeled cartridge in the panel slot and
+a paper-style console. See the [hardware test guide](docs/mister-rdm-guide.md).
 
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git

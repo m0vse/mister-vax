@@ -6,10 +6,12 @@ module front_panel_video_tb;
     reg power=1,parity=0,pressed=0,remote=0,known=0,running=0;
     reg [1:0] boot=0,action=0;
     reg [2:0] key=0;
+    reg cartridge=1,loading=0;reg [4:0] label=1;
     wire [23:0] rgb;
     vax750_panel_video dut(.clk(clk),.x(x),.y(y),.boot_position(boot),
         .action_position(action),.key_position(key),.power_on(power),
         .parity_error(parity),.reset_pressed(pressed),.remote_enabled(remote),
+        .cartridge_present(cartridge),.cartridge_loading(loading),.cartridge_label(label),
         .run_known(known),.run_lamp(running),.rgb(rgb));
     task pixel;
         input integer xx,yy;
@@ -22,6 +24,10 @@ module front_panel_video_tb;
     endtask
     integer f,xx,yy;
     initial begin
+        pixel(173,174,24'hd1c99e);
+        pixel(184,175,24'h24251e); // B printed on the cartridge inside the slot.
+        cartridge=0;pixel(173,174,24'h080a0b);
+        loading=1;pixel(173,174,24'hd1c99e);loading=0;cartridge=1;
         pixel(345,179,24'h3cdd82);
         power=0;pixel(345,179,24'h163a29);power=1;
         pixel(377,179,24'h555951);

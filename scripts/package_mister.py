@@ -65,6 +65,13 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
                 or console.get('rom')!=inputs.get('rom')
                 or console.get('commands')!=commands):
             raise ValueError('Missing/mismatched original ROM console evidence')
+    if 'rdm_system.sv' in inputs['generated_source_sha256']:
+        rdm=read_json(fit/'rdm-console.json')
+        if (rdm.get('status')!='passed' or rdm.get('source_revision')!=revision
+                or rdm.get('generated_source_sha256')!=inputs['generated_source_sha256']
+                or not all(rdm.get(key) is True for key in ('cold_reset','mic_prompt','cartridge_download_verified','cartridge_label_verified','cartridge_eject_verified','truncated_cartridge_rejected'))
+                or rdm.get('loaded_sha256')!='a443a5a18133057646aa46e87f2ebfdcc56021be4d029e5ee9ae944e7b8952da'):
+            raise ValueError('Missing/mismatched native RDM/TU58 boot evidence')
     if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
     return inputs,result,rom,suite
 
@@ -75,6 +82,7 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
     firmware_console='console_boot.sv' in inputs['generated_source_sha256']
     main_ram='ram_slave.sv' in inputs['generated_source_sha256']
     program_execution='ubi/psl.v' in inputs['generated_source_sha256']
+    rdm_console='rdm_system.sv' in inputs['generated_source_sha256']
     short=inputs['source_revision'][:7]
     date=run['created_at'][:10].replace('-','')
     if not re.fullmatch(r'\d{8}',date):raise ValueError('Invalid CI build date')
@@ -92,6 +100,17 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
         files['guide/rom-console-screen.png']=(fit/'rom-console-screen.png').read_bytes()
         files['evidence/rom-console.json']=json_bytes(read_json(fit/'rom-console.json'))
         files['evidence/rom-console-test.log']=(fit/'rom-console-test.log').read_bytes()
+    if rdm_console:
+        from fetch_cartridges import run as verify_cartridges
+        catalog=verify_cartridges()
+        if catalog!=inputs['cartridge_catalog']:raise ValueError('Cartridge catalog differs from fitted labels')
+        files['guide/rdm-screen.png']=(fit/'rdm-screen.png').read_bytes()
+        files['evidence/rdm-console.json']=(fit/'rdm-console.json').read_bytes()
+        files['evidence/rdm-console-test.log']=(fit/'rdm-console-test.log').read_bytes()
+        files['evidence/cartridges.json']=json_bytes(catalog)
+        for entry in catalog['cartridges']:
+            if not entry['raw_tu58']:continue
+            files['games/VAX750/Cartridges/'+entry['category']+'/'+entry['file']]=(ROOT/'downloads/cartridges'/entry['file']).read_bytes()
     programs=[]
     for pattern in PATTERNS:
         name=f'literal-{pattern:08x}.RDM';data=(fit/name).read_bytes()
@@ -111,15 +130,19 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
             'START and CONTINUE support the included MOV/INC/HALT test. Virtual memory,\nfull instruction support and BOOT remain further bring-up work;')
         guide=guide.replace('## Reset and diagnostics',
             (ROOT/'docs/mister-program-test.md').read_text()+'\n## Reset and diagnostics',1)
+    if rdm_console:
+        files['VAX-CONSOLE-AND-SMOKE-TESTS.md']=guide.encode()
+        guide=(ROOT/'docs/mister-rdm-guide.md').read_text().replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf)
     files['README-FIRST.md']=guide.encode()
     files['TEST-RESULTS.md']=(ROOT/('docs/mister-cmi-ram-results.md' if main_ram else 'docs/mister-rom-console-results.md' if firmware_console else f'docs/mister-test-results{suffix}.md')).read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
     manifest={'format':1,'source_revision':inputs['source_revision'],'source_run':run['id'],
               'source_ci':run['html_url'],'source_branch':run['head_branch'],
               'rbf':rbf,'hardware_tested':False,'built_in_cpu_tests':console,'original_rom_console':firmware_console,'cmi_main_ram':main_ram,
-              'start_continue_ram_program':program_execution,
+              'start_continue_ram_program':program_execution,'original_rdm_console':rdm_console,
+              'rdm_tu58_monitor_boot':rdm_console,'preserved_cartridges':len(inputs.get('cartridge_catalog',{}).get('cartridges',[])),
               'ram_sizes_bytes':([131072,262144,524288,1048576,2097152,4194304,8388608,14680064] if main_ram else []),
               'default_ram_bytes':2097152 if main_ram else None,
-              'scope':('Original ROM console and selectable CMI RAM through MiSTer DDR3, local keyboard and terminal; no cold boot or OS boot' if main_ram else 'Original ROM console through maintenance entry, local keyboard and terminal; CPU smoke tests; no cold boot or CMI RAM' if firmware_console else 'One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else
+              'scope':('Original RDM cold boot and TU58 ECKAA-to-MIC> monitor, plus VAX maintenance console and selectable RAM; no VAX cold/OS boot' if rdm_console else 'Original ROM console and selectable CMI RAM through MiSTer DDR3, local keyboard and terminal; no cold boot or OS boot' if main_ram else 'Original ROM console through maintenance entry, local keyboard and terminal; CPU smoke tests; no cold boot or CMI RAM' if firmware_console else 'One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else
                        'Manual CPU long-literal smoke tests and front-panel checks; no OS boot or full on-board self-test'),
               'packager_sha256':digest(Path(__file__).read_bytes()),'programs':programs,
               'files':{name:{'bytes':len(data),'sha256':digest(data)} for name,data in sorted(files.items())}}

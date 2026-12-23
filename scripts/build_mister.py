@@ -155,6 +155,32 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
     dest=PROJECT/'ram_slave.sv'
     shutil.copy2(ROOT/'models/ka750/cmi/ram_slave.sv',dest);sources.append(dest)
+    from tools.microcode.rdm_cpu import prepare as prepare_rdm_cpu
+    from scripts.inspect_rdm_rom import run as inspect_rdm
+    inspect_rdm(fetch)
+    rdm_cpu,rdm_sources=prepare_rdm_cpu(fetch)
+    for source in rdm_sources:
+        dest=PROJECT/'rdm'/Path(source).name;shutil.copy2(source,dest);sources.append(dest)
+        if dest.name=='i8085_cpu.v':
+            text=dest.read_text();old='always @(posedge clk or negedge reset_n)'
+            if text.count(old)!=1:raise ValueError('8085 FPGA reset anchor changed')
+            dest.write_text(text.replace(old,'always @(posedge clk)'))
+    for name in ('uart8251.v','uart_bank.v'):
+        dest=PROJECT/'rdm'/name;shutil.copy2(ROOT/'models/ka750/rdm'/name,dest);sources.append(dest)
+    shutil.copy2(ROOT/'downloads/rdm/RDM.mem',PROJECT/'rdm/RDM.mem')
+    cartridge=(ROOT/'downloads/tu58/BE-S029O-DE.TAP').read_bytes()
+    from tools.microcode.media import sha256
+    media=next(row for row in json.loads((ROOT/'firmware/media.json').read_text()) if row['id']=='BE-S029O-DE')
+    if len(cartridge)!=262144 or sha256(cartridge)!=media['sha256']:raise ValueError('RDM cartridge hash mismatch')
+    (PROJECT/'rdm/cartridge.mem').write_text(''.join(f'{b:02x}\n' for b in cartridge))
+    catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())
+    (PROJECT/'rdm/cartridge_labels.vh').write_text(''.join(
+        f'            {i}:label_text="{Path(row["file"]).stem:11}";\n'
+        for i,row in enumerate(catalog['cartridges'],1)))
+    (PROJECT/'rdm/cartridge_crc.vh').write_text(''.join(
+        f'                32\'h{row["crc32"]}:cartridge_label<={i};\n'
+        for i,row in enumerate(catalog['cartridges'],1)))
+    sources += [PROJECT/'rdm_system.sv',PROJECT/'tu58.sv']
     sources += [PROJECT/'ram_size.sv',PROJECT/'cmi_ddram.sv']
     sources += [PROJECT/'console_boot.sv',PROJECT/'terminal.sv',PROJECT/'ka750_system.sv' ,PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
     state_mapping=None
@@ -181,19 +207,20 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
             for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/console-boot.hex')+
-                ('sys/ascal.vhd',)+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
-        'framework':SPEC,'rom':rom,'experimental':config['experimental'],
+                ('sys/ascal.vhd','rdm/RDM.mem','rdm/cartridge.mem','rdm/cartridge_labels.vh','rdm/cartridge_crc.vh')+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
+        'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),
         'framework_video_adaptation':video_adaptation,
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,
         'front_panel_art':panel_art,
-        'scope':'DPM/MIC/CCS plus functional RDM, UBI CON/TOK/INT PSL boundaries, CMI RAM, local terminal and MiSTer framework; maintenance-entry ROM console and MOV/INC subset, no cold boot/PCS/8085/full ISA',
+        'scope':'DPM/MIC/CCS plus functional RDM, UBI CON/TOK/INT PSL boundaries, CMI RAM, local terminal and MiSTer framework; maintenance-entry ROM console and MOV/INC subset, original RDM 8085 and TU58 monitor boot; no VAX cold boot/PCS/full ISA',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
         'synthesis_adaptations':[
             'Expand nested R_RAM_BANK calls into identical R_RAM_BYTE calls for Quartus 17',
             'Remove simulation-only zero initialization from physical 74S189 scratchpad RAM',
-            'Make active-high asynchronous simulation reset assertion edge explicit in MIC/DPM skew registers'
+            'Make active-high asynchronous simulation reset assertion edge explicit in MIC/DPM skew registers',
+            'Use synchronous core-clock reset for the original 8085 FSM in the FPGA build'
         ]},indent=2)+'\n')
     print(PROJECT)
     return PROJECT

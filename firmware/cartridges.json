@@ -1,0 +1,205 @@
+{
+  "source": "https://iamvirtual.ca/VAX11/VAX-11-software.html",
+  "cartridges": [
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S029O-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S029O-DE.TAP",
+      "description": "BE-S029O-DE - DIAGNOSTIC TAPE #1 - 11750 MICRO DPM",
+      "bytes": 262144,
+      "sha256": "fc278e5e362d0d0e1c4ba754627420ed43ac8b1f7ec80ee8d8c6f908ae203518",
+      "crc32": "ccb9fc29",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S030M-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S030M-DE.TAP",
+      "description": "BE-S030M-DE - DIAGNOSTIC TAPE #2 - VAX 1170 MICRO MIC",
+      "bytes": 262144,
+      "sha256": "08235a0be316e9eb8a5332c4caeea5dd8b19f2fabafaa2f785011f8cd3d907be",
+      "crc32": "49d50498",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-T538D-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-T538D-DE.TAP",
+      "description": "BE-T538D-ME - DIAGNOSTIC TAPE #3 - VAX 11750 MICRO PATCH",
+      "bytes": 262144,
+      "sha256": "553052f1876ae6e8f4c299fe2ff7c0c5492b446551374f1650c29d444b0dd39f",
+      "crc32": "78bd414a",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S198Q-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S198Q-DE.TAP",
+      "description": "BE-S198Q-DE - DIAGNOSTIC TAPE #5 - VAX750 CACHETB/MEM/EXR",
+      "bytes": 262144,
+      "sha256": "d8505d439fc8ce394b7a7a89de6c51602ee7b7544e729822cafa4a3d405279b1",
+      "crc32": "85de9290",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S199T-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S199T-DE.TAP",
+      "description": "BE-S199T-DE - DIAGNOSTIC TAPE #6 - VAX 11750 DIAGNOSTIC SUPERVISOR",
+      "bytes": 262144,
+      "sha256": "c6c2a710fb2025f3cb2a59f02278e383b85acbe156cbd2270760382e55462bbe",
+      "crc32": "a7fdd2fb",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S200I-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S200I-DE.TAP",
+      "description": "BE-S200I-DE - DIAGNOSTIC TAPE #7 - VAX 11 HARDCORE INSTR",
+      "bytes": 262144,
+      "sha256": "f155f7c5e8fb5e0e20d738e630f18f8ba52bc61a6b7d97f0a0379da5b0777708",
+      "crc32": "b40e2309",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S201N-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S201N-DE.TAP",
+      "description": "BE-S201N-DE - DIAGNOSTIC TAPE #8 - VAX 11 INSTR",
+      "bytes": 262144,
+      "sha256": "8e488b53a9270fdc3e9111f8cb8bbdf33edb2ce4bfce492ed5363b0b13143fca",
+      "crc32": "edbe325f",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S202Q-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S202Q-DE.TAP",
+      "description": "BE-S202Q-DE - DIAGNOSTIC TAPE #9 - CR/DISK USER MODE",
+      "bytes": 262144,
+      "sha256": "ccb11947a5f3e1dcd75cf5d7051d29fcbe3f634250c7970bdb1f498be6fbc607",
+      "crc32": "5159bf95",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S402S-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S402S-DE.TAP",
+      "description": "BE-S402S-AE - DIAGNOSTIC TAPE #17 - VAX 11750 RD DIAG",
+      "bytes": 262144,
+      "sha256": "2507ced6da6fa5bb749dbc46b199ad84e8e878d5aaf4be7879058944535a6bb4",
+      "crc32": "d0b9ceeb",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-S405G-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-S405G-DE.TAP",
+      "description": "BE-S405G-DE - DIAGNOSTIC TAPE #20 - VAX SYS EXR/BUS INIT",
+      "bytes": 262144,
+      "sha256": "beb423448810609c4a712e841046313a717d08b23ef095a2285601f472cce669",
+      "crc32": "11d503be",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-T142G-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-T142G-DE.TAP",
+      "description": "BE-T142G-DE - DIAGNOSTIC TAPE #33 - VAX BUS DIAGNOSTICS",
+      "bytes": 262144,
+      "sha256": "856067303eece007f5706df875205eb71389f736dd4583f55186a4e2d0afa340",
+      "crc32": "5d2bb609",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-T204N-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-T204N-DE.TAP",
+      "description": "BE-T204N-ME - DIAGNOSTIC TAPE #41 - VAX 11/750 CONSOLE",
+      "bytes": 262144,
+      "sha256": "c50aeb424a95cb05c7394e9e416448f637ce9ee303bba4f0cfc1f0c0f0f1296b",
+      "crc32": "b729c57e",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-T285D-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-T285D-DE.TAP",
+      "description": "BE-T285D-DE - DIAGNOSTIC TAPE #43 - VAX BUS TEST DIAG",
+      "bytes": 262144,
+      "sha256": "ace433fd351531666cb507582b573a280f5df2c4f35430fe64db21f866dc94a3",
+      "crc32": "9ab136c0",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-T300F-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-T300F-DE.TAP",
+      "description": "BE-T300F-DE - DIAGNOSTIC TAPE #44 - VAX UDA50 SUBSYSTEMS",
+      "bytes": 262144,
+      "sha256": "7fdab2a15692d1ae254f0c82483a928faf27e3118c17099e354556b067f4b325",
+      "crc32": "a235b196",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/diagnostics/BE-T536C-DE.TAP",
+      "category": "diagnostics",
+      "file": "BE-T536C-DE.TAP",
+      "description": "BE-T536C-DE - DIAGNOSTIC TAPE #51 - VAX AUTOSIZER DIAG",
+      "bytes": 262144,
+      "sha256": "72dee8fefbf23bbbd0cea22c59db25ddd649877991c42a100f6b3e1a0b5aa989",
+      "crc32": "83de9e9a",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/console/CON01.TAP",
+      "category": "console",
+      "file": "CON01.TAP",
+      "description": "Console Tape",
+      "bytes": 262144,
+      "sha256": "c7443f09b6d0def2cbf951e7814e46ebc0524e0382f730e84705b75038f351b9",
+      "crc32": "c5931657",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/console/CON02.TAP",
+      "category": "console",
+      "file": "CON02.TAP",
+      "description": "Console Tape",
+      "bytes": 262144,
+      "sha256": "0f4c3a1ab841054e10db26adb7054ed2bf79f4cde686cd892d2abb021bfc3025",
+      "crc32": "79bcaae8",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/console/CON03.TAP",
+      "category": "console",
+      "file": "CON03.TAP",
+      "description": "Console Tape",
+      "bytes": 262144,
+      "sha256": "bf65be20fe6841a86ed9360c4c61ee4ec0016a45d2201c0736dbff56a96a1149",
+      "crc32": "7155c952",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/console/CON04.TAP",
+      "category": "console",
+      "file": "CON04.TAP",
+      "description": "Console Tape",
+      "bytes": 262144,
+      "sha256": "1ab6874a2ff268fe53ee637d1bd15840b871cca0e5f41eaff9c32e0a13adfe36",
+      "crc32": "34701cb7",
+      "raw_tu58": true
+    },
+    {
+      "url": "https://iamvirtual.ca/VAX11/console/CON05.TAP",
+      "category": "console",
+      "file": "CON05.TAP",
+      "description": "Console Tape",
+      "bytes": 262144,
+      "sha256": "e0244a9ca6082613e885dfb1a0b0f0ed34be52b99ccb3d50822dc2e3d5c94608",
+      "crc32": "acfaa7a6",
+      "raw_tu58": true
+    }
+  ]
+}

@@ -262,7 +262,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_par_err_h(cs_par_error),
         .wbus_h_out(dpm_wbus)
     );
-    assign host_read_data = exec_read_valid ? exec_read_data :
+    assign host_read_data = address==16'hf827 ? {requested_clk_ctrl[0],requested_clk_ctrl[1],exec_read_data[5:0]} : exec_read_valid ? exec_read_data :
         read_valid ? read_data : wd_read_valid ? wd_read_data : 8'hff;
     assign debug_cs=cs_address;
     assign debug_wh=holding;

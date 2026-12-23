@@ -1,0 +1,70 @@
+# RDM and TU58 in the MiSTer core
+
+The MiSTer boundary includes the corrected 8085, unchanged 8 KiB RDM firmware,
+14 KiB RAM, four 8251 register interfaces and a synthesizable read-only TU58
+controller. RDM ROM/RAM and a replaceable 256 KiB cartridge use synchronous
+block RAM. The RDM owns the existing DPM/MIC/CCS maintenance bus while selected;
+OSD actions switch ownership back to the VAX console or CPU smoke tests.
+The original RDM starts by default, with the DPM cartridge inserted.
+
+`python scripts/check_mister_rdm.py` cold-boots the exact prepared synthesis RTL.
+Only HPS/PLL and DDR backing are test stimulus models. It enters Ctrl/D through
+the real PS/2 FIFO, sends TE/C, captures the firmware-loaded RAM before ECKAA
+executes and checks all 11776 bytes against the pinned DPM cartridge. It then
+requires MIC> from the real transmit path, captures the actual video stream,
+downloads the MIC tape through the HPS byte interface, checks every cartridge
+byte and the displayed label selection, and checks eject/truncated-download
+handling. The controller also runs the independent RSP/MRSP packet, checksum,
+flow-control, odd-length, addressing and error regressions under Icarus.
+Verilator runs the full integration test efficiently; the existing four-state
+Icarus CPU/interrupt/UART and native firmware regressions remain independent.
+
+## Documentation checks
+
+- [RDM Mini Reference Guide](https://manx-docs.org/collections/hcps/kc750rm2.pdf):
+  Local console, Ctrl/D command entry and TE/C monitor loading.
+- [Original ECKAA listing](https://bitsavers.trailing-edge.com/pdf/dec/vax/microfiche/750/ECKAA-8.7__VAX_11-750__UDIAG_MONITOR__EP-ECKAA-DL-8.7__JUL_1986_bw.pdf),
+  PDF pp.39–42,46–47,65–66: register addresses/clock readback, monitor linkage
+  and physical diagnostic-store bit mapping. Executed bytes are V08.05 from
+  the cartridge; V08.07 internal addresses are not substituted.
+- [TU58 User Guide EK-0TU58-UG-004](https://manualzz.com/doc/68153626/digital-equipment-tu58-dectape-ii-user-manual),
+  chapter 3: break/INIT/CONTINUE, RSP/MRSP, 128-byte data packets, little-endian
+  end-around-carry checksums, end packets, special addressing and flow control.
+- [KA750 print set](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf),
+  DPM01/DPM17: existing shared-WBUS and clock-control boundary. RUN is program
+  state, distinct from clock-running detection; see [panel evidence](front-panel.md).
+- [Datormuseum firmware source](http://www.datormuseum.se/computers/digital-equipment-corporation/vax-11-750.html):
+  pinned ROM image, memory map and accompanying disassembly.
+
+Synchronous block RAM requires a delayed reply to the 8085's one-cycle read
+request. The interface remembers that request and replies after its registered
+read data is available; it does not wait for bus_rd to remain asserted. UART
+receive registers are consumed once, on that reply phase. Separate even/odd
+banks support both even and odd two-byte stack writes. The FPGA CPU reset is
+synchronous to the core clock; instruction semantics and ROM bytes are unchanged.
+All new storage runs on the existing 25 MHz PLL clock. TU58 character spacing
+is 13021 clocks, approximately 19200 baud with ten framed bits per character;
+this internal byte link does not generate physical RS-232 waveforms.
+
+## Cartridges and display
+
+[Twenty preserved images](../firmware/cartridges.json) come from the
+[user-referenced software archive](https://iamvirtual.ca/VAX11/VAX-11-software.html).
+`python scripts/fetch_cartridges.py --fetch` verifies exact lengths and SHA-256
+hashes. They remain downloaded assets rather than committed firmware binaries.
+The catalog preserves the archive descriptions, including differing filename
+and caption suffixes. Inclusion is not a claim that all VAX-native media can
+boot on the current CPU implementation.
+
+The slot displays the recognized image's ID on a light cartridge label.
+An unknown complete raw image gets USER TAPE; an eject leaves the slot dark;
+LOADING appears during download. CRC32 selects known labels only; SHA-256 pins
+source provenance. The framework does not supply full filenames to the core.
+The terminal has warm continuous paper, tractor-feed holes and dark output.
+Normal headers, command hints and panel instruction text have been removed.
+
+Complete L0006 schematics remain unavailable. UART routing and maintenance
+register timing retain their documented functional reconstruction limits.
+CPU-channel forwarding, remote modem, full RDM timer/breakpoint circuitry,
+writable cartridges and the VAX TU58 bootstrap path remain further work.
+The hardware test guide is [here](mister-rdm-guide.md).

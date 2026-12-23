@@ -1,0 +1,116 @@
+// Original KC750 firmware on corrected 8085 RTL. All storage/serial/bus
+// interfaces use clk; the CPU's stack port writes independent even/odd banks.
+module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND_CYCLES=52084)(
+ input clk,reset,input [1:0] panel_boot,panel_start,panel_lrd,
+ input panel_lock,panel_init_l,parity_error,cpu_running,
+ output [15:0] address,output [7:0] write_data,output write,
+ input [7:0] machine_read,
+ input [7:0] terminal_rx_data,input terminal_rx_valid,terminal_tx_ready,
+ output reg terminal_rx_toggle=0,terminal_tx_toggle=0,output reg [7:0] terminal_tx_data=0,
+ input cartridge_write,input [17:0] cartridge_address,input [7:0] cartridge_data,
+ input cartridge_present,output tape_error,output [15:0] tape_reads,
+ output [15:0] debug_pc,output reg fault=0);
+wire [15:0] bus_addr,stack_wr_addr,cpu_pc,cpu_sp;
+wire [7:0] bus_data_out,stack_wr_data_lo,stack_wr_data_hi,io_port,io_data_out;
+reg [7:0] bus_data_in=0;reg bus_ready=0;reg read_pending=0;
+wire bus_rd,bus_wr,stack_wr,io_rd,io_wr;
+wire [7:0] cpu_a,cpu_b,cpu_c,cpu_d,cpu_e,cpu_h,cpu_l;
+wire cpu_halted,cpu_inte,cpu_flag_z,cpu_flag_c,cpu_mask_55,cpu_mask_65,cpu_mask_75,cpu_rst75_pending,cpu_sod;
+wire [3:0] tx_valid,tx_irq,rx_irq,rx_enabled;
+wire [31:0] tx_data,modes,commands;
+wire uart_selected=bus_addr>=16'hf808 && bus_addr<=16'hf80f;
+wire [7:0] uart_read;
+wire tape_valid;wire [7:0] tape_data;
+wire local_receive=terminal_rx_valid && rx_enabled[1] && !rx_irq[1];
+wire [3:0] uart_irq=tx_irq|rx_irq;
+wire int_req=uart_irq[0]||uart_irq[1]||uart_irq[3];
+wire [15:0] int_vector=uart_irq[0]?16'h0010:uart_irq[1]?16'h0018:16'h0008;
+wire int_ack,int_ack_trap;
+assign address=bus_addr;assign write_data=bus_data_out;
+assign write=bus_wr && bus_addr>=16'hf800 && !uart_selected;
+assign debug_pc=cpu_pc;
+(* ramstyle="M10K" *) reg [7:0] rom[0:8191];
+(* ramstyle="M10K" *) reg [7:0] ram_even[0:7167],ram_odd[0:7167];
+(* ramstyle="M10K" *) reg [7:0] cartridge[0:262143];
+initial begin $readmemh("rdm/RDM.mem",rom);$readmemh("rdm/cartridge.mem",cartridge);end
+reg [7:0] rom_q,even_q,odd_q,media_q;
+wire [17:0] media_address;
+always @(posedge clk)begin
+ rom_q<=rom[bus_addr[12:0]];
+ even_q<=ram_even[bus_addr[13:1]];odd_q<=ram_odd[bus_addr[13:1]];
+ media_q<=cartridge[media_address];
+ if(cartridge_write)cartridge[cartridge_address]<=cartridge_data;
+ if(stack_wr && stack_wr_addr>=16'h8000 && stack_wr_addr<16'hb7ff)begin
+  if(!stack_wr_addr[0])begin
+   ram_even[stack_wr_addr[13:1]]<=stack_wr_data_lo;
+   ram_odd[stack_wr_addr[13:1]]<=stack_wr_data_hi;
+  end else begin
+   ram_odd[stack_wr_addr[13:1]]<=stack_wr_data_lo;
+   ram_even[stack_wr_addr[13:1]+1'b1]<=stack_wr_data_hi;
+  end
+ end else if(bus_wr && bus_addr>=16'h8000 && bus_addr<16'hb800)begin
+  if(bus_addr[0])ram_odd[bus_addr[13:1]]<=bus_data_out;
+  else ram_even[bus_addr[13:1]]<=bus_data_out;
+ end
+end
+ka750_rdm_uart_bank uart(.clk(clk),.reset(reset),.select(uart_selected),
+ .rd(read_pending),.wr(bus_wr),.address(bus_addr[2:0]),.data_in(bus_data_out),.data_out(uart_read),
+ .cts(4'h7),.dsr(4'h7),.rx_valid({1'b0,tape_valid && rx_enabled[2],local_receive,1'b0}),
+ .rx_data({8'b0,tape_data,terminal_rx_data,8'b0}),
+ .tx_ready({1'b1,1'b1,terminal_tx_ready,1'b1}),
+ .rx_parity_error(4'b0),.rx_framing_error(4'b0),.rx_break(4'b0),
+ .rx_enabled(rx_enabled),.tx_valid(tx_valid),.tx_data(tx_data),.tx_irq(tx_irq),.rx_irq(rx_irq),
+ .dtr(),.rts(),.modes(modes),.commands(commands));
+mister_tu58 #(.CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),.TURNAROUND_CYCLES(TAPE_TURNAROUND_CYCLES)) tape(
+ .clk(clk),.reset(reset),.send_break(commands[19]),.host_valid(tx_valid[2]),.host_data(tx_data[23:16]),
+ .device_valid(tape_valid),.device_data(tape_data),.device_ready(rx_enabled[2]),
+ .present(cartridge_present),.media_address(media_address),.media_data(media_q),
+ .protocol_error(tape_error),.read_commands(tape_reads));
+wire reset_n=!reset;
+    i8085_cpu cpu (
+        .clk(clk), .reset_n(reset_n),
+        .bus_addr(bus_addr), .bus_data_out(bus_data_out),
+        .bus_rd(bus_rd), .bus_wr(bus_wr),
+        .bus_data_in(bus_data_in), .bus_ready(bus_ready),
+        .stack_wr_addr(stack_wr_addr),
+        .stack_wr_data_lo(stack_wr_data_lo),
+        .stack_wr_data_hi(stack_wr_data_hi),
+        .stack_wr(stack_wr),
+        .io_port(io_port), .io_data_out(io_data_out),
+        .io_data_in(8'h00), .io_rd(io_rd), .io_wr(io_wr),
+        .rom_bank(), .ram_bank(),
+        .int_req(int_req), .int_vector(int_vector), .int_is_trap(1'b0), .int_ack(int_ack), .int_ack_trap(int_ack_trap),
+        .rst75_level(rx_irq[2]), .sid(1'b0), .rst55_level(1'b0), .rst65_level(tx_irq[2]),
+        .pc(cpu_pc), .sp(cpu_sp),
+        .reg_a(cpu_a), .reg_b(cpu_b), .reg_c(cpu_c),
+        .reg_d(cpu_d), .reg_e(cpu_e), .reg_h(cpu_h), .reg_l(cpu_l),
+        .halted(cpu_halted), .inte(cpu_inte),
+        .flag_z(cpu_flag_z), .flag_c(cpu_flag_c),
+        .mask_55(cpu_mask_55), .mask_65(cpu_mask_65), .mask_75(cpu_mask_75),
+        .rst75_pending(cpu_rst75_pending), .sod(cpu_sod)
+    );// The CPU pulses bus_rd once, then holds its address while waiting. Reply
+// after the synchronous memory output is valid, even after bus_rd drops.
+reg [7:0] rd_control=0;
+always @(posedge clk)begin
+ if(reset)begin
+  bus_ready<=0;read_pending<=0;terminal_rx_toggle<=0;terminal_tx_toggle<=0;fault<=0;rd_control<=0;
+ end else begin
+  read_pending<=bus_rd;bus_ready<=read_pending;
+  if(read_pending)begin
+   if(bus_addr<16'h2000)bus_data_in<=rom_q;
+   else if(bus_addr>=16'h8000 && bus_addr<16'hb800)bus_data_in<=bus_addr[0]?odd_q:even_q;
+   else if(uart_selected)bus_data_in<=uart_read;
+   else case(bus_addr)
+    16'hf806:bus_data_in<=machine_read|8'h02; // No RDM breakpoint/TRAP source yet.
+    16'hf820:bus_data_in<={panel_lrd,parity_error,cpu_running,panel_start,panel_boot};
+    16'hf821:bus_data_in<={panel_lock,panel_init_l,3'b111,rd_control[2:0]};
+    default:bus_data_in<=machine_read;
+   endcase
+  end
+  if(bus_wr && bus_addr==16'hf81e)rd_control<=bus_data_out;
+  if(local_receive)terminal_rx_toggle<=~terminal_rx_toggle;
+  if(tx_valid[1] && terminal_tx_ready)begin terminal_tx_data<=tx_data[15:8];terminal_tx_toggle<=~terminal_tx_toggle;end
+  if(io_rd || io_wr || (stack_wr && (stack_wr_addr<16'h8000 || stack_wr_addr>=16'hb7ff)))fault<=1;
+ end
+end
+endmodule

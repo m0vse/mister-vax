@@ -13,7 +13,7 @@ on:
     inputs:
       source_run:
         description: Successful MiSTer Quartus fit run to package
-        default: '51174801336'
+        default: ''
         required: true
       allow_feature_build:
         description: Package a verified experimental branch build
@@ -26,17 +26,24 @@ permissions:
   contents: read
   actions: read
 jobs:
+  integrity:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s tests -p test_mister_package.py -v
   package:
     if: >-
-      github.event_name != 'workflow_run' ||
+      github.event_name != 'push' &&
+      (github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '51174801336' }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id || inputs.source_run || '' }}
       ALLOW_FEATURE_BUILD: ${{ inputs.allow_feature_build || (github.event_name == 'push' && (github.ref_name == 'mister-usability' || github.ref_name == 'vax-console-firmware' || github.ref_name == 'cmi-main-ram')) }}
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +63,20 @@ jobs:
           gh run download "$SOURCE_RUN" --name mister-fpga-diagnostics --dir reports/package-inputs/diagnostics
       - name: Test packaging integrity and rejection checks
         run: python -m unittest discover -s tests -p test_mister_package.py -v
+      - uses: actions/cache@v4
+        with:
+          path: |
+            downloads/ka750/
+            downloads/mister/
+            downloads/tu58/
+            downloads/rdm/
+            downloads/rdm-cpu/
+            downloads/cartridges/
+          key: mister-package-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/cartridges.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json') }}
+          restore-keys: |
+            mister-package-inputs-
+            mister-inputs-
+      - run: python scripts/fetch_cartridges.py --fetch
       - name: Assemble unchanged RBF, diagnostics, guide and evidence
         run: |
           python - <<'PY'
@@ -65,16 +86,6 @@ jobs:
                   'reports/package-inputs/run.json','build/releases',
                   allow_feature_build=os.environ['ALLOW_FEATURE_BUILD'].lower()=='true')
           PY
-      - uses: actions/cache@v4
-        with:
-          path: |
-            downloads/ka750/
-            downloads/mister/
-            downloads/tu58/
-          key: mister-package-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json') }}
-          restore-keys: |
-            mister-package-inputs-
-            mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/inspect_media.py --fetch
       - uses: actions/cache/restore@v4

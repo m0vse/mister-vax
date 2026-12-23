@@ -1,5 +1,5 @@
 // MiSTer diagnostic bring-up wrapper. This is not a bootable VAX system.
-module emu (
+module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLES=52084) (
     `include "sys/emu_ports.vh"
 );
     wire clk_sys,pll_locked;
@@ -19,11 +19,12 @@ module emu (
     // R actions pulse the selected status bit and close the OSD, so results
     // are immediately visible: https://mister-devel.github.io/MkDocs_MiSTer/developer/conf_str/
     localparam CONF_STR={"VAX750;;F1,RDM,Load register writes;",
+        "F2,TAPBIN,Load TU58 cartridge;R[15],Start RDM console;R[16],Eject TU58 cartridge;",
         "O[3:2],Boot device,A,B,C,D;",
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
         "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
         "O[14:12],RAM,2 MB,128 KB,256 KB,512 KB,1 MB,4 MB,8 MB,14 MB;",
-        "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.4;"};
+        "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.5;"};
     hps_io #(.CONF_STR(CONF_STR)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
@@ -84,13 +85,58 @@ module emu (
             endcase
         end
     end
+    reg rdm_active=1;
+    always @(posedge clk_sys)begin
+        if(reset)rdm_active<=1;
+        else if(status[10] || status[11] || (downloading && ioctl_index==1))rdm_active<=0;
+        else if(status[15])rdm_active<=1;
+    end
+    wire cartridge_downloading=downloading && ioctl_index==2;
+    reg cartridge_previous=0,cartridge_present=1,cartridge_bad=0;
+    reg [18:0] cartridge_count=0;
+    reg [4:0] cartridge_label=1;
+    reg [31:0] cartridge_crc=32'hffffffff;
+    function [31:0] crc_byte(input [31:0] crc,input [7:0] value);
+        reg [31:0] c;integer bit_index;
+        begin
+            c=crc^value;
+            for(bit_index=0;bit_index<8;bit_index=bit_index+1)c=c[0]?(c>>1)^32'hedb88320:c>>1;
+            crc_byte=c;
+        end
+    endfunction
+    always @(posedge clk_sys)begin
+        cartridge_previous<=cartridge_downloading;
+        if(status[16])cartridge_present<=0;
+        if(cartridge_downloading && !cartridge_previous)begin
+            cartridge_present<=0;cartridge_bad<=0;
+            cartridge_count<=ioctl_wr?1:0;
+            cartridge_crc<=ioctl_wr?crc_byte(32'hffffffff,ioctl_dout):32'hffffffff;
+            if(ioctl_wr && ioctl_addr!=0)cartridge_bad<=1;
+        end else if(cartridge_downloading && ioctl_wr)begin
+            if(ioctl_addr!=cartridge_count || cartridge_count>=262144)cartridge_bad<=1;
+            if(cartridge_count<262145)cartridge_count<=cartridge_count+1'b1;
+            cartridge_crc<=crc_byte(cartridge_crc,ioctl_dout);
+        end
+        if(!cartridge_downloading && cartridge_previous)begin
+            cartridge_present<=!cartridge_bad && cartridge_count==262144;
+            case(~cartridge_crc)
+                // CRC selects the printed label; SHA-256 pins package provenance.
+                `include "rdm/cartridge_crc.vh"
+                default:cartridge_label<=0;
+            endcase
+        end
+    end
+    wire rdm_reset=reset || !rdm_active || status[15] || status[16] || cartridge_downloading;
+    wire [15:0] rdm_address,rdm_pc,rdm_tape_reads;
+    wire [7:0] rdm_write_data,rdm_tx_data;
+    wire rdm_write,rdm_rx_toggle,rdm_tx_toggle,rdm_fault,rdm_tape_error;
     wire [7:0] read_data;
     wire test_passed,test_failed,test_reset,test_write;
     wire [15:0] test_address;
     wire [7:0] test_data,test_expected,test_received,test_mask;
     wire [6:0] test_checks;
     wire [8:0] test_pc;
-    wire [15:0] machine_address=boot_busy ? boot_address : test_busy ? test_address : address;
+    wire [15:0] machine_address=rdm_active ? rdm_address : boot_busy ? boot_address : test_busy ? test_address : address;
     wire ram_initialized,ram_request,ram_write,ram_ready;
     wire [21:0] ram_word_address;
     wire [31:0] ram_write_data,ram_read_data;
@@ -121,12 +167,12 @@ module emu (
         .din(DDRAM_DIN),.be(DDRAM_BE),.rd(DDRAM_RD),.we(DDRAM_WE));
     assign DDRAM_CLK=clk_sys;
     mister_console_boot bootstrap(.clk(clk_sys),.reset(reset),.start(console_start),
-        .cancel(downloading | status[10]),.read_data(read_data),.busy(boot_busy),
+        .cancel(downloading | status[10] | status[15] | (rdm_active && !status[11])),.read_data(read_data),.busy(boot_busy),
         .active(console_active),.failed(boot_failed),.cpu_reset(boot_reset),
         .write(boot_write),.address(boot_address),.write_data(boot_data));
     mister_diagnostic_runner tests(.clk(clk_sys),.reset(reset),.start(status[10]),
         .cpu_stopped(stopped),.parity_error(parity_error),
-        .download(downloading | status[11]),.read_data(read_data),.busy(test_busy),.passed(test_passed),
+        .download(downloading | status[11] | status[15] | (rdm_active && !status[10])),.read_data(read_data),.busy(test_busy),.passed(test_passed),
         .failed(test_failed),.cpu_reset(test_reset),.write(test_write),.address(test_address),
         .write_data(test_data),.expected(test_expected),.received(test_received),.mask(test_mask),
         .checks(test_checks),.pc(test_pc));
@@ -157,18 +203,30 @@ module emu (
         .ram_word_address(ram_word_address),.ram_write_data(ram_write_data),
         .ram_byte_enable(ram_byte_enable),.ram_ready(ram_ready),.ram_read_data(ram_read_data),
         .ram_response_status(ram_response_status),
-        .console_rx_data(console_rx_data),.console_rx_valid(console_rx_valid),
+        .console_rx_data(console_rx_data),.console_rx_valid(console_rx_valid && !rdm_active),
         .console_tx_ready(console_tx_ready),.console_rx_toggle(console_rx_toggle),
         .console_tx_toggle(console_tx_toggle),.console_tx_data(console_tx_data),
         .console_halt_l(console_halt_l),.usec_clk_h(usec_divider<12),
         .panel_boot_h(panel_boot), .panel_start_h(panel_start), .panel_lock_h(panel_lock),
         .reference_osc(oscillator_divider[3]), .host_clk(clk_sys),
-        .reset(reset | test_reset | boot_reset | ram_configuring), .write(boot_busy ? boot_write : test_busy ? test_write : write),
-        .address(machine_address), .write_data(boot_busy ? boot_data : test_busy ? test_data : write_data),
+        .reset(reset | test_reset | boot_reset | ram_configuring), .write(rdm_active ? rdm_write : boot_busy ? boot_write : test_busy ? test_write : write),
+        .address(machine_address), .write_data(rdm_active ? rdm_write_data : boot_busy ? boot_data : test_busy ? test_data : write_data),
         .host_read_data(read_data), .debug_cs(cs), .debug_wbus(wbus),
         .debug_mbus(mbus), .debug_cmi(cmi), .debug_wh(wh), .debug_stopped(stopped),
         .debug_parity(parity_error), .debug_b_clock(b_clock), .debug_m_clock(m_clock)
     );
+    mister_rdm_system #(.TAPE_CHARACTER_CYCLES(RDM_TAPE_CHARACTER_CYCLES),.TAPE_TURNAROUND_CYCLES(RDM_TAPE_TURNAROUND_CYCLES)) rdm(
+        .clk(clk_sys),.reset(rdm_reset),.panel_boot(panel_boot),.panel_start(panel_start),
+        .panel_lrd(panel_lrd),.panel_lock(panel_lock),.panel_init_l(panel_init_l),
+        .parity_error(parity_error),.cpu_running(console_active && console_halt_l),
+        .address(rdm_address),.write_data(rdm_write_data),.write(rdm_write),.machine_read(read_data),
+        .terminal_rx_data(console_rx_data),.terminal_rx_valid(rdm_active && console_rx_valid),
+        .terminal_tx_ready(rdm_active && console_tx_ready),
+        .terminal_rx_toggle(rdm_rx_toggle),.terminal_tx_toggle(rdm_tx_toggle),.terminal_tx_data(rdm_tx_data),
+        .cartridge_write(cartridge_downloading && ioctl_wr && ioctl_addr<262144),
+        .cartridge_address(ioctl_addr[17:0]),.cartridge_data(ioctl_dout),
+        .cartridge_present(cartridge_present),.tape_error(rdm_tape_error),.tape_reads(rdm_tape_reads),
+        .debug_pc(rdm_pc),.fault(rdm_fault));
     wire [121:0] display_status;
     mister_status_capture display_capture(.clk(clk_sys),
         .asynchronous_data({cs,wbus,mbus,cmi,parity_error,stopped,b_clock,m_clock,read_data}),
@@ -193,6 +251,7 @@ module emu (
         .boot_position(status[3:2]),.action_position(status[5:4]),.key_position(status[8:6]),
         .power_on(panel_power),.parity_error(display_status[11]),
         .reset_pressed(!panel_init_l),.remote_enabled(panel_remote),
+        .cartridge_present(cartridge_present),.cartridge_loading(cartridge_downloading),.cartridge_label(cartridge_label),
         .run_known(console_active && !boot_busy && !boot_failed),.run_lamp(console_halt_l),.rgb(panel_rgb));
     wire [23:0] console_rgb;
     mister_console_video console(.clk(clk_sys),.x(x),.y(y),.status(display_status),.wh(display_wh),
@@ -201,9 +260,10 @@ module emu (
         .file_loaded(file_loaded),.file_bytes(file_bytes),.checks(test_checks),
         .expected(test_expected),.received(test_received),.mask(test_mask),.rgb(console_rgb));
     wire [23:0] terminal_rgb;
-    mister_terminal terminal(.clk(clk_sys),.reset(reset | boot_reset | test_reset),
-        .active(console_active),.starting(boot_busy),.failed(boot_failed),.ps2_key(ps2_key),
-        .tx_data(console_tx_data),.tx_toggle(console_tx_toggle),.rx_toggle(console_rx_toggle),
+    mister_terminal terminal(.clk(clk_sys),.reset(reset | boot_reset | test_reset | status[15] | status[16] | cartridge_downloading),
+        .rdm_active(rdm_active),.cartridge_present(cartridge_present),.tape_fault(rdm_tape_error || rdm_fault),
+        .active(console_active || rdm_active),.starting(boot_busy),.failed(boot_failed),.ps2_key(ps2_key),
+        .tx_data(rdm_active ? rdm_tx_data : console_tx_data),.tx_toggle(rdm_active ? rdm_tx_toggle : console_tx_toggle),.rx_toggle(rdm_active ? rdm_rx_toggle : console_rx_toggle),
         .tx_ready(console_tx_ready),.rx_valid(console_rx_valid),.rx_data(console_rx_data),
         .input_overrun(),.x(x),.y(y),.rgb(terminal_rgb));
     reg [1:0] hs_pipe,vs_pipe,de_pipe,panel_pipe;
@@ -214,7 +274,7 @@ module emu (
         panel_pipe<={panel_pipe[0],y<128};
     end
     assign VGA_HS=hs_pipe[1], VGA_VS=vs_pipe[1], VGA_DE=de_pipe[1];
-    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[1] ? panel_rgb : console_active ? terminal_rgb : console_rgb;
+    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[1] ? panel_rgb : (console_active || rdm_active) ? terminal_rgb : console_rgb;
     assign VIDEO_ARX=13'd4, VIDEO_ARY=13'd3;
     assign VGA_SL=0, VGA_F1=0, VGA_SCALER=0, VGA_DISABLE=0;
     assign HDMI_FREEZE=0, HDMI_BLACKOUT=0, HDMI_BOB_DEINT=0;

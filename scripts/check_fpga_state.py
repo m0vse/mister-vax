@@ -16,7 +16,7 @@ def run():
     sampled=report/'sampled.v';sampled.write_text(original.replace('module state_cells','module state_sampled'))
     mapping=adapt(PROJECT,[sampled]);(report/'mapping.json').write_text(json.dumps(mapping,indent=2)+'\n')
     exe=report/'cells.vvp'
-    result=subprocess.run(['iverilog','-g2012','-I',str(PROJECT/'vax/inc'),'-s','fpga_state_tb',
+    result=subprocess.run(['iverilog','-g2012','-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT),'-s','fpga_state_tb',
         '-o',str(exe),str(ROOT/'tests/ka750/fpga_state_tb.sv'),str(reference),str(sampled)],capture_output=True,text=True,timeout=30)
     (report/'compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
     result=subprocess.run(['vvp',str(exe)],capture_output=True,text=True,timeout=20)
@@ -32,7 +32,7 @@ def run():
     # escape the clock audit. Definitions alone are not clock endpoints.
     preprocessed=report/'preprocessed.sv'
     sources=[str(PROJECT/p) for p in inputs['source_files'] if p!='emu.sv']
-    result=subprocess.run(['iverilog','-E','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
+    result=subprocess.run(['iverilog','-E','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT),
         '-o',str(preprocessed)]+sources,capture_output=True,text=True,timeout=30)
     (report/'preprocess.log').write_text(result.stdout+result.stderr);result.check_returncode()
     count=0
@@ -50,7 +50,7 @@ def run():
     (negative/'cycseq.vh').write_text(mutant)
     bad_source=report/'negative-preprocessed.sv'
     result=subprocess.run(['iverilog','-E','-g2012','-DKA750_ROM','-I',str(negative),
-        '-I',str(PROJECT/'vax/inc'),'-o',str(bad_source)]+sources,capture_output=True,text=True,timeout=30)
+        '-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT),'-o',str(bad_source)]+sources,capture_output=True,text=True,timeout=30)
     result.check_returncode()
     if 'posedge deliberately_unconverted_clock' not in mask_comments(bad_source.read_text()):
         raise RuntimeError('Shared-header negative clock probe was not observed')

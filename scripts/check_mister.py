@@ -18,7 +18,7 @@ def run():
     vectors=generate_vectors(report)
     (PROJECT/'wrapper-vectors.hex').write_text('\n'.join(f'{v:010x}' for v in vectors)+'\n')
     exe=report/'wrapper.vvp'
-    command=['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),
+    command=['iverilog','-g2012','-DKA750_ROM','-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT),
              '-s','mister_system_tb','-o',str(exe),
              str(ROOT/'tests/ka750/mister_system_tb.sv')]+sources
     result=subprocess.run(command,capture_output=True,text=True,timeout=60)
