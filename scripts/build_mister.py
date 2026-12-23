@@ -124,7 +124,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     aspect_fields={'VSET':12,'HSET':12,'WIDTH':12,'HEIGHT':12,'HDMI_PR':1,
                    'arc1x':13,'arc1y':13,'arc2x':13,'arc2y':13,'LFB_EN':1,
                    'LFB_HMIN':12,'LFB_HMAX':12,'LFB_VMIN':12,'LFB_VMAX':12,
-                   'FREESCALE':1,'LFB_FLT':1,'lowlat':1,'scaler_flt':3}
+                   'FREESCALE':1,'LFB_FLT':1,'lowlat':1,'scaler_flt':3,'subcarrier':1}
     aspect_stages=[]
     for name,width in aspect_fields.items():
         aspect=re.sub(r'\b'+name+r'\b',name+'_aspect',aspect)
@@ -134,6 +134,28 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     top_text=top_text[:aspect_start]+'\n'.join(aspect_stages)+'\n'+aspect+top_text[aspect_end:]
     top_text=top_text.replace(".mode     ({~lowlat,LFB_EN ? LFB_FLT : |scaler_flt,2'b00})",
                               ".mode     ({~lowlat_aspect,LFB_EN_aspect ? LFB_FLT_aspect : |scaler_flt_aspect,2'b00})")
+    # A pair of vertical-sync observations drives the HPS frame counter
+    # and the HDMI configuration acknowledgement. Sample them in the host
+    # clock before the framework's existing edge/deglitch logic.
+    sync_anchor='wire io_strobe = ~rack & io_clk;'
+    if top_text.count(sync_anchor)!=1:raise ValueError('Host sync anchor changed')
+    top_text=top_text.replace(sync_anchor,sync_anchor+"""
+    (* preserve, altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
+    reg vs_host_async=0,hdmi_vs_host_async=0;
+    reg vs_host=0,hdmi_vs_host=0;
+    always @(posedge clk_sys) begin
+        vs_host_async<=vs_fix;vs_host<=vs_host_async;
+        hdmi_vs_host_async<=HDMI_TX_VS;hdmi_vs_host<=hdmi_vs_host_async;
+    end
+""")
+    for old,new in [('vs_d0 <= HDMI_TX_VS;', 'vs_d0 <= hdmi_vs_host;'),
+                    ('if(vs_d0 == HDMI_TX_VS)', 'if(vs_d0 == hdmi_vs_host)'),
+                    ('vs_r <= vs_fix;', 'vs_r <= vs_host;'),
+                    ('if(vs_r == vs_fix)', 'if(vs_r == vs_host)'),
+                    ('vsd  <= HDMI_TX_VS;', 'vsd  <= hdmi_vs_host;')]:
+        if top_text.count(old)!=1:raise ValueError('Host sync use anchor changed: '+old)
+        top_text=top_text.replace(old,new)
+    top_text=top_text.replace("subcarrier & csync_en", "subcarrier_aspect & csync_en")
     top.write_text(top_text)
     # MiSTer routes CLK_VIDEO through PLL-only inputs of its clock muxes.
     # Reuse the official core PLL wrapper at the conservative bring-up clock
