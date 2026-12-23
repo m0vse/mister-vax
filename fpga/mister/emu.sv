@@ -89,7 +89,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     always @(posedge clk_sys)begin
         if(reset)rdm_active<=1;
         else if(status[10] || status[11] || (downloading && ioctl_index==1))rdm_active<=0;
-        else if(status[15])rdm_active<=1;
+        else if(status[15] || status[16] || (downloading && ioctl_index==2))rdm_active<=1;
     end
     wire cartridge_downloading=downloading && ioctl_index==2;
     reg cartridge_previous=0,cartridge_present=1,cartridge_bad=0;

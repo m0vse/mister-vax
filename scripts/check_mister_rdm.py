@@ -19,6 +19,9 @@ def run():
     simulate(unit,'tu58_drive_tb',peer,['+TAPE='+str(tape)])
     negative=unit/'bad-checksum';negative.mkdir(exist_ok=True)
     simulate(negative,'tu58_drive_tb',peer,['+TAPE='+str(tape),'+BAD_CHECKSUM'],expect_pass=False)
+    sources=[str(PROJECT/p) for p in inputs['source_files']]
+    simulate(unit,'mister_rdm_mode_tb',sources,bench=ROOT/'tests/ka750/mister_rdm_mode_tb.sv',
+             compile_args=['-DKA750_ROM','-I',str(PROJECT/'vax/inc'),'-I',str(PROJECT),'-I',str(ROOT/'tests/ka750')],cwd=PROJECT)
     replacement=PROJECT/'rdm/replacement.mem'
     replacement.write_text(''.join(f'{b:02x}\n' for b in (ROOT/'downloads/tu58/BE-S030M-DE.TAP').read_bytes()))
     output=Path(tempfile.mkdtemp(prefix='mister-rdm-',dir='/private/tmp' if Path('/private/tmp').is_dir() else '/tmp'))
