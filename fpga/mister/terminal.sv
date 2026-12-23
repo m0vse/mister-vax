@@ -1,4 +1,4 @@
-// Local PS/2 keyboard and 80/132-column paper terminal (24/32 visible lines). Every displayed body character
+// Local PS/2 keyboard and 80/132-column paper terminal (24 visible lines). Every displayed body character
 // originates at the CPU console's transmit register; there is no command parser.
 module mister_terminal(
     input clk,pixel_clk,reset,active,starting,failed,columns_132,
@@ -130,8 +130,8 @@ module mister_terminal(
         .data({cx,cy,top,state,columns_132,rdm_active,tape_fault,failed,input_overrun}),
         .stable_data({video_cx,video_cy,video_top,video_state,video_wide,video_rdm,video_tape_fault,video_failed,video_overrun}));
     wire [9:0] yy=y-208;
-    wire [5:0] row=video_wide ? yy[9:4] : yy/22;
-    wire [4:0] view_skip=(!video_wide && video_cy>23) ? video_cy-23 : 0;
+    wire [5:0] row=yy/22;
+    wire [4:0] view_skip=video_cy>23 ? video_cy-23 : 0;
     wire [4:0] view_top=video_top+view_skip;
     wire [10:0] text_x=x-(video_wide ? 50 : 72);
     wire [7:0] column=video_wide ? text_x/7 : text_x/11;
@@ -153,9 +153,9 @@ module mister_terminal(
     always @(posedge pixel_clk) begin
         blink<=blink+1'b1;
         if((row==0) && text_visible && column<40) character<=banner[319-column*8 -:8];
-        else if(row>=1 && row<=(video_wide ? 32 : 24) && column<(video_wide ? 132 : 80) && text_visible) character<=cells[video_address];
+        else if(row>=1 && row<=24 && column<(video_wide ? 132 : 80) && text_visible) character<=cells[video_address];
         else character<=32;
-        fx1<=video_wide ? text_x%7 : ((text_x%11)*2)/3;fy1<=video_wide ? yy[3:0] : ((yy%22)*2)/3;fx2<=fx1;fy2<=fy1;
+        fx1<=video_wide ? text_x%7 : ((text_x%11)*2)/3;fy1<=((yy%22)*2)/3;fx2<=fx1;fy2<=fy1;
         visible1<=x<1024 && y>=208 && y<768;visible2<=visible1;
         cursor1<=text_visible && row==({1'b0,video_cy-view_skip}+6'd1) && column==video_cx && blink[25] && video_state==1;
         cursor2<=cursor1;banner1<=row==0;banner2<=banner1;

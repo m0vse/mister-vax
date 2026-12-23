@@ -88,7 +88,7 @@ def run():
         'cartridge_download_verified':True,'cartridge_label_verified':True,'cartridge_eject_verified':True,
         'terminal_columns':[80,132],
         'video':{'width':1024,'height':768,'aspect':[4,3],'pixel_clock_mhz':65,
-                 'core_clock_mhz':25,'rows':[24,32],'panel_native_size':[1024,208]},
+                 'core_clock_mhz':25,'rows':24,'panel_native_size':[1024,208]},
         'truncated_cartridge_rejected':True,'generated_source_sha256':inputs['generated_source_sha256'],
         'scope':'Actual sampled MiSTer emu, original 8085 firmware, synchronous ROM/RAM and synthesizable TU58, PS/2 and terminal. HPS/PLL and DDR backing are stimulus models; not a physical hardware test.'},indent=2)+'\n')
     shutil.rmtree(output)

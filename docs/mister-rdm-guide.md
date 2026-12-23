@@ -28,7 +28,8 @@ only from the firmware; there are no command hints or decorative banners.
 
 The core renders a native **1024×768, 4:3** display. F12 → **Console columns**
 selects **80** (the larger default font) or **132** (the full line in a narrower
-font). 80 columns show 24 lines; 132 columns show 32 lines.
+font). Both modes show 24 lines at the same text height; 132 columns use a narrower
+horizontal pitch.
 Changing width preserves existing text without reflowing it; future output
 wraps at the selected width. These are display settings, not an LA34 serial
 printer emulation or a change to the original monitor's output formatting.

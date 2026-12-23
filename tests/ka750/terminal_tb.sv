@@ -11,7 +11,7 @@ module terminal_tb;
     mister_terminal dut(.clk(clk),.pixel_clk(pixel_clk),.reset(reset),.active(active),.starting(1'b0),.failed(1'b0),.columns_132(wide),.rdm_active(1'b0),.tape_fault(1'b0),.cartridge_present(1'b0),
         .ps2_key(key),.tx_data(tx),.tx_toggle(tt),.rx_toggle(rt),
         .tx_ready(ready),.rx_valid(valid),.rx_data(rx),.input_overrun(overrun),
-        .x(11'd0),.y(10'd0),.rgb());
+        .x(11'd100),.y(10'd300),.rgb());
     task tick;begin @(negedge clk);end endtask
     task event_key(input [7:0] code,input pressed);
         begin key={~key[10],pressed,1'b0,code};tick;tick;end
@@ -58,6 +58,10 @@ module terminal_tb;
             $fatal(1,"Terminal scroll dropped/reordered lines");
         repeat(8)@(negedge pixel_clk);
         if(dut.view_skip!==8)$fatal(1,"80-column viewport did not follow bottom cursor");
+        if(dut.row!==4 || dut.fy2!==2)$fatal(1,"80-column glyph height/line pitch");
+        wide=1;repeat(8)@(negedge pixel_clk);
+        if(dut.row!==4 || dut.fy2!==2 || dut.view_skip!==8)
+            $fatal(1,"132 columns changed text height, line pitch or viewport");
         wide=1;active=0;tick;tick;active=1;repeat(4226) tick;
         for(i=0;i<131;i=i+1) send("X");
         if(dut.cx!==131 || dut.cy!==0) $fatal(1,"Terminal wrapped before column 132");

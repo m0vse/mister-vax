@@ -71,11 +71,11 @@ The slot displays the recognized image's ID on a light cartridge label.
 An unknown complete raw image gets USER TAPE; an eject leaves the slot dark;
 LOADING appears during download. CRC32 selects known labels only; SHA-256 pins
 source provenance. The framework does not supply full filenames to the core.
-The terminal has selectable 80/132 columns, 24/32 visible lines, warm continuous paper,
+The terminal has selectable 80/132 columns, 24 visible lines, warm continuous paper,
 tractor-feed holes and dark output. Native video is 1024x768 at approximately
 60 Hz, with a 4:3 aspect ratio. Both modes use the preserved public-domain X11
-Fixed 6x13 font; 80 columns enlarge it proportionally, while 132 columns show the
-whole line at normal font width. Existing paper is retained without reflow on
+Fixed 6x13 font; both modes use the same text height and line spacing, with 132 columns using
+a narrower horizontal pitch. Existing paper is retained without reflow on
 width changes. See [font attribution](../third_party/x11-fixed/NOTICE.md).
 The front panel is rendered at 1024x208 with supersampled edges, finer labels
 and separate live pointer masks, rather than enlarging its old pixel grid.

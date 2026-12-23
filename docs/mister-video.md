@@ -19,10 +19,11 @@ one source-clock register and two pixel-clock registers. Panel controls and
 bus-monitor data use the same boundary. Running multi-bit observations can
 briefly mix values; stopped values settle. No CPU decision uses displayed data.
 
-The paper uses a 32-line buffer. The larger 80-column view shows 24 lines
-with eleven-by-22-pixel cells; 132 columns show all 32 lines in seven-by-16-pixel
-cells. Both use the public-domain Fixed 6x13 font. The 80-column viewport follows
-the cursor through the buffer. Narrowing clamps
+The paper uses a 32-line buffer and a 24-line viewport that follows the cursor.
+Both 80 and 132 columns use the same text height and 22-pixel line pitch.
+Only horizontal pitch changes: eleven pixels for 80 columns, seven for 132.
+Both use the public-domain Fixed 6x13 font, scaled vertically identically.
+Narrowing clamps
 an off-screen cursor; changing width preserves the character buffer without
 reflowing existing lines. Font source and notice are in `third_party/x11-fixed`.
 
