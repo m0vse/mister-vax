@@ -60,7 +60,13 @@ end;
         logs.append(result.stdout+result.stderr)
         (folder/'execution.log').write_text('\n'.join(logs));result.check_returncode()
     print(logs[-1],flush=True)
-    report={'status':'passed','rgb_inputs':16777216,'framework_commit':SPEC['commit'],
+    exe=folder/'osd.vvp'
+    subprocess.run(['iverilog','-g2012','-s','framework_osd_tb','-o',str(exe),
+        str(ROOT/'tests/ka750/framework_osd_tb.sv'),str(PROJECT/'sys/osd.v')],check=True,timeout=30)
+    result=subprocess.run(['vvp',str(exe)],capture_output=True,text=True,check=True,timeout=30)
+    (folder/'osd.log').write_text(result.stdout+result.stderr)
+    print(result.stdout,flush=True)
+    report={'status':'passed','osd_configuration_crossing':True,'rgb_inputs':16777216,'framework_commit':SPEC['commit'],
         'original_function_sha256':hashlib.sha256(original.encode()).hexdigest(),
         'prepared_function_sha256':hashlib.sha256(prepared.encode()).hexdigest(),
         'scope':'Exhaustive binary pixel equivalence; no pipeline, clock or constraints changed'}

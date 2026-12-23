@@ -10,6 +10,13 @@ foreach kind {setup hold recovery removal} {
     report_timing -$kind -npaths 20 -detail full_path \
         -file output_files/vax750.$kind.rpt
 }
+# Separate the two PLL domains in the diagnostic reports so a failure
+# in one cannot hide the worst paths in the other.
+foreach output {0 1} {
+    set clock [get_clocks [format {emu|pll|pll_inst|altera_pll_i|general[%d].gpll~PLL_OUTPUT_COUNTER|divclk} $output]]
+    report_timing -setup -to_clock $clock -npaths 40 -detail full_path \
+        -file output_files/vax750.setup-core-$output.rpt
+}
 set result [open output_files/vax750.slacks.tsv w]
 puts $result "check\tworst_slack_ns"
 foreach kind {setup hold recovery removal} {

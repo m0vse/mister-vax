@@ -81,6 +81,44 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     # Place the new processes after the original declarations.
     video_calc=video_calc[:mux_start]+mux+video_calc[mux_end:]+'\n'.join(stages)+'\n'
     hps.write_text(hps_text[:start]+video_calc+hps_text[end:])
+    # The framework supports independent pixel clocks. Synchronize the
+    # infrequently changed OSD geometry and enable before pixel calculations.
+    osd=PROJECT/'sys/osd.v'
+    osd_text=osd.read_text()
+    split=osd_text.index('(* direct_enable *) reg ce_pix;')
+    host=osd_text[:split]
+    pixels=osd_text[split:]
+    osd_fields={'osd_enable':1,'info':1,'infoh':9,'infow':9,'infox':22,
+                'infoy':22,'osd_h':22,'osd_t':22,'osd_w':22,'rot':2}
+    stages=[]
+    for name,width in osd_fields.items():
+        pixels=re.sub(r'\b'+name+r'\b',name+'_pixel',pixels)
+        stages.append(f'(* altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [{width-1}:0] {name}_pixel_async;')
+        stages.append(f'reg [{width-1}:0] {name}_pixel;')
+        stages.append(f'always @(posedge clk_video) begin {name}_pixel_async <= {name}; {name}_pixel <= {name}_pixel_async; end')
+    osd.write_text(host+'\n'.join(stages)+'\n'+pixels)
+    # Keep the scaler's measurement clock running. Synchronize the slow
+    # configuration enable into the respective video domains, then gate only
+    # the measurement enables/data, never the PLL clock itself.
+    top=PROJECT/'sys/sys_top.v'
+    top_text=top.read_text()
+    anchor='\twire [15:0] lltune;'
+    if top_text.count(anchor)!=1:raise ValueError('HDMI configuration anchor changed')
+    top_text=top_text.replace(anchor,anchor+"""
+    (* altera_attribute="-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
+    reg cfg_input_async=0, cfg_output_async=0;
+    reg cfg_input=0,cfg_output=0;
+    always @(posedge clk_ihdmi) begin
+        cfg_input_async<=cfg_done;cfg_input<=cfg_input_async;
+    end
+    always @(posedge clk_hdmi) begin
+        cfg_output_async<=cfg_done;cfg_output<=cfg_output_async;
+    end
+    wire [15:0] lltune_configured={lltune[15:6],
+        lltune[5]&cfg_input,lltune[4]&cfg_output,lltune[3:0]&{4{cfg_input}}};
+""")
+    top_text=top_text.replace('.lltune({16{cfg_done}} & lltune)', '.lltune(lltune_configured)')
+    top.write_text(top_text)
     # MiSTer routes CLK_VIDEO through PLL-only inputs of its clock muxes.
     # Reuse the official core PLL wrapper at the conservative bring-up clock
     # selected by the manifest instead of the template's 20MHz.
@@ -246,7 +284,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
             for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/font-hd.hex','diagnostics/console-boot.hex',
-                         'rtl/pll.v','rtl/pll/pll_0002.v','sys/hps_io.sv','panel/front-panel.mem','panel/pointers.mem','panel/label-regions.vh')+
+                         'rtl/pll.v','rtl/pll/pll_0002.v','sys/hps_io.sv','sys/osd.v','sys/sys_top.v','panel/front-panel.mem','panel/pointers.mem','panel/label-regions.vh')+
                 ('sys/ascal.vhd','rdm/RDM.mem','rdm/cartridge.mem','rdm/cartridge_labels.vh','rdm/cartridge_crc.vh')+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
         'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),

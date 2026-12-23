@@ -10,7 +10,9 @@ interfaces and 65 MHz for video. No DEC strobe becomes an FPGA clock. Core
 timing, maintenance recovery and TU58 character spacing retain their previous
 timebase. Both generated clocks are constrained. Video-to-host measurement statistics
 use a two-stage observation synchronizer. Only its first stage is exempt from
-setup and hold analysis; the host read mux remains timed.
+setup and hold analysis; the host read mux remains timed. The MiSTer OSD
+configuration and HDMI measurement enable use the same two-stage CDC
+pattern. The scaler measurement clock is never gated by host configuration.
 
 ## Display boundary
 
