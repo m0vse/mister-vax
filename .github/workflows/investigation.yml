@@ -115,6 +115,35 @@ jobs:
             reports/diagnostics/rdm-startup/
             reports/diagnostics/rdm-console/
           retention-days: 7
+  rdm-tu58:
+    needs: firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-rdm-rom
+          path: downloads/rdm/
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-tu58-media
+          path: downloads/tu58/
+      - uses: actions/cache@v4
+        with:
+          path: downloads/rdm-cpu/
+          key: rdm-cpu-${{ hashFiles('firmware/rdm-cpu.json') }}
+      - name: Original RDM TE/C loads ECKAA from TU58 and reaches MIC prompt
+        run: python3 scripts/run_rdm_tu58.py --fetch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rdm-tu58
+          path: reports/diagnostics/rdm-tu58/
+          retention-days: 7
   dpm-diagnostics:
     needs: firmware
     runs-on: ubuntu-24.04

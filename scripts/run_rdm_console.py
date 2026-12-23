@@ -12,16 +12,25 @@ from scripts.inspect_rdm_rom import run as inspect_rom
 from tools.microcode.rdm_cpu import prepare
 
 
-def simulate(folder, top, sources, args=(), timeout=30, expect_pass=True, bench=None):
+def simulate(folder, top, sources, args=(), timeout=30, expect_pass=True, bench=None, compile_args=(), live_log=False, cwd=None):
     executable = folder / (top + '.vvp')
-    result = subprocess.run(['iverilog', '-g2012', '-s', top, '-o', str(executable),
+    result = subprocess.run(['iverilog', '-g2012', *compile_args, '-s', top, '-o', str(executable),
                              str(bench or ROOT / 'tests/ka750' / (top + '.v')), *sources],
                             capture_output=True, text=True, timeout=60)
     (folder / (top + '-compile.log')).write_text(result.stdout + result.stderr)
     result.check_returncode()
-    result = subprocess.run(['vvp', str(executable), *args], capture_output=True,
-                            text=True, timeout=timeout)
-    (folder / (top + '.log')).write_text(result.stdout + result.stderr)
+    command = ['vvp', str(executable), *args]
+    log_path = folder / (top + '.log')
+    if live_log:
+        with log_path.open('w+') as output:
+            result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT,
+                                    text=True, timeout=timeout, cwd=cwd)
+            output.seek(0)
+            result.stdout = output.read()
+            result.stderr = ''
+    else:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+        log_path.write_text(result.stdout + result.stderr)
     if expect_pass:
         result.check_returncode()
         if 'PASS ' not in result.stdout or 'FATAL:' in result.stdout:

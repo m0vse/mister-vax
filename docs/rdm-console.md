@@ -116,3 +116,7 @@ this functional fixture and are not physical 8085 T-state measurements.
 This regression does not implement TU58 packets or load a diagnostic cartridge,
 connect the RDM to the DPM, or add the RDM CPU to the MiSTer image. Those remain
 subsequent integration milestones.
+
+The separate [native TU58 boot regression](rdm-tu58.md) adds a cartridge
+peripheral and exercises the original firmware loader beyond this console-only
+fixture.

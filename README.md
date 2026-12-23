@@ -15,7 +15,9 @@ boot remain further work.
 
 The optional L0006's [original RDM console](docs/rdm-console.md) now cold-boots
 on corrected 8085 RTL in simulation, reaches `RDM>`, and answers `SH/V`.
-Its four UART character interfaces and interrupt regressions run in CI.
+Its [native TU58 boot regression](docs/rdm-tu58.md) loads the original
+ECKAA with `TE/C`, checks the loaded image byte for byte, and reaches `MIC>`
+with the DPM RTL attached. Protocol and interrupt regressions run in CI.
 Connecting that RDM subsystem to the DPM and MiSTer remains further work.
 
 ```sh

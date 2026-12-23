@@ -2,6 +2,9 @@
 
 The [original RDM console regression](rdm-console.md) now exercises corrected
 8085 interrupts, four UARTs and command entry using the preserved ROM.
+The [native TU58 regression](rdm-tu58.md) adds the cartridge protocol and
+original loader, executing ECKAA through its `MIC>` prompt with the DPM RTL
+attached. Running native monitor diagnostic commands remains the next step.
 
 The Micro DPM/MIC cartridges use an **8085 monitor on the optional L0006
 RDM**, rather than VAX instructions. The existing CI diagnostic runner
@@ -62,9 +65,9 @@ blocks. Tape read/open routines explicitly depend on RDM system services
    interrupt behavior, using this original ROM. Reach the real `RDM>` prompt.
 2. Supply a TU58 serial device model backed by the pinned DPM cartridge.
    Verify initialization, packets, checksums, error responses and tape reads.
-3. Execute the original RDM loader and ECKAA monitor, reach `MIC>`, and run
-   WBUS test 003 against the DPM. Compare its transactions/results with the
-   existing diagnostic regression.
+3. Execute the original RDM loader and ECKAA monitor and reach `MIC>`
+   (now covered by the native TU58 regression). Next, run WBUS test 003
+   against the DPM and compare its results with the existing regression.
 4. Integrate cartridge selection and terminal ownership into MiSTer, synthesize
    and fit, then test the same sequence on hardware.
 
