@@ -30,7 +30,7 @@ reg [4095:0] rom_path;
         .io_data_in(8'h00), .io_rd(io_rd), .io_wr(io_wr),
         .rom_bank(), .ram_bank(),
         .int_req(1'b0), .int_vector(16'h0000), .int_is_trap(1'b0), .int_ack(),
-        .sid(1'b0), .rst55_level(1'b0), .rst65_level(1'b0),
+        .rst75_level(1'b0), .sid(1'b0), .rst55_level(1'b0), .rst65_level(1'b0),
         .pc(cpu_pc), .sp(cpu_sp),
         .reg_a(cpu_a), .reg_b(cpu_b), .reg_c(cpu_c),
         .reg_d(cpu_d), .reg_e(cpu_e), .reg_h(cpu_h), .reg_l(cpu_l),

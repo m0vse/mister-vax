@@ -1,15 +1,14 @@
 """Run original RDM startup memory checks on a pinned existing 8085 RTL core."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.inspect_rdm_rom import run as inspect_rom
+from tools.microcode.rdm_cpu import prepare
 
 
 def run(fetch=False):
@@ -18,25 +17,7 @@ def run(fetch=False):
     report = folder / 'execution.json'
     report.write_text(json.dumps({'status': 'incomplete'}) + '\n')
     inspect_rom(fetch)
-    spec = json.loads((ROOT / 'firmware/rdm-cpu.json').read_text())
-    cache = ROOT / 'downloads/rdm-cpu' / spec['commit']
-    sources = []
-    for name, expected in spec['files'].items():
-        path = cache / name
-        if not path.exists():
-            if not fetch:
-                raise ValueError('Missing 8085 core; rerun with --fetch')
-            url = f"https://raw.githubusercontent.com/apullin/xls_8085/{spec['commit']}/{name}"
-            with urlopen(Request(url, headers={'User-Agent': 'mister-vax CPU evaluation'}), timeout=45) as response:
-                data = response.read(100001)
-            if hashlib.sha256(data).hexdigest() != expected:
-                raise ValueError('8085 download hash mismatch: ' + name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            raise ValueError('8085 cached source hash mismatch: ' + name)
-        if name.endswith('.v'):
-            sources.append(str(path))
+    spec, sources = prepare(fetch)
     executable = folder / 'rdm_startup.vvp'
     command = ['iverilog', '-g2012', '-s', 'rdm_startup_tb', '-o', str(executable),
                str(ROOT / 'tests/ka750/rdm_startup_tb.v'), *sources]

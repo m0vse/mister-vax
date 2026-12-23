@@ -8,5 +8,9 @@
     "i8085/i8085_core_parity_opt.v": "10bb2489acd63a3e9947a247269871297c47ab85e878a9130959cb88087c3743",
     "i8085/i8085_decode.v": "43f1d1fd371b49367b54644ab850edf2f7360fd7b3d1aec4fa135fa564f95961",
     "README.md": "a31f797e9e17edc53c69c07b0cf01e7b71bd5cfd0d3ddea41db452e9e19d856d"
+  },
+  "verification_files": {
+    "j8085/i8085_compare_tb.v": "378286111a5e66f99623a2f6d6d16c86518ae67afbc269b06ae1f86dd5f78e9d",
+    "j8085/j8085_mem_sim.v": "369618c585214d8795bbbbadbec7912f9a934df25a6bb4125fdd24f4c53501cf"
   }
 }

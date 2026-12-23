@@ -1,5 +1,8 @@
 # Original RDM firmware and diagnostic TU58 boot
 
+The [original RDM console regression](rdm-console.md) now exercises corrected
+8085 interrupts, four UARTs and command entry using the preserved ROM.
+
 The Micro DPM/MIC cartridges use an **8085 monitor on the optional L0006
 RDM**, rather than VAX instructions. The existing CI diagnostic runner
 interprets their pseudo-operations on the host and exercises the actual DPM/MIC
@@ -126,11 +129,11 @@ not physical 8085 T-state timing. Reports and simulator logs are under
 `reports/diagnostics/rdm-startup/`. This regression establishes an initial
 ROM-on-RTL execution milestone, not a working `RDM>` prompt or TU58 boot.
 
-Source review also found a qualification issue beyond this startup test: the
+Source review of the unmodified upstream core found a qualification issue beyond this startup test: the
 FSM wrapper checks `int_req` only in its halted paths, and those paths do not
 drive a return-address stack write. Its normal instruction path does not
-accept interrupts. Thus it is suitable for this interrupt-free ROM experiment,
-but cannot yet be accepted for the full RDM. The same repository's `j8085`
+accept interrupts. The downstream corrections and
+architectural regressions are described in [RDM console](rdm-console.md). The same repository's `j8085`
 variant has a separate interrupt path with a stack write; that implementation
 needs independent testing before use. Running its upstream suite at the same
 pinned commit produces **64 passes and 2 failures**, tests 65 and 66: a POP

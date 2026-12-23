@@ -13,6 +13,11 @@ adds physical-memory deposit/examine and selectable capacities from 128 KB to
 execute a tested MOVL/INCL/HALT program from RAM. The remaining ISA and full cold
 boot remain further work.
 
+The optional L0006's [original RDM console](docs/rdm-console.md) now cold-boots
+on corrected 8085 RTL in simulation, reaches `RDM>`, and answers `SH/V`.
+Its four UART character interfaces and interrupt regressions run in CI.
+Connecting that RDM subsystem to the DPM and MiSTer remains further work.
+
 ```sh
 git clone --recurse-submodules https://github.com/m0vse/mister-vax.git
 cd mister-vax
