@@ -5,6 +5,7 @@ import re
 import subprocess
 import tempfile
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from build_mister import ROOT,PROJECT
 from tools.microcode.media import rt11_files,sha256
 
@@ -42,10 +43,19 @@ def run():
     with (folder/'rdm-compile.log').open('w')as log:
         compiled=subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,text=True,timeout=600,cwd=ROOT)
     compiled.check_returncode()
-    with (folder/'rdm-console-test.log').open('w')as log:
-        result=subprocess.run([str(output/'Vmister_rdm_tb'),'+REPLACEMENT='+str(replacement)],
-                              cwd=PROJECT,stdout=log,stderr=subprocess.STDOUT,timeout=1800)
-    result.check_returncode()
+    # Both cold boots use identical firmware and the same compiled RTL.
+    # The fault run writes only its own log; the normal run captures RAM
+    # and screenshots. Independent simulations use separate CPU cores.
+    def execute(log_name, arguments):
+        with (folder/log_name).open('w') as log:
+            subprocess.run([str(output/'Vmister_rdm_tb')]+arguments,
+                           cwd=PROJECT,stdout=log,stderr=subprocess.STDOUT,
+                           timeout=1800,check=True)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        normal=pool.submit(execute,'rdm-console-test.log',['+REPLACEMENT='+str(replacement)])
+        fault=pool.submit(execute,'rdm-wbus-fault-test.log',['+NO_MANUAL_WH=1'])
+        normal.result()
+        fault.result()
     log=(folder/'rdm-console-test.log').read_text()
     if 'PASS original RDM cold boot' not in log:raise ValueError('Missing RDM cold boot result')
     transcript=bytes(int(x,16) for x in re.findall(r'^TERM ([0-9a-fA-F]{2})',log,re.M))
@@ -68,10 +78,6 @@ def run():
     # Reboot the same unmodified firmware with the repaired manual capture
     # disabled. Require the monitor's original compare failure at TPC 005C,
     # rather than counting a timeout or an unrelated CPU/clock error as success.
-    with (folder/'rdm-wbus-fault-test.log').open('w') as fault_log:
-        rejected=subprocess.run([str(output/'Vmister_rdm_tb'),'+NO_MANUAL_WH=1'],
-            cwd=PROJECT,stdout=fault_log,stderr=subprocess.STDOUT,timeout=1800)
-    rejected.check_returncode()
     fault_log=(folder/'rdm-wbus-fault-test.log').read_text()
     fault_text=bytes(int(x,16) for x in re.findall(r'^TERM ([0-9a-fA-F]{2})',fault_log,re.M))
     (folder/'rdm-wbus-fault-terminal.txt').write_bytes(fault_text)

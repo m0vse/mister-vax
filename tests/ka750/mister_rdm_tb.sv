@@ -37,6 +37,9 @@ reg rdm_prompt_seen=0,mic_prompt_seen=0;
 integer mic_prompts=0;
 reg diagnostic_active=0;
 integer no_manual_wh=0;
+integer native_start=3,native_end=3;
+integer range_mode=0;
+integer cycle_limit=130000000;
 integer cycles=0,f,i,x,y;
 integer b_edges=0,m_edges=0;
 always @(negedge dut.b_clock)b_edges=b_edges+1;
@@ -65,14 +68,18 @@ always @(negedge clk)begin
  if(diagnostic_active && dut.rdm.read_pending && dut.rdm.bus_addr>=16'hf830 && dut.rdm.bus_addr<=16'hf833)
   $display("DIAG READ %h %h",dut.rdm.bus_addr,dut.rdm.machine_read);
  if(!dut.rdm_reset && dut.rdm_pc==16'h8400 && !entered)begin
-  entered=1;f=$fopen("rdm-loaded.mem","w");
-  for(i=16'h8400;i<16'hb200;i=i+1)begin
-   if(i%2)$fdisplay(f,"%02h",dut.rdm.ram_odd[(i-32768)/2]);
-   else $fdisplay(f,"%02h",dut.rdm.ram_even[(i-32768)/2]);
+  entered=1;
+  if(!no_manual_wh)begin
+   f=$fopen("rdm-loaded.mem","w");
+   for(i=16'h8400;i<16'hb200;i=i+1)begin
+    if(i%2)$fdisplay(f,"%02h",dut.rdm.ram_odd[(i-32768)/2]);
+    else $fdisplay(f,"%02h",dut.rdm.ram_even[(i-32768)/2]);
+   end
+   $fclose(f);
   end
-  $fclose(f);$display("Original ECKAA entry on MiSTer RTL");
+  $display("Original ECKAA entry on MiSTer RTL");
  end
- if(cycles>130000000)$fatal(1,"RDM timeout PC=%h reads=%0d output=%s",dut.rdm_pc,dut.rdm_tape_reads,transcript);
+ if(cycles>cycle_limit)$fatal(1,"RDM timeout PC=%h reads=%0d output=%s",dut.rdm_pc,dut.rdm_tape_reads,transcript);
 end
 task keycode(input [7:0] scan,input pressed);
  begin dut.hps_io.keyboard={~dut.hps_io.keyboard[10],pressed,1'b0,scan};repeat(32)@(negedge clk);end
@@ -84,6 +91,24 @@ endtask
 // line-input service to finish arming after printing its prompt.
 task terminal_key(input [7:0] scan);
  begin keycode(scan,1);keycode(scan,0);repeat(13021)@(negedge clk);end
+endtask
+// Hexadecimal arguments are sent through the same PS/2 keys as an operator.
+task hex_digit(input [3:0] digit);
+ begin
+  case(digit)
+   0:terminal_key(8'h45);1:terminal_key(8'h16);2:terminal_key(8'h1e);3:terminal_key(8'h26);
+   4:terminal_key(8'h25);5:terminal_key(8'h2e);6:terminal_key(8'h36);7:terminal_key(8'h3d);
+   8:terminal_key(8'h3e);9:terminal_key(8'h46);10:terminal_key(8'h1c);11:terminal_key(8'h32);
+   12:terminal_key(8'h21);13:terminal_key(8'h23);14:terminal_key(8'h24);15:terminal_key(8'h2b);
+  endcase
+ end
+endtask
+task hex_number(input integer number);
+ begin
+  if(number>=256)hex_digit(number[11:8]);
+  if(number>=16)hex_digit(number[7:4]);
+  hex_digit(number[3:0]);
+ end
 endtask
 task screenshot(input string name);
  integer file_handle,xx,yy;
@@ -118,6 +143,14 @@ task insert_cartridge(input [4:0] expected_label);
  end
 endtask
 initial begin
+ range_mode=$value$plusargs("MIC_START=%h",native_start);
+ // Diagnostic-only runs have no screen assertions. Pause the independent
+ // pixel PLL model to avoid millions of irrelevant raster events.
+ if(range_mode && $test$plusargs("MIC_NO_VIDEO"))dut.pll.pixel_enabled=0;
+ if(range_mode && !$value$plusargs("MIC_END=%h",native_end))native_end=native_start;
+ if(range_mode && (native_start<1 || native_end<native_start || native_end>232))
+  $fatal(1,"Invalid diagnostic span");
+ if($value$plusargs("CYCLE_LIMIT=%d",cycle_limit))begin end
  if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)
   force dut.machine.execution.manual_wh_strobe=1'b0;
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
@@ -136,7 +169,7 @@ initial begin
  wait(mic_prompt_seen);@(negedge clk);
  $display("REACHED MIC> PC=%h",dut.rdm_pc);$fflush();
  if(!entered || dut.rdm_tape_reads!=2 || dut.rdm_tape_error || dut.rdm_fault)$fatal(1,"Invalid firmware boot result");
- diagnostic_active=1;
+ diagnostic_active=!range_mode || $test$plusargs("MIC_TRACE");
  repeat(130210)@(negedge clk);
  terminal_key(8'h23); // D
  terminal_key(8'h43); // I
@@ -145,13 +178,16 @@ initial begin
  terminal_key(8'h24); // E
  keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0); // :
  repeat(13021)@(negedge clk);
- terminal_key(8'h26); // 3
+ hex_number(native_start);
  terminal_key(8'h29);
- terminal_key(8'h26); // 3
+ hex_number(native_end); // 3
  terminal_key(8'h5a);
  wait(mic_prompts==2);@(negedge clk);
  $display("WBUS monitor result: %s",transcript);$fflush();
  diagnostic_active=0;
+ if(range_mode)begin
+  $display("MIC RANGE %03x %03x TERMINATED",native_start,native_end);$finish;
+ end
  if(no_manual_wh)begin $display("PASS original monitor fault run completed");$finish;end
  screenshot("rdm-screen.ppm");
  dut.hps_io.controls[17]=1;repeat(8)@(negedge clk);

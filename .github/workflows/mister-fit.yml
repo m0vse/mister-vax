@@ -7,10 +7,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: mister-fit-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   quartus:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     outputs:
       inputs_sha256: ${{ steps.provenance.outputs.sha256 }}
     steps:
@@ -37,30 +40,6 @@ jobs:
       - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
       - id: provenance
         run: echo "sha256=$(sha256sum reports/mister/inputs.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: simulator-cache
-        with:
-          path: build/iverilog/install/
-          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
-      - name: Install pinned stable Icarus Verilog
-        run: bash scripts/install_ci_iverilog.sh
-      - uses: actions/cache/save@v4
-        if: steps.simulator-cache.outputs.cache-hit != 'true'
-        with:
-          path: build/iverilog/install/
-          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
-      - uses: actions/cache/restore@v4
-        id: verilator-cache
-        with:
-          path: build/verilator/install/
-          key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
-      - name: Install pinned Verilator for the native monitor regression
-        run: bash scripts/install_ci_verilator.sh
-      - uses: actions/cache/save@v4
-        if: steps.verilator-cache.outputs.cache-hit != 'true'
-        with:
-          path: build/verilator/install/
-          key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Quartus framework pre-flow
         run: |
           set -o pipefail
@@ -102,24 +81,94 @@ jobs:
         run: python scripts/build_mister.py --summarize-only
       - name: Require analyzed timing and complete internal clock coverage
         run: python scripts/check_mister_timing.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mister-quartus-raw
+          path: reports/mister/
+          retention-days: 14
+
+
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, rom-console, rdm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            downloads/ka750/
+            downloads/mister/
+            downloads/tu58/
+            downloads/rdm/
+            downloads/rdm-cpu/
+            downloads/cartridges/
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
+          restore-keys: mister-inputs-
+      - run: python scripts/inspect_rom.py --fetch
+      - run: python scripts/fetch_cartridges.py --fetch --seed-primary
+      - run: python scripts/inspect_media.py --fetch
+      - run: python scripts/build_mister.py --fetch --prepare-only --clocked-memory --clocked-state
+      - id: provenance
+        run: echo "sha256=$(sha256sum reports/mister/inputs.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: simulator-cache
+        with:
+          path: build/iverilog/install/
+          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
+      - name: Install pinned stable Icarus Verilog
+        run: bash scripts/install_ci_iverilog.sh
+      - uses: actions/cache/save@v4
+        if: steps.simulator-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/iverilog/install/
+          key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
+      - uses: actions/cache/restore@v4
+        id: verilator-cache
+        if: matrix.suite == 'rdm'
+        with:
+          path: build/verilator/install/
+          key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
+      - name: Install pinned Verilator for the native monitor regression
+        if: matrix.suite == 'rdm'
+        run: bash scripts/install_ci_verilator.sh
+      - uses: actions/cache/save@v4
+        if: matrix.suite == 'rdm' && steps.verilator-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/verilator/install/
+          key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Check the synthesis integration boundary
+        if: matrix.suite == 'integration'
         run: |
           python tests/ka750/timing_report_tb.py
           python scripts/check_mister.py
       - name: Exhaustive HDMI scaler RGB maximum equivalence
+        if: matrix.suite == 'integration'
         run: |
           sudo apt-get update && sudo apt-get install -y ghdl
           python scripts/check_framework_video.py
       - name: Check keyboard, terminal and front-panel integration
+        if: matrix.suite == 'integration'
         run: python scripts/check_mister_console.py
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
+        if: matrix.suite == 'rom-console'
         run: python scripts/check_rom_console.py
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
+        if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mister-quartus-fit
+          name: mister-regression-${{ matrix.suite }}
           path: reports/mister/
           retention-days: 14
 
@@ -179,7 +228,7 @@ jobs:
           retention-days: 14
 
   provenance:
-    needs: [quartus, diagnostics]
+    needs: [quartus, regression, diagnostics]
     runs-on: ubuntu-24.04
     steps:
       - name: Require identical fit and simulation inputs
@@ -194,3 +243,17 @@ jobs:
           assert fitted and fitted==simulated, 'Fit/simulation input manifests differ'
           print('PASS: identical source, ROM, clock adaptation and timing configuration manifests')
           PY
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mister-*
+          path: reports/parallel
+      - name: Merge verified reports for the package workflow
+        run: |
+          python -m unittest discover -s tests -p test_merge_mister_evidence.py -v
+          python scripts/merge_mister_evidence.py reports/parallel reports/combined-fit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mister-quartus-fit
+          path: reports/combined-fit/
+          retention-days: 14
