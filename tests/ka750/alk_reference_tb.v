@@ -15,6 +15,12 @@ module alk_reference_tb;
         .q_sout_shl_h(sout_l),.q_sout_shr_h(sout_r),.q_sio0_in_l(1'b1),
         .q_sio7_in_l(1'b0),.q_sio15_in_l(1'b1),.q_sio31_in_l(1'b0),
         .q_sio0_out_l(q0),.q_sio7_out_l(q7),.q_sio15_out_l(q15),.q_sio31_out_l(q31));
+    reg a0_l=1, a31_l=1, a_left=0, a_right=0;
+    wire a_sout_left,a_sout_right,a0_out_l,a31_out_l;
+    alkasio alu_routing(.alpctl_shl_op_h(a_left),.alpctl_shr_op_h(a_right),
+        .alu_sin_h(1'b1),.alu_sout_shl_h(a_sout_left),.alu_sout_shr_h(a_sout_right),
+        .alu_sio0_in_l(a0_l),.alu_sio31_in_l(a31_l),
+        .alu_sio0_out_l(a0_out_l),.alu_sio31_out_l(a31_out_l));
     integer value,lit,lp,ds,count=0;
     reg expected;
     initial begin
@@ -37,6 +43,14 @@ module alk_reference_tb;
                 $fatal(1,"ALK multiply boundary DSIZE=%d pins=%b%b%b",ds,q31,q15,q7);
             qin=0;
         end
-        $display("PASS: ALK double enable %0d codes and byte/word/long Q routing",count);$finish;
+        // DC615 p.46: receive shift-out from the opposite end of the ALU
+        // from the pad driven by the shift-input mux.
+        a0_l=0;a31_l=1;a_right=1;#1;
+        if({a_sout_left,a_sout_right,a0_out_l,a31_out_l}!==4'b0110)
+            $fatal(1,"ALK right-shift ASIO routing");
+        a0_l=1;a31_l=0;a_right=0;a_left=1;#1;
+        if({a_sout_left,a_sout_right,a0_out_l,a31_out_l}!==4'b1001)
+            $fatal(1,"ALK left-shift ASIO routing");
+        $display("PASS: ALK double enable %0d codes and byte/word/long Q and ALU routing",count);$finish;
     end
 endmodule

@@ -55,6 +55,17 @@ always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
   dut.machine.cs_address,dut.machine.dpm.SPA.rbsp_h,dut.machine.dpm.SPA.rnum_h,
   dut.machine.dpm.SPA.rbs_q_h,dut.machine.dpm.spa_st_h,dut.machine.dpm.SPA.rspa_h,
   dut.machine.dpm.msrc_h,dut.machine.dpm.dp_phase_h);
+always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
+ $display("MIC RTEMP CS=%04h T0=%h%h T1=%h%h RBUS=%08h WBUS=%08h",
+  dut.machine.cs_address,dut.machine.dpm.spad_r.tmp_0_h.stor[0],dut.machine.dpm.spad_r.tmp_0_l.stor[0],
+  dut.machine.dpm.spad_r.tmp_0_h.stor[1],dut.machine.dpm.spad_r.tmp_0_l.stor[1],
+  dut.machine.dpm._spad_rbus_l,dut.machine.resolved_wbus);
+always @(posedge dut.machine.dpm.alps.qd_clk_l)if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE"))
+ $display("MIC ALK CS=%04h OP=%03h ROT=%02h C31=%b CIN=%b ALKC=%b ALUD=%b P=%02h G=%02h ALUSO=%b",
+  dut.machine.cs_address,dut.machine.dpm.alps.alpctl_h,dut.machine.dpm.alps.rot_h,
+  dut.machine.dpm.alps.alu_c31_l,dut.machine.dpm.alps.alk_cout_l,
+  dut.machine.dpm.alps.ALK.alkc_flag_h,dut.machine.dpm.alps.ALK.alkc_flag.alkc_ff_d_h,
+  dut.machine.dpm.alps.p_l,dut.machine.dpm.alps.g_l,dut.machine.dpm.alps.ALK.aluso_flag_h);
 reg previous_stall=0;
 always @(negedge clk)begin
  cycles=cycles+1;

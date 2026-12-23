@@ -167,3 +167,25 @@ The original monitor now completes 01F, and independent native runs have
 completed 021–029. CI requires the bounded spans 001–01F and 021–029.
 Test 020 currently hangs on a MIC MDR-load stall, and test 02A exposes a
 PHB trace-pending flag comparison failure.
+
+The next PHB revision follows DC629 pp.259–260. Trace pending can be
+loaded from the T flag during instruction service, from WBUS during a
+PSL write, and cleared by MISC 12. The FPD flag also responds to MISC
+1C and 1D. UBI14 E132 (D-CS-L0004-0-14) clears both MSEQ INIT storage
+stages during DCLO and releases initialization after two M clock rising
+edges. The previous immediate release allowed an extra ROM microinstruction
+to overwrite the scratchpad register values prepared by the monitor.
+With both corrections the original monitor completes tests 02A and 02B.
+
+DC615 p.46 defines the shift-out pin for an ALU right shift as ASIO 00 L
+and for a left shift as ASIO 31 L. Correcting the reversed ALK input
+connections is independently checked against both driven and received
+serial pin values. Test 02C completes with the corrected connections.
+DC624 p.277 also specifies invalidating MDR LDD on a
+read bus order; the PRK flip-flop K input now uses that polarity.
+
+Local bounded original-monitor runs on this revision have passed 001–01F,
+021–029, 02A–02C and 036–03E (52 tests). CI exercises the three adjacent
+spans 001–01F, 021–02C and 036–03E. Test 020 still stalls on MDR LDD;
+02D and 02E expose further ALK flag comparisons. The later diagnostics
+remain under investigation.

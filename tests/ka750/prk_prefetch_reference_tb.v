@@ -59,6 +59,14 @@ module prk_prefetch_reference_tb;
         if(dut.latch_ma_del_h!==1) $fatal(1,"LATCH MA delay inverted");
         force dut.latch_ma_h=0;clk=0;#1;clk=1;#1;
         if(dut.latch_ma_del_h!==0) $fatal(1,"LATCH MA delay held stale state");
+        force dut.bus_cyc_dec_h=1;force dut.d_clk_en_h=1;
+        force dut.latched_bus_h=5'h18;force dut.load_mdr_h=1;
+        clk=0;#1;clk=1;#1;
+        if(dut.mdr_ldd_h!==1)$fatal(1,"MDR load did not establish validity");
+        force dut.load_mdr_h=0;clk=0;#1;clk=1;#1;
+        if(dut.mdr_ldd_h!==1)$fatal(1,"Write invalidated MDR read data");
+        force dut.latched_bus_h=5'h10;clk=0;#1;clk=1;#1;
+        if(dut.mdr_ldd_h!==0)$fatal(1,"Read did not invalidate MDR until completion");
         $display("PASS PRK prefetch request, XB selection and MA selection"); $finish;
     end
 endmodule

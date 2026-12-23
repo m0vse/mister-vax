@@ -20,7 +20,15 @@ module mister_system_tb;
     initial begin
         if(!$value$plusargs("vectors=%d",vector_count)) $fatal(1,"Missing vector count");
         $readmemh("wrapper-vectors.hex",commands,0,vector_count-1);
-        settle;reset=0;settle;
+        settle;
+        if(dut.mseq_init_l !== 1'b0) $fatal(1,"UBI14 E132 must assert MSEQ INIT during reset");
+        @(negedge host);reset=0;
+        @(posedge dut.m_clk_l); #40;
+        if(dut.mseq_init_stage !== 1'b1 || dut.mseq_init_l !== 1'b0)
+            $fatal(1,"UBI14 E132 released MSEQ INIT before the second M clock");
+        @(posedge dut.m_clk_l); #40;
+        if(dut.mseq_init_l !== 1'b1) $fatal(1,"UBI14 E132 did not release MSEQ INIT on the second M clock");
+        settle;
         for(i=0;i<vector_count;i=i+1) begin
             address=commands[i][31:16];data=commands[i][7:0];
             case(commands[i][39:32])

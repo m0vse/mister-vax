@@ -76,9 +76,19 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [1:0] requested_clk_ctrl;
     wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop) ? 2'b00 : requested_clk_ctrl;
     wire cpu_osc=reference_osc;
-    // Functional UBI DC LOW -> MSEQ INIT boundary, plus FPGA power-on reset.
-    wire mseq_init_l=~(reset | dc_low);
     wire b_clk_l, m_clk_l, disable_hi_next_h;
+    // UBI14 E132 (74S175): DCLO BBSY L clears Q2 and Q1. D2 is
+    // DCLO BBSY L and D1 is Q2, so release follows two M clock edges.
+    reg mseq_init_stage=0, mseq_init_l=0;
+    always @(posedge m_clk_l or posedge dc_low or posedge reset) begin
+        if(reset || dc_low) begin
+            mseq_init_stage <= 0;
+            mseq_init_l <= 0;
+        end else begin
+            mseq_init_stage <= 1;
+            mseq_init_l <= mseq_init_stage;
+        end
+    end
     wire micro_addr_inh_l;
     wire [13:0] dpm_address_drive, rdm_address_drive;
     // Comet models released open-collector CS address drivers as logic 1.

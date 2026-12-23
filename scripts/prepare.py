@@ -256,6 +256,9 @@ def repair_mdr_datapath(text):
 
 
 def repair_prk_prefetch(text):
+    # DC624 p.277: a read cycle (LATCHED BUS 3 L) invalidates MDR LDD.
+    text=replace_once(text,'_mld_k_h = bus_cyc_dec_h & latched_bus_h[3] & d_clk_en_h;',
+                      '_mld_k_h = bus_cyc_dec_h & ~latched_bus_h[3] & d_clk_en_h;')
     # DC624 pp.278-279: independent XB1/XB0 reset inputs, B CLK L
     # rising edge for XB SEL, and PREFETCH CYC L in PREFETCH REQ.
     text=replace_once(text,'reset_xb0_ldd_h & ~reset_xb0_ldd_h',
@@ -345,6 +348,20 @@ def repair_phb(text):
                       'assign psw_ld_en_h  = psl_ld_en_h | (dec_wr_psw_h & d_clk_en_h);')
     text=replace_once(text,"2'b0   : wbus_5_0_out_h <= 6'b111111;",
                       "2'b0   : wbus_5_0_out_h <= dec_rd_psl_h ? {1'b1,psl_t_h,4'hf} : 6'b111111;")
+    # DC629 pp.259–260: TP may load from T on instruction service, from
+    # WBUS on a PSL write, or clear on MISC 12. Simultaneous sources OR.
+    text=replace_once(text,'`FF_EN_P( mclk_l, psl_ld_en_h, _wbus_31_30_h[30], psl_tm_h )',
+        """reg but_service_h=0;
+    `FF_P(mclk_l, ~ld_ir_l, but_service_h)
+    wire tp_from_t_h=but_service_h & do_service_l;
+    wire tp_enable_h=tp_from_t_h | psl_ld_en_h | (d_clk_en_h & dec_clr_tp_h & ~but_service_h);
+    wire tp_data_h=(tp_from_t_h & psl_t_h) | (psl_ld_en_h & _wbus_31_30_h[30]);
+    `FF_EN_P(mclk_l, tp_enable_h, tp_data_h, psl_tm_h)""")
+    # FPD responds to MISC 1C/1D as well as the enabled PSL write.
+    text=replace_once(text,'`FF_EN_P( mclk_l, psl_ld_en_h, _wbus_27_h       , psl_fpd_h )',
+        """wire fpd_enable_h=d_clk_en_h & (dec_wr_psl_h | dec_clr_fpd_h | dec_set_fpd_h);
+    wire fpd_data_h=(dec_wr_psl_h & _wbus_27_h) | dec_set_fpd_h;
+    `FF_EN_P(mclk_l, fpd_enable_h, fpd_data_h, psl_fpd_h)""")
     # DC629 p.260 first-IRDX state, p.265 sections2.2.17/18.
     controls="""    reg first_irdx_h;
     wire first_irdx_enable_h=d_clk_en_h && ibut_l &&
@@ -635,6 +652,13 @@ def prepare(model):
             text = replace_once(text,'alkctldec ctldec(', 'alkctldec ctldec(\n        .long_lit_l(long_lit_l),')
         if path.name == 'alkqsio.v':
             text = repair_alk_q_size(text)
+        if path.name == 'alkasio.v':
+            # DC615 p.46: a right shift receives the bit shifted out at
+            # ASIO 00 L, and a left shift receives it at ASIO 31 L.
+            text = replace_once(text, 'alu_sout_shr_h  = ~alu_sio31_in_l;',
+                                'alu_sout_shr_h  = ~alu_sio0_in_l;')
+            text = replace_once(text, 'alu_sout_shl_h  = ~alu_sio0_in_l;',
+                                'alu_sout_shl_h  = ~alu_sio31_in_l;')
         if path.name == 'ram_16x4.v':
             text = repair_scratchpad_ram(text)
         if path.name == 'spa.v':
