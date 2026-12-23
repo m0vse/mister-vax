@@ -215,3 +215,28 @@ BE-S030M-DE cartridge through the HPS download and RDM/8085/TU58 paths.
 The ECKAA bytes on the two diagnostic tapes are identical. A local run of
 `DI TE:1 5` printed MIC(L0003)-V07.03 and completed 001–005 with a quiet
 return to MIC>. CI also exercises that bounded ECKAC range.
+
+The physical MIC cartridge showed ECKAC test 001 subtest 2 at 00AA,
+test 002 subtest 1 at 004D, and test 005 subtest 1 at 005E. The original
+ECKAC V08.00 listing pp.95–100 identifies saved mode and the CAK cache
+error register. In test 005 (pp.108–109), iteration 9 is the UTR
+last-reference-hit register. The reported 01000000 indicates that it
+remained set after BUS/PRINIT. DC626 pp.31,33 and DC627 pp.81–82 specify
+transparent B-clock-qualified S/C address and selected write registers;
+DC628 pp.388,390 specifies the analogous UTR address and reference-cache
+latches and an asynchronous processor-initialize clear of last hit.
+The preparation repairs implement those latch and clear behaviors, with
+independent reference tests that also fail with the original RTL.
+
+DC615 p.44 specifies TOG capture during multiply/divide setup as well as
+the loop. The corrected ALK completes the original DPM 031–035 range.
+CPU Technical Description Table 2-55 defines ASL.R.P rotation as minus
+PL, independent of SL. With this SRK correction the monitor advances
+through 05A–05F to a new SRK comparison failure in 060. CI targets 76
+DPM tests plus the five original MIC board tests.
+
+The physical 02A comparison at 006D (8FDF00FF versus CFDF00FF) singles
+out PSL TP. Three repetitions each of 001 and 02A with deterministic
+variable DDR response timing pass in the sampled RTL simulation. The
+intermittent FPGA observations remain open pending physical retest;
+CI repeats both comparisons and checks ECKAC with varied DDR timing.

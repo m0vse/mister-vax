@@ -585,6 +585,14 @@ def prepare(model):
                 "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
                 "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
         if path.name == 'utr.v':
+            # DC628 pp.388,390: S/C address and reference-cache-only are
+            # B-clock-qualified latches; processor initialize clears last hit.
+            text=replace_once(text, '`FF_EN_P( b_clk_l, _sca_e_h, wbus_h, sc_add_h ) // was latch',
+                '`LATCH_P( (~b_clk_l & _sca_e_h), wbus_h, sc_add_h )')
+            text=replace_once(text, '`LATCH_P( exam_tb_err_h, _lrh_d_h, last_ref_hit_h )',
+                "`LATCH_P( (proc_init_h | exam_tb_err_h), (proc_init_h ? 1'b0 : _lrh_d_h), last_ref_hit_h )")
+            text=replace_once(text, '`FF_RESET_EN_P( b_clk_l, proc_init_h, _rco_e_h, wbus_h[24], disable_cmi_reg_h )',
+                "`LATCH_P( (proc_init_h | (~b_clk_l & _rco_e_h)), (proc_init_h ? 1'b0 : wbus_h[24]), disable_cmi_reg_h )")
             # DC628 p.381: either microtrap or PTE/probe enables high bits.
             text=replace_once(text,'utrap_h & pte_check_or_probe_h;',
                 'utrap_h | pte_check_or_probe_h;')
@@ -601,6 +609,14 @@ def prepare(model):
                 "assign micro_vector_out_h = ena_uvctr_hi_h ? mvec_d_h  : 2'b11;\n    assign micro_vector_out_h = ena_uvctr_h    ? uvector_h : 2'b11;",
                 "assign micro_vector_out_h[3] = ena_uvctr_hi_h ? mvec_d_h[3] : 1'b1;\n    assign micro_vector_out_h[2] = (ena_uvctr_hi_h & do_srvc_l) ? mvec_d_h[2] : 1'b1;\n    assign micro_vector_out_h[1:0] = ena_uvctr_h ? uvector_h[1:0] : 2'b11;")
         if path.name == 'cak.v':
+            # DC627 pp.81-82: S/C address, cache group disable and write
+            # cache only are latches. The cache error register is edge triggered.
+            text=replace_once(text, '`FF_EN_P( b_clk_l, _scar_w_h, wbus_h, sc_add_h ) // Was LATCH!',
+                '`LATCH_P( (~b_clk_l & _scar_w_h), wbus_h, sc_add_h )')
+            text=replace_once(text, '`FF_RESET_SZ_EN_P(4, b_clk_l, proc_init_h, _cgdr_w_h, wbus_h, cache_ctl_h )',
+                "`LATCH_P( (proc_init_h | (~b_clk_l & _cgdr_w_h)), (proc_init_h ? 4'b0 : wbus_h), cache_ctl_h )")
+            text=replace_once(text, '`FF_RESET_EN_P( b_clk_l, proc_init_h, _wcor_w_h, wbus_h[24], wr_cache_only_h )',
+                "`LATCH_P( (proc_init_h | (~b_clk_l & _wcor_w_h)), (proc_init_h ? 1'b0 : wbus_h[24]), wr_cache_only_h )")
             # DC627 p.83: K = INVAL CHECK L + ENA ALLOCATE L.
             text = replace_once(text,'inval_check_l   & ~ena_allocate_h', 'inval_check_l | ~ena_allocate_h')
             # cycseq.vh already owns this exact FF. INVAL CHECK L is the
@@ -671,6 +687,11 @@ def prepare(model):
                                 'alu_sout_shr_h  = ~alu_sio0_in_l;')
             text = replace_once(text, 'alu_sout_shl_h  = ~alu_sio0_in_l;',
                                 'alu_sout_shl_h  = ~alu_sio31_in_l;')
+        if path.name == 'alkmdsm.v':
+            # DC615 p.44: TOG is loaded during multiply/divide operations,
+            # including the setup cycle at which LOOP is initially clear.
+            text = replace_once(text, 'wire togf_preset_h = div_loop_cycle_l & mul_loop_cycle_l;',
+                                'wire togf_preset_h = ~is_mul_div_h;')
         if path.name == 'ram_16x4.v':
             text = repair_scratchpad_ram(text)
         if path.name == 'spa.v':
@@ -687,8 +708,20 @@ def prepare(model):
             text,count = re.subn(r'always @ \( dec_sl_sb or dec_pl_sb or pl_q or sl_q \) begin.*?endcase\s*end',
                                 "assign sbus_out_h = dec_sl_sb ? {2'b0,sl_q} :\n        dec_pl_sb ? {2'b0,pl_q} : 8'hff;",text,flags=re.S)
             if count!=1:raise ValueError('SRK readback driver anchor changed')
+            # CPU TD Table 2-55 (p.2-236): ASL.R.P uses -(PL).
+            text,count = re.subn(r'(`UC_ROT_ASL_R_P\s*:[^;]*?)pl_plus_sl_h\[4:0\]',r'\g<1>pl_q[4:0]',text)
+            if count!=1:raise ValueError('SRK ASL.R.P position anchor changed')
         if path.name == 'srm.v':
             text = repair_srm_functions(text)
+        if path.name == 'adk.v':
+            # DC626 pp.31,33: the S/C address and saved-mode registers
+            # are transparent while B CLK H qualifies their write enables.
+            text = replace_once(text, '`FF_EN_P( b_clk_l, _scar_w_h, wbus_h, sc_add_h ) // Was LATCH!',
+                                '`LATCH_P( (~b_clk_l & _scar_w_h), wbus_h, sc_add_h )')
+            text = replace_once(text, '`FF_RESET_EN_P( b_clk_l, proc_init_h, _smr3_w_h, _smr_d_h[3], saved_mode_h[3] )',
+                                "`LATCH_P( (proc_init_h | (~b_clk_l & _smr3_w_h)), (proc_init_h ? 1'b0 : _smr_d_h[3]), saved_mode_h[3] )")
+            text = replace_once(text, '`FF_RESET_EN_P( b_clk_l, proc_init_h, _smr20_w_h, _smr_d_h[2:0], saved_mode_h[2:0] )',
+                                "`LATCH_P( (proc_init_h | (~b_clk_l & _smr20_w_h)), (proc_init_h ? 3'b0 : _smr_d_h[2:0]), saved_mode_h[2:0] )")
         if path.name == 'alpaludec.v':
             text = repair_alp_bcd_bypass(text)
         if path.name == 'sac.v':

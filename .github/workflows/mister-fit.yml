@@ -172,10 +172,13 @@ jobs:
         run: python scripts/run_native_dpm.py --required
       - name: Original MIC board cartridge and bounded ECKAC tests
         if: matrix.suite == 'native-dpm'
-        run: python scripts/run_native_dpm.py 1 5 --mic-board --reuse
-      - name: Original PCS probe with varied RDM command timing
+        run: python scripts/run_native_dpm.py 1 5 --mic-board --ddr-seed 750 --reuse
+      - name: Original PCS probe with varied RDM and DDR timing
         if: matrix.suite == 'native-dpm'
-        run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --reuse
+        run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --ddr-seed 750 --repeat 3 --reuse
+      - name: Repeat trace-pending flag comparison with varied DDR timing
+        if: matrix.suite == 'native-dpm'
+        run: python scripts/run_native_dpm.py 2a 2a --ddr-seed 750 --repeat 3 --reuse
       - uses: actions/upload-artifact@v4
         if: always()
         with:

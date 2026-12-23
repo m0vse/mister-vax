@@ -23,7 +23,11 @@ reg clk=0,rst=1;always #20 clk=~clk;
 wire [45:0] hps;
 wire ddr_clk,ddr_busy,ddr_rd,ddr_we,ddr_valid;
 wire [28:0] ddr_address;wire [7:0] ddr_burst,ddr_be;wire [63:0] ddr_din,ddr_dout;
+`ifdef MIC_REAL_TAPE_TIMING
+emu dut(
+`else
 emu #(.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
+`endif
  .CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),
  .DDRAM_CLK(ddr_clk),.DDRAM_BUSY(ddr_busy),.DDRAM_RD(ddr_rd),.DDRAM_WE(ddr_we),
  .DDRAM_ADDR(ddr_address),.DDRAM_BURSTCNT(ddr_burst),.DDRAM_BE(ddr_be),
@@ -40,6 +44,7 @@ reg diagnostic_active=0;
 integer no_manual_wh=0;
 integer native_start=3,native_end=3;
 integer mic_phase_offset=0;
+integer mic_repeat=1,mic_attempt;
 integer range_mode=0;
 integer cycle_limit=130000000;
 integer cycles=0,f,i,x,y;
@@ -61,6 +66,16 @@ always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
   dut.machine.cs_address,dut.machine.dpm.spad_r.tmp_0_h.stor[0],dut.machine.dpm.spad_r.tmp_0_l.stor[0],
   dut.machine.dpm.spad_r.tmp_0_h.stor[1],dut.machine.dpm.spad_r.tmp_0_l.stor[1],
   dut.machine.dpm._spad_rbus_l,dut.machine.resolved_wbus);
+always @(posedge dut.m_clock)if(range_mode && diagnostic_active && native_start<=10'h02a && native_end>=10'h02a &&
+    (dut.machine.dpm.msid_instance.but_instance.PHB.dec_clr_tp_h || dut.machine.dpm.msid_instance.but_instance.PHB.dec_wr_psl_h ||
+     dut.machine.dpm.msid_instance.but_instance.PHB.dec_rd_pslhi_h))
+ $display("MIC PHB CS=%04h GS=%h MISC=%h D=%b BUTS=%b LD_IR=%b DO_SRVC=%b T=%b TP=%b TPEN=%b TPD=%b WB=%h",
+  dut.machine.cs_address,dut.machine.dpm.msid_instance.but_instance.PHB.gd_sam_h,
+  dut.machine.dpm.msid_instance.but_instance.PHB.misc_ctl_h,dut.machine.dpm.msid_instance.but_instance.PHB.d_clk_en_h,
+  dut.machine.dpm.msid_instance.but_instance.PHB.but_service_h,dut.machine.dpm.msid_instance.but_instance.PHB.ld_ir_l,
+  dut.machine.dpm.msid_instance.but_instance.PHB.do_service_l,dut.machine.dpm.msid_instance.but_instance.PHB.psl_t_h,
+  dut.machine.dpm.msid_instance.but_instance.PHB.psl_tm_h,dut.machine.dpm.msid_instance.but_instance.PHB.tp_enable_h,
+  dut.machine.dpm.msid_instance.but_instance.PHB.tp_data_h,dut.machine.resolved_wbus);
 always @(posedge dut.machine.dpm.alps.qd_clk_l)if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE"))
  $display("MIC ALK CS=%04h OP=%03h ROT=%02h C31=%b CIN=%b ALKC=%b ALUD=%b P=%02h G=%02h ALUSO=%b",
   dut.machine.cs_address,dut.machine.dpm.alps.alpctl_h,dut.machine.dpm.alps.rot_h,
@@ -77,8 +92,18 @@ always @(posedge dut.machine.dpm.alps.qd_clk_l)if(range_mode && diagnostic_activ
   dut.machine.dpm.alps.sbus_h,dut.machine.dpm.alps.rotator._srk_sbus_h,dut.machine.dpm.alps.rotator._srm_sbus_h,
   dut.machine.dpm.alps.mbus_l);
 reg previous_stall=0;
+reg [31:0] previous_trap_state=0;
+wire [31:0] trap_state={dut.machine.rdm.cs_trap,dut.machine.cs_address,
+    dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,
+    dut.machine.trap_clock_stop,dut.m_clock};
 always @(negedge clk)begin
  cycles=cycles+1;
+ if(range_mode && diagnostic_active && native_start==1 && trap_state!=previous_trap_state &&
+    (!dut.machine.mic_utrap_l || dut.machine.trap_clock_stop || !previous_trap_state[3] || previous_trap_state[1]))
+  $display("MIC TRAP CYCLE=%0d CS=%04h UTRAP=%b LATCH=%b M=%b HALT=%b CSTRP=%04h RDCTRL=%02h",
+    cycles,dut.machine.cs_address,dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,
+    dut.m_clock,dut.machine.trap_clock_stop,dut.machine.rdm.cs_trap,dut.machine.rd_control);
+ previous_trap_state=trap_state;
  if(dut.rdm_tape_motion)tape_motion_seen=1;
  if(range_mode && diagnostic_active && dut.machine.mic_stall && !previous_stall)
   $display("MIC STALL CS=%04h BUS=%h MSRC=%h PRK=%b%b%b%b%b%b%b%b XSTALL=%b UTRAP=%b",
@@ -117,7 +142,8 @@ always @(negedge clk)begin
  if(diagnostic_active && dut.rdm.bus_wr && (dut.rdm.bus_addr==16'hf802 || dut.rdm.bus_addr==16'hf81e))
   $display("DIAG CLOCK cycles=%0d CS=%h B=%0d M=%0d STALL=%b CTRL=%h",cycles,dut.machine.cs_address,b_edges,m_edges,dut.machine.mic_stall,dut.machine.dcs_control);
  if(range_mode && diagnostic_active && dut.rdm.reply_ready &&
-    (dut.rdm.bus_addr==16'hf806 || dut.rdm.bus_addr==16'hf827 || dut.rdm.bus_addr==16'hf803))
+    (dut.rdm.bus_addr==16'hf806 || dut.rdm.bus_addr==16'hf827 || dut.rdm.bus_addr==16'hf803 ||
+     dut.rdm.bus_addr==16'hf822 || dut.rdm.bus_addr==16'hf823))
   $display("MIC STATUS READ %h %h CS=%04h STOP=%b PTR=%02h AGE=%0d CTRL=%02h B=%0d M=%0d",
     dut.rdm.bus_addr,dut.rdm.machine_read,dut.machine.cs_address,dut.machine.clock_stopped,
     dut.machine.execute_pointer,dut.machine.rdm.age,dut.machine.dcs_control,b_edges,m_edges);
@@ -212,6 +238,8 @@ initial begin
  if($value$plusargs("CYCLE_LIMIT=%d",cycle_limit))begin end
  if($value$plusargs("MIC_PHASE_OFFSET=%d",mic_phase_offset) && mic_phase_offset<0)
   $fatal(1,"Invalid MIC command phase offset");
+ if($value$plusargs("MIC_REPEAT=%d",mic_repeat) && (mic_repeat<1 || (!range_mode && mic_repeat!=1)))
+  $fatal(1,"Invalid MIC repeat count");
  if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)begin
   force dut.machine.execution.manual_wh_strobe=1'b0;
   dut.pll.pixel_enabled=0;
@@ -241,19 +269,22 @@ initial begin
  if(!tape_motion_seen || dut.rdm_tape_motion)$fatal(1,"TU58 motion indicator did not follow firmware reads");
  if(!range_mode && !no_manual_wh && !video_tape_motion_seen)$fatal(1,"TU58 motion indicator did not reach the panel");
  diagnostic_active=!range_mode || $test$plusargs("MIC_TRACE");
- repeat(130210+mic_phase_offset)@(negedge clk);
- terminal_key(8'h23); // D
- terminal_key(8'h43); // I
- terminal_key(8'h29);
- terminal_key(8'h2c); // T
- terminal_key(8'h24); // E
- keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0); // :
- repeat(13021)@(negedge clk);
- hex_number(native_start);
- terminal_key(8'h29);
- hex_number(native_end); // 3
- terminal_key(8'h5a);
- wait(mic_prompts==2);@(negedge clk);
+ for(mic_attempt=1;mic_attempt<=mic_repeat;mic_attempt=mic_attempt+1)begin
+  $display("MIC ATTEMPT START %0d",mic_attempt);$fflush();
+  repeat(130210+mic_phase_offset+(mic_attempt-1)*7)@(negedge clk);
+  terminal_key(8'h23); // D
+  terminal_key(8'h43); // I
+  terminal_key(8'h29);
+  terminal_key(8'h2c); // T
+  terminal_key(8'h24); // E
+  keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0); // :
+  repeat(13021)@(negedge clk);
+  hex_number(native_start);
+  terminal_key(8'h29);
+  hex_number(native_end);
+  terminal_key(8'h5a);
+  wait(mic_prompts==mic_attempt+1);@(negedge clk);
+ end
  $display("WBUS monitor result: %s",transcript);$fflush();
  diagnostic_active=0;
  if(range_mode)begin

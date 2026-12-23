@@ -31,6 +31,14 @@ module alk_reference_tb;
         .dsize_h(2'b10),.spw_h(2'b00),.pslc_h(1'b0),.llit_l(1'b1),.c31_l(1'b1),
         .a_so31_l(1'b0),.a_so0_l(1'b0),.q_so31_l(1'b1),.q_so15_l(1'b1),
         .q_so7_l(1'b1),.q_so0_l(1'b1),.wbus_h(2'b00),.q_si31_l(q_shift_in_l));
+    reg qd=0, divider_inactive=1;
+    wire div_loop;
+    wire [6:4] div_opcode;
+    alkmdsm divide_setup(.qdclk_l(qd),.alu_0xxx_l(1'b1),.alu_x0xx_l(1'b1),
+        .alpctl_wb_loopf_h(1'b0),.alpctl_mul_l(1'b1),.alpctl_div_l(divider_inactive),
+        .alpctl_rem_l(1'b1),.alpctl_divdbl_l(1'b1),.alpctl_wx_srot_l(1'b1),
+        .alpctl_sub_or_logic_l(1'b1),.c32_in_h(1'b1),.q_sout_shr_h(1'b0),
+        .alpctl_h(7'h7e),.alkop_64_h(div_opcode),.loop_flag_h(div_loop));
     integer value,lit,lp,ds,count=0;
     reg expected;
     initial begin
@@ -75,6 +83,11 @@ module alk_reference_tb;
         if(q_shift_in_l!==1'b1)$fatal(1,"ALK Q SR during ALU SL must insert zero");
         shift_order=10'h06b;#1;
         if(q_shift_in_l!==1'b0)$fatal(1,"ALK Q SR during ALU SR must insert ASIO 00");
+        // DC615 p.44 and chart 7: DIV- captures TOG during setup; a
+        // low ALUC31 L selects opcode bit 4 in the ensuing LOOP cycle.
+        divider_inactive=0;#1;qd=1;#1;
+        if(div_loop!==1'b1 || div_opcode[4]!==1'b1)
+            $fatal(1,"ALK DIV- setup carry was lost during the first loop transition");
         $display("PASS: ALK double enable %0d codes and byte/word/long Q and ALU routing",count);$finish;
     end
 endmodule

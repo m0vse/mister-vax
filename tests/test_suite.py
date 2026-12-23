@@ -16,7 +16,8 @@ class ReferenceRepairTest(unittest.TestCase):
         rtl,_=prepare('ka750')
         with tempfile.TemporaryDirectory() as temporary:
             folder=Path(temporary)
-            for kind,top in [('srm','srm_reference_tb'),('spa','spa_wbus_tb'),('ram','scratchpad_ram_tb')]:
+            for kind,top in [('srm','srm_reference_tb'),('srk','srk_reference_tb'),
+                             ('spa','spa_wbus_tb'),('ram','scratchpad_ram_tb')]:
                 for repaired in (True,False):
                     relative=f'src/dpm/{kind}/{kind}.v' if kind!='ram' else 'src/logic_ic/ram_16x4.v'
                     source=rtl/relative
@@ -47,9 +48,11 @@ class ReferenceRepairTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             folder=Path(temporary)
             for kind,top in [('tlb','tlb_reference_tb'),('mdr','mdr_pa_reference_tb'),('mdr','mdr_data_reference_tb'),('prk','prk_prefetch_reference_tb'),
-                             ('cak','cak_allocate_reference_tb'),('cmk','cmk_status_reference_tb'),
+                             ('adk','adk_status_latch_tb'),
+                             ('cak','cak_allocate_reference_tb'),('cak','cak_status_register_tb'),
+                             ('utr','utr_status_register_tb'),('cmk','cmk_status_reference_tb'),
                              ('mic','mic_decode_reference_tb')]:
-                relative='src/mic/'+(kind+'/'+kind+'.v' if kind in ('mdr','prk','cak','cmk') else kind+'.v')
+                relative='src/mic/'+(kind+'/'+kind+'.v' if kind in ('mdr','prk','adk','cak','utr','cmk') else kind+'.v')
                 for repaired in (True,False):
                     source=rtl/relative
                     text=source.read_text() if repaired else hoist_declarations(normalize_literals((ROOT/'comet-rtl'/relative).read_text()))
@@ -60,8 +63,9 @@ class ReferenceRepairTest(unittest.TestCase):
                     sources=[p for p in (rtl/'src/mic').rglob('*.v') if p!=source]
                     sources+=list((rtl/'src/logic_ic').glob('*.v'))
                     exe=folder/'test.vvp'
+                    bench='mic_status_register_tb' if top in ('cak_status_register_tb','utr_status_register_tb') else top
                     subprocess.run(['iverilog','-g2012','-I',str(rtl/'inc'),'-s',top,'-o',str(exe),
-                                    str(ROOT/f'tests/ka750/{top}.v'),str(copy)]+list(map(str,sources)),
+                                    str(ROOT/f'tests/ka750/{bench}.v'),str(copy)]+list(map(str,sources)),
                                    capture_output=True,text=True,check=True,timeout=30)
                     result=subprocess.run(['vvp',str(exe)],capture_output=True,text=True,timeout=30)
                     if repaired:self.assertEqual(result.returncode,0,result.stdout+result.stderr)

@@ -4,7 +4,9 @@
   "required_spans": [
     {"start": "001", "end": "01F"},
     {"start": "021", "end": "030"},
+    {"start": "031", "end": "035"},
     {"start": "036", "end": "03E"},
-    {"start": "051", "end": "059"}
+    {"start": "051", "end": "059"},
+    {"start": "05A", "end": "05F"}
   ]
 }

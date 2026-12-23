@@ -15,13 +15,15 @@ from build_mister import ROOT, PROJECT
 from tools.microcode.media import rt11_files, sha256
 
 
-def compile_monitor(output):
+def compile_monitor(output, real_tape_timing=False):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     sources = [str(PROJECT/p) for p in inputs['source_files']]
     command = ['verilator', '--binary', '--timing', '-Wno-fatal',
                '--top-module', 'mister_rdm_tb', '--Mdir', str(output), '-j', '2',
                '-DKA750_ROM', '-I'+str(PROJECT/'vax/inc'), '-I'+str(PROJECT),
                '-I'+str(ROOT/'tests/ka750'), str(ROOT/'tests/ka750/mister_rdm_tb.sv')]+sources
+    if real_tape_timing:
+        command.append('-DMIC_REAL_TAPE_TIMING')
     output.mkdir(parents=True, exist_ok=True)
     with (output/'compile.log').open('w') as log:
         subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, cwd=ROOT,
@@ -51,7 +53,7 @@ def pcs_absent_probe(log):
             'bus_error_register':f'{ber:08X}'}
 
 
-def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False, phase_offset=0):
+def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False, phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None):
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
     (folder/'execution.json').write_text('{"status":"incomplete"}\n')
@@ -61,7 +63,10 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         if not target.exists():
             target.symlink_to(PROJECT/directory, target_is_directory=True)
     command = [str(executable), f'+MIC_START={start:X}', f'+MIC_END={end:X}',
-               '+CYCLE_LIMIT=500000000', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}']
+               '+CYCLE_LIMIT=500000000', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}',
+               f'+MIC_REPEAT={repeat_count}']
+    if ddr_seed is not None:
+        command.append(f'+DDR_TIMING_SEED={ddr_seed}')
     tape_name = 'BE-S030M-DE.TAP' if mic_board else 'BE-S029O-DE.TAP'
     tape = (ROOT/'downloads/tu58'/tape_name).read_bytes()
     tape_mem = None
@@ -84,6 +89,17 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     transcript = bytes(int(byte, 16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', log, re.M))
     (folder/'terminal.txt').write_bytes(transcript)
     tokens, quiet = monitor_result(transcript, start, end, mic_board)
+    attempts = []
+    if repeat_count>1:
+        sections = re.split(r'^MIC ATTEMPT START \d+$', log, flags=re.M)[1:]
+        for section in sections:
+            output = bytes(int(byte,16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', section, re.M))
+            printed, completed = monitor_result(output,start,end,mic_board)
+            probe = pcs_absent_probe(section) if start==1 and not mic_board else None
+            attempts.append({'passed':completed and (probe is None or probe['passed']),
+                             'printed_tests':[f'{t:03X}' for t in printed], 'pcs_absent_probe':probe,
+                             'terminal':output.decode('ascii',errors='replace')})
+        quiet = len(attempts)==repeat_count and all(attempt['passed'] for attempt in attempts)
     loaded_path = folder/'rdm-loaded.mem'
     loaded = bytes.fromhex(loaded_path.read_text()) if loaded_path.exists() else b''
     expected = next(data for data, meta in rt11_files(tape)
@@ -100,10 +116,14 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
               'cartridge': tape_name,
               'cartridge_sha256': sha256(tape),
               'command_phase_offset_cycles': phase_offset,
+              'real_tape_timing': real_tape_timing,
+              'ddr_timing_seed': ddr_seed,
               'returncode': returncode, 'firmware_verified': firmware_verified, 'loaded_sha256': sha256(loaded), 'printed_tests': [f'{t:03X}' for t in tokens],
               'terminal': transcript.decode('ascii', errors='replace')}
     if pcs_probe is not None:
         report['pcs_absent_probe']=pcs_probe
+    if repeat_count>1:
+        report['attempts']=attempts
     for directory in ('rdm','rom','diagnostics','panel'):
         (folder/directory).unlink()
     (folder/'execution.json').write_text(json.dumps(report, indent=2)+'\n')
@@ -120,10 +140,13 @@ def main():
     parser.add_argument('--reuse', action='store_true')
     parser.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
     parser.add_argument('--phase-offset', type=int, default=0, help='Delay command entry by this number of host clock cycles')
+    parser.add_argument('--repeat', type=int, default=1, help='Repeat a bounded diagnostic command in one monitor session')
+    parser.add_argument('--real-tape-timing', action='store_true', help='Use the physical MiSTer TU58 timing parameters')
+    parser.add_argument('--ddr-seed', type=int, help='Seed deterministic DDR wait-state and response-latency variation')
     parser.add_argument('--timeout', type=int, default=3600)
     args = parser.parse_args()
     if args.required:
-        if args.start is not None or args.end is not None or args.mic_board or args.phase_offset:
+        if args.start is not None or args.end is not None or args.mic_board or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
             parser.error('Use --required or an explicit span')
         spans = [(int(row['start'],16),int(row['end'],16)) for row in
                  json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_dpm_spans']]
@@ -135,18 +158,28 @@ def main():
         parser.error('Span must be within 001–0E8')
     if args.phase_offset < 0:
         parser.error('Phase offset must be nonnegative')
+    if args.repeat < 1:
+        parser.error('Repeat count must be positive')
     folder = ROOT/'reports/mister'/('native-mic-board' if args.mic_board else 'native-dpm')
     if args.phase_offset:
         folder = folder/f'phase-{args.phase_offset}'
+    if args.repeat>1:
+        folder = folder/f'repeat-{args.repeat}'
+    if args.real_tape_timing:
+        folder = folder/'hardware-timing'
+    if args.ddr_seed is not None:
+        folder = folder/f'ddr-seed-{args.ddr_seed}'
     fingerprint = hashlib.sha256((ROOT/'reports/mister/inputs.json').read_bytes())
     for dependency in ('mister_rdm_tb.sv', 'mister_ddram_model.sv',
                        'tristate_startup_tb.sv', 'support/mister_pll_model.sv'):
         fingerprint.update((ROOT/'tests/ka750'/dependency).read_bytes())
+    if args.real_tape_timing:
+        fingerprint.update(b'MIC_REAL_TAPE_TIMING')
     output = Path(tempfile.gettempdir())/('mister-native-dpm-'+fingerprint.hexdigest()[:16])
-    exe = output/'Vmister_rdm_tb' if args.reuse else compile_monitor(output)
+    exe = output/'Vmister_rdm_tb' if args.reuse else compile_monitor(output,args.real_tape_timing)
     with ThreadPoolExecutor(max_workers=min(2,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
-                               args.trace,args.timeout,args.mic_board,args.phase_offset) for start,end in spans]
+                               args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,args.ddr_seed) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)
