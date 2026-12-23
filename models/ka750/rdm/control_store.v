@@ -5,6 +5,7 @@ module rdm_control_store(
     input [15:0] address,
     input [7:0] write_data,
     input [13:0] cs_address,
+    input m_clk_l, sequential_execution,
     input trace_enable,
     output write_valid,
     output [79:0] physical_word,
@@ -15,6 +16,7 @@ module rdm_control_store(
     reg [87:0] store[0:63];
     reg [5:0] pointer;
     reg [3:0] lane;
+    reg previous_m;
     assign read_pointer=pointer;
     // F803 reads the CF byte at the manually selected DCS address. The
     // monitor SET_DCS_CF/CLEAR_DCS_CF routines deselect microcode, write
@@ -23,11 +25,15 @@ module rdm_control_store(
     assign write_valid = address==16'hf800 || address==16'hf801;
     // Trace mode uses this RAM for history rather than driving micro-orders.
     wire selected = cs_address[13:6]==8'h60 && !trace_enable;
-    assign physical_word = selected ? store[cs_address[5:0]][79:0] : 80'b0;
-    assign control_file = selected ? store[cs_address[5:0]][87:80] : 8'hff;
+    // KA750 TD section 2.3: the RDM sequences DCS independently of the
+    // CPU address generator. The CPU address still selects the DCS region.
+    wire [5:0] execution_address=sequential_execution ? pointer : cs_address[5:0];
+    assign physical_word = selected ? store[execution_address][79:0] : 80'b0;
+    assign control_file = selected ? store[execution_address][87:80] : 8'hff;
     always @(posedge host_clk) begin
-        if(reset) begin pointer<=0;lane<=0;end
-        else if(write) begin
+        previous_m<=m_clk_l;
+        if(reset) begin pointer<=0;lane<=0;previous_m<=m_clk_l;end
+        else if(write && write_valid) begin
             if(address==16'hf801) begin pointer<=write_data[5:0];lane<=0;end
             if(address==16'hf800) begin
                 if(lane==0) store[pointer][87:80]<=write_data;
@@ -35,6 +41,7 @@ module rdm_control_store(
                 if(lane==10) begin lane<=0;pointer<=pointer+1'b1;end
                 else lane<=lane+1'b1;
             end
-        end
+        end else if(sequential_execution && selected && m_clk_l && !previous_m)
+            pointer<=!control_file[1] ? 6'b0 : pointer+1'b1;
     end
 endmodule

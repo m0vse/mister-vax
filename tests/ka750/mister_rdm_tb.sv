@@ -34,6 +34,7 @@ string transcript="";
 reg previous_tx=0,entered=0;
 reg [39:0] terminal_tail=0;
 reg rdm_prompt_seen=0,mic_prompt_seen=0;
+reg tape_motion_seen=0,video_tape_motion_seen=0;
 integer mic_prompts=0;
 reg diagnostic_active=0;
 integer no_manual_wh=0;
@@ -44,12 +45,29 @@ integer cycles=0,f,i,x,y;
 integer b_edges=0,m_edges=0;
 always @(negedge dut.b_clock)b_edges=b_edges+1;
 always @(negedge dut.m_clock)m_edges=m_edges+1;
+always @(posedge dut.CLK_VIDEO)if(dut.video_tape_motion)video_tape_motion_seen=1;
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
  $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d UTRAP=%b LATCH=%b VECTOR=%h",
   dut.machine.cs_address,dut.machine.control_file,dut.machine.execution.active_cf,
   dut.machine.execute_pointer,b_edges,m_edges,dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,dut.machine.mic_vector);
+always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
+ $display("MIC SPA CS=%04h RSP=%h RNUM=%h ENTRY=%02h STATUS=%h RSPA=%h MSRC=%h PHASE=%b",
+  dut.machine.cs_address,dut.machine.dpm.SPA.rbsp_h,dut.machine.dpm.SPA.rnum_h,
+  dut.machine.dpm.SPA.rbs_q_h,dut.machine.dpm.spa_st_h,dut.machine.dpm.SPA.rspa_h,
+  dut.machine.dpm.msrc_h,dut.machine.dpm.dp_phase_h);
+reg previous_stall=0;
 always @(negedge clk)begin
  cycles=cycles+1;
+ if(dut.rdm_tape_motion)tape_motion_seen=1;
+ if(range_mode && diagnostic_active && dut.machine.mic_stall && !previous_stall)
+  $display("MIC STALL CS=%04h BUS=%h MSRC=%h PRK=%b%b%b%b%b%b%b%b XSTALL=%b UTRAP=%b",
+    dut.machine.cs_address,dut.machine.mic.latched_bus_h,dut.machine.mic.latched_msrc_h,
+    dut.machine.mic.PRK.delay_stall_h,dut.machine.mic.PRK.bus_cyc_stall_h,
+    dut.machine.mic.PRK.xb_stall_h,dut.machine.mic.PRK.pa_bus_ph1_stall_h,
+    dut.machine.mic.PRK.pa_bus_ph2_stall_h,dut.machine.mic.PRK.msrc_stall_h,
+    dut.machine.mic.PRK.mdr_stall_h,dut.machine.mic.PRK.mem_cyc_stall_h,
+    dut.machine.mic.x_stall_h,dut.machine.mic.latched_utrap_h);
+ previous_stall=dut.machine.mic_stall;
  if(dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf80a)begin $display("LOCAL TX WRITE %h PC=%h",dut.rdm.bus_data_out,dut.rdm_pc);$fflush();end
  if(dut.rdm.local_receive)begin $display("LOCAL RX %h PC=%h",dut.console_rx_data,dut.rdm_pc);$fflush();end
  if(cycles%1000000==0)begin $display("PROGRESS cycles=%0d PC=%h reads=%0d",cycles,dut.rdm_pc,dut.rdm_tape_reads);$fflush();end
@@ -179,6 +197,7 @@ initial begin
  if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
  if(dut.cartridge_present)$fatal(1,"Slot must be empty at cold boot");
  $readmemh("rdm/cartridge.mem",replacement);insert_cartridge(1);
+ if(dut.rdm_tape_motion)$fatal(1,"TU58 motion indicated while merely mounted");
  dut.hps_io.controls[15]=1;repeat(8)@(negedge clk);dut.hps_io.controls[15]=0;
  wait(dut.rdm.rx_enabled[1]);repeat(20000)@(negedge clk);control_d;
  wait(rdm_prompt_seen);@(negedge clk);
@@ -191,6 +210,8 @@ initial begin
  wait(mic_prompt_seen);@(negedge clk);
  $display("REACHED MIC> PC=%h",dut.rdm_pc);$fflush();
  if(!entered || dut.rdm_tape_reads!=2 || dut.rdm_tape_error || dut.rdm_fault)$fatal(1,"Invalid firmware boot result");
+ if(!tape_motion_seen || dut.rdm_tape_motion)$fatal(1,"TU58 motion indicator did not follow firmware reads");
+ if(!range_mode && !no_manual_wh && !video_tape_motion_seen)$fatal(1,"TU58 motion indicator did not reach the panel");
  diagnostic_active=!range_mode || $test$plusargs("MIC_TRACE");
  repeat(130210)@(negedge clk);
  terminal_key(8'h23); // D

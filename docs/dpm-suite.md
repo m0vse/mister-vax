@@ -105,6 +105,22 @@ remain unchanged.
   `0'RBSP`, and the RBS-size amount 1/2/4/8. The upstream output was tied to
   1111. These readback functions are now implemented. WB←RBSP no longer
   erroneously acts as a pointer-load/increment request. Test 01E now passes.
+- **Register backup stack.** The [DC616 reference, printed pp.306 and 312](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-SPA-DC616.pdf#page=8)
+  specifies a three-bit pointer, an increment at
+  the rising M CLK L edge, and a clear during low M CLK L independent of
+  D CLK ENABLE. Stack writes latch RSPA, D SIZE and PUSH polarity from DP
+  PHASE H through the falling M CLK L edge. The SPASTA outputs qualify
+  RNUM, WBUS and stack conditions for microbranches. These are connected
+  to the original pins at E85 on [DPM11](https://pbx.sh/files/comet/MP01024_KA750_Field_Maintenance_Print_Set_Apr85a.pdf#page=29).
+  Although the chip reference describes six stack latches, ECKAB V09.01
+  test 01F subtest 8 (listing PDF pp.160–164) pushes and reads eight logical
+  locations and compares alternating 0/F register addresses. The functional
+  RTL models all eight logical entries; the surviving documents do not
+  establish the physical aliasing behavior of pointer values 6 and 7.
+- **PHB PSL trace bit.** The DC629 reference, printed pp.259 and 263,
+  defines the PSL T-bit latch and its WBUS bit 4 readback on GD SAM 2.
+  PSL/PSW writes honor D CLK ENABLE, and ordinary PSL readback now drives
+  the stored bit through the existing wired bus.
 - **SRM extraction and conversions.** The [SRM/DC613 reference](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-SRM-DC613.pdf#page=8),
   Table 3, printed pp.335/337 (PDF pp.8/10), specifies R/R extraction from
   RBUS rather than MBUS, the ID3 forced bit for FP FRACT/BCD SWAP, and mixed

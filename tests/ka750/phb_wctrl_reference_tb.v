@@ -27,6 +27,7 @@ module phb_wctrl_reference_tb;
             gs=3;#2;if(out!=={value[5],low[4:0]})$fatal(1,"PHB step readback");
             gs=7;high=value[1:0];fpd=value[2];tick;gs=1;#2;
             if({hi_out,fpd_out}!=={high,fpd})$fatal(1,"GS7 PSL high flags");
+            gs=2;#2;if(out!=={1'b1,low[4],4'hf})$fatal(1,"GS2 PSL T bit readback");
             gs=4;high=~high;fpd=~fpd;tick;gs=1;#2;
             if({hi_out,fpd_out}!=={~high,~fpd})$fatal(1,"GS4 PSW must preserve PSL high flags");
         end
@@ -35,6 +36,9 @@ module phb_wctrl_reference_tb;
         gs=1;force dut.sf_q_h=6'h15;#2;if(out!==6'h15)$fatal(1,"Stale PHB readback");
         force dut.sf_q_h=6'h2a;#2;if(out!==6'h2a)$fatal(1,"Stale PHB readback");
         release dut.sf_q_h;
+        gs=4;low=6'h10;tick;gs=2;#2;if(out!==6'h3f)$fatal(1,"GS4 did not set T");
+        en=0;gs=7;low=0;tick;gs=2;#2;if(out!==6'h3f)$fatal(1,"Disabled D clock changed T");
+        en=1;gs=4;tick;gs=2;#2;if(out!==6'h2f)$fatal(1,"GS4 did not clear T");
         $display("PASS: PHB WCTRL flags/counter/PSL/PSW and live readback");$finish;
     end
 endmodule

@@ -43,6 +43,11 @@ at fourfold supersampling and quantized to a four-bit palette. Labels use the
 higher-detail Fixed font. The background ROM has 262144 four-bit entries;
 thirteen live pointer positions share a 65536-entry, two-bit coverage ROM.
 Lamp, cartridge and switch-label states remain live RTL overlays.
+The red TU58 lamp follows the controller's data-transfer state through the
+panel clock-domain snapshot. A mounted idle cartridge leaves it dark, and
+the light clears when the transfer finishes, the cartridge is removed, or
+the drive is reset. This approximates the tape-motion indicator described in
+[EK-0TU58-UG-004, section 2.1.2](https://www.filibeto.org/dec/hardware/EK-0TU58-UG-004.pdf#page=19).
 
 This replaces the older 131072-entry nine-bit artwork instead of doubling its
 width and storing every overlay bit at the higher resolution. It limits the

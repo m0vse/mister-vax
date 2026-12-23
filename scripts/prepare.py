@@ -153,7 +153,44 @@ def repair_spa_wbus(text):
     anchor = '.load_h(dec_ldrbsp_h),'
     if text.count(anchor) != 1:
         raise ValueError('SPA RBSP readback repair anchor changed')
-    return text.replace(anchor, ".load_h(1'b0),")
+    text = text.replace(anchor, ".load_h(1'b0),")
+    # DC616 p.306: stack stores the RAM-R address on the RSPA pins.
+    text = replace_once(text, 'rbs_d_h = { dec_push_add_h, dsize_h, rnum_h };',
+                        'rbs_d_h = { dec_push_add_h, dsize_h, rspa_h };')
+    text = replace_once(text, 'sparbsarray rbsmem(', 'sparbsarray rbsmem(\n        .phase_h(phase_h),')
+    # DC616 p.312: SPASTA encodes the RNUM/operand and stack conditions.
+    return replace_once(text, '//TODO: spa_sta', """wire rsrc_gpr_dst_h = !lit_0_h &&
+        (rsrc_h[5:4] == 2'b01 || (rsrc_h[5:4] == 2'b11 && rsrc_h[3:2] != 2'b01 && rsrc_h[0]));
+    assign spa_st_h = rsrc_gpr_dst_h ?
+        ((dec_read_rbs_h || dec_rnum_ld_h || dec_ldrbsp_h) ? 2'b00 :
+         rnum_h == 14 ? 2'b01 : rnum_h == 7 ? 2'b10 : rnum_h == 6 ? 2'b11 : 2'b00) :
+        dec_rnum_ld_h ? (wbus_in_h <= 4 ? 2'b11 :
+                        (wbus_in_h <= 7 || wbus_in_h >= 14) ? 2'b10 : 2'b00) :
+        dec_read_rbs_h ? {rbs_q_h[6],1'b0} :
+        dec_ldrbsp_h ? {1'b0,rbsp_h == 0} : 2'b00;""")
+
+
+def repair_spa_pointer(text):
+    # DC616 reference p.306: six storage locations, but a three-bit counter.
+    # CLR RBSP/IFETCH clear with M CLK L low, independently of D CLK ENABLE.
+    start = text.index('    /* RBSP update mux')
+    end = text.index('\n\tassign q_h', start)
+    return text[:start]+"""    wire rbsp_clear_h = zero_h & ~m_clk_l;
+    wire rbsp_e_h = en_h & inc_h & ~zero_h;
+    wire [2:0] next_h = rbsp_h + 3'h1;
+    `FF_RESET_EN_P(m_clk_l, rbsp_clear_h, rbsp_e_h, next_h, rbsp_h)
+"""+text[end:]
+
+
+def repair_spa_stack(text):
+    # DC616 p.306 defines the latch timing. ECKAB 01F subtest 8 (listing
+    # pp.160–164) writes and reads all eight three-bit pointer locations.
+    # The earlier reference describes six useful entries for instruction undo.
+    text = replace_once(text, 'module sparbsarray(', 'module sparbsarray(input phase_h,')
+    text = replace_once(text, 'rbs_mem_h [0:5]', 'rbs_mem_h [0:7]')
+    text = replace_once(text, 'always @ ( negedge m_clk_l ) begin\n\tif ( en_h )',
+        'always @(phase_h or m_clk_l or en_h or addr_h or d_h) begin\n    if (phase_h && m_clk_l && en_h)')
+    return text
 
 
 def repair_scratchpad_ram(text):
@@ -300,6 +337,14 @@ def repair_phb(text):
                       "dec_wr_psw_h    = gd_sam_h == 3'h4")
     # The WBUS outputs are combinational functions of stored flags/counter.
     text=replace_once(text,'always @ ( dec_rd_pslsc_h or dec_rd_pslsf_h )','always @*')
+    # DC629 pp.259,263: the T bit is written only on an enabled D clock
+    # and drives WBUS bit 4 on GS2 (ordinary PSL readback).
+    text=replace_once(text,'assign psl_ld_en_h  = dec_wr_psl_h;',
+                      'assign psl_ld_en_h  = dec_wr_psl_h & d_clk_en_h;')
+    text=replace_once(text,'assign psw_ld_en_h = psl_ld_en_h | dec_wr_psw_h;',
+                      'assign psw_ld_en_h  = psl_ld_en_h | (dec_wr_psw_h & d_clk_en_h);')
+    text=replace_once(text,"2'b0   : wbus_5_0_out_h <= 6'b111111;",
+                      "2'b0   : wbus_5_0_out_h <= dec_rd_psl_h ? {1'b1,psl_t_h,4'hf} : 6'b111111;")
     # DC629 p.260 first-IRDX state, p.265 sections2.2.17/18.
     controls="""    reg first_irdx_h;
     wire first_irdx_enable_h=d_clk_en_h && ibut_l &&
@@ -594,6 +639,10 @@ def prepare(model):
             text = repair_scratchpad_ram(text)
         if path.name == 'spa.v':
             text = repair_spa_wbus(text)
+        if path.name == 'sparbsp.v':
+            text = repair_spa_pointer(text)
+        if path.name == 'sparbsarray.v':
+            text = repair_spa_stack(text)
         if path.name == 'srm.v':
             text = repair_srm_functions(text)
         if path.name == 'alpaludec.v':

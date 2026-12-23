@@ -159,12 +159,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_par_h(ccs_word[79:78]));
     // ECKAA START_EXECUTION uses F801 for the initial word while forcing
     // CS base 1800. This is the functional RDM boundary, not its full netlist.
-    wire [5:0] dcs_pointer;
-    wire [13:0] dcs_read_address=!micro_addr_inh_l ? {cs_address[13:6],dcs_pointer} : cs_address;
     rdm_control_store dcs(.host_clk(host_clk),.reset(reset),.write(write),
-        .address(address),.write_data(write_data),.cs_address(dcs_read_address),
+        .address(address),.write_data(write_data),.cs_address(cs_address),.m_clk_l(m_clk_l),.sequential_execution(1'b1),
         .trace_enable(dcs_control[2]),.write_valid(store_write_valid),
-        .physical_word(physical_word),.control_file(control_file),.read_pointer(dcs_pointer),
+        .physical_word(physical_word),.control_file(control_file),.read_pointer(execute_pointer),
         .host_control_file(host_control_file));
     rdm_control_store_pins pins(physical_word,mapped_word);
     rdm_microcycle_control execution(
@@ -174,7 +172,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_address(cs_address),.control_file(control_file),.dcs_control(dcs_control),
         .wbus(resolved_wbus),.stop_clock(cf_stop_clock),.trace_enable(cf_trace_enable),
         .read_data(exec_read_data),.read_valid(exec_read_valid),.holding(holding),
-        .execute_pointer(execute_pointer),.drive_wbus(cf_drive_wbus),.vbus_load(cf_vbus_load));
+        .execute_pointer(),.drive_wbus(cf_drive_wbus),.vbus_load(cf_vbus_load));
     rdm_wbus_registers wd_registers(.clk(host_clk),.reset(reset),.write(write),
         .address(address),.write_data(write_data),.read_data(wd_read_data),.read_valid(wd_read_valid),
         .write_valid(wd_write_valid),.wbus_in(resolved_wbus),.wbus_data(wd_data),
@@ -268,7 +266,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     // ECKAA BURST_CLOCK polls both F827 clock-control bits and exits
     // when either is set. Return the stop-state sense of the effective control
     // lines, including a latched CF STOP, rather than the RUN request.
-    assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {~clk_ctrl_h[0],~clk_ctrl_h[1],exec_read_data[5:0]} : exec_read_valid ? exec_read_data :
+    assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {~clk_ctrl_h[0],~clk_ctrl_h[1],execute_pointer} : exec_read_valid ? exec_read_data :
         read_valid ? read_data : wd_read_valid ? wd_read_data : 8'hff;
     assign debug_cs=cs_address;
     assign debug_wh=holding;

@@ -152,4 +152,18 @@ visibility pins throughout the asserted latched CF load interval and
 retains them on release. Both the latch and retained readback are
 tested independently. An uninterrupted original monitor run
 then completed tests 001–01E (30 diagnostics).
-Test 01F exposes a separate RBS pointer comparison failure.
+Test 01F exposed the backup-stack pointer, address and status logic gaps.
+Its subtest 7 additionally branches the CPU to 1802 or 1800 while the
+monitor expects DCS to stop at word 08, as shown in the ECKAB listing
+PDF pp.160 and 163. The KA750 CPU Technical Description, section 2.3,
+describes the RDM's independent microsequencer. The integrated DCS now
+advances its own address during M CLOCK, uses F801 to preset that address,
+and uses the CPU's upper address bits to select the DCS region. The CF
+DCS_ADDR_CLEAR order resets its counter. F827 reads that same counter.
+Legacy isolated fixtures can still select words directly with their CPU
+address to exercise their original comparison procedures.
+
+The original monitor now completes 01F, and independent native runs have
+completed 021–029. CI requires the bounded spans 001–01F and 021–029.
+Test 020 currently hangs on a MIC MDR-load stall, and test 02A exposes a
+PHB trace-pending flag comparison failure.

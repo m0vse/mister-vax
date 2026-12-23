@@ -158,7 +158,9 @@ jobs:
           python scripts/check_framework_video.py
       - name: Check keyboard, terminal and front-panel integration
         if: matrix.suite == 'integration'
-        run: python scripts/check_mister_console.py
+        run: |
+          python scripts/check_mister_console.py
+          python scripts/check_front_panel.py
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
         if: matrix.suite == 'rom-console'
         run: python scripts/check_rom_console.py

@@ -9,7 +9,7 @@ module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND
  input [7:0] terminal_rx_data,input terminal_rx_valid,terminal_tx_ready,
  output reg terminal_rx_toggle=0,terminal_tx_toggle=0,output reg [7:0] terminal_tx_data=0,
  output media_request,output [17:0] media_address,input [7:0] media_data,input media_ready,
- input cartridge_present,output tape_error,output [15:0] tape_reads,
+ input cartridge_present,output tape_error,output [15:0] tape_reads,output tape_motion,
  output [15:0] debug_pc,output reg fault=0);
 wire [15:0] bus_addr,stack_wr_addr,cpu_pc,cpu_sp;
 wire [7:0] bus_data_out,stack_wr_data_lo,stack_wr_data_hi,io_port,io_data_out;
@@ -67,7 +67,7 @@ mister_tu58 #(.CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),.TURNAROUND_CYCLES(TAPE_T
  .clk(clk),.reset(reset),.send_break(commands[19]),.host_valid(tx_valid[2]),.host_data(tx_data[23:16]),
  .device_valid(tape_valid),.device_data(tape_data),.device_ready(rx_enabled[2]),
  .present(cartridge_present),.media_address(media_address),.media_data(media_data),.media_request(media_request),.media_ready(media_ready),
- .protocol_error(tape_error),.read_commands(tape_reads));
+ .protocol_error(tape_error),.read_commands(tape_reads),.tape_motion(tape_motion));
 wire reset_n=!reset;
     i8085_cpu cpu (
         .clk(clk), .reset_n(reset_n),

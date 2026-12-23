@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module rdm_control_file_tb;
-    reg clk=0,reset=1,write=0;
+    reg clk=0,reset=1,write=0,mclk=1,sequential=0;
     reg [15:0] address=0;
     reg [7:0] data=0;
     reg [13:0] cs=14'h1803;
@@ -8,7 +8,7 @@ module rdm_control_file_tb;
     wire [7:0] cf,host_cf;
     wire [5:0] pointer;
     always #5 clk=~clk;
-    rdm_control_store dut(.host_clk(clk),.reset(reset),.write(write),
+    rdm_control_store dut(.host_clk(clk),.reset(reset),.write(write),.m_clk_l(mclk),.sequential_execution(sequential),
         .address(address),.write_data(data),.cs_address(cs),.trace_enable(1'b0),
         .write_valid(),.physical_word(word_value),.control_file(cf),
         .read_pointer(pointer),.host_control_file(host_cf));
@@ -16,6 +16,12 @@ module rdm_control_file_tb;
         begin
             @(negedge clk);address=reg_address;data=value;write=1;
             @(negedge clk);write=0;
+        end
+    endtask
+    task microstep;
+        begin
+            @(negedge clk);mclk=0;repeat(2)@(negedge clk);
+            mclk=1;repeat(2)@(negedge clk);
         end
     endtask
     integer i;
@@ -37,6 +43,19 @@ module rdm_control_file_tb;
         put(16'hf801,3);
         if(host_cf!==8'h67 || cf!==8'h77)
             $fatal(1,"Readback of another word changed executing CF");
+        // The RDM DCS counter advances regardless of the low CPU address
+        // produced by a microbranch, while the high address selects DCS.
+        sequential=1;cs=14'h1802;#1;
+        if(cf!==8'h67 || pointer!==3)$fatal(1,"DCS start pointer ignored");
+        microstep;
+        if(cf!==8'h77 || pointer!==4 || word_value!==80'h89888786858483828180)
+            $fatal(1,"DCS address followed CPU microbranch instead of incrementing");
+        @(negedge clk);mclk=0;repeat(2)@(negedge clk);
+        address=16'hf81d;write=1;mclk=1;repeat(2)@(negedge clk);write=0;
+        if(pointer!==5)$fatal(1,"Unrelated RDM write suppressed DCS increment");
+        put(16'hf801,5);put(16'hf800,8'h75);
+        microstep;if(pointer!==0)$fatal(1,"Control-file DCS address clear ignored");
+        cs=14'h0028;microstep;if(pointer!==0)$fatal(1,"DCS advanced outside DCS region");
         $display("PASS: DCS host control-file readback and read-modify-write");
         $finish;
     end

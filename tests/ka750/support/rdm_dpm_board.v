@@ -38,7 +38,7 @@ rdm_clock_registers clocks(.host_clk(clk),.reset(reset),.write(write),
  .clk_ctrl_h(requested_clk_ctrl),.dc_low(dc_low),.rd_control(rd_control),
  .clock_stopped(clock_stopped),.micro_addr_inh_l(micro_addr_inh_l),
  .address_drive(rdm_address),.dcs_control(dcs_control));
-rdm_control_store store(.host_clk(clk),.reset(reset),.write(write),
+rdm_control_store store(.host_clk(clk),.reset(reset),.write(write),.m_clk_l(m_clk_l),.sequential_execution(1'b0),
  .address(address),.write_data(write_data),.cs_address(cs_address),
  .trace_enable(dcs_control[2]),.write_valid(store_write),
  .physical_word(physical_word),.control_file(control_file),.read_pointer());

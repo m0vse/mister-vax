@@ -133,7 +133,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     wire rdm_reset=reset || !rdm_active || status[15] || status[16] || cartridge_downloading;
     wire [15:0] rdm_address,rdm_pc,rdm_tape_reads;
     wire [7:0] rdm_write_data,rdm_tx_data;
-    wire rdm_write,rdm_rx_toggle,rdm_tx_toggle,rdm_fault,rdm_tape_error;
+    wire rdm_write,rdm_rx_toggle,rdm_tx_toggle,rdm_fault,rdm_tape_error,rdm_tape_motion;
     wire [7:0] read_data;
     wire test_passed,test_failed,test_reset,test_write;
     wire [15:0] test_address;
@@ -252,7 +252,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .terminal_tx_ready(rdm_active && console_tx_ready),
         .terminal_rx_toggle(rdm_rx_toggle),.terminal_tx_toggle(rdm_tx_toggle),.terminal_tx_data(rdm_tx_data),
         .media_request(media_request),.media_address(media_address),.media_ready(media_ready),.media_data(media_data),
-        .cartridge_present(cartridge_present),.tape_error(rdm_tape_error),.tape_reads(rdm_tape_reads),
+        .cartridge_present(cartridge_present),.tape_error(rdm_tape_error),.tape_reads(rdm_tape_reads),.tape_motion(rdm_tape_motion),
         .debug_pc(rdm_pc),.fault(rdm_fault));
     wire [121:0] display_status;
     mister_status_capture display_capture(.clk(clk_sys),
@@ -272,19 +272,19 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     wire [9:0] art_x=(x*5)>>3,art_y=(y*5)>>3;
     wire [1:0] video_boot,video_action;
     wire [2:0] video_key;
-    wire video_power,video_parity,video_reset,video_remote,video_present,video_loading,video_run_known,video_run_lamp;
+    wire video_power,video_parity,video_reset,video_remote,video_present,video_loading,video_run_known,video_run_lamp,video_tape_motion;
     wire [4:0] video_label;
-    mister_video_snapshot #(.WIDTH(20)) panel_snapshot(.source_clk(clk_sys),.pixel_clk(clk_video),
+    mister_video_snapshot #(.WIDTH(21)) panel_snapshot(.source_clk(clk_sys),.pixel_clk(clk_video),
         .data({status[3:2],status[5:4],status[8:6],panel_power,display_status[11],!panel_init_l,
-               panel_remote,cartridge_present,cartridge_downloading,cartridge_label,
+               panel_remote,cartridge_present,cartridge_downloading,rdm_tape_motion,cartridge_label,
                console_active && !boot_busy && !boot_failed,console_halt_l}),
         .stable_data({video_boot,video_action,video_key,video_power,video_parity,video_reset,
-                      video_remote,video_present,video_loading,video_label,video_run_known,video_run_lamp}));
+                      video_remote,video_present,video_loading,video_tape_motion,video_label,video_run_known,video_run_lamp}));
     wire [23:0] panel_rgb;
     vax750_panel_video panel_video(.clk(clk_video),.x(x),.y(y),
         .boot_position(video_boot),.action_position(video_action),.key_position(video_key),
         .power_on(video_power),.parity_error(video_parity),.reset_pressed(video_reset),.remote_enabled(video_remote),
-        .cartridge_present(video_present),.cartridge_loading(video_loading),.cartridge_label(video_label),
+        .cartridge_present(video_present),.cartridge_loading(video_loading),.tape_motion(video_tape_motion),.cartridge_label(video_label),
         .run_known(video_run_known),.run_lamp(video_run_lamp),.rgb(panel_rgb));
     wire [121:0] video_status;
     wire [31:0] video_wh;

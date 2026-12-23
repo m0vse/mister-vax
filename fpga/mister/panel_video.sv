@@ -7,7 +7,7 @@ module vax750_panel_video(
     input [2:0] key_position,
     input power_on,parity_error,reset_pressed,remote_enabled,
     input run_known,run_lamp,
-    input cartridge_present,cartridge_loading,input [4:0] cartridge_label,
+    input cartridge_present,cartridge_loading,tape_motion,input [4:0] cartridge_label,
     output reg [23:0] rgb
 );
     (* ramstyle="M10K" *) reg [3:0] art[0:262143];
@@ -83,7 +83,7 @@ module vax750_panel_video(
             8:color=(parity_error && power_on)?24'hf45245:24'h482624;
             9:color=(reset_pressed && power_on)?24'hf8efba:24'hb7b49a;
             10:color=lit?24'he1dfc4:24'h8b8d7e;
-            11:color=cartridge_loading?24'he8b648:cartridge_present?24'h287750:24'h1b1d1b;
+            11:color=(power_on && cartridge_present && tape_motion)?24'hf45245:24'h482624;
             12:color=remote_enabled?24'hd6d6a2:24'h30332e;
             13:color=(cartridge_present || cartridge_loading)?24'hd1c99e:24'h080a0b;
             14:color=24'h64675e;
