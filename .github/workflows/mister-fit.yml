@@ -170,6 +170,12 @@ jobs:
       - name: Required original MIC DPM diagnostics
         if: matrix.suite == 'native-dpm'
         run: python scripts/run_native_dpm.py --required
+      - name: Original MIC board cartridge and bounded ECKAC tests
+        if: matrix.suite == 'native-dpm'
+        run: python scripts/run_native_dpm.py 1 5 --mic-board --reuse
+      - name: Original PCS probe with varied RDM command timing
+        if: matrix.suite == 'native-dpm'
+        run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --reuse
       - uses: actions/upload-artifact@v4
         if: always()
         with:

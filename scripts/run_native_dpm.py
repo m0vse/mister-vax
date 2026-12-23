@@ -29,9 +29,10 @@ def compile_monitor(output):
     return output/'Vmister_rdm_tb'
 
 
-def monitor_result(transcript, start, end):
+def monitor_result(transcript, start, end, mic_board=False):
     """Accept only the documented bounded-range completion transcript."""
-    banner = re.search(rb'DPM\(L0002\)-V[0-9.]+\r\n', transcript)
+    board = rb'MIC\(L0003\)' if mic_board else rb'DPM\(L0002\)'
+    banner = re.search(board+rb'-V[0-9.]+\r\n', transcript)
     body = transcript[banner.end():] if banner else b''
     tokens = [int(t,16) for t in re.findall(rb'(?<![0-9A-F])([0-9A-F]{2,3}),', body)]
     quiet = (re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
@@ -50,7 +51,7 @@ def pcs_absent_probe(log):
             'bus_error_register':f'{ber:08X}'}
 
 
-def run_span(executable, start, end, folder, trace=False, timeout=3600):
+def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False, phase_offset=0):
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
     (folder/'execution.json').write_text('{"status":"incomplete"}\n')
@@ -60,7 +61,14 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
         if not target.exists():
             target.symlink_to(PROJECT/directory, target_is_directory=True)
     command = [str(executable), f'+MIC_START={start:X}', f'+MIC_END={end:X}',
-               '+CYCLE_LIMIT=500000000', '+MIC_NO_VIDEO']
+               '+CYCLE_LIMIT=500000000', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}']
+    tape_name = 'BE-S030M-DE.TAP' if mic_board else 'BE-S029O-DE.TAP'
+    tape = (ROOT/'downloads/tu58'/tape_name).read_bytes()
+    tape_mem = None
+    if mic_board:
+        tape_mem = folder/'mic-board-tape.mem'
+        tape_mem.write_text(''.join(f'{b:02x}\n' for b in tape))
+        command.append('+MIC_BOARD_TAPE='+str(tape_mem))
     if trace or start==1:
         command.append('+MIC_TRACE')
     with log_path.open('w') as log:
@@ -70,16 +78,18 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
             returncode = result.returncode
         except subprocess.TimeoutExpired:
             returncode = -1
+    if tape_mem is not None:
+        tape_mem.unlink()
     log = log_path.read_text(errors='replace')
     transcript = bytes(int(byte, 16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', log, re.M))
     (folder/'terminal.txt').write_bytes(transcript)
-    tokens, quiet = monitor_result(transcript, start, end)
+    tokens, quiet = monitor_result(transcript, start, end, mic_board)
     loaded_path = folder/'rdm-loaded.mem'
     loaded = bytes.fromhex(loaded_path.read_text()) if loaded_path.exists() else b''
-    expected = next(data for data, meta in rt11_files((ROOT/'downloads/tu58/BE-S029O-DE.TAP').read_bytes())
+    expected = next(data for data, meta in rt11_files(tape)
                     if meta['name']=='ECKAA.EXE')
     firmware_verified = loaded == expected
-    pcs_probe = pcs_absent_probe(log) if start==1 else None
+    pcs_probe = pcs_absent_probe(log) if start==1 and not mic_board else None
     passed = ((pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
               and quiet)
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
@@ -87,6 +97,9 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
               'source_revision': inputs['source_revision'],
               'generated_source_sha256': inputs['generated_source_sha256'],
               'start': f'{start:03X}', 'end': f'{end:03X}', 'passed': passed,
+              'cartridge': tape_name,
+              'cartridge_sha256': sha256(tape),
+              'command_phase_offset_cycles': phase_offset,
               'returncode': returncode, 'firmware_verified': firmware_verified, 'loaded_sha256': sha256(loaded), 'printed_tests': [f'{t:03X}' for t in tokens],
               'terminal': transcript.decode('ascii', errors='replace')}
     if pcs_probe is not None:
@@ -105,10 +118,12 @@ def main():
     parser.add_argument('--required', action='store_true')
     parser.add_argument('--trace', action='store_true')
     parser.add_argument('--reuse', action='store_true')
+    parser.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
+    parser.add_argument('--phase-offset', type=int, default=0, help='Delay command entry by this number of host clock cycles')
     parser.add_argument('--timeout', type=int, default=3600)
     args = parser.parse_args()
     if args.required:
-        if args.start is not None or args.end is not None:
+        if args.start is not None or args.end is not None or args.mic_board or args.phase_offset:
             parser.error('Use --required or an explicit span')
         spans = [(int(row['start'],16),int(row['end'],16)) for row in
                  json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_dpm_spans']]
@@ -118,7 +133,11 @@ def main():
         spans = [(args.start,args.end or args.start)]
     if any(not 1 <= start <= end <= 0xe8 for start,end in spans):
         parser.error('Span must be within 001–0E8')
-    folder = ROOT/'reports/mister/native-dpm'
+    if args.phase_offset < 0:
+        parser.error('Phase offset must be nonnegative')
+    folder = ROOT/'reports/mister'/('native-mic-board' if args.mic_board else 'native-dpm')
+    if args.phase_offset:
+        folder = folder/f'phase-{args.phase_offset}'
     fingerprint = hashlib.sha256((ROOT/'reports/mister/inputs.json').read_bytes())
     for dependency in ('mister_rdm_tb.sv', 'mister_ddram_model.sv',
                        'tristate_startup_tb.sv', 'support/mister_pll_model.sv'):
@@ -127,7 +146,7 @@ def main():
     exe = output/'Vmister_rdm_tb' if args.reuse else compile_monitor(output)
     with ThreadPoolExecutor(max_workers=min(2,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
-                               args.trace,args.timeout) for start,end in spans]
+                               args.trace,args.timeout,args.mic_board,args.phase_offset) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

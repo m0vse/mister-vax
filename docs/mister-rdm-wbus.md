@@ -189,3 +189,29 @@ Local bounded original-monitor runs on this revision have passed 001–01F,
 spans 001–01F, 021–02C and 036–03E. Test 020 still stalls on MDR LDD;
 02D and 02E expose further ALK flag comparisons. The later diagnostics
 remain under investigation.
+
+The following ALK and rotator revisions extend the local original-monitor
+coverage to 02D–030 and 051–059. DC615 pp.42–43 defines the disjoint ADD
+and SUB orders and their opposite carry input polarities. Chart 4 p.54
+specifies that an ALU right shift feeds ASIO 00 into the Q right-shift
+input while an ALU left shift supplies zero in shift mode. The ALK Q mux
+had the left-shift decode wired to its right-shift input. DC614 p.317
+requires the SRK to release SBUS outside PL/SL readback; the cold-start
+rotator trace showed the low byte remained at zero before latch selection.
+The SRK now drives its bus contribution continuously from the decode.
+The local bounded runs complete 65 DPM tests across the verified spans.
+The next failure locations include 020, 031 and 05A.
+
+The MiSTer physical test of d7a80f1 completed 021–029 and reported an
+intermittent test 001 PCS probe failure. The earlier CI cold-start probe
+passed. The native monitor bench can vary the command entry timing by
+host clock cycles to exercise different RDM/CPU phases. Test 001 still
+requires the actual 0028 machine-check vector and masked BER value.
+Local cold-boot runs at command offsets 3, 7 and 12 all pass on the
+reset-corrected RTL. The physical intermittency has not yet been reproduced.
+
+The same native monitor runner can use `--mic-board` to load the original
+BE-S030M-DE cartridge through the HPS download and RDM/8085/TU58 paths.
+The ECKAA bytes on the two diagnostic tapes are identical. A local run of
+`DI TE:1 5` printed MIC(L0003)-V07.03 and completed 001–005 with a quiet
+return to MIC>. CI also exercises that bounded ECKAC range.

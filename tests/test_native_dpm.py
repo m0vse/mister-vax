@@ -12,3 +12,8 @@ class NativeDpmTranscriptTest(unittest.TestCase):
         for error in (b'M CLOCK HUNG.',b'UNEXPECTED CLOCK STOP.',b'?ERROR: 005C'):
             self.assertFalse(monitor_result(banner+b'02,03,\r\n'+error+b'\r\nMIC>',2,3)[1])
         self.assertFalse(monitor_result(banner+b'02,\r\nMIC>',2,3)[1])
+
+    def test_mic_board_banner_is_distinct(self):
+        transcript = b'ECKAA-V08.05  MIC(L0003)-V08.00\r\n01,02,\r\nMIC>'
+        self.assertEqual(monitor_result(transcript,1,2,True),([1,2],True))
+        self.assertFalse(monitor_result(transcript,1,2)[1])

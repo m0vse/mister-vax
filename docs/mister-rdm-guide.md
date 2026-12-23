@@ -69,10 +69,13 @@ unmounted, preventing partial media from appearing loaded.
 Ctrl+D to return to `RDM>`. Reload a cartridge before using tape commands.
 A service reset preserves the cartridge contents. Reload the DPM TAP file to restore that cartridge after replacing it.
 
-Only the DPM cartridge's ECKAA-to-MIC> sequence is claimed verified here.
-The other preserved tapes include VAX-native diagnostics, console bootstrap
-media and updates; their inclusion does not establish that they can boot or
-run with the currently implemented VAX instruction and peripheral support.
+The DPM cartridge's ECKAA-to-MIC> sequence and bounded DPM diagnostics are
+tested in CI. The MIC board cartridge `BE-S030M-DE.TAP` also loads the
+identical ECKAA monitor and executes original ECKAC V07.03. At `MIC>`, run
+`DI TE:1 5` to exercise the first five MIC diagnostics. These completed in a
+local sampled-RTL simulation. The remaining preserved tapes include VAX-native
+diagnostics, console bootstrap media and PCS updates whose hardware support
+is still in development.
 See `evidence/cartridges.json` for source URLs, descriptions, lengths and hashes.
 
 ## Existing console and tests

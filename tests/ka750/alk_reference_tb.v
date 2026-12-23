@@ -21,6 +21,16 @@ module alk_reference_tb;
         .alu_sin_h(1'b1),.alu_sout_shl_h(a_sout_left),.alu_sout_shr_h(a_sout_right),
         .alu_sio0_in_l(a0_l),.alu_sio31_in_l(a31_l),
         .alu_sio0_out_l(a0_out_l),.alu_sio31_out_l(a31_out_l));
+    reg [3:0] alu_op=0;
+    wire add_order,sub_order;
+    alkaludec arithmetic_decode(.alu_h(alu_op),.long_lit_l(llit),
+        .alu_01xx_h(add_order),.sub_op_h(sub_order));
+    reg [9:0] shift_order=0;
+    wire q_shift_in_l;
+    dc615_alk shift_control(.qdck_l(1'b0),.alpctl_h(shift_order),.rot_h(6'h2b),
+        .dsize_h(2'b10),.spw_h(2'b00),.pslc_h(1'b0),.llit_l(1'b1),.c31_l(1'b1),
+        .a_so31_l(1'b0),.a_so0_l(1'b0),.q_so31_l(1'b1),.q_so15_l(1'b1),
+        .q_so7_l(1'b1),.q_so0_l(1'b1),.wbus_h(2'b00),.q_si31_l(q_shift_in_l));
     integer value,lit,lp,ds,count=0;
     reg expected;
     initial begin
@@ -51,6 +61,20 @@ module alk_reference_tb;
         a0_l=1;a31_l=0;a_right=0;a_left=1;#1;
         if({a_sout_left,a_sout_right,a0_out_l,a31_out_l}!==4'b1001)
             $fatal(1,"ALK left-shift ASIO routing");
+        // DC615 pp.42–43: the ADD and SUB mnemonics are disjoint.
+        for(lit=0;lit<2;lit=lit+1)
+        for(value=0;value<16;value=value+1)begin
+            llit=lit;alu_op=value;#1;
+            if(add_order !== (lit!=0 && value>=4 && value<8) ||
+               sub_order !== (lit!=0 && (value<4 || value==12)))
+                $fatal(1,"ALK ADD/SUB decoding ALU=%h LLIT=%b",alu_op,llit);
+        end
+        // DC615 chart 4: both ALU shift-out pins carry one here. Q SR
+        // receives zero during ALU SL, then ASIO 00 during ALU SR.
+        shift_order=10'h06f;#1;
+        if(q_shift_in_l!==1'b1)$fatal(1,"ALK Q SR during ALU SL must insert zero");
+        shift_order=10'h06b;#1;
+        if(q_shift_in_l!==1'b0)$fatal(1,"ALK Q SR during ALU SR must insert ASIO 00");
         $display("PASS: ALK double enable %0d codes and byte/word/long Q and ALU routing",count);$finish;
     end
 endmodule

@@ -650,8 +650,20 @@ def prepare(model):
             text = repair_alk_double(text)
         if path.name == 'alkdec.v':
             text = replace_once(text,'alkctldec ctldec(', 'alkctldec ctldec(\n        .long_lit_l(long_lit_l),')
+        if path.name == 'alk.v':
+            # DC615 chart 4, p.54: under SHIFT, a right ALU shift feeds
+            # ASIO 00 into Q right. An ALU left shift instead feeds zero.
+            text = replace_once(text, '.alu_shr_op_h(alu_shl_op_h)',
+                                '.alu_shr_op_h(alu_shr_op_h)')
         if path.name == 'alkqsio.v':
             text = repair_alk_q_size(text)
+        if path.name == 'alkaludec.v':
+            # DC615 pp.42–43: SUB is 00xx or 1100 with LLIT inactive.
+            # ADD (01xx) and SUB must select opposite ALKC carry polarities.
+            text,count = re.subn(r'wire\s+sub_op_l\s*=.*?;',
+                                "wire sub_op_l = ~(long_lit_l & ((alu_h[3:2]==2'b00) | (alu_h==4'b1100)));",
+                                text,flags=re.S)
+            if count!=1:raise ValueError('ALK subtract decode anchor changed')
         if path.name == 'alkasio.v':
             # DC615 p.46: a right shift receives the bit shifted out at
             # ASIO 00 L, and a left shift receives it at ASIO 31 L.
@@ -667,6 +679,14 @@ def prepare(model):
             text = repair_spa_pointer(text)
         if path.name == 'sparbsarray.v':
             text = repair_spa_stack(text)
+        if path.name == 'srk.v':
+            # DC614 p.317: only PL/SL readback drives SBUS; otherwise
+            # the SRK releases the bus even before either latch is used.
+            text = replace_once(text, 'output reg [7:0] sbus_out_h',
+                                'output [7:0] sbus_out_h')
+            text,count = re.subn(r'always @ \( dec_sl_sb or dec_pl_sb or pl_q or sl_q \) begin.*?endcase\s*end',
+                                "assign sbus_out_h = dec_sl_sb ? {2'b0,sl_q} :\n        dec_pl_sb ? {2'b0,pl_q} : 8'hff;",text,flags=re.S)
+            if count!=1:raise ValueError('SRK readback driver anchor changed')
         if path.name == 'srm.v':
             text = repair_srm_functions(text)
         if path.name == 'alpaludec.v':

@@ -39,6 +39,7 @@ integer mic_prompts=0;
 reg diagnostic_active=0;
 integer no_manual_wh=0;
 integer native_start=3,native_end=3;
+integer mic_phase_offset=0;
 integer range_mode=0;
 integer cycle_limit=130000000;
 integer cycles=0,f,i,x,y;
@@ -66,6 +67,15 @@ always @(posedge dut.machine.dpm.alps.qd_clk_l)if(range_mode && diagnostic_activ
   dut.machine.dpm.alps.alu_c31_l,dut.machine.dpm.alps.alk_cout_l,
   dut.machine.dpm.alps.ALK.alkc_flag_h,dut.machine.dpm.alps.ALK.alkc_flag.alkc_ff_d_h,
   dut.machine.dpm.alps.p_l,dut.machine.dpm.alps.g_l,dut.machine.dpm.alps.ALK.aluso_flag_h);
+always @(posedge dut.machine.dpm.alps.qd_clk_l)if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE"))
+ $display("MIC SHIFT CS=%04h QIN=%b ASIN=%b Q31=%b QS=%b%b AS=%b%b QEN=%b%b SRK=%h/%h/%h SBUS=%h SRKSB=%h SRMSB=%h MBUS=%h",
+  dut.machine.cs_address,dut.machine.dpm.alps.ALK.q_sin_h,dut.machine.dpm.alps.ALK.alu_sin_h,
+  dut.machine.dpm.alps.q_sio_31_l,dut.machine.dpm.alps.ALK.q_sout_shl_h,dut.machine.dpm.alps.ALK.q_sout_shr_h,
+  dut.machine.dpm.alps.ALK.alu_sout_shl_h,dut.machine.dpm.alps.ALK.alu_sout_shr_h,
+  dut.machine.dpm.alps.ALK.dq_q_shl_l,dut.machine.dpm.alps.ALK.dq_q_shr_l,
+  dut.machine.dpm.alps.rotator.pri_l,dut.machine.dpm.alps.rotator.sec_l,dut.machine.dpm.alps.rotator.shf_l,
+  dut.machine.dpm.alps.sbus_h,dut.machine.dpm.alps.rotator._srk_sbus_h,dut.machine.dpm.alps.rotator._srm_sbus_h,
+  dut.machine.dpm.alps.mbus_l);
 reg previous_stall=0;
 always @(negedge clk)begin
  cycles=cycles+1;
@@ -200,6 +210,8 @@ initial begin
  if(range_mode && (native_start<1 || native_end<native_start || native_end>232))
   $fatal(1,"Invalid diagnostic span");
  if($value$plusargs("CYCLE_LIMIT=%d",cycle_limit))begin end
+ if($value$plusargs("MIC_PHASE_OFFSET=%d",mic_phase_offset) && mic_phase_offset<0)
+  $fatal(1,"Invalid MIC command phase offset");
  if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)begin
   force dut.machine.execution.manual_wh_strobe=1'b0;
   dut.pll.pixel_enabled=0;
@@ -207,7 +219,12 @@ initial begin
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
  if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
  if(dut.cartridge_present)$fatal(1,"Slot must be empty at cold boot");
- $readmemh("rdm/cartridge.mem",replacement);insert_cartridge(1);
+ if($value$plusargs("MIC_BOARD_TAPE=%s",replacement_path))begin
+  if(!range_mode)$fatal(1,"MIC board tape requires a bounded diagnostic run");
+  $readmemh(replacement_path,replacement);insert_cartridge(2);
+ end else begin
+  $readmemh("rdm/cartridge.mem",replacement);insert_cartridge(1);
+ end
  if(dut.rdm_tape_motion)$fatal(1,"TU58 motion indicated while merely mounted");
  dut.hps_io.controls[15]=1;repeat(8)@(negedge clk);dut.hps_io.controls[15]=0;
  wait(dut.rdm.rx_enabled[1]);repeat(20000)@(negedge clk);control_d;
@@ -224,7 +241,7 @@ initial begin
  if(!tape_motion_seen || dut.rdm_tape_motion)$fatal(1,"TU58 motion indicator did not follow firmware reads");
  if(!range_mode && !no_manual_wh && !video_tape_motion_seen)$fatal(1,"TU58 motion indicator did not reach the panel");
  diagnostic_active=!range_mode || $test$plusargs("MIC_TRACE");
- repeat(130210)@(negedge clk);
+ repeat(130210+mic_phase_offset)@(negedge clk);
  terminal_key(8'h23); // D
  terminal_key(8'h43); // I
  terminal_key(8'h29);
