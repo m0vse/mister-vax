@@ -44,6 +44,10 @@ integer cycles=0,f,i,x,y;
 integer b_edges=0,m_edges=0;
 always @(negedge dut.b_clock)b_edges=b_edges+1;
 always @(negedge dut.m_clock)m_edges=m_edges+1;
+always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
+ $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d",
+  dut.machine.cs_address,dut.machine.control_file,dut.machine.execution.active_cf,
+  dut.machine.execute_pointer,b_edges,m_edges);
 always @(negedge clk)begin
  cycles=cycles+1;
  if(dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf80a)begin $display("LOCAL TX WRITE %h PC=%h",dut.rdm.bus_data_out,dut.rdm_pc);$fflush();end
@@ -65,6 +69,11 @@ always @(negedge clk)begin
   $display("DIAG DPM ALPCTL=%h WCTRL=%h ALU=%h BUT=%h CCC=%h SPA=%h ALK=%h",dut.machine.dpm.alpctl_h,dut.machine.dpm.wctrl_h,dut.machine.dpm._alu_wbus_h,dut.machine.dpm._but_wbus_h,dut.machine.dpm._ccc_wbus_h,dut.machine.dpm._spa_wbus_h,dut.machine.dpm.alps._alk_wbus_h);
  if(diagnostic_active && dut.rdm.bus_wr && (dut.rdm.bus_addr==16'hf802 || dut.rdm.bus_addr==16'hf81e))
   $display("DIAG CLOCK cycles=%0d CS=%h B=%0d M=%0d STALL=%b CTRL=%h",cycles,dut.machine.cs_address,b_edges,m_edges,dut.machine.mic_stall,dut.machine.dcs_control);
+ if(range_mode && diagnostic_active && dut.rdm.reply_ready &&
+    (dut.rdm.bus_addr==16'hf806 || dut.rdm.bus_addr==16'hf827 || dut.rdm.bus_addr==16'hf803))
+  $display("MIC STATUS READ %h %h CS=%04h STOP=%b PTR=%02h AGE=%0d CTRL=%02h B=%0d M=%0d",
+    dut.rdm.bus_addr,dut.rdm.machine_read,dut.machine.cs_address,dut.machine.clock_stopped,
+    dut.machine.execute_pointer,dut.machine.rdm.age,dut.machine.dcs_control,b_edges,m_edges);
  if(diagnostic_active && dut.rdm.read_pending && dut.rdm.bus_addr>=16'hf830 && dut.rdm.bus_addr<=16'hf833)
   $display("DIAG READ %h %h",dut.rdm.bus_addr,dut.rdm.machine_read);
  if(!dut.rdm_reset && dut.rdm_pc==16'h8400 && !entered)begin

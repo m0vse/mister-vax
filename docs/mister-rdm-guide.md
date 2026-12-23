@@ -48,9 +48,9 @@ MIC>
 There should be no `?ERROR` or unexpected clock-stop message. This bounded
 test range returns quietly; `END OF PASS` is not expected. CI checks all six
 32-bit patterns through the original monitor and actual synthesis RTL, plus
-a fault run that must produce error 005C. Running the entire suite with `DI`
-still exercises additional paths that have not been verified through the
-native monitor.
+a fault run that must produce error 005C. @NATIVE_DPM@ Test 001 probes the optional
+PCS board and still requires the full machine-check path. The entire suite
+with plain `DI` remains under development.
 
 ## Replace or eject a cartridge
 

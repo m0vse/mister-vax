@@ -72,6 +72,15 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
                 or not all(rdm.get(key) is True for key in ('cold_reset','mic_prompt','cartridge_download_verified','cartridge_label_verified','cartridge_eject_verified','truncated_cartridge_rejected'))
                 or rdm.get('loaded_sha256')!='a443a5a18133057646aa46e87f2ebfdcc56021be4d029e5ee9ae944e7b8952da'):
             raise ValueError('Missing/mismatched native RDM/TU58 boot evidence')
+    for span in inputs.get('native_dpm_spans',[]):
+        start,end=int(span['start'],16),int(span['end'],16)
+        native=read_json(fit/'native-dpm'/f'{start:03x}-{end:03x}'/'execution.json')
+        if (native.get('status')!='passed' or native.get('passed') is not True
+                or native.get('source_revision')!=revision
+                or native.get('generated_source_sha256')!=inputs['generated_source_sha256']
+                or native.get('firmware_verified') is not True
+                or native.get('printed_tests')!=[f'{test:03X}' for test in range(start,end+1)]):
+            raise ValueError('Missing/mismatched native DPM span evidence')
     if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
     return inputs,result,rom,suite
 
@@ -116,6 +125,14 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
         for entry in catalog['cartridges']:
             if not entry['raw_tu58']:continue
             files['games/VAX750/Cartridges/'+entry['category']+'/'+entry['file']]=(ROOT/'downloads/cartridges'/entry['file']).read_bytes()
+    native_commands=[]
+    for span in inputs.get('native_dpm_spans',[]):
+        start,end=int(span['start'],16),int(span['end'],16)
+        name=f'{start:03x}-{end:03x}'
+        source=fit/'native-dpm'/name
+        files[f'evidence/native-dpm-{name}.json']=(source/'execution.json').read_bytes()
+        files[f'evidence/native-dpm-{name}.txt']=(source/'terminal.txt').read_bytes()
+        native_commands.append(f'`DI TE:{start:X} {end:X}`')
     programs=[]
     for pattern in PATTERNS:
         name=f'literal-{pattern:08x}.RDM';data=(fit/name).read_bytes()
@@ -138,13 +155,16 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
     if rdm_console:
         files['VAX-CONSOLE-AND-SMOKE-TESTS.md']=guide.encode()
         guide=(ROOT/'docs/mister-rdm-guide.md').read_text().replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf)
+    native_guide=('Verified additional native diagnostic spans: '+', '.join(native_commands)+'. '
+                  'The monitor should print each test number and return to MIC>.' if native_commands else '')
+    guide=guide.replace('@NATIVE_DPM@',native_guide)
     files['README-FIRST.md']=guide.encode()
     files['TEST-RESULTS.md']=(ROOT/('docs/mister-cmi-ram-results.md' if main_ram else 'docs/mister-rom-console-results.md' if firmware_console else f'docs/mister-test-results{suffix}.md')).read_bytes().replace(b'@REVISION@',inputs['source_revision'].encode())
     manifest={'format':1,'source_revision':inputs['source_revision'],'source_run':run['id'],
               'source_ci':run['html_url'],'source_branch':run['head_branch'],
               'rbf':rbf,'hardware_tested':False,'built_in_cpu_tests':console,'original_rom_console':firmware_console,'cmi_main_ram':main_ram,
               'start_continue_ram_program':program_execution,'original_rdm_console':rdm_console,
-              'rdm_tu58_monitor_boot':rdm_console,'preserved_cartridges':len(inputs.get('cartridge_catalog',{}).get('cartridges',[])),
+              'rdm_tu58_monitor_boot':rdm_console,'native_dpm_spans':inputs.get('native_dpm_spans',[]),'preserved_cartridges':len(inputs.get('cartridge_catalog',{}).get('cartridges',[])),
               'ram_sizes_bytes':([131072,262144,524288,1048576,2097152,4194304,8388608,14680064] if main_ram else []),
               'default_ram_bytes':2097152 if main_ram else None,
               'scope':('Original RDM cold boot and TU58 ECKAA-to-MIC> monitor, plus VAX maintenance console and selectable RAM; no VAX cold/OS boot' if rdm_console else 'Original ROM console and selectable CMI RAM through MiSTer DDR3, local keyboard and terminal; no cold boot or OS boot' if main_ram else 'Original ROM console through maintenance entry, local keyboard and terminal; CPU smoke tests; no cold boot or CMI RAM' if firmware_console else 'One-action original CPU smoke tests with 54 comparisons and combined panel/console' if console else

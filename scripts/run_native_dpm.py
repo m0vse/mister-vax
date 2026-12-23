@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from build_mister import ROOT, PROJECT
 from tools.microcode.media import rt11_files, sha256
 
@@ -31,6 +32,8 @@ def compile_monitor(output):
 def run_span(executable, start, end, folder, trace=False, timeout=3600):
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
+    (folder/'execution.json').write_text('{"status":"incomplete"}\n')
+    (folder/'rdm-loaded.mem').unlink(missing_ok=True)
     for directory in ('rdm', 'rom', 'diagnostics', 'panel'):
         target = folder/directory
         if not target.exists():
@@ -62,7 +65,11 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
     passed = (firmware_verified and returncode == 0 and 'MIC RANGE' in log and banner is not None
               and transcript.endswith(b'MIC>') and b'?' not in body
               and b'UNEXPECTED CLOCK' not in body and tokens == list(range(start, end+1)))
-    report = {'start': f'{start:03X}', 'end': f'{end:03X}', 'passed': passed,
+    inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
+    report = {'status': 'passed' if passed else 'failed',
+              'source_revision': inputs['source_revision'],
+              'generated_source_sha256': inputs['generated_source_sha256'],
+              'start': f'{start:03X}', 'end': f'{end:03X}', 'passed': passed,
               'returncode': returncode, 'firmware_verified': firmware_verified, 'loaded_sha256': sha256(loaded), 'printed_tests': [f'{t:03X}' for t in tokens],
               'terminal': transcript.decode('ascii', errors='replace')}
     for directory in ('rdm','rom','diagnostics','panel'):
@@ -74,20 +81,36 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('start', type=lambda value: int(value, 16))
+    parser.add_argument('start', nargs='?', type=lambda value: int(value, 16))
     parser.add_argument('end', nargs='?', type=lambda value: int(value, 16))
+    parser.add_argument('--required', action='store_true')
     parser.add_argument('--trace', action='store_true')
     parser.add_argument('--reuse', action='store_true')
     parser.add_argument('--timeout', type=int, default=3600)
     args = parser.parse_args()
-    end = args.end or args.start
-    if not 1 <= args.start <= end <= 0xe8:
+    if args.required:
+        if args.start is not None or args.end is not None:
+            parser.error('Use --required or an explicit span')
+        spans = [(int(row['start'],16),int(row['end'],16)) for row in
+                 json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_dpm_spans']]
+    else:
+        if args.start is None:
+            parser.error('Specify a span or --required')
+        spans = [(args.start,args.end or args.start)]
+    if any(not 1 <= start <= end <= 0xe8 for start,end in spans):
         parser.error('Span must be within 001–0E8')
     folder = ROOT/'reports/mister/native-dpm'
-    output = Path(tempfile.gettempdir())/('mister-native-dpm-'+hashlib.sha256(str(ROOT).encode()).hexdigest()[:12])
+    fingerprint = hashlib.sha256((ROOT/'reports/mister/inputs.json').read_bytes())
+    for dependency in ('mister_rdm_tb.sv', 'mister_ddram_model.sv',
+                       'tristate_startup_tb.sv', 'support/mister_pll_model.sv'):
+        fingerprint.update((ROOT/'tests/ka750'/dependency).read_bytes())
+    output = Path(tempfile.gettempdir())/('mister-native-dpm-'+fingerprint.hexdigest()[:16])
     exe = output/'Vmister_rdm_tb' if args.reuse else compile_monitor(output)
-    if not run_span(exe, args.start, end, folder/f'{args.start:03x}-{end:03x}',
-                    trace=args.trace, timeout=args.timeout):
+    with ThreadPoolExecutor(max_workers=min(2,len(spans))) as pool:
+        pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
+                               args.trace,args.timeout) for start,end in spans]
+        results = [future.result() for future in pending]
+    if not all(results):
         raise SystemExit(1)
 
 

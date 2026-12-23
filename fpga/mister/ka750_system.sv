@@ -61,7 +61,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [7:0] dcs_control;
     wire [79:0] physical_word, mapped_word;
     wire [79:0] control_word = cs_address<14'h1800 ? ccs_word : mapped_word;
-    wire [7:0] control_file;
+    wire [7:0] control_file,host_control_file;
     wire store_write_valid;
     wire rd_write_valid;
     wire cs_par_error;
@@ -162,7 +162,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     rdm_control_store dcs(.host_clk(host_clk),.reset(reset),.write(write),
         .address(address),.write_data(write_data),.cs_address(dcs_read_address),
         .trace_enable(dcs_control[2]),.write_valid(store_write_valid),
-        .physical_word(physical_word),.control_file(control_file),.read_pointer(dcs_pointer));
+        .physical_word(physical_word),.control_file(control_file),.read_pointer(dcs_pointer),
+        .host_control_file(host_control_file));
     rdm_control_store_pins pins(physical_word,mapped_word);
     rdm_microcycle_control execution(
         .host_clk(host_clk),.reset(reset),.enabled(1'b1),
@@ -262,7 +263,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_par_err_h(cs_par_error),
         .wbus_h_out(dpm_wbus)
     );
-    assign host_read_data = address==16'hf827 ? {requested_clk_ctrl[0],requested_clk_ctrl[1],exec_read_data[5:0]} : exec_read_valid ? exec_read_data :
+    assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {requested_clk_ctrl[0],requested_clk_ctrl[1],exec_read_data[5:0]} : exec_read_valid ? exec_read_data :
         read_valid ? read_data : wd_read_valid ? wd_read_data : 8'hff;
     assign debug_cs=cs_address;
     assign debug_wh=holding;

@@ -55,6 +55,24 @@ class PackageTest(unittest.TestCase):
             self.assertEqual(len(manifest['programs']),6)
             self.assertFalse(manifest['hardware_tested'])
 
+    def test_native_span_evidence_matches_fitted_rtl(self):
+        inputs=json.loads((self.fit/'inputs.json').read_text())
+        inputs['native_dpm_spans']=[{'start':'002','end':'003'}]
+        for folder in (self.fit,self.sim):self.write(folder/'inputs.json',inputs)
+        native=self.fit/'native-dpm/002-003/execution.json'
+        report={'status':'passed','passed':True,'source_revision':self.revision,
+                'generated_source_sha256':inputs['generated_source_sha256'],
+                'firmware_verified':True,'printed_tests':['002','003']}
+        self.write(native,report)
+        native.with_name('terminal.txt').write_text('02,03,\nMIC>')
+        archive=self.build()
+        with zipfile.ZipFile(archive) as z:
+            self.assertTrue(any(name.endswith('native-dpm-002-003.json') for name in z.namelist()))
+        report['printed_tests']=['002']
+        self.write(native,report)
+        with self.assertRaisesRegex(ValueError,'native DPM span evidence'):
+            self.build()
+
     def test_rejects_mismatched_manifests(self):
         self.write(self.sim/'inputs.json',{'source_revision':'2'*40})
         with self.assertRaisesRegex(ValueError,'manifests differ'):self.build()

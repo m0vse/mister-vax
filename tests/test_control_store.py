@@ -50,6 +50,15 @@ class ControlStoreTest(unittest.TestCase):
         h.initialize_clock_fixture()
         return h
 
+    def test_native_monitor_control_file_read_modify_write(self):
+        exe = self.path/'control-file.vvp'
+        subprocess.run(['iverilog','-g2012','-s','rdm_control_file_tb',
+                        '-o',str(exe),str(ROOT/'tests/ka750/rdm_control_file_tb.sv'),
+                        str(ROOT/'models/ka750/rdm/control_store.v')],
+                       check=True,capture_output=True,text=True,timeout=30)
+        result = subprocess.run(['vvp',str(exe)],check=True,capture_output=True,text=True,timeout=30)
+        self.assertIn('PASS: DCS host control-file',result.stdout)
+
     def test_dcs_byte_order_control_file_and_word_increment(self):
         h = self.hardware()
         records = [bytes(range(11)), bytes(range(11,22))]

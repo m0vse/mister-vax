@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration, rom-console, rdm]
+        suite: [integration, rom-console, rdm, native-dpm]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,15 +134,15 @@ jobs:
           key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
       - uses: actions/cache/restore@v4
         id: verilator-cache
-        if: matrix.suite == 'rdm'
+        if: matrix.suite == 'rdm' || matrix.suite == 'native-dpm'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Install pinned Verilator for the native monitor regression
-        if: matrix.suite == 'rdm'
+        if: matrix.suite == 'rdm' || matrix.suite == 'native-dpm'
         run: bash scripts/install_ci_verilator.sh
       - uses: actions/cache/save@v4
-        if: matrix.suite == 'rdm' && steps.verilator-cache.outputs.cache-hit != 'true'
+        if: (matrix.suite == 'rdm' || matrix.suite == 'native-dpm') && steps.verilator-cache.outputs.cache-hit != 'true'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
@@ -165,6 +165,9 @@ jobs:
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py
+      - name: Required original MIC DPM diagnostics
+        if: matrix.suite == 'native-dpm'
+        run: python scripts/run_native_dpm.py --required
       - uses: actions/upload-artifact@v4
         if: always()
         with:

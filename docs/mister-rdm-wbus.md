@@ -78,3 +78,27 @@ Passing this sequence establishes native monitor execution of test 003 on the
 prepared synthesis RTL. It does not establish that the full `DI` suite passes,
 that all RDM timer/trap functions exist, or that the new image has been tested
 on a physical MiSTer.
+
+
+## Native diagnostic control-file readback
+
+The original monitor executed 002–006, then stopped during test 007
+after rewriting the required STOP control-file byte. ECKAA's F803
+DCS_CTRL_FILE equate (PDF p.40) and the SET_DCS_CF / CLEAR_DCS_CF routines
+(PDF pp.86–89) specify a read-modify-write at the address selected by
+F801, followed by a byte write to F800. Returning FF for F803 caused the
+monitor to overwrite the other control-file bits. The integrated RDM
+now reads the stored CF byte via F803, independently of the executing
+microaddress. The host readback regression verifies a partial-byte update
+preserves the 80-bit word and a different executing CF.
+
+The original ECKAB test 007 listing (PDF pp.84–85) requires a stop at
+1803 and WH=55555555; the DPM12 literal path is documented separately.
+With the readback implemented, the original monitor runs diagnostics
+002–00C consecutively. Test 001's PCS detection and test 00D's remaining
+clock-stop issue after a long test span are tracked separately. Test 00D passes
+when requested by itself (DI TE:D D), and CI checks that span independently. The early-suite CI regression
+uses the actual captured original ECKAA image, PS/2 commands and DDR
+cartridge path. Its independent pixel clock model is paused during the
+diagnostic-only run; the normal monitor and display checks still exercise
+the real display clock.
