@@ -1,5 +1,9 @@
 # KC750 WBUS register interface and diagnostic execution
 
+The original RDM system ROM is now available and hash-verified; see
+[RDM firmware and TU58 boot](rdm-tu58-boot.md) for provenance and the remaining
+hardware boot work. The fixture below does not execute that ROM.
+
 `python3 scripts/run_wbus_diagnostic.py` executes the **original TU58 ECKAB
 V09.01 test 003** against `models/ka750/rdm/wbus_registers.v` in Icarus. It
 checks the source tape's pinned SHA-256 before extraction, interprets the tape's

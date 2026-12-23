@@ -60,9 +60,11 @@ jobs:
           path: |
             downloads/tu58/
             downloads/ka750/
-          key: firmware-${{ hashFiles('firmware/media.json', 'firmware/ka750-rom.json') }}
+            downloads/rdm/
+          key: firmware-${{ hashFiles('firmware/media.json', 'firmware/ka750-rom.json', 'firmware/rdm-rom.json') }}
       - run: python scripts/inspect_media.py --fetch
       - run: python scripts/inspect_rom.py --fetch
+      - run: python scripts/inspect_rdm_rom.py --fetch
       - run: python scripts/inspect_diagnostics.py
       - run: python -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4

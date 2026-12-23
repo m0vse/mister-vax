@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "source_page": "http://www.datormuseum.se/computers/digital-equipment-corporation/vax-11-750.html",
+  "source_url": "http://storage.datormuseum.se/u/96935524/Datormusuem/VAX11-750/RDM.hex",
+  "disassembly_url": "http://storage.datormuseum.se/u/96935524/Datormusuem/VAX11-750/RDM.dis.txt",
+  "source_sha256": "83e6be9848305cfd8a3213d237e00eb9160093490c1768fe44cacf0d22ffc98c",
+  "binary_sha256": "44de6ae6f8cdaef0ea14d2df139f2e2cf47fb8a8eebef85c1ad1d7636860d95d",
+  "bytes": 8192,
+  "base": "0000",
+  "identification": "2/1/81 V=26",
+  "signatures": {
+    "0000": "3ec2321ef8c34300",
+    "0040": "c3981e",
+    "0062": "210020af2b86477cb578c26600a7673efec28d00",
+    "1fd0": "52444d3e20",
+    "1feb": "322f312f383120563d3236"
+  },
+  "verification_scope": "Hash-pinned museum dump, Intel HEX record checksums and complete 0000-1FFF coverage, startup additive checksum and inspected byte signatures. No independent physical redump, complete disassembly verification or hardware boot is claimed."
+}
