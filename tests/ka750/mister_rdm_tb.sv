@@ -32,6 +32,8 @@ mister_ddram_model ddr(.clk(ddr_clk),.reset(rst),.address(ddr_address),.burst_co
  .be(ddr_be),.rd(ddr_rd),.we(ddr_we),.din(ddr_din),.busy(ddr_busy),.dout(ddr_dout),.dout_ready(ddr_valid));
 string transcript="";
 reg previous_tx=0,entered=0;
+reg [39:0] terminal_tail=0;
+reg rdm_prompt_seen=0,mic_prompt_seen=0;
 integer cycles=0,f,i,x,y;
 always @(negedge clk)begin
  cycles=cycles+1;
@@ -40,6 +42,9 @@ always @(negedge clk)begin
  if(cycles%1000000==0)begin $display("PROGRESS cycles=%0d PC=%h reads=%0d",cycles,dut.rdm_pc,dut.rdm_tape_reads);$fflush();end
  if(!dut.rdm_reset && dut.rdm_tx_toggle!=previous_tx)begin
   transcript={transcript,$sformatf("%c",dut.rdm_tx_data)};
+  terminal_tail={terminal_tail[31:0],dut.rdm_tx_data};
+  if(terminal_tail==40'h52444d3e20)rdm_prompt_seen=1; // RDM> followed by a space
+  if(terminal_tail[31:0]==32'h4d49433e)mic_prompt_seen=1; // MIC>
   $display("TERM %02h",dut.rdm_tx_data);
  end
  previous_tx=dut.rdm_tx_toggle;
@@ -53,23 +58,11 @@ always @(negedge clk)begin
  end
  if(cycles>130000000)$fatal(1,"RDM timeout PC=%h reads=%0d output=%s",dut.rdm_pc,dut.rdm_tape_reads,transcript);
 end
-function contains(input string needle);
- integer n;
- begin contains=0;for(n=0;n+needle.len()<=transcript.len();n=n+1)
-  if(transcript.substr(n,n+needle.len()-1)==needle)contains=1;
- end
-endfunction
 task keycode(input [7:0] scan,input pressed);
  begin dut.hps_io.keyboard={~dut.hps_io.keyboard[10],pressed,1'b0,scan};repeat(32)@(negedge clk);end
 endtask
 task control_d;
  begin keycode(8'h14,1);keycode(8'h23,1);keycode(8'h23,0);keycode(8'h14,0);end
-endtask
-task wait_text(input string needle);
- begin
-  while(!contains(needle))repeat(256)@(negedge clk);
-  $display("REACHED %s PC=%h",needle,dut.rdm_pc);$fflush();
- end
 endtask
 task screenshot(input string name);
  integer file_handle,xx,yy;
@@ -91,13 +84,15 @@ initial begin
  if(!dut.cartridge_present || dut.cartridge_label!=1)$fatal(1,"Built-in cartridge absent");
  dut.hps_io.controls[15]=1;repeat(8)@(negedge clk);dut.hps_io.controls[15]=0;
  wait(dut.rdm.rx_enabled[1]);repeat(20000)@(negedge clk);control_d;
- wait_text("RDM> ");
+ wait(rdm_prompt_seen);@(negedge clk);
+ $display("REACHED RDM> PC=%h",dut.rdm_pc);$fflush();
  keycode(8'h2c,1);keycode(8'h2c,0); // T
  keycode(8'h24,1);keycode(8'h24,0); // E
  keycode(8'h4a,1);keycode(8'h4a,0); // /
  keycode(8'h21,1);keycode(8'h21,0); // C
  keycode(8'h5a,1);keycode(8'h5a,0);
- wait_text("MIC>");
+ wait(mic_prompt_seen);@(negedge clk);
+ $display("REACHED MIC> PC=%h",dut.rdm_pc);$fflush();
  if(!entered || dut.rdm_tape_reads!=2 || dut.rdm_tape_error || dut.rdm_fault)$fatal(1,"Invalid firmware boot result");
  screenshot("rdm-screen.ppm");
  // Use the real byte downloader to replace the cartridge and identify its label.
