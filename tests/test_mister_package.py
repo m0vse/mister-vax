@@ -72,6 +72,20 @@ class PackageTest(unittest.TestCase):
         self.write(native,report)
         with self.assertRaisesRegex(ValueError,'native DPM span evidence'):
             self.build()
+        report['printed_tests']=['002','003']
+        self.write(native,report)
+        inputs['native_mic_spans']=[{'start':'008','end':'009'}]
+        for folder in (self.fit,self.sim):self.write(folder/'inputs.json',inputs)
+        mic=self.fit/'native-mic-board/008-009/execution.json'
+        mic_report={**report,'printed_tests':['008','009'],'cartridge':'BE-S030M-DE.TAP'}
+        self.write(mic,mic_report)
+        mic.with_name('terminal.txt').write_text('08,09,\nMIC>')
+        with zipfile.ZipFile(self.build()) as z:
+            self.assertTrue(any(name.endswith('native-mic-board-008-009.json') for name in z.namelist()))
+        mic_report['cartridge']='BE-S029O-DE.TAP'
+        self.write(mic,mic_report)
+        with self.assertRaisesRegex(ValueError,'wrong cartridge'):
+            self.build()
 
     def test_rejects_mismatched_manifests(self):
         self.write(self.sim/'inputs.json',{'source_revision':'2'*40})

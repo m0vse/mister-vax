@@ -323,6 +323,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
         'generated_source_sha256':hashes,
         'native_dpm_spans':json.loads((ROOT/'firmware/native-dpm.json').read_text())['required_spans'],
+        'native_mic_spans':json.loads((ROOT/'firmware/native-mic.json').read_text())['required_spans'],
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
             for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/font-hd.hex','diagnostics/console-boot.hex',
                          'rtl/pll.v','rtl/pll/pll_0002.v','sys/hps_io.sv','sys/osd.v','sys/sys_top.v','panel/front-panel.mem','panel/pointers.mem','panel/label-regions.vh')+

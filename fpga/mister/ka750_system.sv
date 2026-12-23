@@ -47,7 +47,19 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
     wire [3:0] mic_vector;
     wire [2:0] int_vector;
+    wire [3:0] micro_vector=mic_vector & {1'b1,int_vector};
     wire mic_pte_probe,mic_write_error_l,mic_corrected_data_l,int_pending_l,serial_int_l;
+    wire mic_status_valid,mic_ub_request,mic_interrupt_inh;
+    reg [4:0] ubi_misc=5'h10;
+    reg [5:0] ubi_but=0;
+    reg [1:0] ubi_lit=0;
+    reg ubi_rtut_dinh_l=1,ubi_interrupt_inh_h=0;
+    // UBI03 E18 (74S138), qualified by latched MISC<4:3> = 11.
+    wire force_tb_pe_l=ubi_misc!=5'h1e;
+    wire force_cache_pe_l=ubi_misc!=5'h1f;
+    wire rsbc_l=ubi_misc!=5'h1b;
+    wire rtut_l=!(ubi_but==6'h03 && ubi_lit!=2'b11);
+    wire ubi_int_pending_l=int_pending_l | ubi_interrupt_inh_h;
     wire dpm_phase1,dpm_service,dpm_m_en,dpm_d_en,dpm_dst,dpm_cm,dpm_osr,dpm_ird1,dpm_fetch,dpm_mcs;
     wire [1:0] dpm_size,dpm_isize;
     wire [31:0] dpm_wbus;
@@ -103,10 +115,15 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         {high_next,6'h3f} : 14'h3fff;
     assign cs_address = dpm_address_drive & rdm_address_drive & next_address_drive &
         ccs_address_drive;
-    // DPM21 (D-CS-L0002-0-21), E58 then E50, shift DH first.
-    // RDM/MIC positions 00–17 still require the other board scan chains.
+    // UBI15 E16, MIC04 E44/E84, and DPM21 E58/E50. Each 74LS165 shifts
+    // DH first; UBI follows MIC which follows the DPM in the daisy chain.
     wire [39:0] visibility;
-    assign visibility[23:0] = 24'bx;
+    assign visibility[7:0] = {console_halt_l,1'b0,ubi_int_pending_l,ubi_busf_par,
+                              ubi_rtut_dinh_l,ccs_hnext_par,force_cache_pe_l,force_tb_pe_l};
+    assign visibility[15:8] = {proc_init_l,mic_mbus15,mic_utrap_l,mic_dest_inh_l,
+                               micro_vector[0],micro_vector[1],micro_vector[2],micro_vector[3]};
+    assign visibility[23:16] = {2'b00,mic_write_error_l,mic_corrected_data_l,mic_ub_request,
+                                mic_status_valid,mic_stall,mic_msrc_xb};
     assign visibility[31:24] = {dpm_cm,dpm_osr,cs_par_error,disable_hi_next_h,
                                 dpm_uvctr,dpm_ird1,dpm_service,dpm_fetch};
     assign visibility[39:32] = {mseq_init_l,dpm_mcs,dpm_size[1],dpm_size[0],
@@ -116,6 +133,19 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     always @(posedge m_clk_l) begin
         ubi_bus_fpa <= control_word[24:16];
         high_next <= control_word[13:6];
+    end
+    // UBI03 E17/E29 capture MISC, BUT and LIT on M CLK L. E66 qualifies
+    // return-with-destination-inhibit, and E130 retains the interrupt inhibit
+    // until an instruction fetch. UBI15 E130 gates the raw INT pending pin.
+    always @(posedge m_clk_l or posedge reset) begin
+        if(reset) begin
+            ubi_misc<=5'h10;ubi_but<=0;ubi_lit<=0;
+            ubi_rtut_dinh_l<=1;ubi_interrupt_inh_h<=0;
+        end else begin
+            ubi_misc<=control_word[75:71];ubi_but<=control_word[47:42];ubi_lit<=control_word[77:76];
+            ubi_rtut_dinh_l<=!(mic_utrap_l && (!rsbc_l || !rtut_l));
+            ubi_interrupt_inh_h<=(ubi_interrupt_inh_h | mic_interrupt_inh) & ~dpm_fetch;
+        end
     end
     assign cmi_local_data=cmi_mic_data & (MAIN_RAM ? cmi_memory_data : 32'hffffffff);
     assign cmi_local_status=cmi_mic_status & (MAIN_RAM ? cmi_memory_status : 2'b11);
@@ -157,7 +187,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .do_service_l(dpm_service),.utrap_l(mic_utrap_l),.pte_check_or_probe_h(mic_pte_probe),
         .uvector_branch_h(dpm_uvctr),.power_fail_l(1'b1),.write_error_l(mic_write_error_l),
         .corrected_data_l(mic_corrected_data_l),.timer_int_l(CONSOLE ? timer_int_l : 1'b1),
-        .serial_int_l(CONSOLE ? serial_int_l & tape_int_l : 1'b1),.bus_request_h(4'b0),
+        .serial_int_l(CONSOLE ? serial_int_l : 1'b1),.bus_request_h({CONSOLE && !tape_int_l,3'b0}),
         .int_pending_l(int_pending_l),.vector_out_h(int_vector));
     wire ubi_busf_par = ~^ubi_bus_fpa;
     wire hnext_par = ccs_hnext_par;
@@ -219,13 +249,13 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .dpm_phase1_h(dpm_phase1),.dpm_do_service_l(dpm_service),
         .dpm_m_clk_en_h(dpm_m_en),.dpm_d_clk_en_h(dpm_d_en),.dpm_dst_rmode_h(dpm_dst),
         .dpm_d_size_h(dpm_size),.dpm_mseq_init_l(mseq_init_l),.cs_parity_error_h(cs_par_error),
-        .fp_res_op_l(1'b1),.ubi_force_tb_pe_l(1'b1),.ubi_force_cache_pe_l(1'b1),
+        .fp_res_op_l(1'b1),.ubi_force_tb_pe_l(force_tb_pe_l),.ubi_force_cache_pe_l(force_cache_pe_l),
         .micro_vector_h(mic_vector),.cs_msrc_h(control_word[68:64]),
         .cs_wctrl_h(control_word[30:25]),.cs_bus_h(control_word[24:20]),
         .mbus_l(shared_mbus),.mbus_out_l(mic_mbus_drive),.wbus_h(resolved_wbus),.wbus_out_h(mic_wbus_drive),
         .ubi_int_grant_h(1'b0),.dpm_psl_cm_h(dpm_cm),.dpm_ld_osr_l(dpm_osr),
         .xbuf_out_h(mic_xbuf),.xbuf_h(dpm_xbuf),.msrc_xb_h(mic_msrc_xb),.utrap_l(mic_utrap_l),
-        .dpm_ird1_h(dpm_ird1),.ubi_rtut_dinh_l(1'b1),
+        .dpm_ird1_h(dpm_ird1),.ubi_rtut_dinh_l(ubi_rtut_dinh_l),
         .cmi_wait_l(1'b1),.cmi_data_h(cmi_local_data),.cmi_arb_l(8'hff),
         .cmi_data_out_h(cmi_mic_data),.cmi_status_out_l(cmi_mic_status),
         .cmi_dbbz_out_l(cmi_mic_dbbz_l),.cmi_hold_out_l(cmi_local_hold_l),
@@ -235,7 +265,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .dpm_instr_fetch_h(dpm_fetch),.dpm_isize_l(dpm_isize),.latched_mbus15_l(mic_mbus15),
         .sncd_ub_h(1'b0),.mem_stall_h(mic_stall),.gen_dest_inh_l(mic_dest_inh_l),
         .pte_check_or_probe_h(mic_pte_probe),.wr_bus_err_int_l(mic_write_error_l),
-        .corr_data_int_l(mic_corrected_data_l));
+        .corr_data_int_l(mic_corrected_data_l),.status_valid_h(mic_status_valid),
+        .ub_req_h(mic_ub_request),.interrupt_inh_h(mic_interrupt_inh));
     ka750_dpm dpm(
         .sac_reset_h(reset),
         .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.uvctr_branch_h(dpm_uvctr),.m_clk_enable_h(dpm_m_en),
@@ -244,7 +275,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .isize_l(dpm_isize),.mcs_tmp_l(dpm_mcs),.mbus_l_out(dpm_mbus_drive),.xbuf_out_h(dpm_xbuf),
         .cs_addr_in_h(cs_address),
         .ubi_busf_par_h(ubi_busf_par),
-        .micro_vector_h(mic_vector & {1'b1,int_vector}),
+        .micro_vector_h(micro_vector),
         .mseq_init_l(mseq_init_l),
         .micro_addr_inh_l(micro_addr_inh_l),
         .xbuf_h(mic_xbuf),
@@ -254,7 +285,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .fp_boot_h(PANEL_INPUTS ? panel_boot_h : 2'b0),
         .fp_start_h(PANEL_INPUTS ? panel_start_h : CONSOLE ? 2'b11 : 2'b00),
         .mic_latched_mbus_15_l(mic_mbus15),
-        .int_pend_l(int_pending_l),
+        .int_pend_l(ubi_int_pending_l),
         .fpa_enabled_l(1'b1),
         .frnt_pnl_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
         .prev_dest_inh_l(1'b1),

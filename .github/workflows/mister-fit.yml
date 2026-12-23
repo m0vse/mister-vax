@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2]
+        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,15 +134,15 @@ jobs:
           key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
       - uses: actions/cache/restore@v4
         id: verilator-cache
-        if: matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-')
+        if: matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Install pinned Verilator for the native monitor regression
-        if: matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-')
+        if: matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
         run: bash scripts/install_ci_verilator.sh
       - uses: actions/cache/save@v4
-        if: (matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-')) && steps.verilator-cache.outputs.cache-hit != 'true'
+        if: (matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic') && steps.verilator-cache.outputs.cache-hit != 'true'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
@@ -172,9 +172,11 @@ jobs:
         env:
           SUITE: ${{ matrix.suite }}
         run: python scripts/run_native_dpm.py --required --shard "${SUITE##*-}"
-      - name: Original MIC board cartridge and bounded ECKAC tests
-        if: matrix.suite == 'native-dpm-0'
-        run: python scripts/run_native_dpm.py 1 5 --mic-board --ddr-seed 750 --reuse
+      - name: Required original ECKAC MIC board diagnostics
+        if: matrix.suite == 'native-mic'
+        run: |
+          python scripts/run_native_dpm.py --required --mic-board
+          python scripts/run_native_dpm.py 1 5 --mic-board --ddr-seed 750 --reuse
       - name: Original PCS probe with varied RDM and DDR timing
         if: matrix.suite == 'native-dpm-1'
         run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --ddr-seed 750 --repeat 3 --reuse

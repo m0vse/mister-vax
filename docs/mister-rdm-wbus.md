@@ -260,3 +260,15 @@ shared between the CPU and RDM byte paths. The original monitor completes
 06D–070 before the next clock stall at 071. The UNIBUS device request and
 grant sequencer and the full CPU tape boot sequence still require further
 integration and validation.
+
+The UBI03 E17/E29/E18 logic and MIC04 E44/E84 plus UBI15 E16 shift
+registers (MP01024 PDF pp.48,77,89) restore the remaining 24 visibility
+inputs and the MISC FORCE.TB, FORCE.CACHE and return inhibit signals.
+The TU58 interrupt enters INT as BR7 through UBI15 E100; terminal serial
+interrupt remains level 14. Native ECKAC 01E–020, which had failed its
+parity function comparison, now completes. ECKAC 008–00C and 02B also
+return quietly to the monitor. ECKAB 06A advances past its visibility
+comparison to a later clock stall. The independent 07D–081 REI range
+completes with the restored interrupt and UBI wiring. The required CI
+catalog now covers 111 DPM and 14 MIC diagnostics, including a dedicated
+MIC runner and package provenance for both original cartridges.

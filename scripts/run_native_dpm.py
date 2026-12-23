@@ -147,10 +147,10 @@ def main():
     parser.add_argument('--timeout', type=int, default=3600)
     args = parser.parse_args()
     if args.required:
-        if args.start is not None or args.end is not None or args.mic_board or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
+        if args.start is not None or args.end is not None or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
             parser.error('Use --required or an explicit span')
         spans = [(int(row['start'],16),int(row['end'],16)) for row in
-                 json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_dpm_spans']]
+                 json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_mic_spans' if args.mic_board else 'native_dpm_spans']]
         if args.shard is not None:
             spans = spans[args.shard::3]
     else:
@@ -159,8 +159,9 @@ def main():
         if args.start is None:
             parser.error('Specify a span or --required')
         spans = [(args.start,args.end or args.start)]
-    if any(not 1 <= start <= end <= 0xe8 for start,end in spans):
-        parser.error('Span must be within 001–0E8')
+    last_test = 0x92 if args.mic_board else 0xe8
+    if any(not 1 <= start <= end <= last_test for start,end in spans):
+        parser.error(f'Span must be within 001–{last_test:03X}')
     if args.phase_offset < 0:
         parser.error('Phase offset must be nonnegative')
     if args.repeat < 1:

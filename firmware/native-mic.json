@@ -1,0 +1,10 @@
+{
+  "module": "ECKAC",
+  "version": "V07.03",
+  "required_spans": [
+    {"start": "001", "end": "005"},
+    {"start": "008", "end": "00C"},
+    {"start": "01E", "end": "020"},
+    {"start": "02B", "end": "02B"}
+  ]
+}
