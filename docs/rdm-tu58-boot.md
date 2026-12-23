@@ -132,5 +132,11 @@ drive a return-address stack write. Its normal instruction path does not
 accept interrupts. Thus it is suitable for this interrupt-free ROM experiment,
 but cannot yet be accepted for the full RDM. The same repository's `j8085`
 variant has a separate interrupt path with a stack write; that implementation
-needs independent testing before use. The upstream feature description alone
-is insufficient evidence of interrupt correctness.
+needs independent testing before use. Running its upstream suite at the same
+pinned commit produces **64 passes and 2 failures**, tests 65 and 66: a POP
+followed by an immediate register use reads stale data. The tests themselves
+identify this as a known forwarding bug. The Makefile pipelines simulator
+output through `tail`, and the bench finishes normally even on test failures,
+so the shell exit status alone does not establish success. No repair or full
+qualification of that variant is claimed. The upstream feature description
+alone is insufficient evidence of interrupt correctness.
