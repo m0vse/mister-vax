@@ -12,7 +12,7 @@ module mister_terminal(
     input [10:0] x,input [9:0] y,
     output [23:0] rgb
 );
-    (* ramstyle="M10K" *) reg [6:0] cells[0:4223];
+    (* ramstyle="M10K, no_rw_check" *) reg [6:0] cells[0:4223];
     (* ramstyle="M10K" *) reg [7:0] font[0:2047];
     initial begin
         $readmemh("diagnostics/font-hd.hex",font);
@@ -85,6 +85,16 @@ module mister_terminal(
             end
         end
     end
+    // One write port and an unconditional registered pixel read below
+    // match Quartus' independent-clock simple dual-port RAM template.
+    wire clearing=state==0 || state==2;
+    wire accepting=state==1 && tx_seen!=tx_toggle && tx_data>=32 && tx_data<127;
+    wire cell_write=active && !reset && (columns_132 || cx<80) && (clearing || accepting);
+    wire [12:0] cell_write_address=clearing ? clear_address : cursor_address;
+    wire [6:0] cell_write_data=clearing ? 7'd32 : tx_data[6:0];
+    always @(posedge clk)
+        if(cell_write) cells[cell_write_address]<=cell_write_data;
+
     always @(posedge clk) begin
         if(reset || !active) begin
             state<=0;clear_address<=0;cx<=0;cy<=0;top<=0;tx_seen<=tx_toggle;
@@ -92,10 +102,8 @@ module mister_terminal(
             // Width changes retain the paper; clamp an off-screen cursor.
             cx<=79;
         end else if(state==0) begin
-            cells[clear_address]<=7'd32;
             if(clear_address==4223) state<=1;else clear_address<=clear_address+1'b1;
         end else if(state==2) begin
-            cells[clear_address]<=7'd32;
             clear_address<=clear_address+1'b1;
             if(clear_left==1) state<=1;else clear_left<=clear_left-1'b1;
         end else if(tx_seen!=tx_toggle) begin
@@ -109,7 +117,6 @@ module mister_terminal(
                 end
             end else if(tx_data==8) begin if(cx!=0) cx<=cx-1'b1;end
             else if(tx_data>=32 && tx_data<127) begin
-                cells[cursor_address]<=tx_data[6:0];
                 if(cx<(columns_132 ? 131 : 79)) cx<=cx+1'b1;
                 else begin
                     cx<=0;
@@ -131,8 +138,8 @@ module mister_terminal(
         .stable_data({video_cx,video_cy,video_top,video_state,video_wide,video_rdm,video_tape_fault,video_failed,video_overrun}));
     // The raster geometry is constant. Use synchronous ROMs instead of
     // synthesizing division and remainder networks on the pixel clock.
-    reg [11:0] geometry80[0:2047],geometry132[0:2047];
-    reg [10:0] geometry_y[0:1023];
+    (* ramstyle="M10K" *) reg [11:0] geometry80[0:2047],geometry132[0:2047];
+    (* ramstyle="M10K" *) reg [10:0] geometry_y[0:1023];
     integer pixel;
     initial begin
         for(pixel=0;pixel<2048;pixel=pixel+1) begin
@@ -185,16 +192,18 @@ module mister_terminal(
         else if(video_failed)banner="CONSOLE START FAILED                    ";
         else if(video_overrun)banner="KEYBOARD BUFFER FULL                    ";
     end
-    reg [6:0] character;
+    reg [6:0] ram_character,banner_character;
+    reg body1;
+    always @(posedge pixel_clk) ram_character<=cells[read_address];
     reg [2:0] fx1,fx2;
     reg [3:0] fy1,fy2;
     reg visible1,visible2,cursor1,cursor2,banner1,banner2;
+    wire [6:0] character=banner1 ? banner_character : body1 ? ram_character : 7'd32;
     reg [7:0] glyph;
     always @(posedge pixel_clk) begin
         blink<=blink+1'b1;
-        if(read_banner) character<=banner[319-read_column*8 -:8];
-        else if(read_body) character<=cells[read_address];
-        else character<=32;
+        banner_character<=banner[319-read_column*8 -:8];
+        body1<=read_body;
         fx1<=read_fx;fy1<=read_fy;fx2<=fx1;fy2<=fy1;
         visible1<=read_visible;visible2<=visible1;
         cursor1<=read_cursor;cursor2<=cursor1;

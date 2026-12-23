@@ -14,7 +14,9 @@ setup and hold analysis; the host read mux remains timed.
 
 ## Display boundary
 
-Terminal character RAM writes use the core clock and reads use the pixel clock.
+Terminal character RAM uses one write port on the core clock and an unconditional
+registered read port on the pixel clock. The previous conditional read caused
+Quartus to implement all 29,568 character bits in logic registers.
 Cursor, row origin, mode and display status pass through observation snapshots:
 one source-clock register and two pixel-clock registers. Panel controls and
 bus-monitor data use the same boundary. Running multi-bit observations can
