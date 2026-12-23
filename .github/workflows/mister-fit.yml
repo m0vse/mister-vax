@@ -10,7 +10,7 @@ permissions:
 jobs:
   quartus:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     outputs:
       inputs_sha256: ${{ steps.provenance.outputs.sha256 }}
     steps:
@@ -49,6 +49,18 @@ jobs:
         with:
           path: build/iverilog/install/
           key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
+      - uses: actions/cache/restore@v4
+        id: verilator-cache
+        with:
+          path: build/verilator/install/
+          key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
+      - name: Install pinned Verilator for the native monitor regression
+        run: bash scripts/install_ci_verilator.sh
+      - uses: actions/cache/save@v4
+        if: steps.verilator-cache.outputs.cache-hit != 'true'
+        with:
+          path: build/verilator/install/
+          key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Check the synthesis integration boundary
         run: |
           python tests/ka750/timing_report_tb.py
@@ -62,9 +74,7 @@ jobs:
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
         run: python scripts/check_rom_console.py
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
-        run: |
-          sudo apt-get update && sudo apt-get install -y verilator
-          python scripts/check_mister_rdm.py
+        run: python scripts/check_mister_rdm.py
       - name: Quartus framework pre-flow
         run: |
           set -o pipefail

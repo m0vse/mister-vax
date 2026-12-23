@@ -26,8 +26,9 @@ The FPGA does not parse that command or replace the firmware's file services.
 The panel stays visible above the paper-style terminal. Normal text comes
 only from the firmware; there are no command hints or decorative banners.
 
-F12 → **Console columns** selects **80** (the larger default font) or **132**
-(a compact font showing the entire line). Both modes show 30 paper lines.
+The core renders a native **1024×768, 4:3** display. F12 → **Console columns**
+selects **80** (the larger default font) or **132** (the full line in a narrower
+font). 80 columns show 24 lines; 132 columns show 32 lines.
 Changing width preserves existing text without reflowing it; future output
 wraps at the selected width. These are display settings, not an LA34 serial
 printer emulation or a change to the original monitor's output formatting.

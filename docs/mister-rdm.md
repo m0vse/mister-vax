@@ -46,7 +46,8 @@ read data is available; it does not wait for bus_rd to remain asserted. UART
 receive registers are consumed once, on that reply phase. Separate even/odd
 banks support both even and odd two-byte stack writes. The FPGA CPU reset is
 synchronous to the core clock; instruction semantics and ROM bytes are unchanged.
-All new storage runs on the existing 25 MHz PLL clock. TU58 character spacing
+RDM storage runs on the existing 25 MHz PLL clock. Display RAM has a core-clock
+write port and a 65 MHz pixel-clock read port. TU58 character spacing
 is 13021 clocks, approximately 19200 baud with ten framed bits per character;
 this internal byte link does not generate physical RS-232 waveforms.
 
@@ -70,11 +71,15 @@ The slot displays the recognized image's ID on a light cartridge label.
 An unknown complete raw image gets USER TAPE; an eject leaves the slot dark;
 LOADING appears during download. CRC32 selects known labels only; SHA-256 pins
 source provenance. The framework does not supply full filenames to the core.
-The terminal has selectable 80/132 columns, 30 lines, warm continuous paper,
-tractor-feed holes and dark output. The default 80-column font uses 5x7 pixels;
-132 columns use the preserved CC0 Tom Thumb font in four-pixel cells, showing
-the whole line within the existing 640x480 video. Existing paper is retained
-without reflow on width changes. See [font attribution](../third_party/tom-thumb/NOTICE.md).
+The terminal has selectable 80/132 columns, 24/32 visible lines, warm continuous paper,
+tractor-feed holes and dark output. Native video is 1024x768 at approximately
+60 Hz, with a 4:3 aspect ratio. Both modes use the preserved public-domain X11
+Fixed 6x13 font; 80 columns enlarge it proportionally, while 132 columns show the
+whole line at normal font width. Existing paper is retained without reflow on
+width changes. See [font attribution](../third_party/x11-fixed/NOTICE.md).
+The front panel is rendered at 1024x208 with supersampled edges, finer labels
+and separate live pointer masks, rather than enlarging its old pixel grid.
+See [the video implementation and checks](mister-video.md).
 Normal headers, command hints and panel instruction text have been removed.
 
 Complete L0006 schematics remain unavailable. UART routing and maintenance

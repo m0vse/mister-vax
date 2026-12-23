@@ -2,8 +2,8 @@
 module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLES=52084) (
     `include "sys/emu_ports.vh"
 );
-    wire clk_sys,pll_locked;
-    pll pll(.refclk(CLK_50M),.rst(RESET),.outclk_0(clk_sys),.locked(pll_locked));
+    wire clk_sys,clk_video,pll_locked;
+    pll pll(.refclk(CLK_50M),.rst(RESET),.outclk_0(clk_sys),.outclk_1(clk_video),.locked(pll_locked));
     wire [127:0] status;
     wire [1:0] buttons;
     wire downloading, ioctl_wr;
@@ -25,7 +25,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
         "O[14:12],RAM,2 MB,128 KB,256 KB,512 KB,1 MB,4 MB,8 MB,14 MB;",
         "O[17],Console columns,80,132;",
-        "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.6;"};
+        "R[11],Start VAX ROM console;R[10],Run CPU smoke tests;R[9],Panel Reset;R[0],Core Reset (service);V,v0.7;"};
     hps_io #(.CONF_STR(CONF_STR)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
@@ -232,36 +232,55 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     mister_status_capture display_capture(.clk(clk_sys),
         .asynchronous_data({cs,wbus,mbus,cmi,parity_error,stopped,b_clock,m_clock,read_data}),
         .stable_data(display_status));
-    // 640x480 status display at 25MHz pixel enable. Rows show the live CS,
-    // WBUS, MBUS, CMI and host register readback, MSB on the left.
+    // The related 65 MHz PLL output supplies the XGA video timebase.
+    // The CPU, RDM and their maintenance timing retain the 25 MHz clock.
     wire ce=1'b1;
-    reg [9:0] x=0,y=0;
-    always @(posedge clk_sys) begin
-        if(ce) begin
-            if(x==799) begin
-                x<=0;
-                if(y==524) y<=0; else y<=y+1'b1;
-            end else x<=x+1'b1;
-        end
-    end
-    wire visible=x<640 && y<480;
-    assign CLK_VIDEO=clk_sys;
+    wire [10:0] x;
+    wire [9:0] y;
+    wire visible,raw_hs,raw_vs;
+    mister_video_timing raster(.clk(clk_video),.reset(!pll_locked),.x(x),.y(y),
+        .visible(visible),.hs(raw_hs),.vs(raw_vs));
+    assign CLK_VIDEO=clk_video;
     assign CE_PIXEL=ce;
+    // Legacy bus monitor coordinates; the front panel and paper render natively.
+    wire [9:0] art_x=(x*5)>>3,art_y=(y*5)>>3;
+    wire [1:0] video_boot,video_action;
+    wire [2:0] video_key;
+    wire video_power,video_parity,video_reset,video_remote,video_present,video_loading,video_run_known,video_run_lamp;
+    wire [4:0] video_label;
+    mister_video_snapshot #(.WIDTH(20)) panel_snapshot(.source_clk(clk_sys),.pixel_clk(clk_video),
+        .data({status[3:2],status[5:4],status[8:6],panel_power,display_status[11],!panel_init_l,
+               panel_remote,cartridge_present,cartridge_downloading,cartridge_label,
+               console_active && !boot_busy && !boot_failed,console_halt_l}),
+        .stable_data({video_boot,video_action,video_key,video_power,video_parity,video_reset,
+                      video_remote,video_present,video_loading,video_label,video_run_known,video_run_lamp}));
     wire [23:0] panel_rgb;
-    vax750_panel_video panel_video(.clk(clk_sys),.x(x),.y(y+10'd128),
-        .boot_position(status[3:2]),.action_position(status[5:4]),.key_position(status[8:6]),
-        .power_on(panel_power),.parity_error(display_status[11]),
-        .reset_pressed(!panel_init_l),.remote_enabled(panel_remote),
-        .cartridge_present(cartridge_present),.cartridge_loading(cartridge_downloading),.cartridge_label(cartridge_label),
-        .run_known(console_active && !boot_busy && !boot_failed),.run_lamp(console_halt_l),.rgb(panel_rgb));
+    vax750_panel_video panel_video(.clk(clk_video),.x(x),.y(y),
+        .boot_position(video_boot),.action_position(video_action),.key_position(video_key),
+        .power_on(video_power),.parity_error(video_parity),.reset_pressed(video_reset),.remote_enabled(video_remote),
+        .cartridge_present(video_present),.cartridge_loading(video_loading),.cartridge_label(video_label),
+        .run_known(video_run_known),.run_lamp(video_run_lamp),.rgb(panel_rgb));
+    wire [121:0] video_status;
+    wire [31:0] video_wh;
+    wire [15:0] video_host_address,video_fail_address;
+    wire video_busy,video_passed,video_failed,video_monitor_power,video_downloading,video_file_loaded;
+    wire [26:0] video_file_bytes;
+    wire [6:0] video_checks;
+    wire [7:0] video_expected,video_received,video_mask;
+    mister_video_snapshot #(.WIDTH(250)) monitor_snapshot(.source_clk(clk_sys),.pixel_clk(clk_video),
+        .data({display_status,display_wh,machine_address,test_address,test_busy,test_passed,test_failed,
+               panel_power,downloading,file_loaded,file_bytes,test_checks,test_expected,test_received,test_mask}),
+        .stable_data({video_status,video_wh,video_host_address,video_fail_address,video_busy,video_passed,video_failed,
+                      video_monitor_power,video_downloading,video_file_loaded,video_file_bytes,video_checks,video_expected,video_received,video_mask}));
     wire [23:0] console_rgb;
-    mister_console_video console(.clk(clk_sys),.x(x),.y(y),.status(display_status),.wh(display_wh),
-        .host_address(machine_address),.fail_address(test_address),.busy(test_busy),
-        .passed(test_passed),.failed(test_failed),.power_on(panel_power),.loading(downloading),
-        .file_loaded(file_loaded),.file_bytes(file_bytes),.checks(test_checks),
-        .expected(test_expected),.received(test_received),.mask(test_mask),.rgb(console_rgb));
+    mister_console_video console(.clk(clk_video),.x(art_x),.y(art_y),.status(video_status),.wh(video_wh),
+        .host_address(video_host_address),.fail_address(video_fail_address),.busy(video_busy),
+        .passed(video_passed),.failed(video_failed),.power_on(video_monitor_power),.loading(video_downloading),
+        .file_loaded(video_file_loaded),.file_bytes(video_file_bytes),.checks(video_checks),
+        .expected(video_expected),.received(video_received),.mask(video_mask),.rgb(console_rgb));
     wire [23:0] terminal_rgb;
     mister_terminal terminal(.clk(clk_sys),.reset(reset | boot_reset | test_reset | status[15] | status[16] | cartridge_downloading),
+        .pixel_clk(clk_video),
         .columns_132(status[17]),
         .rdm_active(rdm_active),.cartridge_present(cartridge_present),.tape_fault(rdm_tape_error || rdm_fault),
         .active(console_active || rdm_active),.starting(boot_busy),.failed(boot_failed),.ps2_key(ps2_key),
@@ -269,14 +288,17 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .tx_ready(console_tx_ready),.rx_valid(console_rx_valid),.rx_data(console_rx_data),
         .input_overrun(),.x(x),.y(y),.rgb(terminal_rgb));
     reg [1:0] hs_pipe,vs_pipe,de_pipe,panel_pipe;
-    always @(posedge clk_sys) begin
-        hs_pipe<={hs_pipe[0],!(x>=656 && x<752)};
-        vs_pipe<={vs_pipe[0],!(y>=490 && y<492)};
+    wire video_terminal_active;
+    mister_video_snapshot terminal_selector(.source_clk(clk_sys),.pixel_clk(clk_video),
+        .data(console_active || rdm_active),.stable_data(video_terminal_active));
+    always @(posedge clk_video) begin
+        hs_pipe<={hs_pipe[0],raw_hs};
+        vs_pipe<={vs_pipe[0],raw_vs};
         de_pipe<={de_pipe[0],visible};
-        panel_pipe<={panel_pipe[0],y<128};
+        panel_pipe<={panel_pipe[0],y<208};
     end
     assign VGA_HS=hs_pipe[1], VGA_VS=vs_pipe[1], VGA_DE=de_pipe[1];
-    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[1] ? panel_rgb : (console_active || rdm_active) ? terminal_rgb : console_rgb;
+    assign {VGA_R,VGA_G,VGA_B}=panel_pipe[1] ? panel_rgb : video_terminal_active ? terminal_rgb : console_rgb;
     assign VIDEO_ARX=13'd4, VIDEO_ARY=13'd3;
     assign VGA_SL=0, VGA_F1=0, VGA_SCALER=0, VGA_DISABLE=0;
     assign HDMI_FREEZE=0, HDMI_BLACKOUT=0, HDMI_BOB_DEINT=0;

@@ -1,9 +1,7 @@
 `timescale 1ns/1ps
 // Replay the packaged binary files through the real emu byte downloader.
 // Only the external HPS transport and PLL are replaced with stimulus sources.
-module pll(input refclk,rst,output outclk_0,locked);
-    assign outclk_0=refclk,locked=~rst;
-endmodule
+`include "support/mister_pll_model.sv"
 module hps_io #(parameter CONF_STR="")(
     output [10:0] ps2_key,
     input clk_sys,inout [45:0] HPS_BUS,output [127:0] status,

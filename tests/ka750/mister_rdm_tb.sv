@@ -1,9 +1,7 @@
 `timescale 1ns/1ps
 // HPS/PLL stimulus only. CPU, memories, tape controller, terminal and VAX
 // sampled-state boards are exactly the prepared synthesis sources.
-module pll(input refclk,rst,output outclk_0,locked);
-assign outclk_0=refclk,locked=~rst;
-endmodule
+`include "support/mister_pll_model.sv"
 module hps_io #(parameter CONF_STR="")(
  output [10:0] ps2_key,input clk_sys,inout [45:0] HPS_BUS,
  output [127:0] status,output [1:0] buttons,
@@ -90,12 +88,12 @@ endtask
 task screenshot(input string name);
  integer file_handle,xx,yy;
  begin
-  file_handle=$fopen(name,"w");$fwrite(file_handle,"P3\n640 480\n255\n");
-  @(negedge dut.VGA_VS);@(posedge dut.VGA_DE);@(negedge clk);
-  for(yy=0;yy<480*640;yy=yy+1)begin
-   while(!dut.VGA_DE)@(negedge clk);
+  file_handle=$fopen(name,"w");$fwrite(file_handle,"P3\n1024 768\n255\n");
+  @(negedge dut.VGA_VS);@(posedge dut.VGA_DE);@(negedge dut.CLK_VIDEO);
+  for(yy=0;yy<768*1024;yy=yy+1)begin
+   while(!dut.VGA_DE)@(negedge dut.CLK_VIDEO);
    $fwrite(file_handle,"%0d %0d %0d\n",dut.VGA_R,dut.VGA_G,dut.VGA_B);
-   @(negedge clk);
+   @(negedge dut.CLK_VIDEO);
   end
   $fclose(file_handle);
  end

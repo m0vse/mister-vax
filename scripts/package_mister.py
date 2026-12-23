@@ -105,9 +105,11 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
         catalog=verify_cartridges()
         if catalog!=inputs['cartridge_catalog']:raise ValueError('Cartridge catalog differs from fitted labels')
         files['guide/rdm-screen.png']=(fit/'rdm-screen.png').read_bytes()
-        if 'diagnostics/font132.hex' in inputs['configuration_sha256']:
+        if 'diagnostics/font132.hex' in inputs['configuration_sha256'] or 'diagnostics/font-hd.hex' in inputs['configuration_sha256']:
             files['guide/rdm-screen-132.png']=(fit/'rdm-screen-132.png').read_bytes()
-            files['licenses/tom-thumb-NOTICE.md']=(ROOT/'third_party/tom-thumb/NOTICE.md').read_bytes()
+            if 'diagnostics/font-hd.hex' in inputs['configuration_sha256']:
+                files['licenses/x11-fixed-NOTICE.md']=(ROOT/'third_party/x11-fixed/NOTICE.md').read_bytes()
+            else:files['licenses/tom-thumb-NOTICE.md']=(ROOT/'third_party/tom-thumb/NOTICE.md').read_bytes()
         files['evidence/rdm-console.json']=(fit/'rdm-console.json').read_bytes()
         files['evidence/rdm-console-test.log']=(fit/'rdm-console-test.log').read_bytes()
         files['evidence/cartridges.json']=json_bytes(catalog)

@@ -46,11 +46,11 @@ def run(archive,fit_report):
     sources=[str(builder.PROJECT/p) for p in current['source_files']]
     exe=report/'package.vvp'
     compiled=subprocess.run(['iverilog','-g2012','-DKA750_ROM','-I',str(builder.PROJECT/'vax/inc'),
-        '-I',str(builder.PROJECT),'-s','mister_package_tb','-o',str(exe),
+        '-I',str(builder.PROJECT),'-I',str(ROOT/'tests/ka750'),'-s','mister_package_tb','-o',str(exe),
         str(ROOT/'tests/ka750/mister_package_tb.sv')]+sources,capture_output=True,text=True,timeout=60)
     (report/'compile.log').write_text(compiled.stdout+compiled.stderr);compiled.check_returncode()
     result=subprocess.run(['vvp',str(exe),'+package='+str(package.resolve())],cwd=builder.PROJECT,
-        capture_output=True,text=True,timeout=600)
+        capture_output=True,text=True,timeout=1200)
     (report/'replay.log').write_text(result.stdout+result.stderr);print(result.stdout);result.check_returncode()
     if hashlib.sha256(Path(archive).read_bytes()).hexdigest()!=archive_sha:
         raise ValueError('Archive changed during replay')

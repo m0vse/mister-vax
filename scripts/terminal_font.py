@@ -23,3 +23,17 @@ def compact_font(source=None):
         glyphs[code]=rows
     if set(glyphs)!=set(range(32,127)):raise ValueError('Incomplete printable ASCII font')
     return bytes(row for code in range(128) for row in glyphs.get(code,[0]*8))
+
+
+def hd_font(source=None):
+    source=Path(source) if source else Path(__file__).resolve().parents[1]/'third_party/x11-fixed/6x13-ascii.bdf'
+    glyphs={}
+    for block in source.read_text().split('STARTCHAR ')[1:]:
+        code=int(re.search(r'^ENCODING (\d+)',block,re.M)[1])
+        width,height,xoff,yoff=map(int,re.search(r'^BBX ([^\n]+)',block,re.M)[1].split())
+        if (width,height,xoff,yoff)!=(6,13,0,-2):raise ValueError('Unexpected Fixed 6x13 geometry')
+        bitmap=block.split('BITMAP\n',1)[1].split('ENDCHAR',1)[0].split()
+        if len(bitmap)!=13:raise ValueError('Fixed font height')
+        glyphs[code]=[int(x,16)>>2 for x in bitmap]+[0]*3
+    if not set(range(32,127))<=set(glyphs):raise ValueError('Incomplete Fixed font ASCII')
+    return bytes(row for code in range(128) for row in glyphs.get(code,[0]*16))

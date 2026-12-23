@@ -13,15 +13,10 @@ def run():
         capture_output=True,text=True,timeout=60)
     (report/'rom-console-compile.log').write_text(result.stdout+result.stderr);result.check_returncode()
     with (report/'rom-console-test.log').open('w') as log:
-        result=subprocess.run(['vvp',str(exe)],cwd=PROJECT,stdout=log,stderr=subprocess.STDOUT,text=True,timeout=1800)
+        result=subprocess.run(['vvp',str(exe)],cwd=PROJECT,stdout=log,stderr=subprocess.STDOUT,text=True,timeout=2400)
     print((report/'rom-console-test.log').read_text());result.check_returncode()
-    values=(PROJECT/'rom-console-screen.ppm').read_text().split()
-    if values[:4]!=['P3','640','480','255']:raise ValueError('Invalid console video capture')
-    raw=bytes(map(int,values[4:]));assert len(raw)==640*480*3
-    def chunk(kind,data):return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
-    filtered=b''.join(b'\0'+raw[y*1920:(y+1)*1920] for y in range(480))
-    png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',640,480,8,2,0,0,0))
-    (report/'rom-console-screen.png').write_bytes(png+chunk(b'IDAT',zlib.compress(filtered))+chunk(b'IEND',b''))
+    from check_mister_console import ppm_png
+    ppm_png(PROJECT/'rom-console-screen.ppm',report/'rom-console-screen.png')
     (report/'rom-console.json').write_text(json.dumps({'status':'passed',
         'source_revision':inputs['source_revision'],'rom':inputs['rom'],
         'scope':'Original console microcode via maintenance entry; real PS/2 -> CPU -> UBI -> terminal path; START/CONTINUE MOVL/INCL/HALT subset in CMI RAM through MiSTer DDRAM; no full ISA, cold boot or ECC',

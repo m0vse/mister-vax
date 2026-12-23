@@ -67,6 +67,20 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     old='.output_clock_frequency0("20.000000 MHz")'
     if text.count(old)!=1: raise ValueError('MiSTer core PLL frequency anchor changed')
     pll.write_text(text.replace(old,f'.output_clock_frequency0("{SPEC["core_clock_mhz"]:.6f} MHz")'))
+    # A second, related PLL output drives the XGA raster. 50*13=650 MHz VCO,
+    # divided by 26 and 10, permits exact 25 MHz core and 65 MHz pixel clocks.
+    text=pll.read_text().replace('.number_of_clocks(1)','.number_of_clocks(2)')
+    text=text.replace('.output_clock_frequency1("0 MHz")',f'.output_clock_frequency1("{SPEC["pixel_clock_mhz"]:.6f} MHz")')
+    text=text.replace('output wire outclk_0,','output wire outclk_0,\n    output wire outclk_1,')
+    text=text.replace('.outclk\t({outclk_0})','.outclk\t({outclk_1,outclk_0})')
+    if 'outclk_1,outclk_0' not in text:raise ValueError('Pixel PLL output anchor changed')
+    pll.write_text(text)
+    wrapper=PROJECT/'rtl/pll.v';text=wrapper.read_text()
+    if text.count('output wire  outclk_0,')!=1 or text.count('.outclk_0 (outclk_0),')!=1:
+        raise ValueError('Core/pixel PLL wrapper anchors changed')
+    text=text.replace('output wire  outclk_0,','output wire  outclk_1,\n        output wire  outclk_0,')
+    text=text.replace('.outclk_0 (outclk_0),','.outclk_1 (outclk_1),\n        .outclk_0 (outclk_0),')
+    wrapper.write_text(text)
     rtl,config=prepare('ka750')
     rom=install(rtl)
     shutil.copytree(rtl,PROJECT/'vax')
@@ -133,8 +147,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         glyph=FONT.get(chr(ch),FONT['?' if ch>=32 else ' '])
         glyphs += [int(glyph[y*2:y*2+2],16) for y in range(7)]+[0]
     (diag/'font.hex').write_text(''.join(f'{v:02x}\n' for v in glyphs))
-    from terminal_font import compact_font
-    (diag/'font132.hex').write_text(''.join(f'{v:02x}\n' for v in compact_font()))
+    from terminal_font import hd_font
+    (diag/'font-hd.hex').write_text(''.join(f'{v:02x}\n' for v in hd_font()))
     memory_mapping=None
     if clocked_memory:
         from fpga_memories import adapt
@@ -184,6 +198,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         for i,row in enumerate(catalog['cartridges'],1)))
     sources += [PROJECT/'rdm_system.sv',PROJECT/'tu58.sv']
     sources += [PROJECT/'ram_size.sv',PROJECT/'cmi_ddram.sv']
+    sources += [PROJECT/'video_timing.sv',PROJECT/'video_snapshot.sv']
     sources += [PROJECT/'console_boot.sv',PROJECT/'terminal.sv',PROJECT/'ka750_system.sv' ,PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
     state_mapping=None
     if clocked_state:
@@ -208,7 +223,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'source_revision':revision.stdout.strip() if revision.returncode==0 else None,
         'generated_source_sha256':hashes,
         'configuration_sha256':{name:hashlib.sha256((PROJECT/name).read_bytes()).hexdigest()
-            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/font132.hex','diagnostics/console-boot.hex')+
+            for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/font-hd.hex','diagnostics/console-boot.hex',
+                         'rtl/pll.v','rtl/pll/pll_0002.v','panel/front-panel.mem','panel/pointers.mem','panel/label-regions.vh')+
                 ('sys/ascal.vhd','rdm/RDM.mem','rdm/cartridge.mem','rdm/cartridge_labels.vh','rdm/cartridge_crc.vh')+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
         'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),

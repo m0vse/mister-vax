@@ -38,7 +38,7 @@ def run():
     count=0
     text=mask_comments(preprocessed.read_text())
     for edge,clock in re.findall(r'\b(posedge|negedge)\s+([\w.\[\]:]+)',text):
-        if clock not in ('fpga_clk','host_clk','clk'):
+        if clock not in ('fpga_clk','host_clk','clk','pixel_clk','source_clk'):
             raise RuntimeError('Unconverted edge clock in preprocessed core: '+clock)
         count+=1
     # Regression for the shared-header omission found by TimeQuest. Override

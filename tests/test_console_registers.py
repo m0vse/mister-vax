@@ -6,6 +6,15 @@ ROOT=Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'),'Icarus required')
 class ConsoleRegistersTest(unittest.TestCase):
+    def test_xga_raster(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe=Path(folder)/'raster.vvp'
+            subprocess.run(['iverilog','-g2012','-s','video_timing_tb','-o',str(exe),
+                str(ROOT/'tests/ka750/video_timing_tb.sv'),str(ROOT/'fpga/mister/video_timing.sv')],
+                check=True,capture_output=True,text=True,timeout=30)
+            result=subprocess.run(['vvp',str(exe)],check=True,capture_output=True,text=True,timeout=30)
+            self.assertIn('PASS XGA',result.stdout)
+
     def test_original_register_protocol(self):
         with tempfile.TemporaryDirectory() as folder:
             exe=Path(folder)/'console.vvp'
@@ -30,10 +39,10 @@ class ConsoleRegistersTest(unittest.TestCase):
             # This protocol-only test does not inspect glyph pixels. The full
             # emu regression uses the generated real font and captures VGA.
             (root/'diagnostics/font.hex').write_text('00\n'*1024)
-            (root/'diagnostics/font132.hex').write_text('00\n'*1024)
+            (root/'diagnostics/font-hd.hex').write_text('00\n'*2048)
             exe=root/'terminal.vvp'
             subprocess.run(['iverilog','-g2012','-s','terminal_tb','-o',str(exe),
-                str(ROOT/'tests/ka750/terminal_tb.sv'),str(ROOT/'fpga/mister/terminal.sv')],
+                str(ROOT/'tests/ka750/terminal_tb.sv'),str(ROOT/'fpga/mister/terminal.sv'),str(ROOT/'fpga/mister/video_snapshot.sv')],
                 check=True,capture_output=True,text=True,timeout=30)
             result=subprocess.run(['vvp',str(exe)],cwd=root,check=True,capture_output=True,text=True,timeout=30)
             self.assertIn('PASS:',result.stdout)

@@ -132,9 +132,9 @@ module mister_rom_console_tb;
         if(dut.terminal.input_overrun) $fatal(1,"Keyboard FIFO lost input");
         // Capture actual combined panel/terminal pixels after commands complete.
         @(negedge dut.VGA_VS);@(posedge dut.VGA_VS);
-        f=$fopen("rom-console-screen.ppm","w");$fwrite(f,"P3\n640 480\n255\n");pixels=0;
-        while(pixels<640*480) begin
-            @(posedge clk);#1;
+        f=$fopen("rom-console-screen.ppm","w");$fwrite(f,"P3\n1024 768\n255\n");pixels=0;
+        while(pixels<1024*768) begin
+            @(posedge dut.CLK_VIDEO);#1;
             if(dut.VGA_DE) begin
                 $fwrite(f,"%0d %0d %0d\n",dut.VGA_R,dut.VGA_G,dut.VGA_B);pixels=pixels+1;
             end

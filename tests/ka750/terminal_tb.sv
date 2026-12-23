@@ -1,15 +1,17 @@
 `timescale 1ns/1ps
 module terminal_tb;
+    reg pixel_clk=0;
+    always #7 pixel_clk=~pixel_clk;
     reg clk=0,reset=1,active=0,tt=0,rt=0,wide=0;
     reg [10:0] key=0;
     reg [7:0] tx=0;
     always #5 clk=~clk;
     wire ready,valid,overrun;
     wire [7:0] rx;
-    mister_terminal dut(.clk(clk),.reset(reset),.active(active),.starting(1'b0),.failed(1'b0),.columns_132(wide),
+    mister_terminal dut(.clk(clk),.pixel_clk(pixel_clk),.reset(reset),.active(active),.starting(1'b0),.failed(1'b0),.columns_132(wide),.rdm_active(1'b0),.tape_fault(1'b0),.cartridge_present(1'b0),
         .ps2_key(key),.tx_data(tx),.tx_toggle(tt),.rx_toggle(rt),
         .tx_ready(ready),.rx_valid(valid),.rx_data(rx),.input_overrun(overrun),
-        .x(10'd0),.y(10'd0),.rgb());
+        .x(11'd0),.y(10'd0),.rgb());
     task tick;begin @(negedge clk);end endtask
     task event_key(input [7:0] code,input pressed);
         begin key={~key[10],pressed,1'b0,code};tick;tick;end
@@ -29,7 +31,7 @@ module terminal_tb;
     endtask
     integer i;
     initial begin
-        repeat(4) tick;reset=0;active=1;repeat(3962) tick;
+        repeat(4) tick;reset=0;active=1;repeat(4226) tick;
         if(!ready) $fatal(1,"Terminal clear did not release backpressure");
         stroke(8'h23);stroke(8'h4a);receive("D");receive("/");
         event_key(8'h12,1);stroke(8'h16);event_key(8'h12,0);receive("!");
@@ -41,20 +43,22 @@ module terminal_tb;
         if(!overrun) $fatal(1,"Full input FIFO did not report overflow");
         for(i=0;i<64;i=i+1) receive("A");
         if(valid) $fatal(1,"Overflow overwrote buffered keys");
-        active=0;tick;tick;active=1;repeat(3962) tick;
+        active=0;tick;tick;active=1;repeat(4226) tick;
         for(i=0;i<79;i=i+1) send("X");
         if(dut.cx!==79 || dut.cy!==0) $fatal(1,"Terminal wrapped before column 80");
         send("Y");
         if(dut.cx!==0 || dut.cy!==1 || dut.cells[79]!=="Y") $fatal(1,"80-column wrap failed");
         send("Z");
         if(dut.cells[132]!=="Z") $fatal(1,"Wrapped character address wrong");
-        active=0;tick;tick;active=1;repeat(3962) tick;
-        for(i=0;i<31;i=i+1) begin send("A"+i);send(13);send(10);end
+        active=0;tick;tick;active=1;repeat(4226) tick;
+        for(i=0;i<33;i=i+1) begin send("A"+i);send(13);send(10);end
         while(!ready) tick;
-        if(dut.top!==2 || dut.cy!==29 || dut.cx!==0 ||
-           dut.cells[264]!=="C" || dut.cells[0]!=="_" || dut.cells[132]!==" ")
+        if(dut.top!==2 || dut.cy!==31 || dut.cx!==0 ||
+           dut.cells[264]!=="C" || dut.cells[0]!=="a" || dut.cells[132]!==" ")
             $fatal(1,"Terminal scroll dropped/reordered lines");
-        wide=1;active=0;tick;tick;active=1;repeat(3962) tick;
+        repeat(8)@(negedge pixel_clk);
+        if(dut.view_skip!==8)$fatal(1,"80-column viewport did not follow bottom cursor");
+        wide=1;active=0;tick;tick;active=1;repeat(4226) tick;
         for(i=0;i<131;i=i+1) send("X");
         if(dut.cx!==131 || dut.cy!==0) $fatal(1,"Terminal wrapped before column 132");
         send("Y");send("Z");

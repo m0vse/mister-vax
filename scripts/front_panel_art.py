@@ -1,7 +1,7 @@
 """Generate original indexed pixel art for the MiSTer 11/750 panel.
 
-No photographed pixels or external fonts. Low nibble is a palette index;
-upper five bits select a live lamp or switch-position overlay.
+No photographed pixels. A four-bit background and small pointer-coverage ROM
+retain native-resolution detail without doubling the panel RAM-block footprint.
 """
 from pathlib import Path
 import hashlib
@@ -22,30 +22,45 @@ FONT = dict(zip('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-: .', (
 
 
 def generate(path):
-    width,height=640,128
-    pixels=[0]*(width*height)
-    def dot(x,y,c,overlay=0):
-        if 0<=x<width and 0<=y<height: pixels[y*width+x]=(overlay<<4)|c
+    from collections import Counter
+    from terminal_font import hd_font
+    width,height,ss=1024,208,4
+    scale=8/5
+    sw=width*ss
+    canvas=[0]*(sw*height*ss)
+    pointers=[[0]*(64*ss*64*ss) for _ in range(13)]
+    regions=[]
+    glyphs=hd_font()
+    def paint(target,stride,x,y,w,h,value):
+        x0=max(0,round(x*ss));y0=max(0,round(y*ss))
+        x1=min(stride,round((x+w)*ss));y1=min(len(target)//stride,round((y+h)*ss))
+        for yy in range(y0,y1):
+            target[yy*stride+x0:yy*stride+x1]=[value]*(x1-x0)
     def rect(x,y,w,h,c,overlay=0):
-        for yy in range(y,y+h):
-            for xx in range(x,x+w): dot(xx,yy,c,overlay)
+        paint(canvas,sw,x*scale,y*scale,w*scale,h*scale,(overlay<<4)|c)
     def circle(x,y,r,c,overlay=0):
-        for yy in range(-r,r+1):
-            for xx in range(-r,r+1):
-                if xx*xx+yy*yy<=r*r: dot(x+xx,y+yy,c,overlay)
+        cx=x*scale*ss;cy=y*scale*ss;radius=r*scale*ss
+        for yy in range(max(0,round(cy-radius)),min(height*ss,round(cy+radius)+1)):
+            for xx in range(max(0,round(cx-radius)),min(sw,round(cx+radius)+1)):
+                if (xx-cx)**2+(yy-cy)**2<=radius**2:
+                    canvas[yy*sw+xx]=(overlay<<4)|c
     def line(x,y,dx,dy,c,overlay):
-        n=max(abs(dx),abs(dy))
+        # Small antialiased masks keep live pointer detail out of the large
+        # background ROM. 13 positions, 64x64 pixels, two coverage bits.
+        target=pointers[overlay-7];n=max(abs(dx),abs(dy))
         for i in range(3,n+1):
-            xx=x+round(dx*i/n); yy=y+round(dy*i/n)
-            rect(xx,yy,2,2,c,overlay)
+            paint(target,64*ss,32+dx*i/n*scale,32+dy*i/n*scale,
+                  2*scale,2*scale,1)
     def text(x,y,s,c=5,overlay=0,sy=1):
+        nx=x*scale;ny=y*scale
+        if 7<=overlay<=19:
+            regions.append((round(nx),round(ny),round(nx+len(s)*9),round(ny+13*sy),overlay))
         for ch in s.upper():
-            glyph=FONT[ch]
-            for yy in range(7):
-                row=int(glyph[yy*2:yy*2+2],16)
-                for xx in range(5):
-                    if row & (16>>xx): rect(x+xx,y+yy*sy,1,sy,c,overlay)
-            x+=6
+            for yy,row in enumerate(glyphs[ord(ch)*16:ord(ch)*16+13]):
+                for xx in range(6):
+                    if row&(32>>xx):
+                        paint(canvas,sw,nx+xx*1.5,ny+yy*sy,1.5,sy,(overlay<<4)|c)
+            nx+=9
     rect(12,9,616,88,2);rect(14,11,612,84,1)
     rect(10,97,620,4,3);rect(17,13,606,2,3)
     for i,ch in enumerate('DIGITAL'):
@@ -75,11 +90,52 @@ def generate(path):
     for i,(dx,dy) in enumerate(((0,-11),(-8,-8),(8,8),(8,-8),(-8,8))): line(596,55,dx,dy,2,15+i)
     for cx in (490,541,596): circle(cx,55,2,3)
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
-    # Explicit 17-bit address depth avoids implicit Quartus ROM padding.
-    pixels += [0]*(131072-len(pixels))
-    path.write_text(''.join(f'{p:09b}\n' for p in pixels))
+    palette=[0x080a0b,0x1b1d1b,0x30332e,0x4b4e46,0x8b8d7e,
+             0xb9b8a3,0xd1d0bc,0x163a29,0x482624,0xb7b49a]
+    static={i:color for i,color in enumerate(palette[:7])}
+    static.update({14:0x64675e,15:0xa2a598})
+    def mapped(code):
+        tag,color=divmod(code,16)
+        if tag in (1,2):return 7
+        if tag==3:return 8
+        if tag==4:return 9
+        if tag==5:return 12
+        if tag==6:return 11
+        if tag==23:return 13
+        if 7<=tag<=19:return 10
+        return color
+    def pixel(samples):
+        counts=Counter(samples);dominant,count=counts.most_common(1)[0]
+        if count==ss*ss or (dominant>>4 and count>=ss*ss//2):return mapped(dominant)
+        rgb=[sum(((palette[code&15]>>shift)&255)*n for code,n in counts.items())//(ss*ss)
+             for shift in (16,8,0)]
+        return min(static,key=lambda i:sum((a-((static[i]>>shift)&255))**2 for a,shift in zip(rgb,(16,8,0))))
+    pixels=[]
+    for y in range(height):
+        for x in range(width):
+            samples=[canvas[(y*ss+dy)*sw+x*ss+dx] for dy in range(ss) for dx in range(ss)]
+            pixels.append(pixel(samples))
+    pixels += [0]*(262144-len(pixels))
+    path.write_text(''.join(f'{p:04b}\n' for p in pixels))
+    masks=[]
+    for target in pointers:
+        for y in range(64):
+            for x in range(64):
+                covered=sum(target[(y*ss+dy)*64*ss+x*ss+dx] for dy in range(ss) for dx in range(ss))
+                masks.append((covered*3+ss*ss//2)//(ss*ss))
+    masks += [0]*(65536-len(masks))
+    mask_path=path.parent/'pointers.mem'
+    mask_path.write_text(''.join(f'{p:02b}\n' for p in masks))
+    terms=[]
+    for x0,y0,x1,y1,tag in regions:
+        name,index=('boot_position',tag-7) if tag<=10 else ('action_position',tag-11) if tag<=14 else ('key_position',tag-15)
+        terms.append(f'if(px>={x0} && px<{x1} && py>={y0} && py<{y1} && {name}=={index})lit=1;')
+    region_path=path.parent/'label-regions.vh';region_path.write_text('\n'.join(terms)+'\n')
     return {'file':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
-            'width':width,'height':height,'bits_per_pixel':9,'address_depth':len(pixels),'source':'procedural original artwork'}
+            'width':width,'height':height,'bits_per_pixel':4,'address_depth':len(pixels),
+            'pointers_sha256':hashlib.sha256(mask_path.read_bytes()).hexdigest(),
+            'label_regions_sha256':hashlib.sha256(region_path.read_bytes()).hexdigest(),
+            'source':'procedural supersampled artwork with public-domain X11 Fixed labels'}
 
 if __name__=='__main__':
     import sys
