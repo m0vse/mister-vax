@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/apullin/xls_8085",
+  "commit": "c8f100dbbd8be6ecffc90a6ea565bad28c8ff620",
+  "license": "MIT (declared in upstream README)",
+  "scope": "FSM core evaluation; not a complete RDM implementation or timing-compatible 8085 replacement",
+  "files": {
+    "i8085/i8085_cpu.v": "e70103c8372837a011cecc427f6c37f5575347296fccc3e4d525e046755cb457",
+    "i8085/i8085_core_parity_opt.v": "10bb2489acd63a3e9947a247269871297c47ab85e878a9130959cb88087c3743",
+    "i8085/i8085_decode.v": "43f1d1fd371b49367b54644ab850edf2f7360fd7b3d1aec4fa135fa564f95961",
+    "README.md": "a31f797e9e17edc53c69c07b0cf01e7b71bd5cfd0d3ddea41db452e9e19d856d"
+  }
+}

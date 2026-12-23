@@ -65,7 +65,9 @@ blocks. Tape read/open routines explicitly depend on RDM system services
 4. Integrate cartridge selection and terminal ownership into MiSTer, synthesize
    and fit, then test the same sequence on hardware.
 
-No 8085 RTL core or complete RDM peripheral implementation is integrated yet.
+An existing 8085 core now runs the ROM's initial memory checks in a simulation
+fixture, described below. No complete RDM peripheral implementation or MiSTer
+RDM CPU integration is present yet.
 The L0006 circuit drawings remain unavailable; the recovered ROM improves the
 software evidence but does not replace schematic verification of electrical
 timing. Direct monitor entry with supplied service stubs would be an intermediate
@@ -74,3 +76,61 @@ experiment, not the cartridge-boot milestone above.
 This path concerns the RDM Micro DPM/MIC cartridges. Booting VAX-native
 standalone diagnostics through the VAX console is a separate path and depends
 on additional VAX instruction and I/O support.
+
+## Existing FPGA CPU candidates
+
+Initial source review and local testing, December 2026:
+
+| Candidate | Evidence and current suitability |
+| --- | --- |
+| [apullin/xls_8085](https://github.com/apullin/xls_8085), FSM `i8085` | README declares MIT. At commit `c8f100dbbd8be6ecffc90a6ea565bad28c8ff620`, `make test-i8085` passes 60 tests locally. Provides RIM/SIM, serial signals and interrupt interfaces. Leading candidate for a ROM execution experiment; no independent complete conformance claim. |
+| [malisaber/8085-Core](https://github.com/malisaber/8085-Core) | MIT-licensed VHDL, multiplexed bus and interrupt logic. ALU explicitly leaves DAA as a stub, so it needs work before acceptance as a general 8085. |
+| [debtanu09/my8085](https://github.com/debtanu09/my8085) | MIT, but explicitly limited to 18 instructions. Insufficient for the RDM firmware. |
+| [swarupJU/MicroP8085](https://github.com/swarupJU/MicroP8085) | Apache-2.0, educational subset; documented lack of interrupts prevents direct RDM use. |
+| [scottlbaker/8085-SOC](https://github.com/scottlbaker/8085-SOC) | Describes a running FPGA SoC, but the inspected repository contains README/license and bitmaps without reusable CPU RTL. |
+| [AMU-MTECH/8085-fpga](https://github.com/AMU-MTECH/8085-fpga) | Despite its repository name, the supplied design describes an 8080/vm80a. Additional 8085 behavior would be needed. |
+
+Reusing a core is the preferred route. Its native tests are an initial filter;
+acceptance must also cover the original ROM, interrupt acceptance/masking,
+stack byte addressing, peripheral wait behavior and fault detection. The
+candidate FSM exposes a separate two-byte stack-write port, so the RDM adapter
+must support odd as well as even stack addresses. A read-only firmware audit
+and a passing CPU unit suite do not establish a working RDM board.
+
+## Original ROM startup regression
+
+`python3 scripts/run_rdm_startup.py --fetch` fetches the pinned FSM core and
+its upstream README, verifying each file against `firmware/rdm-cpu.json`.
+The `rdm-startup` CI job runs the same test. CPU sources are cached under
+`downloads/rdm-cpu/`, without changing or committing them here.
+
+The baseline starts the actual core at reset address 0000 with the unchanged
+8192-byte ROM. Behavioral RAM covers 8000–B7FF and initially contains A5;
+the fixture never sets CPU registers or substitutes firmware instructions.
+Registered memory reads and byte-addressed stack writes connect the core.
+The ROM executes its initial RAM test, full additive checksum and patterned
+RAM tests, reaching 00A2 after 17,019,402 core clock cycles locally. That
+address is the call to the next initialization routine, before peripherals
+are initialized. Successful execution must visit both patterned-test entry
+points and the checksum success path, and leave startup status 00 at 8000.
+
+Two fault runs exercise the original firmware's failure paths: a flipped
+bit in ROM byte 1FFF must produce status FE, and a read fault at RAM 9400
+must produce status FF. These are diagnostic status bytes at this checkpoint,
+not a claim that an error message has appeared on a terminal.
+
+Only the two initial maintenance/control writes are accepted before stopping;
+other unmapped accesses fail. UARTs, interrupt sources and DPM connections
+are not modeled. The reported cycle count is for the candidate FSM interface,
+not physical 8085 T-state timing. Reports and simulator logs are under
+`reports/diagnostics/rdm-startup/`. This regression establishes an initial
+ROM-on-RTL execution milestone, not a working `RDM>` prompt or TU58 boot.
+
+Source review also found a qualification issue beyond this startup test: the
+FSM wrapper checks `int_req` only in its halted paths, and those paths do not
+drive a return-address stack write. Its normal instruction path does not
+accept interrupts. Thus it is suitable for this interrupt-free ROM experiment,
+but cannot yet be accepted for the full RDM. The same repository's `j8085`
+variant has a separate interrupt path with a stack write; that implementation
+needs independent testing before use. The upstream feature description alone
+is insufficient evidence of interrupt correctness.

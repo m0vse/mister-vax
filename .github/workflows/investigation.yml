@@ -83,6 +83,34 @@ jobs:
           name: verified-ka750-rom
           path: downloads/ka750/
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-rdm-rom
+          path: downloads/rdm/
+          retention-days: 7
+  rdm-startup:
+    needs: firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-rdm-rom
+          path: downloads/rdm/
+      - uses: actions/cache@v4
+        with:
+          path: downloads/rdm-cpu/
+          key: rdm-cpu-${{ hashFiles('firmware/rdm-cpu.json') }}
+      - name: Original RDM startup on 8085 RTL with RAM and ROM fault checks
+        run: python3 scripts/run_rdm_startup.py --fetch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rdm-startup
+          path: reports/diagnostics/rdm-startup/
+          retention-days: 7
   dpm-diagnostics:
     needs: firmware
     runs-on: ubuntu-24.04
