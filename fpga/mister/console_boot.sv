@@ -1,4 +1,4 @@
-// RDM maintenance entry into the original console, not full power-up boot.
+// Reset and release the CPU. The original CCS selects the power-on action.
 module mister_console_boot(
     input clk,reset,start,cancel,
     input [7:0] read_data,

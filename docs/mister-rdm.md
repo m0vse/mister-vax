@@ -2,11 +2,12 @@
 
 The MiSTer boundary includes the corrected 8085, unchanged 8 KiB RDM firmware,
 14 KiB RAM, four 8251 register interfaces and a synthesizable read-only TU58
-controller. RDM ROM/RAM and a replaceable 256 KiB cartridge use synchronous
-block RAM. The RDM owns the existing DPM/MIC/CCS maintenance bus while selected;
-OSD actions switch ownership back to the VAX console or CPU smoke tests.
-The original RDM starts by default with an empty slot. Load the DPM cartridge
-from the F12 menu before executing TE/C.
+controller. The RDM ROM and RAM use block memory. The mounted 256 KiB
+cartridge uses DDR3. The VAX powers up first. With the action switch set to
+HALT, wait for `>>>`, mount the DPM cartridge via F12 and press Ctrl+D.
+The RDM takes the maintenance bus and receives that byte on its local UART.
+Use Panel Reset to start the VAX again. Changing the cartridge while the
+VAX owns the console does not hand the bus to the RDM.
 
 `python scripts/check_mister_rdm.py` cold-boots the exact prepared synthesis RTL.
 Only HPS/PLL and DDR backing are test stimulus models. It enters Ctrl/D through
@@ -17,7 +18,7 @@ requires an error-free return to MIC> and all six original WH readbacks, and
 captures the actual video stream. A second cold boot disables manual WH
 capture and requires the monitor's original error 005C in test 03/subtest 01;
 timeouts and clock errors do not count as fault detection. The first run also
-downloads the MIC tape through the HPS byte interface, checks every cartridge
+mounts the MIC tape through the HPS S0 sector interface, checks every cartridge
 byte and the displayed label selection, and checks eject/truncated-download
 handling. The controller also runs the independent RSP/MRSP packet, checksum,
 flow-control, odd-length, addressing and error regressions under Icarus.

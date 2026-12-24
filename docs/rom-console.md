@@ -5,28 +5,32 @@ The 8085 belongs to the optional remote diagnostic module. The pinned physical
 CCS image already contains the normal console. There is no host command parser
 or synthetic `>>>` prompt in this implementation.
 
-F12 **Start VAX ROM console** resets the CPU integration boundary, uses the
-original ECKAA CMI-disable helper, calls unchanged ROM `IN.INIT` at `0879`,
-sets PC to two with a maintenance microinstruction, and enters unchanged
-`CN.TYPE.PC` at `0884`. That routine displays PC minus two, followed by the
-halt code and the real prompt:
+The MiSTer waits for installed RAM initialization and releases the CPU
+clock by clearing DCSCR at F802 after reset. No diagnostic-store program
+or console characters are supplied. The CCS starts at zero. The path
+matches `INIT.MIC` BO.POWER_UP and `UVERFY.MIC` MV.TEST. TEMP0 starts at
+00080000 and decrements for 524288 M cycles while I/O reset is asserted.
+DEC labels this the 70 ms wait. The slower MiSTer clock stretches it.
+After ACLO clears, the ROM clears the cold-start flag, runs microverify,
+initializes the CPU and samples the panel action. With HALT selected:
 
 ```
-00000000  03
+%%
+
+00000000  16
 >>>
 ```
 
-This is a maintenance entry, bypassing power-up microverify and memory sizing.
-It does not claim that the full original cold-start sequence works. The boot
-helper and ROM are separately hashed in the build provenance. The physical ROM
-allocation around `081F` differs from the revision-98 listing: the helper's
-PC=2 instruction uses the listing's documented datapath controls, rather than
-assuming that ROM address still holds the same instruction. No ROM bytes change.
+The percent signs bracket microverify. Halt code 16 comes from the
+power-on HALT branch. The earlier maintenance-entry harness still used
+for isolated console tests prints 03. See the [DEC installation guide,
+sections 1.2.2–1.2.4](https://bitsavers.org/pdf/dec/vax/750/AA-K410C-TE_VAX-11_750_Software_Installation_Guide_198212.pdf#page=14)
+for the action switch, device selector and initialize button.
 
 ## Interactive checks
 
-Keep the key switch at Local. After choosing the console action, type on the
-MiSTer keyboard. The front panel stays at the top, with a 40-column scrolling
+Keep the key switch at Local. Wait for the prompt and type on the
+MiSTer keyboard. The front panel stays at the top, with a selectable 80/132-column scrolling
 terminal below it. Input is buffered; console output comes from the CPU's
 CON transmit register. Return, Backspace, Ctrl and Shift are supported.
 
@@ -39,18 +43,17 @@ CON transmit register. Return, Backspace, Ctrl and Shift are supported.
       G      00000001      89ABCDEF
 ```
 
-Use **Core Reset (service)** to leave the console, or choose **Run CPU smoke
-tests** to return to the diagnostic display. Starting the console again resets
-its terminal and reruns initialization. Register power-up contents are not
-promised: deposit a value before testing its readback.
+Use **Panel Reset** to start over. The Service menu holds manual
+register downloads and CPU smoke tests. At `>>>`, Ctrl+D transfers input
+to the original RDM. While a VAX program runs, Ctrl+D stays with the CPU.
+MiSTer F12 mounts TU58 cartridges in S0. Open the picker and press Backspace
+with an empty search field to eject. The SSH launcher uses that same slot.
 
-[CMI main RAM](cmi-main-ram.md) now supports physical-memory deposit/examine,
-partial writes and nonexistent-memory error recovery, with selectable installed
-capacity. Boot devices, full UBI interrupt handling, PCS and remote diagnostics
-are still absent. [START and CONTINUE](ram-program-execution.md) now execute a
-tested MOVL/INCL/HALT program from RAM. Virtual memory, the remaining ISA and
-BOOT remain further bring-up work; service Reset recovers a stalled command. The MiSTer
-keyboard is connected locally; external UART routing is not implemented.
+[CMI main RAM](cmi-main-ram.md) supports physical-memory deposit/examine,
+partial writes and nonexistent-memory error recovery. [START and
+CONTINUE](ram-program-execution.md) execute a tested MOVL/INCL/HALT program.
+The original TU58 loader on CON05 accepts `B/800`. Disk boot is still under
+development.
 
 ## Recovered hardware connections
 

@@ -38,22 +38,29 @@ case ${1:-help} in
         fi
         [[ $# == 2 && $2 =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a single cartridge filename"
         name=$2
-        case ${name,,} in *.tap|*.bin) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
+        case $name in *.[Tt][Aa][Pp]|*.[Bb][Ii][Nn]) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
         matches=()
         for d in "$games" "$games/console" "$games/diagnostics"; do
             if [[ -f $d/$name ]]; then matches+=("$d/$name"); fi
         done
         [[ ${#matches[@]} == 1 ]] || die "Cartridge missing or ambiguous: $name"
         image=${matches[0]}
-        [[ $(stat -c %s "$image") == 262144 ]] || die "Expected a 256 KiB TU58 cartridge"
+        [[ $(wc -c < "$image") -eq 262144 ]] || die "Expected a 256 KiB TU58 cartridge"
         # Main resolves the RBF from the SD root. An absolute tape path
         # avoids prepending the core games directory a second time.
         # The games directory may be backed by a read-only archive.
         launcher=$root/Scripts/VAX750-Remote.mgl
         tmp=$(mktemp "$launcher.XXXXXX")
         trap 'rm -f "$tmp"' EXIT
-        printf '<mistergamedescription>\n<rbf>%s</rbf>\n<file delay="2" type="f" index="2" path="%s"/>\n</mistergamedescription>\n' \
-            "${rbf%.*}" "$image" > "$tmp"
+        # S0 keeps the F12 filename and Backspace eject in sync. Older
+        # download-only builds can still be selected with VAX_TU58_SLOT=F2.
+        case ${VAX_TU58_SLOT:-S0} in
+            S0) kind=s; slot=0 ;;
+            F2) kind=f; slot=2 ;;
+            *) die "Expected VAX_TU58_SLOT=S0 or F2" ;;
+        esac
+        printf '<mistergamedescription>\n<rbf>%s</rbf>\n<file delay="2" type="%s" index="%s" path="%s"/>\n</mistergamedescription>\n' \
+            "${rbf%.*}" "$kind" "$slot" "$image" > "$tmp"
         mv -f "$tmp" "$launcher"
         load "$launcher"
         ;;

@@ -3,6 +3,10 @@
 // Only the external HPS transport and PLL are replaced with stimulus sources.
 `include "support/mister_pll_model.sv"
 module hps_io #(parameter CONF_STR="")(
+    output reg img_mounted=0,output reg [63:0] img_size=0,
+    input [31:0] sd_lba[1],input [5:0] sd_blk_cnt[1],input [7:0] sd_buff_din[1],
+    input sd_rd,sd_wr,output reg sd_ack=0,sd_buff_wr=0,
+    output reg [13:0] sd_buff_addr=0,output reg [7:0] sd_buff_dout=0,
     output [10:0] ps2_key,
     input clk_sys,inout [45:0] HPS_BUS,output [127:0] status,
     output [1:0] buttons,output ioctl_download,ioctl_wr,
@@ -98,7 +102,7 @@ module mister_package_tb;
             readback("wh-byte-0",patterns[n][7:0],8'hff);
             if(n==0) begin
                 dut.hps_io.controls[9]=1;settle;
-                if(dut.reset!==1 || dut.machine.execution.holding!==0 || dut.rdm_active!==1)
+                if(dut.reset!==1 || dut.machine.execution.holding!==0 || dut.rdm_active!==0)
                     $fatal(1,"Local panel Reset did not clear captured CPU result");
                 dut.hps_io.controls[9]=0;settle;
             end
@@ -107,7 +111,7 @@ module mister_package_tb;
                 if(dut.reset!==0 || dut.machine.execution.holding!==patterns[n])
                     $fatal(1,"Secure panel Reset changed CPU capture");
                 dut.hps_io.controls[9]=0;service_reset;
-                if(dut.machine.execution.holding!==0 || dut.rdm_active!==1)
+                if(dut.machine.execution.holding!==0 || dut.rdm_active!==0)
                     $fatal(1,"Secure service Reset failed");
             end
             $display("PASS: actual emu downloader, literal-%08x, four WH bytes, STOP/pointer/trace",patterns[n]);

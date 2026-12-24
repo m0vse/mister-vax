@@ -10,13 +10,15 @@ Core file: `@RBF@`
    SD card, keeping existing files.
 2. Select the supplied VAX750 RBF in the Computer menu.
 3. In F12, set Key switch **Local**, Boot device **A**, Power-on action **Halt**.
-4. Choose **Start VAX ROM console**. The menu closes automatically.
+4. Close F12. The VAX ROM console starts automatically.
 
 The original front-panel artwork stays at the top. Below it is a scrolling
 terminal. After initialization, the actual CPU ROM should print:
 
 ```
-00000000  03
+%%
+
+00000000  16
 >>>
 ```
 
@@ -52,12 +54,11 @@ edit/cancel a line. Shift and Ctrl keys are passed through the local terminal.
 
 ## Reset and diagnostics
 
-**Core Reset (service)** leaves the console and returns to the readable
-hardware diagnostic screen. **Start VAX ROM console** starts a fresh terminal
-session and reruns console initialization. The console also stops when a
+**Panel Reset** starts a fresh terminal session and reruns initialization.
+The Service menu contains the manual diagnostic tools. The console stops when a
 register-write file is loaded or CPU smoke tests are selected.
 
-**Run CPU smoke tests** executes the existing six original microprograms.
+**Service → Run CPU smoke tests** executes the existing six original microprograms.
 Expect green **PASS — ALL 54 COMPARISONS**, CPU HALTED, and WH `0000FFFF`.
 This remains a datapath smoke test, not the complete VAX CPU self-test.
 
@@ -73,14 +74,16 @@ included under `games/VAX750/Diagnostics/`. To check the panel reset lock:
 
 ## Scope of this image
 
-This is a maintenance entry to the real console: the original ECKAA
-CMI-disable helper and ROM IN.INIT run, then the console's original entry point
-is invoked. Full power-up microverify and memory sizing have not run.
+The original control store starts at zero. With HALT selected, the first
+`%` starts microverify, the second marks successful completion and halt
+code `16` identifies power-on HALT. The FPGA clock is slower than DEC's.
+Wait for `>>>` before entering commands. Use **Panel Reset** after changing
+the power-on action to apply it without ejecting media.
 
-CMI main RAM, boot devices, full UBI interrupts, PCS and remote diagnostic
-transport remain unimplemented. Use `/G` register commands for this image.
-Memory EXAMINE/DEPOSIT, START, CONTINUE and BOOT can stall on the missing
-hardware; service Reset recovers. External UART routing is not implemented.
+Physical-memory access, small RAM programs and the TU58 loader are supported.
+To enter the loader, mount `CON05.TAP` in **TU58 cartridge** and type
+`B/800` at `>>>`. Use Ctrl+D at `>>>` for RDM diagnostics. Full disk
+boot and complete peripheral support are still in development.
 
 CI checks the real keyboard/ROM/CPU/console/terminal path, register round trips,
 existing diagnostic comparisons, synthesis and analyzed internal timing. It

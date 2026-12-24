@@ -32,17 +32,16 @@ state. The paper display and keyboard work at the same time.
 Use `bash vax750-ssh.sh start` for an empty drive or
 `bash vax750-ssh.sh mount BE-S030M-DE.TAP` to load the MIC cartridge.
 Both commands reload the core and discard the current session. The
-launcher uses MiSTer's MGL file download slot F2. Extra raw 262144-byte
+launcher uses MiSTer's MGL mounted image slot S0. For older download-only cores, set `VAX_TU58_SLOT=F2`. Extra raw 262144-byte
 TU58 images go under `games/VAX750/Cartridges` with simple filenames
 containing letters, digits, dots, underscores or hyphens.
 
 ### Local use
 
 1. Extract the ZIP and copy `_Computer` and `games` to the root of your MiSTer SD card.
-2. Launch `@RBF@`. In F12 → **Load TU58 cartridge**, select `BE-S029O-DE.TAP`
+2. Launch `@RBF@`. In F12 → **TU58 cartridge**, select `BE-S029O-DE.TAP`
    from the supplied diagnostic cartridges. Its label appears inside the TU58 slot.
-3. The RDM starts automatically. Keep the key switch at **Local**.
-   F12 → **Start RDM console** restarts it if needed.
+3. Keep the key switch at **Local** and wait for the VAX console prompt `>>>`.
 4. Press **Ctrl+D**. The original ROM performs its memory checks, prints the CPU
    status and displays `RDM>`. Keyboard input can queue while it starts.
 5. Type **TE/C** and press Enter. Wait for the tape transfer to finish. Success is:
@@ -91,18 +90,18 @@ with plain `DI` remains under development.
 
 ## Replace or eject a cartridge
 
-F12 → **Load TU58 cartridge** accepts a raw 262,144-byte `.TAP` or `.BIN` image.
+F12 → **TU58 cartridge** accepts a raw 262,144-byte `.TAP` or `.BIN` image.
 The package includes 20 preserved diagnostic/update and console cartridges in
 `games/VAX750/Cartridges`. Cartridge contents are stored in the MiSTer DDR3 memory.
 
-Loading restarts the RDM and clears the terminal. The slot shows `LOADING`
+Changing media leaves the VAX console running. In RDM mode it restarts the RDM. The slot shows `LOADING`
 until a complete image arrives. Recognized tapes show their printed ID;
 other valid images show `USER TAPE`. The pinned MiSTer framework supplies no
 full filename. CRC32 selects known labels; package SHA-256 hashes establish
 source provenance. Incomplete, oversized or nonsequential downloads remain
 unmounted, preventing partial media from appearing loaded.
 
-**Eject TU58 cartridge** makes the slot empty and restarts the RDM. Press
+Open **TU58 cartridge** and press Backspace with the search field empty to eject. Press
 Ctrl+D to return to `RDM>`. Reload a cartridge before using tape commands.
 A service reset preserves the cartridge contents. Reload the DPM TAP file to restore that cartridge after replacing it.
 
@@ -135,14 +134,12 @@ See `evidence/cartridges.json` for source URLs, descriptions, lengths and hashes
 
 ## Existing console and tests
 
-F12 → **Start VAX ROM console** and **Run CPU smoke tests** select the existing
-paths and release the RDM's maintenance-bus ownership. Their instructions are
-in `VAX-CONSOLE-AND-SMOKE-TESTS.md`. Select **Start RDM console** to return.
-The original RDM CPU-channel forwarding, remote modem and full breakpoint/
-timer hardware remain further work; use the explicit console selector.
+The CPU console starts automatically. Use **Panel Reset** with the key at
+**Local** to return to it. At `>>>`, Ctrl+D hands the terminal to the RDM.
+Use **Service** for CPU smoke tests and register downloads. See
+`VAX-CONSOLE-AND-SMOKE-TESTS.md` for the manual checks.
 
 If startup fails, record the displayed text, cartridge ID and key setting.
-Use **Start RDM console** to restart without reloading the cartridge. A brief fault message appears if a latched RDM/TU58 fault occurs.
 
 The original TU58 protocol and RDM register definitions informed the interfaces.
 Complete L0006 schematics remain unavailable, so the functional maintenance

@@ -151,7 +151,7 @@ class PackageTest(unittest.TestCase):
             prefix='mister-vax-test-1111111/'
             self.assertTrue(json.loads(z.read(prefix+'manifest.json'))['original_rom_console'])
             guide=z.read(prefix+'README-FIRST.md').decode()
-            self.assertIn('Start VAX ROM console',guide)
+            self.assertIn('VAX ROM console starts automatically',guide)
             self.assertIn('D/G 0 12345678',guide)
             self.assertNotIn('@SHORT@',guide)
             self.assertEqual(z.read(prefix+'guide/rom-console-screen.png'),b'original ROM terminal')

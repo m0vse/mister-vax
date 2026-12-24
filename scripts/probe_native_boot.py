@@ -13,7 +13,10 @@ from check_rom_console import build_verilator
 def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
         fast_tape=False, require_directory_copy=False, require_boot58=False,
-        manual_loader=False, early_rom=False, require_prompt=False, require_vmb=False):
+        manual_loader=False, early_rom=False, require_prompt=False, require_vmb=False,
+        automatic=False):
+    if automatic and (manual_loader or require_vmb):
+        raise ValueError("Panel BOOT cannot specify /800")
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
@@ -30,6 +33,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     if len(tape)!=entries[0]['bytes'] or digest!=entries[0]['sha256']:
         raise ValueError('Boot tape hash mismatch')
     name='native-boot-checkpoint' if checkpoint else 'native-boot'
+    if automatic:
+        name+='-automatic'
     if fast_tape:
         name+='-fast-tape'
     if manual_loader:
@@ -50,6 +55,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     exe=build_verilator(report,reuse=reuse,fast_tape=fast_tape)
     log_path=report/'execution.log'
     command=[str(exe),'+VAX_BOOT_TAPE='+str(tape_hex),f'+VAX_BOOT_BUDGET={budget}']
+    if automatic:
+        command.append('+VAX_BOOT_AUTOMATIC')
     if checkpoint:
         command.append('+VAX_BOOT_CHECKPOINT')
     if require_rom_copy:
@@ -82,6 +89,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     summary=re.search(r'NATIVE BOOT PROBE (\d+) M clocks, CS=([0-9a-f]+) TU58 reads=(\d+) transcript=(.*?)(?=\n- |\Z)',log,re.S)
     evidence={'source_revision':inputs['source_revision'],'tape':tape_name,'tape_sha256':digest,
               'accelerated_tape_pacing':fast_tape,
+              'automatic_panel_boot': automatic,
               'early_boot_rom':early_rom,
               'returncode':result.returncode,'probe_completed':bool(summary),
               'xb_tb_parity_completed':'BOOT CHECKPOINT:' in log,
@@ -124,7 +132,8 @@ if __name__=='__main__':
     parser.add_argument('--manual-loader',action='store_true',help='Boot with B/800 to skip DEFBOO.CMD')
     parser.add_argument('--early-rom',action='store_true',help='Use the early MS750 bootstrap ROM')
     parser.add_argument('--budget',type=int,default=40000000)
+    parser.add_argument('--automatic',action='store_true',help='Select BOOT on the front panel without console input')
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
                                 args.fast_tape,args.require_directory_copy,args.require_boot58,
-                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb)
+                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic)

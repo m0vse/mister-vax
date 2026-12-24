@@ -370,6 +370,13 @@ module mister_rom_console_tb #(
     endtask
     localparam string VMB_LOAD_COMMAND="LOAD VMB.EXE/START:200";
     integer f,pixels,reads_before_vmb;
+    integer delay_cycles=0;
+    reg saw_zero=0,saw_verify=0,auto_boot=0;
+    always @(posedge dut.m_clock) if(dut.console_active && !dut.boot_reset && !dut.reset) begin
+        if(rom_cycles<=2 && dut.cs==0) saw_zero=1;
+        if(!saw_verify && dut.cs==14'h800) delay_cycles=delay_cycles+1;
+        if(dut.cs==14'h162c) saw_verify=1;
+    end
     initial begin
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
@@ -384,23 +391,32 @@ module mister_rom_console_tb #(
         require_boot58=$test$plusargs("VAX_BOOT_REQUIRE_BOOT58");
         require_boot58_prompt=$test$plusargs("VAX_BOOT_REQUIRE_BOOT58_PROMPT");
         require_vmb_copy=$test$plusargs("VAX_BOOT_REQUIRE_VMB_COPY");
-        if(boot_probe) dut.pll.pixel_enabled=0;
+        auto_boot=$test$plusargs("VAX_BOOT_AUTOMATIC");
+        if(auto_boot) dut.hps_io.controls[5:4]=1;
+        dut.pll.pixel_enabled=0;
         if(boot_probe) $readmemh("rom/ka750_boot.hex",expected_boot_rom);
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
         if(boot_probe) mount_boot_tape;
-        dut.hps_io.controls[11]=1;repeat(8) @(negedge clk);dut.hps_io.controls[11]=0;
-        expect_text(">>>");
-        if(!contains("00000000  03")) $fatal(1,"Maintenance console entry did not initialize PC: %s",transcript);
-        while(dut.boot_busy) @(negedge clk);
-        if(dut.boot_failed || !saw_init || !saw_console || rom_cycles<2979)
-            $fatal(1,"Original IN.INIT/console path not executed");
+
+        // INIT.MIC executes the complete 0x80000 countdown. No clock
+        // override, injected key, PC deposit or diagnostic-store program.
+        for(pixels=0;pixels<95000000 && !(auto_boot ? saw_verify : contains(">>>"));pixels=pixels+4096)
+            repeat(4096) @(negedge clk);
+        if(!saw_zero || delay_cycles!=524288 || !saw_verify || dut.boot_failed)
+            $fatal(1,"Cold start missing zero=%b delay=%d verify=%b CS=%h",saw_zero,delay_cycles,saw_verify,dut.cs);
+        if(!auto_boot && (!contains("%%") || !contains("00000000  16") || !contains(">>>") ||
+                          !saw_init || !saw_console || dut.console_halt_l))
+            $fatal(1,"Expected microverify and power-on HALT: %s",transcript);
         $display("ROM startup: %s",transcript);$fflush();
+        if(!boot_probe) dut.pll.pixel_enabled=1;
         if(boot_probe) begin
             transcript="";probe_active=1;
-            key("B");
-            if(manual_loader)begin key("/");key("8");key("0");key("0");end
-            key(13);
+            if(!auto_boot) begin
+                key("B");
+                if(manual_loader)begin key("/");key("8");key("0");key("0");end
+                key(13);
+            end
             for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58>") &&
                 !(checkpoint_only && !require_boot58_prompt && checkpoint_seen &&
                   (!require_rom_copy || copy_checked) && (!require_tape_read || first_read_seen) &&
@@ -556,6 +572,8 @@ module mister_rom_console_tb #(
             @(negedge clk);
         end
         repeat(8) @(negedge clk);
+        if(!dut.boot_busy)$fatal(1,"RAM change did not restart CPU");
+        wait(!dut.boot_busy);
         if(dut.machine.reset!==0 || dut.machine.memory.slave.ram_bytes!==24'h020000 ||
            guest_ram_word(32'h1000)!==32'b0)
             $fatal(1,"RAM reconfiguration did not clear memory and release CPU");
@@ -565,6 +583,7 @@ module mister_rom_console_tb #(
     initial begin
         #1;
         if(boot_probe) #(64'(boot_host_budget)*(require_vmb_copy ? 80 : 40));
+        #4000000000;
         #1500000000;
         $fatal(1,"ROM console test global timeout");
     end

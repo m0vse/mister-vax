@@ -4,14 +4,13 @@ Recreate original VAX hardware in FPGA logic, with machine-specific microcode an
 
 This is an experimental hardware recreation, not a working VAX system. DPM, MIC and CCS compile with the downstream overlay. The physical microcode ROM dump is recovered; system integration still prevents booting. A [MiSTer wrapper and Quartus synthesis/fit workflow](docs/mister-fit.md) now exercise the DE10-Nano target with the standard framework. The default video view includes an [11/750 front panel](docs/front-panel.md), with OSD switches wired to the DPM. MIC request spacing remains experimental; see the [protocol investigation](docs/mic-status-protocol.md).
 
-The [original ROM console](docs/rom-console.md) now has a maintenance-entry
-path with local keyboard input and a scrolling terminal beneath the panel.
-F12 **Start VAX ROM console** enters it; `D/G 0 12345678` and `E/G 0` exercise
+The [original ROM console](docs/rom-console.md) now runs from power-up
+with local keyboard input and a scrolling terminal beneath the panel.
+The console starts automatically. At `>>>`, `D/G 0 12345678` and `E/G 0` exercise
 the actual CPU register through the unchanged microcode. [CMI main RAM](docs/cmi-main-ram.md)
 adds physical-memory deposit/examine and selectable capacities from 128 KB to
 14 MB (2 MB default), using MiSTer DDR3. [START and CONTINUE](docs/ram-program-execution.md)
-execute a tested MOVL/INCL/HALT program from RAM. The remaining ISA and full cold
-boot remain further work.
+execute a tested MOVL/INCL/HALT program from RAM. The remaining ISA and disk boot remain further work.
 
 The optional L0006's [original RDM console](docs/rdm-console.md) now cold-boots
 on corrected 8085 RTL in simulation, reaches `RDM>`, and answers `SH/V`.

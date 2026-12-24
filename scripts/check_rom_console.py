@@ -48,7 +48,7 @@ def run(verilator=False):
     (report/'rom-console.json').write_text(json.dumps({'status':'passed',
         'source_revision':inputs['source_revision'],'rom':inputs['rom'],
         'simulator':'verilator' if verilator else 'iverilog',
-        'scope':'Original console microcode via maintenance entry; real PS/2 -> CPU -> UBI -> terminal path; START/CONTINUE MOVL/INCL/HALT subset in CMI RAM through MiSTer DDRAM; no full ISA, cold boot or ECC',
+        'scope':'Power-up at CCS zero, microverify and HALT 16; real PS/2 -> CPU -> UBI -> terminal path; START/CONTINUE MOVL/INCL/HALT subset in CMI RAM through MiSTer DDRAM; no full ISA or disk boot',
         'commands':REGISTER_COMMANDS+MEMORY_COMMANDS+UBI_COMMANDS+UBI_DMA_COMMANDS+MS750_COMMANDS+PROGRAM_COMMANDS,
         'program_execution':{'start_pc':'00001008','continue_pc':'0000100B','r0_after_start':'12345678','r0_after_continue':'12345679','halt_code':'06'},
         'hardware_tested':False},indent=2)+'\n')

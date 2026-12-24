@@ -3,6 +3,10 @@
 // sampled-state boards are exactly the prepared synthesis sources.
 `include "support/mister_pll_model.sv"
 module hps_io #(parameter CONF_STR="")(
+    output reg img_mounted=0,output reg [63:0] img_size=0,
+    input [31:0] sd_lba[1],input [5:0] sd_blk_cnt[1],input [7:0] sd_buff_din[1],
+    input sd_rd,sd_wr,output reg sd_ack=0,sd_buff_wr=0,
+    output reg [13:0] sd_buff_addr=0,output reg [7:0] sd_buff_dout=0,
  output [10:0] ps2_key,input clk_sys,inout [45:0] HPS_BUS,
  output [127:0] status,output [1:0] buttons,
  output ioctl_download,ioctl_wr,output [15:0] ioctl_index,
@@ -37,6 +41,11 @@ emu #(.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
 mister_ddram_model ddr(.clk(ddr_clk),.reset(rst),.address(ddr_address),.burst_count(ddr_burst),
  .be(ddr_be),.rd(ddr_rd),.we(ddr_we),.din(ddr_din),.busy(ddr_busy),.dout(ddr_dout),.dout_ready(ddr_valid));
 string transcript="";
+reg [23:0] cpu_tail=0;
+wire cpu_prompt_seen=cpu_tail==24'h3e3e3e;
+always @(posedge dut.clk_sys) if(!dut.rdm_active && !dut.terminal_reset &&
+    dut.paper_ready && dut.terminal.tx_seen!=dut.active_toggle)
+    cpu_tail<={cpu_tail[15:0],dut.active_data};
 // Record bytes accepted by the paper terminal from either producer.
 // ROM initialization prints its prompt before RDM takes ownership.
 always @(posedge dut.clk_sys)
@@ -280,7 +289,7 @@ always @(negedge clk)begin
   end
   $display("Original ECKAA entry on MiSTer RTL");
  end
- if(cycles>cycle_limit)$fatal(1,"RDM timeout PC=%h reads=%0d output=%s",dut.rdm_pc,dut.rdm_tape_reads,transcript);
+ if(cycles>cycle_limit+95000000 || (!cpu_prompt_seen && cycles>95000000))$fatal(1,"RDM timeout PC=%h reads=%0d output=%s",dut.rdm_pc,dut.rdm_tape_reads,transcript);
 end
 task keycode(input [7:0] scan,input pressed);
  begin dut.hps_io.keyboard={~dut.hps_io.keyboard[10],pressed,1'b0,scan};repeat(32)@(negedge clk);end
@@ -345,14 +354,21 @@ reg [7:0] replacement[0:262143];reg [4095:0] replacement_path;
 task insert_cartridge(input [4:0] expected_label);
  integer n;
  begin
-  dut.hps_io.downloading=1;@(negedge clk);
-  for(n=0;n<262144;n=n+1)begin
-   while(dut.hps_io.ioctl_wait)@(negedge clk);
-   dut.hps_io.address=n;dut.hps_io.data=replacement[n];dut.hps_io.wr=1;
-   @(negedge clk);dut.hps_io.wr=0;@(negedge clk);
+  dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;repeat(4)@(negedge clk);
+  dut.hps_io.img_mounted=0;
+  for(integer block=0;block<512;block=block+1)begin
+   wait(dut.hps_io.sd_rd);@(negedge clk);
+   if(dut.hps_io.sd_lba[0]!==block || dut.hps_io.sd_wr || dut.cartridge_present)
+    $fatal(1,"Bad S0 block %0d",block);
+   dut.hps_io.sd_ack=1;
+   for(n=0;n<512;n=n+1)begin
+    dut.hps_io.sd_buff_addr=n[13:0];
+    dut.hps_io.sd_buff_dout=replacement[block*512+n];
+    dut.hps_io.sd_buff_wr=1;@(negedge clk);
+   end
+   dut.hps_io.sd_buff_wr=0;@(negedge clk);dut.hps_io.sd_ack=0;
   end
-  while(dut.hps_io.ioctl_wait)@(negedge clk);
-  dut.hps_io.downloading=0;repeat(8)@(negedge clk);
+  wait(!dut.mount_busy);repeat(8)@(negedge clk);
   if(!dut.cartridge_present || dut.cartridge_label!=expected_label || dut.cartridge_bad)
    $fatal(1,"DDR cartridge/label failed");
   for(n=0;n<262144;n=n+1)
@@ -384,16 +400,15 @@ initial begin
   dut.hps_io.controls[14:12]=ram_selection[2:0];
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
  $display("RAM CONFIG %06h",dut.ram_bytes);
- if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
+ if(dut.rdm_active)$fatal(1,"Unexpected RDM ownership before Ctrl-D");
  if(dut.cartridge_present)$fatal(1,"Slot must be empty at cold boot");
- if($test$plusargs("MIC_INITIALIZE_CPU"))begin
-  dut.hps_io.controls[11]=1;repeat(8)@(negedge clk);dut.hps_io.controls[11]=0;
-  wait(dut.boot_busy);
-  wait(!dut.boot_busy);
-  if(dut.boot_failed || !dut.console_active)
-   $fatal(1,"Original CPU initialization failed before RDM entry");
-  $display("MIC CPU INITIALIZED through original console ROM");
- end
+ wait(dut.boot_busy);
+ wait(!dut.boot_busy);
+ wait(cpu_prompt_seen);
+ repeat(20000)@(negedge clk);
+ if(dut.boot_failed || !dut.console_active || dut.console_halt_l)
+  $fatal(1,"Automatic CPU initialization failed before RDM entry");
+ $display("MIC CPU INITIALIZED through original console ROM");
  if($value$plusargs("MIC_BOARD_TAPE=%s",replacement_path))begin
   if(!range_mode)$fatal(1,"MIC board tape requires a bounded diagnostic run");
   $readmemh(replacement_path,replacement);insert_cartridge(2);
@@ -401,8 +416,8 @@ initial begin
   $readmemh("rdm/cartridge.mem",replacement);insert_cartridge(1);
  end
  if(dut.rdm_tape_motion)$fatal(1,"TU58 motion indicated while merely mounted");
- dut.hps_io.controls[15]=1;repeat(8)@(negedge clk);dut.hps_io.controls[15]=0;
- wait(dut.rdm.rx_enabled[1]);repeat(20000)@(negedge clk);control_d;
+ if(!dut.console_active || dut.rdm_active)$fatal(1,"Mount stole console");
+ control_d;
  wait(rdm_prompt_seen);@(negedge clk);
  $display("REACHED RDM> PC=%h",dut.rdm_pc);$fflush();
  keycode(8'h2c,1);keycode(8'h2c,0); // T
@@ -460,11 +475,11 @@ initial begin
  if(!dut.terminal.columns_132)$fatal(1,"132-column OSD selection did not reach terminal");
  screenshot("rdm-screen-132.ppm");
  dut.hps_io.controls[17]=0;repeat(8)@(negedge clk);
- // Use the real byte downloader to replace the cartridge and identify its label.
+ // Use the mounted image interface to replace the cartridge and identify its label.
  if(!$value$plusargs("REPLACEMENT=%s",replacement_path))$fatal(1,"Missing replacement tape");
  $readmemh(replacement_path,replacement);
  insert_cartridge(2);
- dut.hps_io.controls[16]=1;repeat(8)@(negedge clk);dut.hps_io.controls[16]=0;
+ dut.hps_io.img_size=0;dut.hps_io.img_mounted=1;repeat(8)@(negedge clk);dut.hps_io.img_mounted=0;
  if(dut.cartridge_present)$fatal(1,"Cartridge eject failed");
  // Truncated downloads cannot leave the previous cartridge mounted.
  dut.hps_io.downloading=1;@(negedge clk);

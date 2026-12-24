@@ -228,11 +228,10 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     if len(vectors)>512:raise ValueError('Diagnostic ROM overflow')
     diag=PROJECT/'diagnostics';diag.mkdir()
     (diag/'cpu-tests.hex').write_text(''.join(f'{v:010x}\n' for v in vectors+[0]*(512-len(vectors))))
-    from console_boot import generate_console_boot
-    from run_wbus_diagnostic import original_file
-    from tools.microcode.rom import verify
-    words,_=verify((PROJECT/'rom/ucode.hex').read_bytes())
-    boot=generate_console_boot(original_file('ECKAA.EXE'),words)
+    # Release DCSCR HALT after CPU reset. INIT.MIC starts at CCS zero,
+    # performs the power delay and microverify, then reads the panel.
+    # Do not install a DCS program, change the PC or inject console keys.
+    boot=[3<<32, (1<<32)|(0xf802<<16), 255<<32]
     (diag/'console-boot.hex').write_text(''.join(f'{v:010x}\n' for v in boot+[0]*(256-len(boot))))
     FONT=dict(FONT, **{'>':'10080402040810','<':'01020408040201',
         '?':'0E110102040004','=':'00001F001F0000','_':'0000000000001F',

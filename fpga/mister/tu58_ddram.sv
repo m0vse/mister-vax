@@ -52,3 +52,60 @@ module mister_tu58_ddram(
         end
     end
 endmodule
+
+// MiSTer S0. Capture one sector at HPS speed, then drain it to the
+// existing TU58 cache at DDR speed. Only expose complete 256 KiB media.
+module mister_tu58_mount(
+    input clk,reset,mounted,input [63:0] size,
+    output [31:0] lba,output rd,input ack,
+    input [13:0] buffer_address,input [7:0] buffer_data,input buffer_write,
+    input blocked,output busy,output valid,output [17:0] address,
+    output reg [7:0] data,output changed,output reg bad=0
+);
+    localparam IDLE=0, REQUEST=1, RECEIVE=2, FETCH=3, SEND=4, DRAIN=5;
+    reg [2:0] state=IDLE;
+    reg [8:0] sector=0,offset=0;
+    reg [9:0] count=0;
+    reg [7:0] buffer_mem[0:511];
+    reg previous=0;
+    assign changed=mounted && !previous;
+    assign lba={23'b0,sector};
+    assign rd=state==REQUEST && !changed;
+    assign busy=state!=IDLE && !changed;
+    assign valid=state==SEND && !blocked && !changed;
+    assign address={sector,offset};
+    always @(posedge clk) begin
+        if(ack && buffer_write) buffer_mem[buffer_address[8:0]]<=buffer_data;
+        data<=buffer_mem[offset];
+        previous<=mounted;
+        if(reset) begin
+            previous<=0;state<=IDLE;bad<=0;
+        end else if(changed) begin
+            bad<=size!=0 && size!=262144;
+            state<=size==262144 ? DRAIN : IDLE;
+            sector<=0;offset<=0;count<=0;
+        end else case(state)
+            DRAIN: if(!ack && !mounted) state<=REQUEST;
+            REQUEST,RECEIVE: if(ack) begin
+                state<=RECEIVE;
+                if(buffer_write) begin
+                    if(buffer_address!={4'b0,count} || count==512) begin
+                        bad<=1;state<=IDLE;
+                    end else count<=count+1'b1;
+                end
+            end else if(state==RECEIVE) begin
+                if(count==512) state<=FETCH;
+                else begin bad<=1;state<=IDLE;end
+            end
+            FETCH: state<=SEND;
+            SEND: if(!blocked) begin
+                offset<=offset+1'b1;
+                if(&offset) begin
+                    sector<=sector+1'b1;count<=0;
+                    state<=(&sector) ? IDLE : REQUEST;
+                end else state<=FETCH;
+            end
+            default: state<=IDLE;
+        endcase
+    end
+endmodule

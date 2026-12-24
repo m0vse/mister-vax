@@ -164,9 +164,9 @@ jobs:
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
         if: matrix.suite == 'rom-console'
         run: python scripts/check_rom_console.py --verilator
-      - name: Original ROM boot microverification, MS750 bootstrap and TU58 directory
+      - name: Power-on BOOT from panel A, MS750 bootstrap and TU58 directory
         if: matrix.suite == 'rom-console'
-        run: python scripts/probe_native_boot.py --checkpoint --require-rom-copy --require-tape-read --require-tape-data --require-directory-copy --reuse
+        run: python scripts/probe_native_boot.py --automatic --checkpoint --budget 115000000 --require-rom-copy --require-tape-read --require-tape-data --require-directory-copy --reuse
       - name: Execute preserved BOOT58 and verify its VMB.EXE load
         if: matrix.suite == 'rom-console'
         run: python scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-vmb --reuse

@@ -7,17 +7,19 @@ emu dut(.CLK_50M(clk),.RESET(rst),.HPS_BUS(hps));
 task settle;begin repeat(8)@(negedge clk);end endtask
 initial begin
  settle;rst=0;repeat(1100)@(negedge clk);
- if(!dut.rdm_active)$fatal(1,"Default RDM selection");
+ if(dut.rdm_active || !(dut.console_start_pending || dut.console_active))
+    $fatal(1,"Automatic console startup missing");
  dut.hps_io.controls[10]=1;settle;dut.hps_io.controls[10]=0;
- if(dut.rdm_active)$fatal(1,"CPU tests did not acquire maintenance bus");
- dut.hps_io.downloading=1;settle;
- if(!dut.rdm_active || !dut.rdm_reset)$fatal(1,"Cartridge load did not select/reset RDM");
- dut.hps_io.downloading=0;settle;
- if(!dut.rdm_active || dut.cartridge_present)$fatal(1,"Empty download left old cartridge mounted");
- dut.hps_io.controls[11]=1;settle;dut.hps_io.controls[11]=0;
- if(dut.rdm_active)$fatal(1,"VAX console did not acquire bus");
- dut.hps_io.controls[16]=1;settle;dut.hps_io.controls[16]=0;settle;
- if(!dut.rdm_active || dut.cartridge_present)$fatal(1,"Eject did not select empty RDM");
- $display("PASS RDM default, CPU/console bus ownership and cartridge load/eject handoff");$finish;
+ if(dut.rdm_active || dut.console_start_pending)$fatal(1,"CPU tests did not acquire maintenance bus");
+ dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;settle;
+ dut.hps_io.img_mounted=0;settle;
+ if(!dut.sd_rd || dut.sd_lba[0]!==0 || dut.rdm_active)$fatal(1,"Mount did not request block zero");
+ dut.hps_io.img_size=0;dut.hps_io.img_mounted=1;settle;
+ dut.hps_io.img_mounted=0;settle;
+ if(dut.sd_rd || dut.cartridge_present || dut.mount_busy)$fatal(1,"Eject during transfer failed");
+ dut.hps_io.img_size=100;dut.hps_io.img_mounted=1;settle;
+ dut.hps_io.img_mounted=0;settle;
+ if(!dut.mount_bad || dut.sd_rd || dut.cartridge_present)$fatal(1,"Wrong size accepted");
+ $display("PASS automatic console, service ownership, S0 mount and eject");$finish;
 end
 endmodule
