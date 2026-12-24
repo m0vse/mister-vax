@@ -23,6 +23,7 @@ def run(folder):
              ('cmk_memory_command_tb','src/mic/cmk/cmk.v','unlatched-CMI-command'),
              ('mic_completion_latch_tb','src/mic/mic.v','lost-completion-preset'),
              ('mic_utrap_clock_tb','src/mic/mic.v','inverted-microtrap-clock-enable'),
+             ('utr_tb_miss_tb','src/mic/utr/utr.v','cancel-simultaneous-TB-misses'),
              ('utr_enable_tb','src/mic/utr/utr.v','missing-microtrap-vector-enable'),
              ('msq_service_vector_tb','src/dpm/msq/msq.v','incorrect-service-vector-bases')]
     for top, relative, fault in cases:
@@ -43,6 +44,8 @@ def run(folder):
                             '`LATCH_N( snapshot_cmi_l, cmi_h, cmi_data_h )')
                     elif fault == 'unlatched-CMI-command':
                         text=text.replace('ena_func_h ? cmi_function_h','ena_func_h ? cmi_d_h')
+                    elif fault == 'cancel-simultaneous-TB-misses':
+                        text=text.replace("| (hit_h == 2'b0));","+ (hit_h == 2'b0));")
                     elif fault == 'missing-microtrap-vector-enable':
                         text=text.replace('utrap_h | pte_check_or_probe_h;',
                             'utrap_h & pte_check_or_probe_h;')

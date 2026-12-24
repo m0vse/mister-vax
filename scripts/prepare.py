@@ -885,6 +885,9 @@ def prepare(model):
             # upstream one-bit D input silently discarded the group 1 bit.
             text=replace_once(text,'wire _h_d_h = tb_hit_h | ~{2{tb_parity_ena_h}};',
                 'wire [1:0] _h_d_h = {tb_hit_h[1] | ~tb_parity_ena_h, tb_hit_h[0] & tb_parity_ena_h};')
+            # DC628 p.383: "+" is Boolean OR. A write can miss both
+            # tags while the unselected/default TB entry has M clear.
+            text=replace_once(text,"+ (hit_h == 2'b0));","| (hit_h == 2'b0));")
             # DC628 p.386: direct tag parity is qualified by EXAM TB ERR,
             # as is direct data parity, rather than by memory completion.
             text=replace_once(text,'(tag_1_perr_h & status_val_h )',
