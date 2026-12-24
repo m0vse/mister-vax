@@ -21,6 +21,18 @@ module f_add_tb;
                 $fatal(1,"CVTFB %h got %h V=%b",a,value,byte_overflow);
         end
     endtask
+    reg narrow_d;
+    wire [31:0] product;
+    wire product_overflow,product_underflow;
+    ka750_f_product mul(.a(a),.b(b),.narrow_d(narrow_d),.result(product),
+                        .overflow(product_overflow),.underflow(product_underflow));
+    task check_product(input [31:0] x,y,input narrow,input [31:0] expected,input [1:0] flags);
+        begin
+            a=x;b=y;narrow_d=narrow;#1;
+            if({product_overflow,product_underflow,product}!=={flags,expected})
+                $fatal(1,"MULF/CVTDF %h %h narrow=%b result=%h flags=%b",a,b,narrow,product,{product_overflow,product_underflow});
+        end
+    endtask
     initial begin
         check('h4080,'h4080,0,'h4100,0);
         check('h4080,'h4080,1,0,0);
@@ -42,7 +54,17 @@ module f_add_tb;
         check_byte('hc401,-129,1);
         check_byte('h4480,256,1);
         check_byte('h7fff,0,1);
-        $display("PASS VAX F add, subtract, normalization, rounding, CVTFB and exceptions");
+        check_product('h4080,'hc080,0,'hc080,0);
+        check_product('h40c0,'h40c0,0,'h4110,0);
+        check_product('h0080,'h4080,0,'h0080,0);
+        check_product('h0080,'h0080,0,0,1);
+        check_product('hffff7fff,'h4100,0,0,2);
+        check_product(0,'hffff7fff,0,0,0);
+        check_product('hc080,0,1,'hc080,0);
+        check_product('h4080,'h8000,1,'h00014080,0);
+        check_product('hffff40ff,'h8000,1,'h4100,0);
+        check_product('hffff7fff,'h8000,1,0,2);
+        $display("PASS VAX F add, subtract, multiply, rounding, CVTFB, CVTDF and exceptions");
         $finish;
     end
 endmodule

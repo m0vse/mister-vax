@@ -61,3 +61,22 @@ module ka750_cvtfb(input [31:0] operand, output [31:0] value, output overflow);
     assign value=operand[15] ? -magnitude : magnitude;
     assign overflow=exp>136 || magnitude>(operand[15] ? 128 : 127);
 endmodule
+
+// Both D and F use the same excess-128 exponent. In CVTDF the second
+// longword carries the discarded fraction, most significant word first.
+module ka750_f_product(input [31:0] a,b,input narrow_d,
+    output [31:0] result,output overflow,underflow);
+    wire [23:0] ma={1'b1,a[6:0],a[31:16]},mb={1'b1,b[6:0],b[31:16]};
+    wire [47:0] product=ma*mb;
+    wire [24:0] fraction=narrow_d ? {ma,b[15]} :
+                         product[47] ? product[47:23] : product[46:22];
+    wire [24:0] rounded={1'b0,fraction[24:1]}+fraction[0];
+    wire [9:0] exponent={2'b0,a[14:7]} + rounded[24] +
+        (narrow_d ? 10'b0 : {2'b0,b[14:7]}-10'd129+product[47]);
+    wire zero=a[14:7]==0 || (!narrow_d && b[14:7]==0);
+    wire negative=a[15] ^ (!narrow_d && b[15]);
+    assign underflow=!zero && (exponent[9] || exponent==0);
+    assign overflow=!zero && !exponent[9] && exponent[8];
+    assign result=zero || underflow || overflow ? 0 :
+        {rounded[15:0],negative,exponent[7:0],rounded[22:16]};
+endmodule

@@ -182,16 +182,24 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         // transfer. MBUS is inverted at the backplane.
         reg [3:0] order=0;
         reg [7:0] operation=0;
-        reg waiting=0;
+        reg waiting=0,operand_valid=0;
         reg [31:0] lhs=0,rhs=0;
         // DPM11 DC616 changes MSPA to the write address in phase two.
         // Capture the M operand before that override. WBUS settles later.
         reg [31:0] m_operand=0;
         always @(posedge b_clk_l) if(dpm_phase1) m_operand<=~shared_mbus;
-        wire [31:0] sum;
+        wire [31:0] sum,add_result,product;
+        wire multiply=operation==8'h44 || operation==8'h45;
+        wire narrow=operation==8'h76;
+        wire add_overflow,add_underflow,mul_overflow,mul_underflow;
+        ka750_f_product mul(.a(lhs),.b(rhs),.narrow_d(narrow),
+            .result(product),.overflow(mul_overflow),.underflow(mul_underflow));
+        assign sum=multiply || narrow ? product : add_result;
         wire reserved,overflow,underflow;
         ka750_f_add add(.a(lhs),.b(rhs),.subtract_a(operation==8'h42 || operation==8'h43),
-            .result(sum),.reserved(reserved),.overflow(overflow),.underflow(underflow));
+            .result(add_result),.reserved(reserved),.overflow(add_overflow),.underflow(add_underflow));
+        assign overflow=multiply || narrow ? mul_overflow : add_overflow;
+        assign underflow=multiply || narrow ? mul_underflow : add_underflow;
         wire compare=operation==8'h51;
         wire convert=operation==8'h48;
         wire [31:0] integer_result;
@@ -208,13 +216,14 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         wire n=compare ? less : convert ? integer_result[7] : sum[15];
         wire [3:0] cc={n,z,v,1'b0};
         reg [2:0] trap_code=0;
-        reg integer_enable=0,trap_pending=0;
+        reg integer_enable=0,fu_enable=0,trap_pending=0;
         wire result_read=order==4 && !waiting && !disabled;
-        wire invalid=convert ? lhs[15] && lhs[14:7]==0 : reserved;
+        wire invalid=convert || narrow ? lhs[15] && lhs[14:7]==0 : reserved;
         wire float_overflow=!convert && !compare && overflow;
-        assign fp750_z_l=~z;
-        assign fp750_v_l=~v;
-        assign fp750_fault_l=!(result_read && (invalid || float_overflow));
+        wire float_underflow=!convert && !compare && underflow && fu_enable;
+        assign fp750_z_l=!(operand_valid && z);
+        assign fp750_v_l=!(operand_valid && v);
+        assign fp750_fault_l=!(result_read && (invalid || float_overflow || float_underflow));
         assign fp750_trap_l=!trap_pending;
         assign fp750_wbus=wctrl==3 ? {29'h1fffffff,trap_code} :
                           result_read ? answer :
@@ -225,13 +234,14 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         // Sample on B so the trap code survives the suppressed write.
         always @(posedge b_clk_l or negedge mseq_init_l) begin
             if(!mseq_init_l) begin
-                trap_code<=0;integer_enable<=0;trap_pending<=0;
+                trap_code<=0;integer_enable<=0;fu_enable<=0;trap_pending<=0;
             end else begin
-                if(dpm_d_en && wctrl==0) integer_enable<=resolved_wbus[5];
+                if(dpm_d_en && wctrl==0) {fu_enable,integer_enable}<=resolved_wbus[6:5];
                 if(dpm_d_en && wctrl==3) begin trap_code<=0;trap_pending<=0;end
                 else if(result_read) begin
                     if(invalid) trap_code<=0;
                     else if(float_overflow) trap_code<=3;
+                    else if(float_underflow) trap_code<=4;
                     else if(convert && convert_overflow && integer_enable) begin
                         trap_pending<=1;trap_code<=1;
                     end
@@ -245,16 +255,24 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         end
         always @(posedge d_clk_l or negedge mseq_init_l) begin
             if(!mseq_init_l) begin
-                operation<=0;waiting<=0;lhs<=0;rhs<=0;
+                operation<=0;waiting<=0;operand_valid<=0;lhs<=0;rhs<=0;
             end else if(dpm_ird1) begin
-                operation<=fp_opcode;
-                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode==8'h48);
+                operation<=fp_opcode;operand_valid<=0;
+                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode==8'h48 || fp_opcode==8'h76 || fp_opcode[7:1]==7'h22);
             end else if(!disabled) begin
                 if(order==3) begin
+                    operand_valid<=1;
                     lhs<=m_operand;rhs<=resolved_wbus;waiting<=0;
                 end else if(order==1 || order==6) begin
-                    lhs<=m_operand;
-                    if(convert)waiting<=0;
+                    operand_valid<=1;
+                    // For serial pairs the wake-up strobe is displaced
+                    // by the two operand transfers (ECKAB6 6846-6858).
+                    if(multiply || narrow) begin
+                        lhs<=rhs;rhs<=m_operand;waiting<=0;
+                    end else begin
+                        lhs<=m_operand;
+                        if(convert) waiting<=0;
+                    end
                 end
             end
         end

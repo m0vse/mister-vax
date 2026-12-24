@@ -183,7 +183,7 @@ jobs:
           vvp /tmp/f_add_tb
       - name: Run ECKAB FPA arithmetic, traps and condition codes with L0001 present
         if: matrix.suite == 'rdm'
-        run: python scripts/run_native_dpm.py de e4 --fp750-control --serial-console
+        run: python scripts/run_native_dpm.py de e8 --fp750-control --serial-console
       - name: Boot DB0 through original BOOT58 and VMB on the sampled CPU
         if: matrix.suite == 'db0'
         run: python scripts/probe_native_boot.py --db0 --checkpoint --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-vmb --reuse
