@@ -10,7 +10,7 @@ from build_mister import ROOT, PROJECT
 from check_rom_console import build_verilator
 
 
-def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000, require_rom_copy=False):
+def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000, require_rom_copy=False, require_tape_read=False, require_tape_data=False):
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
@@ -32,6 +32,10 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000, 
         command.append('+VAX_BOOT_CHECKPOINT')
     if require_rom_copy:
         command.append('+VAX_BOOT_REQUIRE_COPY')
+    if require_tape_read:
+        command.append('+VAX_BOOT_REQUIRE_TAPE_READ')
+    if require_tape_data:
+        command.append('+VAX_BOOT_REQUIRE_TAPE_DATA')
     if trace:
         command.append('+VAX_BOOT_TRACE')
     with log_path.open('w') as log:
@@ -43,7 +47,13 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000, 
               'returncode':result.returncode,'probe_completed':bool(summary),
               'xb_tb_parity_completed':'BOOT CHECKPOINT:' in log,
               'ms750_bootstrap_entered':'BOOT PROM ENTRY:' in log,
-              'ms750_rom_copy_verified':'BOOT COPY VERIFIED:' in log}
+              'ms750_rom_copy_verified':'BOOT COPY VERIFIED:' in log,
+              'tu58_read_accepted':'BOOT TU58 READ:' in log,
+              'tu58_payload_verified':'BOOT TU58 PAYLOAD VERIFIED:' in log,
+              'boot_block_verified':'BOOT TAPE BLOCK VERIFIED:' in log}
+    first_read=re.search(r'BOOT TU58 READ: offset=([0-9a-f]+) count=(\d+) MRSP=([01])',log)
+    if first_read:
+        evidence['first_read']={'offset':int(first_read[1],16),'bytes':int(first_read[2]),'mrsp':first_read[3]=='1'}
     if summary:
         evidence.update(microcycles=int(summary[1]),control_store=summary[2],
                         tape_reads=int(summary[3]),transcript=summary[4].strip())
@@ -59,5 +69,7 @@ if __name__=='__main__':
     parser.add_argument('--checkpoint',action='store_true')
     parser.add_argument('--trace',action='store_true')
     parser.add_argument('--require-rom-copy',action='store_true')
-    parser.add_argument('--budget',type=int,default=50000000)
-    args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,args.require_rom_copy)
+    parser.add_argument('--require-tape-read',action='store_true')
+    parser.add_argument('--require-tape-data',action='store_true')
+    parser.add_argument('--budget',type=int,default=40000000)
+    args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,args.require_rom_copy,args.require_tape_read,args.require_tape_data)

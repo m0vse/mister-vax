@@ -1,7 +1,6 @@
-"""Reconstruct native IRDX pin images from DEC .OCODE tables and DPM18.
+"""Reconstruct native IRD1 and IRDX pin images from ECKAB and CMT098.
 
-The physical control-store image is never changed. Unrecovered opcode groups
-retain their upstream pin values and are explicitly reported as unverified.
+The physical control-store image remains unchanged; DPM18 defines pin packing.
 """
 import hashlib
 import json
@@ -43,30 +42,59 @@ def recovered_entries():
                     yield opcode*8+counter*4+fpa*2+register,address,int(not row['load_osr'][counter]),row['cmt_page']
 
 
+DIAGNOSTIC_CATALOG=CATALOG.with_name('native-ird-diagnostics.json')
+
+
+def diagnostic_catalog():
+    return json.loads(DIAGNOSTIC_CATALOG.read_text())
+
+
+def complete_entries(kind):
+    values=diagnostic_catalog()[kind]
+    size={'ird1':1024,'irdx':2048}[kind]
+    if len(values)!=size:
+        raise ValueError('Native decode table shape changed: '+kind)
+    for index,value in enumerate(values):
+        word=int(value,16)
+        address=word&0x7ff
+        if word&~0x47ff or (kind=='ird1' and (address>=1024 or address&7)):
+            raise ValueError('Invalid native decode value: '+value)
+        yield index,address,word>>14
+
+
+def ird1_pins(address,inhibit):
+    """DPM18 E20/E21: high positive CS 9:6, inhibit and negative CS 5:3."""
+    return (address>>6, (inhibit<<3)|(~address>>3&7))
+
+
 def install(target):
-    paths=[target/'rom'/('nm_irdx_'+part+'.hex') for part in ('hi','mid','lo')]
-    before=[p.read_bytes() for p in paths]
-    tables=[[int(v,16) for v in data.decode().split()] for data in before]
-    if any(len(t)!=2048 or any(not 0<=v<=15 for v in t) for t in tables):
-        raise ValueError('Native IRDX PROM shape changed')
-    entries=[]
-    for index,address,inhibit,page in recovered_entries():
-        value=pins(address,inhibit)
-        old=[t[index] for t in tables]
-        for table,nibble in zip(tables,value):table[index]=nibble
-        entries.append({'index':f'{index:03x}','target':f'{address:04x}',
-            'osr_inhibit':bool(inhibit),'cmt_page':page,
-            'original_nibbles':old,'recovered_nibbles':list(value)})
-    for path,table in zip(paths,tables):
-        path.write_text(''.join(f'{v:X}\n' for v in table))
-    source=catalog()
-    opcodes=[row['opcode'] for row in source['instructions']]
-    report={'status':'reconstructed-subset','source':source['source'],'scope':source['scope'],
+    source=diagnostic_catalog()
+    reference={i:(a,h) for i,a,h in complete_entries('irdx')}
+    for i,a,h,page in recovered_entries():
+        if reference[i]!=(a,h):
+            raise ValueError(f'CMT098 p.{page} disagrees with ECKAB at entry {i:03x}')
+    files=[]
+    for kind,parts,pack in [('ird1',('hi','lo'),ird1_pins),('irdx',('hi','mid','lo'),pins)]:
+        paths=[target/'rom'/f'nm_{kind}_{part}.hex' for part in parts]
+        before=[p.read_bytes() for p in paths]
+        tables=[[int(v,16) for v in data.decode().split()] for data in before]
+        entries=list(complete_entries(kind))
+        if any(len(t)!=len(entries) or any(not 0<=v<=15 for v in t) for t in tables):
+            raise ValueError('Native PROM shape changed: '+kind)
+        for index,address,inhibit in entries:
+            for table,nibble in zip(tables,pack(address,inhibit)):
+                table[index]=nibble
+        for path,data,table in zip(paths,before,tables):
+            old=[int(v,16) for v in data.decode().split()]
+            path.write_text(''.join(f'{v:X}\n' for v in table))
+            files.append({'file':path.name,'entries':len(table),'changed_entries':sum(a!=b for a,b in zip(old,table)),
+                'upstream_sha256':hashlib.sha256(data).hexdigest(),
+                'prepared_sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
+    report={'status':'native-tables-recovered','source':source['source'],
+        'scope':'All native IRD1/IRDX PROM address and OSR inhibit entries; compatibility mode and DSIZE separate; not full ISA execution verification',
         'catalog_sha256':hashlib.sha256(CATALOG.read_bytes()).hexdigest(),
-        'opcodes':opcodes,'entries':entries,
-        'unverified_opcodes':[f'{o:02x}' for o in range(256) if f'{o:02x}' not in opcodes],
-        'remaining_native_irdx_entries':'Preserved upstream; not independently verified',
-        'files':[{'file':p.name,'upstream_sha256':hashlib.sha256(b).hexdigest(),
-                  'prepared_sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p,b in zip(paths,before)]}
+        'diagnostic_catalog_sha256':hashlib.sha256(DIAGNOSTIC_CATALOG.read_bytes()).hexdigest(),
+        'ird1_entries':1024,'irdx_entries':2048,'cmt098_crosschecked_entries':source['cmt098_crosschecked_entries'],
+        'comparison_tables':source['comparison_tables'],'files':files}
     (target/'rom/native-irdx-recovery.json').write_text(json.dumps(report,indent=2)+'\n')
     return report

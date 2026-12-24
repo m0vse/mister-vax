@@ -167,7 +167,9 @@ jobs:
           name: verified-ka750-rom
           path: downloads/ka750/
       - name: Original ROM initialization and ROM-backed 06B guard-removal retry
-        run: python scripts/run_rom_initialization.py
+        run: |
+          python scripts/recover_ird_diagnostics.py --check
+          python scripts/run_rom_initialization.py
       - name: Original ROM console register deposit and examine
         run: python scripts/run_console_firmware.py
       - name: Original console physical RAM round trips through native CMI RTL

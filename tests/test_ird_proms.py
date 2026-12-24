@@ -6,30 +6,33 @@ import tempfile
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
-from ird_proms import install,pins,validate_control_store,catalog,recovered_entries
+from ird_proms import install,pins,ird1_pins,validate_control_store,recovered_entries,complete_entries,diagnostic_catalog
 
 
 class DecodeRecoveryTest(unittest.TestCase):
-    def test_only_documented_entries_change(self):
+    def test_complete_native_prom_images(self):
         with tempfile.TemporaryDirectory() as temporary:
             target=Path(temporary);(target/'rom').mkdir()
-            originals={}
-            for part in ('hi','mid','lo'):
-                name='nm_irdx_'+part+'.hex'
-                shutil.copy2(ROOT/'comet-rtl/rom'/name,target/'rom'/name)
-                originals[name]=(target/'rom'/name).read_text().split()
+            for kind,parts in [('ird1',('hi','lo')),('irdx',('hi','mid','lo'))]:
+                for part in parts:
+                    name=f'nm_{kind}_{part}.hex'
+                    shutil.copy2(ROOT/'comet-rtl/rom'/name,target/'rom'/name)
             report=install(target)
-            indices={int(row['index'],16) for row in report['entries']}
-            self.assertEqual(len(indices),1160)
-            self.assertEqual({i>>3 for i in indices},{int(r['opcode'],16) for r in catalog()['instructions']})
-            for name,before in originals.items():
-                after=(target/'rom'/name).read_text().split()
-                self.assertEqual(len(after),2048)
-                self.assertTrue(all(a==b for i,(a,b) in enumerate(zip(before,after)) if i not in indices))
-            # Independent DPM18 pin values for the listing's MOV-register
-            # entry 00F1 and INC entry 0243.
+            self.assertEqual((report['ird1_entries'],report['irdx_entries']),(1024,2048))
+            self.assertEqual(report['cmt098_crosschecked_entries'],1160)
+            for kind,parts,pack in [('ird1',('hi','lo'),ird1_pins),('irdx',('hi','mid','lo'),pins)]:
+                tables=[[int(v,16) for v in (target/'rom'/f'nm_{kind}_{part}.hex').read_text().split()] for part in parts]
+                for index,address,inhibit in complete_entries(kind):
+                    self.assertEqual(tuple(t[index] for t in tables),pack(address,inhibit))
             self.assertEqual(pins(0xf1,0),(9,1,12))
             self.assertEqual(pins(0x243,1),(12,7,9))
+            self.assertEqual(ird1_pins(0x310,1),(12,13))
+
+    def test_preserved_diagnostics_and_cmt098_agree(self):
+        from recover_ird_diagnostics import reconstruct
+        if not (ROOT/'downloads/tu58/BE-S029O-DE.TAP').exists():
+            self.skipTest('Original diagnostic tape unavailable')
+        self.assertEqual(reconstruct(),diagnostic_catalog())
 
     def test_documented_paths_and_fpa_polarity(self):
         entries={i:(a,inh) for i,a,inh,_ in recovered_entries()}

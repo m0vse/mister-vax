@@ -164,9 +164,9 @@ jobs:
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
         if: matrix.suite == 'rom-console'
         run: python scripts/check_rom_console.py --verilator
-      - name: Original ROM boot microverification and MS750 bootstrap transfer
+      - name: Original ROM boot microverification, MS750 bootstrap and TU58 READ
         if: matrix.suite == 'rom-console'
-        run: python scripts/probe_native_boot.py --checkpoint --require-rom-copy --reuse
+        run: python scripts/probe_native_boot.py --checkpoint --require-rom-copy --require-tape-read --require-tape-data --reuse
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py

@@ -69,15 +69,25 @@ module rdm_clock_registers(
     // Observe the actual MIC UTRAP L signal at the microinstruction latch
     // edge, when the DPM drives the trap vector on the CS address bus.
     wire trap_enabled=rdctrl[3] && rdctrl[5];
+    // ECKAA BURST_CLOCK p.197 and ECKAB C2–CD: with trap halt enabled,
+    // the RDM stops at the address generated when a DCS micro-order exits
+    // the diagnostic-store region, including an ordinary IRD1/IRDX branch.
+    wire in_dcs=cs_address[13:11]==3'b011;
+    reg previous_dcs;
+    always @(posedge m_clk_l or posedge reset) begin
+        if(reset) previous_dcs<=0;
+        else previous_dcs<=in_dcs;
+    end
+    wire address_trap=previous_dcs && !in_dcs;
     wire clear_trap_halt=reset || !trap_enabled;
     always @(posedge m_clk_l or posedge clear_trap_halt) begin
         if(clear_trap_halt) trap_clock_stop<=0;
-        else if(!microtrap_l) trap_clock_stop<=1;
+        else if(!microtrap_l || address_trap) trap_clock_stop<=1;
     end
     always @(posedge m_clk_l or posedge reset) begin
         if (reset) cs_trap <= 0;
         else if (!trap_clock_stop) begin
-            if ((trap_enabled && !microtrap_l) || dcscr[2] || cf_trace_enable)
+            if ((trap_enabled && (!microtrap_l || address_trap)) || dcscr[2] || cf_trace_enable)
                 cs_trap <= cs_address;
         end
     end

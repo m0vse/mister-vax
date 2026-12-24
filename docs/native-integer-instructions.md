@@ -1,18 +1,24 @@
 # Native integer instruction recovery
 
-The native IRDX recovery now covers all **145 opcode rows / 1,160 PROM addresses**
-in CMT098's `INTLOG.MIC` tables, printed pp.245–257, `MPRCHM.MIC` p.884 (MTPR/MFPR and CHMx), `CONTRL.MIC` pp.478–483 (control instructions), and `PCALL.MIC` p.502 (procedure calls). The previous recovery covered
-six opcodes / 48 addresses. Both counter values, register/memory inputs and FPA
-states are represented, including the different FPA multiply/EMUL targets.
-The other **111 opcode groups / 888 addresses remain upstream and unverified**.
-This is not recovery of the entire native decoder or verification of the full ISA.
+The complete native IRD1 (1,024 addresses) and IRDX (2,048 addresses)
+PROM contents are recovered from the original ECKAB V09.01 tape's C2–CD
+comparison tables. Tests C2/C3 and C4/C5 provide IRD1 address and ROM OS INH
+for both FPA and FPD states. C6/C7, C8/C9, CA/CB and CC/CD provide IRDX for
+each counter, register/memory and FPA state. The indexed table references
+are verified in the original overlay instructions, and each table is hashed.
+C6's deferred operand mode contributes CS address bit 3 for the OSR.MIC
+operand routines. The generator removes that contribution only for those
+six operand-handler entry blocks.
 
-[firmware/native-irdx-intlog.json](../firmware/native-irdx-intlog.json) records
-mnemonics, exact table pages, targets, OSR load controls and signatures of the
-corresponding words in the pinned physical ROM. Signatures identify the installed
-ROM revision; they are **not independent transcriptions of its microinstructions**.
-The generator preserves all other PROM entries and emits its catalog hash and
-original/prepared PROM hashes in `rom/native-irdx-recovery.json`.
+The generated [native-ird-diagnostics.json](../firmware/native-ird-diagnostics.json)
+contains all 3,072 logical address and inhibit values. The independent
+CMT098 `INTLOG.MIC`, `MPRCHM.MIC`, `CONTRL.MIC` and `PCALL.MIC` transcription
+in [native-irdx-intlog.json](../firmware/native-irdx-intlog.json) agrees with
+all 1,160 entries it covers. The installation packs E20/E21, E27/E10/E11
+per DPM18 and records original/prepared PROM hashes. The gate-level test
+checks every recovered entry through the actual PROM models. Compatibility
+mode and DSIZE are separate, and dispatch verification does not establish
+complete VAX instruction execution.
 
 The 6,144-word control-store image remains unchanged. DPM18 E27/E10/E11 specifies
 PROM address and data-pin packing. CMT098 pp.208–244 supplies the integer routine
@@ -60,7 +66,7 @@ branches and an aligned decrement loop. A recovered entry alone does not count
 as an executed instruction: multiply, divide, most addressing modes, exceptions
 and FPA operation remain unverified.
 
-`python3 scripts/run_decode_regression.py` checks all 1,160 IRDX entries through
+`python3 scripts/run_decode_regression.py` checks all 3,072 native IRD1/IRDX entries through
 actual PROM models and includes CCC flags/branch truth tables, E13 overlap,
 ALP extension polarity and DSIZE updates. Each component check rejects an
 isolated removal of its correction. These scripts run in investigation CI;

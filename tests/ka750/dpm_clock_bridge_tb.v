@@ -572,6 +572,7 @@ module dpm_clock_bridge_tb;
                         1: force mic.ADP.ADD0.inc_q_h[2]=1'b0;
                         2: force mic.MDP.MDR1.wdr_h[0]=1'b0;
                         3: force mic.MDP.MDR0.xb0_h[0]=1'b1;
+                        4: force mic.ADP.ADD0.pc_q_h[2]=1'b0;
                         default: $fatal(1,"Invalid MIC fault");
                     endcase
                     $display("OK");

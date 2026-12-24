@@ -53,6 +53,15 @@ module add_incrementer_reference_tb;
             $readmemh(addresses_file,pc_address);
             for(value=0;value<31;value=value+1)check_increment(pc_address[value]);
         end
+        // A stuck-low PC+4 output must corrupt the direct chip transfer
+        // even when the revised native prefetch timing avoids that path.
+        select=3;asrc=4;bsrc=0;wbus=0;save_enable=0;pc_enable=0;cycle;
+        save_enable=1;pc_enable=1;select=0;cycle;
+        if(ma!==32'd4)$fatal(1,"ADD pre-fault increment mismatch");
+        force dut.ADD0.inc_q_h[2]=1'b0;cycle;
+        if(ma!==0)$fatal(1,"ADD incrementer stuck-low fault did not propagate");
+        release dut.ADD0.inc_q_h[2];cycle;
+        if(ma!==32'd4)$fatal(1,"ADD incrementer did not recover after fault removal");
         $display("PASS: ADD 32-bit arithmetic and original PC+4 path %0d cases",count);$finish;
     end
 endmodule

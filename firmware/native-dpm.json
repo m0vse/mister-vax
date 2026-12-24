@@ -20,8 +20,13 @@
     {"start": "075", "end": "07C"},
     {"start": "07D", "end": "081"},
     {"start": "082", "end": "08E"},
-    {"start": "0A1", "end": "0A6"},
+    {"start": "0A1", "end": "0A9"},
     {"start": "0AA", "end": "0AA"},
-    {"start": "0B6", "end": "0C0"}
+    {"start": "0AD", "end": "0B3"},
+    {"start": "0B6", "end": "0C0"},
+    {"start": "0C1", "end": "0C2"},
+    {"start": "0CF", "end": "0D2"},
+    {"start": "0D4", "end": "0D5"},
+    {"start": "0DD", "end": "0DD"}
   ]
 }

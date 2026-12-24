@@ -3,22 +3,24 @@
 module ird_prom_tb;
     reg [7:0] ir=8'hd0,xb=8'h00;
     reg [2:0] count=0;
-    reg regmode=0,fpa=1,en=1,first=0;
+    reg regmode=0,fpa=1,en=1,first=0,fpd=0;
     wire [13:6] high;
     wire [5:0] low;
     wire [1:0] size;
     wire inhibit;
     wire [13:0] target={3'b000,high[10:6],~low};
     irdroms dut(.xbuf_h(xb),.ir_h(ir),.ird_ctr_h(count),.psl_cm_h(1'b0),.psl_cm_l(1'b1),
-        .psl_fpd_h(1'b0),.en_ird_rom_h(en),.ird1_h(first),.ird1_l(!first),
+        .psl_fpd_h(fpd),.en_ird_rom_h(en),.ird1_h(first),.ird1_l(!first),
         .reg_mode_h(regmode),.fpa_enabled_l(fpa),.cs_addr_l(low),.cs_addr_h(high),
         .dsize_h(size),.rom_os_inh_h(inhibit));
     integer op,c,r,f,index;
     reg [14:0] expected [0:2047];
+    reg [14:0] expected_ird1 [0:1023];
+    wire [13:0] target_ird1={4'b0000,high[9:6],~low};
     reg [13:0] want;
     initial begin
         $readmemh("rom/native-irdx-expected.hex",expected);
-        for(index=0;index<2048;index=index+1) if(!$isunknown(expected[index])) begin
+        for(index=0;index<2048;index=index+1) begin
             ir=index>>3;count=(index>>2)&1;fpa=(index>>1)&1;regmode=index&1;#2;
             if({inhibit,target}!==expected[index])
                 $fatal(1,"IRDX pins index=%h got=%h expected=%h",index,{inhibit,target},expected[index]);
@@ -36,11 +38,18 @@ module ird_prom_tb;
             count=7;#2;
             if(size!==(op%3))$fatal(1,"DSIZE opcode=%h got=%b",ir,size);
         end
-        first=1;xb=0;#2;
+        first=1;
+        $readmemh("rom/native-ird1-expected.hex",expected_ird1);
+        for(index=0;index<1024;index=index+1) begin
+            xb=index>>2;fpa=(index>>1)&1;fpd=index&1;#2;
+            if({inhibit,target_ird1}!==expected_ird1[index])
+                $fatal(1,"IRD1 pins index=%h got=%h expected=%h",index,{inhibit,target_ird1},expected_ird1[index]);
+        end
+        first=1;xb=0;fpd=0;#2;
         // Native IRD1 externally forces address bit10 low (instrdec E22).
         if({3'b000,1'b0,high[9:6],~low}!==14'h310 || inhibit!==1)
             $fatal(1,"Original HALT IRD1 decode");
         en=0;#2;if({high,low}!==14'h3fff)$fatal(1,"Disabled PROM bus release");
-        $display("PASS: all776 recovered native IRDX entries, DSIZE and HALT decode");$finish;
+        $display("PASS: all 3072 native IRD1/IRDX entries, DSIZE and HALT decode");$finish;
     end
 endmodule

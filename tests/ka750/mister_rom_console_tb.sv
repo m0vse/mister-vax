@@ -21,13 +21,18 @@ module mister_rom_console_tb;
     integer characters=0,rom_cycles=0;
     reg saw_init=0,saw_console=0;
     reg boot_probe=0,probe_active=0,boot_detail=0,checkpoint_only=0,checkpoint_seen=0,bootstrap_seen=0;
-    integer probe_cycles=0,boot_host_budget=50000000;
+    integer probe_cycles=0,boot_host_budget=40000000;
     wire [31:0] probe_pc={dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
                           dut.machine.mic.ADP.ADD1.pc_q_h,dut.machine.mic.ADP.ADD0.pc_q_h};
     string boot_tape_path;
     reg [7:0] boot_tape[0:262143];
     reg [31:0] expected_boot_rom[0:511];
     reg require_rom_copy=0,copy_checked=0,copy_verified=0;
+    reg require_tape_read=0,first_read_seen=0,require_tape_data=0;
+    reg first_payload_verified=0,payload_pending=0,boot_block_checked=0;
+    reg [7:0] expected_payload_byte;
+    integer first_read_offset,first_read_count,payload_received=0,boot_block_errors;
+    reg previous_boot_tape_rx=0;
     integer copy_word,copy_errors,rom_offset;
     always @(negedge clk) begin
         if(dut.reset || dut.boot_reset || dut.test_reset) previous_tx=dut.console_tx_toggle;
@@ -37,6 +42,40 @@ module mister_rom_console_tb;
             transcript={transcript,$sformatf("%c",dut.console_tx_data)};
             characters=characters+1;
         end
+    end
+    always @(posedge clk) if(probe_active) begin
+        if(dut.rdm_tape_reads!=0 && !first_read_seen) begin
+            first_read_seen=1;
+            first_read_offset=dut.rdm.tape.offset;
+            first_read_count=dut.rdm.tape.remaining;
+            $display("BOOT TU58 READ: offset=%h count=%0d MRSP=%b",
+                dut.rdm.tape.offset,dut.rdm.tape.remaining,dut.rdm.tape.mrsp);
+        end
+        if(boot_detail && dut.cpu_tape_tx_valid)
+            $display("BOOT TU58 TX: %h PC=%h state=%d RXINDEX=%d",dut.cpu_tape_tx_data,probe_pc,dut.rdm.tape.state,dut.rdm.tape.rx_index);
+        if(boot_detail && dut.tape_device_valid && dut.cpu_tape_rx_ready)
+            $display("BOOT TU58 RX: %h PC=%h state=%d INDEX=%d",dut.tape_device_data,probe_pc,dut.rdm.tape.state,dut.rdm.tape.index);
+        if(first_read_seen && !first_payload_verified && dut.tape_device_valid && dut.cpu_tape_rx_ready && dut.rdm.tape.media_request) begin
+            if(payload_pending || dut.rdm.tape.media_address!=first_read_offset+payload_received)
+                $fatal(1,"Original TU58 payload addressing or receive handshake mismatch");
+            expected_payload_byte=boot_tape[first_read_offset+payload_received];
+            if(dut.tape_device_data!==expected_payload_byte)
+                $fatal(1,"Original TU58 payload differs from preserved image at byte %0d",payload_received);
+            payload_pending=1;
+        end
+        if(boot_detail && previous_boot_tape_rx!=dut.cpu_tape_rx_toggle)
+            $display("BOOT TU58 CONSUME: %h PC=%h",dut.cpu_tape_rx_data,probe_pc);
+        if(payload_pending && previous_boot_tape_rx!=dut.cpu_tape_rx_toggle) begin
+            if(dut.cpu_tape_rx_data!==expected_payload_byte)
+                $fatal(1,"CPU did not consume the preserved TU58 byte");
+            payload_received=payload_received+1;
+            payload_pending=0;
+            if(payload_received==first_read_count) begin
+                first_payload_verified=1;
+                $display("BOOT TU58 PAYLOAD VERIFIED: %0d bytes consumed by CPU",payload_received);
+            end
+        end
+        previous_boot_tape_rx=dut.cpu_tape_rx_toggle;
     end
     always @(posedge dut.m_clock) if(dut.console_active && !dut.boot_reset && !dut.reset) begin
         if(dut.cs==14'h879) saw_init=1;
@@ -73,10 +112,19 @@ module mister_rom_console_tb;
                 if(copy_verified) $display("BOOT COPY VERIFIED: all 1024 preserved ROM bytes in CMI RAM");
                 else $display("BOOT COPY MISMATCH: %0d doublewords",copy_errors);
             end
-            if(bootstrap_seen && boot_detail)
+            if(bootstrap_seen && boot_detail && (probe_cycles<200000 || probe_cycles%1024==0))
                 $display("BOOT PROM TRACE M=%0d CS=%h PC=%h IR=%h FETCH=%b WB=%h MB=%h WCTRL=%h BUS=%h",
                     probe_cycles,dut.cs,probe_pc,dut.machine.dpm.instruction_h,dut.machine.dpm_fetch,
                     dut.wbus,dut.mbus,dut.machine.control_word[30:25],dut.machine.control_word[24:20]);
+            if(first_payload_verified && !boot_block_checked && first_read_count==512 &&
+               dut.machine.dpm_fetch && probe_pc>=32'hf600 && probe_pc<32'hf800) begin
+                boot_block_checked=1;boot_block_errors=0;
+                for(integer payload_byte=0;payload_byte<512;payload_byte=payload_byte+1)
+                    if(ddr.memory[32'h1ec0+(payload_byte>>3)][8*(payload_byte&7)+:8]!==boot_tape[first_read_offset+payload_byte])
+                        boot_block_errors=boot_block_errors+1;
+                if(boot_block_errors==0)$display("BOOT TAPE BLOCK VERIFIED: all 512 bytes in RAM at F600");
+                else $display("BOOT TAPE BLOCK MISMATCH: %0d bytes",boot_block_errors);
+            end
             if((boot_detail && probe_cycles<20000) || probe_cycles%4096==0)
                 $display("BOOT TRACE M=%0d CS=%04h PC=%h MK=%b TRAP=%b READS=%0d WBUS=%h MBUS=%h MAD=%h CACHE=%h HIT=%b XBS=%b",
                   probe_cycles,dut.cs,{dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
@@ -248,6 +296,8 @@ module mister_rom_console_tb;
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
         checkpoint_only=$test$plusargs("VAX_BOOT_CHECKPOINT");
         require_rom_copy=$test$plusargs("VAX_BOOT_REQUIRE_COPY");
+        require_tape_read=$test$plusargs("VAX_BOOT_REQUIRE_TAPE_READ");
+        require_tape_data=$test$plusargs("VAX_BOOT_REQUIRE_TAPE_DATA");
         if(boot_probe) $readmemh("rom/ka750_boot.hex",expected_boot_rom);
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
@@ -262,12 +312,16 @@ module mister_rom_console_tb;
         if(boot_probe) begin
             transcript="";probe_active=1;
             key("B");key(13);
-            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked));pixels=pixels+4096)
+            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked) && (!require_tape_read || first_read_seen) && (!require_tape_data || first_payload_verified));pixels=pixels+4096)
                 repeat(4096) @(negedge clk);
             if(checkpoint_only && !checkpoint_seen)
                 $fatal(1,"Original ROM did not complete the XB and TB group parity comparisons: %s",transcript);
             if(require_rom_copy && !copy_verified)
                 $fatal(1,"Original ROM did not copy the complete MS750 bootstrap into RAM");
+            if(require_tape_read && !first_read_seen)
+                $fatal(1,"Original bootstrap did not submit a valid TU58 READ command");
+            if(require_tape_data && !first_payload_verified)
+                $fatal(1,"Original bootstrap did not consume the complete TU58 payload (%0d bytes)",payload_received);
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;
@@ -359,5 +413,5 @@ module mister_rom_console_tb;
         $display("PASS: unchanged ROM console; PS/2 START/CONTINUE execute RAM MOVL/INCL/HALT; CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;
     end
-    initial begin #1500000000; $fatal(1,"ROM console test global timeout");end
+    initial begin #1500000000; if(boot_probe) #1500000000; $fatal(1,"ROM console test global timeout");end
 endmodule

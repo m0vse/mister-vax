@@ -64,24 +64,22 @@ realization of the documented CMK status flip-flop. It also corrects ADD MA
 transparency, UTR delayed address-enable clocking, and ADK processor-initialize
 reset. ADK p.32 explicitly defines the previously inferred cycle-state latch.
 
-**Request spacing remains experimental.** The additional STATUS VALID
-qualification in `cycseq.vh` is absent from the printed DEC equations. Removing
-it still causes XB1 to return AAAAAAAA instead of 55555555. CI records the
-actual overlapping request and exact fourth-comparison failure. A silicon
-capture or additional gate-array timing/ECO documentation is needed to settle
-this remaining difference. A passing functional diagnostic does not establish
-ASIC cycle accuracy, ROM boot, synthesis readiness or MiSTer fit.
+The original 06B comparisons now pass with the three additional ADD REG ENA
+STATUS VALID qualifiers removed, including the ROM-initialized fixture.
+The PRK address and delayed-prefetch retirement qualifications are still
+active. The FPGA retains all qualifiers pending broader validation.
 
 ## CI evidence
 
-The required diagnostic job runs the complete test and four fresh negative
-simulations: actual ADD incrementer bit2 stuck low, WDR cache-write bit1 stuck
-low, XB0 storage bit0 stuck high, and removal of the request-spacing guard.
-Every fault must reach a failed **original known-data comparison**; timeouts,
-unknowns and unrelated execution failures do not count as detection.
-The catalog job independently enforces the exact committed execution counts
-and XB0 fault detection. Required original coverage is now **42/232**, with
-**190 blocked/failing** entries still reported honestly.
+The required diagnostic job runs three physical fault probes (ADD PC
+register bit 2 stuck low, WDR cache-write bit 1 stuck low and XB0 storage
+bit 0 stuck high), requiring original known-data comparison failures.
+The former ADD incrementer output fault is no longer detected by 06B after
+the prefetch scheduling correction. The separate DC609 reference test checks
+its propagation directly through the physical PC+4 path, while the ADD PC
+register fault is detected by the unchanged fourth comparison. The
+standalone and ROM-initialized 06B guard-removal runs now require all 124
+original comparisons to pass. Any residual address-enable overlap is recorded.
 
 Artifacts under `reports/diagnostics/prefetch/` retain full original traces,
 bootstrap traces, MMIO transactions, SRAM/activity observations and fault

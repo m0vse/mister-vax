@@ -401,6 +401,23 @@ def repair_phb(text):
                       "dec_wr_psl_h    = gd_sam_h == 3'h7")
     text=replace_once(text,'dec_wr_psw_h    = gd_sam_h == `GS_WRITE_PSW',
                       "dec_wr_psw_h    = gd_sam_h == 3'h4")
+    # DC629 pp.257–258: BUT IRD1/IRD1TEST clears flags and step counter
+    # on an enabled D clock. Other simultaneous micro-order sources OR.
+    text=replace_once(text,"wire dec_sc_clr_h = 1'b0;",
+        "wire dec_sc_clr_h = ibut_l && (but_h==6'h04 || but_h==6'h05);")
+    text=replace_once(text,
+        'wire [5:0] sf_d_h = dec_wr_sflags_h ? _wbus_5_0_h : (sf_q_h | sf_s_h) & ~sf_c_h;',
+        "wire [5:0] sf_d_h = dec_sc_clr_h ? 6'b0 : dec_wr_sflags_h ?\n"
+        "        (_wbus_5_0_h | sf_s_h) : (sf_q_h | sf_s_h) & ~sf_c_h;")
+    text=replace_once(text,'    wire [4:0] sc_dec_h;', '')
+    text=replace_once(text,"    assign sc_d_h   = dec_sc_d_h ? sc_dec_h : sc_ld_h;\n    assign sc_dec_h = dec_sc_d4_h ? (sc_q_h - 5'h4) : (sc_q_h - 5'h1);",
+        "    assign sc_d_h = dec_sc_clr_h ? 5'b0 :\n"
+        "        ((dec_sc_d1_h ? (sc_q_h - 5'd1) : 5'b0) |\n"
+        "         (dec_sc_d4_h ? (sc_q_h - 5'd4) : 5'b0) |\n"
+        "         (dec_wr_stepc_h ? _wbus_5_0_h[4:0] : 5'b0) | sc_ld_h);")
+    text=replace_once(text,"casez( { dec_wr_stepc_h, misc_ctl_h } )\n            6'b1zzzzz: sc_ld_h <= _wbus_5_0_h[4:0];", 'case (misc_ctl_h)')
+    for value in ('14','15','16','17'):
+        text=replace_once(text,f"6'h{value}    : sc_ld_h",f"5'h{value}    : sc_ld_h")
     # The WBUS outputs are combinational functions of stored flags/counter.
     text=replace_once(text,'always @ ( dec_rd_pslsc_h or dec_rd_pslsf_h )','always @*')
     # DC629 pp.259,263: the T bit is written only on an enabled D clock
@@ -771,6 +788,10 @@ def prepare(model):
                               'lma_h = lma_reg_h & b_clk_l;')
         if path.name == 'cla.v':
             text = repair_cla_carries(text)
+        if path.name == 'but.v':
+            # DPM16 E57 (74S04) inverts IR0 H into E66 input D5.
+            text=replace_once(text,'ir_h[0]         , fp_start_h[0]',
+                              '~ir_h[0]        , fp_start_h[0]')
         if path.name == 'phb.v':
             text = repair_phb(text)
         if path.name == 'alp.v':

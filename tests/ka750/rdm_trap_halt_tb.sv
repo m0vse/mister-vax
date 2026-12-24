@@ -47,6 +47,12 @@ module rdm_trap_halt_tb;
         control(0);if(trap_stop!==0)$fatal(1,"Master halt disable did not release latch");
         edge_m(14'h1804,0);expect_vector(14'h1804);
         trace=0;control(8'h28);edge_m(14'h002f,1);expect_vector(14'h002f);
+        control(0);edge_m(14'h1800,0);control(8'h28);
+        edge_m(14'h1aaa,0);if(trap_stop!==0)$fatal(1,"Address inside DCS halted");
+        edge_m(14'h0310,0);if(trap_stop!==1)$fatal(1,"DCS departure did not stop");
+        expect_vector(14'h0310);
+        control(0);edge_m(14'h1800,0);edge_m(14'h0390,0);
+        if(trap_stop!==0)$fatal(1,"Disabled DCS departure halted");
         // CF visibility load is level-sensitive, then retained.
         vbus_load=1;visibility=40'h123456789a;repeat(2)@(negedge clk);
         visibility=40'habcdef0123;repeat(2)@(negedge clk);

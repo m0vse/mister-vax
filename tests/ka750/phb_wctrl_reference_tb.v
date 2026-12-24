@@ -3,7 +3,8 @@ module phb_wctrl_reference_tb;
     reg clk=0,reset=0,en=1;
     reg [2:0] gs=0;
     reg [4:0] misc=5'h10;
-    reg ld_ir_l=1,do_service_l=1;
+    reg ld_ir_l=1,do_service_l=1,ibut=1;
+    reg [5:0] but_code=0;
     reg [5:0] low=0;
     reg [1:0] high=0;
     reg fpd=0;
@@ -13,8 +14,8 @@ module phb_wctrl_reference_tb;
     dc629_phb dut(.sac_reset_h(reset),.mclk_l(clk),.d_clk_en_h(en),
         .wbus_31_30_h(high),.wbus_31_30_out_h(hi_out),.wbus_27_h(fpd),.wbus_27_out_h(fpd_out),
         .wbus_5_0_h(low),.wbus_5_0_out_h(out),.misc_ctl_h(misc),.gd_sam_h(gs),
-        .ibut_l(1'b1),.ld_ir_l(ld_ir_l),.do_service_l(do_service_l),.ld_osr_l(1'b1),
-        .interrupt_h(1'b0),.dis_cs_addr_h(1'b0),.but_h(6'b0),
+        .ibut_l(ibut),.ld_ir_l(ld_ir_l),.do_service_l(do_service_l),.ld_osr_l(1'b1),
+        .interrupt_h(1'b0),.dis_cs_addr_h(1'b0),.but_h(but_code),
         .psl_cm_h(cm),.psl_tm_h(tp),.psl_fpd_h(f));
     integer value;
     task tick;begin #2;clk=1;#2;clk=0;#2;end endtask
@@ -33,6 +34,25 @@ module phb_wctrl_reference_tb;
             gs=4;high=~high;fpd=~fpd;tick;gs=1;#2;
             if({hi_out,fpd_out}!=={~high,~fpd})$fatal(1,"GS4 PSW must preserve PSL high flags");
         end
+        // DC629 pp.257–258: IRD1 and IRD1TEST clear flags and step
+        // counter only when BUT decode and D-clock enable are asserted.
+        for(value=0;value<2;value=value+1) begin
+            gs=5;low=63;tick;gs=6;tick;gs=0;but_code=4+value;
+            en=0;tick;en=1;ibut=0;tick;
+            if(dut.sf_q_h!==63 || dut.sc_q_h!==31)$fatal(1,"Disabled IRD1 cleared PHB");
+            ibut=1;tick;but_code=0;
+            if(dut.sf_q_h!==0 || dut.sc_q_h!==0)$fatal(1,"IRD1/IRD1TEST did not clear PHB");
+        end
+        for(value=0;value<32;value=value+1) begin
+            gs=6;low=value;tick;gs=0;misc=5'h13;tick;misc=5'h10;
+            if(dut.sc_q_h!==5'(value-1))$fatal(1,"STEP CTR -1");
+            gs=6;low=value;tick;gs=0;but_code=6'h0d;tick;but_code=0;
+            if(dut.sc_q_h!==5'(value-4))$fatal(1,"STEP CTR -4");
+        end
+        gs=6;low=5;misc=5'h14;tick;gs=0;misc=5'h10;
+        if(dut.sc_q_h!==7)$fatal(1,"STEP CTR simultaneous literal and WBUS");
+        gs=5;low=1;misc=5'h09;tick;gs=0;misc=5'h10;
+        if(dut.sf_q_h!==3)$fatal(1,"Status flag simultaneous SET and WBUS");
         // Hold read enable asserted while stored data change: catches the
         // incomplete readback sensitivity list, independent of opcode toggles.
         gs=1;force dut.sf_q_h=6'h15;#2;if(out!==6'h15)$fatal(1,"Stale PHB readback");

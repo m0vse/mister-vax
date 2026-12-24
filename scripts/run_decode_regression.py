@@ -13,6 +13,7 @@ def run():
     alp_sources=['src/dpm/alp/alp.v']+[p.relative_to(rtl).as_posix() for p in sorted((rtl/'src/dpm/alp').glob('*.v')) if p.name!='alp.v']
     cases=[('ird_native_tb',['src/dpm/ird/ird.v'],'stub-decoder'),
            ('phb_ird_tb',['src/dpm/phb/phb.v'],'undriven-operand-control'),
+           ('but_ir0_tb',['src/dpm/but.v','src/dpm/phb/phb.v','src/logic_ic/sn74s151.v'],'missing-IR0-inverter'),
            ('mdr_xb_driver_tb',['src/mic/mdr/mdr.v'],'reversed-XB-enable'),
            ('ccc_state_tb',['src/dpm/ccc/ccc.v'],'lost-ALUS-state'),
            ('ccc_integer_tb',['src/dpm/ccc/ccc.v'],'missing-integer-CC'),
@@ -24,16 +25,10 @@ def run():
            ('psl_registers_tb',[str(ROOT/'models/ka750/ubi/psl.v')],'missing-INT-registers')]
     # Test expected CS addresses/OSR controls directly against the board-level
     # PROM outputs, independently of the pin-image packing function.
-    from ird_proms import catalog
-    expected=['xxxx']*2048
-    for row in catalog()['instructions']:
-        for c in range(2):
-            for f in range(2):
-                for r in range(2):
-                    targets=row.get('fpa_targets',row['targets']) if f==0 else row['targets']
-                    address=targets[c][1-r]
-                    expected[int(row['opcode'],16)*8+c*4+f*2+r]=f"{address | (int(not row['load_osr'][c])<<14):04x}"
-    (rtl/'rom/native-irdx-expected.hex').write_text('\n'.join(expected)+'\n')
+    from ird_proms import diagnostic_catalog
+    expected=diagnostic_catalog()
+    for kind in ('ird1','irdx'):
+        (rtl/f'rom/native-{kind}-expected.hex').write_text('\n'.join(expected[kind])+'\n')
     rows=[]
     for top,relative,fault in cases:
         for removed in (False,True):
@@ -41,11 +36,13 @@ def run():
             sources=[rtl/f for f in relative]
             if removed and fault=='upstream-IRDX-tables':
                 shutil.copytree(rtl/'rom',path/'rom',dirs_exist_ok=True)
-                for part in ('hi','mid','lo'):
-                    name='nm_irdx_'+part+'.hex';shutil.copy2(ROOT/'comet-rtl/rom'/name,path/'rom'/name)
+                for kind,parts in [('ird1',('hi','lo')),('irdx',('hi','mid','lo'))]:
+                    for part in parts:
+                        name='nm_'+kind+'_'+part+'.hex';shutil.copy2(ROOT/'comet-rtl/rom'/name,path/'rom'/name)
             elif removed:
                 source=sources[0];text=source.read_text()
                 if fault=='stub-decoder':text=normalize_literals((ROOT/'comet-rtl/src/dpm/ird/ird.v').read_text())
+                elif fault=='missing-IR0-inverter':text=text.replace('~ir_h[0]        , fp_start_h[0]','ir_h[0]         , fp_start_h[0]')
                 elif fault=='undriven-operand-control':text=text.replace('assign ird_add_ctl=operand_control_h;',"assign ird_add_ctl=2'bxx;")
                 elif fault=='reversed-XB-enable':text=text.replace("xb_drv_h ? xb_data_h[1:0] : {1'b1, xb_data_h[0]}","xb_drv_h ? {1'b1, xb_data_h[0]} : xb_data_h[1:0]")
                 elif fault=='lost-ALUS-state':text=text.replace('default: alu_state_h <= alu_state_h;',"default: alu_state_h <= 2'bxx;")

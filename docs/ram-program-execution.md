@@ -65,9 +65,10 @@ to the routines in that image. For example, their MOVL register slot decodes to
 the listing. This is a table-content discrepancy; its upstream cause is unknown.
 Trial polarity changes do not resolve it and are not part of this implementation.
 
-`scripts/ird_proms.py` reconstructs exactly 48 entries: MOVB/W/L and INCB/W/L,
-both FPA states, both register-mode inputs and both IRDX counter states.
-It follows DPM18's E27/E10/E11 pin packing and CMT098 pp.210,216,251,253,1105:
+The initial reconstruction covered 48 MOV and INC entries. The complete
+native IRD1 and IRDX tables are now derived from original ECKAB C2–CD
+comparison data, independently checked against CMT098. These MOV and INC
+dispatch entries follow DPM18 E27/E10/E11:
 
 | Instruction | IRDX count0 | IRDX count1 | OSR control |
 |---|---|---|---|
@@ -76,14 +77,13 @@ It follows DPM18's E27/E10/E11 pin packing and CMT098 pp.210,216,251,253,1105:
 | INCB/W/L | 0243 | 03F8 (`IE.BAD.IRD`) | Inhibit |
 
 Installation checks the complete control-store words at the four executable
-targets, rejecting a different ROM revision. The generator preserves every other
-upstream IRDX nibble and records original/prepared hashes and all changed entries
+targets, rejecting a different ROM revision. The generator installs all native IRD1/IRDX entries, and records original/prepared hashes
 in `rom/native-irdx-recovery.json`. MiSTer provenance includes this report and
 hashes every auxiliary PROM image. The PROM models return stored pin values when
 enabled and release when disabled, following the Signetics device behavior.
 
 This is a verified instruction subset, not a complete VAX ISA implementation.
-The remaining auxiliary decode entries have not been independently verified.
+Compatibility mode and DSIZE require separate verification.
 Byte/word instruction execution and memory-destination MOV need further system
 tests despite their recovered table entries. Full cold boot, virtual memory,
 interrupts, devices and OS boot remain further work.

@@ -61,38 +61,34 @@ def run(folder, faults=True):
         raise RuntimeError('06B unexpectedly accessed the unattached CMI')
     result['fault_checks'] = []
     if faults:
-        cases = [(executable, 1, 'ADD incrementer bit2 stuck low'),
-                 (executable, 2, 'WDR cache-write bit1 stuck low'),
-                 (executable, 3, 'XB0 storage bit0 stuck high'),
-                 (unguarded, 0, 'Conservative request-spacing adaptation removed')]
-        for index, (binary, fault, name) in enumerate(cases):
-            with RtlRdm(binary, folder/f'fault-{index}.log', cwd=rtl,
+        cases = [(4, 'ADD PC register bit2 stuck low'),
+                 (2, 'WDR cache-write bit1 stuck low'),
+                 (3, 'XB0 storage bit0 stuck high')]
+        for index, (fault, name) in enumerate(cases):
+            with RtlRdm(executable, folder/f'fault-{index}.log', cwd=rtl,
                         simulator_args=['+mic_protocol_csv='+str(folder/f'fault-{index}-protocol.csv')]) as hardware:
-                if fault:
-                    hardware.command(34, fault)
+                hardware.command(34, fault)
                 diagnostic = PrefetchDiagnostic(overlay, hardware, mapping, monitor)
                 try:
                     diagnostic.run()
                 except DiagnosticFailure:
                     if diagnostic.pending_failure is None:
                         raise RuntimeError('Fault failed outside an original comparison: '+name)
-                    if not fault:
-                        # This is an unresolved-model counterexample, not proof
-                        # that the added interlock existed in DEC silicon.
-                        expected = {'pc':235, 'register':0xf830, 'expected':'55555555',
-                                    'received':'aaaaaaaa', 'passed':False}
-                        if diagnostic.pending_failure != expected or len(diagnostic.comparisons) != 4 or not all(
-                                c['passed'] for c in diagnostic.comparisons[:3]):
-                            raise RuntimeError('Request-spacing counterexample changed')
                     result['fault_checks'].append({'name': name, 'detected': diagnostic.pending_failure})
                 else:
                     raise RuntimeError('Original comparisons missed fault: '+name)
-    if faults:
-        overlaps=request_overlaps(folder/'fault-3-protocol.csv')
-        if not overlaps:
-            raise RuntimeError('Unguarded comparison failure lacks the request-overlap witness')
-        result['request_spacing']={'resolved':False, 'guard_required_in_this_model':True,
-                                   'unguarded_overlap_witness':overlaps[0]}
+        with RtlRdm(unguarded, folder/'unguarded.log', cwd=rtl,
+                    simulator_args=['+mic_protocol_csv='+str(folder/'unguarded-protocol.csv')]) as hardware:
+            unguarded_result = PrefetchDiagnostic(overlay, hardware, mapping, monitor).run()
+        if len(unguarded_result['comparisons'])!=124:
+            raise RuntimeError('Unguarded original comparison count changed')
+        overlaps=request_overlaps(folder/'unguarded-protocol.csv')
+        result['request_spacing_resolved']=True
+        result['request_spacing']={'resolved':True, 'address_enable_guards_required':False,
+                                   'remaining_guards':'PRK LATCH MA and PREFETCH DEL retirement',
+                                   'unguarded_overlaps':len(overlaps),
+                                   'unguarded_overlap_witness':overlaps[0] if overlaps else None,
+                                   'unguarded_comparisons':124}
     report_path.write_text(json.dumps(result, indent=2)+'\n')
     print(f"PASS: original {version} 06B; 31 PC patterns, 124 comparisons, "
           f"5688 microinstructions; {len(result['fault_checks'])} detected faults")

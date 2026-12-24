@@ -440,3 +440,34 @@ comparisons with the three additional ADD REG ENA STATUS VALID qualifiers
 removed. The later PRK and PREFETCH DEL retirement qualifications are still
 present, and the FPGA keeps the address-enable guards pending wider native
 regressions.
+
+ECKAB A7–A9 passes with the DC624 and UBI15 corrections. DC629 pp.257–258
+defines IRD1/IRD1TEST clearing of the status flags and step counter on the
+enabled D clock, and simultaneous source OR behavior. ECKAB C1 now passes
+with the corresponding PHB correction.
+
+The actual bootstrap executed CALLG and submitted a valid TU58 READ for
+512 bytes at byte offset 3072. The transmit loop then sent two additional
+bytes because DPM16 E57's inversion of IR0 H before E66 input D5 was
+missing (BUT35, SIGND CMP .NOT.IR0). The circuit regression exhaustively
+checks the resulting three branch bits.
+
+ECKAB C2–CD provides all native IRD1/IRDX address and inhibit tables.
+The checked-in diagnostic extraction agrees with the 1,160 independently
+transcribed CMT098 entries. All 3,072 recovered entries are now checked
+through the actual DPM18 PROM models.
+
+ECKAA BURST_CLOCK p.197 explicitly expects a captured address outside DCS
+space during an enabled trap. ECKAB C2 executes IRD1 and checks the native
+control-store address with no MIC error condition. The RDM now detects a
+clocked departure from the DCS region, using the same halt enables and
+CSTRP retention path. C2 completes all 256 opcode iterations.
+
+The corrected DPM16 branch selector now transmits exactly the 14-byte TU58
+READ packet. The native boot fixture checks that the CPU consumes all 512
+payload bytes from the initial block-six read, comparing the actual media
+address, delivered byte and CPU receive acknowledgment against the preserved
+cartridge. The full probe issued three READ packets and printed a question
+mark; the boot code has yet to transfer control to the loaded program. CI
+requires complete original microverification, the 1024-byte MS750 copy and
+the verified first TU58 payload.
