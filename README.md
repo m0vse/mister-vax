@@ -338,3 +338,10 @@ CC37, matching the FPDOFFSET destination and the adjacent 0831.
 The fixture enters the microprogram before and after BO.BOOT_SUB and
 supplies test headers at a known PC. It bypasses the memory search and
 adapter initialization. No device ROM or operating system is booted.
+
+A separate run in the same bench enters at 080E and follows the actual
+call to BO.BOOT_SUB. It checks dispatch slot 2, cache disable and 16,384
+delayed longword reads at 0 through FFFC. It stops at 082C before the
+write tests. In the local CMT098 scan p.140 ends at line 5608 and p.141
+starts at 5717. The intervening BO.READ_SUB and adapter code need
+another source or an explicitly identified reconstruction.

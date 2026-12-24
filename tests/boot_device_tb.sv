@@ -8,13 +8,25 @@ module boot_device_tb;
     wire [31:0] base = {22'b0,~boot_device,8'b0};
     wire [31:0] pc, memory_address, fpd_offset, wbus;
     wire [13:0] address;
-    wire memory_request, memory_write, commit, parity_error;
+    wire memory_request, memory_write, commit, parity_error, cache_disabled, prefetch;
+    wire [31:0] va;
+    integer beats=0, delay_count=0;
+    reg searching=0;
+    wire ready = memory_request && (!searching || delay_count==2);
+    always @(posedge clk) if(searching && memory_request) begin
+        if(memory_write !== 0 || prefetch !== 0 || memory_address !== beats*4 ||
+           cache_disabled !== 1 || commit !== 0)
+            $fatal(1,"boot read %d address %h uPC %h",beats,memory_address,address);
+        if(ready) beats <= beats+1;
+        delay_count <= ready ? 0 : delay_count+1;
+    end
     ka750_engine #(.IMAGE("build/init.hex")) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(boot_device), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0),
-        .memory_ready(memory_request), .memory_fault(1'b0),
+        .va(va), .prefetch(prefetch), .cache_disabled(cache_disabled),
+        .memory_ready(ready), .memory_fault(1'b0),
         .memory_read_data(memory_address==base ? {header,16'h1234} : 32'hfeedface),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .pc(pc), .address(address), .fpd_offset(fpd_offset), .commit(commit),
@@ -52,6 +64,17 @@ module boot_device_tb;
             if(j!=0 && (address!=='h81a || fpd_offset!==0)) $fatal(1,"ROM present");
         end
         $display("PASS FPS2 devices A-D, boot offsets, missing ROM code 14 and IRD1 handoff");
+        reset=1; tick(); reset=0; searching=1;
+        enter('h80e);
+        n=0;
+        while(address!=='h82c && n<105000) begin
+            if(parity_error!==0) $fatal(1,"unexpected scan uPC %h",address);
+            tick(); n=n+1;
+        end
+        if(address!=='h82c || beats!=16384 || va!=='hfffc ||
+           cpu.scratch[1]!==0 || fpd_offset!=='h80000002)
+            $fatal(1,"scan %h reads %d VA %h count %h FPD %h",address,beats,va,cpu.scratch[1],fpd_offset);
+        $display("PASS BO.BOOT_SUB cache disable and 16,384 delayed reads of first 64 KiB");
         $finish;
     end
 endmodule
