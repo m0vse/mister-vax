@@ -510,6 +510,18 @@ The CPU-initialized MIC suite also runs ECKAC 051–053, covering prefetch
 incrementing and PC backup. A cold RDM session can still fault on those
 tests before the CPU ROM initializes the translation buffer.
 
+ECKAC 074 and 075 exercise the RDM memory address, data and holding
+registers over the resolved CMI bus. MAIN32 enables the appropriate
+driver and captures the actual bus value. CMICTL starts an address
+phase and optional write-data phase, captures the reply or timeout,
+and supplies CMI COMPLETE and both status bits to the monitor.
+The unchanged 075 comparisons cover writes to fitted RAM and a
+nonexistent address, including write-data readback on the shared bus.
+The latched STROBE CHI control-file bit also supplies the MH capture
+for test 076, which verifies CPU-driven write data on the same bus.
+The master holds its address through a full B-clock phase so the CPU's
+CMK can acknowledge the write-vector cycle in test 077.
+
 Run the loader-entry check with:
 
 ```sh

@@ -41,7 +41,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] cmi_local_data;
     wire [1:0] cmi_local_status;
     wire cmi_local_dbbz_l, cmi_local_hold_l;
-    wire [31:0] cmi_mic_data,cmi_memory_data,cmi_ubi_data,cmi_control_data;
+    wire [31:0] cmi_mic_data,cmi_memory_data,cmi_ubi_data,cmi_control_data,cmi_rdm_data;
     wire [1:0] cmi_mic_status,cmi_memory_status,cmi_ubi_status,cmi_control_status;
     wire cmi_mic_dbbz_l,cmi_memory_dbbz_l,cmi_ubi_dbbz_l,cmi_control_dbbz_l;
     wire [3:0] ubi_device_br_h;
@@ -165,12 +165,14 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             ubi_interrupt_inh_h<=(ubi_interrupt_inh_h | mic_interrupt_inh) & ~dpm_fetch;
         end
     end
-    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_ubi_data & cmi_control_data;
+    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_ubi_data & cmi_control_data & cmi_rdm_data;
     assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_ubi_status & cmi_control_status;
-    assign cmi_local_dbbz_l=cmi_mic_dbbz_l & cmi_memory_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
+    wire cmi_rdm_busy_l;
+    wire cmi_master_dbbz_l=cmi_mic_dbbz_l & cmi_rdm_busy_l;
+    assign cmi_local_dbbz_l=cmi_master_dbbz_l & cmi_memory_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
     generate if(MAIN_RAM) begin: memory
         ka750_cmi_ram slave(.clk(host_clk),.reset(!mseq_init_l),.b_clk_l(b_clk_l),
-            .ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_mic_dbbz_l),
+            .ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_master_dbbz_l),
             .data_out_h(cmi_memory_data),.status_out_l(cmi_memory_status),.dbbz_out_l(cmi_memory_dbbz_l),
             .request(cpu_ram_request),.write_enable(cpu_ram_write),.word_address(cpu_ram_address),
             .write_data(cpu_ram_data),.byte_enable(cpu_ram_be),.ready(cpu_ram_ready),
@@ -200,7 +202,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         wire [1:0] response_status;
         ka750_cmi_ram #(.MEMORY_CONTROL(1)) slave(.clk(host_clk),.reset(!mseq_init_l),
             .b_clk_l(b_clk_l),.ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),
-            .master_dbbz_l(cmi_mic_dbbz_l),.data_out_h(cmi_control_data),
+            .master_dbbz_l(cmi_master_dbbz_l),.data_out_h(cmi_control_data),
             .status_out_l(cmi_control_status),.dbbz_out_l(cmi_control_dbbz_l),
             .request(request),.write_enable(write_enable),.word_address(word_address),
             .write_data(write_data),.byte_enable(byte_enable),.ready(ready),.read_data(read_data),
@@ -226,7 +228,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         wire io_init=ubi_bus_fpa[8:4]==5'h03 || ubi_bus_fpa[8:4]==5'h01;
         ka750_cmi_ram #(.UBI_REGISTERS(1)) slave(.clk(host_clk),.reset(!mseq_init_l),
             .b_clk_l(b_clk_l),.ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),
-            .master_dbbz_l(cmi_mic_dbbz_l),.data_out_h(cmi_ubi_data),.status_out_l(cmi_ubi_status),
+            .master_dbbz_l(cmi_master_dbbz_l),.data_out_h(cmi_ubi_data),.status_out_l(cmi_ubi_status),
             .dbbz_out_l(cmi_ubi_dbbz_l),.request(request),.write_enable(write_enable),
             .word_address(word_address),.write_data(write_data),.byte_enable(byte_enable),.ready(ready),
             .read_data(read_data),.response_status(response_status),.transactions());
@@ -309,6 +311,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .physical_word(physical_word),.control_file(control_file),.read_pointer(execute_pointer),
         .host_control_file(host_control_file));
     rdm_control_store_pins pins(physical_word,mapped_word);
+    wire cf_chi_capture;
     rdm_microcycle_control execution(
         .host_clk(host_clk),.reset(reset),.enabled(1'b1),
         .capture_enable(1'b1),.write(write),
@@ -316,11 +319,19 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_address(cs_address),.control_file(control_file),.dcs_control(dcs_control),
         .wbus(resolved_wbus),.stop_clock(cf_stop_clock),.trace_enable(cf_trace_enable),
         .read_data(exec_read_data),.read_valid(exec_read_valid),.holding(holding),
-        .execute_pointer(),.drive_wbus(cf_drive_wbus),.vbus_load(cf_vbus_load));
+        .execute_pointer(),.drive_wbus(cf_drive_wbus),.vbus_load(cf_vbus_load),.chi_capture(cf_chi_capture));
+    wire [7:0] maintenance_control,cmi_rdm_read_data;
+    wire cmi_rdm_read_valid,cmi_rdm_write_valid;
+    wire [2:0] cmi_rdm_status;
     rdm_wbus_registers wd_registers(.clk(host_clk),.reset(reset),.write(write),
         .address(address),.write_data(write_data),.read_data(wd_read_data),.read_valid(wd_read_valid),
         .write_valid(wd_write_valid),.wbus_in(resolved_wbus),.wbus_data(wd_data),
-        .wbus_enable(wd_manual_enable),.maintenance_control());
+        .wbus_enable(wd_manual_enable),.maintenance_control(maintenance_control));
+    rdm_cmi_maintenance cmi_maintenance(.clk(host_clk),.reset(reset),.write(write),.b_clk_l(b_clk_l),
+        .address(address),.write_data(write_data),.maintenance_control(maintenance_control),.chi_capture(cf_chi_capture),
+        .cmi_data(cmi_local_data),.cmi_status_l(cmi_local_status),.cmi_drive(cmi_rdm_data),
+        .cmi_busy_l(cmi_rdm_busy_l),.transfer_status(cmi_rdm_status),.read_data(cmi_rdm_read_data),
+        .read_valid(cmi_rdm_read_valid),.write_valid(cmi_rdm_write_valid));
     rdm_clock_registers rdm(
         .host_clk(host_clk), .reset(reset), .write(write), .address(address),
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
@@ -330,7 +341,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
         .address_drive(rdm_address_drive), .dcs_control(dcs_control),
         .parity_scan_halt(parity_scan_halt),.trap_clock_stop(trap_clock_stop));
-    assign write_valid = rd_write_valid | wd_write_valid | store_write_valid;
+    assign write_valid = rd_write_valid | wd_write_valid | store_write_valid | cmi_rdm_write_valid;
     ka750_mic mic(
         .sac_reset_h(reset),.proc_init_l(proc_init_l),.b_clk_l(b_clk_l),.dpm_mcs_tmp_l(dpm_mcs),
         .dpm_phase1_h(dpm_phase1),.dpm_do_service_l(dpm_service),
@@ -415,7 +426,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     // when either is set. Return the stop-state sense of the effective control
     // lines, including a latched CF STOP, rather than the RUN request.
     assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {~clk_ctrl_h[0],~clk_ctrl_h[1],execute_pointer} : exec_read_valid ? exec_read_data :
-        read_valid ? read_data : wd_read_valid ? wd_read_data : 8'hff;
+        address==16'hf806 ? read_data | {2'b0,cmi_rdm_status,3'b0} :
+        read_valid ? read_data : wd_read_valid ? wd_read_data :
+        cmi_rdm_read_valid ? cmi_rdm_read_data : 8'hff;
     assign debug_cs=cs_address;
     assign debug_wh=holding;
     assign debug_wbus=resolved_wbus;

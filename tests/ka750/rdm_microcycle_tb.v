@@ -9,13 +9,13 @@ module rdm_microcycle_tb;
     reg [13:0] cs=14'h1800;
     reg [7:0] cf=8'h77,control=0;
     reg [31:0] wbus=32'h11223344;
-    wire drive_wbus,vbus_load;
+    wire drive_wbus,vbus_load,chi_capture;
     wire stop_clock,trace_enable,read_valid;
     wire [7:0] data;
     wire [31:0] holding;
     wire [5:0] pointer;
     rdm_microcycle_control dut(host_clk,reset,enabled,capture,write,address,write_data,
-        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer,drive_wbus,vbus_load);
+        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer,drive_wbus,vbus_load,chi_capture);
     task maintenance(input [7:0] value);
         begin
             @(negedge host_clk);address=16'hf81d;write_data=value;write=1;
@@ -77,6 +77,12 @@ module rdm_microcycle_tb;
         mclk=0;#5;mclk=1;#5;
         if(!trace_enable)$fatal(1,"Latched ENTRACE must be active for the next M clock");
         cf=8'h7b;#5;if(!trace_enable)$fatal(1,"Next CF disabled trace before the capture edge");
+        cf=8'h37;mclk=0;#5;
+        if(chi_capture)$fatal(1,"Unlatched CF strobed CHI");
+        mclk=1;#5;
+        if(chi_capture)$fatal(1,"CHI sampled before the low phase of M clock");
+        mclk=0;#5;
+        if(!chi_capture)$fatal(1,"Latched STROBE CHI did not sample the bus");
         $display("PASS: CF latch/STOP, shared manual/M CLOCK WH capture, hold and byte order");$finish;
     end
     initial begin #1000;$fatal(1,"CF adapter timeout");end

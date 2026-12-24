@@ -260,7 +260,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     sources=[]
     for board in ('dpm','mic','ccs','logic_ic'):
         sources+=sorted((PROJECT/'vax/src'/board).rglob('*.v'))
-    for name in ('clock_registers','wbus_registers','control_store','control_store_pins','microcycle_control'):
+    for name in ('clock_registers','wbus_registers','control_store','control_store_pins',
+                 'microcycle_control','cmi_maintenance'):
         source=ROOT/'models/ka750/rdm'/f'{name}.v'
         dest=PROJECT/'rdm'/source.name
         dest.parent.mkdir(exist_ok=True)

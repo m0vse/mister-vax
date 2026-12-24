@@ -16,13 +16,16 @@ module rdm_microcycle_control(
     output reg [31:0] holding,
     output reg [5:0] execute_pointer,
     output drive_wbus,
-    output vbus_load
+    output vbus_load, chi_capture
 );
     reg [7:0] active_cf;
     assign drive_wbus = enabled && !active_cf[5];
     assign stop_clock = enabled && !active_cf[2];
     // CF bit 0 drives the active-low visibility shift-register load.
     assign vbus_load = enabled && !active_cf[0];
+    // ECKAA control file bit 6 is STROBE CHI. Like WBUS capture, the
+    // latched order samples the bus after the microinstruction settles.
+    assign chi_capture=enabled && capture_enable && !m_clk_l && !active_cf[6];
     // ECKAA §5.1.8: ENTRACE samples CS on the next rising M clock.
     assign trace_enable = enabled && !active_cf[3];
     assign read_valid = enabled && (address==16'hf827 ||

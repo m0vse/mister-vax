@@ -13,7 +13,7 @@ STATE={'RSFF','LATCH_P','LATCH_N','FF_P','FF_N','FF_EN_P','FF_EN_N',
        'FF_RESET_EN_P','FF_PRESET_RESET_EN_P','FF_RESET_SZ_EN_P','ORDERLATCH_ORIG'}
 HOST={'ka750_system':{'host_clk'},'rdm_clock_registers':{'host_clk'},
       'rdm_control_store':{'host_clk'},'rdm_wbus_registers':{'clk'},
-      'rdm_microcycle_control':{'host_clk'}}
+      'rdm_microcycle_control':{'host_clk'},'rdm_cmi_maintenance':{'clk'}}
 
 # These physical feedback receivers otherwise leave combinational cycles even
 # after storage clocks are converted. Keep the original pin/driver equations;

@@ -2,7 +2,7 @@
 // interfaces use clk; the CPU's stack port writes independent even/odd banks.
 module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND_CYCLES=52084,
  parameter MAINTENANCE_RECOVERY_CYCLES=256,RUN_POLL_CYCLES=1024,FORCED_RUN_CYCLES=4096,
- parameter PARITY_SCAN_CYCLES=2097152)(
+ parameter PARITY_SCAN_CYCLES=2097152,CMI_RECOVERY_CYCLES=4096)(
  input clk,reset,input [1:0] panel_boot,panel_start,panel_lrd,
  input panel_lock,panel_init_l,parity_error,cpu_running,maintenance_clock_stopped,
  output [15:0] address,output [7:0] write_data,output write,
@@ -25,8 +25,10 @@ localparam integer POLL_RECOVERY_MAX=MAINTENANCE_RECOVERY_CYCLES>RUN_POLL_CYCLES
                                     MAINTENANCE_RECOVERY_CYCLES : RUN_POLL_CYCLES;
 localparam integer RUN_RECOVERY_MAX=FORCED_RUN_CYCLES>POLL_RECOVERY_MAX ?
                                    FORCED_RUN_CYCLES : POLL_RECOVERY_MAX;
-localparam integer RECOVERY_MAX=PARITY_SCAN_CYCLES>RUN_RECOVERY_MAX ?
-                               PARITY_SCAN_CYCLES : RUN_RECOVERY_MAX;
+localparam integer CMI_RECOVERY_MAX=CMI_RECOVERY_CYCLES>RUN_RECOVERY_MAX ?
+                                   CMI_RECOVERY_CYCLES : RUN_RECOVERY_MAX;
+localparam integer RECOVERY_MAX=PARITY_SCAN_CYCLES>CMI_RECOVERY_MAX ?
+                               PARITY_SCAN_CYCLES : CMI_RECOVERY_MAX;
 reg [$clog2(RECOVERY_MAX+2)-1:0] maintenance_recovery=0;
 reg forced_run=0,forced_run_seen_clock=0;
 wire bus_rd,bus_wr,stack_wr,io_rd,io_wr;
@@ -134,7 +136,11 @@ always @(posedge clk)begin
    if((forced_run_seen_clock && maintenance_clock_stopped) || maintenance_recovery<=1)begin
     maintenance_recovery<=0;forced_run<=0;
    end else maintenance_recovery<=maintenance_recovery-1'b1;
-  end else if(bus_wr && bus_addr>=16'hf800 && !uart_selected)maintenance_recovery<=MAINTENANCE_RECOVERY_CYCLES;
+  // ECKAC 075 writes GO and then stops the CPU clock. Leave enough
+  // divided B-clock cycles for the reply or the CMI timeout first.
+  end else if(bus_wr && bus_addr==16'hf81c && bus_data_out[3])
+   maintenance_recovery<=CMI_RECOVERY_CYCLES;
+  else if(bus_wr && bus_addr>=16'hf800 && !uart_selected)maintenance_recovery<=MAINTENANCE_RECOVERY_CYCLES;
   // ECKAA BURST CLOCK (listing p.196) treats two identical running DCS
   // address reads as a hung M clock. The 8085 RTL executes much faster than
   // the divided VAX oscillator. Allow a real MIC prefetch cycle to finish
