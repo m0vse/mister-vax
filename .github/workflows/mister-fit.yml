@@ -167,9 +167,9 @@ jobs:
       - name: Original ROM boot microverification, MS750 bootstrap and TU58 directory
         if: matrix.suite == 'rom-console'
         run: python scripts/probe_native_boot.py --checkpoint --require-rom-copy --require-tape-read --require-tape-data --require-directory-copy --reuse
-      - name: Execute the preserved BOOT58 image through its prompt
+      - name: Execute preserved BOOT58 and verify its VMB.EXE load
         if: matrix.suite == 'rom-console'
-        run: python scripts/probe_native_boot.py --checkpoint --manual-loader --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-boot58 --require-prompt --reuse
+        run: python scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-vmb --reuse
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py
@@ -194,6 +194,11 @@ jobs:
         run: |
           python scripts/run_native_dpm.py 59 5e --mic-board --initialize-cpu --phase-offset 1 --reuse
           python scripts/run_native_dpm.py 5f 60 --mic-board --initialize-cpu --reuse
+          python scripts/run_native_dpm.py 63 66 --mic-board --initialize-cpu --reuse
+          python scripts/run_native_dpm.py 67 6a --mic-board --initialize-cpu --reuse
+      - name: Original ECKAC cache data march test
+        if: matrix.suite == 'native-mic-0'
+        run: python scripts/run_native_dpm.py 1b 1b --mic-board --cycle-limit 1400000000 --reuse
       - name: Original PCS probe with varied RDM and DDR timing
         if: matrix.suite == 'native-dpm-1'
         run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --ddr-seed 750 --repeat 3 --reuse

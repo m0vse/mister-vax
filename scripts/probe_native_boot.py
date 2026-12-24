@@ -13,13 +13,16 @@ from check_rom_console import build_verilator
 def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
         fast_tape=False, require_directory_copy=False, require_boot58=False,
-        manual_loader=False, early_rom=False, require_prompt=False):
+        manual_loader=False, early_rom=False, require_prompt=False, require_vmb=False):
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
         raise ValueError('Select a preserved raw TU58 image from the cartridge catalog')
-    if require_boot58 and tape_name!='CON05.TAP':
-        raise ValueError('The BOOT58 image checkpoint requires CON05.TAP')
+    if (require_boot58 or require_vmb) and tape_name!='CON05.TAP':
+        raise ValueError('The BOOT58 and VMB image checkpoints require CON05.TAP')
+    require_prompt = require_prompt or require_vmb
+    require_boot58 = require_boot58 or require_vmb
+    manual_loader = manual_loader or require_vmb
     if early_rom and require_directory_copy:
         raise ValueError('The two-directory-sector checkpoint requires the later ROM')
     tape=(ROOT/'downloads/cartridges'/tape_name).read_bytes()
@@ -35,6 +38,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         name+='-early-rom'
     if require_prompt:
         name+='-prompt'
+    if require_vmb:
+        name+='-vmb'
     report=ROOT/'reports/mister'/name
     report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
@@ -59,6 +64,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         command.append('+VAX_BOOT_REQUIRE_BOOT58')
     if require_prompt:
         command.append('+VAX_BOOT_REQUIRE_BOOT58_PROMPT')
+    if require_vmb:
+        command.append('+VAX_BOOT_REQUIRE_VMB_COPY')
     if manual_loader:
         command.append('+VAX_BOOT_MANUAL_LOADER')
     if early_rom:
@@ -80,6 +87,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
               'tu58_read_accepted':'BOOT TU58 READ:' in log,
               'tu58_payload_verified':'BOOT TU58 PAYLOAD VERIFIED:' in log,
               'boot58_entry_verified':'BOOT58 ENTRY VERIFIED:' in log,
+              'vmb_copy_verified':'VMB COPY VERIFIED:' in log,
               'boot58_entry_registers':dict(re.findall(r'BOOT58 REGISTER (R\d+)=([0-9a-f]+)',log)),
               'directory_ram_checks':{address:int(errors) for address,errors in
                                       re.findall(r'BOOT DIRECTORY (F600|F800): mismatch=(\d+)',log)}}
@@ -109,10 +117,11 @@ if __name__=='__main__':
     parser.add_argument('--require-directory-copy',action='store_true')
     parser.add_argument('--require-boot58',action='store_true')
     parser.add_argument('--require-prompt',action='store_true',help='Require the complete BOOT58> prompt')
+    parser.add_argument('--require-vmb',action='store_true',help='Load and verify CON05 VMB.EXE from BOOT58>')
     parser.add_argument('--manual-loader',action='store_true',help='Boot with B/800 to skip DEFBOO.CMD')
     parser.add_argument('--early-rom',action='store_true',help='Use the early MS750 bootstrap ROM')
     parser.add_argument('--budget',type=int,default=40000000)
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
                                 args.fast_tape,args.require_directory_copy,args.require_boot58,
-                                args.manual_loader,args.early_rom,args.require_prompt)
+                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb)

@@ -598,3 +598,25 @@ marker and a clean return to the monitor prompt.
 
 The MIC-board cartridge also completes every test from 021 to 039 in the
 native bench. CI requires those spans in addition to 001–01A and 01E–020.
+
+The native MIC suite also runs the cache data memory march test 01B with
+a longer execution budget and runs 040–045 as individual commands. The
+CPU-initialized suite checks 063–066, including the unaligned read and
+write data paths. Test 078 checks an RDM write and readback through the
+main memory interface.
+
+DC625 §3.3 returns the protection check in MICRO VECTOR 0 when the
+bus function checks a supplied PTE. The result can indicate allowed
+access even when the TB valid bit is clear. This correction advances
+the original CPU-initialized ECKAC 067–06A run.
+
+DC628 p.382 qualifies any nonzero encoded microtrap with BUS UTRAP ENA.
+The original BOOT58 loader uses an indexed deferred CALLG whose pointer
+at EB9E crosses a longword boundary. The console regression deposits
+the same operand form, starts it through the original ROM, and checks
+both the call result and the restored index register.
+
+The native boot probe enters `BOOT58>` with the original console's
+`B/800` command, types `LOAD VMB.EXE/START:200`, and checks that all
+20,480 bytes from CON05 LBNs 34–73 reach RAM beginning at address
+`0200`. The probe stops after BOOT58 returns to its prompt.

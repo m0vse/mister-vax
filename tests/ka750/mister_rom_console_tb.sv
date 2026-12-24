@@ -39,6 +39,7 @@ module mister_rom_console_tb #(
     reg first_payload_verified=0,payload_pending=0;
     reg require_directory_copy=0,first_directory_checked=0,second_directory_checked=0;
     reg require_boot58=0,boot58_entry=0,require_boot58_prompt=0;
+    reg require_vmb_copy=0;
     reg [7:0] expected_payload_byte;
     integer first_read_offset,first_read_count,payload_received=0;
     integer first_directory_errors,second_directory_errors;
@@ -306,6 +307,8 @@ module mister_rom_console_tb #(
         case(ch)
             "D":scan=8'h23;"E":scan=8'h24;"G":scan=8'h34;"A":scan=8'h1c;"S":scan=8'h1b;
             "L":scan=8'h4b;"P":scan=8'h4d;"W":scan=8'h1d;"B":scan=8'h32;"C":scan=8'h21;"F":scan=8'h2b;
+            "O":scan=8'h44;"V":scan=8'h2a;"M":scan=8'h3a;"X":scan=8'h22;"T":scan=8'h2c;"R":scan=8'h2d;
+            ".":scan=8'h49;":":scan=8'h4c;
             "0":scan=8'h45;"1":scan=8'h16;"2":scan=8'h1e;"3":scan=8'h26;
             "4":scan=8'h25;"5":scan=8'h2e;"6":scan=8'h36;"7":scan=8'h3d;
             "8":scan=8'h3e;"9":scan=8'h46;"/":scan=8'h4a;" ":scan=8'h29;
@@ -316,10 +319,18 @@ module mister_rom_console_tb #(
     task key(input [7:0] ch);
         begin
             if(scan(ch)==0) $fatal(1,"Unsupported test key");
+            if(ch==":") begin
+                dut.hps_io.keyboard={~dut.hps_io.keyboard[10],1'b1,1'b0,8'h12};
+                repeat(32) @(negedge clk);
+            end
             dut.hps_io.keyboard={~dut.hps_io.keyboard[10],1'b1,1'b0,scan(ch)};
             repeat(32) @(negedge clk);
             dut.hps_io.keyboard={~dut.hps_io.keyboard[10],1'b0,1'b0,scan(ch)};
             repeat(32) @(negedge clk);
+            if(ch==":") begin
+                dut.hps_io.keyboard={~dut.hps_io.keyboard[10],1'b0,1'b0,8'h12};
+                repeat(32) @(negedge clk);
+            end
         end
     endtask
     task mount_boot_tape;
@@ -357,7 +368,8 @@ module mister_rom_console_tb #(
             $display("ROM command %s -> %s",text,transcript);$fflush();
         end
     endtask
-    integer f,pixels;
+    localparam string VMB_LOAD_COMMAND="LOAD VMB.EXE/START:200";
+    integer f,pixels,reads_before_vmb;
     initial begin
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
@@ -371,6 +383,7 @@ module mister_rom_console_tb #(
         require_directory_copy=$test$plusargs("VAX_BOOT_REQUIRE_DIRECTORY_COPY");
         require_boot58=$test$plusargs("VAX_BOOT_REQUIRE_BOOT58");
         require_boot58_prompt=$test$plusargs("VAX_BOOT_REQUIRE_BOOT58_PROMPT");
+        require_vmb_copy=$test$plusargs("VAX_BOOT_REQUIRE_VMB_COPY");
         if(boot_probe) dut.pll.pixel_enabled=0;
         if(boot_probe) $readmemh("rom/ka750_boot.hex",expected_boot_rom);
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
@@ -411,6 +424,36 @@ module mister_rom_console_tb #(
                 $fatal(1,"Original bootstrap did not enter the verified BOOT58 image");
             if(require_boot58_prompt && !contains("BOOT58>"))
                 $fatal(1,"Preserved loader did not reach BOOT58>: %s",transcript);
+            if(require_vmb_copy) begin
+                if(!contains("BOOT58>")) $fatal(1,"Cannot send VMB load without BOOT58>");
+                transcript="";
+                loader_waiting_for_input=0;
+                // BOOT58's echo routine reads RXDB to check for XOFF if a
+                // second key is pending. Wait for each echo as an operator would.
+                for(integer letter=0;letter<VMB_LOAD_COMMAND.len();letter=letter+1) begin
+                    key(VMB_LOAD_COMMAND[letter]);
+                    for(pixels=0;pixels<1000000 && transcript.len()<=letter;pixels=pixels+256)
+                        repeat(256) @(negedge clk);
+                    if(transcript.len()<=letter || transcript[letter]!==VMB_LOAD_COMMAND[letter])
+                        $fatal(1,"BOOT58 command echo mismatch at byte %0d: %s",letter,transcript);
+                    repeat(20000) @(negedge clk);
+                end
+                $display("BOOT58 COMMAND TYPED: %s",transcript);
+                reads_before_vmb=dut.rdm_tape_reads;
+                key(13);
+                for(pixels=0;pixels<8000000 && dut.rdm_tape_reads==reads_before_vmb && !contains("BOOT58>") && !contains(">>>");pixels=pixels+4096)
+                    repeat(4096) @(negedge clk);
+                if(dut.rdm_tape_reads==reads_before_vmb)
+                    $fatal(1,"BOOT58 did not open VMB on TU58: %s",transcript);
+                for(pixels=0;pixels<boot_host_budget && !contains("BOOT58>") && !contains(">>>");pixels=pixels+4096)
+                    repeat(4096) @(negedge clk);
+                if(!contains("BOOT58>")) $fatal(1,"BOOT58 VMB load timeout: %s",transcript);
+                $display("BOOT58 VMB response: %s",transcript);
+                for(integer byte_index=0;byte_index<40*512;byte_index=byte_index+1)
+                    if(guest_ram_byte(32'h200+byte_index)!==boot_tape[34*512+byte_index])
+                        $fatal(1,"BOOT58 loaded wrong VMB data at byte %0d",byte_index);
+                $display("VMB COPY VERIFIED: all %0d preserved bytes loaded at 0200 by BOOT58",40*512);
+            end
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;
@@ -486,6 +529,23 @@ module mister_rom_console_tb #(
             end
         end
         $fclose(f);
+        // An indexed, deferred CALLG fetches the pointer across aligned
+        // longwords at EB9E and restores R8 per the procedure mask.
+        command("D/P/L 1000 B84867FA",">>>");
+        command("D/P/L 1004 FC",">>>");
+        command("D/P/L 1100 0",">>>");
+        command("D/P/L EB9C D7600038",">>>");
+        command("D/P/L EBA0 FFFF",">>>");
+        command("D/P/L C300 0FFC0000",">>>");
+        command("D/P/L C304 CDEF8FD0",">>>");
+        command("D/P/L C308 D05089AB",">>>");
+        command("D/P/L C30C 45800",">>>");
+        command("D/G 7 1100",">>>");
+        command("D/G 8 EBA2",">>>");
+        command("D/G E F4E4",">>>");
+        command("S 1000","00001006  06");
+        command("E/G 0","00000000      89ABCDEF");
+        command("E/G 8","00000008      0000EBA2");
         // Capacity changes must hold the slow CPU in reset until DDR clear
         // completes. Capture above preserves the useful console transcript.
         dut.hps_io.controls[14:12]=1;repeat(8) @(negedge clk);
@@ -504,7 +564,7 @@ module mister_rom_console_tb #(
     end
     initial begin
         #1;
-        if(boot_probe) #(64'(boot_host_budget)*40);
+        if(boot_probe) #(64'(boot_host_budget)*(require_vmb_copy ? 80 : 40));
         #1500000000;
         $fatal(1,"ROM console test global timeout");
     end

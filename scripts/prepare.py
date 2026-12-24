@@ -730,6 +730,11 @@ def prepare(model):
             text=replace_once(text,
                 "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
                 "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
+        if path.name == 'acv.v':
+            # DC625 section 3.3: a PTE access check validates the
+            # protection code in the supplied PTE, even without a TB hit.
+            text=replace_once(text,'tb_valid_h & pte_access_check_h;',
+                              '~acv_h & (tb_valid_h | pte_access_check_h);')
         if path.name == 'utr.v':
             # DC628 p.382: BUS UTRAP ENA qualifies the OR of the three
             # active-high encoded trap bits. In active-low form, any bit
