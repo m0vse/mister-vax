@@ -31,7 +31,7 @@ class LauncherTest(unittest.TestCase):
                 if slot == 'F2':
                     env['VAX_TU58_SLOT'] = slot
                 with open(fifo, 'rb+', buffering=0) as stream:
-                    subprocess.run(['bash', 'scripts/vax750-ssh.sh', 'mount', image.name] + ([disk.name] if slot == 'DB0' else []),
+                    subprocess.run(['bash', 'scripts/vax750-ssh.sh', 'start', image.name] + ([disk.name] if slot == 'DB0' else []),
                                    env=env, check=True, timeout=8, capture_output=True)
                     os.set_blocking(stream.fileno(), False)
                     self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
@@ -92,3 +92,26 @@ class LauncherTest(unittest.TestCase):
                 for flag in ('--device', '--action', '--key', '--unknown'):
                     self.assertNotEqual(run('start', flag, 'invalid').returncode, 0)
                     self.assertIsNone(stream.read())
+
+                # Simulate Main holding S0 open. No UART or real FIFO is used.
+                for tool in ('fuser', 'flock'):
+                    executable = root/tool
+                    executable.write_text('#!/bin/sh\nexit 0\n')
+                    executable.chmod(0o755)
+                env['PATH'] = directory + os.pathsep + env['PATH']
+                self.assertNotEqual(run('mount', image.name).returncode, 0)
+                self.assertIsNone(stream.read())
+                self.assertEqual(run('start', '--live', image.name).returncode, 0)
+                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                slot = Path(ET.parse(launcher).find('file').get('path'))
+                self.assertEqual(slot.stat().st_size, 1026*512)
+                self.assertEqual(slot.read_bytes()[524288:524292], b'750A')
+                other = image.with_name('DIAG.TAP')
+                other.write_bytes(b'X' * 262144)
+                self.assertEqual(run('mount', other.name).returncode, 0)
+                self.assertEqual(slot.read_bytes()[:262144], image.read_bytes())
+                self.assertEqual(slot.read_bytes()[262144:524288], other.read_bytes())
+                self.assertEqual(slot.read_bytes()[524288:524292], b'750B')
+                self.assertEqual(run('eject').returncode, 0)
+                self.assertEqual(slot.read_bytes()[524288:524292], b'750-')
+                self.assertIsNone(stream.read())

@@ -141,3 +141,9 @@ Omit any switch to keep its normal setting. Device choices are A through D.
 Actions are halt, boot, restart-boot and restart-halt. Key choices are local,
 secure, remote, remote-secure and off. Secure locks console input and off
 powers down the simulated computer. For manual BOOT58 use local and halt.
+
+
+To enable live cartridge changes in the same session, use
+`bash vax750-ssh.sh disk DB0-test.dsk --live --device A --action halt --key local`.
+See [changing cartridges](mister-rdm-guide.md#changing-cartridges-without-a-reset).
+Disk changes still require a fresh launch through the script.

@@ -8,7 +8,7 @@ it has not yet been tested on a physical MiSTer.
 
 ### Remote use
 
-Install `Scripts/vax750-ssh.sh` once. Each start or mount selects the most
+Install `Scripts/vax750-ssh.sh` once. Each start or disk command selects the most
 recently modified nonempty `_Computer/VAX750_*.rbf` or `_Computer/VAX750.rbf`.
 The last filename in alphabetical order wins a timestamp tie. Run
 `bash vax750-ssh.sh core` to check the selection without restarting.
@@ -19,7 +19,7 @@ On the MiSTer over SSH, run these commands from a login with a terminal
 ```sh
 cd /media/fat/Scripts
 bash vax750-ssh.sh list
-bash vax750-ssh.sh start BE-S029O-DE.TAP
+bash vax750-ssh.sh start --live BE-S029O-DE.TAP
 # Wait for the cartridge label before pressing Ctrl+D.
 bash vax750-ssh.sh console
 ```
@@ -29,10 +29,32 @@ services. Type Ctrl+D in picocom, wait for `RDM>`, then type `TE/C` and
 press Enter. Exit with Ctrl+A then Ctrl+X. Reconnecting preserves CPU
 state. The paper display and keyboard work at the same time.
 
-Use `bash vax750-ssh.sh start` for an empty drive or
-`bash vax750-ssh.sh mount BE-S030M-DE.TAP` to load the MIC cartridge.
-Both commands reload the core and discard the current session. The
-launcher uses MiSTer's MGL mounted image slot S0. For older download-only cores, set `VAX_TU58_SLOT=F2`. Extra raw 262144-byte
+### Changing cartridges without a reset
+
+Launch once with `start --live` for an empty slot, or specify a cartridge
+as above. In a second SSH session on the same MiSTer, run
+
+```sh
+cd /media/fat/Scripts
+bash vax750-ssh.sh list
+bash vax750-ssh.sh mount BE-S030M-DE.TAP
+bash vax750-ssh.sh eject
+```
+
+Wait for the tape light to go out before changing media. Wait for the
+new label before issuing another tape command. The loaded monitor stays
+in memory. A swap does not run TE/C or any other command. Only start and
+disk load a core. The same --live flag works with disk and the panel options.
+
+With --live, F12 shows live.tap. The launcher publishes one of two 256 KiB
+banks in a local S0 image, using a selector at LBN 1024 after checking the
+inactive copy. The core polls the selector about once a second. Selecting a
+regular cartridge through F12 or using Backspace detaches the live slot.
+The SSH mount command then fails without reloading. Without --live, S0
+uses the raw cartridge filename. Older download-only builds can still use
+`VAX_TU58_SLOT=F2` with start.
+
+Extra raw 262144-byte
 TU58 images go under `games/VAX750/Cartridges` with simple filenames
 containing letters, digits, dots, underscores or hyphens.
 

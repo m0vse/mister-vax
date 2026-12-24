@@ -57,15 +57,70 @@ load() {
     [[ -p $fifo ]] || die "MiSTer command FIFO unavailable"
     timeout 5 bash -c 'printf "load_core %s\n" "$1" > "$2"' sh "$1" "$fifo" || die "MiSTer did not accept the load command"
 }
+cartridge() {
+    local name=$1 d
+    local matches=()
+    [[ $name =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a cartridge filename"
+    case $name in *.[Tt][Aa][Pp]|*.[Bb][Ii][Nn]) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
+    matches=()
+    for d in "$games" "$games/console" "$games/diagnostics"; do
+        if [[ -f $d/$name ]]; then matches+=("$d/$name"); fi
+    done
+    [[ ${#matches[@]} == 1 ]] || die "Cartridge missing or ambiguous: $name"
+    image=${matches[0]}
+    [[ $(wc -c < "$image") -eq 262144 ]] || die "Expected a 256 KiB TU58 cartridge"
+}
+# A live S0 image has two 256 KiB banks. Publish the new bank only after
+# verifying its bytes. Main keeps the same open file across media changes.
+slot_dir=$root/.vax750-cache
+slot_file=$slot_dir/live.tap
+lock_slot() {
+    mkdir -p "$slot_dir"
+    exec 9>"$slot_dir/live.lock"
+    flock -n 9 || die "Another cartridge operation is in progress"
+}
+publish() {
+    local target=$1 selector=$2 offset=0
+    if [[ $selector != - ]]; then
+        if [[ $selector == B ]]; then offset=512; fi
+        dd if="$image" of="$target" bs=512 seek=$offset conv=notrunc 2>/dev/null
+        dd if="$target" bs=512 skip=$offset count=512 2>/dev/null | cmp -s "$image" - || die "Cartridge verification failed"
+    fi
+    printf '750%s' "$selector" | dd of="$target" bs=512 seek=1024 conv=notrunc 2>/dev/null
+}
+create_slot() {
+    local fresh
+    lock_slot
+    fresh=$(mktemp "$slot_dir/.slot.XXXXXX")
+    dd if=/dev/zero of="$fresh" bs=512 count=1026 2>/dev/null
+    if [[ -n ${image:-} ]]; then publish "$fresh" A; else publish "$fresh" -; fi
+    mv -f "$fresh" "$slot_file"
+    image=$slot_file
+}
+swap_slot() {
+    local current
+    lock_slot
+    [[ -f $slot_file && $(wc -c < "$slot_file") -eq 525312 ]] &&
+        fuser "$slot_file" >/dev/null 2>&1 || die "No live S0 cartridge slot. Start once with --live."
+    current=$(dd if="$slot_file" bs=512 skip=1024 count=1 2>/dev/null | head -c4)
+    case $current in 750A|750B|750-) ;; *) die "Invalid live cartridge slot" ;; esac
+    if [[ $1 == eject ]]; then publish "$slot_file" -
+    elif [[ $current == 750A ]]; then publish "$slot_file" B
+    else publish "$slot_file" A; fi
+    # Allow two selector polls and a complete 512-sector transfer before
+    # another invocation can reuse the old bank.
+    sleep 3
+}
 # Use Main's native MGL option names. Only explicit switches override the
 # defaults loaded by Main. Never edit the user's VAX750.CFG.
-device= action= key=
-if [[ ${1:-} == start || ${1:-} == disk || ${1:-} == mount ]]; then
+device= action= key= live=no image=
+if [[ ${1:-} == start || ${1:-} == disk ]]; then
     verb=$1
     shift
     files=()
     while (( $# )); do
         case $1 in
+            --live) live=yes ;;
             --device|--action|--key)
                 [[ $# -ge 2 ]] || die "Missing value for $1"
                 case $1 in
@@ -104,23 +159,24 @@ case ${1:-help} in
         ;;
     core) core ;;
     list) find "$games" -type f \( -iname '*.tap' -o -iname '*.bin' \) | sort ;;
-    start|mount)
+    mount)
+        [[ $# == 2 ]] || die "Specify exactly one cartridge. Use start for a new session."
+        cartridge "$2"
+        swap_slot mount ;;
+    eject)
+        [[ $# == 1 ]] || die "Eject takes no arguments"
+        swap_slot eject ;;
+    start)
         core
-        if [[ $# == 1 && $1 == start && -z $device$action$key ]]; then
+        if [[ $# == 1 && $1 == start && $live == no && -z $device$action$key ]]; then
             load "$root/$rbf"
             exit
         fi
-        if [[ $# != 1 || $1 != start ]]; then
-            [[ ( $# == 2 || $# == 3 ) && $2 =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a cartridge and optional RP06 image filename"
-            name=$2
-            case $name in *.[Tt][Aa][Pp]|*.[Bb][Ii][Nn]) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
-            matches=()
-            for d in "$games" "$games/console" "$games/diagnostics"; do
-                if [[ -f $d/$name ]]; then matches+=("$d/$name"); fi
-            done
-            [[ ${#matches[@]} == 1 ]] || die "Cartridge missing or ambiguous: $name"
-            image=${matches[0]}
-            [[ $(wc -c < "$image") -eq 262144 ]] || die "Expected a 256 KiB TU58 cartridge"
+        (( $# <= 3 )) || die "Specify a cartridge and optional disk"
+        if [[ $# -ge 2 ]]; then cartridge "$2"; fi
+        if [[ $live == yes ]]; then
+            [[ ${VAX_TU58_SLOT:-S0} == S0 ]] || die "Live media requires S0"
+            create_slot
         fi
         # Main resolves the RBF from the SD root. An absolute tape path
         # avoids prepending the core games directory a second time.
@@ -140,7 +196,7 @@ case ${1:-help} in
             if [[ -n $device ]]; then printf '<option name="Boot device" value="%s"/>\n' "$device"; fi
             if [[ -n $action ]]; then printf '<option name="Power-on action" value="%s"/>\n' "$action"; fi
             if [[ -n $key ]]; then printf '<option name="Key switch" value="%s"/>\n' "$key"; fi
-            if [[ $# -ge 2 ]]; then
+            if [[ -n $image ]]; then
                 if [[ $kind == s ]]; then image=$(mounted_path "$image"); fi
                 printf '<file delay="2" type="%s" index="%s" path="%s"/>\n' "$kind" "$slot" "$image"
             fi
@@ -166,8 +222,8 @@ case ${1:-help} in
         echo "115200 8N1. Exit with Ctrl-A then Ctrl-X."
         exec picocom --baud 115200 --flow n --parity n --databits 8 "$port"
         ;;
-    *) echo "Usage: $0 core | list | disks | disk disk.dsk | start [tape.TAP [disk.dsk]] | mount tape.TAP [disk.dsk] | console"
-       echo "Options: --device A|B|C|D --action halt|boot|restart-boot|restart-halt"
+    *) echo "Usage: $0 core | list | disks | disk disk.dsk | start [tape.TAP [disk.dsk]] | mount tape.TAP | eject | console"
+       echo "Options: --live --device A|B|C|D --action halt|boot|restart-boot|restart-halt"
        echo "         --key local|secure|remote|remote-secure|off"
-       echo "Starting or mounting reloads the core and resets the VAX." ;;
+       echo "start and disk reload the VAX. With --live, mount and eject only change the TU58." ;;
 esac
