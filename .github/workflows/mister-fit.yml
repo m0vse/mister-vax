@@ -178,6 +178,7 @@ jobs:
         run: |
           python scripts/run_native_dpm.py 1 6 --rdm-board
           python scripts/run_native_dpm.py 7 a --rdm-board --reuse
+          python scripts/run_native_dpm.py b b --rdm-board --reuse
           python scripts/run_native_dpm.py d 11 --rdm-board --reuse
           python scripts/run_native_dpm.py 12 12 --rdm-board --reuse
           python scripts/run_native_dpm.py 18 19 --rdm-board --reuse

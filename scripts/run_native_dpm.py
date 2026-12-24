@@ -46,8 +46,9 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False):
         memory_report = b'\r\nMEMORY CONTROLLER = L0011\r\n' + b''.join(
             f'SLOT[{slot}] = 256KB\r\n'.encode() for slot in range(8))
         body = body.replace(b'7C,'+memory_report,b'7C,\r\n',1)
-        # ECKAC announces each physical array before exercising it.
+        # ECKAC reports the boundaries of the physical array tests.
         body = body.replace(b'81,\r\nTESTING ARRAY 0\r\n', b'81,\r\n', 1)
+        body = body.replace(b'84,\r\nFINISHED ARRAY 0\r\n', b'84,\r\n', 1)
         body = body.replace(b'85,\r\nTESTING ARRAY 1\r\n', b'85,\r\n', 1)
         # 092 reports a skip when the optional writable store is absent.
         body = body.replace(b'92,\r\nWCS NOT INSTALLED\r\n',b'92,\r\n',1)

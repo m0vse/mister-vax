@@ -89,7 +89,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [5:0] execute_pointer;
     wire [7:0] dcs_control;
     wire [79:0] physical_word, mapped_word;
-    wire [79:0] control_word = cs_address<14'h1800 ? ccs_word : mapped_word;
+    // Neither CCS nor DCS drives a word in the unpopulated PCS range.
+    wire [79:0] control_word = cs_address<14'h1800 ? ccs_word :
+        cs_address<14'h2000 ? mapped_word : {80{1'b1}};
     wire [7:0] control_file,host_control_file;
     wire store_write_valid;
     wire rd_write_valid;

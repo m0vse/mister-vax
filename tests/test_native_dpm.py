@@ -25,8 +25,8 @@ class NativeDpmTranscriptTest(unittest.TestCase):
 
     def test_array_announcement_does_not_hide_errors(self):
         banner = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n'
-        for number, array in ((0x81,0),(0x85,1)):
-            transcript = banner + f'{number:X},\r\nTESTING ARRAY {array}\r\n\r\n'.encode()
+        for number, message in ((0x81,'TESTING ARRAY 0'),(0x84,'FINISHED ARRAY 0'),(0x85,'TESTING ARRAY 1')):
+            transcript = banner + f'{number:X},\r\n{message}\r\n\r\n'.encode()
             self.assertEqual(monitor_result(transcript+b'MIC>',number,number,True),([number],True))
             self.assertFalse(monitor_result(transcript+b'?ERROR: 0116\r\nMIC>',number,number,True)[1])
 
