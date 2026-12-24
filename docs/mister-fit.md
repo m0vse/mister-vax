@@ -280,3 +280,9 @@ compares both with the mathematical maximum for every one of the 16,777,216
 RGB input values. CI runs this before the new fit. The function hashes and
 prepared VHDL file hash are included in build provenance. Fit and timing results
 must still pass independently; functional equivalence alone is not closure.
+
+The later UBI fit (147af77) failed setup in the HDMI output sweep at
+−0.356 ns from `o_hcpt` to `o_vcpt_pre3`. The sweep adaptation registers
+the saturated total-minus-one limits when the existing mode parameters
+are sampled. The count comparison then uses the registered limit directly.
+The GHDL check exercises every 12-bit count/total pair, including zero.

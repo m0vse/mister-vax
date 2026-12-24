@@ -253,10 +253,22 @@ def repair_mdr_datapath(text):
     # DC607 p.218 Table6: XB clocks only with CLK SEL=10.
     text=replace_once(text,'xbs_xb0_en_h = ~xbs_h;', 'xbs_xb0_en_h = cs_xb_en_h & ~xbs_h;')
     text=replace_once(text,'xbs_xb1_en_h =  xbs_h;', 'xbs_xb1_en_h = cs_xb_en_h & xbs_h;')
+    # DC607 p.221 lists the same CLK SEL code for ZERO MDR and SOURCE WDR.
+    # DC626 p.34 specifies CLK MDR for WCTRL 27 but not 26; DC627 routes
+    # both orders to DBUS ROT nonzero. Thus ZERO MDR has CLK SEL=01 while
+    # SOURCE WDR has CLK SEL=00. ECKAC 007 tests the distinction directly.
+    text=replace_once(text,"wire zero_mdr_h     = (ds_h == 2'b11) & (dr_h != 2'b0) & (cs_h == 2'b0);",
+                      "wire zero_mdr_h     = (ds_h == 2'b11) & (dr_h != 2'b0) & (cs_h == 2'b1);")
+    text=replace_once(text,'always @ ( dr_h or read_2nd_ref_h or cs_mdr_en_h ) begin','always @* begin')
     return text
 
 
 def repair_prk_prefetch(text):
+    # DC624 p.277 specifies no power-on clear for MDR LDD. The original
+    # maintenance monitor assumes previously valid MDR data when it writes
+    # MDR directly with MEMSCR disabled. Model the unreset flip-flop's
+    # valid starting state; every actual read order still invalidates it.
+    text=replace_once(text,"reg mdr_ldd_h = 1'b0;", "reg mdr_ldd_h = 1'b1;")
     # DC624 p.277: a read cycle (LATCHED BUS 3 L) invalidates MDR LDD.
     text=replace_once(text,'_mld_k_h = bus_cyc_dec_h & latched_bus_h[3] & d_clk_en_h;',
                       '_mld_k_h = bus_cyc_dec_h & ~latched_bus_h[3] & d_clk_en_h;')

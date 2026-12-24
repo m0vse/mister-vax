@@ -272,3 +272,20 @@ comparison to a later clock stall. The independent 07D–081 REI range
 completes with the restored interrupt and UBI wiring. The required CI
 catalog now covers 111 DPM and 14 MIC diagnostics, including a dedicated
 MIC runner and package provenance for both original cartridges.
+
+Physical testing of 176fa77 confirmed DPM 001–01F, 021–03E and 051–05F
+and MIC 001–005. DPM 020 and MIC 006 still failed on that image.
+DC624 p.277 leaves the MDR LDD flip-flop without a specified power-on
+clear. Modeling it as initially valid allows the maintenance monitor's
+direct MDR write to proceed. This initial state is an FPGA modeling choice;
+the first actual read still invalidates the register. The DC607 p.221
+MDR-zero decoding was also corrected using the DC626 p.34 CLK MDR order.
+The original ECKAC monitor now completes 006–00C locally; the required
+catalog adds 006 and 007. DPM 020 progresses to a later clock stall.
+
+The CMI responder now implements the UI750 MAP, three empty BDP CSRs and
+the M9313 UET register block (EK-UI750-TD-001 Figs. 2-4, 2-5, 2-8, 2-9
+and Appendix A). Original ROM console physical deposits and examines at
+F30800 and F30FFC correctly traverse the separate CMI register responder.
+The UET emits BR and NPR requests; DMA, grant sequencing and BDP buffering
+still need implementation.

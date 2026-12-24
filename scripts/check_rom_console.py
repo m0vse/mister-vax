@@ -1,7 +1,7 @@
 """Run the real ROM console through emu, keyboard, UBI and the actual CPU."""
 import json,struct,subprocess,zlib
 from build_mister import ROOT,PROJECT
-from package_mister import PROGRAM_COMMANDS
+from package_mister import PROGRAM_COMMANDS, REGISTER_COMMANDS, MEMORY_COMMANDS, UBI_COMMANDS
 
 
 def run():
@@ -20,7 +20,7 @@ def run():
     (report/'rom-console.json').write_text(json.dumps({'status':'passed',
         'source_revision':inputs['source_revision'],'rom':inputs['rom'],
         'scope':'Original console microcode via maintenance entry; real PS/2 -> CPU -> UBI -> terminal path; START/CONTINUE MOVL/INCL/HALT subset in CMI RAM through MiSTer DDRAM; no full ISA, cold boot or ECC',
-        'commands':['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0','D/P 1000 12345678','D/P/L 5000 89ABCDEF','E/P/L 1000','D/P/B 1001 AA','D/P/W 1002 BEEF','D/P/L 5000 89ABCDEF','E/P/L 1000','E/P/L 5000','E/P/L 200000','E/P/L 1000']+PROGRAM_COMMANDS,
+        'commands':REGISTER_COMMANDS+MEMORY_COMMANDS+UBI_COMMANDS+PROGRAM_COMMANDS,
         'program_execution':{'start_pc':'00001008','continue_pc':'0000100B','r0_after_start':'12345678','r0_after_continue':'12345679','halt_code':'06'},
         'hardware_tested':False},indent=2)+'\n')
 

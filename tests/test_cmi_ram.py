@@ -18,6 +18,9 @@ class CmiRamTest(unittest.TestCase):
     def test_cmi_phases_and_installed_capacity(self):
         self.simulate('cmi_ram_tb',['models/ka750/cmi/ram_slave.sv','fpga/mister/ram_size.sv'])
 
+    def test_unibus_cmi_registers(self):
+        self.simulate('ubi_registers_tb',['models/ka750/cmi/ram_slave.sv','models/ka750/ubi/ubi_registers.sv'])
+
     def test_ddram_protocol_and_byte_lanes(self):
         self.simulate('cmi_ddram_tb',['fpga/mister/cmi_ddram.sv','fpga/mister/ram_size.sv'])
 

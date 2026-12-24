@@ -3,7 +3,7 @@ import json
 import subprocess
 import tarfile
 from build_mister import ROOT,PROJECT,SPEC
-from framework_video import function
+from framework_video import function,SWEEP_LIMIT
 
 
 def run():
@@ -17,15 +17,17 @@ def run():
         names=[m for m in tar.getmembers() if m.name.endswith('/sys/ascal.vhd')]
         if len(names)!=1:raise ValueError('Original scaler source not unique')
         original=function(tar.extractfile(names[0]).read().decode().replace('\r\n','\n'))
-    prepared=function((PROJECT/'sys/ascal.vhd').read_text())
+    prepared_text=(PROJECT/'sys/ascal.vhd').read_text()
+    prepared=function(prepared_text)
     if prepared==original:raise ValueError('Scaler optimization missing')
+    if SWEEP_LIMIT not in prepared_text:raise ValueError('Scaler sweep optimization missing')
     bench="""library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 entity rgb_max_tb is end;
 architecture test of rgb_max_tb is
     type type_pix is record r,g,b : unsigned(7 downto 0); end record;
-"""+original.replace('FUNCTION poly_lum(','FUNCTION original_poly_lum(',1)+'\n'+prepared+"""
+"""+original.replace('FUNCTION poly_lum(','FUNCTION original_poly_lum(',1)+'\n'+prepared+'\n'+SWEEP_LIMIT+"""
 begin
     process
         variable p : type_pix;
@@ -47,6 +49,13 @@ begin
             end loop;
         end loop;
         report "PASS: all 16777216 RGB inputs, original and prepared VHDL";
+        for total in 0 to 4095 loop
+            for count in 0 to 4095 loop
+                assert (count+1<total)=(count<sweep_limit(total))
+                    report "Sweep limit mismatch" severity failure;
+            end loop;
+        end loop;
+        report "PASS: all 16777216 sweep count and total combinations";
         std.env.finish;
     end process;
 end;
@@ -66,7 +75,7 @@ end;
     result=subprocess.run(['vvp',str(exe)],capture_output=True,text=True,check=True,timeout=30)
     (folder/'osd.log').write_text(result.stdout+result.stderr)
     print(result.stdout,flush=True)
-    report={'status':'passed','osd_configuration_crossing':True,'rgb_inputs':16777216,'framework_commit':SPEC['commit'],
+    report={'status':'passed','osd_configuration_crossing':True,'rgb_inputs':16777216,'sweep_inputs':16777216,'framework_commit':SPEC['commit'],
         'original_function_sha256':hashlib.sha256(original.encode()).hexdigest(),
         'prepared_function_sha256':hashlib.sha256(prepared.encode()).hexdigest(),
         'scope':'Exhaustive binary pixel equivalence; no pipeline, clock or constraints changed'}

@@ -40,9 +40,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] cmi_local_data;
     wire [1:0] cmi_local_status;
     wire cmi_local_dbbz_l, cmi_local_hold_l;
-    wire [31:0] cmi_mic_data,cmi_memory_data;
-    wire [1:0] cmi_mic_status,cmi_memory_status;
-    wire cmi_mic_dbbz_l,cmi_memory_dbbz_l;
+    wire [31:0] cmi_mic_data,cmi_memory_data,cmi_ubi_data;
+    wire [1:0] cmi_mic_status,cmi_memory_status,cmi_ubi_status;
+    wire cmi_mic_dbbz_l,cmi_memory_dbbz_l,cmi_ubi_dbbz_l;
+    wire [3:0] ubi_device_br_h;
     wire [15:8] dpm_xbuf;
     wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
     wire [3:0] mic_vector;
@@ -148,9 +149,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             ubi_interrupt_inh_h<=(ubi_interrupt_inh_h | mic_interrupt_inh) & ~dpm_fetch;
         end
     end
-    assign cmi_local_data=cmi_mic_data & (MAIN_RAM ? cmi_memory_data : 32'hffffffff);
-    assign cmi_local_status=cmi_mic_status & (MAIN_RAM ? cmi_memory_status : 2'b11);
-    assign cmi_local_dbbz_l=cmi_mic_dbbz_l & (MAIN_RAM ? cmi_memory_dbbz_l : 1'b1);
+    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_ubi_data;
+    assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_ubi_status;
+    assign cmi_local_dbbz_l=cmi_mic_dbbz_l & cmi_memory_dbbz_l & cmi_ubi_dbbz_l;
     generate if(MAIN_RAM) begin: memory
         ka750_cmi_ram slave(.clk(host_clk),.reset(!mseq_init_l),.b_clk_l(b_clk_l),
             .ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_mic_dbbz_l),
@@ -164,6 +165,30 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         assign cmi_memory_dbbz_l=1;
         assign ram_request=0;assign ram_write=0;assign ram_word_address=0;
         assign ram_write_data=0;assign ram_byte_enable=0;
+    end endgenerate
+    generate if(CONSOLE) begin: unibus_registers
+        wire request,write_enable,ready;
+        wire [21:0] word_address;
+        wire [31:0] write_data,read_data;
+        wire [3:0] byte_enable;
+        wire [1:0] response_status;
+        wire io_init=ubi_bus_fpa[8:4]==5'h03 || ubi_bus_fpa[8:4]==5'h01;
+        ka750_cmi_ram #(.UBI_REGISTERS(1)) slave(.clk(host_clk),.reset(!mseq_init_l),
+            .b_clk_l(b_clk_l),.ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),
+            .master_dbbz_l(cmi_mic_dbbz_l),.data_out_h(cmi_ubi_data),.status_out_l(cmi_ubi_status),
+            .dbbz_out_l(cmi_ubi_dbbz_l),.request(request),.write_enable(write_enable),
+            .word_address(word_address),.write_data(write_data),.byte_enable(byte_enable),.ready(ready),
+            .read_data(read_data),.response_status(response_status),.transactions());
+        ka750_ubi_registers registers(.clk(host_clk),.reset(!mseq_init_l),.io_init(io_init),
+            .request(request),.write_enable(write_enable),.word_address(word_address),
+            .write_data(write_data),.byte_enable(byte_enable),.ready(ready),.read_data(read_data),
+            .response_status(response_status),.br_request_h(ubi_device_br_h),.npr_request_h(),
+            .unibus_address(),.unibus_data(),.unibus_command());
+    end else begin: no_unibus_registers
+        assign cmi_ubi_data=32'hffffffff;
+        assign cmi_ubi_status=2'b11;
+        assign cmi_ubi_dbbz_l=1'b1;
+        assign ubi_device_br_h=0;
     end endgenerate
     ka750_console console_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),
@@ -188,7 +213,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .do_service_l(dpm_service),.utrap_l(mic_utrap_l),.pte_check_or_probe_h(mic_pte_probe),
         .uvector_branch_h(dpm_uvctr),.power_fail_l(1'b1),.write_error_l(mic_write_error_l),
         .corrected_data_l(mic_corrected_data_l),.timer_int_l(CONSOLE ? timer_int_l : 1'b1),
-        .serial_int_l(CONSOLE ? serial_int_l : 1'b1),.bus_request_h({CONSOLE && !tape_int_l,3'b0}),
+        .serial_int_l(CONSOLE ? serial_int_l : 1'b1),.bus_request_h(ubi_device_br_h | {CONSOLE && !tape_int_l,3'b0}),
         .int_pending_l(int_pending_l),.vector_out_h(int_vector));
     wire hnext_par = ccs_hnext_par;
     always @(posedge b_clk_l or posedge dc_low or posedge reset) begin

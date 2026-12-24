@@ -15,6 +15,8 @@ REGISTER_COMMANDS=['D/G 0 12345678','E/G 0','D/G 1 89ABCDEF','E/G 1','E/G 0']
 MEMORY_COMMANDS=['D/P 1000 12345678','D/P/L 5000 89ABCDEF','E/P/L 1000',
     'D/P/B 1001 AA','D/P/W 1002 BEEF','D/P/L 5000 89ABCDEF',
     'E/P/L 1000','E/P/L 5000','E/P/L 200000','E/P/L 1000']
+UBI_COMMANDS=['D/P/L F30800 82601234','E/P/L F30800','D/P/L F30FFC 800000AA',
+              'E/P/L F30FFC','E/P/L F30800']
 PROGRAM_COMMANDS=['D/P/L 1000 56788FD0','D/P/L 1004 00501234',
     'D/P/L 1008 000050D6','S 1000','E/G 0','C','E/G 0']
 
@@ -60,6 +62,7 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
     if 'console_boot.sv' in inputs['generated_source_sha256']:
         console=read_json(fit/'rom-console.json')
         commands=REGISTER_COMMANDS+(MEMORY_COMMANDS if 'ram_slave.sv' in inputs['generated_source_sha256'] else [])
+        if 'ubi/ubi_registers.sv' in inputs['generated_source_sha256']:commands+=UBI_COMMANDS
         if 'ubi/psl.v' in inputs['generated_source_sha256']:commands+=PROGRAM_COMMANDS
         if (console.get('status')!='passed' or console.get('source_revision')!=revision
                 or console.get('rom')!=inputs.get('rom')

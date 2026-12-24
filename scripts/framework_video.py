@@ -1,4 +1,4 @@
-"""Equivalent parallel RGB maximum for MiSTer's adaptive HDMI scaler."""
+"""Equivalent RGB maximum and sweep comparisons for MiSTer's HDMI scaler."""
 import hashlib
 import re
 
@@ -28,6 +28,12 @@ NEW_FUNCTION="""FUNCTION poly_lum(p : type_pix) RETURN unsigned IS
         RETURN v;
     END FUNCTION;"""
 
+SWEEP_LIMIT="""FUNCTION sweep_limit(total : natural) RETURN natural IS
+    BEGIN
+        IF total = 0 THEN RETURN 0; END IF;
+        RETURN total - 1;
+    END FUNCTION;"""
+
 
 def function(text):
     match=re.search(r'FUNCTION poly_lum\(p : type_pix\) RETURN unsigned IS.*?END FUNCTION;',text,re.S)
@@ -38,7 +44,19 @@ def function(text):
 def adapt(path):
     text=path.read_text();original=function(text)
     if original.count(OLD_MAX)!=1:raise ValueError('MiSTer serial RGB maximum anchor changed')
-    path.write_text(text.replace(original,NEW_FUNCTION,1))
-    return {'file':'sys/ascal.vhd','operation':'Parallel bit-identical RGB maximum; unchanged pipeline latency',
+    text=text.replace(original,NEW_FUNCTION+'\n\n    '+SWEEP_LIMIT,1)
+    replacements={
+        'SIGNAL o_hcpt,o_vcpt,':'SIGNAL o_hlimit,o_vlimit : uint12;\n\tSIGNAL o_hcpt,o_vcpt,',
+        'o_htotal <=htotal;':'o_htotal <=htotal;\n\t\t\to_hlimit <=sweep_limit(htotal);',
+        'o_vtotal <=vtotal;':'o_vtotal <=vtotal;\n\t\t\to_vlimit <=sweep_limit(vtotal);',
+        'o_hcpt+1<o_htotal':'o_hcpt<o_hlimit',
+        'o_vcpt_pre3+1>=o_vtotal':'o_vcpt_pre3>=o_vlimit',
+    }
+    for old,new in replacements.items():
+        if text.count(old)!=1:raise ValueError('MiSTer sweep anchor changed: '+old)
+        text=text.replace(old,new,1)
+    path.write_text(text)
+    return {'file':'sys/ascal.vhd','operation':'Parallel bit-identical RGB maximum and registered sweep limits; unchanged pipeline latency',
         'original_function_sha256':hashlib.sha256(original.encode()).hexdigest(),
-        'prepared_function_sha256':hashlib.sha256(NEW_FUNCTION.encode()).hexdigest()}
+        'prepared_function_sha256':hashlib.sha256(NEW_FUNCTION.encode()).hexdigest(),
+        'sweep_limit_sha256':hashlib.sha256(SWEEP_LIMIT.encode()).hexdigest()}

@@ -75,15 +75,17 @@ module mister_rom_console_tb;
     endtask
     task command(input string text,input string response);
         integer i;
-        reg [31:0] before_transactions;
+        reg [31:0] before_transactions,before_ubi_transactions;
         begin
             before_transactions=dut.machine.memory.slave.transactions;
+            before_ubi_transactions=dut.machine.unibus_registers.slave.transactions;
             transcript="";
             for(i=0;i<text.len();i=i+1) key(text[i]);
             key(13);expect_text(">>>");
             if(!contains(response)) $fatal(1,"Wrong original console response: %s",transcript);
             if(text.len()>3 && text.substr(1,2)=="/P" &&
-               dut.machine.memory.slave.transactions!=before_transactions+(text=="E/P/L 200000" ? 0 : 1))
+               dut.machine.memory.slave.transactions+ dut.machine.unibus_registers.slave.transactions!=
+                   before_transactions+before_ubi_transactions+(text=="E/P/L 200000" ? 0 : 1))
                 $fatal(1,"Console command did not complete exactly one real CMI transaction");
             $display("ROM command %s -> %s",text,transcript);$fflush();
         end
@@ -114,6 +116,13 @@ module mister_rom_console_tb;
         command("E/P/L 5000","00005000      89ABCDEF");
         command("E/P/L 200000","?20");
         command("E/P/L 1000","00001000      BEEFAA78");
+        // Access the real UBI address block through the CPU's physical CMI
+        // read/write microcode, including the independently addressed MAP RAM.
+        command("D/P/L F30800 82601234",">>>");
+        command("E/P/L F30800","00F30800      82601234");
+        command("D/P/L F30FFC 800000AA",">>>");
+        command("E/P/L F30FFC","00F30FFC      800000AA");
+        command("E/P/L F30800","00F30800      82601234");
         command("D/P/L 1000 56788FD0",">>>");
         command("D/P/L 1004 00501234",">>>");
         command("D/P/L 1008 000050D6",">>>");

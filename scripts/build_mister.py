@@ -267,6 +267,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     for name in ('console','timer','psl'):
         dest=PROJECT/'ubi'/f'{name}.v';dest.parent.mkdir(exist_ok=True)
         shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
+    dest=PROJECT/'ubi'/'ubi_registers.sv'
+    shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
     dest=PROJECT/'ram_slave.sv'
     shutil.copy2(ROOT/'models/ka750/cmi/ram_slave.sv',dest);sources.append(dest)
     from tools.microcode.rdm_cpu import prepare as prepare_rdm_cpu
