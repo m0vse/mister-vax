@@ -28,4 +28,4 @@ synth: build/control.hex
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
-	yosys -Q -p 'read_verilog -sv rtl/ka750/ka750_control.v; hierarchy -check -top ka750_control -chparam IMAGE "build/control.hex"; synth -top ka750_control -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/control.hex" rtl/ka750/ka750_control.v; hierarchy -check -top ka750_control; synth -top ka750_control -run begin:fine; check -assert; stat'

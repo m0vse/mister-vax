@@ -1,7 +1,10 @@
 // KA750 CCS and MSQ, EK-KA750-TD-002 sections 2.3.1 through 2.3.5.
 // One enabled edge represents the next microinstruction latch event.
 // IMAGE is a $readmemh file of logical 80-bit words, address zero first.
-module ka750_control #(parameter IMAGE = "") (
+`ifndef KA750_IMAGE
+`define KA750_IMAGE ""
+`endif
+module ka750_control #(parameter IMAGE = `KA750_IMAGE) (
     input wire clk, reset, advance,
     input wire external_enable,
     input wire [13:0] external_address,
