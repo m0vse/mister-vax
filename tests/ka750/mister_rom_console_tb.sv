@@ -888,6 +888,24 @@ module mister_rom_console_tb #(
         command("E/G 0","00000000      00001BE1");
         command("E/G 1","00000001      B0001BE1");
         $display("PASS mapped instruction spanning a cold page");
+        // A ready TX with IE rising interrupts once via SCB+FC. The
+        // original interrupt microcode acknowledges T INT before REI.
+        // A second entry hits a distinct HALT instead of looping forever.
+        command("D/I 11 2600",">>>");
+        command("D/I 4 31DC",">>>");
+        command("D/G E 3500",">>>");
+        command("D/G 1 40",">>>");
+        command("D/G 4 0",">>>");
+        command("D/P 26FC 2201",">>>");
+        command("D/P 2200 54D154D6",">>>"); // INCL R4, CMPL R4,#1
+        command("D/P 2204 02011201",">>>"); // BNEQ 2208, REI
+        command("D/P 2208 0",">>>");
+        command("D/P 2000 DA1200DA",">>>"); // MTPR #0,IPL
+        command("D/P 2004 01012251",">>>"); // MTPR R1,TXCS, NOP, NOP
+        command("D/P 2008 002200DA",">>>"); // MTPR #0,TXCS, HALT
+        command("S 2000","0000200C  06");
+        command("E/G 4","00000004      00000001");
+        $display("PASS single TX interrupt through SCB and REI");
         // BPT selects the interrupt stack via SCB+2C bit 0. On a KA750
         // without G/H hardware the two extended opcodes fault via SCB+10.
         // BBSS sets a separate bit for each fault. Skip four bytes in

@@ -21,6 +21,7 @@ module ka750_console(
     reg [1:0] crar;
     reg rx_ie, tx_ie, halt, halt_pending;
     reg saved_fetch;
+    reg tx_pending,rx_pending,tx_seen,rx_seen;
     wire d_clk_l=b_clk_l | ~d_clk_enable_h;
     // UBI12 and UBI15 use the same DC611 array with opposite CHIP SEL.
     wire [5:0] load_address=tape_select ? 6'h13 : 6'h12;
@@ -37,13 +38,34 @@ module ka750_console(
             0: read_byte=rx_data;
             1: read_byte={tx_ready,tx_ie,6'b0};
             2: read_byte={rx_valid,rx_ie,6'b0};
-            3: read_byte={halt_pending,halt,6'b0};
+            3: read_byte={halt_pending,halt,tx_pending,5'b0};
         endcase
     end
     assign wbus_out_h=read_reg ? {8'hff,read_byte,16'hffff} :
         wctrl==read_address ? {6'h3f,crar,24'hffffff} : 32'hffffffff;
     assign con_halt_l=~halt;
-    assign serial_int_l=~((rx_valid & rx_ie) | (tx_ready & tx_ie));
+    // DC611, EK-GA750-RM-001 pp.136,139. T INT and R INT capture
+    // rising edges of IE AND READY/DONE while running. CSR bit 5
+    // acknowledges T INT independently of the transmitter status.
+    assign serial_int_l=~(rx_pending | tx_pending);
+    wire tx_event=tx_ready && ((write_reg && crar==1) ? wbus_h[22] : tx_ie);
+    wire rx_event=rx_valid && ((write_reg && crar==2) ? wbus_h[22] : rx_ie);
+    wire tx_load=write_reg && crar==0 && tx_ready;
+    wire rx_read=read_reg && crar==0;
+    always @(posedge d_clk_l or posedge reset) begin
+        if(reset) begin
+            tx_pending<=0;rx_pending<=0;tx_seen<=0;rx_seen<=0;
+        end else begin
+            // A buffer transfer deasserts READY or DONE even if the
+            // byte transport is ready again by the next D clock.
+            tx_seen<=tx_event && !tx_load;
+            rx_seen<=rx_event && !rx_read;
+            if(write_reg && crar==3 && wbus_h[21]) tx_pending<=0;
+            else if(!halt && tx_event && !tx_seen) tx_pending<=1;
+            if(rx_read) rx_pending<=0;
+            else if(!halt && rx_event && !rx_seen) rx_pending<=1;
+        end
+    end
     assign debug_crar=crar;
     always @(posedge m_clk_l or posedge reset) begin
         if(reset) wctrl<=0;
