@@ -308,7 +308,7 @@ module mister_rom_console_tb #(
         case(ch)
             "I":scan=8'h43;"D":scan=8'h23;"E":scan=8'h24;"G":scan=8'h34;"A":scan=8'h1c;"S":scan=8'h1b;
             "L":scan=8'h4b;"P":scan=8'h4d;"W":scan=8'h1d;"B":scan=8'h32;"C":scan=8'h21;"F":scan=8'h2b;
-            "O":scan=8'h44;"V":scan=8'h2a;"M":scan=8'h3a;"X":scan=8'h22;"T":scan=8'h2c;"R":scan=8'h2d;
+            "N":scan=8'h31;"O":scan=8'h44;"V":scan=8'h2a;"M":scan=8'h3a;"X":scan=8'h22;"T":scan=8'h2c;"R":scan=8'h2d;
             ".":scan=8'h49;":":scan=8'h4c;
             "0":scan=8'h45;"1":scan=8'h16;"2":scan=8'h1e;"3":scan=8'h26;
             "4":scan=8'h25;"5":scan=8'h2e;"6":scan=8'h36;"7":scan=8'h3d;
@@ -495,7 +495,7 @@ module mister_rom_console_tb #(
     reg [31:0] fixture_data;
     wire [6:0] fixture_checks;
     ka750_ms750_ecc fixture_ecc(.data(fixture_data),.stored_checks(7'b0),.generated_checks(fixture_checks));
-    reg pcs_test=0;
+    reg pcs_test=0,boot_pcs=0;
     integer pcs_writes=0;
     reg [31:0] expected_pcs[0:12290];
     reg saw_revision=0;
@@ -528,6 +528,11 @@ module mister_rom_console_tb #(
     end
     initial begin
         pcs_test=$value$plusargs("PCS_LOAD=%s",pcs_file);
+        boot_pcs=$value$plusargs("VAX_BOOT_PCS=%s",pcs_file);
+        if(boot_pcs) begin
+            pcs_test=1;
+            $readmemh({pcs_file,".writes"},expected_pcs);
+        end
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
         manual_loader=$test$plusargs("VAX_BOOT_MANUAL_LOADER");
@@ -578,6 +583,7 @@ module mister_rom_console_tb #(
         $display("ROM startup: %s",transcript);$fflush();
         if(!boot_probe) dut.pll.pixel_enabled=1;
         if(boot_probe) begin
+            if(boot_pcs) command("E/I 3E","02005FFF");
             transcript="";probe_active=1;
             if(!auto_boot) begin
                 key("B");
@@ -607,6 +613,38 @@ module mister_rom_console_tb #(
                 $fatal(1,"Original bootstrap did not enter the verified BOOT58 image");
             if(require_boot58_prompt && !contains("BOOT58>"))
                 $fatal(1,"Preserved loader did not reach BOOT58>: %s",transcript);
+            if(boot_pcs) begin
+                // Use the same BOOT58 keystrokes as the physical console.
+                // Neither the packed image nor the loader is injected into RAM.
+                integer commands;
+                string line;
+                boot58_type("LOAD PCS750.BIN/START:4000");
+                reads_before_vmb=dut.rdm_tape_reads;
+                key(13);
+                for(pixels=0;pixels<boot_host_budget && !contains("BOOT58>") && !contains(">>>");pixels=pixels+4096)
+                    repeat(4096) @(negedge clk);
+                if(!contains("BOOT58>") || contains("?") || contains("%") || dut.rdm_tape_reads==reads_before_vmb)
+                    $fatal(1,"PCS750.BIN load failed: %s",transcript);
+                commands=$fopen({pcs_file,".commands"},"r");
+                if(!commands) $fatal(1,"Missing PCS loader commands");
+                while($fgets(line,commands)>0) deposit(line.substr(0,line.len()-2));
+                $fclose(commands);
+                boot58_type("START 2000");
+                key(13);
+                expect_text(">>>");
+                if(!contains("00002052  06") || pcs_writes!=12291 || !dut.machine.pcs.board.enabled)
+                    $fatal(1,"Incomplete PCS transfer: %0d writes %s",pcs_writes,transcript);
+                command("E/I 3E","020062FF");
+                if(!saw_revision) $fatal(1,"No revision word fetch");
+                transcript="";
+                key("B");key("/");key("8");key("0");key("0");key(13);
+                for(pixels=0;pixels<boot_host_budget && !contains("BOOT58>") && !contains(">>>");pixels=pixels+4096)
+                    repeat(4096) @(negedge clk);
+                if(!contains("BOOT58>") || !dut.machine.pcs.board.enabled)
+                    $fatal(1,"CMT098 second B/800 failed: %s",transcript);
+                $display("CMT098 REBOOT VERIFIED: %0d PCS writes, overlay enabled",pcs_writes);
+                $fflush();
+            end
             if(require_vmb_copy) begin
                 boot58_type(VMB_LOAD_COMMAND);
                 reads_before_vmb=dut.rdm_tape_reads;
@@ -841,6 +879,31 @@ module mister_rom_console_tb #(
         command("E/G 0","00000000      00001BE1");
         command("E/G 1","00000001      B0001BE1");
         $display("PASS mapped instruction spanning a cold page");
+        // BPT selects the interrupt stack via SCB+2C bit 0. On a KA750
+        // without G/H hardware the two extended opcodes fault via SCB+10.
+        // BBSS sets a separate bit for each fault. Skip four bytes in
+        // the stacked PC and REI to the instruction following the fault.
+        command("D/I 11 2600",">>>");
+        command("D/P 2610 40D8",">>>");
+        command("D/P 262C 40C5",">>>");
+        command("D/P 2000 3",">>>");           // BPT
+        command("D/P 40C4 50FD0101",">>>");  // NOP, NOP, MOVG #0,R0
+        command("D/P 40C8 56D65000",">>>");  // INCL R6
+        command("D/P 40CC 500070FD",">>>");  // MOVH #0,R0
+        command("D/P 40D0 6D8C9FD0",">>>");  // MOVL @#6D8C,R2
+        command("D/P 40D4 00520000",">>>");  // HALT
+        command("D/P 40D8 AFCF56E2",">>>");  // BBSS R6,6D8C,+0
+        command("D/P 40DC 57C0002C",">>>");  // ADDL2 R7,(SP)
+        command("D/P 40E0 026E",">>>");      // REI
+        command("D/P 6D8C 0",">>>");
+        command("D/G 6 A",">>>");
+        command("D/G 7 4",">>>");
+        command("D/I 4 31DC",">>>");
+        command("D/G E 3500",">>>");
+        command("S 2000","000040D8  06");
+        command("E/G 2","00000002      00000C00");
+        command("E/G 6","00000006      0000000B");
+        $display("PASS reserved instruction faults on the interrupt stack and REI");
         // Capacity changes must hold the slow CPU in reset until DDR clear
         // completes. Capture above preserves the useful console transcript.
         dut.hps_io.controls[14:12]=1;repeat(8) @(negedge clk);

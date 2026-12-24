@@ -118,6 +118,23 @@ at `80025202  06`, the SID still read `020062FF`. Revision 95 on
 `e7e8097` halted at the same PC. This confirms persistence across that
 software bootstrap. A core reset still clears the overlay.
 
+### Reproducing the patched boot
+
+With the clocked MiSTer project prepared and CON05 available, run
+
+```sh
+python3 scripts/probe_native_boot.py --cmt098 --db0 --checkpoint --fast-tape \
+  --budget 300000000 --require-rom-copy --require-tape-data --require-directory-copy
+```
+
+This optional test types the BOOT58 load and deposit commands and checks
+12,291 CPU writes against the hash-verified tape file. It requires a
+revision 98 SID, a second `B/800` with PCS enabled, a byte comparison
+of VMB and execution from a synthetic DB0. Replace `--db0` with the
+local VMS kit options in [the RH750 guide](rh750-boot.md) for a VMS
+trial. The packed fixture used by the shorter test is never deposited
+directly into RAM in this mode.
+
 ### Choosing a revision for VMS 4.x
 
 The console prints hexadecimal. In the SID returned by `E/I 3E`, the

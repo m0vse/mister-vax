@@ -14,7 +14,11 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
         fast_tape=False, require_directory_copy=False, require_boot58=False,
         manual_loader=False, early_rom=False, require_prompt=False, require_vmb=False,
-        automatic=False, db0=False, vms_kit=None, conversational=False, vms_queue=False):
+        automatic=False, db0=False, vms_kit=None, conversational=False, vms_queue=False, cmt098=False):
+    if cmt098:
+        if early_rom or automatic:
+            raise ValueError("CMT098 requires the later ROM and manual B/800")
+        require_vmb = True
     if vms_queue and (not vms_kit or conversational):
         raise ValueError("Queue probe requires --vms-kit and automatic VMS startup")
     if conversational and not vms_kit:
@@ -67,6 +71,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         name+='-conversational'
     if vms_queue:
         name+='-queue'
+    if cmt098:
+        name+='-cmt098'
     report=ROOT/'reports/mister'/name
     report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
@@ -77,6 +83,13 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     exe=build_verilator(report,reuse=reuse,fast_tape=fast_tape)
     log_path=report/'execution.log'
     command=[str(exe),'+VAX_BOOT_TAPE='+str(tape_hex),f'+VAX_BOOT_BUDGET={budget}']
+    if cmt098:
+        from check_pcs_load import prepare_pcs
+        from pcs_console import deposits
+        prefix=report/'cmt098'
+        prepare_pcs(prefix,tape)
+        prefix.with_suffix('.commands').write_text(''.join(line+'\n' for line in deposits(0xf00000)))
+        command.append('+VAX_BOOT_PCS='+str(prefix))
     if vms_kit:
         if conversational:
             command.append('+VAX_BOOT_CONVERSATIONAL')
@@ -115,6 +128,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     # The 190M-clock VMB load reached 44 of 68 tape reads in 40 minutes
     # on a shared runner. Keep its cycle bound and every copy assertion.
     wall_limit = 24000 if vms_queue else 9400 if db0 else 4500 if manual_loader and require_vmb else 2400
+    if cmt098:
+        wall_limit+=6000
     with log_path.open('w') as log:
         result=subprocess.run(command,cwd=PROJECT,
                               stdout=log,stderr=subprocess.STDOUT,timeout=wall_limit)
@@ -145,6 +160,10 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
                         queue_verified='VMS QUEUE VERIFIED:' in log,
                         sysboot_prompt_verified='SYSBOOT PROMPT VERIFIED:' in log,
                         sysboot_verified='SYSBOOT ENTRY VERIFIED:' in log)
+    if cmt098:
+        evidence['cmt098_verified']=all(marker in log for marker in (
+            '02005FFF','PCS revision fetch 1862db24033104700ff1','020062FF',
+            'CMT098 REBOOT VERIFIED:', 'VMB COPY VERIFIED:'))
     if reads:
         evidence.update(first_read=reads[0],read_commands=reads)
     if summary:
@@ -154,6 +173,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     (report/'execution.json').write_text(json.dumps(evidence,indent=2)+'\n')
     print(json.dumps(evidence,indent=2))
     result.check_returncode()
+    if cmt098 and not evidence['cmt098_verified']:
+        raise RuntimeError('Missing CMT098 reboot or VMB copy evidence')
     if vms_queue and not evidence['queue_verified']:
         raise RuntimeError('Missing VMS queue insertion')
     if conversational and not evidence['sysboot_prompt_verified']:
@@ -185,7 +206,8 @@ if __name__=='__main__':
     parser.add_argument('--vms-queue',action='store_true',help='Check the first VMS scheduler queue insertion with 8 MB and R5=80')
     parser.add_argument('--conversational', action='store_true', help='Use 8 MB and R5=81 and require SYSBOOT>')
     parser.add_argument('--vms-kit', type=Path, help='Check SYSBOOT.EXE entry on a private VAXVMS047A image')
+    parser.add_argument('--cmt098',action='store_true',help='Load PCS750.BIN through BOOT58, verify revision 98 and reboot to load VMB')
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
                                 args.fast_tape,args.require_directory_copy,args.require_boot58,
-                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic,args.db0,args.vms_kit,args.conversational,args.vms_queue)
+                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic,args.db0,args.vms_kit,args.conversational,args.vms_queue,args.cmt098)
