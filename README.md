@@ -26,7 +26,13 @@ report applies only to this benchmark. A board test needs a MiSTer top.
 | Direct-mapped cache | EK-KA750-TD-002 §2.5.5 | 1,024 longwords, aliases, replacement, byte and tag parity, invalidation |
 | DC630 register slice | EK-GA750-RM-001 pp.150–153, CMT098 INIT.MIC pp.147–148 | WBUS register operations, startup values and return checks |
 
-The control store accepts a logical 80-bit hex word per address. The
+The control store accepts a logical 80-bit hex word per address. Run
+`python3 tools/split_store.py image.hex` to prepare the three 2,048-word
+files `image.hex.0` through `image.hex.2` for the IMAGE prefix `image.hex`.
+Make does this automatically. Missing addresses stay unknown. All three
+banks are read synchronously with the registered address selecting the
+output. The regression compares every word against the flat file and
+checks that expansion addresses cannot alias base PROM. The
 test and synthesis targets generate a synthetic image. The sequencer
 expects externally resolved branch masks, IRD ROM addresses and service
 requests. It reports parity faults. Clock stopping, parity recovery, the

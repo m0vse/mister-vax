@@ -23,8 +23,10 @@ module control_tb;
         end
     endtask
 
+    reg [79:0] reference [0:6143];
     integer i;
     initial begin
+        $readmemh("build/control.hex", reference);
         tick(0,0); reset=0; advance=1;
         tick('h83f,0);
         advance=0; tick('h83f,0); advance=1;
@@ -49,6 +51,7 @@ module control_tb;
         external_enable=1;
         for (i=0;i<16384;i=i+1) begin
             external_address=i[13:0]; tick(i[13:0],0);
+            if (present && word !== reference[i]) $fatal(1,"wrong word at %h",address);
             if (!present && word !== 0) $fatal(1,"PROM alias at %h",address);
             if (present && i >= 'h1500 && i < 'h17ff && word[13:0] !== address)
                 $fatal(1,"wrong bank at %h",address);

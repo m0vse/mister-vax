@@ -4,6 +4,10 @@ build/control.hex: tests/control_image.py
 	mkdir -p build
 	python3 -B $< > $@
 
+.PHONY: control_banks
+control_banks: build/control.hex
+	python3 tools/split_store.py $<
+
 INIT_ROWS ?= build/synthetic.rows
 build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py
 	mkdir -p build
@@ -13,12 +17,13 @@ build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_
 init: $(INIT_ROWS)
 	mkdir -p build
 	python3 tools/cmt098.py "$<" > build/init.hex
+	python3 tools/split_store.py build/init.hex
 	iverilog -g2012 -s init_tb -o build/init rtl/ka750/*.v tests/init_tb.sv
 	vvp build/init
 	iverilog -g2012 -s power_tb -o build/power rtl/ka750/*.v tests/power_tb.sv
 	vvp build/power
 
-test: build/control.hex init
+test: control_banks init
 	python3 -B -m unittest discover -s tests
 	mkdir -p build
 	iverilog -g2012 -s traps_tb -o build/traps rtl/ka750/ka750_traps.v tests/traps_tb.sv
@@ -52,7 +57,7 @@ lint:
 	verilator --lint-only --top-module ka750_tb_store rtl/ka750/ka750_tb_store.v
 
 .PHONY: synth
-synth: build/control.hex
+synth: control_banks
 	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \

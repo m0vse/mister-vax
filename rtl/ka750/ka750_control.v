@@ -1,6 +1,6 @@
 // KA750 CCS and MSQ, EK-KA750-TD-002 sections 2.3.1 through 2.3.5.
 // One enabled edge represents the next microinstruction latch event.
-// IMAGE is a $readmemh file of logical 80-bit words, address zero first.
+// IMAGE is the prefix for three $readmemh files from tools/split_store.py.
 module ka750_control #(parameter IMAGE = "") (
     input wire clk, reset, advance,
     input wire external_enable,
@@ -19,9 +19,21 @@ module ka750_control #(parameter IMAGE = "") (
     output wire [5:0] but_code,
     output reg [3:0] stack_pointer
 );
-    reg [79:0] rom [0:6143];
-    initial if (IMAGE != "") $readmemh(IMAGE, rom);
-
+    // Three equal banks divide exactly into Cyclone V 2048 x 5 blocks.
+    // The registered address selects the same cycle as the ROM outputs.
+    reg [79:0] bank0 [0:2047], bank1 [0:2047], bank2 [0:2047];
+    reg [79:0] q0, q1, q2;
+    initial if (IMAGE != "") begin
+        $readmemh({IMAGE,".0"}, bank0);
+        $readmemh({IMAGE,".1"}, bank1);
+        $readmemh({IMAGE,".2"}, bank2);
+    end
+    always @* case (address[13:11])
+        0: word = q0;
+        1: word = q1;
+        2: word = q2;
+        default: word = 0;
+    endcase
     // CMT098 DEFIN.MIC PAR1 (even) and PAR2 (odd).
     assign present = address < 14'h1800;
     wire par1 = ^{word[78], word[70:34], word[32:31]};
@@ -63,11 +75,9 @@ module ka750_control #(parameter IMAGE = "") (
     always @(posedge clk) begin
         if (reset || advance) begin
             address <= fetch;
-            // WCS and expansion addresses must never alias base PROM.
-            if (fetch < 14'h1800)
-                word <= rom[fetch[12:0]];
-            else
-                word <= 0;
+            q0 <= bank0[fetch[10:0]];
+            q1 <= bank1[fetch[10:0]];
+            q2 <= bank2[fetch[10:0]];
         end
         if (reset)
             stack_pointer <= 0;
