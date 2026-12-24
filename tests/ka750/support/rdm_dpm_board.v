@@ -40,10 +40,11 @@ rdm_clock_registers clocks(.host_clk(clk),.reset(reset),.write(write),
  .address_drive(rdm_address),.dcs_control(dcs_control));
 rdm_control_store store(.host_clk(clk),.reset(reset),.write(write),.m_clk_l(m_clk_l),.sequential_execution(1'b0),
  .address(address),.write_data(write_data),.cs_address(cs_address),
- .trace_enable(dcs_control[2]),.write_valid(store_write),
+ .trace_enable(dcs_control[2]),.strobe_inhibit(1'b0),.write_valid(store_write),
  .physical_word(physical_word),.control_file(control_file),.read_pointer());
 rdm_control_store_pins pins(physical_word,control_word);
 rdm_microcycle_control execution(.host_clk(clk),.reset(reset),.enabled(1'b1),
+ .strobe_inhibit(1'b0),
  .capture_enable(1'b1),.write(write),.address(address),.write_data(write_data),
  .m_clk_l(m_clk_l),.cs_address(cs_address),.control_file(control_file),
  .dcs_control(dcs_control),.wbus(resolved_wbus),.stop_clock(cf_stop),

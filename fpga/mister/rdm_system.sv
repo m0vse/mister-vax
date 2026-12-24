@@ -164,7 +164,6 @@ always @(posedge clk)begin
    else if(bus_addr>=16'h8000 && bus_addr<16'hb800)bus_data_in<=bus_addr[0]?odd_q:even_q;
    else if(uart_selected)bus_data_in<=uart_read;
    else case(bus_addr)
-    16'hf806:bus_data_in<=machine_read|8'h02; // No RDM breakpoint/TRAP source yet.
     16'hf820:bus_data_in<={panel_lrd,parity_error,cpu_running,panel_start,panel_boot};
     16'hf821:bus_data_in<={panel_lock,panel_init_l,3'b111,rd_control[2:0]};
     default:bus_data_in<=machine_read;

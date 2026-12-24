@@ -16,7 +16,8 @@ module rdm_microcycle_control(
     output reg [31:0] holding,
     output reg [5:0] execute_pointer,
     output drive_wbus,
-    output vbus_load, chi_capture
+    output vbus_load, chi_capture,
+    input strobe_inhibit
 );
     reg [7:0] active_cf;
     assign drive_wbus = enabled && !active_cf[5];
@@ -45,7 +46,7 @@ module rdm_microcycle_control(
     wire forced_fetch=dcs_control[7] && dcs_control[6:5]!=0;
     always @(posedge m_clk_l or posedge clear_cf) begin
         if(clear_cf) active_cf<=8'hff;
-        else if(enabled) begin
+        else if(enabled && !strobe_inhibit) begin
             // ECKAA START_EXECUTION loads the specified micro-order with
             // MICRO ADDRESS INHIBIT asserted. ECKAB D8 fetches a word with
             // STOP set in this mode and then starts the execution burst.

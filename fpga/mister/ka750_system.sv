@@ -88,6 +88,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] holding;
     wire [5:0] execute_pointer;
     wire [7:0] dcs_control;
+    wire [7:0] maintenance_control;
     wire [79:0] physical_word, mapped_word;
     // Neither CCS nor DCS drives a word in the unpopulated PCS range.
     wire [79:0] control_word = cs_address<14'h1800 ? ccs_word :
@@ -324,20 +325,21 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     // CS base 1800. This is the functional RDM boundary, not its full netlist.
     rdm_control_store dcs(.host_clk(host_clk),.reset(reset),.write(write),
         .address(address),.write_data(write_data),.cs_address(cs_address),.m_clk_l(m_clk_l),.sequential_execution(1'b1),
-        .trace_enable(dcs_control[2]),.write_valid(store_write_valid),
+        .trace_enable(dcs_control[2]),.strobe_inhibit(maintenance_control[1]),.write_valid(store_write_valid),
         .physical_word(physical_word),.control_file(control_file),.read_pointer(execute_pointer),
         .host_control_file(host_control_file));
     rdm_control_store_pins pins(physical_word,mapped_word);
     wire cf_chi_capture;
     rdm_microcycle_control execution(
         .host_clk(host_clk),.reset(reset),.enabled(1'b1),
+        .strobe_inhibit(maintenance_control[1]),
         .capture_enable(1'b1),.write(write),
         .address(address),.write_data(write_data),.m_clk_l(m_clk_l),
         .cs_address(cs_address),.control_file(control_file),.dcs_control(dcs_control),
         .wbus(resolved_wbus),.stop_clock(cf_stop_clock),.trace_enable(cf_trace_enable),
         .read_data(exec_read_data),.read_valid(exec_read_valid),.holding(holding),
         .execute_pointer(),.drive_wbus(cf_drive_wbus),.vbus_load(cf_vbus_load),.chi_capture(cf_chi_capture));
-    wire [7:0] maintenance_control,cmi_rdm_read_data;
+    wire [7:0] cmi_rdm_read_data;
     wire cmi_rdm_read_valid,cmi_rdm_write_valid;
     wire [2:0] cmi_rdm_status;
     rdm_wbus_registers wd_registers(.clk(host_clk),.reset(reset),.write(write),
@@ -442,7 +444,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     // ECKAF 003 reads CLK CTRL 0 at F827 bit 6 and CTRL 1 at bit 7.
     // Report the effective clock-control lines, including CF STOP.
     assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {~clk_ctrl_h,execute_pointer} : exec_read_valid ? exec_read_data :
-        address==16'hf806 ? read_data | {2'b0,cmi_rdm_status,3'b0} :
+        address==16'hf806 ? read_data | {2'b0,cmi_rdm_status,1'b0,maintenance_control[0],1'b0} :
         read_valid ? read_data : wd_read_valid ? wd_read_data :
         cmi_rdm_read_valid ? cmi_rdm_read_data : 8'hff;
     assign debug_cs=cs_address;

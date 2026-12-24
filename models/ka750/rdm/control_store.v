@@ -6,7 +6,7 @@ module rdm_control_store(
     input [7:0] write_data,
     input [13:0] cs_address,
     input m_clk_l, sequential_execution,
-    input trace_enable,
+    input trace_enable, strobe_inhibit,
     output write_valid,
     output [79:0] physical_word,
     output [7:0] control_file,
@@ -33,10 +33,12 @@ module rdm_control_store(
     always @(posedge host_clk) begin
         if(reset || (write && address==16'hf802 && write_data[1]))
             host_control_file<=8'hff;
-        else if(write && address==16'hf801)
-            host_control_file<=store[write_data[5:0]][87:80];
-        else if(sequential_execution && selected && m_clk_l && !previous_m)
-            host_control_file<=control_file;
+        else if(!strobe_inhibit) begin
+            if(write && address==16'hf801)
+                host_control_file<=store[write_data[5:0]][87:80];
+            else if(sequential_execution && selected && m_clk_l && !previous_m)
+                host_control_file<=control_file;
+        end
     end
     always @(posedge host_clk) begin
         previous_m<=m_clk_l;

@@ -183,9 +183,11 @@ jobs:
           python scripts/run_native_dpm.py d 11 --rdm-board --reuse
           python scripts/run_native_dpm.py 12 12 --rdm-board --reuse
           python scripts/run_native_dpm.py 13 13 --rdm-board --reuse
+          python scripts/run_native_dpm.py 16 17 --rdm-board --reuse
           python scripts/run_native_dpm.py 18 19 --rdm-board --reuse
           python scripts/run_native_dpm.py 1a 1e --rdm-board --reuse
           python scripts/run_native_dpm.py 20 20 --rdm-board --reuse
+          python scripts/run_native_dpm.py 21 21 --rdm-board --reuse
           python scripts/run_native_dpm.py 23 24 --rdm-board --reuse
       - name: Required original MIC DPM diagnostics
         if: startsWith(matrix.suite, 'native-dpm-')

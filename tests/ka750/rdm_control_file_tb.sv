@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module rdm_control_file_tb;
-    reg clk=0,reset=1,write=0,mclk=1,sequential=0;
+    reg clk=0,reset=1,write=0,mclk=1,sequential=0,strobe_inhibit=0;
     reg [15:0] address=0;
     reg [7:0] data=0;
     reg [13:0] cs=14'h1803;
@@ -9,7 +9,7 @@ module rdm_control_file_tb;
     wire [5:0] pointer;
     always #5 clk=~clk;
     rdm_control_store dut(.host_clk(clk),.reset(reset),.write(write),.m_clk_l(mclk),.sequential_execution(sequential),
-        .address(address),.write_data(data),.cs_address(cs),.trace_enable(1'b0),
+        .address(address),.write_data(data),.cs_address(cs),.trace_enable(1'b0),.strobe_inhibit(strobe_inhibit),
         .write_valid(),.physical_word(word_value),.control_file(cf),
         .read_pointer(pointer),.host_control_file(host_cf));
     task put(input [15:0] reg_address,input [7:0] value);
@@ -47,6 +47,9 @@ module rdm_control_file_tb;
         if(host_cf!==8'hff)$fatal(1,"Clearing the CF latch did not change F803");
         put(16'hf801,3);
         if(host_cf!==8'h67)$fatal(1,"Clearing the CF latch damaged the stored byte");
+        strobe_inhibit=1;put(16'hf801,4);
+        if(host_cf!==8'h67 || pointer!==4)$fatal(1,"STBINH did not hold the CF latch");
+        strobe_inhibit=0;put(16'hf801,3);
         // The RDM DCS counter advances regardless of the low CPU address
         // produced by a microbranch, while the high address selects DCS.
         sequential=1;cs=14'h1802;#1;

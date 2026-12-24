@@ -15,7 +15,7 @@ module rdm_microcycle_tb;
     wire [31:0] holding;
     wire [5:0] pointer;
     rdm_microcycle_control dut(host_clk,reset,enabled,capture,write,address,write_data,
-        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer,drive_wbus,vbus_load,chi_capture);
+        mclk,cs,cf,control,wbus,stop_clock,trace_enable,data,read_valid,holding,pointer,drive_wbus,vbus_load,chi_capture,1'b0);
     task maintenance(input [7:0] value);
         begin
             @(negedge host_clk);address=16'hf81d;write_data=value;write=1;

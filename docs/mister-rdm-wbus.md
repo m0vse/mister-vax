@@ -678,3 +678,7 @@ checking a parallel parity indication. Its CSAMR patterns identify
 bit 14 as the active-low serial input and bit 15 as the shift clock.
 ECKAF 00C also verifies that an enabled trap halt recognizes a
 non-DCS address forced directly from CSAMR.
+
+ECKAF 016 verifies TRPOFF readback from MAIN32 through STATUS.
+ECKAF 017 verifies that STBINH holds the control-file latch while
+the maintenance address changes. Test 021 checks clock detection.
