@@ -6,6 +6,7 @@ module pcs750_tb;
     reg [13:0] fetch_address=0;
     wire enabled,bitmap_write,patch;
     wire [79:0] word;
+    wire [31:0] read_data;
     ka750_pcs750 dut(.*);
     reg [7:0] kit[0:11263];
     reg [79:0] expected[0:1023],base[0:6143];
@@ -34,6 +35,11 @@ module pcs750_tb;
         end
         fetch_address='h2800;tick;
         if(enabled || word!=={80{1'b1}}) $fatal(1,"PCS active before enable");
+        for(i=0;i<4096;i=i+1) begin
+            address='hf08000+4*i;tick;
+            if(read_data!=={12'b0,expected[i/4][20*(i%4)+:20]})
+                $fatal(1,"PCS readback at %h",address);
+        end
         put('hf08000,{12'hfff,expected[0][19:0]});
         if(enabled!==1) $fatal(1,"PCS enable failed");
         for(i=0;i<1024;i=i+1) begin

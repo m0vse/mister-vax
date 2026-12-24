@@ -40,7 +40,9 @@ module ka750_cmi_ram #(parameter PCS_REGISTERS=0,UBI_REGISTERS=0,MEMORY_CONTROL=
     // MBA0 occupies CMI nexus 4. Keep the other adapter slots absent.
     wire mba_address=physical_address[23:12]==12'hf28;
     wire pcs_address=physical_address>=24'hf00000 && physical_address<=24'hf0c000;
-    wire selected=PCS_REGISTERS ? (pcs_address && previous_data[27]) : MBA_REGISTERS ? mba_address : MEMORY_CONTROL ? control_address : UBI_REGISTERS ? ubi_address : physical_address<ram_bytes;
+    // ECKAB1 lines 268-288 use WRITE.PHY and READ.PHY on F08000.
+    wire pcs_selected=previous_data[27] ? pcs_address : physical_address[23:14]==10'h3c2;
+    wire selected=PCS_REGISTERS ? pcs_selected : MBA_REGISTERS ? mba_address : MEMORY_CONTROL ? control_address : UBI_REGISTERS ? ubi_address : physical_address<ram_bytes;
     always @(posedge clk) begin
         previous_b<=b_clk_l;
         previous_data<=cmi_data_h;

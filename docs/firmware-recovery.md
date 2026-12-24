@@ -80,8 +80,10 @@ the base ROM selected.
 The experimental PCS path uses CMI longword writes to enable bitmap
 programming at F0C000, transfer 8192 entries at F00000, disable bitmap
 programming and transfer four 20-bit slices per word at F08000. A final
-write to F08000 sets bit 31. Reset disables the overlay. Readback of
-these programming locations is not implemented.
+write to F08000 sets bit 31. Reset disables the overlay. CMI reads at
+F08000–F0BFFC return the original 20-bit slices, including the high
+NEXT polarity stored by DEC. The bitmap and control register remain
+write-only.
 
 The model selects patch space on the branch following a marked ROM
 address. It complements the eight high NEXT bits as the stored words

@@ -9,16 +9,25 @@ module ka750_pcs750(
     output reg enabled=0,
     output reg bitmap_write=0,
     output patch,
+    output [31:0] read_data,
     output [79:0] word
 );
     reg bitmap[0:8191];
     reg [19:0] store0[0:1023],store1[0:1023],store2[0:1023],store3[0:1023];
+    // The programming port returns the physical slices, including
+    // the stored polarity of high NEXT. The sequencer uses port B.
+    reg [19:0] slice0,slice1,slice2,slice3;
+    wire [19:0] selected_slice=address[3:2]==0 ? slice0 :
+        address[3:2]==1 ? slice1 : address[3:2]==2 ? slice2 : slice3;
+    assign read_data={12'b0,selected_slice};
     reg bit_q;
     reg [79:0] word_q;
     reg [13:0] fetch_q;
     wire [9:0] index=address[13:4];
     wire [9:0] row=fetch_address[9:0];
     always @(posedge clk) begin
+        slice0<=store0[index];slice1<=store1[index];
+        slice2<=store2[index];slice3<=store3[index];
         fetch_q<=fetch_address;
         bit_q<=bitmap[fetch_address[12:0]];
         word_q<={store3[row],store2[row],store1[row],store0[row]};

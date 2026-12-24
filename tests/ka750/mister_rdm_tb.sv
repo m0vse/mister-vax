@@ -21,7 +21,7 @@ assign ioctl_download=downloading,ioctl_wr=wr,ioctl_index=index,ioctl_addr=addre
 endmodule
 `include "mister_ddram_model.sv"
 `include "tristate_startup_tb.sv"
-module mister_rdm_tb #(parameter FP750_CONTROL=0);
+module mister_rdm_tb #(parameter FP750_CONTROL=0,PCS_INSTALLED=1);
 reg serial_in=1;
 wire serial_out;
 tristate_startup_probe startup_probe();
@@ -30,9 +30,9 @@ wire [45:0] hps;
 wire ddr_clk,ddr_busy,ddr_rd,ddr_we,ddr_valid;
 wire [28:0] ddr_address;wire [7:0] ddr_burst,ddr_be;wire [63:0] ddr_din,ddr_dout;
 `ifdef MIC_REAL_TAPE_TIMING
-emu #(.FP750_CONTROL(FP750_CONTROL)) dut(
+emu #(.FP750_CONTROL(FP750_CONTROL),.PCS_INSTALLED(PCS_INSTALLED)) dut(
 `else
-emu #(.FP750_CONTROL(FP750_CONTROL),.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
+emu #(.FP750_CONTROL(FP750_CONTROL),.PCS_INSTALLED(PCS_INSTALLED),.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
 `endif
  .CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),.UART_RXD(serial_in),.UART_TXD(serial_out),
  .DDRAM_CLK(ddr_clk),.DDRAM_BUSY(ddr_busy),.DDRAM_RD(ddr_rd),.DDRAM_WE(ddr_we),
@@ -100,6 +100,27 @@ always @(posedge dut.machine.host_clk) if(range_mode && $test$plusargs("MIC_TRAC
  $display("MIC RAM PA=%06h WRITE=%b DATA=%08h STATUS=%b",
     {dut.machine.ram_word_address,2'b0},dut.machine.ram_write,dut.machine.ram_write_data,
     dut.machine.ram_response_status);
+
+// ECKAB1 lines 121-157, 192-253 and 258-292. Observe transactions
+// at the same CMI boundary as the L0008, independently of monitor output.
+integer patch_count=0;
+wire [23:0] pcs_addr={dut.machine.pcs.word_address,2'b0};
+always @(posedge dut.machine.host_clk) if(range_mode && cmd_start==1 &&
+    !$test$plusargs("MIC_BOARD_TAPE") && !$test$plusargs("MIC_RDM_TESTS") &&
+    dut.machine.pcs.request && dut.machine.pcs.ready) begin
+ if(!dut.machine.pcs.write_enable)
+  $display("PCS READ %06h %08h",pcs_addr,dut.machine.pcs.read_data);
+ else if(pcs_addr>=24'hf08000) begin
+  $display("PCS WRITE %06h %08h",pcs_addr,dut.machine.pcs.write_data);
+  if(pcs_addr==24'hf0c000 && dut.machine.pcs.write_data[0])patch_count<=0;
+ end else begin
+  if(!dut.machine.pcs.board.bitmap_write || !dut.machine.pcs.write_data[0] ||
+      pcs_addr!=32'hf00000+patch_count*4 || dut.machine.pcs.byte_enable!=15)
+   $fatal(1,"Invalid PCS bitmap write %d at %h",patch_count,pcs_addr);
+  patch_count<=patch_count+1;
+  if(patch_count==8191)$display("PCS BITMAP 8192 END %06h",pcs_addr);
+ end
+end
 
 // ECKAC V07.03 092 (V08 listing lines 7687–7719). Observe the
 // address and following data at the same boundary as the CMI slave.

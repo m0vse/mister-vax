@@ -15,7 +15,7 @@ from build_mister import ROOT, PROJECT
 from tools.microcode.media import rt11_files, sha256
 
 
-def compile_monitor(output, real_tape_timing=False, fp750_control=False):
+def compile_monitor(output, real_tape_timing=False, fp750_control=False, no_pcs=False):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     sources = [str(PROJECT/p) for p in inputs['source_files']]
     command = ['verilator', '--binary', '--timing', '-Wno-fatal',
@@ -24,6 +24,8 @@ def compile_monitor(output, real_tape_timing=False, fp750_control=False):
                '-I'+str(ROOT/'tests/ka750'), str(ROOT/'tests/ka750/mister_rdm_tb.sv')]+sources
     if fp750_control:
         command.append('-GFP750_CONTROL=1')
+    if no_pcs:
+        command.append('-GPCS_INSTALLED=0')
     if real_tape_timing:
         command.append('-DMIC_REAL_TAPE_TIMING')
     output.mkdir(parents=True, exist_ok=True)
@@ -36,7 +38,7 @@ def compile_monitor(output, real_tape_timing=False, fp750_control=False):
 FPA_ABSENT = b'\r\nTEST SKIPPED; FPA NOT PRESENT\r\n'
 
 
-def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, full_pass=False, ram_mb=2):
+def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, full_pass=False, ram_mb=2, no_pcs=False):
     """Check the selected board, ordered markers and command-specific completion."""
     board = rb'DPM\(L0002\)'
     if mic_board:
@@ -111,6 +113,16 @@ def pcs_absent_probe(log):
             'bus_error_register':f'{ber:08X}'}
 
 
+def pcs_installed_probe(log):
+    """ECKAB1 121-157: physical probe followed by the complete bitmap sweep."""
+    events = re.findall(r'^PCS (?:READ|WRITE|BITMAP) .+$', log, re.M)
+    expected = ['PCS WRITE F08000 000AAAAA', 'PCS READ F08000 000AAAAA',
+                'PCS WRITE F0C000 00000001', 'PCS BITMAP 8192 END F07FFC',
+                'PCS WRITE F0C000 00000000']
+    return {'passed': [event.upper() for event in events[:5]] == expected,
+            'transactions': events[:5]}
+
+
 def wcs_absent_probe(log):
     """ECKAC 092 (V08 listing 093): verify the CMI write and E46 selection."""
     # The bench qualifies the write on the CMI address phase at 00F00000.
@@ -129,7 +141,7 @@ def wcs_absent_probe(log):
             'events':selected}
 
 
-def session_results(log, spans, mic_board=False, rdm_board=False, ram_mb=2):
+def session_results(log, spans, mic_board=False, rdm_board=False, ram_mb=2, no_pcs=False):
     """Check each original monitor reply against its own requested range."""
     sections = re.split(r'^MIC ATTEMPT START (\d+)$', log, flags=re.M)[1:]
     if sections[::2] != [str(i+1) for i in range(len(spans))]:
@@ -138,12 +150,12 @@ def session_results(log, spans, mic_board=False, rdm_board=False, ram_mb=2):
     for (start,end), section in zip(spans, sections[1::2]):
         output = bytes.fromhex(''.join(re.findall(r'^TERM ([0-9a-fA-F]{2})$',section,re.M)))
         printed, completed = monitor_result(output,start,end,mic_board,rdm_board,ram_mb=ram_mb)
-        probe = pcs_absent_probe(section) if start==1 and not (mic_board or rdm_board) else None
+        probe = (pcs_absent_probe if no_pcs else pcs_installed_probe)(section) if start==1 and not (mic_board or rdm_board) else None
         if mic_board and end==0x92:
             completed = completed and wcs_absent_probe(section)['passed']
         attempts.append({'start':f'{start:03X}', 'end':f'{end:03X}',
                          'passed':completed and (probe is None or probe['passed']),
-                         'printed_tests':[f'{t:03X}' for t in printed], 'pcs_absent_probe':probe,
+                         'printed_tests':[f'{t:03X}' for t in printed], ('pcs_absent_probe' if no_pcs else 'pcs_installed_probe'):probe,
                          'terminal':output.decode('ascii',errors='replace')})
     return attempts
 
@@ -151,7 +163,7 @@ def session_results(log, spans, mic_board=False, rdm_board=False, ram_mb=2):
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
              initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=(), serial_console=False,
-             full_pass=False, ram_mb=2, fp750_control=False):
+             full_pass=False, ram_mb=2, fp750_control=False, no_pcs=False):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
@@ -211,7 +223,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     spans = [(t,t) for t in before] + [(start,end)]*repeat_count
     attempts = []
     if len(spans)>1:
-        attempts = session_results(log,spans,mic_board,rdm_board,ram_mb)
+        attempts = session_results(log,spans,mic_board,rdm_board,ram_mb,no_pcs)
         quiet = len(attempts)==len(spans) and all(attempt['passed'] for attempt in attempts)
     if fp750_control:
         quiet = quiet and b'FPA NOT PRESENT' not in transcript and b'TEST SKIPPED' not in transcript
@@ -220,7 +232,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     expected = next(data for data, meta in rt11_files(tape)
                     if meta['name']=='ECKAA.EXE')
     firmware_verified = loaded == expected
-    pcs_probe = pcs_absent_probe(log) if check_pcs else None
+    pcs_probe = (pcs_absent_probe if no_pcs else pcs_installed_probe)(log) if check_pcs else None
     wcs_probe = wcs_absent_probe(log) if mic_board and end==0x92 else None
     if wcs_probe is not None:
         quiet = quiet and wcs_probe['passed']
@@ -245,7 +257,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     if full_pass:
         report['command']='DI'
     if pcs_probe is not None:
-        report['pcs_absent_probe']=pcs_probe
+        report['pcs_absent_probe' if no_pcs else 'pcs_installed_probe']=pcs_probe
     if wcs_probe is not None:
         report['wcs_absent_probe']=wcs_probe
     if not mic_board and not rdm_board:
@@ -277,6 +289,7 @@ def main():
     boards.add_argument('--fp750-control', action='store_true', help='Enable experimental L0001 control and reject skipped tests')
     boards.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
     boards.add_argument('--rdm-board', action='store_true', help='Run ECKAF with DI DM on the DPM cartridge')
+    parser.add_argument('--no-pcs',action='store_true',help='Remove the L0008 CMI responder and verify the original NXM probe')
     parser.add_argument('--phase-offset', type=int, default=0, help='Delay command entry by this number of host clock cycles')
     parser.add_argument('--before', type=lambda value: int(value,16), action='append', default=[],
                         help='Run one hexadecimal test first in the same monitor session (repeatable)')
@@ -357,16 +370,19 @@ def main():
     if args.fp750_control:
         folder = folder/'fp750-control'
         fingerprint.update(b'FP750_CONTROL')
+    if args.no_pcs:
+        folder=folder/'no-pcs'
+        fingerprint.update(b'NO_PCS')
     if args.real_tape_timing:
         fingerprint.update(b'MIC_REAL_TAPE_TIMING')
     output = Path(tempfile.gettempdir())/('mister-native-dpm-'+fingerprint.hexdigest()[:16])
     exe = output/'Vmister_rdm_tb'
     if not args.reuse or not exe.exists():
-        exe = compile_monitor(output,args.real_tape_timing,args.fp750_control)
+        exe = compile_monitor(output,args.real_tape_timing,args.fp750_control,args.no_pcs)
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
-                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console,args.full_pass,args.ram_mb,args.fp750_control) for start,end in spans]
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console,args.full_pass,args.ram_mb,args.fp750_control,args.no_pcs) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)
