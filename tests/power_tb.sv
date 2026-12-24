@@ -33,7 +33,7 @@ module power_tb;
     wire parity_error, present, commit, driven, io_init, console_write, tu58_write;
     ka750_engine #(.IMAGE("build/init.hex"),.BIT_CLOCKS(8)) cpu(
         .clk(clk), .reset(reset), .advance(advance), .external_enable(external_enable),
-        .external_address(external_address), .panel_action(2'b11), .panel_halt(1'b0),
+        .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0),
         .panel_locked(1'b0), .aclo(aclo), .tx(tx), .rx_valid(1'b0), .rx_data(8'b0),
         .memory_fault(parity_fault), .caer(caer), .caer_write(caer_write),
         .force_parity(force_parity), .memory_lanes(memory_lanes),

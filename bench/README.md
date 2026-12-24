@@ -29,3 +29,17 @@ for the microstack. TimeQuest reported 37.43 MHz at the slow 100 °C
 corner, with setup slack of −6.717 ns against a 20 ns period. The 50 MHz
 target remains open. This is an isolated placement estimate. An integrated
 MiSTer build needs its own clocks, pin constraints and timing analysis.
+
+## Integrated system at 2e87a8d
+
+Run `sh bench/fit.sh system`. This measurement includes the CPU with
+translation and trap logic, serial receiver and transmitter, cache and
+DDR3 interface. It predates the TU58 register module and boot switch.
+With 377 virtual data pins and one physical clock, the same device and
+Quartus version used 3,614 of 41,910 ALMs, 2,439 registers, 57 of 553
+M10Ks and 563,408 block memory bits. Main RAM is external.
+
+The slow 100 °C corner reached 34.45 MHz. At the benchmark target of
+50 MHz, setup slack was −9.027 ns and hold slack was +0.264 ns.
+This fit does not establish board timing or account for the MiSTer
+framework, FP750, mass storage or complete CPU.

@@ -7,7 +7,7 @@
 module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434) (
     input wire clk, reset, advance, external_enable,
     input wire [13:0] external_address,
-    input wire [1:0] panel_action,
+    input wire [1:0] panel_action, boot_device,
     input wire rx_valid,
     input wire [7:0] rx_data,
     output wire rx_take, tx, tx_ready,
@@ -216,6 +216,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign branch_mask = but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
+                         // FPS2 BOOT<1:0> selects D,C,B,A in ascending order.
+                         but_code == 6'h33 ? {12'b0,boot_device} :
                          but_code == 6'h34 ?
                          {11'b0, !panel_halt, panel_action} :
                          but_code == 6'h32 ? {12'b0,aclo,panel_locked} : flow_mask;

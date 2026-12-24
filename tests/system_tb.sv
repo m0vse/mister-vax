@@ -15,7 +15,7 @@ module system_tb;
     wire response=delay_count==1;
     ka750_system #(.IMAGE("build/init.hex"), .BIT_CLOCKS(8)) dut(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
-        .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
+        .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
         .memscr(32'b0), .tape_rx_valid(1'b0), .tape_rx_data(8'b0), .tape_tx_ready(1'b1),
         .tape_break(tape_break), .tape_irq(tape_irq), .tape_tx_valid(tape_tx_valid),

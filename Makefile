@@ -26,6 +26,8 @@ init: $(INIT_ROWS)
 	vvp build/power
 	iverilog -g2012 -s system_tb -o build/system rtl/ka750/*.v tests/system_tb.sv
 	vvp build/system
+	iverilog -g2012 -s boot_device_tb -o build/boot_device rtl/ka750/*.v tests/boot_device_tb.sv
+	vvp build/boot_device
 
 test: control_banks init
 	iverilog -g2012 -s tu58_tb -o build/tu58 rtl/ka750/ka750_tu58.v tests/tu58_tb.sv

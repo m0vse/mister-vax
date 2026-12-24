@@ -1,0 +1,57 @@
+// Isolate BO.CHECK_ROM at an arbitrary base PC of 2. The fixture
+// supplies a header only at the selected offset and poisons the rest.
+module boot_device_tb;
+    reg clk=0, reset=1, external_enable=0;
+    reg [13:0] external_address;
+    reg [1:0] boot_device;
+    reg [15:0] header;
+    wire [31:0] base = {22'b0,~boot_device,8'b0};
+    wire [31:0] pc, memory_address, fpd_offset, wbus;
+    wire [13:0] address;
+    wire memory_request, memory_write, commit, parity_error;
+    ka750_engine #(.IMAGE("build/init.hex")) cpu(
+        .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
+        .external_address(external_address), .boot_device(boot_device), .panel_action(2'b11),
+        .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
+        .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0),
+        .memory_ready(memory_request), .memory_fault(1'b0),
+        .memory_read_data(memory_address==base ? {header,16'h1234} : 32'hfeedface),
+        .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
+        .pc(pc), .address(address), .fpd_offset(fpd_offset), .commit(commit),
+        .parity_error(parity_error), .wbus(wbus));
+    task tick;
+        begin #1 clk=1; #1 clk=0; #1; end
+    endtask
+    task enter(input [13:0] entry);
+        begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
+    endtask
+    integer i,j,n;
+    initial begin
+        for(i=0;i<4;i=i+1) for(j=0;j<3;j=j+1) begin
+            boot_device=i[1:0]; header=j==0 ? 16'hffff : j==1 ? 16'hfffe : 16'h0001;
+            reset=1; tick(); reset=0;
+            enter('h81e); tick();
+            if(pc!==2) $fatal(1,"base PC");
+            enter('h80e); repeat(3) tick();
+            if(address!=='h82b || cpu.scratch[25]!=='hf28000) $fatal(1,"MBA %h",cpu.scratch[25]);
+            // Resume after BO.BOOT_SUB. Its RAM search and bus setup are separate.
+            enter('h82f); repeat(3) tick();
+            if(cpu.scratch[26]!=='hffe000) $fatal(1,"Unibus %h",cpu.scratch[26]);
+            if(address!=='h814+i) $fatal(1,"selector %d uPC %h",i,address);
+            if(i!=3) tick();
+            n=0;
+            while(address=='h817 && !commit && n<16) begin tick(); n=n+1; end
+            if (address!=='h817 || pc!==base+2 || commit!==1 || parity_error!==0 ||
+                wbus!==~{{16{header[15]}},header})
+                $fatal(1,"header %h uPC %h PC %h result %h",header,address,pc,wbus);
+            tick();
+            if(address!==(j==0 ? 'h830 : 'h831) || pc!==base+4)
+                $fatal(1,"boot dispatch %d uPC %h PC %h",i,address,pc);
+            tick();
+            if(j==0 && (address!==1 || fpd_offset!=='h14)) $fatal(1,"missing ROM %h %h",address,fpd_offset);
+            if(j!=0 && (address!=='h81a || fpd_offset!==0)) $fatal(1,"ROM present");
+        end
+        $display("PASS FPS2 devices A-D, boot offsets, missing ROM code 14 and IRD1 handoff");
+        $finish;
+    end
+endmodule

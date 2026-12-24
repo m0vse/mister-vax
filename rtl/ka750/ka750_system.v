@@ -6,7 +6,7 @@
 `endif
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434) (
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
-    input wire [1:0] panel_action,
+    input wire [1:0] panel_action, boot_device,
     input wire rx,
     output wire tx, framing, overrun,
     input wire [7:0] base_page,
@@ -53,7 +53,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS)) cpu(
         .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
-        .panel_halt(panel_halt), .panel_locked(panel_locked),
+        .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
         .rx_valid(rx_valid), .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(),
         .memscr(memscr), .memscar(memscar), .memscr_write(memscr_write),
         .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),

@@ -149,7 +149,7 @@ module ka750_literal(
         end else if (shift_valid) begin
             case (word[57:50])
                 8'hff: begin driven = 1; wbus = ~rbus & shifter; end
-                8'h7d: if (!word[63]) begin driven = 1; wbus = xm ^ shifter; end
+                8'h7d: begin driven = 1; wbus = (word[63] ? sx : xm) ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end

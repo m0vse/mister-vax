@@ -1,7 +1,7 @@
 module init_tb #(parameter CACHED=0);
     reg clk=0, reset=1, advance=0, external_enable=0;
     reg [13:0] external_address=0;
-    reg [1:0] panel_action=3;
+    reg [1:0] panel_action=3, boot_device=3;
     reg panel_halt=0, panel_locked=0, aclo=0;
     wire [3:0] memscar;
     wire cache_disabled, cache_write_only;

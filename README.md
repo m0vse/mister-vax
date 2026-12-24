@@ -324,3 +324,17 @@ parity syndromes before allowing that exception.
 page-prefixed OCR text. Even a unique match with good parity can contain
 a wrong address or multiple wrong bits. Compare the row with the printed
 page before adding it to a local image.
+
+### Boot selector
+
+The isolated boot test follows CMT098 scan pp.136–137, lines 5435–5477.
+It verifies R1 = F28000 for the Massbus adapter and R2 = FFE000 for
+the Unibus I/O page. FPS2 uses the electrical switch encoding 3, 2, 1, 0
+for A, B, C, D, selecting byte offsets 0, 100, 200, 300 hex. The CPU
+fetches a word through XB and reports code 14 for FFFF. Two other
+headers exercise the handoff to BO.IRD1_SUB. At 0830 the scan reads
+CC37, matching the FPDOFFSET destination and the adjacent 0831.
+
+The fixture enters the microprogram before and after BO.BOOT_SUB and
+supplies test headers at a known PC. It bypasses the memory search and
+adapter initialization. No device ROM or operating system is booted.
