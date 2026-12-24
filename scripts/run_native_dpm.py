@@ -31,6 +31,9 @@ def compile_monitor(output, real_tape_timing=False):
     return output/'Vmister_rdm_tb'
 
 
+FPA_ABSENT = b'\r\nTEST SKIPPED; FPA NOT PRESENT\r\n'
+
+
 def monitor_result(transcript, start, end, mic_board=False, rdm_board=False):
     """Accept only the documented bounded-range completion transcript."""
     board = rb'DPM\(L0002\)'
@@ -54,6 +57,12 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False):
         # 092 reports a skip when the optional writable store is absent.
         body = body.replace(b'92,\r\nWCS NOT INSTALLED\r\n',b'92,\r\n',1)
     elif not rdm_board:
+        # ECKAB6 tests DE–E8 check the optional FP750 before exercising it.
+        # The KA750 bench has FPA PRESENT L pulled high. Match each skip to
+        # its own test marker and retain separate skip evidence below.
+        for number in range(max(start, 0xDE), min(end, 0xE8) + 1):
+            marker = f'{number:X},'.encode()
+            body = body.replace(marker + FPA_ABSENT, marker + b'\r\n', 1)
         # ECKAB AD–AF report the front-panel configuration used by the
         # native bench before returning to the normal diagnostic markers.
         for number, message in (
@@ -165,6 +174,11 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         report['pcs_absent_probe']=pcs_probe
     if mic_board and 0x92 in tokens and b'92,\r\nWCS NOT INSTALLED\r\n' in transcript:
         report['skipped_tests']={'092':'WCS NOT INSTALLED'}
+    if not mic_board and not rdm_board:
+        skipped = {f'{n:03X}': 'FPA NOT PRESENT' for n in tokens
+                   if 0xDE <= n <= 0xE8 and f'{n:X},'.encode() + FPA_ABSENT in transcript}
+        if skipped:
+            report['skipped_tests'] = skipped
     if repeat_count>1:
         report['attempts']=attempts
     for directory in ('rdm','rom','diagnostics','panel'):

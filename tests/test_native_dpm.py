@@ -42,3 +42,12 @@ class NativeDpmTranscriptTest(unittest.TestCase):
         transcript = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n91,92,\r\nWCS NOT INSTALLED\r\n\r\nMIC>'
         self.assertEqual(monitor_result(transcript,0x91,0x92,True),([0x91,0x92],True))
         self.assertFalse(monitor_result(transcript.replace(b'92,\r\n',b'93,\r\n'),0x91,0x93,True)[1])
+
+    def test_optional_accelerator_skip_is_scoped_to_eckab_fpa_markers(self):
+        banner = b'ECKAA-V08.05  DPM(L0002)-V09.01\r\n'
+        skip = b'\r\nTEST SKIPPED; FPA NOT PRESENT\r\n'
+        body = b'DE,' + skip + b'DF,' + skip
+        self.assertEqual(monitor_result(banner+body+b'MIC>',0xde,0xdf),([0xde,0xdf],True))
+        self.assertFalse(monitor_result(banner+b'DD,'+skip+b'MIC>',0xdd,0xdd)[1])
+        self.assertFalse(monitor_result(banner+body+b'?ERROR: 0021\r\nMIC>',0xde,0xdf)[1])
+        self.assertFalse(monitor_result(banner+body+b'MIC>',0xde,0xe0)[1])

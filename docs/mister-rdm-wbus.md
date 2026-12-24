@@ -718,6 +718,12 @@ the enable bits and the D clock edges. Qualifying the code write by the
 corresponding enable is inferred from the ECKAB readback, since the
 printed ATCR equation omits those enables. The code survives ATCR read.
 
+ECKAB DE–E8 probe the optional FP750, as described in ECKAB6 (see
+listing p.1318, lines 6201–6228). The original monitor prints
+`TEST SKIPPED; FPA NOT PRESENT` for each of the eleven probes on the
+current base CPU. The runner preserves the skips separately from
+executed checks. Full FP750 operation still requires the accelerator.
+
 ECKAB 09D–09E check the DC610 ALU state through the next control-store
 address. `ALUS_DSDZ` latches decimal sign and zero (CMT098 DEFIN, field
 32:25). The DC610 p.94 sign list omits nibble 5 and leaves the low latch
