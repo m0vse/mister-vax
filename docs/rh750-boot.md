@@ -224,3 +224,8 @@ T INT while running. A CSR write with bit 5 set acknowledges it.
 The receiver request is separately acknowledged by a data read.
 The FPGA samples those events at the D-clock boundary and accounts
 for a buffer transfer that finishes before the next sample.
+
+The test program starts at 1FFC with MTPR #4,ASTLVL. START initializes
+processor state, so a console deposit into ASTLVL before START did not
+prevent an unrelated AST on REI to IPL zero. With ASTs disabled in
+the program, the ROM console simulation halted at 200C with R4=1.

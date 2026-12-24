@@ -215,3 +215,8 @@ revision; blindly correcting every parity mismatch would invalidate that test.
 The physical dump includes 17FD, and its verification requires this to be the
 sole parity exception. A 0DC pass is not yet claimed. See the
 [comparison-failure report](dpm-comparison-failures.md).
+
+On `e0477a0` the patched DB0 simulation completed with 118 TU58 reads.
+It verified the CMT098 transfer, SID and VMB copy, printed
+`VAX-11/750  DB0 BOOT OK` and halted at 301F. This checks the synthetic
+boot sector separately from VMS startup.
