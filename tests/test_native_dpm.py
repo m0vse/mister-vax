@@ -22,3 +22,10 @@ class NativeDpmTranscriptTest(unittest.TestCase):
         transcript = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n81,\r\nTESTING ARRAY 0\r\n\r\n'
         self.assertEqual(monitor_result(transcript+b'MIC>',0x81,0x81,True),([0x81],True))
         self.assertFalse(monitor_result(transcript+b'?ERROR: 0116\r\nMIC>',0x81,0x81,True)[1])
+
+    def test_panel_reports_keep_the_expected_configuration(self):
+        transcript = (b'ECKAA-V08.05  DPM(L0002)-V09.01\r\n'
+                      b'AD,\r\nFPA NOT PRESENT\r\nAE,\r\nBOOT DEVICE A\r\n'
+                      b'AF,\r\nPOWER ON ACTION IS HALT\r\nB0,\r\nMIC>')
+        self.assertEqual(monitor_result(transcript,0xAD,0xB0),([0xAD,0xAE,0xAF,0xB0],True))
+        self.assertFalse(monitor_result(transcript.replace(b'DEVICE A',b'DEVICE B'),0xAD,0xB0)[1])

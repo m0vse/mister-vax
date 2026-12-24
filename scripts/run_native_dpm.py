@@ -45,6 +45,14 @@ def monitor_result(transcript, start, end, mic_board=False):
         # ECKAC 081 identifies the physical array before exercising it.
         body = body.replace(b'81,\r\nTESTING ARRAY 0\r\n', b'81,\r\n', 1)
     else:
+        # ECKAB AD–AF report the front-panel configuration used by the
+        # native bench before returning to the normal diagnostic markers.
+        for number, message in (
+            (b'AD', b'FPA NOT PRESENT'),
+            (b'AE', b'BOOT DEVICE A'),
+            (b'AF', b'POWER ON ACTION IS HALT'),
+        ):
+            body = body.replace(number+b',\r\n'+message+b'\r\n',number+b',\r\n',1)
         # ECKAB B4 and B5 are revision-reporting diagnostics. Accept only
         # their documented output at the corresponding test marker.
         body = re.sub(rb'(?<![0-9A-F])(0?B4,)\r\nMICRO CODE REVISION LEVEL IS [0-9A-F]{2}\r\n',

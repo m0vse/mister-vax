@@ -595,6 +595,8 @@ undocumented combinations unspecified. Both tests now complete.
 B4 and B5 report the microcode and hardware revision levels. CI accepts
 their specific informational lines and still requires every requested test
 marker and a clean return to the monitor prompt.
+AD–AF likewise report the bench panel configuration. The long rotator
+tests 03F–041 run as separate monitor commands in CI.
 
 The MIC-board cartridge also completes every test from 021 to 039 in the
 native bench. CI requires those spans in addition to 001–01A and 01E–020.

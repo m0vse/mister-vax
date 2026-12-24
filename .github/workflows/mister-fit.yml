@@ -177,7 +177,7 @@ jobs:
         if: startsWith(matrix.suite, 'native-dpm-')
         env:
           SUITE: ${{ matrix.suite }}
-        run: python scripts/run_native_dpm.py --required --jobs 4 --shard "${SUITE##*-}"
+        run: python scripts/run_native_dpm.py --required --jobs 4 --shard "${SUITE##*-}" --timeout 4500
       - name: Required original ECKAC MIC board diagnostics
         if: startsWith(matrix.suite, 'native-mic-')
         env:
