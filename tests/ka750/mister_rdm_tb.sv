@@ -348,6 +348,9 @@ initial begin
   terminal_key(8'h23); // D
   terminal_key(8'h43); // I
   terminal_key(8'h29);
+  if($test$plusargs("MIC_RDM_TESTS")) begin
+   terminal_key(8'h23);terminal_key(8'h3a);terminal_key(8'h29); // DM
+  end
   terminal_key(8'h2c); // T
   terminal_key(8'h24); // E
   keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0); // :

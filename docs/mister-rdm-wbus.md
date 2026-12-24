@@ -653,3 +653,10 @@ ECKAC 07A strobes VBUS before the CPU acknowledges the write bus
 error. The RDM retains that explicit control-file sample when
 capturing the later trap address. A burst without an explicit
 strobe still captures VBUS with its trap vector.
+
+The original monitor selects ECKAF on the DPM cartridge with
+`DI DM TE:1 6` (ECKAA §5.1.1). ECKAF 003 identifies CLK CTRL 0 and 1
+at F827 bits 6 and 7. Test 005 confirms that CLEAR CONTROL FILE
+clears the F803 latch and that selecting the RAM address reloads it.
+CI also covers test 012, 018–019, and 023–024 for WD/WH, the clock
+stop and WBUS strobes, and RDM CMI data and status.

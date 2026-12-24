@@ -43,6 +43,10 @@ module rdm_control_file_tb;
         put(16'hf801,3);
         if(host_cf!==8'h67 || cf!==8'h77)
             $fatal(1,"Readback of another word changed executing CF");
+        put(16'hf802,8'h62);put(16'hf802,8'h60);
+        if(host_cf!==8'hff)$fatal(1,"Clearing the CF latch did not change F803");
+        put(16'hf801,3);
+        if(host_cf!==8'h67)$fatal(1,"Clearing the CF latch damaged the stored byte");
         // The RDM DCS counter advances regardless of the low CPU address
         // produced by a microbranch, while the high address selects DCS.
         sequential=1;cs=14'h1802;#1;

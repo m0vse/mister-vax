@@ -31,9 +31,13 @@ def compile_monitor(output, real_tape_timing=False):
     return output/'Vmister_rdm_tb'
 
 
-def monitor_result(transcript, start, end, mic_board=False):
+def monitor_result(transcript, start, end, mic_board=False, rdm_board=False):
     """Accept only the documented bounded-range completion transcript."""
-    board = rb'MIC\(L0003\)' if mic_board else rb'DPM\(L0002\)'
+    board = rb'DPM\(L0002\)'
+    if mic_board:
+        board = rb'MIC\(L0003\)'
+    elif rdm_board:
+        board = rb'RDM\(L0006\)'
     banner = re.search(board+rb'-V[0-9.]+\r\n', transcript)
     body = transcript[banner.end():] if banner else b''
     if mic_board:
@@ -47,7 +51,7 @@ def monitor_result(transcript, start, end, mic_board=False):
         body = body.replace(b'85,\r\nTESTING ARRAY 1\r\n', b'85,\r\n', 1)
         # 092 reports a skip when the optional writable store is absent.
         body = body.replace(b'92,\r\nWCS NOT INSTALLED\r\n',b'92,\r\n',1)
-    else:
+    elif not rdm_board:
         # ECKAB AD–AF report the front-panel configuration used by the
         # native bench before returning to the normal diagnostic markers.
         for number, message in (
@@ -81,7 +85,7 @@ def pcs_absent_probe(log):
 
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
-             initialize_cpu=False, cycle_limit=500000000):
+             initialize_cpu=False, cycle_limit=500000000, rdm_board=False):
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
     (folder/'execution.json').write_text('{"status":"incomplete"}\n')
@@ -97,6 +101,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         command.append(f'+DDR_TIMING_SEED={ddr_seed}')
     if initialize_cpu:
         command.append('+MIC_INITIALIZE_CPU')
+    if rdm_board:
+        command.append('+MIC_RDM_TESTS')
     tape_name = 'BE-S030M-DE.TAP' if mic_board else 'BE-S029O-DE.TAP'
     tape = (ROOT/'downloads/tu58'/tape_name).read_bytes()
     tape_mem = None
@@ -104,7 +110,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         tape_mem = folder/'mic-board-tape.mem'
         tape_mem.write_text(''.join(f'{b:02x}\n' for b in tape))
         command.append('+MIC_BOARD_TAPE='+str(tape_mem))
-    if trace or start==1:
+    if trace or (start==1 and not rdm_board):
         command.append('+MIC_TRACE')
     with log_path.open('w') as log:
         try:
@@ -118,14 +124,15 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     log = log_path.read_text(errors='replace')
     transcript = bytes(int(byte, 16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', log, re.M))
     (folder/'terminal.txt').write_bytes(transcript)
-    tokens, quiet = monitor_result(transcript, start, end, mic_board)
+    tokens, quiet = monitor_result(transcript, start, end, mic_board, rdm_board)
+    check_pcs = start==1 and not (mic_board or rdm_board)
     attempts = []
     if repeat_count>1:
         sections = re.split(r'^MIC ATTEMPT START \d+$', log, flags=re.M)[1:]
         for section in sections:
             output = bytes(int(byte,16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', section, re.M))
-            printed, completed = monitor_result(output,start,end,mic_board)
-            probe = pcs_absent_probe(section) if start==1 and not mic_board else None
+            printed, completed = monitor_result(output,start,end,mic_board,rdm_board)
+            probe = pcs_absent_probe(section) if check_pcs else None
             attempts.append({'passed':completed and (probe is None or probe['passed']),
                              'printed_tests':[f'{t:03X}' for t in printed], 'pcs_absent_probe':probe,
                              'terminal':output.decode('ascii',errors='replace')})
@@ -135,7 +142,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     expected = next(data for data, meta in rt11_files(tape)
                     if meta['name']=='ECKAA.EXE')
     firmware_verified = loaded == expected
-    pcs_probe = pcs_absent_probe(log) if start==1 and not mic_board else None
+    pcs_probe = pcs_absent_probe(log) if check_pcs else None
     passed = ((pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
               and quiet and (not initialize_cpu or 'MIC CPU INITIALIZED' in log))
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
@@ -175,7 +182,9 @@ def main():
     parser.add_argument('--trace', action='store_true')
     parser.add_argument('--reuse', action='store_true')
     parser.add_argument('--jobs', type=int, default=2, help='Independent native diagnostic spans to run in parallel')
-    parser.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
+    boards = parser.add_mutually_exclusive_group()
+    boards.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
+    boards.add_argument('--rdm-board', action='store_true', help='Run ECKAF with DI DM on the DPM cartridge')
     parser.add_argument('--phase-offset', type=int, default=0, help='Delay command entry by this number of host clock cycles')
     parser.add_argument('--repeat', type=int, default=1, help='Repeat a bounded diagnostic command in one monitor session')
     parser.add_argument('--real-tape-timing', action='store_true', help='Use the physical MiSTer TU58 timing parameters')
@@ -191,6 +200,8 @@ def main():
     if args.shards<1 or (args.shard is not None and not 0<=args.shard<args.shards):
         parser.error('--shard must be between zero and --shards minus one')
     if args.required:
+        if args.rdm_board:
+            parser.error('Specify an explicit span for ECKAF')
         if args.start is not None or args.end is not None or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
             parser.error('Use --required or an explicit span')
         spans = [(int(row['start'],16),int(row['end'],16)) for row in
@@ -205,7 +216,11 @@ def main():
         if args.start is None:
             parser.error('Specify a span or --required')
         spans = [(args.start,args.end or args.start)]
-    last_test = 0x92 if args.mic_board else 0xe8
+    last_test = 0xe8
+    if args.mic_board:
+        last_test = 0x92
+    if args.rdm_board:
+        last_test = 0x24
     if any(not 1 <= start <= end <= last_test for start,end in spans):
         parser.error(f'Span must be within 001–{last_test:03X}')
     if args.phase_offset < 0:
@@ -213,6 +228,8 @@ def main():
     if args.repeat < 1:
         parser.error('Repeat count must be positive')
     folder = ROOT/'reports/mister'/('native-mic-board' if args.mic_board else 'native-dpm')
+    if args.rdm_board:
+        folder = ROOT/'reports/mister/native-rdm-board'
     if args.phase_offset:
         folder = folder/f'phase-{args.phase_offset}'
     if args.repeat>1:
@@ -238,7 +255,7 @@ def main():
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
-                               args.ddr_seed,args.initialize_cpu,args.cycle_limit) for start,end in spans]
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

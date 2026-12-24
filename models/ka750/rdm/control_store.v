@@ -11,17 +11,15 @@ module rdm_control_store(
     output [79:0] physical_word,
     output [7:0] control_file,
     output [5:0] read_pointer,
-    output [7:0] host_control_file
+    output reg [7:0] host_control_file
 );
     reg [87:0] store[0:63];
     reg [5:0] pointer;
     reg [3:0] lane;
     reg previous_m;
     assign read_pointer=pointer;
-    // F803 reads the CF byte at the manually selected DCS address. The
-    // monitor SET_DCS_CF/CLEAR_DCS_CF routines deselect microcode, write
-    // F801 twice, read F803, modify bits and write only the CF via F800.
-    assign host_control_file=store[pointer][87:80];
+    // F803 reads the CF latch. ECKAF 005 clears it with DCSCR bit 1
+    // after selecting an address. A later F801 write reloads it from RAM.
     assign write_valid = address==16'hf800 || address==16'hf801;
     // Trace mode uses this RAM for history rather than driving micro-orders.
     // ECKAB 065 explicitly branches within the 1800–1FFF CCS hole
@@ -32,6 +30,14 @@ module rdm_control_store(
     wire [5:0] execution_address=sequential_execution ? pointer : cs_address[5:0];
     assign physical_word = selected ? store[execution_address][79:0] : 80'b0;
     assign control_file = selected ? store[execution_address][87:80] : 8'hff;
+    always @(posedge host_clk) begin
+        if(reset || (write && address==16'hf802 && write_data[1]))
+            host_control_file<=8'hff;
+        else if(write && address==16'hf801)
+            host_control_file<=store[write_data[5:0]][87:80];
+        else if(sequential_execution && selected && m_clk_l && !previous_m)
+            host_control_file<=control_file;
+    end
     always @(posedge host_clk) begin
         previous_m<=m_clk_l;
         if(reset) begin pointer<=0;lane<=0;previous_m<=m_clk_l;end

@@ -434,10 +434,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_par_err_h(cs_par_error),
         .wbus_h_out(dpm_wbus)
     );
-    // ECKAA BURST_CLOCK polls both F827 clock-control bits and exits
-    // when either is set. Return the stop-state sense of the effective control
-    // lines, including a latched CF STOP, rather than the RUN request.
-    assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {~clk_ctrl_h[0],~clk_ctrl_h[1],execute_pointer} : exec_read_valid ? exec_read_data :
+    // ECKAF 003 reads CLK CTRL 0 at F827 bit 6 and CTRL 1 at bit 7.
+    // Report the effective clock-control lines, including CF STOP.
+    assign host_read_data = address==16'hf803 ? host_control_file : address==16'hf827 ? {~clk_ctrl_h,execute_pointer} : exec_read_valid ? exec_read_data :
         address==16'hf806 ? read_data | {2'b0,cmi_rdm_status,3'b0} :
         read_valid ? read_data : wd_read_valid ? wd_read_data :
         cmi_rdm_read_valid ? cmi_rdm_read_data : 8'hff;

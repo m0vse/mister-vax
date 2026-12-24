@@ -18,6 +18,11 @@ class NativeDpmTranscriptTest(unittest.TestCase):
         self.assertEqual(monitor_result(transcript,1,2,True),([1,2],True))
         self.assertFalse(monitor_result(transcript,1,2)[1])
 
+    def test_rdm_board_requires_the_original_eckaf_banner(self):
+        transcript = b'ECKAA-V08.05  RDM(L0006)-V03.01\r\n01,02,\r\nMIC>'
+        self.assertEqual(monitor_result(transcript,1,2,rdm_board=True),([1,2],True))
+        self.assertFalse(monitor_result(transcript,1,2)[1])
+
     def test_array_announcement_does_not_hide_errors(self):
         banner = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n'
         for number, array in ((0x81,0),(0x85,1)):
