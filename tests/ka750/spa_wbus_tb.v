@@ -15,6 +15,13 @@ module spa_wbus_tb;
     integer value,size;
     task pulse;begin #2;clk=1;#2;clk=0;#2;end endtask
     initial begin
+        // The unreset DC616 stack must start deterministically after FPGA
+        // configuration. READ RBS returns size and loads the saved RNUM.
+        msrc=5'h1c;#2;
+        if(wb!==1 || dut.rbs_q_h!==7'b0) $fatal(1,"SPA cold RBS readback mismatch");
+        pulse;msrc=5'h16;#2;
+        if(wb!==0) $fatal(1,"SPA cold RBS did not establish RNUM");
+        ifetch=1;#2;ifetch=0;
         for(value=0;value<16;value=value+1) begin
             msrc=5'h1d;data=value;pulse;
             msrc=5'h16;#2;
@@ -73,6 +80,19 @@ module spa_wbus_tb;
                 $fatal(1,"SPA RBS data mismatch at %0d",value);
             pulse;
         end
+        // ECKAB 01F leaves the pointer at 7 and entry 1 at F. ECKAB 020
+        // then pushes entries 7 and 0, and READ RBS loads entry 1 into RNUM.
+        // DC616 p.306 does not clear stack contents when the pointer advances.
+        for(value=0;value<7;value=value+1) begin msrc=5'h1c;pulse;end
+        for(value=0;value<2;value=value+1)begin
+            msrc=0;#2;clk=1;#2;rsrc=0;msrc=5'h14;phase=1;#2;
+            clk=0;#2;phase=0;clk=1;#2;msrc=0;clk=0;#2;
+        end
+        msrc=5'h1c;#2;
+        if(dut.rbsp_h!==1 || dut.rbs_q_h[3:0]!==4'hf)
+            $fatal(1,"SPA retained entry across pointer wrap pointer=%h data=%h",dut.rbsp_h,dut.rbs_q_h);
+        pulse;msrc=5'h16;#2;
+        if(wb!==4'hf) $fatal(1,"SPA retained RNUM readback mismatch");
         for(size=0;size<4;size=size+1) begin
             force dut.rbs_q_h=size<<4;
             msrc=5'h1c;#2;

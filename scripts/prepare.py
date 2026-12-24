@@ -191,7 +191,13 @@ def repair_spa_stack(text):
     # pp.160–164) writes and reads all eight three-bit pointer locations.
     # The earlier reference describes six useful entries for instruction undo.
     text = replace_once(text, 'module sparbsarray(', 'module sparbsarray(input phase_h,')
-    text = replace_once(text, 'rbs_mem_h [0:5]', 'rbs_mem_h [0:7]')
+    text = replace_once(text, 'rbs_mem_h [0:5];', '''rbs_mem_h [0:7];
+    // DC616 does not specify a power-up value for the stack latches.
+    // Give FPGA configuration the same deterministic starting value as
+    // the two-state simulator; CPU initialization leaves stored data intact.
+    integer initial_entry;
+    initial for(initial_entry=0; initial_entry<8; initial_entry=initial_entry+1)
+        rbs_mem_h[initial_entry]=7'b0;''')
     text = replace_once(text, 'always @ ( negedge m_clk_l ) begin\n\tif ( en_h )',
         'always @(phase_h or m_clk_l or en_h or addr_h or d_h) begin\n    if (phase_h && m_clk_l && en_h)')
     return text

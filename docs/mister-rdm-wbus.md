@@ -294,6 +294,22 @@ F30800 and F30FFC correctly traverse the separate CMI register responder.
 The UET emits BR and NPR requests; DMA, grant sequencing and BDP buffering
 still need implementation.
 
+Physical validation of 462f5f5 confirmed ECKAC 001–00C. ECKAB 020
+advanced to error 009A, subtest 02, loop count 0C: the captured value is
+FFFFFFFF, which the original listing explicitly requires to be unequal
+to FFFFFFFF. ECKAB listing pp.166–169 identifies that iteration as
+MSRC/WBUS_RNUM, immediately following the READ RBS micro-order.
+The failure reproduces exactly in a single native monitor session running
+`DI TE:1F 20`. Test 01F ends with RBSP=7 and RBS entry 1 containing a
+register number of F. Test 020 writes entries 7 and 0, then READ RBS
+loads entry 1 into RNUM. DC616 p.306 specifies that the stack retains its
+contents and that the three-bit pointer advances on PUSH and READ RBS.
+The ECKAA initialization routine (listing p.161) forces DC LOW and fetches
+CS location zero; it does not issue a stack-clear operation. The user
+confirmed on MiSTer that test 020 passes on its own and fails after 01F.
+CI retains separate bounded runs for 01F and 020. A chip regression checks
+the retained stack contents and RNUM readback across pointer wrap.
+
 ECKAC 00D exposes three independent instruction-fetch errors. DC621
 pp.252–253 selects the IRD ROM only for IRD1 or terminal IRDX, while
 IRD1TST loads OSR and follows NEXT. MIC04 E65 NANDs INSTR FETCH H with
@@ -302,3 +318,13 @@ when GEN DEST INH L is high. With these corrections, ECKAC 00D's first
 comparison passes and the second reaches a prefetch stall. The original
 monitor independently completes 00E–011 and 013–014, and the ROM console
 still executes START and CONTINUE from RAM. Test 012 is a separate stall.
+
+The ECKAA BURST CLOCK routine (listing p.196) compares two successive
+running DCS address reads and declares M CLOCK HUNG if they are equal.
+The accelerated RDM 8085 was polling the divided FPGA clock too quickly
+during live MIC prefetch cycles. A running F827 read now receives real
+memory-interface wait states before sampling the actual address and
+clock control bits. Reads after clock stop retain the usual latency.
+The original monitor completes ECKAC 00D–014 and ECKAB 06A, 071–072
+with this change. CI requires these ranges and checks the delayed read
+against changing live bus values.

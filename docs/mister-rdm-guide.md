@@ -72,8 +72,13 @@ A service reset preserves the cartridge contents. Reload the DPM TAP file to res
 The DPM cartridge's ECKAA-to-MIC> sequence and bounded DPM diagnostics are
 tested in CI. The MIC board cartridge `BE-S030M-DE.TAP` also loads the
 identical ECKAA monitor and executes original ECKAC V07.03. At `MIC>`, run
-`DI TE:1 5` to exercise the first five MIC diagnostics. These completed in a
-local sampled-RTL simulation. The remaining preserved tapes include VAX-native
+`DI TE:1 C` to exercise the first twelve MIC diagnostics on 462f5f5 and
+later images. These passed on MiSTer hardware. On the DPM cartridge,
+run `DI TE:20 20` independently after reloading the core. Executing test
+01F first leaves register backup stack data that causes error 009A in
+test 020, subtest 02. That sequence reproduces in the native monitor
+simulation, including the reported FFFFFFFF comparison and loop count 0C.
+The remaining preserved tapes include VAX-native
 diagnostics, console bootstrap media and PCS updates whose hardware support
 is still in development.
 See `evidence/cartridges.json` for source URLs, descriptions, lengths and hashes.

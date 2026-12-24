@@ -8,11 +8,12 @@ wire cpu_tape_rx_valid;
 wire [7:0] cpu_tape_rx_data;
 reg [15:0] address=0;
 reg [7:0] data=0;
+reg [7:0] machine_read=8'h5a;
 always #5 clk=~clk;
-mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16),.TAPE_CHARACTER_CYCLES(2),.TAPE_TURNAROUND_CYCLES(4)) dut(
+mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16),.RUN_POLL_CYCLES(32),.TAPE_CHARACTER_CYCLES(2),.TAPE_TURNAROUND_CYCLES(4)) dut(
  .clk(clk),.reset(reset),.panel_boot(2'b11),.panel_start(2'b11),.panel_lrd(2'b10),
  .panel_lock(1'b0),.panel_init_l(1'b1),.parity_error(1'b0),.cpu_running(1'b0),
- .machine_read(8'h5a),.terminal_rx_data(8'h41),.terminal_rx_valid(rx_valid),.terminal_tx_ready(1'b1),
+ .machine_read(machine_read),.terminal_rx_data(8'h41),.terminal_rx_valid(rx_valid),.terminal_tx_ready(1'b1),
  .media_request(),.media_address(),.media_data(8'b0),.media_ready(1'b1),.cartridge_present(1'b1),
  .cpu_tape_select(cpu_tape_select),.cpu_tape_reset(cpu_tape_reset),.cpu_tape_tx_valid(cpu_tape_tx_valid),
  .cpu_tape_tx_data(8'h04),.cpu_tape_rx_ready(cpu_tape_rx_ready),
@@ -49,6 +50,16 @@ initial begin
  if(ticks<15 || dut.bus_data_in!==8'h41 || dut.rx_irq[1])$fatal(1,"Delayed UART reply/consume failed");
  repeat(5)begin tick;if(dut.bus_ready)replies=replies+1;end
  if(replies!=0)$fatal(1,"Pending read replied more than once");
+ // Running DCS polling must sample after the scaled VAX clock has had
+ // time to progress. A stopped request returns without this extra delay.
+ address=16'hf827;machine_read=8'h05;rd=1;tick;rd=0;
+ repeat(12)begin tick;if(dut.bus_ready)$fatal(1,"Premature running DCS poll");end
+ machine_read=8'hc6;ticks=0;
+ while(!dut.bus_ready)begin tick;ticks=ticks+1;if(ticks>32)$fatal(1,"Lost DCS poll");end
+ if(dut.bus_data_in!==8'hc6)$fatal(1,"DCS poll did not sample live result");
+ tick;rd=1;tick;rd=0;ticks=0;
+ while(!dut.bus_ready)begin tick;ticks=ticks+1;if(ticks>3)$fatal(1,"Stopped DCS poll delayed");end
+ if(dut.bus_data_in!==8'hc6)$fatal(1,"Stopped DCS poll reply mismatch");
  // Switching the physical cartridge to the CPU keeps the same TU58 protocol
  // engine accessible while the RDM CPU and UARTs are held in reset.
  cpu_tape_select=1;reset=1;tick;cpu_tape_reset=0;tick;
