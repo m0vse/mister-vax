@@ -132,6 +132,10 @@ python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000
   --vms-kit /path/to/VAXVMS047A.dsk
 ```
 
+Add `--conversational` to select 8 MB and set R5 to 81. This checks
+all 93 blocks at 3600 and requires a live `SYSBOOT>` prompt. The default
+kit check uses 2 MB, R5=80 and an entry address of 3000.
+
 The launcher opens media directly under `games/VAX750`. Keep TU58 files in
 `Cartridges` and disk images in `Disks`. MiSTer Main needs read/write access
 to mounted images even with the emulated drive set to Protect. If the open
