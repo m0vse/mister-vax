@@ -1,0 +1,91 @@
+// Native specifier decode. EK-KA750-TD-002 tables 2-7 and 2-13.
+// The caller supplies the current stream bytes. Only a retired decode
+// or load can change the latched state.
+module ka750_operand(
+    input wire clk, reset, commit,
+    input wire [5:0] but_code,
+    input wire [15:0] stream,
+    output reg [7:0] ir, osr,
+    output reg [2:0] count,
+    output reg [1:0] size,
+    output reg size_known,
+    output reg [3:0] offset
+);
+    wire first = but_code == 4 || but_code == 5;
+    wire increment = but_code == 6;
+    wire load = increment || but_code == 7;
+    wire [7:0] specifier = first ? stream[15:8] : load ? stream[7:0] : osr;
+    wire pc_reg = specifier[3:0] == 15;
+    always @* begin
+        case (specifier[7:4])
+            0,1,2,3: offset = 3;
+            4: offset = pc_reg ? 12 : 13;
+            5: offset = 0;
+            6: offset = 8;
+            7: offset = 4;
+            8: offset = pc_reg ? 2 : 1;
+            9: offset = pc_reg ? 7 : 11;
+            10,12,14: offset = pc_reg ? 5 : 6;
+            default: offset = pc_reg ? 9 : 10;
+        endcase
+    end
+
+    // CMT098 INTLOG.MIC pp.256-257, DEFIN.MIC OS1..OS6, UVERFY.MIC
+    // MV.DSIZE.TEST. Fields run from the first operand at the low end.
+    localparam [1:0] B=0, W=1, L=2, Q=3;
+    wire [7:0] opcode = first ? stream[7:0] : ir;
+    wire [2:0] index = first ? 0 : count + 3'd1;
+    wire [1:0] width_code = opcode[6:5];
+    reg [11:0] sizes;
+    reg known;
+    always @* begin
+        sizes = 0;
+        known = 1;
+        if (opcode[7] && width_code != 3 && opcode[4:0] <= 5'h0e) begin
+            // Two- and three-operand arithmetic, logical and MNEG.
+            sizes[3:0] = {width_code,width_code};
+            if (opcode[0]) sizes[5:4] = width_code;
+        end else if (opcode[7] && width_code != 3 &&
+                     opcode[4:0] >= 16 && opcode[4:0] <= 23) begin
+            sizes[1:0] = width_code;
+            if (!opcode[2]) sizes[3:2] = width_code;
+        end else case (opcode)
+            8'h00: sizes = {L,W,Q,L,W,B};
+            8'h58: sizes[3:0] = {W,W};
+            8'h78,8'h9c: sizes[5:0] = {L,L,B};
+            8'h79: sizes[5:0] = {Q,Q,B};
+            8'h7a: sizes[7:0] = {Q,L,L,L};
+            8'h7b: sizes[7:0] = {L,L,Q,L};
+            8'h7c,8'h7f: sizes[1:0] = Q;
+            8'h7d: sizes[3:0] = {Q,Q};
+            8'h7e: sizes[3:0] = {L,Q};
+            8'h32,8'h3c,8'h3e: sizes[3:0] = {L,W};
+            8'h33,8'h3f: sizes[1:0] = W;
+            8'h98,8'h9a,8'h9e: sizes[3:0] = {L,B};
+            8'h99,8'h9b: sizes[3:0] = {W,B};
+            8'h9f: sizes[1:0] = B;
+            8'hd8,8'hd9,8'hde: sizes[3:0] = {L,L};
+            8'hdd,8'hdf,8'hf6: sizes[1:0] = L;
+            8'hf7: sizes[3:0] = {W,L};
+            default: known = 0;
+        endcase
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            ir <= 0;
+            osr <= 0;
+            count <= 0;
+            size <= 0;
+            size_known <= 0;
+        end else if (commit) begin
+            if (first) ir <= opcode;
+            if (first || load) osr <= specifier;
+            if (first || increment) begin
+                count <= index;
+                size_known <= known && index < 6;
+                size <= index < 6 ? sizes[{index,1'b0} +: 2] : 0;
+            end
+        end
+    end
+endmodule

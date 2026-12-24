@@ -82,7 +82,7 @@ module init_tb;
         .data(rx_data), .valid(rx_valid), .*);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
         .memscr(32'b0),
-        .ird_address(11'b0), .ird_count(3'b0), .*);
+        .ird_address(11'b0), .ird_count(), .*);
 
     reg seed=0, probe=0;
     reg [31:0] test_address=0;

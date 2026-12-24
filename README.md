@@ -105,8 +105,10 @@ and supplies dummy CMI read data. Saves and test writes remain cache-only.
 The walking-bit loop writes 64 patterns through cache, sources both
 longwords and reloads the PC for IRD1TST. Each iteration checks the opcode
 and first operand specifier. The next test consumes 1, 2, 4 and 1 bytes,
-including a longword at offset 3. It stops at 171D before DSIZE. Native
-instruction dispatch, operand size ROMs, translated fetches and prefetch
+including a longword at offset 3. The DSIZE test then decodes byte R0 and
+word deferred R1 and reaches parity test entry 1727. The separate operand
+test checks all six HALT size fields and all 14 native mode offsets. Native
+instruction dispatch, remaining operand sizes, translated fetches and prefetch
 error handling remain open.
 
 The cache interface test checks delayed CMI responses, write-through, disabled hits, cache-only saves and parity
@@ -181,9 +183,9 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 376 rows from PDF pages
+CI uses synthetic operations. The local run uses 394 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874, 1134–1155 and 1165.
+188–190, 194–200, 202, 507, 872–874, 1134–1157 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local

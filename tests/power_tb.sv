@@ -17,7 +17,7 @@ module power_tb;
         .clk(clk), .reset(reset), .advance(advance), .external_enable(external_enable),
         .external_address(external_address), .panel_action(2'b11), .panel_halt(1'b0),
         .panel_locked(1'b0), .aclo(aclo), .rx_valid(1'b0), .rx_data(8'b0),
-        .memscr(32'b0), .tu58_data(32'h00800000), .ird_address(11'b0), .ird_count(3'b0),
+        .memscr(32'b0), .tu58_data(32'h00800000), .ird_address(11'b0), .ird_count(),
         .prefetch(prefetch), .ir(ir), .osr(osr), .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
         .memory_read_data(memory_read_data), .memory_ready(memory_ready),
@@ -259,6 +259,31 @@ module power_tb;
             $display("PASS byte, word, unaligned longword and byte across XB boundary");
         end
     endtask
+    task operand_test;
+        integer cycles, checks;
+        begin
+            cycles=0; checks=0;
+            while (address !== 'h1727 && cycles<180) begin
+                if ($test$plusargs("operand"))
+                    $display("%h pc=%h va=%h wb=%h d=%h ir=%h osr=%h R=%h size=%h commit=%b",
+                        address,pc,va,wbus,d,ir,osr,cpu.rnum,cpu.dsize,commit);
+                if (present !== 1 || parity_error !== 0 || parity_fault !== 0)
+                    $fatal(1,"operand fetch %h PC %h",address,pc);
+                if (address == 'h16ef && commit) begin
+                    if (ir !== 0 || osr !== (checks ? 8'h61 : 8'h50) ||
+                        cpu.rnum !== checks || cpu.ird_count !== checks ||
+                        cpu.size_known !== 1 || cpu.dsize !== checks ||
+                        pc !== 2+checks || wbus !== (1 << checks))
+                        $fatal(1,"DSIZE operand %d OSR %h RNUM %h size %h",checks,osr,cpu.rnum,cpu.dsize);
+                    checks=checks+1;
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h1727 || checks!=2 || va !== 0 || depth !== 1)
+                $fatal(1,"operand exit %h PC %h checks %d",address,pc,checks);
+            $display("PASS DSIZE HALT, register R0 byte and register deferred R1 word");
+        end
+    endtask
     initial begin
         // Defined cold state for speculative reads preceding the cache sweep.
         for (i=0;i<4;i=i+1) bridge.cache.tags[i]=14'h1000;
@@ -309,7 +334,7 @@ module power_tb;
         $display("PASS reset to MV scratchpad entry, saved 16 registers, R cycles %d M cycles %d",first,second);
         scratch_test(-1,-1,0);
         explicit_test();
-        restore_test(0); xb_test(); size_test(); restore_test(1);
+        restore_test(0); xb_test(); size_test(); operand_test(); restore_test(1);
         $display("PASS eight dual-port aliases, cache restore R0..15 and dual-port fault");
         scratch_test(16,-1,'h51); scratch_test(24,-1,'h54);
         scratch_test(40,-1,'h58); scratch_test(8,-1,'h5d);

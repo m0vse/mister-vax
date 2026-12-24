@@ -21,10 +21,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output reg [3:0] memscar,
     output reg cache_disabled, cache_write_only,
     input wire [10:0] ird_address,
-    input wire [2:0] ird_count,
+    output wire [2:0] ird_count,
     output wire [31:0] pc,
     output wire prefetch,
-    output reg [7:0] ir, osr,
+    output wire [7:0] ir, osr,
     output wire [31:0] scbb, fpd_offset,
     output wire [13:0] address,
     output wire [79:0] word,
@@ -45,8 +45,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire decode = but_code == 4 || but_code == 5;
     wire operand = but_code == 6 || but_code == 7;
     wire stream_op = ms == 5'h17 || decode || operand;
+    wire [3:0] mode_offset;
+    wire [1:0] operand_size;
+    wire size_known;
+    wire [1:0] dsize = word[41:40] == 3 && size_known ? operand_size : word[41:40];
     wire [2:0] bytes = decode ? 3'd2 : operand || !word[33] ? 3'd1 :
-                       word[41:40] == 0 ? 3'd1 : word[41:40] == 1 ? 3'd2 : 3'd4;
+                       dsize == 0 ? 3'd1 : dsize == 1 ? 3'd2 : 3'd4;
     wire [31:0] stream, fetch_address, data_address;
     wire available, data_request, data_write;
     wire load_pc = commit && driven && word[30:25] == 6'h24;
@@ -62,17 +66,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .permit(run && !data_request && (!word[24] || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
+    ka750_operand operands(.clk(clk), .reset(reset), .commit(commit),
+        .but_code(but_code), .stream(stream[15:0]), .ir(ir), .osr(osr),
+        .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
     wire retire;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
-        .bus_op(word[24:20]), .wctrl(word[30:25]), .size(word[41:40]),
+        .bus_op(word[24:20]), .wctrl(word[30:25]), .size(dsize),
         .va(va), .wbus(wbus), .driven(driven), .retire(retire),
         .unsupported(unsupported), .request(data_request), .writing(data_write),
         .location(data_address), .write_data(memory_write_data), .ready(memory_ready && !prefetch));
 
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
-    assign branch_mask = but_code == 6'h34 ?
+    assign branch_mask = operand || but_code == 6'h18 ? {10'b0,mode_offset} :
+                         but_code == 6'h31 ? {12'b0,operand_size} :
+                         but_code == 6'h34 ?
                          {11'b0, !panel_halt, panel_action} :
                          but_code == 6'h32 ? {12'b0,aclo,panel_locked} : flow_mask;
 
@@ -98,18 +107,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (data_request && memory_ready && !prefetch && !data_write) mdr <= memory_read_data;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
+        else if (commit && decode) rnum <= stream[11:8];
+        else if (commit && operand) rnum <= stream[3:0];
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
         if (commit && driven && word[70:69] == 3)
             scratch[m_index] <= wbus;
         else if (commit && driven && word[70:69] == 2)
             scratch[r_index] <= wbus;
-        if (reset) begin
-            ir <= 0;
-            osr <= 0;
-        end else if (commit && decode) begin
-            ir <= stream[7:0];
-            osr <= stream[15:8];
-        end else if (commit && operand) osr <= stream[7:0];
     end
     wire [31:0] console_data, status_data;
     ka750_console #(.BIT_CLOCKS(BIT_CLOCKS)) console(
@@ -157,8 +161,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .ird_count(ird_count), .enable_uvect(1'b0), .do_service(1'b0), .vector_bits(4'b0),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
+    // Resolve IDEP only in the datapath. Long literals repurpose the
+    // size bits as data, and control store parity covers the raw word.
+    wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],dsize,word[39:0]};
     ka750_flow flow(
-        .clk(clk), .reset(reset), .execute(retire), .word(word),
+        .clk(clk), .reset(reset), .execute(retire), .word(datapath_word),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(memscr), .status_data(status_data),
         .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
