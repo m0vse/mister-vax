@@ -1,6 +1,7 @@
 module memory_port_tb;
     wire [3:0] lanes;
     reg cache_write_only=0;
+    reg [31:0] read_data;
     reg clk=0, reset=1, execute=0, ready=0, driven=1;
     reg [4:0] bus_op=5'h18;
     reg [5:0] wctrl=6'h2e;
@@ -40,6 +41,14 @@ module memory_port_tb;
         if (retire !== 1) $fatal(1,"lost completion");
         tick(); bus_op=5'h10; tick();
         if (writing !== 0 || request !== 1 || retire !== 0) $fatal(1,"read request");
+        execute=0; ready=1; read_data='hab123456; tick();
+        ready=0; read_data='hx; repeat(3) tick();
+        if (write_data !== 'hab123456 || request !== 0 || retire !== 0)
+            $fatal(1,"lost read payload");
+        execute=1; #1;
+        if (retire !== 1 || write_data !== 'hab123456) $fatal(1,"read retirement");
+        tick(); tick();
+        if (request !== 1) $fatal(1,"next request");
         reset=1; tick();
         if (request !== 0 || retire !== 0) $fatal(1,"reset during read");
         $display("PASS paused memory transfer, unsupported references, reset and resume");

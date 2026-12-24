@@ -73,6 +73,12 @@ module init_tb;
                 30: check_fetch('h258,'hd0);
                 31: check_fetch('h261,'hd0);
                 32: check_fetch('h268,0);
+                33: check_fetch('h26c,'hd0);
+                34: check_fetch('h26f,'hd0);
+                35: check_fetch('h273,'hd0);
+                36: check_fetch('h277,'hd0);
+                37: check_fetch('h27c,'hd0);
+                38: check_fetch('h281,0);
                 default: $fatal(1,"unexpected IRD1");
             endcase
             instructions <= instructions+1;
@@ -137,6 +143,26 @@ module init_tb;
                         45: check_access(0,'h410);
                         46: check_access(1,'h418);
                         47: check_access(0,'h418);
+                        48: check_access(1,'h420);
+                        49: check_access(1,'h424);
+                        50: check_access(1,'h26c);
+                        51: check_access(1,'h270);
+                        52: check_access(1,'h274);
+                        53: check_access(1,'h278);
+                        54: check_access(1,'h27c);
+                        55: check_access(1,'h280);
+                        56: check_access(0,'h420);
+                        57: check_access(0,'h400);
+                        58: check_access(0,'h424);
+                        59: check_access(1,'h41c);
+                        60: check_access(0,'h424);
+                        61: check_access(0,'h41c);
+                        62: check_access(0,'h424);
+                        63: check_access(1,'h41c);
+                        64: check_access(0,'h424);
+                        65: check_access(0,'h41c);
+                        66: check_access(0,'h424);
+                        67: check_access(1,'h41c);
                         default: $fatal(1,"unexpected data cycle");
                     endcase
                 end else if (transfers >= 15) begin
@@ -211,7 +237,18 @@ module init_tb;
         ">>>D/P 260 B1EFD001",8'h0d,8'h0a,
         ">>>D/P 264 54000001",8'h0d,8'h0a,
         ">>>D/P 268 0",8'h0d,8'h0a,
-        ">>>S 234",8'h0d,8'h0a,8'h0d,8'h0a,"00000269  06",8'h0d,8'h0a,">>>"};
+        ">>>S 234",8'h0d,8'h0a,8'h0d,8'h0a,"00000269  06",8'h0d,8'h0a,
+        ">>>D/P 420 400",8'h0d,8'h0a,
+        ">>>D/P 424 41C",8'h0d,8'h0a,
+        ">>>D/G 1 420",8'h0d,8'h0a,
+        ">>>D/G 2 424",8'h0d,8'h0a,
+        ">>>D/P 26C D09291D0",8'h0d,8'h0a,
+        ">>>D/P 270 D054FCB2",8'h0d,8'h0a,
+        ">>>D/P 274 D0FCB256",8'h0d,8'h0a,
+        ">>>D/P 278 5301A9DF",8'h0d,8'h0a,
+        ">>>D/P 27C A3DF55D0",8'h0d,8'h0a,
+        ">>>D/P 280 1",8'h0d,8'h0a,
+        ">>>S 26C",8'h0d,8'h0a,8'h0d,8'h0a,"00000282  06",8'h0d,8'h0a,">>>"};
     localparam NBYTES = $bits(EXPECTED)/8;
     integer count=0, sample=0;
     reg [7:0] decoded;
@@ -483,6 +520,25 @@ module init_tb;
             ram[130] !== 64'h1234abcd1234abce || ram[131][31:0] !== 'h1234abce)
             $fatal(1,"addressing %h %h %h",ram[129],ram[130],engine.scratch[28]);
         $display("PASS MOVL auto updates, byte/word/long displacement, absolute and PC-relative");
+        // @(R1)+,@(R2)+ / @-4(R2),R4 / R6,@-4(R2) / @424(PC relative),R3
+        // R5,@424(PC relative). Distinct source and pointer values check Q timing.
+        command("D/P 420 400",5);
+        command("D/P 424 41C",5);
+        command("D/G 1 420",5);
+        command("D/G 2 424",5);
+        command("D/P 26C D09291D0",5);
+        command("D/P 270 D054FCB2",5);
+        command("D/P 274 D0FCB256",5);
+        command("D/P 278 5301A9DF",5);
+        command("D/P 27C A3DF55D0",5);
+        command("D/P 280 1",5);
+        command("S 26C",21);
+        if (instructions!=39 || pc !== 'h282 || inits!=8 || transfers!=68 ||
+            engine.scratch[25] !== 'h424 || engine.scratch[26] !== 'h428 ||
+            engine.scratch[27] !== 'h1234abce || engine.scratch[28] !== 'h1234abcd ||
+            ram[131][63:32] !== 'h1234abcd || ram[132] !== 64'h0000041c00000400)
+            $fatal(1,"deferred %h %h %h",ram[131],engine.scratch[27],engine.scratch[28]);
+        $display("PASS MOVL deferred postincrement, displacement and PC-relative pointers");
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;

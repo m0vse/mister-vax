@@ -268,6 +268,19 @@ def start_program(u):
         0x0f1: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 2, size=3,
                  rot=22, alp=0x124, bus=0x1a, but=4),
         # OS.RED and OS.WRT2 register deferred. MOVL.MEM sources Q.
+        # Deferred addressing. Preserve the previous MDR before dereferencing.
+        **{base+9: u(dst, 0x20, msrc=23, spw=3, rot=32, alp=0x164, size=3, data=0x36 << 3)
+           for base,dst in ((0x100,0x496),(0x150,0x4dd))},
+        **{base+10: u(dst, 0x25, msrc=23, spw=3, rot=32, alp=0x150, size=3, data=0x33 << 3)
+           for base,dst in ((0x100,0x496),(0x150,0x4dd))},
+        **{base+11: u(dst, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3)
+           for base,dst in ((0x100,0x48a),(0x150,0x4db))},
+        **{src: u(dst, bus=0x10, spw=2, msrc=21, rot=28, alp=0x3d0, size=2, data=0x33 << 3)
+           for src,dst in ((0x48a,0x49a),(0x4db,0x4dc))},
+        **{src: u(dst, bus=0x10, msrc=18, alp=0x125, rot=22, size=2)
+           for src,dst in ((0x496,0x49a),(0x4dd,0x4dc))},
+        0x49a: u(0x10e, 0x25, msrc=18, size=3, data=0x36 << 3, alp=0x24),
+        0x4dc: u(1, 0x25, msrc=18, size=3, data=0x36 << 3, alp=0x24, but=1),
         0x108: u(0x10e, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
         0x10e: u(1, bus=0x10, size=3, but=1),
         0x158: u(1, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),

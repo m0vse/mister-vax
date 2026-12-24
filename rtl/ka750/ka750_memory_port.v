@@ -12,6 +12,7 @@ module ka750_memory_port(
     output reg request, writing,
     output reg [3:0] lanes,
     output reg [31:0] location, write_data,
+    input wire [31:0] read_data,
     input wire ready
 );
     reg complete;
@@ -33,6 +34,8 @@ module ka750_memory_port(
         end else if (request) begin
             if (ready) begin
                 request <= 0;
+                // Hold the response until retirement in the idle write buffer.
+                if (!writing) write_data <= read_data;
                 complete <= 1;
             end
         end else if (execute) begin

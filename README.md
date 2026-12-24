@@ -233,6 +233,12 @@ address and direction is checked through delayed memory responses.
 Displacement width follows EK-KA750-TD-002 table 2-21. The data accesses
 are aligned longwords. Register rollback on faults is still open.
 
+The program at 26C follows pointers with deferred postincrement,
+negative byte displacement and PC-relative word displacement. CMT098
+0496 and 04DD save the prior MDR while reading a pointer. The memory
+port buffers the response until retirement so the pointer cannot
+replace the source value before the copy to Q.
+
 The physical test connects the CPU memory port through ka750_ddram to
 a simulated 2 MiB external DDR3 slave. It checks the last aligned
 longword, holds off commands and delays the read response. The bridge

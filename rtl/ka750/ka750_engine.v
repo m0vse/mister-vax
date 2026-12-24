@@ -62,7 +62,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire unary = ir == 8'hd6 || ir == 8'hd7;
     wire first_reg = mode_offset == 0 && stream[11:8] != 15;
     // OS.RED and OS.WRT2 share the same offset encoding.
-    wire mov_shared = mode_offset <= 8 && mode_offset != 2 && mode_offset != 3 &&
+    wire mov_shared = mode_offset <= 11 && mode_offset != 2 && mode_offset != 3 &&
                       !((mode_offset == 0 || mode_offset == 8) &&
                         (native ? stream[11:8] : stream[3:0]) == 15);
     wire mov_source = mov_shared || mode_offset == 2 || mode_offset == 3;
@@ -148,7 +148,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 
     // DC628 request 5 is deferred until the bad MDR is selected.
     // A trap substitutes a vector fetch for the entire microinstruction.
-    reg mdr_fault, bus_error;
+    reg response_fault, mdr_fault, bus_error;
     wire [22:1] requests;
     wire [3:0] vector_bits;
     wire inhibit;
@@ -172,10 +172,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire data_response = data_request && !prefetch && !data_write && (memory_ready || memory_fault);
     always @(posedge clk) begin
         if (reset || processor_init) begin
+            response_fault <= 0;
             mdr_fault <= 0;
             bus_error <= 0;
         end else begin
-            if (data_response) mdr_fault <= memory_fault;
+            if (data_response) response_fault <= memory_fault;
+            if (commit && bus_op == 5'h10) mdr_fault <= response_fault;
             else if (trap || (commit && (word[30:25] == 6'h27 || word[30:25] == 6'h2b ||
                      word[30:25] == 6'h2f || (word[30:25] == 6'h23 && driven)))) mdr_fault <= 0;
             if (data_response && memory_fault) bus_error <= 1;
@@ -206,7 +208,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .driven(driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
         .unsupported(unsupported_memory), .request(data_request), .writing(data_write),
-        .location(data_address), .write_data(memory_write_data), .ready((memory_ready || memory_fault) && !prefetch));
+        .location(data_address), .read_data(memory_read_data),
+        .write_data(memory_write_data), .ready((memory_ready || memory_fault) && !prefetch));
 
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
@@ -236,7 +239,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if (commit && word[30:25] == 6'h27) mdr <= 0;
         else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};
-        else if (data_request && memory_ready && !prefetch && !data_write) mdr <= memory_read_data;
+        // CMT098 0496/04DD save the previous MDR in Q on the same
+        // edge that retires the pointer read. Publish data and fault together.
+        else if (commit && bus_op == 5'h10) mdr <= memory_write_data;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (commit && decode) rnum <= stream[11:8];
