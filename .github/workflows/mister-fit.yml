@@ -181,6 +181,9 @@ jobs:
         run: |
           iverilog -g2012 -s f_add_tb -o /tmp/f_add_tb tests/ka750/f_add_tb.sv models/ka750/fpa/f_add.sv
           vvp /tmp/f_add_tb
+      - name: Execute floating-point instructions from RAM through the ROM console
+        if: matrix.suite == 'integration'
+        run: python scripts/check_rom_console.py --fp750
       - name: Run ECKAB FPA arithmetic, traps and condition codes with L0001 present
         if: matrix.suite == 'rdm'
         run: python scripts/run_native_dpm.py de e8 --fp750-control --serial-console

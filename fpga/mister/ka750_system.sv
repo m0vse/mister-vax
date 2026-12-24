@@ -189,29 +189,37 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         reg [31:0] m_operand=0;
         always @(posedge b_clk_l) if(dpm_phase1) m_operand<=~shared_mbus;
         wire [31:0] sum,add_result,product;
+        wire modular=operation==8'h54;
+        reg [31:0] emod_middle=0;
+        reg emod_fraction=0;
+        wire [31:0] emod_integer,emod_remainder;
+        wire emod_overflow,emod_underflow;
+        ka750_emodf emod(.a(lhs),.extension(emod_middle[7:0]),.b(rhs),
+            .integral(emod_integer),.fraction(emod_remainder),
+            .overflow(emod_overflow),.underflow(emod_underflow));
         wire multiply=operation==8'h44 || operation==8'h45;
         wire narrow=operation==8'h76;
         wire add_overflow,add_underflow,mul_overflow,mul_underflow;
         ka750_f_product mul(.a(lhs),.b(rhs),.narrow_d(narrow),
             .result(product),.overflow(mul_overflow),.underflow(mul_underflow));
-        assign sum=multiply || narrow ? product : add_result;
+        assign sum=modular ? emod_remainder : multiply || narrow ? product : add_result;
         wire reserved,overflow,underflow;
         ka750_f_add add(.a(lhs),.b(rhs),.subtract_a(operation==8'h42 || operation==8'h43),
             .result(add_result),.reserved(reserved),.overflow(add_overflow),.underflow(add_underflow));
-        assign overflow=multiply || narrow ? mul_overflow : add_overflow;
-        assign underflow=multiply || narrow ? mul_underflow : add_underflow;
+        assign overflow=modular ? emod_overflow : multiply || narrow ? mul_overflow : add_overflow;
+        assign underflow=modular ? emod_underflow : multiply || narrow ? mul_underflow : add_underflow;
         wire compare=operation==8'h51;
         wire convert=operation==8'h48;
         wire [31:0] integer_result;
         wire convert_overflow;
         ka750_cvtfb cvtfb(.operand(lhs),.value(integer_result),.overflow(convert_overflow));
-        wire [31:0] answer=convert ? integer_result : sum;
+        wire [31:0] answer=modular && !emod_fraction ? emod_integer : convert ? integer_result : sum;
         wire equal=(lhs==rhs) || (lhs[14:7]==0 && rhs[14:7]==0);
         wire [30:0] magnitude_a={lhs[14:0],lhs[31:16]};
         wire [30:0] magnitude_b={rhs[14:0],rhs[31:16]};
         wire less=!equal && (lhs[15]!=rhs[15] ? lhs[15] :
                             lhs[15] ? magnitude_a>magnitude_b : magnitude_a<magnitude_b);
-        wire z=compare ? equal : convert ? integer_result[7:0]==0 : (sum==0 && !overflow);
+        wire z=modular ? sum==0 : compare ? equal : convert ? integer_result[7:0]==0 : (sum==0 && !overflow);
         wire v=compare ? 1'b0 : convert ? convert_overflow : overflow;
         wire n=compare ? less : convert ? integer_result[7] : sum[15];
         wire [3:0] cc={n,z,v,1'b0};
@@ -219,7 +227,7 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         reg integer_enable=0,fu_enable=0,trap_pending=0;
         wire result_read=order==4 && !waiting && !disabled;
         wire invalid=convert || narrow ? lhs[15] && lhs[14:7]==0 : reserved;
-        wire float_overflow=!convert && !compare && overflow;
+        wire float_overflow=!modular && !convert && !compare && overflow;
         wire float_underflow=!convert && !compare && underflow && fu_enable;
         assign fp750_z_l=!(operand_valid && z);
         assign fp750_v_l=!(operand_valid && v);
@@ -242,7 +250,8 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
                     if(invalid) trap_code<=0;
                     else if(float_overflow) trap_code<=3;
                     else if(float_underflow) trap_code<=4;
-                    else if(convert && convert_overflow && integer_enable) begin
+                    else if(integer_enable && ((convert && convert_overflow) ||
+                        (modular && emod_fraction && emod_overflow))) begin
                         trap_pending<=1;trap_code<=1;
                     end
                 end
@@ -255,11 +264,16 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         end
         always @(posedge d_clk_l or negedge mseq_init_l) begin
             if(!mseq_init_l) begin
+                emod_middle<=0;emod_fraction<=0;
                 operation<=0;waiting<=0;operand_valid<=0;lhs<=0;rhs<=0;
             end else if(dpm_ird1) begin
-                operation<=fp_opcode;operand_valid<=0;
-                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode==8'h48 || fp_opcode==8'h76 || fp_opcode[7:1]==7'h22);
+                operation<=fp_opcode;operand_valid<=0;emod_fraction<=0;
+                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode==8'h48 || fp_opcode==8'h76 || fp_opcode==8'h54 || fp_opcode[7:1]==7'h22);
             end else if(!disabled) begin
+                // ECKAB6 6475-6495 sends a wake-up followed by the
+                // multiplier, extension and multiplicand. Return the
+                // integer first, then the fraction with condition codes.
+                if(modular && result_read) emod_fraction<=1;
                 if(order==3) begin
                     operand_valid<=1;
                     lhs<=m_operand;rhs<=resolved_wbus;waiting<=0;
@@ -267,7 +281,10 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
                     operand_valid<=1;
                     // For serial pairs the wake-up strobe is displaced
                     // by the two operand transfers (ECKAB6 6846-6858).
-                    if(multiply || narrow) begin
+                    if(modular) begin
+                        lhs<=emod_middle;emod_middle<=rhs;
+                        rhs<=order==6 ? resolved_wbus : m_operand;waiting<=0;
+                    end else if(multiply || narrow) begin
                         lhs<=rhs;rhs<=m_operand;waiting<=0;
                     end else begin
                         lhs<=m_operand;

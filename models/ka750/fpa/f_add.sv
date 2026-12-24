@@ -80,3 +80,42 @@ module ka750_f_product(input [31:0] a,b,input narrow_d,
     assign result=zero || underflow || overflow ? 0 :
         {rounded[15:0],negative,exponent[7:0],rounded[22:16]};
 endmodule
+
+// EMODF. Append the extension byte to the first significand. The
+// intermediate fraction is truncated to 32 bits before normalization.
+// Split at the binary point before rounding the fractional destination.
+module ka750_emodf(input [31:0] a,b,input [7:0] extension,
+    output [31:0] integral,fraction,output overflow,underflow);
+    wire [31:0] left={1'b1,a[6:0],a[31:16],extension};
+    wire [23:0] right={1'b1,b[6:0],b[31:16]};
+    wire [55:0] full=left*right;
+    wire [31:0] mantissa=(a[14:7]==0 || b[14:7]==0) ? 0 : full[55:24];
+    wire negative=a[15]^b[15];
+    wire signed [9:0] power=$signed({2'b0,a[14:7]})+$signed({2'b0,b[14:7]})-10'sd256;
+    wire [63:0] split=power<0 ? {32'b0,mantissa} :
+                      power>=64 ? 0 : {32'b0,mantissa} << power[5:0];
+    wire [31:0] whole=split[63:32];
+    assign integral=negative ? -whole : whole;
+    assign overflow=mantissa!=0 && (power>33 ||
+                    (power==33 && mantissa[31]) ||
+                    whole>(negative ? 32'h80000000 : 32'h7fffffff));
+    reg [31:0] norm;
+    integer exp;
+    reg [24:0] rounded;
+    always @* begin
+        norm=split[31:0];
+        exp=128+(power<0 ? integer'(power) : 0);
+        for(integer k=0;k<32;k=k+1) if(!norm[31]) begin
+            norm=norm<<1;
+            exp=exp-1;
+        end
+        rounded={1'b0,norm[31:8]}+norm[7];
+        if(rounded[24]) begin
+            rounded=rounded>>1;
+            exp=exp+1;
+        end
+    end
+    assign underflow=norm!=0 && exp<1;
+    assign fraction=norm==0 || underflow ? 0 :
+                    {rounded[15:0],negative,exp[7:0],rounded[22:16]};
+endmodule

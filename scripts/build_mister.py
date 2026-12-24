@@ -53,7 +53,7 @@ def framework(fetch):
                 dest.write_bytes(tar.extractfile(member).read())
 
 
-def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=None):
+def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=None,fp750=False):
     if PROJECT.exists(): shutil.rmtree(PROJECT)
     PROJECT.mkdir(parents=True)
     framework(fetch)
@@ -308,6 +308,15 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     sources += [PROJECT/'ram_size.sv',PROJECT/'cmi_ddram.sv',PROJECT/'tu58_ddram.sv',PROJECT/'ddram_mux.sv']
     sources += [PROJECT/'video_timing.sv',PROJECT/'video_snapshot.sv']
     sources += [PROJECT/'console_boot.sv',PROJECT/'terminal.sv',PROJECT/'remote_uart.sv',PROJECT/'ka750_system.sv' ,PROJECT/'status_capture.sv',PROJECT/'panel_controls.sv',PROJECT/'panel_video.sv',PROJECT/'diagnostic_runner.sv',PROJECT/'console_video.sv',PROJECT/'emu.sv']
+    if fp750:
+        # sys_top instantiates emu with the default parameter. Preserve
+        # explicit parameter overrides for the two simulation benches.
+        wrapper=PROJECT/'emu.sv'
+        body=wrapper.read_text()
+        marker='parameter FP750_CONTROL=0'
+        if body.count(marker)!=1:
+            raise ValueError('Expected one FP750 presence parameter in emu')
+        wrapper.write_text(body.replace(marker,'parameter FP750_CONTROL=1'))
     state_mapping=None
     if clocked_state:
         if not clocked_memory: raise ValueError('Clocked state requires clocked memories')
@@ -352,6 +361,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'boot_roms':boot_roms,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),
         'framework_video_adaptation':video_adaptation,
+        'fp750_control':fp750,
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,
         'front_panel_art':panel_art,
@@ -418,6 +428,7 @@ def summarize():
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fetch',action='store_true')
+    parser.add_argument('--fp750',action='store_true',help='Fit experimental partial L0001 arithmetic hardware')
     parser.add_argument('--prepare-only',action='store_true')
     parser.add_argument('--summarize-only',action='store_true')
     parser.add_argument('--clocked-state',action='store_true',help='Sample original state events using the fast FPGA clock')
@@ -425,7 +436,7 @@ if __name__=='__main__':
     args=parser.parse_args()
     if args.summarize_only: summarize()
     else:
-        prepare_project(args.fetch,args.clocked_memory,args.clocked_state)
+        prepare_project(args.fetch,args.clocked_memory,args.clocked_state,fp750=args.fp750)
         if not args.prepare_only:
             code=subprocess.call(['quartus_sh','--flow','compile','vax750'],cwd=PROJECT)
             if code==0:
