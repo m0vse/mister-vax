@@ -99,7 +99,7 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
                 probe=native.get('pcs_installed_probe',{})
                 if probe.get('passed') is not True or [event.upper() for event in probe.get('transactions',[])]!=[
                         'PCS WRITE F08000 000AAAAA','PCS READ F08000 000AAAAA',
-                        'PCS WRITE F0C000 00000001','PCS BITMAP 8192 END F07FFC','PCS WRITE F0C000 00000000']:
+                        'PCS WRITE F0C000 00000001','PCS BITMAP 8192 END F07FFC'] or probe.get('monitor_va')!='00F07FFC':
                     raise ValueError('Missing original PCS readback and bitmap sweep evidence')
     if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
     return inputs,result,rom,suite

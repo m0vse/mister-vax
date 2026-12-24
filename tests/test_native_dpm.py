@@ -10,7 +10,8 @@ class NativeDpmTranscriptTest(unittest.TestCase):
     def test_pcs_readback_and_sweep(self):
         operations = ['PCS WRITE f08000 000aaaaa', 'PCS READ f08000 000aaaaa',
                       'PCS WRITE f0c000 00000001', 'PCS BITMAP 8192 END f07ffc',
-                      'PCS WRITE f0c000 00000000']
+                      'DIAG READ f830 fc', 'DIAG READ f831 7f',
+                      'DIAG READ f832 f0', 'DIAG READ f833 00']
         transcript = '\n'.join(operations)
         self.assertTrue(pcs_installed_probe(transcript)['passed'])
         for op in operations:
