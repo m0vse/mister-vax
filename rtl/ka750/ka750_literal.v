@@ -62,7 +62,8 @@ module ka750_literal(
     // signed overflow in D-S and M-R comparisons.
     wire mr_sub = format_code == 0 && word[57:50] == 0;
     wire xm_sub = format_code == 0 && word[57:50] == 8'h50 && !word[63];
-    wire [31:0] lhs = mr_sub || xm_sub ? mbus : d;
+    wire ms_sub = word[57:50] == 8'h40;
+    wire [31:0] lhs = mr_sub || xm_sub || ms_sub ? mbus : d;
     wire [31:0] rhs = mr_sub || xm_sub ? rbus : shifter;
     assign signed_sub_cc = word[41:40] == 0 ?
         { $signed(lhs[7:0]) < $signed(rhs[7:0]), lhs[7:0] == rhs[7:0] } :
@@ -110,6 +111,8 @@ module ka750_literal(
             driven = 1; wbus = d ^ q;
         end else if (format_code == 0 && word[57:50] == 8'h8d) begin
             driven = 1; wbus = d ^ rbus;
+        end else if (format_code == 0 && word[57:50] == 8'he7) begin
+            driven = 1; wbus = ((rbus + q + carry_in) << 1) | {31'b0,word[60]};
         end else if (format_code == 0 && word[57:50] == 8'he4) begin
             driven = 1; wbus = rbus + q + carry_in;
         end else if (format_code == 0 && word[57:50] == 8'h97) begin

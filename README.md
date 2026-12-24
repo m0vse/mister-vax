@@ -135,6 +135,22 @@ run from 1727 suppresses injection and must reach 03EF with PC 181.
 This covers the diagnostic handler only. Normal machine-check frames,
 speculative faults and other error sources remain open.
 
+The cache sweep (PDF pp.1163–1164) clears all 1,024 lines in descending
+order. It checks zero and then 32 successive bit fills on every longword.
+The bench checks all 33,792 read/write pairs and rejects CMI traffic
+during the sweep. MV.END prints the second percent, restores CMI writes,
+clears the cache and returns to 081D with the stack balanced. Execution
+continues directly through INIT and the HALT panel dispatch. An 8N1
+receiver on TX checks all 25 bytes from reset through the input loop
+at 0964, including the blank line and the three prompt characters.
+
+```text
+%%
+
+00000000  16
+>>>
+```
+
 An open discrepancy concerns the step counter. On this path the console
 routine returns 1 and the R walk runs once. The comment on PDF page 1135
 expects zero. A separate test enters at 179C with the reset counter,
@@ -207,9 +223,9 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 443 rows from PDF pages
+CI uses synthetic operations. The local run uses 464 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874, 923, 925, 1134–1162 and 1165.
+188–190, 194–200, 202, 507, 872–874, 923, 925, 1134–1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local
@@ -217,7 +233,7 @@ source transcription. The scan at 16D6 reads 5E for the M fill error,
 where the partial transcription says 5F. At 16D7 the first group was
 read as 0887 based on the M write from Q and parity. These checks do not establish a bit-exact ROM.
 
-The engine still needs the rest of microverification, full
+The engine still needs additional microverify fault paths, full
 console command handling, interrupt service, TU58 data and hardware
 integration. Tests supply zero for unimplemented memory status bits and
 exercise an unlocked panel with no timer service. Control store parity

@@ -9,6 +9,22 @@ module power_tb;
     wire [1:0] trar, crar;
     wire cache_disabled, cache_write_only, clear_cache;
     wire prefetch, force_parity, caer_write;
+    wire tx, valid, framing, overrun;
+    wire [7:0] received;
+    reg [199:0] transcript=0;
+    integer received_count=0;
+    ka750_receiver #(.BIT_CLOCKS(8)) monitor(.clk(clk), .reset(reset),
+        .rx(tx), .take(valid), .valid(valid), .data(received), .framing(framing), .overrun(overrun));
+    always @(posedge clk) begin
+        if (reset) begin
+            transcript <= 0;
+            received_count <= 0;
+        end else if (valid) begin
+            transcript <= {transcript[191:0],received};
+            received_count <= received_count+1;
+        end
+        if (!reset && (framing || overrun)) $fatal(1,"serial error");
+    end
     wire [3:0] memory_lanes, caer;
     reg inject=1;
     wire [7:0] ir, osr;
@@ -18,7 +34,7 @@ module power_tb;
     ka750_engine #(.IMAGE("build/init.hex"),.BIT_CLOCKS(8)) cpu(
         .clk(clk), .reset(reset), .advance(advance), .external_enable(external_enable),
         .external_address(external_address), .panel_action(2'b11), .panel_halt(1'b0),
-        .panel_locked(1'b0), .aclo(aclo), .rx_valid(1'b0), .rx_data(8'b0),
+        .panel_locked(1'b0), .aclo(aclo), .tx(tx), .rx_valid(1'b0), .rx_data(8'b0),
         .memory_fault(parity_fault), .caer(caer), .caer_write(caer_write),
         .force_parity(force_parity), .memory_lanes(memory_lanes),
         .memscr(32'b0), .tu58_data(32'h00800000), .ird_address(11'b0), .ird_count(),
@@ -264,6 +280,70 @@ module power_tb;
             $display("PASS byte, word, unaligned longword and byte across XB boundary");
         end
     endtask
+    task finish_reset;
+        integer cycles, clears, returns, sent;
+        reg [255:0] message;
+        begin
+            cycles=0; clears=0; returns=0; sent=0; message=0;
+            while ((address !== 'h964 || sent<22) && cycles<20000) begin
+                if (present !== 1 || parity_error !== 0 || parity_fault !== 0)
+                    $fatal(1,"cleanup fetch %h line %d tx %h",address,clears,message);
+                if (console_write && crar==0) begin
+                    message={message[247:0],wbus[23:16]};
+                    sent=sent+1;
+                end
+                if (clear_cache) clears=clears+1;
+                if (address=='h81d) begin
+                    if (depth !== 0 || cache_write_only || clears!=1024)
+                        $fatal(1,"MV cleanup depth %d clears %d",depth,clears);
+                    returns=returns+1;
+                end
+                tick(); cycles=cycles+1;
+            end
+            advance=0;
+            repeat(88) tick();
+            if (received_count !== 25 || transcript !== {24'h0d0a25,message[175:0]})
+                $fatal(1,"cold start serial %d %h",received_count,transcript);
+            advance=1;
+            if (address !== 'h964 || returns!=1 || clears!=2048 || pc !== 0 ||
+                message !== {8'h25,8'h0d,8'h0a,8'h0d,8'h0a,"00000000  16",8'h0d,8'h0a,">>>"})
+                $fatal(1,"cold start failed");
+            $display("PASS cold reset through MV, INIT and HALT to serial %%%% and 00000000  16 >>>");
+        end
+    endtask
+    task sweep_test;
+        integer cycles, clears, reads, writes, line_no, bit_no;
+        reg [31:0] expected;
+        begin
+            cycles=0; clears=0; reads=0; writes=0;
+            while (address !== 'h1736 && cycles<330000) begin
+                if (parity_error !== 0 || present !== 1 || parity_fault !== 0 ||
+                    cmi_request !== 0 || pc !== 3 || address == 'h3ef)
+                    $fatal(1,"cache sweep %h PC %h VA %h step %d",address,pc,va,step_count);
+                if (memory_request && memory_ready) begin
+                    if (clears < 1024) begin
+                        if (!memory_write || memory_address !== 4092-clears*4 || memory_write_data !== 0)
+                            $fatal(1,"clear %d VA %h data %h",clears,memory_address,memory_write_data);
+                        clears=clears+1;
+                    end else begin
+                        line_no=(memory_write ? writes : reads)/33;
+                        bit_no=(memory_write ? writes : reads)%33;
+                        expected=(32'd1 << (bit_no+memory_write))-1;
+                        if (memory_address !== 4092-line_no*4 ||
+                            (memory_write ? memory_write_data : memory_read_data) !== expected)
+                            $fatal(1,"line %d bit %d at %h VA %h write %h read %h expected %h step %d",
+                                line_no,bit_no,address,va,memory_write_data,memory_read_data,expected,step_count);
+                        if (memory_write) writes=writes+1;
+                        else reads=reads+1;
+                    end
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h1736 || clears!=1024 || writes!=33792 || reads!=33792 || step_count!==2)
+                $fatal(1,"sweep exit %h clears %d writes %d reads %d",address,clears,writes,reads);
+            $display("PASS cache sweep, 1024 clears and 33792 read/write pairs");
+        end
+    endtask
     task group_test;
         integer cycles, traps, reads;
         begin
@@ -343,6 +423,13 @@ module power_tb;
             if (address !== 'h1733 || depth !== 1 || cpu.scratch[11] !== 1 || pc !== 3)
                 $fatal(1,"CS parity return %h",address);
             $display("PASS control store parity trap, ERRCOD 1 and return to 17FE");
+            sweep_test();
+            finish_reset();
+            // Enter the cache-only setup before the separate negative test.
+            external_enable=1; external_address='h162d; tick(); external_enable=0;
+            cycles=0;
+            while (address !== 'h1795 && cycles<600) begin tick(); cycles=cycles+1; end
+            if (cache_write_only !== 1) $fatal(1,"local write setup");
             // Replay with the original healthy line and injection disabled.
             bridge.cache.tags[0]=saved_tag;
             bridge.cache.lines[0]=saved_line;
