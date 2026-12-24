@@ -891,6 +891,7 @@ module mister_rom_console_tb #(
         // A ready TX with IE rising interrupts once via SCB+FC. The
         // original interrupt microcode acknowledges T INT before REI.
         // A second entry hits a distinct HALT instead of looping forever.
+        command("D/I 13 4",">>>"); // Disable AST delivery on REI to IPL zero.
         command("D/I 11 2600",">>>");
         command("D/I 4 31DC",">>>");
         command("D/G E 3500",">>>");

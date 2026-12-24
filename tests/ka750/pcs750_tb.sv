@@ -18,12 +18,26 @@ module pcs750_tb;
     task put(input [23:0] a,input [31:0] d);
         begin address=a;data=d;write=1;tick;write=0;end
     endtask
+    task sweep(input [19:0] pattern);
+        integer k;
+        begin
+            for(k=0;k<4096;k=k+1) put('hf08000+4*k,{12'b0,pattern});
+            for(k=0;k<4096;k=k+1) begin
+                address='hf08000+4*k;tick;
+                if(read_data!=={12'b0,pattern} || enabled!==0)
+                    $fatal(1,"PCS pattern %h failed at %h, read %h",pattern,address,read_data);
+            end
+        end
+    endtask
     initial begin
         $readmemh("reports/firmware/BE-T538D-DE/pcs-load.hex",kit);
         $readmemh("reports/firmware/BE-T538D-DE/pcs-store.hex",expected);
         $readmemh("build/mister/rom/ucode.hex",base);
         tick;reset=0;
         if({enabled,patch,bitmap_write}!==0) $fatal(1,"PCS enabled at reset");
+        // Independent slice checks using all six patterns from ECKAB3.
+        sweep('haaaaa);sweep('h55555);sweep('h33333);
+        sweep('hf0f0f);sweep('h0f0f0);sweep('hfffff);
         put('hf0c000,1);
         for(i=0;i<8192;i=i+1) put('hf00000+4*i,kit[i/8][i%8]);
         put('hf0c000,0);

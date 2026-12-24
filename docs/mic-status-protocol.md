@@ -171,8 +171,13 @@ request during phase-two IRD. This register models the timing of the
 handoff and is an implementation choice.
 
 DC628 p.398 qualifies GEN DEST INH with service or an actual trap of
-priority 1 through UNALIGNED DATA WRITE UNLOCK. Once only LATCHED UTRAP
-remains, the encoder's idle zero cannot assert that condition. Otherwise
-UBI15 E28 records a false inhibit and DPM16 E46 selects 15FC repeatedly.
+priority 1 through UNALIGNED DATA WRITE UNLOCK. The live
+encoder can return to zero while LATCHED UTRAP still holds a vector.
+Interpreting zero as a high priority caused UBI15 E28 to record a false
+inhibit on an execution-buffer miss and DPM16 E46 to repeat 15FC.
+Treating zero as unconditionally idle lost the inhibit on a pending
+data access. The sampled implementation captures the inhibit decision
+with the selected vector and uses that decision until the trap releases.
+The [VMS queue probe](rh750-boot.md) checks the data case.
 The corrected path takes vector 0029, then 15FD, refills the translation,
 and halts at 80025208 with R0=00001BE1 and R1=B0001BE1.

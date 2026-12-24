@@ -104,7 +104,22 @@ always @(posedge dut.machine.host_clk) if(range_mode && $test$plusargs("MIC_TRAC
 // ECKAB1 lines 121-157, 192-253 and 258-292. Observe transactions
 // at the same CMI boundary as the L0008, independently of monitor output.
 integer patch_count=0;
+integer pcs_transfers=0;
 wire [23:0] pcs_addr={dut.machine.pcs.word_address,2'b0};
+// ECKAB3, test 068. Distinguish a failed bus access from a data
+// comparison by recording the last address before a machine check.
+always @(posedge dut.machine.host_clk) if(range_mode && cmd_start=='h68 &&
+    !$test$plusargs("MIC_BOARD_TAPE") && dut.machine.pcs.request && dut.machine.pcs.ready) begin
+ pcs_transfers<=pcs_transfers+1;
+ if(pcs_transfers<12 || pcs_addr>=24'hf0bff0 || pcs_addr<=24'hf08010 || $test$plusargs("MIC_TRACE"))
+  $display("PCS068 %d CS=%h PA=%h WRITE=%b DATA=%h",pcs_transfers,dut.machine.cs_address,
+    pcs_addr,dut.machine.pcs.write_enable,
+    dut.machine.pcs.write_enable ? dut.machine.pcs.write_data : dut.machine.pcs.read_data);
+end
+always @(posedge dut.m_clock) if(diagnostic_active && native_start=='h68 &&
+    (!dut.machine.mic_utrap_l || dut.machine.trap_clock_stop))
+ $display("TRAP068 %d CS=%h PA=%h VA=%h PRI=%d",pcs_transfers,dut.machine.cs_address,
+    dut.machine.mic.pad_h,dut.machine.mic.mad_h,dut.machine.mic.UTR.utr_trap_pri_h);
 always @(posedge dut.machine.host_clk) if(range_mode && cmd_start==1 &&
     !$test$plusargs("MIC_BOARD_TAPE") && !$test$plusargs("MIC_RDM_TESTS") &&
     dut.machine.pcs.request && dut.machine.pcs.ready) begin

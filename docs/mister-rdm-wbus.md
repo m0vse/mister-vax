@@ -885,3 +885,33 @@ preserved carry for BIT, BIC, BIS, their byte forms and XOR. The chip
 regression checks B3 and varies incoming C separately from ALUC L
 across the logical instructions. This decoder retains incoming carry
 even when it differs from the ALU output.
+
+## ECKAB3 test 068 with PCS installed
+
+On physical builds `07bce9c` and `0b9c8a0`, the original V09.01
+monitor reported 014B, subtest 01. A traced run on the sampled RTL
+(`python3 scripts/run_native_dpm.py 68 68 --trace --serial-console`)
+showed the following sequence.
+
+* The presence probe reads back 000AAAAA. All 4,096 writes of the first
+  pattern reach F08000 through F0BFFC in address order.
+* The write loop stops on match 1801 with VA advanced to F0C000.
+  The next FETCH selects DCS slot 0C. Its CF byte 75 resets the pointer.
+  The resulting read from the write-only enable address takes vector 0028.
+* In the unmodified ECKAB.EXE overlay at file offset D180, LOAD_DCS
+  at relative 02D6 requests 11 hex words and FETCH at 02DF selects 0C.
+  The 187 F800 writes match the words at relative 03CA through 0484,
+  with CF transferred first. The next 11 bytes, the loop restart order,
+  are outside that load. ECKAB-9.2 listing PDF pages 510 and 512,
+  lines 1140–1142 and 1210–1281, show an extra order labelled 0A
+  between 0B and 0C. Suppressing CF address clear on forced fetch
+  changed the failure to 015D and was reverted.
+
+The original monitor test remains open. To check the store independently,
+run `python3 scripts/pcs_console.py --sweep` and enter the printed
+commands at a cold CPU console. This overwrites PCS, RAM at 2000–2043
+and 2100–2117 and CPU registers. Never run with a live patch or OS.
+For each of the six ECKAB3 patterns, the VAX writes all 4,096 locations
+before reading them back. Expected HALT is 2041 with R3=6 and R1=0.
+A mismatch halts at 2043 with R0 pointing four bytes beyond the failing
+address. The program passed on physical build `e0477a0` at 2 MiB.

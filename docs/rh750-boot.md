@@ -198,3 +198,29 @@ On MiSTer build 07bce9c, physical 3A4A70 (the queue tail) contained
 Repeated exceptions in the bugcheck handler eventually exhausted the
 interrupt stack at 80004288. Changing the microcode from revision 95 to
 98 or using conversational startup did not cure this failure.
+
+On MiSTer build `e0477a0` with 8 MiB, revision 98 loaded via BOOT58
+and R5=81, CONTINUE passed that insertion. Ctrl-P stopped the machine
+at 800035D4. Physical 3A4A6C and 3A4A70 both contained 800024A8,
+virtual 800024A8 and 800024AC both contained 8000206C, physical 39AC70
+contained 15921591 and the PTE at 3FE440 was B4001CD6.
+
+## Console transmitter interrupt
+
+With SCBB=003FB000, the TX vector at 003FB0FC contained 80001381.
+The interrupt routine at 80001380 saves registers, then calls 800035D4.
+A second Ctrl-P after CONTINUE found the CPU in the same interrupt
+path at 80177C59 with IPL 14, TXCS C0 and saved PC 8000A6CD.
+
+The reduced ROM console regression sets SCB+FC to 2201 and enables
+TX interrupts on an idle transmitter. The handler increments R4 and
+returns with REI, branching to a separate HALT on a second interrupt.
+On `e0477a0` hardware it stopped at 2209 with R4=2. Normal completion
+requires PC=200C and R4=1.
+
+DC611 in EK-GA750-RM-001, printed pages 136 and 139, distinguishes
+transmitter READY from T INT. The rising edge of IE and READY sets
+T INT while running. A CSR write with bit 5 set acknowledges it.
+The receiver request is separately acknowledged by a data read.
+The FPGA samples those events at the D-clock boundary and accounts
+for a buffer transfer that finishes before the next sample.
