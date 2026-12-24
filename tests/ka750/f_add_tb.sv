@@ -11,6 +11,16 @@ module f_add_tb;
                 $fatal(1,"a=%h b=%h sub=%b result=%h flags=%b",a,b,sub,result,{reserved,overflow,underflow});
         end
     endtask
+    wire [31:0] value;
+    wire byte_overflow;
+    ka750_cvtfb convert(.operand(a),.value(value),.overflow(byte_overflow));
+    task check_byte(input [31:0] x,expected,input ov);
+        begin
+            a=x;#1;
+            if({byte_overflow,value}!=={ov,expected})
+                $fatal(1,"CVTFB %h got %h V=%b",a,value,byte_overflow);
+        end
+    endtask
     initial begin
         check('h4080,'h4080,0,'h4100,0);
         check('h4080,'h4080,1,0,0);
@@ -24,7 +34,15 @@ module f_add_tb;
         check('hffff007f,'h4080,0,'h4080,0);
         check('haaaaaaaa,'haaaaaaaa,0,'haaaaab2a,0);
         check('h55555555,'h55555555,0,'h555555d5,0);
-        $display("PASS VAX F add, subtract, normalization, rounding and exceptions");
+        check_byte('h4080,1,0);
+        check_byte('hffff407f,0,0);
+        check_byte('hffff43ff,127,0);
+        check_byte('h4400,128,1);
+        check_byte('hc400,-128,0);
+        check_byte('hc401,-129,1);
+        check_byte('h4480,256,1);
+        check_byte('h7fff,0,1);
+        $display("PASS VAX F add, subtract, normalization, rounding, CVTFB and exceptions");
         $finish;
     end
 endmodule

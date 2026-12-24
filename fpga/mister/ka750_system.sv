@@ -94,7 +94,7 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
     wire dpm_uvctr;
     wire [31:0] fp750_wbus;
     wire [7:0] fp_opcode;
-    wire fp750_stall_l;
+    wire fp750_stall_l,fp750_z_l,fp750_v_l,fp750_fault_l,fp750_trap_l;
     assign external_wbus=fp750_wbus & rdm_wbus_drive & mic_wbus_drive &
         (CONSOLE ? console_wbus & tape_wbus & timer_wbus & psl_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
@@ -184,13 +184,60 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         reg [7:0] operation=0;
         reg waiting=0;
         reg [31:0] lhs=0,rhs=0;
+        // DPM11 DC616 changes MSPA to the write address in phase two.
+        // Capture the M operand before that override. WBUS settles later.
+        reg [31:0] m_operand=0;
+        always @(posedge b_clk_l) if(dpm_phase1) m_operand<=~shared_mbus;
         wire [31:0] sum;
         wire reserved,overflow,underflow;
         ka750_f_add add(.a(lhs),.b(rhs),.subtract_a(operation==8'h42 || operation==8'h43),
             .result(sum),.reserved(reserved),.overflow(overflow),.underflow(underflow));
-        wire [3:0] cc={sum[15],sum==0,overflow,1'b0};
-        assign fp750_wbus=order==4 && !waiting ? sum :
+        wire compare=operation==8'h51;
+        wire convert=operation==8'h48;
+        wire [31:0] integer_result;
+        wire convert_overflow;
+        ka750_cvtfb cvtfb(.operand(lhs),.value(integer_result),.overflow(convert_overflow));
+        wire [31:0] answer=convert ? integer_result : sum;
+        wire equal=(lhs==rhs) || (lhs[14:7]==0 && rhs[14:7]==0);
+        wire [30:0] magnitude_a={lhs[14:0],lhs[31:16]};
+        wire [30:0] magnitude_b={rhs[14:0],rhs[31:16]};
+        wire less=!equal && (lhs[15]!=rhs[15] ? lhs[15] :
+                            lhs[15] ? magnitude_a>magnitude_b : magnitude_a<magnitude_b);
+        wire z=compare ? equal : convert ? integer_result[7:0]==0 : (sum==0 && !overflow);
+        wire v=compare ? 1'b0 : convert ? convert_overflow : overflow;
+        wire n=compare ? less : convert ? integer_result[7] : sum[15];
+        wire [3:0] cc={n,z,v,1'b0};
+        reg [2:0] trap_code=0;
+        reg integer_enable=0,trap_pending=0;
+        wire result_read=order==4 && !waiting && !disabled;
+        wire invalid=convert ? lhs[15] && lhs[14:7]==0 : reserved;
+        wire float_overflow=!convert && !compare && overflow;
+        assign fp750_z_l=~z;
+        assign fp750_v_l=~v;
+        assign fp750_fault_l=!(result_read && (invalid || float_overflow));
+        assign fp750_trap_l=!trap_pending;
+        assign fp750_wbus=wctrl==3 ? {29'h1fffffff,trap_code} :
+                          result_read ? answer :
                           order==5 && !waiting ? {28'hfffffff,cc} : 32'hffffffff;
+        // ECKAB6 5680-5691 and 5865-5871 distinguish a fault on the
+        // result cycle from an IV-enabled trap at the next instruction.
+        // A fault inhibits the D clock on the same result cycle.
+        // Sample on B so the trap code survives the suppressed write.
+        always @(posedge b_clk_l or negedge mseq_init_l) begin
+            if(!mseq_init_l) begin
+                trap_code<=0;integer_enable<=0;trap_pending<=0;
+            end else begin
+                if(dpm_d_en && wctrl==0) integer_enable<=resolved_wbus[5];
+                if(dpm_d_en && wctrl==3) begin trap_code<=0;trap_pending<=0;end
+                else if(result_read) begin
+                    if(invalid) trap_code<=0;
+                    else if(float_overflow) trap_code<=3;
+                    else if(convert && convert_overflow && integer_enable) begin
+                        trap_pending<=1;trap_code<=1;
+                    end
+                end
+            end
+        end
         assign fp750_stall_l=!waiting || disabled;
         always @(posedge m_clk_l) begin
             wctrl<=control_word[30:25];
@@ -201,12 +248,13 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
                 operation<=0;waiting<=0;lhs<=0;rhs<=0;
             end else if(dpm_ird1) begin
                 operation<=fp_opcode;
-                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51);
+                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode==8'h48);
             end else if(!disabled) begin
                 if(order==3) begin
-                    lhs<=~shared_mbus;rhs<=resolved_wbus;waiting<=0;
+                    lhs<=m_operand;rhs<=resolved_wbus;waiting<=0;
                 end else if(order==1 || order==6) begin
-                    lhs<=~shared_mbus;
+                    lhs<=m_operand;
+                    if(convert)waiting<=0;
                 end
             end
         end
@@ -218,6 +266,8 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
     end else begin: no_fp750
         assign fp750_enabled_l=1'b1;
         assign fp750_stall_l=1'b1;
+        assign fp750_z_l=1'b1;assign fp750_v_l=1'b1;
+        assign fp750_fault_l=1'b1;assign fp750_trap_l=1'b1;
         assign fp750_wbus=32'hffffffff;
     end endgenerate
     // UBI03 E2/E4 latch BUS/FPA on M CLOCK and use EVEN output of 74S280.
@@ -477,7 +527,7 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         .dpm_phase1_h(dpm_phase1),.dpm_do_service_l(dpm_service),
         .dpm_m_clk_en_h(dpm_m_en),.dpm_d_clk_en_h(dpm_d_en),.dpm_dst_rmode_h(dpm_dst),
         .dpm_d_size_h(dpm_size),.dpm_mseq_init_l(mseq_init_l),.cs_parity_error_h(cs_par_error),
-        .fp_res_op_l(1'b1),.ubi_force_tb_pe_l(force_tb_pe_l),.ubi_force_cache_pe_l(force_cache_pe_l),
+        .fp_res_op_l(fp750_fault_l),.ubi_force_tb_pe_l(force_tb_pe_l),.ubi_force_cache_pe_l(force_cache_pe_l),
         .micro_vector_h(mic_vector),.cs_msrc_h(control_word[68:64]),
         .cs_wctrl_h(control_word[30:25]),.cs_bus_h(control_word[24:20]),
         .mbus_l(shared_mbus),.mbus_out_l(mic_mbus_drive),.wbus_h(resolved_wbus),.wbus_out_h(mic_wbus_drive),
@@ -495,7 +545,7 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         .pte_check_or_probe_h(mic_pte_probe),.wr_bus_err_int_l(mic_write_error_l),
         .corr_data_int_l(mic_corrected_data_l),.status_valid_h(mic_status_valid),
         .ub_req_h(mic_ub_request),.interrupt_inh_h(mic_interrupt_inh));
-    ka750_dpm dpm(.fp_opcode(fp_opcode),.proc_init_l(proc_init_l),
+    ka750_dpm dpm(.fp_opcode(fp_opcode),.fp_z_l(fp750_z_l),.fp_v_l(fp750_v_l),.proc_init_l(proc_init_l),
         .sac_reset_h(reset),
         .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.uvctr_branch_h(dpm_uvctr),.m_clk_enable_h(dpm_m_en),
         .d_clk_enable_h(dpm_d_en),.dst_rmode_h(dpm_dst),.d_size_h(dpm_size),
@@ -541,7 +591,7 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         .msrc_xb_h(mic_msrc_xb),
         .mic_utrap_l(mic_utrap_l),
         .gen_dest_inh_l(mic_dest_inh_l),
-        .fpa_trap_l(1'b1),
+        .fpa_trap_l(fp750_trap_l),
         .fpa_stall_l(fp750_stall_l),
         .clk_ctrl_h(clk_ctrl_h),
         .wcs_present_l(1'b1),

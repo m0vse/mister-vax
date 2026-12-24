@@ -50,3 +50,14 @@ module ka750_f_add(
         end
     end
 endmodule
+
+// CVTFB truncates toward zero. Retain the unmasked low longword for
+// WBUS while computing V against the signed byte destination.
+module ka750_cvtfb(input [31:0] operand, output [31:0] value, output overflow);
+    wire [7:0] exp=operand[14:7];
+    wire [31:0] significand={8'b0,1'b1,operand[6:0],operand[31:16]};
+    wire [31:0] magnitude=exp>=152 ? significand<<(exp-8'd152) :
+                                      significand>>(8'd152-exp);
+    assign value=operand[15] ? -magnitude : magnitude;
+    assign overflow=exp>136 || magnitude>(operand[15] ? 128 : 127);
+endmodule

@@ -74,6 +74,16 @@ reg rdm_prompt_seen=0,mic_prompt_seen=0;
 reg tape_motion_seen=0,video_tape_motion_seen=0;
 integer mic_prompts=0;
 reg diagnostic_active=0;
+generate if(FP750_CONTROL) begin: trace_fp
+    always @(posedge dut.machine.b_clk_l)
+        if(diagnostic_active && $test$plusargs("MIC_TRACE") && dut.machine.cs_address[13:5]==9'h0c0)
+            $display("FP cs=%h en=%b op=%h order=%h wctrl=%h lhs=%h rhs=%h wb=%h cc=%h iv=%b trap=%b code=%h svc_l=%b ird=%b",
+                dut.machine.cs_address,dut.machine.dpm_d_en,dut.machine.fp750.operation,
+                dut.machine.fp750.order,dut.machine.fp750.wctrl,dut.machine.fp750.lhs,
+                dut.machine.fp750.rhs,dut.machine.resolved_wbus,dut.machine.fp750.cc,
+                dut.machine.fp750.integer_enable,dut.machine.fp750.trap_pending,
+                dut.machine.fp750.trap_code,dut.machine.dpm_service,dut.machine.dpm_ird1);
+end endgenerate
 integer no_manual_wh=0;
 integer native_start=3,native_end=3;
 integer mic_phase_offset=0;
