@@ -842,11 +842,16 @@ def prepare(model):
                               '_wes_r_h = ~write_bus_err_h & ~b_clk_l;')
             text=replace_once(text,'( write_err_set_h | phase_1_h )',
                               '( write_err_set_h & phase_1_h )')
-            # DC628 p.398: zero means no encoded condition. A held
-            # UTRAP alone cannot qualify as UNALIGNED DATA WRITE
-            # UNLOCK or a higher priority condition.
+            # DC628 pp.387,397-398. Keep the destination-inhibit class
+            # with the selected microvector while LATCHED UTRAP holds it.
+            # The live encoder can become idle as the address bus releases.
+            text=replace_once(text,'assign gen_dest_inh_l = ~( utrap_pend_h &',
+                """wire inhibit_class_h = |utrap_pri_enc_h[`UTR_UNALIGN_DATA_WU:1];
+    reg vector_inhibit_h = 1'b0;
+    `LATCH_P( _uvec_en_h, inhibit_class_h, vector_inhibit_h )
+    assign gen_dest_inh_l = ~( utrap_pend_h &""")
             text=replace_once(text,'( utr_trap_pri_h <= `UTR_UNALIGN_DATA_WU)',
-                              '( (|utr_trap_pri_h) & (utr_trap_pri_h <= `UTR_UNALIGN_DATA_WU))')
+                              '(latched_utrap_h ? vector_inhibit_h : inhibit_class_h)')
             # DC628 pp.394 and 396: each XB contributes its own status;
             # the two terms are ORed for either MSRC or BUT XB selection.
             old='( xb1_utrap_h & ~xb1_status_h[1] + xb0_utrap_h & ~xb1_status_h[1] )'

@@ -14,7 +14,9 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
         fast_tape=False, require_directory_copy=False, require_boot58=False,
         manual_loader=False, early_rom=False, require_prompt=False, require_vmb=False,
-        automatic=False, db0=False, vms_kit=None, conversational=False):
+        automatic=False, db0=False, vms_kit=None, conversational=False, vms_queue=False):
+    if vms_queue and (not vms_kit or conversational):
+        raise ValueError("Queue probe requires --vms-kit and automatic VMS startup")
     if conversational and not vms_kit:
         raise ValueError("Conversational boot requires --vms-kit")
     if vms_kit:
@@ -63,6 +65,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         name+='-vms-kit' if vms_kit else '-db0'
     if conversational:
         name+='-conversational'
+    if vms_queue:
+        name+='-queue'
     report=ROOT/'reports/mister'/name
     report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
@@ -76,6 +80,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     if vms_kit:
         if conversational:
             command.append('+VAX_BOOT_CONVERSATIONAL')
+        if vms_queue:
+            command.append('+VAX_BOOT_QUEUE')
         command.append('+VAX_BOOT_KIT='+str(vms_kit))
     elif db0:
         from make_rp06_test import boot_sector
@@ -108,7 +114,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         command.append('+VAX_BOOT_TRACE')
     # The 190M-clock VMB load reached 44 of 68 tape reads in 40 minutes
     # on a shared runner. Keep its cycle bound and every copy assertion.
-    wall_limit = 9400 if db0 else 4500 if manual_loader and require_vmb else 2400
+    wall_limit = 24000 if vms_queue else 9400 if db0 else 4500 if manual_loader and require_vmb else 2400
     with log_path.open('w') as log:
         result=subprocess.run(command,cwd=PROJECT,
                               stdout=log,stderr=subprocess.STDOUT,timeout=wall_limit)
@@ -136,6 +142,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     if vms_kit:
         evidence.update(kit_sha256=kit_hash.hexdigest(),
                         conversational=conversational,
+                        queue_verified='VMS QUEUE VERIFIED:' in log,
                         sysboot_prompt_verified='SYSBOOT PROMPT VERIFIED:' in log,
                         sysboot_verified='SYSBOOT ENTRY VERIFIED:' in log)
     if reads:
@@ -147,6 +154,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     (report/'execution.json').write_text(json.dumps(evidence,indent=2)+'\n')
     print(json.dumps(evidence,indent=2))
     result.check_returncode()
+    if vms_queue and not evidence['queue_verified']:
+        raise RuntimeError('Missing VMS queue insertion')
     if conversational and not evidence['sysboot_prompt_verified']:
         raise RuntimeError('Missing SYSBOOT prompt')
     if db0 and not (summary and evidence['vmb_entry_verified'] and
@@ -173,9 +182,10 @@ if __name__=='__main__':
     parser.add_argument('--budget',type=int,default=40000000)
     parser.add_argument('--automatic',action='store_true',help='Select BOOT on the front panel without console input')
     parser.add_argument('--db0',action='store_true',help='Require execution of the RP06 test boot sector via CON05 VMB')
+    parser.add_argument('--vms-queue',action='store_true',help='Check the first VMS scheduler queue insertion with 8 MB and R5=80')
     parser.add_argument('--conversational', action='store_true', help='Use 8 MB and R5=81 and require SYSBOOT>')
     parser.add_argument('--vms-kit', type=Path, help='Check SYSBOOT.EXE entry on a private VAXVMS047A image')
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
                                 args.fast_tape,args.require_directory_copy,args.require_boot58,
-                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic,args.db0,args.vms_kit,args.conversational)
+                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic,args.db0,args.vms_kit,args.conversational,args.vms_queue)

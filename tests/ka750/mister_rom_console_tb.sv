@@ -398,8 +398,8 @@ module mister_rom_console_tb #(
     endtask
     string disk_image;
     reg [7:0] db0[0:8191];
-    reg kit=0,conversational=0;
-    wire [31:0] sysboot_base=conversational ? 32'h3600 : 32'h3000;
+    reg kit=0,conversational=0,vms_queue=0,queue_seen=0,queue_done=0;
+    wire [31:0] sysboot_base=(conversational || vms_queue) ? 32'h3600 : 32'h3000;
     integer kit_file;
     // VAXVMS047A ODS-2 file header LBN 155650, map at word 100:
     // format 1, 405c 005d => 93 blocks beginning at LBN 93.
@@ -443,6 +443,26 @@ module mister_rom_console_tb #(
                     $fatal(1,"SYSBOOT.EXE mismatch at byte %d",n);
             disk_entry=1;
             $display("SYSBOOT ENTRY VERIFIED: PC=%h, 93 blocks in RAM",probe_pc);
+        end
+        // VAXVMS047A, 8 MiB, R5=80. Observe guest RAM without changing
+        // the instruction stream, translation buffer or device traffic.
+        if(vms_queue && disk_entry && !queue_seen && probe_pc==32'h8000a487) begin
+            if(probe_gpr(4)!==32'h800024a8 || probe_gpr(1)!==32'h80002070 ||
+               guest_ram_word('h3a4a70)!==32'h8000206c ||
+               guest_ram_word('h3a4a6c)!==32'h8000206c ||
+               guest_ram_word('h39ac70)!==32'h15921591)
+                $fatal(1,"VMS queue before INSQUE head=%h tail=%h PFN links=%h PTE=%h",
+                       guest_ram_word('h3a4a6c),guest_ram_word('h3a4a70),
+                       guest_ram_word('h39ac70),guest_ram_word('h3fe440));
+            queue_seen=1;
+        end
+        if(vms_queue && queue_seen && !queue_done && probe_pc==32'h8000a48a) begin
+            if(guest_ram_word('h3a4a6c)!==32'h800024a8 ||
+               guest_ram_word('h3a4a70)!==32'h800024a8 ||
+               guest_ram_word('h3a4ea8)!==32'h8000206c ||
+               guest_ram_word('h3a4eac)!==32'h8000206c)
+                $fatal(1,"VMS queue links after INSQUE");
+            queue_done=1;
         end
         if(!kit && vmb_entry && disk_reads>0 && probe_pc==32'h3002 && !disk_entry) begin
             for(integer n=0;n<512;n=n+1)
@@ -512,7 +532,8 @@ module mister_rom_console_tb #(
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
         manual_loader=$test$plusargs("VAX_BOOT_MANUAL_LOADER");
         conversational=$test$plusargs("VAX_BOOT_CONVERSATIONAL");
-        if(conversational) dut.hps_io.controls[14:12]=6;
+        vms_queue=$test$plusargs("VAX_BOOT_QUEUE");
+        if(conversational || vms_queue) dut.hps_io.controls[14:12]=6;
         early_boot_rom=$test$plusargs("VAX_BOOT_EARLY_ROM");
         dut.hps_io.controls[18]=early_boot_rom;
         checkpoint_only=$test$plusargs("VAX_BOOT_CHECKPOINT");
@@ -627,6 +648,13 @@ module mister_rom_console_tb #(
                             if(!contains("SYSBOOT>") || contains(">>>") || contains("-F-"))
                                 $fatal(1,"Conversational boot failed PC=%h: %s",probe_pc,transcript);
                             $display("SYSBOOT PROMPT VERIFIED: R5=81 RAM=8MB");
+                        end
+                        if(vms_queue) begin
+                            for(pixels=0;pixels<boot_host_budget && !queue_done && !contains(">>>");pixels=pixels+4096)
+                                repeat(4096) @(negedge clk);
+                            if(!queue_done || !contains("VAX/VMS Version V4.6"))
+                                $fatal(1,"VMS queue timeout or halt PC=%h: %s",probe_pc,transcript);
+                            $display("VMS QUEUE VERIFIED: INSQUE 8000A487 RAM=8MB");
                         end
                         $fclose(kit_file);
                     end else begin
@@ -835,7 +863,7 @@ module mister_rom_console_tb #(
         #1;
         // boot_disk is assigned after power-on. Select the watchdog from
         // the same plusargs here, before the cold boot starts.
-        if(boot_probe) #(64'(boot_host_budget)*(conversational ? 240 :
+        if(boot_probe) #(64'(boot_host_budget)*((conversational || vms_queue) ? 240 :
             ($test$plusargs("VAX_BOOT_KIT") || $test$plusargs("VAX_BOOT_DB0")) ? 128 :
             require_vmb_copy ? 80 : 40));
         if(pcs_test) #(64'd12000000000);
