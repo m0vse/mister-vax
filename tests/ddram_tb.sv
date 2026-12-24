@@ -1,4 +1,4 @@
-module ddram_tb;
+module ddram_tb #(parameter CACHED=0);
     reg clk=0, reset=1, cpu_reset=0, request=0, writing=0;
     reg [7:0] base_page=8'h30;
     reg [24:0] installed_bytes=25'h200000;
@@ -11,7 +11,14 @@ module ddram_tb;
     wire [28:0] DDRAM_ADDR;
     wire [63:0] DDRAM_DIN;
     reg [63:0] DDRAM_DOUT;
-    ka750_ddram dut(.*);
+    reg disabled=1;
+    generate if (CACHED) begin : cached
+        ka750_main_memory dut(.lanes(4'hf), .clear_cache(1'b0), .clear_address(24'b0),
+            .cache_disabled(disabled), .cache_write_only(1'b0), .force_parity(1'b0),
+            .caer_write(1'b0), .caer_in(4'b0), .caer(), .*);
+    end else begin : direct
+        ka750_ddram dut(.*);
+    end endgenerate
 
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
@@ -65,6 +72,16 @@ module ddram_tb;
         DDRAM_DOUT_READY=1; #1;
         if (ready !== 1 || read_data !== 'h11112222) $fatal(1,"upper lane response");
         tick(); request=0; DDRAM_DOUT_READY=0;
+        if (CACHED) begin
+            disabled=0;
+            request=1; tick();
+            if (ready !== 1 || read_data !== 'h11112222 || DDRAM_RD !== 0)
+                $fatal(1,"cached upper lane");
+            tick(); request=0; tick();
+            // Same low 24 bits as the cached address. Never expose its payload.
+            reject('h01000004);
+            installed_bytes='h200000; reject('hdffffc);
+        end
         $display("PASS DDR3 lanes, 2 and 14 MiB bounds, backpressure, reset drain, delayed reads");
         $finish;
     end

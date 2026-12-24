@@ -16,6 +16,11 @@ module ka750_cache(
         parity = {~^data[31:24], ~^data[23:16], ~^data[15:8], ~^data[7:0]};
     endfunction
     reg [13:0] tags [0:1023];
+    // XB can fetch before INIT reaches the first cache clear. Give
+    // cold FPGA tags valid odd parity and no valid data. Warm resets
+    // still rely on the microprogram's explicit invalidation sweep.
+    integer i;
+    initial for (i=0;i<1024;i=i+1) tags[i]=14'h1000;
     reg [35:0] lines [0:1023];
     reg [13:0] entry;
     reg [35:0] fetched;

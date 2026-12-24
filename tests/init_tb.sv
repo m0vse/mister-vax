@@ -1,4 +1,4 @@
-module init_tb;
+module init_tb #(parameter CACHED=0);
     reg clk=0, reset=1, advance=0, external_enable=0;
     reg [13:0] external_address=0;
     reg [1:0] panel_action=3;
@@ -31,7 +31,7 @@ module init_tb;
     wire prefetch;
     wire [7:0] ir, osr;
     wire [31:0] memory_address, memory_write_data;
-    // Model a delayed DDR3 slave. The engine sees only the bridge.
+    // Model a delayed DDR3 slave. Exercise the same script with and without cache.
     reg [63:0] ram [0:262143];
     integer delay_count=0, transfers=0, instructions=0, inits=0;
     always @(posedge clk) begin
@@ -99,14 +99,37 @@ module init_tb;
     wire [63:0] payload;
     wire busy = delay_count < 3;
     wire response = delay_count == 6;
-    ka750_ddram main_ram(.clk(clk), .reset(reset), .cpu_reset(1'b0),
-        .base_page(8'h30), .installed_bytes(25'h200000),
-        .request(memory_request), .writing(memory_write),
-        .address(memory_address), .write_data(memory_write_data),
-        .ready(memory_ready), .fault(memory_fault), .read_data(memory_read_data),
-        .DDRAM_BUSY(busy), .DDRAM_ADDR(location), .DDRAM_BURSTCNT(burst),
-        .DDRAM_DOUT(ram[location[17:0]]), .DDRAM_DOUT_READY(response),
-        .DDRAM_RD(rd), .DDRAM_DIN(payload), .DDRAM_BE(lanes), .DDRAM_WE(wr));
+    wire [3:0] memory_lanes, caer;
+    wire caer_write, force_parity;
+    integer hits=0, reads=0, writes=0;
+    generate if (CACHED) begin : cached
+        ka750_main_memory main_ram(.clk(clk), .reset(reset), .cpu_reset(1'b0),
+            .lanes(memory_lanes), .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
+            .cache_disabled(cache_disabled), .cache_write_only(cache_write_only),
+            .force_parity(force_parity), .clear_cache(clear_cache), .clear_address(va[23:0]),
+            .base_page(8'h30), .installed_bytes(25'h200000),
+            .request(memory_request), .writing(memory_write),
+            .address(memory_address), .write_data(memory_write_data),
+            .ready(memory_ready), .fault(memory_fault), .read_data(memory_read_data),
+            .DDRAM_BUSY(busy), .DDRAM_ADDR(location), .DDRAM_BURSTCNT(burst),
+            .DDRAM_DOUT(ram[location[17:0]]), .DDRAM_DOUT_READY(response),
+            .DDRAM_RD(rd), .DDRAM_DIN(payload), .DDRAM_BE(lanes), .DDRAM_WE(wr));
+    end else begin : direct
+        assign caer=0;
+        ka750_ddram main_ram(.clk(clk), .reset(reset), .cpu_reset(1'b0),
+            .base_page(8'h30), .installed_bytes(25'h200000),
+            .request(memory_request), .writing(memory_write),
+            .address(memory_address), .write_data(memory_write_data),
+            .ready(memory_ready), .fault(memory_fault), .read_data(memory_read_data),
+            .DDRAM_BUSY(busy), .DDRAM_ADDR(location), .DDRAM_BURSTCNT(burst),
+            .DDRAM_DOUT(ram[location[17:0]]), .DDRAM_DOUT_READY(response),
+            .DDRAM_RD(rd), .DDRAM_DIN(payload), .DDRAM_BE(lanes), .DDRAM_WE(wr));
+    end endgenerate
+    always @(posedge clk) begin
+        if (rd && !busy) reads <= reads+1;
+        if (wr && !busy) writes <= writes+1;
+        if (memory_request && !memory_write && memory_ready && !response) hits <= hits+1;
+    end
     always @(posedge clk) begin
         if (memory_fault) $fatal(1,"DDR range %h",memory_address);
         if (rd || wr) begin
@@ -188,7 +211,7 @@ module init_tb;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(.take(rx_take),
         .data(rx_data), .valid(rx_valid), .*);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
-        .memscr(32'b0), .memory_fault(1'b0), .caer(4'b0), .caer_write(), .force_parity(), .memory_lanes(),
+        .memscr(32'b0),
         .ird_count(), .*);
 
     reg seed=0, probe=0;
@@ -352,6 +375,9 @@ module init_tb;
         end
     endtask
     initial begin
+        // Give speculative reads defined data and hence defined cache parity.
+        // Poison unused words so accidental execution cannot look like HALT.
+        for(i=0;i<262144;i=i+1) ram[i]=64'hffffffffffffffff;
         tick(); reset=0; seed=1;
         // Seed both TB halves first, then every physical cache index.
         for(i=0;i<256;i=i+1) begin
@@ -539,6 +565,9 @@ module init_tb;
             ram[131][63:32] !== 'h1234abcd || ram[132] !== 64'h0000041c00000400)
             $fatal(1,"deferred %h %h %h",ram[131],engine.scratch[27],engine.scratch[28]);
         $display("PASS MOVL deferred postincrement, displacement and PC-relative pointers");
+        if (writes != 48 || reads == 0 || (CACHED ? hits == 0 : hits != 0))
+            $fatal(1,"unexpected DDR3 read/write or cache hit count");
+        $display("CACHED=%d DDR3 reads=%d writes=%d hits=%d",CACHED,reads,writes,hits);
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;

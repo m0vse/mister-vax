@@ -239,8 +239,13 @@ negative byte displacement and PC-relative word displacement. CMT098
 port buffers the response until retirement so the pointer cannot
 replace the source value before the copy to Q.
 
-The physical test connects the CPU memory port through ka750_ddram to
-a simulated 2 MiB external DDR3 slave. It checks the last aligned
+The physical memory test runs the console transcript twice against
+a simulated 2 MiB DDR3 slave. One run uses ka750_ddram directly.
+The other uses ka750_main_memory with the 4 KiB write-through cache.
+Both must complete all 48 external writes. FPGA cache tags start invalid
+with odd parity because XB can prefetch before INIT clears the cache.
+An outstanding read can finish during a clear without filling the cache.
+The bridge test covers both paths with 2 and 14 MiB limits. It checks the last aligned
 longword, holds off commands and delays the read response. The bridge
 implements single-beat transfers on [MiSTer's DDRAM port](https://github.com/MiSTer-devel/Template_MiSTer/blob/master/sys/emu_ports.vh)
 using the [system wrapper's waitrequest and readdatavalid signals](https://github.com/MiSTer-devel/Template_MiSTer/blob/master/sys/sys_top.v).

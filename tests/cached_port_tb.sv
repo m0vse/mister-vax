@@ -62,6 +62,14 @@ module cached_port_tb;
         check(0,0,0); tick(); check(1,0,0); tick(); writing=0; hit(32'hdead5678);
         address[12]=1; writing=1; tick(); check(1,0,0); tick();
         address[12]=0; writing=0; hit(32'hdead5678);
+        address='h144; clear_address=address; cache_write_only=0;
+        check(0,0,0); tick(); check(0,1,0); tick();
+        clear_cache=1; check(0,1,0); tick();
+        cmi_ready=1; check(1,1,0);
+        if (read_data !== cmi_read_data) $fatal(1,"lost response during invalidate");
+        tick(); clear_cache=0; cmi_ready=0;
+        check(0,0,0); tick(); check(0,1,0);
+        $display("PASS pending cache miss across invalidate without stale fill");
         $display("PASS cache miss hold, write-through, local save, disabled hits, forced parity and CAER");
         $finish;
     end
