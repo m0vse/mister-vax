@@ -90,6 +90,13 @@ module ka750_literal(
             driven = 1; wbus = {mr_sum[30:0],mr_sum[31]};
         end else if (xm_sub) begin
             driven = 1; wbus = xm - rbus - carry_in;
+        end else if (format_code == 0 && word[57:50] == 8'h59 && word[63]) begin
+            driven = 1;
+            case (word[41:40])
+                0: wbus = {{24{mbus[7]}},mbus[7:0]} | rbus;
+                1: wbus = {{16{mbus[15]}},mbus[15:0]} | rbus;
+                default: wbus = mbus | rbus;
+            endcase
         end else if (format_code == 0 && word[57:50] == 8'h59 && !word[63]) begin
             driven = 1; wbus = xm | rbus;
         end else if (format_code == 0 && word[57:50] == 8'h5d && !word[63]) begin

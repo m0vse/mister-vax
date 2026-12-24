@@ -24,6 +24,8 @@ init: $(INIT_ROWS)
 	vvp build/power
 
 test: control_banks init
+	iverilog -g2012 -s branch_tb -o build/branch rtl/ka750/ka750_branch.v tests/branch_tb.sv
+	vvp build/branch
 	python3 -B -m unittest discover -s tests
 	mkdir -p build
 	iverilog -g2012 -s traps_tb -o build/traps rtl/ka750/ka750_traps.v tests/traps_tb.sv

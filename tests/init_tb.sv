@@ -53,6 +53,12 @@ module init_tb;
                 7: check_fetch('h214,'hd6);
                 8: check_fetch('h216,'hd7);
                 9: check_fetch('h218,0);
+                10: check_fetch('h21c,'hd0);
+                11,13,15: check_fetch('h21f,'hd7);
+                12,14,16: check_fetch('h221,'h12);
+                17: check_fetch('h223,'h11);
+                18: check_fetch('h226,1);
+                19: check_fetch('h227,0);
                 default: $fatal(1,"unexpected IRD1");
             endcase
             instructions <= instructions+1;
@@ -94,7 +100,7 @@ module init_tb;
             if (prefetch) begin
                 if (memory_write !== 0 || memory_address[1:0] !== 0) $fatal(1,"bad prefetch");
             end else begin
-                if (transfers>8 || commit !== 0 || memory_write !== (transfers!=1) ||
+                if (transfers>11 || commit !== 0 || memory_write !== (transfers!=1) ||
                     memory_address !== (transfers>=2 ? 32'h200+4*(transfers-2) : 32'h001ffffc) ||
                     (transfers==0 && memory_write_data !== 32'hdeadbeef))
                     $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
@@ -137,7 +143,10 @@ module init_tb;
         ">>>S 204",8'h0d,8'h0a,8'h0d,8'h0a,"00000212  06",8'h0d,8'h0a,
         ">>>E/G 8",8'h0d,8'h0a,"      G      00000008      9234ABCD",8'h0d,8'h0a,
         ">>>D/P 214 57D756D6",8'h0d,8'h0a,">>>D/P 218 0",8'h0d,8'h0a,
-        ">>>S 214",8'h0d,8'h0a,8'h0d,8'h0a,"00000219  06",8'h0d,8'h0a,">>>"};
+        ">>>S 214",8'h0d,8'h0a,8'h0d,8'h0a,"00000219  06",8'h0d,8'h0a,
+        ">>>D/P 21C D75903D0",8'h0d,8'h0a,">>>D/P 220 11FC1259",8'h0d,8'h0a,
+        ">>>D/P 224 10001",8'h0d,8'h0a,">>>S 21C",8'h0d,8'h0a,8'h0d,8'h0a,
+        "00000228  06",8'h0d,8'h0a,">>>"};
     localparam NBYTES = $bits(EXPECTED)/8;
     integer count=0, sample=0;
     reg [7:0] decoded;
@@ -365,6 +374,14 @@ module init_tb;
             engine.scratch[30] !== 'h1234abce || engine.scratch[31] !== 41)
             $fatal(1,"INC/DEC %h %h",engine.scratch[30],engine.scratch[31]);
         $display("PASS INCL R6 and DECL R7 preserve the register selector");
+        // MOVL #3,R9 / DECL R9 / BNEQ -4 / BRB +1 / HALT / NOP / HALT.
+        command("D/P 21C D75903D0",5);
+        command("D/P 220 11FC1259",5);
+        command("D/P 224 10001",5);
+        command("S 21C",21);
+        if (instructions!=20 || pc !== 'h228 || inits!=5 || transfers!=12 ||
+            engine.scratch[33] !== 0) $fatal(1,"branch result %h PC %h",engine.scratch[33],pc);
+        $display("PASS three DECL iterations, BNEQ taken and untaken, BRB skips HALT");
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;

@@ -215,6 +215,15 @@ the register number. These tests use register destinations R0–R14 and
 the normal native dispatch table without FPD or FPA. They do not yet
 cover memory destinations, PC destinations or integer overflow traps.
 
+The program at 21C loads R9 with 3, decrements it and branches back
+with BNEQ until R9 reaches zero. BRB skips an early HALT and the
+console reports PC 228. The decoder test covers all 256 opcodes
+and all 16 NZVC inputs. CMT098 pp.456–458 provide the branch paths.
+For BGTR and BLEQ the
+[VAX instruction reference, p.200](https://docs.vmssoftware.com/docs/VAX_MACRO_INSTRUCTION_SET_REF.pdf#page=200)
+specifies N OR Z. EK-GA750-RM-001 p.94 appears to print N OR V for
+14 and 15. This implementation follows the instruction reference.
+
 The physical test connects the CPU memory port through ka750_ddram to
 a simulated 2 MiB external DDR3 slave. It checks the last aligned
 longword, holds off commands and delays the read response. The bridge
@@ -246,9 +255,9 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 501 rows from PDF pages
+CI uses synthetic operations. The local run uses 518 rows from PDF pages
 134–135, 137–138, 145–147, 152–156, 159–161, 164–171, 178–180, 182–183,
-188–190, 194–200, 202, 210, 216, 218, 457, 506–507, 872–874, 923, 925, 930,
+188–190, 194–200, 202, 210, 216, 218, 456–458, 506–507, 872–874, 923, 925, 930,
 1091–1092, 1102 and 1134–1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.

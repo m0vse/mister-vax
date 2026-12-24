@@ -51,6 +51,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // bytes even for HALT and NOP. Their microroutines adjust PC.
     // IRDx with a MOVL register destination consumes one specifier.
     // INC/DEC CNT0 inhibits OSR load (CMT098 pp.250–251).
+    reg [3:0] nzvc;
+    wire conditional, branch_taken;
+    ka750_branch branch_decode(.opcode(stream[7:0]), .nzvc(nzvc), .conditional(conditional), .taken());
+    ka750_branch branch_test(.opcode(ir), .nzvc(nzvc), .conditional(), .taken(branch_taken));
     wire native = but_code == 4;
     wire irdx = but_code == 1 && ird_count < 2;
     wire unsupported_memory;
@@ -60,11 +64,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_source = first_reg ||
                       mode_offset == 2 || mode_offset == 3;
     wire mov_dest = stream[7:4] == 5 && stream[3:0] != 15;
-    wire recognized = native ? (stream[7:0] == 0 || stream[7:0] == 1 ||
+    wire recognized = native ? (conditional || stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                (stream[7:0] == 8'hd0 && mov_source) ||
                                (stream[7:1] == 7'h6b && first_reg)) :
                       irdx ? ird_count == 0 && (unary || (ir == 8'hd0 && mov_dest)) : 1'b1;
     wire [10:0] dispatch = irdx ? (unary ? (ir[0] ? 11'h265 : 11'h243) : 11'h0f1) :
+                           conditional ? {8'h0b,mode_offset[2:0]} :
+                           stream[7:0] == 8'h11 ? {8'h0f,mode_offset[2:0]} :
                            stream[7:1] == 7'h6b ? 11'h110 :
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h3c0 : {7'h10,mode_offset};
@@ -78,7 +84,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                        dsize == 0 ? 3'd1 : dsize == 1 ? 3'd2 : 3'd4;
     wire [31:0] fetch_address, data_address;
     wire data_request, data_write;
-    wire load_pc = commit && driven && word[30:25] == 6'h24;
+    wire relative_pc = word[30:25] == 6'h2c;
+    wire load_pc = commit && driven && (word[30:25] == 6'h24 || relative_pc);
     wire run = advance && !reset && !external_enable && present;
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
     // a translated data cycle. Keep sampling while the VA is held.
@@ -162,7 +169,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign memory_request = prefetch || data_request;
     assign memory_write = !prefetch && data_write;
     assign memory_address = prefetch ? fetch_address : data_address;
-    ka750_xb xb(.clk(clk), .reset(reset), .load_pc(load_pc), .new_pc(wbus),
+    ka750_xb xb(.clk(clk), .reset(reset), .load_pc(load_pc), .new_pc(relative_pc ? pc + wbus : wbus),
         .consume(commit && stream_op), .bytes(bytes), .pc(pc),
         .permit(run && !mme && !inhibit && !data_request && (!word[24] || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
@@ -185,7 +192,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
-    assign branch_mask = operand || but_code == 6'h18 ? {10'b0,mode_offset} :
+    assign branch_mask = but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
+                         operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
                          but_code == 6'h34 ?
                          {11'b0, !panel_halt, panel_action} :
@@ -223,7 +231,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             scratch[r_index] <= wbus;
     end
     wire [31:0] console_data, status_data;
-    reg [3:0] nzvc;
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         else if (commit && driven) begin

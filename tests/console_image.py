@@ -273,6 +273,10 @@ def start_program(u):
                  rot=0x39, alp=0x100, bus=0x1a, but=4),
         0x265: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,
                  rot=0x39, alp=0x110, bus=0x1a, but=4),
+        # Branch entries repeat across the specifier offset bits.
+        **{0x58+i: u(0x722, 0x2f, but=0x2d) for i in range(8)},
+        **{0x78+i: u(0x723, 0x2f) for i in range(8)},
+        0x723: u(0x722, 0x2c, msrc=18, data=0x36 << 3, alp=0x164, rot=0x20, size=3),
         # One-byte NOP and privileged HALT, both entered after IRD1.
         0x3c0: imm(2, 1, 0x24, msrc=26, alp=0x100),
         2: u(0, but=4),
