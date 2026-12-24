@@ -14,7 +14,18 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
         fast_tape=False, require_directory_copy=False, require_boot58=False,
         manual_loader=False, early_rom=False, require_prompt=False, require_vmb=False,
-        automatic=False, db0=False):
+        automatic=False, db0=False, vms_kit=None):
+    if vms_kit:
+        if db0:
+            raise ValueError("Select only one DB0 image")
+        vms_kit = Path(vms_kit).resolve()
+        with vms_kit.open('rb') as image:
+            kit_hash = hashlib.sha256()
+            for data in iter(lambda: image.read(1048576), b''):
+                kit_hash.update(data)
+        if kit_hash.hexdigest() != 'fe97b031b646df4436119c121d234f1fdf1b79abcca175adbd4d622a04a7814f':
+            raise ValueError("Expected the unmodified VAXVMS047A installation volume")
+        db0 = True
     require_vmb = require_vmb or db0
     if automatic and (manual_loader or require_vmb):
         raise ValueError("Panel BOOT cannot specify /800")
@@ -47,7 +58,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     if require_vmb:
         name+='-vmb'
     if db0:
-        name+='-db0'
+        name+='-vms-kit' if vms_kit else '-db0'
     report=ROOT/'reports/mister'/name
     report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
@@ -58,7 +69,9 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     exe=build_verilator(report,reuse=reuse,fast_tape=fast_tape)
     log_path=report/'execution.log'
     command=[str(exe),'+VAX_BOOT_TAPE='+str(tape_hex),f'+VAX_BOOT_BUDGET={budget}']
-    if db0:
+    if vms_kit:
+        command.append('+VAX_BOOT_KIT='+str(vms_kit))
+    elif db0:
         from make_rp06_test import boot_sector
         disk=report/'db0.hex'
         disk.write_text(''.join(f'{b:02x}\n' for b in boot_sector().ljust(8192,bytes(1))))
@@ -114,6 +127,9 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
                                       re.findall(r'BOOT DIRECTORY (F600|F800): mismatch=(\d+)',log)}}
     reads=[{'offset':int(offset,16),'bytes':int(count),'mrsp':mrsp=='1'}
            for offset,count,mrsp in re.findall(r'BOOT TU58 READ: offset=([0-9a-f]+) count=(\d+) MRSP=([01])',log)]
+    if vms_kit:
+        evidence.update(kit_sha256=kit_hash.hexdigest(),
+                        sysboot_verified='SYSBOOT ENTRY VERIFIED:' in log)
     if reads:
         evidence.update(first_read=reads[0],read_commands=reads)
     if summary:
@@ -123,6 +139,9 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     (report/'execution.json').write_text(json.dumps(evidence,indent=2)+'\n')
     print(json.dumps(evidence,indent=2))
     result.check_returncode()
+    if db0 and not (summary and evidence['vmb_entry_verified'] and
+                    evidence['sysboot_verified' if vms_kit else 'db0_execution_verified']):
+        raise RuntimeError('Incomplete DB0 execution evidence')
 
 
 if __name__=='__main__':
@@ -144,7 +163,8 @@ if __name__=='__main__':
     parser.add_argument('--budget',type=int,default=40000000)
     parser.add_argument('--automatic',action='store_true',help='Select BOOT on the front panel without console input')
     parser.add_argument('--db0',action='store_true',help='Require execution of the RP06 test boot sector via CON05 VMB')
+    parser.add_argument('--vms-kit', type=Path, help='Check SYSBOOT.EXE entry on a private VAXVMS047A image')
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
                                 args.fast_tape,args.require_directory_copy,args.require_boot58,
-                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic,args.db0)
+                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic,args.db0,args.vms_kit)

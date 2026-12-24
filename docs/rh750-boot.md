@@ -106,3 +106,16 @@ use `D/G 5 80` in BOOT58 to look up SYSBOOT.EXE. For example, the VAXVMS047A
 installation volume contains standalone BACKUP and the V4.6 installation
 and V4.7 upgrade kits. It requires a separate writable installation target.
 The kit is not included in this project.
+
+With a local copy of that exact installation volume, the following
+optional regression checks the cold boot path through SYSBOOT entry.
+The volume stays outside the repository and public CI. The test checks
+the volume hash before running. It compares 47,616 bytes of SYSBOOT.EXE
+against guest memory at the first fetch from 3000. This checkpoint
+does not establish that standalone BACKUP has reached its prompt.
+
+```sh
+python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 \
+  --require-rom-copy --require-tape-data --require-directory-copy \
+  --vms-kit /path/to/VAXVMS047A.dsk
+```

@@ -395,12 +395,25 @@ module mister_rom_console_tb #(
     endtask
     string disk_image;
     reg [7:0] db0[0:8191];
+    reg kit=0;
+    integer kit_file;
+    // VAXVMS047A ODS-2 file header LBN 155650, map at word 100:
+    // format 1, 405c 005d => 93 blocks beginning at LBN 93.
+    reg [7:0] sysboot[0:47615];
+    reg [92:0] kit_reads=0;
     reg boot_disk=0,starting_vmb=0,vmb_entry=0,disk_entry=0;
     integer disk_reads=0;
     initial forever begin
         wait(dut.sd_rd[1]);@(negedge clk);
-        if(!boot_disk || dut.hps_io.sd_wr[1] || dut.sd_lba[1]!==0 || !vmb_entry)
+        if(!boot_disk || dut.hps_io.sd_wr[1] || (!kit && dut.sd_lba[1]!==0) || !vmb_entry)
             $fatal(1,"Unexpected DB0 request for block %h",dut.sd_lba[1]);
+        if(kit) begin
+            if(dut.sd_lba[1]>=311200 || $fseek(kit_file,dut.sd_lba[1]*512,0)!=0)
+                $fatal(1,"Invalid DB0 LBN %d",dut.sd_lba[1]);
+            if($fread(db0,kit_file,0,512)!=512) $fatal(1,"Short DB0 sector");
+            if(dut.sd_lba[1]>=93 && dut.sd_lba[1]<=185)
+                kit_reads[dut.sd_lba[1]-93]=1;
+        end
         disk_reads=disk_reads+1;
         dut.hps_io.sd_ack=2;
         for(integer n=0;n<512;n=n+1)begin
@@ -413,13 +426,21 @@ module mister_rom_console_tb #(
     always @(posedge dut.m_clock) if(starting_vmb && dut.machine.dpm_fetch) begin
         if(!vmb_entry && probe_pc==32'h200) begin
             for(integer r=0;r<=5;r=r+1)
-                if(probe_gpr(r)!==(r==1 ? 32'hf28000 : r==5 ? 32'h88 : 0))
+                if(probe_gpr(r)!==(r==1 ? 32'hf28000 : r==5 ? (kit ? 32'h80 : 32'h88) : 0))
                     $fatal(1,"Wrong VMB R%0d=%h",r,probe_gpr(r));
             if(probe_gpr(14)!==32'h200) $fatal(1,"Wrong VMB SP=%h",probe_gpr(14));
             vmb_entry=1;
             $display("VMB ENTRY VERIFIED: PC=%h R1=%h SP=%h",probe_pc,probe_gpr(1),probe_gpr(14));
         end
-        if(vmb_entry && disk_reads>0 && probe_pc==32'h3002 && !disk_entry) begin
+        if(kit && vmb_entry && disk_reads>0 && probe_pc==32'h3000 && !disk_entry) begin
+            if(!(&kit_reads)) $fatal(1,"Missing SYSBOOT sectors");
+            for(integer n=0;n<47616;n=n+1)
+                if(guest_ram_byte(32'h3000+n)!==sysboot[n])
+                    $fatal(1,"SYSBOOT.EXE mismatch at byte %d",n);
+            disk_entry=1;
+            $display("SYSBOOT ENTRY VERIFIED: PC=%h, 93 blocks in RAM",probe_pc);
+        end
+        if(!kit && vmb_entry && disk_reads>0 && probe_pc==32'h3002 && !disk_entry) begin
             for(integer n=0;n<512;n=n+1)
                 if(guest_ram_byte(32'h3000+n)!==db0[n])
                     $fatal(1,"DB0 boot sector differs at byte %0d",n);
@@ -457,7 +478,15 @@ module mister_rom_console_tb #(
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
         boot_disk=$value$plusargs("VAX_BOOT_DB0=%s",disk_image);
-        if(boot_disk) begin
+        kit=$value$plusargs("VAX_BOOT_KIT=%s",disk_image);
+        if(kit) begin
+            boot_disk=1;
+            kit_file=$fopen(disk_image,"rb");
+            if(!kit_file || $fseek(kit_file,93*512,0)!=0) $fatal(1,"Cannot open DB0 kit");
+            if($fread(sysboot,kit_file)!=47616) $fatal(1,"Short SYSBOOT file");
+            dut.hps_io.img_size=159334400;dut.hps_io.img_mounted=2;
+            repeat(4) @(negedge clk);dut.hps_io.img_mounted=0;
+        end else if(boot_disk) begin
             $readmemh(disk_image,db0);
             dut.hps_io.img_size=8192;dut.hps_io.img_mounted=2;
             repeat(4) @(negedge clk);dut.hps_io.img_mounted=0;
@@ -529,18 +558,25 @@ module mister_rom_console_tb #(
                     deposit("D/G 2 0");
                     deposit("D/G 3 0");
                     deposit("D/G 4 0");
-                    deposit("D/G 5 88");
+                    if(kit) deposit("D/G 5 80"); else deposit("D/G 5 88");
                     deposit("D/G E 200");
                     boot58_type("START 200");
                     starting_vmb=1;
                     key(13);
-                    for(pixels=0;pixels<30000000 && !contains(">>>") && !contains("BOOT58>");pixels=pixels+4096)
-                        repeat(4096) @(negedge clk);
-                    if(!vmb_entry || !disk_entry || disk_reads!=1 ||
-                       !contains("VAX-11/750  DB0 BOOT OK") || !contains("0000301F  06") ||
-                       !contains(">>>") || probe_gpr(0)!==32'h00110750)
-                        $fatal(1,"DB0 execution failed PC=%h R0=%h: %s",probe_pc,probe_gpr(0),transcript);
-                    $display("DB0 EXECUTION VERIFIED: R0=%h",probe_gpr(0));
+                    if(kit) begin
+                        for(pixels=0;pixels<30000000 && !disk_entry;pixels=pixels+4096)
+                            repeat(4096) @(negedge clk);
+                        if(!disk_entry) $fatal(1,"SYSBOOT timeout PC=%h: %s",probe_pc,transcript);
+                        $fclose(kit_file);
+                    end else begin
+                        for(pixels=0;pixels<30000000 && !contains(">>>") && !contains("BOOT58>");pixels=pixels+4096)
+                            repeat(4096) @(negedge clk);
+                        if(!vmb_entry || !disk_entry || disk_reads!=1 ||
+                           !contains("VAX-11/750  DB0 BOOT OK") || !contains("0000301F  06") ||
+                           !contains(">>>") || probe_gpr(0)!==32'h00110750)
+                            $fatal(1,"DB0 execution failed PC=%h R0=%h: %s",probe_pc,probe_gpr(0),transcript);
+                        $display("DB0 EXECUTION VERIFIED: R0=%h",probe_gpr(0));
+                    end
                 end
             end
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
