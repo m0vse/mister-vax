@@ -21,7 +21,7 @@ assign ioctl_download=downloading,ioctl_wr=wr,ioctl_index=index,ioctl_addr=addre
 endmodule
 `include "mister_ddram_model.sv"
 `include "tristate_startup_tb.sv"
-module mister_rdm_tb;
+module mister_rdm_tb #(parameter FP750_CONTROL=0);
 reg serial_in=1;
 wire serial_out;
 tristate_startup_probe startup_probe();
@@ -30,9 +30,9 @@ wire [45:0] hps;
 wire ddr_clk,ddr_busy,ddr_rd,ddr_we,ddr_valid;
 wire [28:0] ddr_address;wire [7:0] ddr_burst,ddr_be;wire [63:0] ddr_din,ddr_dout;
 `ifdef MIC_REAL_TAPE_TIMING
-emu dut(
+emu #(.FP750_CONTROL(FP750_CONTROL)) dut(
 `else
-emu #(.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
+emu #(.FP750_CONTROL(FP750_CONTROL),.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
 `endif
  .CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),.UART_RXD(serial_in),.UART_TXD(serial_out),
  .DDRAM_CLK(ddr_clk),.DDRAM_BUSY(ddr_busy),.DDRAM_RD(ddr_rd),.DDRAM_WE(ddr_we),
@@ -74,6 +74,16 @@ reg rdm_prompt_seen=0,mic_prompt_seen=0;
 reg tape_motion_seen=0,video_tape_motion_seen=0;
 integer mic_prompts=0;
 reg diagnostic_active=0;
+generate if(FP750_CONTROL) begin: trace_fp
+    always @(posedge dut.machine.b_clk_l)
+        if(diagnostic_active && $test$plusargs("MIC_TRACE") && dut.machine.cs_address[13:5]==9'h0c0)
+            $display("FP cs=%h en=%b op=%h order=%h wctrl=%h lhs=%h rhs=%h wb=%h cc=%h iv=%b trap=%b code=%h svc_l=%b ird=%b",
+                dut.machine.cs_address,dut.machine.dpm_d_en,dut.machine.fp750.operation,
+                dut.machine.fp750.order,dut.machine.fp750.wctrl,dut.machine.fp750.lhs,
+                dut.machine.fp750.rhs,dut.machine.resolved_wbus,dut.machine.fp750.cc,
+                dut.machine.fp750.integer_enable,dut.machine.fp750.trap_pending,
+                dut.machine.fp750.trap_code,dut.machine.dpm_service,dut.machine.dpm_ird1);
+end endgenerate
 integer no_manual_wh=0;
 integer native_start=3,native_end=3;
 integer mic_phase_offset=0;

@@ -15,13 +15,15 @@ from build_mister import ROOT, PROJECT
 from tools.microcode.media import rt11_files, sha256
 
 
-def compile_monitor(output, real_tape_timing=False):
+def compile_monitor(output, real_tape_timing=False, fp750_control=False):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     sources = [str(PROJECT/p) for p in inputs['source_files']]
     command = ['verilator', '--binary', '--timing', '-Wno-fatal',
                '--top-module', 'mister_rdm_tb', '--Mdir', str(output), '-j', '2',
                '-DKA750_ROM', '-I'+str(PROJECT/'vax/inc'), '-I'+str(PROJECT),
                '-I'+str(ROOT/'tests/ka750'), str(ROOT/'tests/ka750/mister_rdm_tb.sv')]+sources
+    if fp750_control:
+        command.append('-GFP750_CONTROL=1')
     if real_tape_timing:
         command.append('-DMIC_REAL_TAPE_TIMING')
     output.mkdir(parents=True, exist_ok=True)
@@ -149,7 +151,7 @@ def session_results(log, spans, mic_board=False, rdm_board=False, ram_mb=2):
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
              initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=(), serial_console=False,
-             full_pass=False, ram_mb=2):
+             full_pass=False, ram_mb=2, fp750_control=False):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
@@ -211,6 +213,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     if len(spans)>1:
         attempts = session_results(log,spans,mic_board,rdm_board,ram_mb)
         quiet = len(attempts)==len(spans) and all(attempt['passed'] for attempt in attempts)
+    if fp750_control:
+        quiet = quiet and b'FPA NOT PRESENT' not in transcript and b'TEST SKIPPED' not in transcript
     loaded_path = folder/'rdm-loaded.mem'
     loaded = bytes.fromhex(loaded_path.read_text()) if loaded_path.exists() else b''
     expected = next(data for data, meta in rt11_files(tape)
@@ -231,6 +235,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
               'cartridge': tape_name,
               'cartridge_sha256': sha256(tape),
               'command_phase_offset_cycles': phase_offset,
+              'fp750_control': fp750_control,
               'initialize_cpu': initialize_cpu,
               'cycle_limit': cycle_limit,
               'real_tape_timing': real_tape_timing,
@@ -269,6 +274,7 @@ def main():
     parser.add_argument('--reuse', action='store_true')
     parser.add_argument('--jobs', type=int, default=2, help='Independent native diagnostic spans to run in parallel')
     boards = parser.add_mutually_exclusive_group()
+    boards.add_argument('--fp750-control', action='store_true', help='Enable experimental L0001 control and reject skipped tests')
     boards.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
     boards.add_argument('--rdm-board', action='store_true', help='Run ECKAF with DI DM on the DPM cartridge')
     parser.add_argument('--phase-offset', type=int, default=0, help='Delay command entry by this number of host clock cycles')
@@ -348,16 +354,19 @@ def main():
     for dependency in ('mister_rdm_tb.sv', 'mister_ddram_model.sv',
                        'tristate_startup_tb.sv', 'support/mister_pll_model.sv'):
         fingerprint.update((ROOT/'tests/ka750'/dependency).read_bytes())
+    if args.fp750_control:
+        folder = folder/'fp750-control'
+        fingerprint.update(b'FP750_CONTROL')
     if args.real_tape_timing:
         fingerprint.update(b'MIC_REAL_TAPE_TIMING')
     output = Path(tempfile.gettempdir())/('mister-native-dpm-'+fingerprint.hexdigest()[:16])
     exe = output/'Vmister_rdm_tb'
     if not args.reuse or not exe.exists():
-        exe = compile_monitor(output,args.real_tape_timing)
+        exe = compile_monitor(output,args.real_tape_timing,args.fp750_control)
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
-                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console,args.full_pass,args.ram_mb) for start,end in spans]
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console,args.full_pass,args.ram_mb,args.fp750_control) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

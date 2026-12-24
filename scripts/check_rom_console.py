@@ -5,7 +5,7 @@ from build_mister import ROOT,PROJECT
 from package_mister import PROGRAM_COMMANDS, REGISTER_COMMANDS, MEMORY_COMMANDS, UBI_COMMANDS, UBI_DMA_COMMANDS, MS750_COMMANDS
 
 
-def build_verilator(report, reuse=True, fast_tape=False):
+def build_verilator(report, reuse=True, fast_tape=False, fp750=False):
     inputs_path=ROOT/'reports/mister/inputs.json'
     inputs=json.loads(inputs_path.read_text())
     bench=ROOT/'tests/ka750/mister_rom_console_tb.sv'
@@ -13,6 +13,8 @@ def build_verilator(report, reuse=True, fast_tape=False):
     for dependency in ('front_panel_emu_tb.sv','mister_ddram_model.sv','support/mister_pll_model.sv'):
         fingerprint.update((bench.parent/dependency).read_bytes())
     tape_options=['-GTAPE_CHARACTER_CYCLES=2048','-GTAPE_TURNAROUND_CYCLES=32768'] if fast_tape else []
+    if fp750:
+        tape_options.append('-GFP750_CONTROL=1')
     fingerprint.update(' '.join(tape_options).encode())
     build=Path(tempfile.gettempdir())/('mister-rom-console-'+fingerprint.hexdigest()[:16])
     exe=build/'Vmister_rom_console_tb'
@@ -57,4 +59,18 @@ def run(verilator=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verilator',action='store_true')
-    run(parser.parse_args().verilator)
+    parser.add_argument('--fp750', action='store_true', help='Run native FP750 arithmetic using Verilator')
+    args=parser.parse_args()
+    if args.fp750:
+        report=ROOT/'reports/mister/fp750-console'
+        report.mkdir(exist_ok=True)
+        exe=build_verilator(report,fp750=True)
+        result=subprocess.run([exe],cwd=PROJECT,capture_output=True,text=True,timeout=2400)
+        output=result.stdout+result.stderr
+        (report/'execution.log').write_text(output)
+        print(output)
+        result.check_returncode()
+        if 'PASS FP750 console arithmetic and WBUS results' not in output:
+            raise RuntimeError('Missing FP750 execution evidence')
+    else:
+        run(args.verilator)

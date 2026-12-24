@@ -2,6 +2,7 @@
 `include "front_panel_emu_tb.sv"
 `include "mister_ddram_model.sv"
 module mister_rom_console_tb #(
+    parameter FP750_CONTROL=0,
     parameter TAPE_CHARACTER_CYCLES=13021,
     parameter TAPE_TURNAROUND_CYCLES=52084
 );
@@ -12,7 +13,7 @@ module mister_rom_console_tb #(
     wire [28:0] ddr_address;
     wire [7:0] ddr_burst,ddr_be;
     wire [63:0] ddr_din,ddr_dout;
-    emu #(.RDM_TAPE_CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),
+    emu #(.FP750_CONTROL(FP750_CONTROL),.RDM_TAPE_CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),
           .RDM_TAPE_TURNAROUND_CYCLES(TAPE_TURNAROUND_CYCLES))
     dut(.CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),
         .DDRAM_CLK(ddr_clk),.DDRAM_BUSY(ddr_busy),.DDRAM_RD(ddr_rd),.DDRAM_WE(ddr_we),
@@ -452,6 +453,23 @@ module mister_rom_console_tb #(
         end
     end
     localparam string VMB_LOAD_COMMAND="LOAD VMB.EXE/START:200";
+    integer fp_writes=0;
+    generate if(FP750_CONTROL) begin: check_fpa
+        // Observe each completed read from the accelerator. A correct
+        // answer from the software floating point path cannot pass this.
+        always @(posedge dut.m_clock) if(dut.machine.fp750.result_read &&
+            probe_pc>=32'h2000 && probe_pc<=32'h2012) begin
+            case(fp_writes)
+                0: if(dut.machine.fp750_wbus!==32'h4180) $fatal(1,"ADDF3 WBUS");
+                1: if(dut.machine.fp750_wbus!==32'h4080) $fatal(1,"SUBF3 WBUS");
+                2: if(dut.machine.fp750_wbus!==32'h4170) $fatal(1,"MULF3 WBUS");
+                3: if(dut.machine.fp750_wbus!==3) $fatal(1,"EMODF integer WBUS");
+                4: if(dut.machine.fp750_wbus!==32'h4040) $fatal(1,"EMODF fraction WBUS");
+                default: $fatal(1,"Extra FP750 result cycle");
+            endcase
+            fp_writes<=fp_writes+1;
+        end
+    end endgenerate
     integer f,pixels,reads_before_vmb;
     string pcs_file;
     reg [31:0] fixture_data;
@@ -646,6 +664,25 @@ module mister_rom_console_tb #(
             command("E/I 3E","020062");
             if(!saw_revision) $fatal(1,"No revision word fetch");
             $display("PASS PCS load through CPU and CMI");
+            $finish;
+        end
+        if(FP750_CONTROL) begin
+            command("D/G 1 40C0",">>>"); // 1.5
+            command("D/G 2 4120",">>>"); // 2.5
+            command("D/G E 1F000",">>>");
+            command("D/P 2000 53525141",">>>"); // ADDF3 R1,R2,R3
+            command("D/P 2004 54525143",">>>"); // SUBF3 R1,R2,R4
+            command("D/P 2008 55525145",">>>"); // MULF3 R1,R2,R5
+            command("D/P 200C 52005154",">>>"); // EMODF R1,#0,R2,R6,R7
+            command("D/P 2010 5756",">>>");     // HALT
+            command("S 2000","00002013  06");
+            if(fp_writes!=5) $fatal(1,"Expected five FP750 output cycles, got %d",fp_writes);
+            command("E/G 3","00000003      00004180");
+            command("E/G 4","00000004      00004080");
+            command("E/G 5","00000005      00004170");
+            command("E/G 6","00000006      00000003");
+            command("E/G 7","00000007      00004040");
+            $display("PASS FP750 console arithmetic and WBUS results");
             $finish;
         end
         command("D/G 0 12345678",">>>");

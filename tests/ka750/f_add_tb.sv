@@ -1,0 +1,94 @@
+module f_add_tb;
+    reg [31:0] a,b;
+    reg subtract_a;
+    wire [31:0] result;
+    wire reserved,overflow,underflow;
+    ka750_f_add dut(.*);
+    task check(input [31:0] x,y,input sub,input [31:0] expected,input [2:0] flags);
+        begin
+            a=x;b=y;subtract_a=sub;#1;
+            if({reserved,overflow,underflow,result}!=={flags,expected})
+                $fatal(1,"a=%h b=%h sub=%b result=%h flags=%b",a,b,sub,result,{reserved,overflow,underflow});
+        end
+    endtask
+    wire [31:0] value;
+    wire byte_overflow;
+    ka750_cvtfb convert(.operand(a),.value(value),.overflow(byte_overflow));
+    task check_byte(input [31:0] x,expected,input ov);
+        begin
+            a=x;#1;
+            if({byte_overflow,value}!=={ov,expected})
+                $fatal(1,"CVTFB %h got %h V=%b",a,value,byte_overflow);
+        end
+    endtask
+    reg narrow_d;
+    wire [31:0] product;
+    wire product_overflow,product_underflow;
+    ka750_f_product mul(.a(a),.b(b),.narrow_d(narrow_d),.result(product),
+                        .overflow(product_overflow),.underflow(product_underflow));
+    task check_product(input [31:0] x,y,input narrow,input [31:0] expected,input [1:0] flags);
+        begin
+            a=x;b=y;narrow_d=narrow;#1;
+            if({product_overflow,product_underflow,product}!=={flags,expected})
+                $fatal(1,"MULF/CVTDF %h %h narrow=%b result=%h flags=%b",a,b,narrow,product,{product_overflow,product_underflow});
+        end
+    endtask
+    reg [7:0] extension;
+    wire [31:0] integral,fraction;
+    wire emod_v,emod_u;
+    ka750_emodf emod(.a(a),.b(b),.extension(extension),.integral(integral),
+        .fraction(fraction),.overflow(emod_v),.underflow(emod_u));
+    task check_emod(input [31:0] x,y,input [7:0] ext,input [31:0] whole,frac,input [1:0] flags);
+        begin
+            a=x;b=y;extension=ext;#1;
+            if({integral,fraction,emod_v,emod_u}!=={whole,frac,flags})
+                $fatal(1,"EMODF %h %h %h got %h %h %b",x,ext,y,integral,fraction,{emod_v,emod_u});
+        end
+    endtask
+    initial begin
+`ifdef EMOD_VECTORS
+        `include "emod_vectors.vh"
+`endif
+        check('h4080,'h4080,0,'h4100,0);
+        check('h4080,'h4080,1,0,0);
+        check('h4100,'h4080,1,'hc080,0);
+        check('h4080,'h3480,0,'h00014080,0);
+        check('h4080,'hffff347f,0,'h4080,0);
+        check('h4080,'h00014080,1,'h3500,0);
+        check('h8000,0,0,0,4);
+        check('hffff7fff,'hffff7fff,0,0,2);
+        check('h0080,'h00010080,1,0,1);
+        check('hffff007f,'h4080,0,'h4080,0);
+        check('haaaaaaaa,'haaaaaaaa,0,'haaaaab2a,0);
+        check('h55555555,'h55555555,0,'h555555d5,0);
+        check_byte('h4080,1,0);
+        check_byte('hffff407f,0,0);
+        check_byte('hffff43ff,127,0);
+        check_byte('h4400,128,1);
+        check_byte('hc400,-128,0);
+        check_byte('hc401,-129,1);
+        check_byte('h4480,256,1);
+        check_byte('h7fff,0,1);
+        check_product('h4080,'hc080,0,'hc080,0);
+        check_product('h40c0,'h40c0,0,'h4110,0);
+        check_product('h0080,'h4080,0,'h0080,0);
+        check_product('h0080,'h0080,0,0,1);
+        check_product('hffff7fff,'h4100,0,0,2);
+        check_product(0,'hffff7fff,0,0,0);
+        check_product('hc080,0,1,'hc080,0);
+        check_product('h4080,'h8000,1,'h00014080,0);
+        check_product('hffff40ff,'h8000,1,'h4100,0);
+        check_product('hffff7fff,'h8000,1,0,2);
+        check_emod('h40c0,'h40c0,0,2,'h3f80,0); // 1.5 * 1.5
+        check_emod('hc0c0,'h40c0,0,-2,'hbf80,0);
+        check_emod('h4080,'h4080,128,1,'h3480,0); // extension adds 2^-24
+        check_emod('h4080,'h4080,1,1,0,0); // discarded before normalization
+        check_emod(0,'h7fff,255,0,0,0);
+        check_emod('h5000,'h4080,0,'h80000000,0,2);
+        check_emod('hd000,'h4080,0,'h80000000,0,0);
+        check_emod('h0080,'h0080,0,0,0,1);
+        check_emod('h7fff,'h7fff,0,0,0,2);
+        $display("PASS EMODF, VAX F add, subtract, multiply, rounding, CVTFB, CVTDF and exceptions");
+        $finish;
+    end
+endmodule

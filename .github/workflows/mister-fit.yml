@@ -179,6 +179,17 @@ jobs:
       - name: Load DEC revision 98 through the CPU and verify SID
         if: matrix.suite == 'rom-console'
         run: PYTHONPATH=. python scripts/check_pcs_load.py
+      - name: Exercise FP750 arithmetic and conversion boundaries
+        if: matrix.suite == 'integration'
+        run: |
+          iverilog -g2012 -s f_add_tb -o /tmp/f_add_tb tests/ka750/f_add_tb.sv models/ka750/fpa/f_add.sv
+          vvp /tmp/f_add_tb
+      - name: Execute floating-point instructions from RAM through the ROM console
+        if: matrix.suite == 'integration'
+        run: python scripts/check_rom_console.py --fp750
+      - name: Run ECKAB FPA arithmetic, traps and condition codes with L0001 present
+        if: matrix.suite == 'rdm'
+        run: python scripts/run_native_dpm.py de e8 --fp750-control --serial-console
       - name: Boot DB0 through original BOOT58 and VMB on the sampled CPU
         if: matrix.suite == 'db0'
         run: python scripts/probe_native_boot.py --db0 --checkpoint --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-vmb --reuse
