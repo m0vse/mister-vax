@@ -1,6 +1,9 @@
 module init_tb;
     reg clk=0, reset=1, advance=0, external_enable=0;
     reg [13:0] external_address=0;
+    reg [1:0] panel_action=3;
+    reg panel_halt=0;
+    wire [31:0] scbb, fpd_offset, pc;
     wire [13:0] address;
     wire [79:0] word;
     wire present, parity_error, driven;
@@ -9,6 +12,8 @@ module init_tb;
     wire [2:0] ast_level;
     wire interrupt_stack;
     wire [3:0] depth;
+    wire processor_init, io_init, console_write, tu58_write;
+    wire [1:0] crar, trar;
     wire commit, flag1, clear_tb, clear_cache;
     wire [31:0] va, d, tb_address;
     wire [4:0] step_count;
@@ -76,17 +81,19 @@ module init_tb;
         end
         for(i=0;i<1024;i=i+1) begin test_address=i*4; tick(); end
         seed=0; verify_memory(1); advance=1;
-        enter('h879);
+        enter('h81d);
+        execute('h81d,0,1,0);
         advance=0; tick();
         if (long_literal !== 0) $fatal(1,"stalled literal loaded");
         advance=1; #1;
-        execute('h879,0,0,0);
-        execute('h87c,0,1,'h041f0000);
+        execute('h879,1,0,0);
+        execute('h87c,1,1,'h041f0000);
         if ({interrupt_stack,ipl} !== 6'h3f) $fatal(1,"PSL write");
-        execute('h868,0,1,'h00800000);
-        execute('h87a,1,1,0);
-        execute('h869,0,1,0);
-        execute('hbee,0,1,0);
+        execute('h868,1,1,'h00800000);
+        execute('h87a,2,1,0);
+        if (console_write !== 1 || crar !== 2) $fatal(1,"console receive select");
+        execute('h869,1,1,0);
+        execute('hbee,1,1,0);
         if (address !== 'h848) $fatal(1,"cache clear entry");
         tb_writes=0; cache_writes=0; cycles=0;
         while(address !== 'h86a && cycles<3000) begin
@@ -111,13 +118,45 @@ module init_tb;
         end
         if (!(&tb_seen) || !(&cache_seen) || d !== 0 || step_count !== 0)
             $fatal(1,"loop exit %h tb %d cache %d d %h step %h",address,tb_writes,cache_writes,d,step_count);
-        execute('h86a,0,1,'h04000000);
-        execute('h87a,1,1,0);
+        execute('h86a,1,1,'h04000000);
+        execute('h87a,2,1,0);
         if (ast_level !== 4 || word[24:20] !== 5'h1 || word[13:0] !== 'h7df ||
-            address !== 'h86b || parity_error !== 0 || depth !== 0)
+            address !== 'h86b || parity_error !== 0 || depth !== 1)
             $fatal(1,"PROCESS INIT entry");
+        if (processor_init !== 1 || io_init !== 1) $fatal(1,"PRINIT");
+        execute('h86b,1,1,3);
+        if (io_init !== 0 || processor_init !== 0) $fatal(1,"reset strobe stuck");
+        execute('h7df,1,1,768);
+        for(i=767;i>=0;i=i-1) begin
+            if (io_init !== 1 || processor_init !== 0) $fatal(1,"IOINIT %d",i);
+            execute('h7e0,1,1,i);
+        end
+        if (io_init !== 0 || d !== 0) $fatal(1,"IOINIT exit");
+        execute('h7e1,1,1,'h00800000);
+        if (tu58_write !== 1 || trar !== 2) $fatal(1,"TU58 receiver");
+        execute('h7e2,1,1,0);
+        execute('h7e3,1,1,'h00400000);
+        if (tu58_write !== 1 || trar !== 1) $fatal(1,"TU58 transmitter");
+        execute('h7e4,1,1,0);
+        execute('h87e,1,1,'h00c00000);
+        if (console_write !== 1 || crar !== 3) $fatal(1,"console halt select");
+        execute('h87f,1,1,'h00400000);
+        if (address !== 'h829 || {interrupt_stack,ipl,ast_level} !== 9'h1fc)
+            $fatal(1,"power-up dispatch");
+        execute('h829,1,1,'hffffffff);
+        if (scbb !== 'hffffffff || fpd_offset !== 3) $fatal(1,"M scratch writes");
+        execute('h81e,0,1,2);
+        if (pc !== 2) $fatal(1,"PC before HALT");
+        execute('h807,0,1,'h16);
+        if (address !== 1 || fpd_offset !== 'h16) $fatal(1,"console entry");
         advance=0; verify_memory(0);
-        $display("PASS INIT 0879 to 086B, PSL, 512 TB slots, 1024 cache lines, ASTLVL");
+        advance=1;
+        for(i=0;i<4;i=i+1) begin
+            panel_action=i[1:0];
+            enter('h81e); execute('h81e,0,1,2);
+            if (address !== 'h804+i) $fatal(1,"action %d",i);
+        end
+        $display("PASS INIT 081D to console entry 0001, TB/cache, PSL/ASTLVL, PRINIT, 768 IOINIT cycles and UART strobes");
         $finish;
     end
 endmodule

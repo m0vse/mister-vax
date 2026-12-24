@@ -28,13 +28,14 @@ module ka750_literal(
     wire short_lit = format_code == 1 &&
         (rotate[5:3] == 3'b110 || rotate == 6'h38 ||
          rotate == 6'h3a || rotate == 6'h3c || rotate == 6'h3e);
-    wire [31:0] shifter = short_lit ? rotated : 0;
+    wire minus_one = format_code == 0 && rotate == 6'h39;
+    wire [31:0] shifter = short_lit ? rotated : (minus_one ? 32'hffffffff : 0);
 
     // DQ bits select the destination independently of the ALU result.
     always @* begin
         driven = 0;
         wbus = 0;
-        if (short_lit || (format_code == 0 && rotate == 6'h16)) begin
+        if (short_lit || minus_one || (format_code == 0 && rotate == 6'h16)) begin
             case (word[57:50])
                 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
@@ -43,7 +44,7 @@ module ka750_literal(
                     driven = 1;
                     wbus = va + shifter;
                 end
-                8'hf9, 8'hfd: if (format_code == 0 &&
+                8'hf9, 8'hfd: if (format_code == 0 && !minus_one &&
                     (source == 6'h35 || source == 6'h36)) begin
                     driven = 1;
                     wbus = rbus;

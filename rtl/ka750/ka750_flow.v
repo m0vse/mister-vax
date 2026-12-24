@@ -16,6 +16,7 @@ module ka750_flow(
     output wire clear_cache, clear_tb,
     output wire [31:0] tb_address
 );
+    reg flag2;
     wire [5:0] op = word[30:25];
     reg second;
     assign clear_tb = execute && driven && op == 6'h29;
@@ -32,6 +33,7 @@ module ka750_flow(
         branch_mask = 0;
         case (but_code)
             6'h0c: branch_mask[0] = step_count == 1;
+            6'h12: branch_mask[2] = flag2;
             6'h17: branch_mask[1] = flag1;
             6'h28: branch_mask[0] = driven && wbus == 0;
             default: ;
@@ -44,6 +46,7 @@ module ka750_flow(
             va <= 0;
             d <= 0;
             flag1 <= 0;
+            flag2 <= 0;
             step_count <= 0;
         end else begin
             if (clear_tb) second <= !second;
@@ -55,6 +58,8 @@ module ka750_flow(
                 case (word[75:71])
                     5'h01: flag1 <= 0;
                     5'h09: flag1 <= 1;
+                    5'h02: flag2 <= 0;
+                    5'h0a: flag2 <= 1;
                     default: ;
                 endcase
                 if (driven && op == 8)

@@ -66,20 +66,25 @@ has an address, five four-digit groups and a final nibble. The leading
 padding nibble must be zero for this base-store reader. Both parity
 groups are checked. Sparse addresses remain undefined in simulation.
 
-The engine enters 0879 once, initializes PSL and calls the TB and cache
-routines. It returns through 084B, sets ASTLVL and reaches 086B. The
-test seeds every TB slot and cache index, checks each clear in order
+The engine enters 081D after the microverify call. It calls 0879,
+initializes PSL and runs the TB and cache routines. It returns through
+084B, sets ASTLVL, issues PRINIT at 086B, runs 768 IOINIT iterations
+and writes the TU58 and console register interfaces. It initializes
+SCBB and returns to the panel switch test at 081E. HALT sets PC to 2
+and the halt code to 16 hex before reaching console entry 0001. The
+test also checks the other three action dispatch addresses. It seeds every TB slot and cache index, checks each clear in order
 and reads everything back. The FPGA serializes each double-entry TB
 clear into two writes while holding the microinstruction. This is a
 functional implementation of the loop, without original phase timing.
 The cache exposes longword fills, lookups and index invalidation.
 Write-through, I/O snooping and CMI arbitration still need integration.
 
-CI uses synthetic words. A local run uses 22 rows from PDF pages 145,
-146, 147, 872 and 874. This exercises selected data paths. It does not
-execute PROCESS INIT, drive console registers, emulate every side
-effect or start from reset address zero. Service inputs are inactive
-in this engine and a parity fault stops retirement.
+CI uses synthetic words. The local run uses 34 rows from PDF pages
+134–135, 145–147, 872 and 874. The UART tests check address selection
+and write strobes. Serial data transfer and the downstream effects of
+reset still need integration. The engine implements selected data paths
+and does not yet execute from address zero or print a console prompt.
+Service inputs are inactive and a parity fault stops retirement.
 
 `python3 tools/cmt098.py --survey scan.txt` reports candidate rows in
 page-prefixed OCR text. Even a unique match with good parity can contain

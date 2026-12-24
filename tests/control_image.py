@@ -36,7 +36,7 @@ def init_rows():
     # Synthetic operations exercise the same register paths and call sites.
     # Unimplemented fields stay clear. These are not firmware words.
     def u(target, op=2, **fields):
-        offsets = dict(push=14, bus=20, data=31, but=42, alp=48, rot=58, msrc=64, misc=71, lit=76)
+        offsets = dict(push=14, bus=20, data=31, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
         value = target | (op << 25)
         for field, operand in fields.items():
             value |= operand << offsets[field]
@@ -46,6 +46,10 @@ def init_rows():
         return u(target, op, alp=0x3e4, rot=0x16, data=0x36 << 3, but=but, **fields)
 
     program = {
+        0x81d: u(0x879, push=1, misc=2, alp=0x370, rot=0x16),
+        0x829: u(1, but=2, msrc=14, spw=3, alp=0x370, rot=0x39),
+        0x81e: u(0x804, 0x24, lit=1, data=2, alp=0x370, rot=0x30, but=0x34),
+        0x807: u(1, lit=1, data=0x16, alp=0x370, rot=0x30, msrc=12, spw=3),
         0x879: u(0x87c, lit=3, data=0x041f0000 ^ 0xffffffff),
         0x87c: u(0x868, 0, alp=0x3f4, rot=0x16, data=0x35 << 3),
         0x868: u(0x87a, 0x12, lit=1, push=1, data=128, misc=0x14, alp=0x370, rot=0x34),
@@ -67,7 +71,15 @@ def init_rows():
         0x84b: u(0x87d, 0x3c, alp=0x370, rot=0x16),
         0x87d: u(0x86a, 0xb, alp=0x370, rot=0x16),
         0x86a: u(0x87a, 0x38, lit=1, push=1, data=4, alp=0x370, rot=0x32),
-        0x86b: u(0x7df, bus=1),
+        0x86b: u(0x7df, 0x14, bus=1, msrc=12, spw=3, lit=1, data=3, alp=0x370, rot=0x30),
+        0x7df: u(0x7e0, lit=1, data=3, alp=0x372, rot=0x36),
+        0x7e0: u(0x7e0, bus=3, alp=0x312, rot=0x39, but=0x28),
+        0x7e1: u(0x7e2, 0x13, lit=1, data=128, alp=0x370, rot=0x34),
+        0x7e2: u(0x7e3, 0x17, lit=1, alp=0x370, rot=0x34),
+        0x7e3: u(0x7e4, 0x13, lit=1, data=64, alp=0x370, rot=0x34),
+        0x7e4: u(0x87e, 0x17, alp=0x370, rot=0x16),
+        0x87e: u(0x87f, 0x12, lit=1, data=192, alp=0x370, rot=0x34),
+        0x87f: u(0x829, 0x16, lit=1, data=64, alp=0x370, rot=0x34, but=0x12),
     }
     for address, value in program.items():
         groups = f'{value:021X}'
