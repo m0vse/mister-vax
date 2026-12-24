@@ -1,0 +1,30 @@
+module f_add_tb;
+    reg [31:0] a,b;
+    reg subtract_a;
+    wire [31:0] result;
+    wire reserved,overflow,underflow;
+    ka750_f_add dut(.*);
+    task check(input [31:0] x,y,input sub,input [31:0] expected,input [2:0] flags);
+        begin
+            a=x;b=y;subtract_a=sub;#1;
+            if({reserved,overflow,underflow,result}!=={flags,expected})
+                $fatal(1,"a=%h b=%h sub=%b result=%h flags=%b",a,b,sub,result,{reserved,overflow,underflow});
+        end
+    endtask
+    initial begin
+        check('h4080,'h4080,0,'h4100,0);
+        check('h4080,'h4080,1,0,0);
+        check('h4100,'h4080,1,'hc080,0);
+        check('h4080,'h3480,0,'h00014080,0);
+        check('h4080,'hffff347f,0,'h4080,0);
+        check('h4080,'h00014080,1,'h3500,0);
+        check('h8000,0,0,0,4);
+        check('hffff7fff,'hffff7fff,0,0,2);
+        check('h0080,'h00010080,1,0,1);
+        check('hffff007f,'h4080,0,'h4080,0);
+        check('haaaaaaaa,'haaaaaaaa,0,'haaaaab2a,0);
+        check('h55555555,'h55555555,0,'h555555d5,0);
+        $display("PASS VAX F add, subtract, normalization, rounding and exceptions");
+        $finish;
+    end
+endmodule

@@ -92,7 +92,10 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
     wire tape_int_l;
     wire timer_service,timer_int_l,proc_init_l;
     wire dpm_uvctr;
-    assign external_wbus=rdm_wbus_drive & mic_wbus_drive &
+    wire [31:0] fp750_wbus;
+    wire [7:0] fp_opcode;
+    wire fp750_stall_l;
+    assign external_wbus=fp750_wbus & rdm_wbus_drive & mic_wbus_drive &
         (CONSOLE ? console_wbus & tape_wbus & timer_wbus & psl_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
     wire cf_stop_clock, cf_trace_enable, exec_read_valid,trap_clock_stop,match_clock_stop,cf_vbus_load;
@@ -174,7 +177,39 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         reg disabled=0;
         reg [5:0] wctrl=2;
         wire d_clk_l=b_clk_l | ~dpm_d_en;
-        always @(posedge m_clk_l) wctrl<=control_word[30:25];
+        // DEFIN.MIC FPA orders 1 and 6 strobe a single operand.
+        // ECKAB6 5565-5577 uses a wake-up strobe followed by a dual
+        // transfer. MBUS is inverted at the backplane.
+        reg [3:0] order=0;
+        reg [7:0] operation=0;
+        reg waiting=0;
+        reg [31:0] lhs=0,rhs=0;
+        wire [31:0] sum;
+        wire reserved,overflow,underflow;
+        ka750_f_add add(.a(lhs),.b(rhs),.subtract_a(operation==8'h42 || operation==8'h43),
+            .result(sum),.reserved(reserved),.overflow(overflow),.underflow(underflow));
+        wire [3:0] cc={sum[15],sum==0,overflow,1'b0};
+        assign fp750_wbus=order==4 && !waiting ? sum :
+                          order==5 && !waiting ? {28'hfffffff,cc} : 32'hffffffff;
+        assign fp750_stall_l=!waiting || disabled;
+        always @(posedge m_clk_l) begin
+            wctrl<=control_word[30:25];
+            order<=control_word[19:16];
+        end
+        always @(posedge d_clk_l or negedge mseq_init_l) begin
+            if(!mseq_init_l) begin
+                operation<=0;waiting<=0;lhs<=0;rhs<=0;
+            end else if(dpm_ird1) begin
+                operation<=fp_opcode;
+                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51);
+            end else if(!disabled) begin
+                if(order==3) begin
+                    lhs<=~shared_mbus;rhs<=resolved_wbus;waiting<=0;
+                end else if(order==1 || order==6) begin
+                    lhs<=~shared_mbus;
+                end
+            end
+        end
         always @(posedge d_clk_l or negedge mseq_init_l) begin
             if(!mseq_init_l) disabled<=0;
             else if(wctrl==6'h15) disabled<=!resolved_wbus[5];
@@ -182,6 +217,8 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         assign fp750_enabled_l=disabled;
     end else begin: no_fp750
         assign fp750_enabled_l=1'b1;
+        assign fp750_stall_l=1'b1;
+        assign fp750_wbus=32'hffffffff;
     end endgenerate
     // UBI03 E2/E4 latch BUS/FPA on M CLOCK and use EVEN output of 74S280.
     // High-NEXT parity follows the board which supplied the latched word.
@@ -458,7 +495,7 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         .pte_check_or_probe_h(mic_pte_probe),.wr_bus_err_int_l(mic_write_error_l),
         .corr_data_int_l(mic_corrected_data_l),.status_valid_h(mic_status_valid),
         .ub_req_h(mic_ub_request),.interrupt_inh_h(mic_interrupt_inh));
-    ka750_dpm dpm(.proc_init_l(proc_init_l),
+    ka750_dpm dpm(.fp_opcode(fp_opcode),.proc_init_l(proc_init_l),
         .sac_reset_h(reset),
         .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.uvctr_branch_h(dpm_uvctr),.m_clk_enable_h(dpm_m_en),
         .d_clk_enable_h(dpm_d_en),.dst_rmode_h(dpm_dst),.d_size_h(dpm_size),
@@ -505,7 +542,7 @@ module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN
         .mic_utrap_l(mic_utrap_l),
         .gen_dest_inh_l(mic_dest_inh_l),
         .fpa_trap_l(1'b1),
-        .fpa_stall_l(1'b1),
+        .fpa_stall_l(fp750_stall_l),
         .clk_ctrl_h(clk_ctrl_h),
         .wcs_present_l(1'b1),
         .b_clk_l(b_clk_l),

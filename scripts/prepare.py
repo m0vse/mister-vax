@@ -612,8 +612,10 @@ def prepare(model):
             text=replace_once(text,'wbus_h_out = _alu_wbus_h & _spa_wbus_h & _but_wbus_h;',
                 'wbus_h_out = _alu_wbus_h & _spa_wbus_h & _but_wbus_h & _ccc_wbus_h;')
             text=replace_once(text,'.ir_h(8\'h0),', '.ir_h(ccc_instruction_h),')
+            text=replace_once(text,'input proc_init_l,','input proc_init_l, output [7:0] fp_opcode,')
             text=replace_once(text,'msid msid_instance (',
                 '''wire [7:0] instruction_h;
+    assign fp_opcode=instruction_h;
     // MP01024 DPM10 E13 74LS374: IRD bus is registered on BUF M CLK L
     // before it reaches CCC. Direct wiring exposes the next opcode too soon.
     wire [7:0] ccc_instruction_h;
