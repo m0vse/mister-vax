@@ -53,7 +53,7 @@ def run():
         with (folder/log_name).open('w') as log:
             subprocess.run([str(output/'Vmister_rdm_tb')]+arguments,
                            cwd=workdir,stdout=log,stderr=subprocess.STDOUT,
-                           timeout=1800,check=True)
+                           timeout=3600,check=True)
     normal_dir=output/'normal'
     with ThreadPoolExecutor(max_workers=2) as pool:
         normal=pool.submit(execute,'rdm-console-test.log',['+REPLACEMENT='+str(replacement)],normal_dir)

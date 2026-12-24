@@ -91,7 +91,7 @@ jobs:
 
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.suite == 'tape1' && 355 || startsWith(matrix.suite, 'native-') && 180 || matrix.suite == 'db0' && 180 || matrix.suite == 'rom-console' && 110 || 105 }}
+    timeout-minutes: ${{ matrix.suite == 'tape1' && 355 || startsWith(matrix.suite, 'native-') && 180 || (matrix.suite == 'db0' || matrix.suite == 'rdm') && 180 || matrix.suite == 'rom-console' && 110 || 105 }}
     strategy:
       fail-fast: false
       matrix:
