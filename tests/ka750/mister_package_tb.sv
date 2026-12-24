@@ -2,10 +2,10 @@
 // Replay the packaged binary files through the real emu byte downloader.
 // Only the external HPS transport and PLL are replaced with stimulus sources.
 `include "support/mister_pll_model.sv"
-module hps_io #(parameter CONF_STR="",VDNUM=2)(
-    output reg [1:0] img_mounted=0,output reg [63:0] img_size=0,
-    input [31:0] sd_lba[2],input [5:0] sd_blk_cnt[2],input [7:0] sd_buff_din[2],
-    input [1:0] sd_rd,sd_wr,output reg [1:0] sd_ack=0,output reg sd_buff_wr=0,
+module hps_io #(parameter CONF_STR="",VDNUM=3)(
+    output reg img_readonly=0,output reg [VDNUM-1:0] img_mounted=0,output reg [63:0] img_size=0,
+    input [31:0] sd_lba[VDNUM],input [5:0] sd_blk_cnt[VDNUM],input [7:0] sd_buff_din[VDNUM],
+    input [VDNUM-1:0] sd_rd,sd_wr,output reg [VDNUM-1:0] sd_ack=0,output reg sd_buff_wr=0,
     output reg [13:0] sd_buff_addr=0,output reg [7:0] sd_buff_dout=0,
     output [10:0] ps2_key,
     input clk_sys,inout [45:0] HPS_BUS,output [127:0] status,

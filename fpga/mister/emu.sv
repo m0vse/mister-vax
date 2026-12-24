@@ -18,20 +18,27 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     wire [7:0] ioctl_dout;
     // R actions pulse the selected status bit and close the OSD, so results
     // are immediately visible: https://mister-devel.github.io/MkDocs_MiSTer/developer/conf_str/
-    wire [1:0] img_mounted,sd_rd,sd_ack;
+    wire [2:0] img_mounted,sd_rd,sd_ack;
+    wire img_readonly,disk_unit,disk_rd,target_write;
+    wire [31:0] disk_lba;
     wire sd_buff_wr;
     wire [63:0] img_size;
     wire [13:0] sd_buff_addr;
     wire [7:0] sd_buff_dout;
-    wire [31:0] sd_lba[2];
-    wire [5:0] sd_blk_cnt[2];
-    wire [7:0] sd_buff_din[2];
+    wire [31:0] sd_lba[3];
+    wire [5:0] sd_blk_cnt[3];
+    wire [7:0] sd_buff_din[3];
+    assign sd_rd[1]=disk_rd && !disk_unit;
+    assign sd_rd[2]=disk_rd && disk_unit;
+    assign sd_lba[1]=disk_lba;
+    assign sd_lba[2]=disk_lba;
+    assign sd_blk_cnt[2]=0;
     assign sd_blk_cnt[1]=0;
     assign sd_buff_din[1]=0;
     assign sd_blk_cnt[0]=0;
     assign sd_buff_din[0]=0;
     localparam CONF_STR={"VAX750;;",
-        "S0,TAPBIN,TU58 cartridge;S1,DSKIMG,DB0 RP06 (read only);",
+        "S0,TAPBIN,TU58 cartridge;S1,DSKIMG,MASSBUS 0 (read only);S2,DSKIMG,MASSBUS 1 (writable);",
         "O[3:2],Boot device,A,B,C,D;",
         "O[18],Bootstrap ROMs,Later,Early;",
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
@@ -40,10 +47,10 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         "O[17],Console columns,80,132;",
         "R[9],Panel Reset;P1,Service;P1F1,RDM,Load register writes;",
         "P1R[10],Run CPU smoke tests;P1R[0],Core Reset (service);V,v0.8;"};
-    hps_io #(.CONF_STR(CONF_STR),.VDNUM(2)) hps_io (
+    hps_io #(.CONF_STR(CONF_STR),.VDNUM(3)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
-        .img_mounted(img_mounted),.img_size(img_size),.sd_lba(sd_lba),.sd_blk_cnt(sd_blk_cnt),
-        .sd_rd(sd_rd),.sd_wr(2'b0),.sd_ack(sd_ack),.sd_buff_addr(sd_buff_addr),
+        .img_mounted(img_mounted),.img_readonly(img_readonly),.img_size(img_size),.sd_lba(sd_lba),.sd_blk_cnt(sd_blk_cnt),
+        .sd_rd(sd_rd),.sd_wr({target_write,2'b0}),.sd_ack(sd_ack),.sd_buff_addr(sd_buff_addr),
         .sd_buff_wr(sd_buff_wr),.sd_buff_dout(sd_buff_dout),.sd_buff_din(sd_buff_din),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
         .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout),
@@ -113,13 +120,23 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .buffer_write(sd_buff_wr),.blocked(tape_download_wait),
         .busy(mount_busy),.valid(mount_valid),.address(mount_address),
         .data(mount_data),.changed(media_changed),.bad(mount_bad));
-    // Raw read-only RP06 media. Reject partial sectors and images
-    // beyond 815 cylinders instead of truncating the host's size.
-    reg [18:0] disk_blocks=0;
+    // Unit zero accepts short boot images. Only full removable or
+    // fixed-drive images may be selected as a writable target.
+    reg [19:0] disk_blocks=0,target_blocks=0;
+    reg target_locked=1;
+    wire [19:0] blocks=img_size[28:9];
+    wire aligned=img_size[63:29]==0 && img_size[8:0]==0;
+    wire full_pack=blocks==131680 || blocks==171798 || blocks==242606 ||
+                   blocks==340670 || blocks==500384 || blocks==1008000;
     always @(posedge clk_sys) begin
-        if(asynchronous_reset) disk_blocks<=0;
-        else if(img_mounted[1])
-            disk_blocks<=(img_size<=64'd174423040 && img_size[8:0]==0) ? img_size[27:9] : 0;
+        if(asynchronous_reset) begin disk_blocks<=0;target_blocks<=0;target_locked<=1;end
+        else begin
+            if(img_mounted[1]) disk_blocks<=aligned && (blocks<=340670 || full_pack) ? blocks : 0;
+            if(img_mounted[2]) begin
+                target_blocks<=aligned && full_pack ? blocks : 0;
+                target_locked<=img_readonly || !aligned || !full_pack;
+            end
+        end
     end
     wire cartridge_downloading=mount_busy || (downloading && ioctl_index[5:0]==2);
     wire tape_wr=mount_busy ? mount_valid : ioctl_wr;
@@ -304,8 +321,10 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     always @(posedge clk_sys) usec_divider<=usec_divider==24 ? 0 : usec_divider+1'b1;
     ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1),.MAIN_RAM(1)) machine(
         .ram_bytes(ram_bytes),.memory_power_reset(asynchronous_reset | ram_reconfigure),.boot_rom_early(status[18]),
-        .disk_blocks(disk_blocks),.disk_change(img_mounted[1]),.disk_lba(sd_lba[1]),
-        .disk_rd(sd_rd[1]),.disk_ack(sd_ack[1]),.disk_offset(sd_buff_addr),
+        .disk_blocks(disk_blocks),.disk_change(img_mounted[1]),.disk_lba(disk_lba),
+        .target_blocks(target_blocks),.target_change(img_mounted[2]),.target_locked(target_locked),
+        .disk_unit(disk_unit),.target_write(target_write),.target_byte(sd_buff_din[2]),
+        .disk_rd(disk_rd),.disk_ack(disk_unit ? sd_ack[2] : sd_ack[1]),.disk_offset(sd_buff_addr),
         .disk_wr(sd_buff_wr),.disk_byte(sd_buff_dout),
         .ram_request(ram_request),.ram_write(ram_write),
         .ram_word_address(ram_word_address),.ram_write_data(ram_write_data),

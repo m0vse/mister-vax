@@ -4,7 +4,9 @@
 module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     input reference_osc, host_clk, reset, write,
     input [23:0] ram_bytes,
-    input [18:0] disk_blocks,input disk_change,
+    input [19:0] target_blocks,input target_change,target_locked,
+    output disk_unit,target_write,output [7:0] target_byte,
+    input [19:0] disk_blocks,input disk_change,
     output [31:0] disk_lba,output disk_rd,input disk_ack,
     input [13:0] disk_offset,input disk_wr,input [7:0] disk_byte,
     input memory_power_reset,boot_rom_early,
@@ -55,7 +57,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [3:0] ubi_device_br_h;
     wire cpu_ram_request,cpu_ram_write,cpu_ram_ready;
     wire dma_ram_request,dma_ram_write,dma_ram_ready;
-    wire mba_request,mba_ready,combined_request,combined_write,combined_ready;
+    wire mba_write,mba_request,mba_ready,combined_request,combined_write,combined_ready;
     wire [21:0] mba_address,combined_address;
     wire [31:0] mba_data,combined_data;
     wire [3:0] mba_be,combined_be;
@@ -203,7 +205,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         ka750_ram_arbiter adapters(.clk(host_clk),.reset(reset),
             .cpu_request(dma_ram_request),.cpu_write(dma_ram_write),.cpu_address(dma_ram_address),
             .cpu_data(dma_ram_data),.cpu_be(dma_ram_be),.cpu_ready(dma_ram_ready),
-            .dma_request(mba_request),.dma_write(1'b1),.dma_address(mba_address),
+            .dma_request(mba_request),.dma_write(mba_write),.dma_address(mba_address),
             .dma_data(mba_data),.dma_be(mba_be),.dma_ready(mba_ready),
             .ram_request(combined_request),.ram_write(combined_write),.ram_address(combined_address),
             .ram_data(combined_data),.ram_be(combined_be),.ram_ready(combined_ready));
@@ -272,6 +274,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             .write_data(write_data),.byte_enable(byte_enable),.ready(ready),.read_data(read_data),
             .response_status(response_status),.transactions());
         ka750_rh750 adapter(.clk(host_clk),.reset(!mseq_init_l),.io_init(io_init),
+            .target_blocks(target_blocks),.target_change(target_change),.target_locked(target_locked),
+            .unit(disk_unit),.target_write(target_write),.target_byte(target_byte),
+            .dma_read_data(checked_ram_data),.dma_write(mba_write),
             .disk_blocks(disk_blocks),.disk_change(disk_change),.disk_lba(disk_lba),.disk_rd(disk_rd),
             .disk_ack(disk_ack),.disk_offset(disk_offset),.disk_wr(disk_wr),.disk_byte(disk_byte),
             .dma_address(mba_address),.dma_request(mba_request),.dma_data(mba_data),.dma_be(mba_be),
@@ -280,6 +285,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             .write_data(write_data),.byte_enable(byte_enable),.ready(ready),
             .read_data(read_data),.response_status(response_status));
     end else begin: no_mba0
+        assign disk_unit=0;assign target_write=0;assign target_byte=0;assign mba_write=0;
         assign disk_lba=0;assign disk_rd=0;assign mba_request=0;
         assign mba_address=0;assign mba_data=0;assign mba_be=0;
         assign cmi_mba_data=32'hffffffff;
