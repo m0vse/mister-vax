@@ -40,11 +40,11 @@ module ka750_trap_requests(
 endmodule
 
 // UTR Table 2. Request number 1 has highest priority. A code of zero
-// means no request and the vector latch must remain disabled.
+// means no request and the microvector latch must remain disabled.
 module ka750_trap_priority(
     input [22:1] requests,
     output reg [4:0] number,
-    output reg [3:0] vector,
+    output reg [3:0] microvector,
     output inhibit
 );
     integer i;
@@ -53,18 +53,18 @@ module ka750_trap_priority(
         for (i=22; i>0; i=i-1)
             if (requests[i]) number = i[4:0];
         case (number)
-            1: vector = 0;
-            2: vector = 12;
-            3,4,5,6,9,19,20: vector = 8;
-            7,8: vector = {3'b001,number==8};
-            10,11: vector = {3'b101,number[0]};
-            12,13: vector = {3'b111,number[0]};
-            14,15: vector = {3'b011,!number[0]};
-            16: vector = 1;
-            17,18: vector = {3'b010,number[0]};
-            21: vector = 9;
-            22: vector = 13;
-            default: vector = 0;
+            1: microvector = 0;
+            2: microvector = 12;
+            3,4,5,6,9,19,20: microvector = 8;
+            7,8: microvector = {3'b001,number==8};
+            10,11: microvector = {3'b101,number[0]};
+            12,13: microvector = {3'b111,number[0]};
+            14,15: microvector = {3'b011,!number[0]};
+            16: microvector = 1;
+            17,18: microvector = {3'b010,number[0]};
+            21: microvector = 9;
+            22: microvector = 13;
+            default: microvector = 0;
         endcase
     end
     assign inhibit = |requests[18:1];
