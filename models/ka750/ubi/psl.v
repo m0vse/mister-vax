@@ -65,8 +65,11 @@ module ka750_psl(
     end
     always @(posedge m_clk_l or posedge reset)
         if(reset) wctrl<=2;else wctrl<=cs_wctrl_h;
-    always @(posedge d_clk_l or posedge init) begin
-        if(init) begin is<=0;current_mode<=0;previous_mode<=0;ipl<=0;hsipr<=0;ast_level<=0;end
+    // CMT098 INIT.MIC pp.147-148 loads PSL and ASTLVL before the
+    // processor-initialize pulse at 086B. Keep the programmed state.
+    // Request latches and the last granted priority still use init.
+    always @(posedge d_clk_l or posedge reset) begin
+        if(reset) begin is<=0;current_mode<=0;previous_mode<=0;ipl<=0;hsipr<=0;ast_level<=0;end
         else case(wctrl)
             6'h00: begin
                 is<=wbus_h[26];current_mode<=wbus_h[25:24];

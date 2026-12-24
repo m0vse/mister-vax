@@ -980,7 +980,13 @@ module mister_rom_console_tb #(
         // A ready TX with IE rising interrupts once via SCB+FC. The
         // original interrupt microcode acknowledges T INT before REI.
         // A second entry hits a distinct HALT instead of looping forever.
-        command("D/P 1FFC 011304DA",">>>"); // MTPR #4,ASTLVL after START initializes the CPU
+        // Read the state left by INIT.MIC before any guest setup. REI
+        // leaves the interrupt stack for kernel mode at IPL zero.
+        command("D/P 1FF8 13DB56DC",">>>"); // MOVPSL R6, MFPR #ASTLVL,R7
+        command("D/P 1FFC 257",">>>");      // R7, REI
+        command("D/I 0 3600",">>>");        // KSP
+        command("D/P 3500 2000",">>>");
+        command("D/P 3504 0",">>>");
         command("D/I 11 2600",">>>");
         command("D/I 4 31DC",">>>");
         command("D/G E 3500",">>>");
@@ -993,7 +999,10 @@ module mister_rom_console_tb #(
         command("D/P 2000 DA1200DA",">>>"); // MTPR #0,IPL
         command("D/P 2004 01012251",">>>"); // MTPR R1,TXCS, NOP, NOP
         command("D/P 2008 002200DA",">>>"); // MTPR #0,TXCS, HALT
-        command("S 1FFC","0000200C  06");
+        command("S 1FF8","0000200C  06");
+        command("E/G 6","00000006      041F0000");
+        command("E/G 7","00000007      00000004");
+        $display("PASS original INIT sets IS, IPL and ASTLVL before START");
         command("E/G 4","00000004      00000001");
         $display("PASS single TX interrupt through SCB and REI");
         // BPT selects the interrupt stack via SCB+2C bit 0. On a KA750

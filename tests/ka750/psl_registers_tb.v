@@ -53,9 +53,22 @@ module psl_registers_tb;
         utrap_l=0;#1;if(vector!==7)$fatal(1,"INT must release vector for microtrap");utrap_l=1;
         branch=1;#1;branch=0;select(2);
         if(pending_l!==1)$fatal(1,"Power fail request was not acknowledged");
+        // INIT.MIC explicitly programs these registers before PROC INIT.
+        select(0);data=32'h041f0000;tick;
+        select(6'h38);data=32'h04000000;tick;
+        select(6'h3c);data=0;tick;
+        write_l=0;#1;write_l=1;#1;
+        if(!dut.write_error_pending)$fatal(1,"Missing write-error pulse");
         proc_init_l=0;#1;proc_init_l=1;select(2);
-        if(pending_l!==1)$fatal(1,"Processor initialize did not clear request state");
-        select(6'h10);if(vector!==0)$fatal(1,"IS/CURMODE vector after initialize");
+        if(pending_l!==1 || dut.write_error_pending!==0)
+            $fatal(1,"Processor initialize did not clear request state");
+        select(4);if(out[26:22]!==5'b10000 || out[20:16]!==31)
+            $fatal(1,"Lost INIT PSL %h",out);
+        select(6'h3a);if(out[26:24]!==4)$fatal(1,"Lost INIT ASTLVL");
+        select(6'h10);if(vector!==4)$fatal(1,"Lost interrupt stack selection");
+        select(0);data=0;tick;
+        select(6'h38);data=0;tick;
+        select(6'h10);if(vector!==0)$fatal(1,"IS/CURMODE vector after explicit PSL write");
         select(6'h37);data=32'h00400000;#1;
         if(vector!==1)$fatal(1,"REI valid AST vector %b",vector);
         data=32'h01010000;#1;

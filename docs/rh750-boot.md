@@ -288,3 +288,23 @@ iterations. Check R5 as well as HALT because both paths end at 80006A60.
 A separate loop at 8000569B builds seven P0 PTEs with BISL3 and executes
 MOVC3 at 80005766. It checks all 896 destination longwords and all seven
 modified bits. Neither reduced program requires VMS distribution media.
+
+## Preserving the console initialization state
+
+EK-KA750-TD-002 (PDF page 108), CMT098 INIT.MIC printed pages 147–148
+and CONSOL.MIC page 173 describe the console START sequence. WCTRL
+writes PSL=041F0000 and ASTLVL=4 before CS 086B issues processor
+initialize. MP01024 UBI15 shows PROC INIT L at E98 pin 10.
+The general description of PROC INIT in EK-GA750-RM-001 p.149 says
+internal registers are cleared. Clearing all INT state at this point
+contradicts the CPU description and erases the preceding register
+writes. The model retains the WCTRL-programmed fields and clears the
+interrupt request latches and bus grant history. Reset still clears
+the whole device.
+
+On hardware build 18c2e5d, MOVPSL immediately after START read zero.
+The sampled RTL at CS 086B had IS=1, IPL=1F and ASTLVL=4, then
+lost all three at 07DF as PROC INIT asserted. Retaining the registers
+gave MOVPSL=041F0000. The TX test now reads the original PSL and
+ASTLVL, then uses REI to switch from the interrupt stack to kernel
+mode at IPL zero before requesting a transmitter interrupt.
