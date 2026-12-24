@@ -52,11 +52,13 @@ module rdm_trap_halt_tb;
         if(trap_stop!==0)$fatal(1,"Trap halt disabled");
         control(8'h28);edge_m(14'h1805,0);
         if(trap_stop!==0)$fatal(1,"Ordinary microinstruction halted");
+        visibility=40'hf0e1d2c3b4;
         edge_m(14'h0028,1);
         if(trap_stop!==1)$fatal(1,"Microtrap did not latch halt");
         expect_vector(14'h0028);
-        trace=1;edge_m(14'h0123,0);
+        visibility=0;trace=1;edge_m(14'h0123,0);
         expect_vector(14'h0028);
+        if(dut.vbus!==40'hf0e1d2c3b4)$fatal(1,"Trap visibility was not captured at the vector edge");
         control(0);if(trap_stop!==0)$fatal(1,"Master halt disable did not release latch");
         edge_m(14'h1804,0);expect_vector(14'h1804);
         trace=0;control(8'h28);edge_m(14'h002f,1);expect_vector(14'h002f);
@@ -84,6 +86,6 @@ module rdm_trap_halt_tb;
         if(!scan_halt || address_drive!==14'h23)$fatal(1,"CSBUF was lost after DC LOW release");
         write_register(16'hf802,8'h60);
         if(scan_halt || address_drive!==14'h3fff)$fatal(1,"Exiting parity scan did not release CS");
-        $display("PASS: RDM trap capture, halt retention, visibility and parity scan");$finish;
+        $display("PASS: RDM real trap-vector capture, halt retention, visibility and parity scan");$finish;
     end
 endmodule

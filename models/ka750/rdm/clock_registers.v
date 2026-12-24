@@ -24,6 +24,8 @@ module rdm_clock_registers(
     reg [7:0] dcscr, rdctrl, match_hi, match_lo;
     reg [13:0] cs_trap;
     reg [39:0] vbus;
+    reg [39:0] trap_visibility;
+    reg trap_visibility_toggle=0,trap_visibility_seen=0;
     reg previous_b;
     reg [5:0] age;
     reg clock_known;
@@ -108,10 +110,19 @@ module rdm_clock_registers(
         else if(!microtrap_l || address_trap) trap_clock_stop<=1;
     end
     always @(posedge m_clk_l or posedge reset) begin
-        if (reset) cs_trap <= 0;
+        if (reset) begin
+            cs_trap <= 0;
+            trap_visibility_toggle <= 0;
+        end
         else if (!trap_clock_stop) begin
             if ((trap_enabled && (!microtrap_l || address_trap)) || dcscr[2] || cf_trace_enable)
                 cs_trap <= cs_address;
+            // ECKAC reads VBUS after a trap burst without issuing BUS_LOAD.
+            // Sample the vector with CSTRP, before the next address settles.
+            if (trap_enabled && !microtrap_l) begin
+                trap_visibility<=vbus_parallel;
+                trap_visibility_toggle<=~trap_visibility_toggle;
+            end
         end
     end
     always @(posedge host_clk) begin
@@ -121,6 +132,7 @@ module rdm_clock_registers(
             match_hi <= 0;
             match_lo <= 0;
             vbus <= 0;
+            trap_visibility_seen <= trap_visibility_toggle;
         end else begin
             if(write)case (address)
                 16'hf802: dcscr <= write_data;
@@ -138,6 +150,10 @@ module rdm_clock_registers(
             // The 74LS165 parallel inputs are live while SH/LD is low.
             // Hold the last captured values when the CF load is released.
             if(cf_vbus_load) vbus<=vbus_parallel;
+            if(trap_visibility_toggle!=trap_visibility_seen) begin
+                trap_visibility_seen<=trap_visibility_toggle;
+                vbus<=trap_visibility;
+            end
         end
     end
 endmodule

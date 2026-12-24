@@ -141,6 +141,13 @@ describes microtraps at the end of a microcycle and MIC vector selection.
 The exact L0006 circuit remains unrecovered; this implementation uses
 the documented clock/address/trap boundary.
 
+ECKAC 059–05E compares actual processor visibility after the trap burst.
+The original monitor reads the serial visibility register without issuing
+a separate BUS_LOAD. Capturing the visibility pins at the same M-clock
+edge as CSTRP preserves the trap vector and clock-inhibit signals before
+the next address settles. All six tests complete after original CPU ROM
+initialization.
+
 DPM21 (print set PDF p.39, E58/E50 DH through DA) also now supplies
 all sixteen DPM visibility scan signals from actual DPM/timer wiring.
 The remaining 24 scan positions belong to other boards. Test 014 still failed after connecting those signals because the original
