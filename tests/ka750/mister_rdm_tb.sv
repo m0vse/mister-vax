@@ -37,6 +37,12 @@ emu #(.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
 mister_ddram_model ddr(.clk(ddr_clk),.reset(rst),.address(ddr_address),.burst_count(ddr_burst),
  .be(ddr_be),.rd(ddr_rd),.we(ddr_we),.din(ddr_din),.busy(ddr_busy),.dout(ddr_dout),.dout_ready(ddr_valid));
 string transcript="";
+// Record bytes accepted by the paper terminal from either producer.
+// ROM initialization prints its prompt before RDM takes ownership.
+always @(posedge dut.clk_sys)
+ if (!dut.terminal_reset && dut.paper_ready && dut.terminal.tx_seen!=dut.active_toggle)
+  $display("TERM %02h",dut.active_data);
+
 // Sample the HPS wire independently, including start and stop bits.
 initial forever begin : serial_monitor
  reg [7:0] received,expected_byte;
@@ -236,7 +242,6 @@ always @(negedge clk)begin
   terminal_tail={terminal_tail[31:0],dut.rdm_tx_data};
   if(terminal_tail==40'h52444d3e20)rdm_prompt_seen=1; // RDM> followed by a space
   if(terminal_tail[31:0]==32'h4d49433e)begin mic_prompt_seen=1;mic_prompts=mic_prompts+1;end // MIC>
-  $display("TERM %02h",dut.rdm_tx_data);
  end
  previous_tx=dut.rdm_tx_toggle;
  if(diagnostic_active && dut.rdm.bus_wr && dut.rdm.bus_addr>=16'hf800)

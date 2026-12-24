@@ -178,7 +178,7 @@ jobs:
         run: python scripts/run_native_dpm.py 1 24 --rdm-board --cycle-limit 900000000
       - name: Check UART command input and byte-for-byte paper console output
         if: matrix.suite == 'rdm'
-        run: python scripts/run_native_dpm.py 90 94 --serial-console --reuse
+        run: python scripts/run_native_dpm.py 90 94 --initialize-cpu --serial-console --reuse
       - name: Uninterrupted tape 1 DI through the original MIC monitor
         if: matrix.suite == 'tape1'
         run: python scripts/run_native_dpm.py --full-pass --initialize-cpu --serial-console --cycle-limit 12000000000 --timeout 20100
