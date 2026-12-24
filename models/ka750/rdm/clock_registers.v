@@ -110,7 +110,8 @@ module rdm_clock_registers(
         if(reset) previous_dcs<=0;
         else previous_dcs<=in_dcs;
     end
-    wire address_trap=previous_dcs && !in_dcs;
+    // ECKAF 00C also tests a non-DCS address driven directly by CSAMR.
+    wire address_trap=!in_dcs && (previous_dcs || dcscr[7]);
     wire clear_trap_halt=reset || !trap_enabled;
     always @(posedge m_clk_l or posedge clear_trap_halt) begin
         if(clear_trap_halt) trap_clock_stop<=0;
@@ -159,8 +160,10 @@ module rdm_clock_registers(
                 end
                 16'hf805: begin
                     match_hi <= write_data;
+                    // ECKAF 013 clocks the active-low CSAMR serial input
+                    // (bit 14) into VBUS on a rising bit 15.
                     if (write_data[7] && !match_hi[7])
-                        vbus <= {1'b0,vbus[39:1]};
+                        vbus <= {~write_data[6],vbus[39:1]};
                 end
             endcase
             // The 74LS165 parallel inputs are live while SH/LD is low.

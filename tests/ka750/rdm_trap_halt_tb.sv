@@ -68,6 +68,10 @@ module rdm_trap_halt_tb;
         expect_vector(14'h0310);
         control(0);edge_m(14'h1800,0);edge_m(14'h0390,0);
         if(trap_stop!==0)$fatal(1,"Disabled DCS departure halted");
+        write_register(16'hf802,8'h88);
+        control(8'h28);edge_m(14'h1000,0);
+        if(trap_stop!==1)$fatal(1,"Enabled trap halt missed a forced non-DCS address");
+        control(0);
         write_register(16'hf804,8'h01);
         write_register(16'hf805,8'h18);
         write_register(16'hf802,8'h01);
@@ -92,6 +96,16 @@ module rdm_trap_halt_tb;
         control(8'h28);visibility=40'h1111000000;edge_m(14'h003e,1);repeat(2)@(negedge clk);
         if(dut.vbus!==40'h1111000000)$fatal(1,"New burst failed to capture the trap visibility");
         control(0);
+        for(integer bit_number=0;bit_number<64;bit_number=bit_number+1) begin
+            write_register(16'hf805,8'h80);
+            write_register(16'hf805,8'h00);
+        end
+        if(dut.vbus!==40'hffffffffff)$fatal(1,"VBUS serial input did not shift in ones");
+        for(integer bit_number=0;bit_number<64;bit_number=bit_number+1) begin
+            write_register(16'hf805,8'hc0);
+            write_register(16'hf805,8'h40);
+        end
+        if(dut.vbus!==40'h0)$fatal(1,"VBUS serial input did not shift in zeros");
 
         // The scan must start from CSAMR and stop on parity at any word.
         write_register(16'hf804,8'h20);

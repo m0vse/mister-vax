@@ -658,7 +658,7 @@ The original monitor selects ECKAF on the DPM cartridge with
 `DI DM TE:1 6` (ECKAA §5.1.1). ECKAF 003 identifies CLK CTRL 0 and 1
 at F827 bits 6 and 7. Test 005 confirms that CLEAR CONTROL FILE
 clears the F803 latch and that selecting the RAM address reloads it.
-CI also covers 007–00B, 00D–011, 012, 018–01E, and 023–024.
+CI also covers 007–013, 018–01E, and 023–024.
 These cover DCS sequencing and address drivers, WD/WH, control-file
 strobes, and RDM CMI data and status.
 
@@ -671,3 +671,9 @@ on odd-parity high addresses.
 ECKAF 00B checks that the DCS leaves the unpopulated PCS address
 range undriven. The resulting open-collector bus value also leaves
 the original ECKAB 001 absent-PCS probe working.
+
+ECKAF 013 shifts both logic levels through the VBUS register before
+checking a parallel parity indication. Its CSAMR patterns identify
+bit 14 as the active-low serial input and bit 15 as the shift clock.
+ECKAF 00C also verifies that an enabled trap halt recognizes a
+non-DCS address forced directly from CSAMR.
