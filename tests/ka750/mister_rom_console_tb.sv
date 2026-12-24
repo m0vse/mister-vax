@@ -595,6 +595,9 @@ module mister_rom_console_tb #(
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;
         end
+        // DEC 1175XRVA, SID bits 15:8 identify the power-up microcode.
+        // Leave the hardware revision switches (bits 7:0) independent.
+        command("E/I 3E","0000003E      02005F");
         command("D/G 0 12345678",">>>");
         command("E/G 0","00000000      12345678");
         command("D/G 1 89ABCDEF",">>>");

@@ -172,6 +172,8 @@ jobs:
         run: |
           iverilog -g2012 -s rh750_tb -o /tmp/rh750_tb tests/ka750/rh750_tb.sv models/ka750/mba/rh750.sv
           vvp /tmp/rh750_tb
+          iverilog -g2012 -s pcs750_tb -o /tmp/pcs750_tb tests/ka750/pcs750_tb.sv models/ka750/pcs/pcs750.sv
+          vvp /tmp/pcs750_tb
           iverilog -g2012 -s tu58_swap_tb -o /tmp/tu58_swap_tb tests/ka750/tu58_swap_tb.sv fpga/mister/tu58_ddram.sv
           vvp /tmp/tu58_swap_tb
       - name: Boot DB0 through original BOOT58 and VMB on the sampled CPU
