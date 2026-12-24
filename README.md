@@ -83,5 +83,6 @@ The separate MiSTer fit now passes analyzed setup/hold/recovery/removal with zer
 - [Original-source index](docs/sources.md)
 - [Initial feasibility findings](docs/feasibility.md)
 - [Model roadmap and other implementations](docs/models.md)
+- [Independent KA750 RTL replacement roadmap](docs/ka750-independent-rtl.md)
 
 Upstream licensing and redistribution permissions remain to be established for derived firmware/RTL releases. Upstream commits are referenced as submodules; their contents are not relicensed here.

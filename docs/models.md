@@ -8,6 +8,11 @@
 | KA820 / VAX 8200 | Planned investigation; no RTL or build profile yet |
 | Other VAX machines | No support claimed |
 
+The current KA750 implementation will remain the active development target. An
+[independent KA750 replacement roadmap](ka750-independent-rtl.md) describes how
+to migrate the CPU RTL while retaining the project's diagnostic and MiSTer
+infrastructure.
+
 ## Additional implementation supplied by the user
 
 https://github.com/glennswest/vax is a VHDL VAX-11/780-labelled project aimed at Xilinx hardware, DDR4/DDR5 and PCIe. It was inspected separately; it is not the DEC COMET datapath and cannot supply a drop-in 11/750 gate-array or microcode implementation. Its README lists operand fetching, CALLS/CALLG/RET, exception handling and boot ROM as unfinished priorities. Its RTL also contains TODOs for exception/interrupt handling and indexed addressing. Its claim of OpenVMS capability has not been verified here.
