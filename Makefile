@@ -25,10 +25,15 @@ test: build/control.hex init
 	vvp build/status
 	iverilog -g2012 -s tb_store_tb -o build/store rtl/ka750/*.v tests/tb_store_tb.sv
 	vvp build/store
+	iverilog -g2012 -s cache_tb -o build/cache rtl/ka750/ka750_cache.v tests/cache_tb.sv
+	vvp build/cache
 	iverilog -g2012 -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
 	vvp build/control
 
 lint:
+	verilator --lint-only --top-module ka750_engine rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_flow rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_cache rtl/ka750/ka750_cache.v
 	verilator --lint-only --top-module ka750_literal rtl/ka750/ka750_literal.v
 	verilator --lint-only --top-module ka750_control rtl/ka750/ka750_control.v
 	verilator --lint-only --top-module ka750_trap_requests rtl/ka750/ka750_traps.v
@@ -38,8 +43,8 @@ lint:
 
 .PHONY: synth
 synth: build/control.hex
-	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal; do \
+	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
-	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/control.hex" rtl/ka750/ka750_control.v; hierarchy -check -top ka750_control; synth -top ka750_control -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/control.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'

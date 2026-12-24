@@ -1,0 +1,69 @@
+// D, VA, step counter and branch inputs used by INIT and MP.INVALIDATE.TB.
+// CMT098 DEFIN.MIC, INIT.MIC pp.147-149 and MPRCHM.MIC MP.INVALIDATE.TB.
+// A double-entry clear is serialized over the single TB write port.
+// Hold the sequencer and all other registers until the second write.
+module ka750_flow(
+    input wire clk, reset, execute,
+    input wire [79:0] word,
+    input wire [5:0] but_code,
+    output wire commit,
+    output wire [31:0] wbus, long_literal,
+    output wire driven,
+    output reg [31:0] va, d,
+    output reg [4:0] step_count,
+    output reg flag1,
+    output reg [13:0] branch_mask,
+    output wire clear_cache, clear_tb,
+    output wire [31:0] tb_address
+);
+    wire [5:0] op = word[30:25];
+    reg second;
+    assign clear_tb = execute && driven && op == 6'h29;
+    assign tb_address = {va[31:10],second,va[8:0]};
+    assign commit = execute && (!clear_tb || second);
+    assign clear_cache = commit && driven && op == 6'h2d;
+
+    ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
+        .word(word), .va(va), .d(d), .long_literal(long_literal),
+        .wbus(wbus), .driven(driven));
+
+    // The branch sees the old flag and the decremented step count.
+    always @* begin
+        branch_mask = 0;
+        case (but_code)
+            6'h0c: branch_mask[0] = step_count == 1;
+            6'h17: branch_mask[1] = flag1;
+            6'h28: branch_mask[0] = driven && wbus == 0;
+            default: ;
+        endcase
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            second <= 0;
+            va <= 0;
+            d <= 0;
+            flag1 <= 0;
+            step_count <= 0;
+        end else begin
+            if (clear_tb) second <= !second;
+            if (commit) begin
+                if (driven && (op == 6'h25 || op == 6'h29 || op == 6'h2d))
+                    va <= wbus;
+                if (driven && word[49] && word[77:76] != 3)
+                    d <= wbus;
+                case (word[75:71])
+                    5'h01: flag1 <= 0;
+                    5'h09: flag1 <= 1;
+                    default: ;
+                endcase
+                if (driven && op == 8)
+                    step_count <= wbus[4:0];
+                else if (but_code == 6'h0c || word[75:71] == 5'h13)
+                    step_count <= step_count - 1'b1;
+                else if (word[75:73] == 3'b101)
+                    step_count <= (5'd4 << word[72:71]) - 5'd2;
+            end
+        end
+    end
+endmodule

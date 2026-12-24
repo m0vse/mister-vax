@@ -17,6 +17,8 @@ inference. A Cyclone V fit and hardware test will require a board top.
 | Translation buffer | EK-KA750-TD-002 §2.5.4.1, figures 2-49 through 2-52 | Two groups of 256 entries, validity, parity, aliases, multiple hits and modified-bit traps |
 | CCS and microsequencer | EK-KA750-TD-002 §§2.3.1–2.3.5 and CMT098 DEFIN.MIC | 6K × 80 PROM, parity, nested calls, modulo-64 returns, IRD selection, service vectors and external addressing |
 | Literal register and selected ALP paths | CMT098 DEFIN.MIC, MACRO.MIC and INIT.MIC pp.147–148 | Inverted long literal, rotated short literals, R.S OR and XOR with zero, gated WBUS writes |
+| Microinstruction engine | CMT098 INIT.MIC pp.147–149 and MP.INVALIDATE.TB | D/VA arithmetic, step counter, FLAG1 and zero branches, both TB halves and complete cache initialization |
+| Direct-mapped cache | EK-KA750-TD-002 §2.5.5 | 1,024 longwords, aliases, replacement, byte and tag parity, invalidation |
 | DC630 register slice | EK-GA750-RM-001 pp.150–153, CMT098 INIT.MIC pp.147–148 | WBUS register operations, startup values and return checks |
 
 The control store accepts a logical 80-bit hex word per address. The
@@ -64,11 +66,20 @@ has an address, five four-digit groups and a final nibble. The leading
 padding nibble must be zero for this base-store reader. Both parity
 groups are checked. Sparse addresses remain undefined in simulation.
 
-The test enters 0879, checks the PSL write, follows the call to 087A
-and returns to 0869, then follows 0BEE to the boundary at 0848. It
-separately enters 086A, checks ASTLVL and follows the return to 086B.
-It does not run the intervening cache initialization, execute PROCESS
-INIT or implement every side effect. CI uses synthetic words.
+The engine enters 0879 once, initializes PSL and calls the TB and cache
+routines. It returns through 084B, sets ASTLVL and reaches 086B. The
+test seeds every TB slot and cache index, checks each clear in order
+and reads everything back. The FPGA serializes each double-entry TB
+clear into two writes while holding the microinstruction. This is a
+functional implementation of the loop, without original phase timing.
+The cache exposes longword fills, lookups and index invalidation.
+Write-through, I/O snooping and CMI arbitration still need integration.
+
+CI uses synthetic words. A local run uses 22 rows from PDF pages 145,
+146, 147, 872 and 874. This exercises selected data paths. It does not
+execute PROCESS INIT, drive console registers, emulate every side
+effect or start from reset address zero. Service inputs are inactive
+in this engine and a parity fault stops retirement.
 
 `python3 tools/cmt098.py --survey scan.txt` reports candidate rows in
 page-prefixed OCR text. Even a unique match with good parity can contain

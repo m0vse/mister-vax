@@ -36,22 +36,36 @@ def init_rows():
     # Synthetic operations exercise the same register paths and call sites.
     # Unimplemented fields stay clear. These are not firmware words.
     def u(target, op=2, **fields):
-        offsets = dict(push=14, bus=20, data=31, but=42, alp=48, rot=58, lit=76)
+        offsets = dict(push=14, bus=20, data=31, but=42, alp=48, rot=58, msrc=64, misc=71, lit=76)
         value = target | (op << 25)
         for field, operand in fields.items():
             value |= operand << offsets[field]
         return add_parity(value)
 
-    def zero(target, op, but=0):
-        return u(target, op, alp=0x3e4, rot=0x16, data=0x36 << 3, but=but)
+    def zero(target, op, but=0, **fields):
+        return u(target, op, alp=0x3e4, rot=0x16, data=0x36 << 3, but=but, **fields)
 
     program = {
         0x879: u(0x87c, lit=3, data=0x041f0000 ^ 0xffffffff),
         0x87c: u(0x868, 0, alp=0x3f4, rot=0x16, data=0x35 << 3),
-        0x868: u(0x87a, 0x12, lit=1, push=1, data=128, alp=0x370, rot=0x34),
-        0x87a: zero(1, 0x24, 2),
-        0x869: zero(0xbee, 0x16),
+        0x868: u(0x87a, 0x12, lit=1, push=1, data=128, misc=0x14, alp=0x370, rot=0x34),
+        0x87a: zero(1, 0x24, 2, misc=1),
+        0x869: u(0xbee, 0x16, alp=0x3e6, rot=0x16, data=0x36 << 3, misc=0x13),
         0xbee: zero(0x848, 0x25),
+        0x848: u(0xe4c, 0x12, push=1, misc=0x13, lit=1, data=64, rot=0x34, alp=0x370),
+        0x849: u(0xe4c, 0x25, push=1, misc=1, lit=1, data=128, rot=0x32, alp=0x372),
+        0xe4c: u(0xe54, 0x28, lit=1, data=4, alp=0x310, rot=0x36, msrc=0x1b),
+        0xe54: u(0xe54, 0x29, lit=1, data=4, alp=0x312, rot=0x36, but=0x0c),
+        0xe55: u(0xe54, 0x28, lit=1, data=4, alp=0x310, rot=0x36, but=0x17, misc=9),
+        0xe56: u(1, but=2),
+        0x84a: zero(0x84d, 0x16, push=1),
+        0x84d: u(0x87b, lit=1, push=1, data=4, alp=0x372, rot=0x36),
+        0x87b: zero(1, 0x25, 2),
+        0x84e: u(0x882, 0x2d, lit=1, data=4, alp=0x110, rot=0x30, msrc=0x1b),
+        0x882: u(0x84e, lit=1, data=1, alp=0x302, rot=0x30, but=0x28),
+        0x84f: u(1, but=2),
+        0x84b: u(0x87d, 0x3c, alp=0x370, rot=0x16),
+        0x87d: u(0x86a, 0xb, alp=0x370, rot=0x16),
         0x86a: u(0x87a, 0x38, lit=1, push=1, data=4, alp=0x370, rot=0x32),
         0x86b: u(0x7df, bus=1),
     }
