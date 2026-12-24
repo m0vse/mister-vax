@@ -474,8 +474,9 @@ byte for byte, at normal TU58 pacing. The later MS750 bootstrap looks for
 The preserved block-zero loader uses its count and starting block to begin
 reading the 23-block BOOT58.EXE from block eight. The longer probe uses
 accelerated tape pacing and an expanded cycle budget. With CON05, the
-probe observed 26 read requests, including all 23 loader sectors. The CPU
-then executed BOOT58 from C000 and reached its console input loop at C995.
+probe observed 26 read requests, including all 23 loader sectors. The CI
+checkpoint compares all 11,776 bytes in RAM at the first instruction fetch
+from C000. A longer run reached the loader's console input loop at C995.
 The transcript ends with `EH?`; the expected `BOOT58>` prompt and a disk
 boot remain open.
 

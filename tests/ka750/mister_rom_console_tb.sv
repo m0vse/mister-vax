@@ -26,6 +26,8 @@ module mister_rom_console_tb #(
     integer characters=0,rom_cycles=0;
     reg saw_init=0,saw_console=0;
     reg boot_probe=0,probe_active=0,boot_detail=0,checkpoint_only=0,checkpoint_seen=0,bootstrap_seen=0;
+    reg manual_loader=0,early_boot_rom=0;
+    reg loader_waiting_for_input=0;
     integer probe_cycles=0,boot_host_budget=40000000;
     wire [31:0] probe_pc={dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
                           dut.machine.mic.ADP.ADD1.pc_q_h,dut.machine.mic.ADP.ADD0.pc_q_h};
@@ -44,6 +46,12 @@ module mister_rom_console_tb #(
     integer previous_read_count=0;
     reg previous_boot_tape_rx=0;
     integer copy_word,copy_errors,rom_offset;
+    function automatic [31:0] probe_gpr(input integer index);
+        return {dut.machine.dpm.spad_r.gpr_24_h.stor[index],dut.machine.dpm.spad_r.gpr_24_l.stor[index],
+                dut.machine.dpm.spad_r.gpr_16_h.stor[index],dut.machine.dpm.spad_r.gpr_16_l.stor[index],
+                dut.machine.dpm.spad_r.gpr_8_h.stor[index],dut.machine.dpm.spad_r.gpr_8_l.stor[index],
+                dut.machine.dpm.spad_r.gpr_0_h.stor[index],dut.machine.dpm.spad_r.gpr_0_l.stor[index]};
+    endfunction
     always @(negedge clk) begin
         if(dut.reset || dut.boot_reset || dut.test_reset) previous_tx=dut.console_tx_toggle;
         else if(previous_tx!=dut.console_tx_toggle) begin
@@ -69,7 +77,7 @@ module mister_rom_console_tb #(
         // The new MS750 bootstrap reads the two directory sectors into
         // F600 and F800 while looking for a PCS loader. Observe DDR after
         // each completed call when the next READ has been accepted.
-        if(dut.rdm_tape_reads==2 && !first_directory_checked) begin
+        if(!early_boot_rom && dut.rdm_tape_reads==2 && !first_directory_checked) begin
             first_directory_checked=1;
             second_read_offset=dut.rdm.tape.offset;second_read_count=dut.rdm.tape.remaining;
             first_directory_errors=0;
@@ -81,7 +89,7 @@ module mister_rom_console_tb #(
                 end
             $display("BOOT DIRECTORY F600: mismatch=%0d next READ offset=%h count=%0d",first_directory_errors,second_read_offset,second_read_count);
         end
-        if(dut.rdm_tape_reads==3 && !second_directory_checked) begin
+        if(!early_boot_rom && dut.rdm_tape_reads==3 && !second_directory_checked) begin
             second_directory_checked=1;second_directory_errors=0;
             for(integer byte_index=0;byte_index<512;byte_index=byte_index+1)
                 if(ddr.memory[32'h1f00+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[second_read_offset+byte_index]) begin
@@ -154,7 +162,7 @@ module mister_rom_console_tb #(
             end
             // CON05 block zero loads its 23-block image from LBN 8 at C000.
             // Check RAM when the CPU first fetches from the image.
-            if(require_boot58 && dut.rdm_tape_reads>=26 && dut.machine.dpm_fetch &&
+            if(require_boot58 && dut.rdm_tape_reads>=(early_boot_rom ? 24 : 26) && dut.machine.dpm_fetch &&
                probe_pc>=32'hc000 && probe_pc<32'hc010 && !boot58_entry) begin
                 for(integer byte_index=0;byte_index<23*512;byte_index=byte_index+1)
                     if(ddr.memory[32'h1800+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[8*512+byte_index])
@@ -162,12 +170,21 @@ module mister_rom_console_tb #(
                 boot58_entry=1;
                 $display("BOOT58 ENTRY VERIFIED: PC=%h, all %0d preserved bytes in RAM",
                          probe_pc,23*512);
+                for(integer reg_number=0;reg_number<15;reg_number=reg_number+1)
+                    $display("BOOT58 REGISTER R%0d=%08h",reg_number,probe_gpr(reg_number));
             end
             if(bootstrap_seen && boot_detail && (probe_cycles<200000 || probe_cycles%1024==0 ||
                 (probe_pc>=32'hfd44 && probe_pc<32'hfe00)))
                 $display("BOOT PROM TRACE M=%0d CS=%h PC=%h IR=%h FETCH=%b WB=%h MB=%h WCTRL=%h BUS=%h",
                     probe_cycles,dut.cs,probe_pc,dut.machine.dpm.instruction_h,dut.machine.dpm_fetch,
                     dut.wbus,dut.mbus,dut.machine.control_word[30:25],dut.machine.control_word[24:20]);
+            if(boot_detail && probe_pc>=32'hc000 && probe_pc<32'hee00 &&
+               dut.machine.dpm_fetch && !loader_waiting_for_input)
+                $display("BOOT58 FETCH: PC=%08h CS=%04h IR=%02h",probe_pc,dut.cs,dut.machine.dpm.instruction_h);
+            if(probe_pc==32'hc995 && !loader_waiting_for_input) begin
+                loader_waiting_for_input=1;
+                $display("BOOT58 CONSOLE INPUT: PC=%08h",probe_pc);
+            end
             if((boot_detail && probe_cycles<20000) || probe_cycles%4096==0)
                 $display("BOOT TRACE M=%0d CS=%04h PC=%h MK=%b TRAP=%b READS=%0d WBUS=%h MBUS=%h MAD=%h CACHE=%h HIT=%b XBS=%b",
                   probe_cycles,dut.cs,{dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
@@ -337,6 +354,9 @@ module mister_rom_console_tb #(
     initial begin
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
+        manual_loader=$test$plusargs("VAX_BOOT_MANUAL_LOADER");
+        early_boot_rom=$test$plusargs("VAX_BOOT_EARLY_ROM");
+        dut.hps_io.controls[18]=early_boot_rom;
         checkpoint_only=$test$plusargs("VAX_BOOT_CHECKPOINT");
         require_rom_copy=$test$plusargs("VAX_BOOT_REQUIRE_COPY");
         require_tape_read=$test$plusargs("VAX_BOOT_REQUIRE_TAPE_READ");
@@ -357,7 +377,9 @@ module mister_rom_console_tb #(
         $display("ROM startup: %s",transcript);$fflush();
         if(boot_probe) begin
             transcript="";probe_active=1;
-            key("B");key(13);
+            key("B");
+            if(manual_loader)begin key("/");key("8");key("0");key("0");end
+            key(13);
             for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked) && (!require_tape_read || first_read_seen) && (!require_tape_data || first_payload_verified) && (!require_directory_copy || second_directory_checked) && (!require_boot58 || boot58_entry));pixels=pixels+4096)
                 repeat(4096) @(negedge clk);
             if(checkpoint_only && !checkpoint_seen)

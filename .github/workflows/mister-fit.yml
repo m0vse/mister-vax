@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic]
+        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,15 +134,15 @@ jobs:
           key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
       - uses: actions/cache/restore@v4
         id: verilator-cache
-        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
+        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-')
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Install pinned Verilator for the native monitor regression
-        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
+        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-')
         run: bash scripts/install_ci_verilator.sh
       - uses: actions/cache/save@v4
-        if: (matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic') && steps.verilator-cache.outputs.cache-hit != 'true'
+        if: (matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-')) && steps.verilator-cache.outputs.cache-hit != 'true'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
@@ -167,6 +167,9 @@ jobs:
       - name: Original ROM boot microverification, MS750 bootstrap and TU58 directory
         if: matrix.suite == 'rom-console'
         run: python scripts/probe_native_boot.py --checkpoint --require-rom-copy --require-tape-read --require-tape-data --require-directory-copy --reuse
+      - name: Execute the preserved BOOT58 image loaded by the native bootstrap
+        if: matrix.suite == 'rom-console'
+        run: python scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-boot58 --reuse
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py
@@ -176,10 +179,13 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: python scripts/run_native_dpm.py --required --jobs 4 --shard "${SUITE##*-}"
       - name: Required original ECKAC MIC board diagnostics
-        if: matrix.suite == 'native-mic'
-        run: |
-          python scripts/run_native_dpm.py --required --mic-board --jobs 4
-          python scripts/run_native_dpm.py 1 5 --mic-board --ddr-seed 750 --reuse
+        if: startsWith(matrix.suite, 'native-mic-')
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: python scripts/run_native_dpm.py --required --mic-board --jobs 4 --shards 2 --shard "${SUITE##*-}"
+      - name: Repeat early MIC diagnostics with varied DDR timing
+        if: matrix.suite == 'native-mic-0'
+        run: python scripts/run_native_dpm.py 1 5 --mic-board --ddr-seed 750 --reuse
       - name: Original PCS probe with varied RDM and DDR timing
         if: matrix.suite == 'native-dpm-1'
         run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --ddr-seed 750 --repeat 3 --reuse

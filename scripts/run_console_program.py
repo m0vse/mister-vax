@@ -77,11 +77,16 @@ def run(selected=None):
         programs += [('backward-branch',0x1500,'d00356 01 d756 12fc 00',{6:0}),
                      ('unaligned-backward-branch',0x1600,'d00356 d756 12fc 00',{6:0})]
         programs += [('byte-memory-autoincrement',0x1700,
-            'd08f0020000057 d08f4433221167 908faa87 908fbb87 908fcc87 908fdd87 d08f0020000056 d06650 00',
-            {0:0xddccbbaa,6:0x2000,7:0x2004})]
+            'd08f0020000057 d08f4433221167 908faa87 908fbb87 908fcc87 908fdd87 d08f0020000056 d06650 '
+            '9a8651 9a8652 9a8653 9a8654 00',
+            {0:0xddccbbaa,1:0xaa,2:0xbb,3:0xcc,4:0xdd,6:0x2004,7:0x2004})]
         programs += [('movc3',0x1800,
             'd08f0020000056 d08f0021000057 d08f0001020366 d08f04050607a604 28086667 d06758 d0a70459 00',
             {8:0x03020100,9:0x07060504})]
+        programs += [('calls',0x1900,
+            'd08f003000005e dd8fefbe0000 fb019f20190000 1114 '
+            '00000000000000000000 0000 d0ac0458 d06c59 04 00',
+            {8:0xbeef,9:1})]
         if selected:
             programs=[p for p in programs if p[0]==selected]
             if not programs:raise ValueError('Unknown RAM program: '+selected)

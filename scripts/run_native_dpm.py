@@ -62,7 +62,7 @@ def pcs_absent_probe(log):
 
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
-             initialize_cpu=False):
+             initialize_cpu=False, cycle_limit=500000000):
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
     (folder/'execution.json').write_text('{"status":"incomplete"}\n')
@@ -72,7 +72,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         if not target.exists():
             target.symlink_to(PROJECT/directory, target_is_directory=True)
     command = [str(executable), f'+MIC_START={start:X}', f'+MIC_END={end:X}',
-               '+CYCLE_LIMIT=500000000', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}',
+               f'+CYCLE_LIMIT={cycle_limit}', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}',
                f'+MIC_REPEAT={repeat_count}']
     if ddr_seed is not None:
         command.append(f'+DDR_TIMING_SEED={ddr_seed}')
@@ -128,6 +128,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
               'cartridge_sha256': sha256(tape),
               'command_phase_offset_cycles': phase_offset,
               'initialize_cpu': initialize_cpu,
+              'cycle_limit': cycle_limit,
               'real_tape_timing': real_tape_timing,
               'ddr_timing_seed': ddr_seed,
               'returncode': returncode, 'firmware_verified': firmware_verified, 'loaded_sha256': sha256(loaded), 'printed_tests': [f'{t:03X}' for t in tokens],
@@ -148,7 +149,8 @@ def main():
     parser.add_argument('start', nargs='?', type=lambda value: int(value, 16))
     parser.add_argument('end', nargs='?', type=lambda value: int(value, 16))
     parser.add_argument('--required', action='store_true')
-    parser.add_argument('--shard', type=int, choices=range(3), help='Run one of the three CI required-span groups')
+    parser.add_argument('--shard', type=int, help='Run one CI required-span group')
+    parser.add_argument('--shards', type=int, default=3, help='Number of CI required-span groups')
     parser.add_argument('--trace', action='store_true')
     parser.add_argument('--reuse', action='store_true')
     parser.add_argument('--jobs', type=int, default=2, help='Independent native diagnostic spans to run in parallel')
@@ -160,15 +162,22 @@ def main():
     parser.add_argument('--initialize-cpu', action='store_true',
                         help='Run original CPU ROM initialization before entering the RDM')
     parser.add_argument('--timeout', type=int, default=3600)
+    parser.add_argument('--cycle-limit', type=int, default=500000000,
+                        help='Maximum host-clock cycles before a diagnostic times out')
     args = parser.parse_args()
     if args.jobs<1: parser.error('--jobs must be positive')
+    if not 0<args.cycle_limit<2**31: parser.error('--cycle-limit must fit a positive signed 32-bit count')
+    if args.shards<1 or (args.shard is not None and not 0<=args.shard<args.shards):
+        parser.error('--shard must be between zero and --shards minus one')
     if args.required:
         if args.start is not None or args.end is not None or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
             parser.error('Use --required or an explicit span')
         spans = [(int(row['start'],16),int(row['end'],16)) for row in
                  json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_mic_spans' if args.mic_board else 'native_dpm_spans']]
         if args.shard is not None:
-            spans = spans[args.shard::3]
+            spans = spans[args.shard::args.shards]
+            if not spans:
+                parser.error('Selected shard has no required spans')
     else:
         if args.shard is not None:
             parser.error('--shard requires --required')
@@ -193,6 +202,8 @@ def main():
         folder = folder/f'ddr-seed-{args.ddr_seed}'
     if args.initialize_cpu:
         folder = folder/'initialized-cpu'
+    if args.cycle_limit!=500000000:
+        folder = folder/f'cycle-limit-{args.cycle_limit}'
     fingerprint = hashlib.sha256((ROOT/'reports/mister/inputs.json').read_bytes())
     for dependency in ('mister_rdm_tb.sv', 'mister_ddram_model.sv',
                        'tristate_startup_tb.sv', 'support/mister_pll_model.sv'):
@@ -205,7 +216,8 @@ def main():
         exe = compile_monitor(output,args.real_tape_timing)
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
-                               args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,args.ddr_seed,args.initialize_cpu) for start,end in spans]
+                               args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

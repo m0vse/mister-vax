@@ -8,7 +8,7 @@ DIAGNOSTICS = 'mister-fpga-diagnostics'
 REGRESSIONS = ('mister-regression-integration', 'mister-regression-rom-console',
                'mister-regression-rdm', 'mister-regression-native-dpm-0',
                'mister-regression-native-dpm-1', 'mister-regression-native-dpm-2',
-               'mister-regression-native-mic')
+               'mister-regression-native-mic-0', 'mister-regression-native-mic-1')
 
 
 def merge(source, output):
