@@ -17,3 +17,8 @@ class NativeDpmTranscriptTest(unittest.TestCase):
         transcript = b'ECKAA-V08.05  MIC(L0003)-V08.00\r\n01,02,\r\nMIC>'
         self.assertEqual(monitor_result(transcript,1,2,True),([1,2],True))
         self.assertFalse(monitor_result(transcript,1,2)[1])
+
+    def test_array_announcement_does_not_hide_errors(self):
+        transcript = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n81,\r\nTESTING ARRAY 0\r\n\r\n'
+        self.assertEqual(monitor_result(transcript+b'MIC>',0x81,0x81,True),([0x81],True))
+        self.assertFalse(monitor_result(transcript+b'?ERROR: 0116\r\nMIC>',0x81,0x81,True)[1])

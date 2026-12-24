@@ -83,7 +83,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     assign external_wbus=rdm_wbus_drive & mic_wbus_drive &
         (CONSOLE ? console_wbus & tape_wbus & timer_wbus & psl_wbus : 32'hffffffff);
     assign resolved_wbus=dpm_wbus & external_wbus;
-    wire cf_stop_clock, cf_trace_enable, exec_read_valid,trap_clock_stop,cf_vbus_load;
+    wire cf_stop_clock, cf_trace_enable, exec_read_valid,trap_clock_stop,match_clock_stop,cf_vbus_load;
     wire [7:0] exec_read_data;
     wire [31:0] holding;
     wire [5:0] execute_pointer;
@@ -103,7 +103,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire wd_read_valid;
     wire read_valid, write_valid, clock_stopped, dc_low;
     wire [1:0] requested_clk_ctrl;
-    wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop) ? 2'b00 : requested_clk_ctrl;
+    wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop || match_clock_stop) ? 2'b00 : requested_clk_ctrl;
     wire parity_scan_halt;
     reg cpu_osc_enabled=1;
     // DC LOW holds the SAC halt latch reset during a parity scan. Apply
@@ -352,7 +352,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .cs_parity_error(cs_par_error),.clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
         .address_drive(rdm_address_drive), .dcs_control(dcs_control),
-        .parity_scan_halt(parity_scan_halt),.trap_clock_stop(trap_clock_stop));
+        .parity_scan_halt(parity_scan_halt),.match_clock_stop(match_clock_stop),.trap_clock_stop(trap_clock_stop));
     assign write_valid = rd_write_valid | wd_write_valid | store_write_valid | cmi_rdm_write_valid;
     ka750_mic mic(
         .sac_reset_h(reset),.proc_init_l(proc_init_l),.b_clk_l(b_clk_l),.dpm_mcs_tmp_l(dpm_mcs),

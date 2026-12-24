@@ -19,6 +19,7 @@ module rdm_clock_registers(
     output [13:0] address_drive,
     output [7:0] dcs_control,
     output parity_scan_halt,
+    output reg match_clock_stop,
     output reg trap_clock_stop
 );
     reg [7:0] dcscr, rdctrl, match_hi, match_lo;
@@ -94,6 +95,11 @@ module rdm_clock_registers(
     // Observe the actual MIC UTRAP L signal at the microinstruction latch
     // edge, when the DPM drives the trap vector on the CS address bus.
     wire trap_enabled=rdctrl[3] && rdctrl[5];
+    // ECKAA SE SO and DCSCR HALT_ON_MATCH compare the live CS address
+    // independently of the sequential diagnostic-store address.
+    wire match_enabled=rdctrl[3] && dcscr[0] && !dcscr[7];
+    wire micro_match=match_enabled && cs_address=={match_hi[5:0],match_lo};
+    wire clear_match_halt=reset || !match_enabled;
     // ECKAA BURST_CLOCK p.197 and ECKAB C2–CD: with trap halt enabled,
     // the RDM stops at the address generated when a DCS micro-order exits
     // the diagnostic-store region, including an ordinary IRD1/IRDX branch.
@@ -109,13 +115,17 @@ module rdm_clock_registers(
         if(clear_trap_halt) trap_clock_stop<=0;
         else if(!microtrap_l || address_trap) trap_clock_stop<=1;
     end
+    always @(posedge m_clk_l or posedge clear_match_halt) begin
+        if(clear_match_halt) match_clock_stop<=0;
+        else if(micro_match) match_clock_stop<=1;
+    end
     always @(posedge m_clk_l or posedge reset) begin
         if (reset) begin
             cs_trap <= 0;
             trap_visibility_toggle <= 0;
         end
-        else if (!trap_clock_stop) begin
-            if ((trap_enabled && (!microtrap_l || address_trap)) || dcscr[2] || cf_trace_enable)
+        else if (!trap_clock_stop && !match_clock_stop) begin
+            if (micro_match || (trap_enabled && (!microtrap_l || address_trap)) || dcscr[2] || cf_trace_enable)
                 cs_trap <= cs_address;
             // ECKAC reads VBUS after a trap burst without issuing BUS_LOAD.
             // Sample the vector with CSTRP, before the next address settles.

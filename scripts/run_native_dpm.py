@@ -42,6 +42,8 @@ def monitor_result(transcript, start, end, mic_board=False):
         memory_report = b'\r\nMEMORY CONTROLLER = L0011\r\n' + b''.join(
             f'SLOT[{slot}] = 256KB\r\n'.encode() for slot in range(8))
         body = body.replace(b'7C,'+memory_report,b'7C,\r\n',1)
+        # ECKAC 081 identifies the physical array before exercising it.
+        body = body.replace(b'81,\r\nTESTING ARRAY 0\r\n', b'81,\r\n', 1)
     else:
         # ECKAB B4 and B5 are revision-reporting diagnostics. Accept only
         # their documented output at the corresponding test marker.

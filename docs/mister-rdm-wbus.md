@@ -620,3 +620,10 @@ The native boot probe enters `BOOT58>` with the original console's
 `B/800` command, types `LOAD VMB.EXE/START:200`, and checks that all
 20,480 bytes from CON05 LBNs 34–73 reach RAM beginning at address
 `0200`. The probe stops after BOOT58 returns to its prompt.
+
+ECKAA §5.1.6 and the DCSCR definition identify the stop-on-micromatch
+control. The RDM now compares the live control-store address on the M
+clock edge and captures CSTRP when it stops the clocks. Its read response
+is paced while the slower FPGA VAX clock runs to a match. ECKAC 081
+completed two stops at 1801 during the original array-0 test, then
+returned to the monitor prompt.

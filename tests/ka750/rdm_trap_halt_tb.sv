@@ -5,7 +5,7 @@ module rdm_trap_halt_tb;
     reg [7:0] data=0;
     reg [13:0] cs=0;
     reg vbus_load=0,parity_error=0;reg [39:0] visibility=0;
-    wire trap_stop,scan_halt;
+    wire trap_stop,match_stop,scan_halt;
     wire [13:0] address_drive;
     wire [7:0] result;
     always #5 clk=~clk;
@@ -16,7 +16,7 @@ module rdm_trap_halt_tb;
         .cs_parity_error(parity_error),.cs_address(cs),
         .vbus_parallel(visibility),.clk_ctrl_h(),.dc_low(),.rd_control(),.clock_stopped(),
         .micro_addr_inh_l(),.address_drive(address_drive),.dcs_control(),
-        .parity_scan_halt(scan_halt),.trap_clock_stop(trap_stop));
+        .parity_scan_halt(scan_halt),.match_clock_stop(match_stop),.trap_clock_stop(trap_stop));
     task write_register(input [15:0] reg_address,input [7:0] value);
         begin
             @(negedge clk);address=reg_address;data=value;write=1;
@@ -68,6 +68,19 @@ module rdm_trap_halt_tb;
         expect_vector(14'h0310);
         control(0);edge_m(14'h1800,0);edge_m(14'h0390,0);
         if(trap_stop!==0)$fatal(1,"Disabled DCS departure halted");
+        write_register(16'hf804,8'h01);
+        write_register(16'hf805,8'h18);
+        write_register(16'hf802,8'h01);
+        control(8'h08);edge_m(14'h1800,0);
+        if(match_stop!==0)$fatal(1,"Nonmatching address halted");
+        edge_m(14'h1801,0);
+        if(match_stop!==1 || trap_stop!==0)$fatal(1,"Address match did not independently halt");
+        expect_vector(14'h1801);
+        edge_m(14'h1811,0);expect_vector(14'h1801);
+        write_register(16'hf802,8'h00);
+        if(match_stop!==0)$fatal(1,"Disabling stop-on-match did not release the halt");
+        edge_m(14'h1801,0);
+        if(match_stop!==0)$fatal(1,"Disabled address match halted");
         // CF visibility load is level-sensitive, then retained.
         vbus_load=1;visibility=40'h123456789a;repeat(2)@(negedge clk);
         visibility=40'habcdef0123;repeat(2)@(negedge clk);

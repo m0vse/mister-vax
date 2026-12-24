@@ -31,13 +31,19 @@ localparam integer RECOVERY_MAX=PARITY_SCAN_CYCLES>CMI_RECOVERY_MAX ?
                                PARITY_SCAN_CYCLES : CMI_RECOVERY_MAX;
 reg [$clog2(RECOVERY_MAX+2)-1:0] maintenance_recovery=0;
 reg forced_run=0,forced_run_seen_clock=0;
+reg address_match_run=0;
+reg [5:0] match_read_phase=0;
+reg [7:0] rd_control=0;
 wire bus_rd,bus_wr,stack_wr,io_rd,io_wr;
 wire start_forced_run=bus_wr && bus_addr==16'hf802 && bus_data_out[7] &&
                       bus_data_out[6:5]==0 && bus_data_out[4];
 reg parity_scan_armed=0;
 wire start_parity_scan=parity_scan_armed && bus_wr && bus_addr==16'hf81e &&
                       (bus_data_out[6] && bus_data_out[3]);
-wire reply_ready=read_pending && maintenance_recovery==0;
+// While the divided VAX clock runs to a maintenance breakpoint, pace
+// firmware reads so an 8085 delay loop still spans the VAX operation.
+wire match_read_ready=!(address_match_run && rd_control[3]) || maintenance_clock_stopped || match_read_phase==0;
+wire reply_ready=read_pending && maintenance_recovery==0 && match_read_ready;
 wire [7:0] cpu_a,cpu_b,cpu_c,cpu_d,cpu_e,cpu_h,cpu_l;
 wire cpu_halted,cpu_inte,cpu_flag_z,cpu_flag_c,cpu_mask_55,cpu_mask_65,cpu_mask_75,cpu_rst75_pending,cpu_sod;
 wire [3:0] tx_valid,tx_irq,rx_irq,rx_enabled;
@@ -115,13 +121,17 @@ wire reset_n=!reset;
         .rst75_pending(cpu_rst75_pending), .sod(cpu_sod)
     );// The CPU pulses bus_rd once, then holds its address while waiting. Reply
 // after the synchronous memory output is valid, even after bus_rd drops.
-reg [7:0] rd_control=0;
 always @(posedge clk)begin
  if(reset)begin
   bus_ready<=0;read_pending<=0;maintenance_recovery<=0;forced_run<=0;forced_run_seen_clock<=0;
+  address_match_run<=0;match_read_phase<=0;
   terminal_rx_toggle<=0;terminal_tx_toggle<=0;fault<=0;rd_control<=0;parity_scan_armed<=0;
  end else begin
-  if(bus_wr && bus_addr==16'hf802)parity_scan_armed<=bus_data_out[7:3]==5'b11111;
+  match_read_phase<=match_read_phase+1'b1;
+  if(bus_wr && bus_addr==16'hf802)begin
+   parity_scan_armed<=bus_data_out[7:3]==5'b11111;
+   address_match_run<=(bus_data_out[7:5]==0) && bus_data_out[0];
+  end
   // ECKAB DA/DB starts a forced DCS run by writing uADINH, PARSTP and
   // PARCHK before its next FETCH. Preserve time for the slower VAX to
   // execute that sequence before the 8085 changes the DCS pointer.
