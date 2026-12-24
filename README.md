@@ -387,3 +387,20 @@ Only one 512-byte sector is buffered. The adapter checks the entire
 incomplete or out-of-order sectors. Mount and eject do not reset the
 processor. The sector test models hps_io signals. Actual HPS operation
 still requires a board test.
+
+### DD entry arithmetic
+
+CMT098 scan pp.215, 217, 245 and 255 supply the two- and three-operand
+integer add/subtract flows. ADDL2, ADDL3, SUBL2 and SUBL3 currently
+support register destinations, excluding PC. The arithmetic fixture
+uses delayed instruction fetches, immediate and register operands and
+checks N, Z, V and C against widened arithmetic in 144 boundary cases.
+Overflow traps and memory destinations are still open.
+
+The TU58 entries in SIMH's [older KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_old.bin)
+and [newer KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_new.bin)
+start with ADDL2 #256,SP and SUBL3 #512,SP,R7 respectively.
+The serial test deposits the DD identifier and newer opening instruction
+at FA00, sets SP to FA00, starts at FA02 and examines R7 for F800.
+HALT replaces PUSHR to isolate that instruction. This does not run the
+rest of the boot ROM or fetch a tape block with VAX code.

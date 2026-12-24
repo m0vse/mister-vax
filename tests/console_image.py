@@ -289,6 +289,11 @@ def start_program(u):
         0x832: u(0x722),
         0x722: u(0, but=4),
         # OS.RED sources, then MOVL to register and next IRD1.
+        # Register destinations for ADDL2/3 and SUBL2/3.
+        0x237: u(0, msrc=18, spw=1, size=3, data=(0x33 << 3) | 1, alp=0x10, but=4),
+        0x23d: u(0, 0x2e, msrc=18, spw=1, size=3, data=(0x31 << 3) | 1, alp=0x90, bus=0x1a, but=4),
+        0x251: u(0, msrc=18, spw=1, size=3, data=(0x33 << 3) | 2, alp=0x30, but=4),
+        0x25b: u(0, 0x2e, msrc=18, spw=1, size=3, data=(0x31 << 3) | 2, alp=0x80, bus=0x1a, but=4),
         0x100: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
         0x103: u(1, 0x2f, msrc=18, spw=3, rot=22, alp=0x125, size=3, but=1),
         0x102: u(0x48e, msrc=23, data=(0x36 << 3) | 4, alp=0x25, size=3),

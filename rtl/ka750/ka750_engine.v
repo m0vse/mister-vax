@@ -59,6 +59,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire irdx = but_code == 1 && ird_count < 2;
     wire unsupported_memory;
     wire [3:0] mode_offset;
+    // INTLOG.MIC tables on scan pp.245 and 255. ADDL3/SUBL3 use
+    // OS.RED twice. The second source moves the first from MDR to Q.
+    wire arithmetic = ir[7:2] == 6'b110000;
+    wire second_source = arithmetic && ir[0] && ird_count==0;
     wire unary = ir == 8'hd6 || ir == 8'hd7;
     wire first_reg = mode_offset == 0 && stream[11:8] != 15;
     // OS.RED and OS.WRT2 share the same offset encoding.
@@ -69,14 +73,19 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_dest = mov_shared;
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
-    wire destination_load = irdx && !unary && ird_count == 0;
+    wire destination_load = irdx && !unary && (ird_count == 0 || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
+    wire register_operand = mode_offset==0 && stream[3:0]!=15;
+    wire arithmetic_load = second_source ? mov_source : register_operand;
     wire recognized = native ? (conditional || stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
-                               (stream[7:0] == 8'hd0 && mov_source) ||
+                               ((stream[7:0] == 8'hd0 || stream[7:2] == 6'b110000) && mov_source) ||
                                (stream[7:1] == 7'h6b && first_reg)) :
-                      irdx ? (unary && ird_count == 0) ||
+                      irdx ? (unary && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (ir == 8'hd0 && (mov_finish || (destination_load && mov_dest))) : 1'b1;
-    wire [10:0] next_operand = unary ? (ir[0] ? 11'h265 : 11'h243) :
+    wire [10:0] math_target = ir[1] ? (ir[0] ? 11'h25b : 11'h251) :
+                                      (ir[0] ? 11'h23d : 11'h237);
+    wire [10:0] next_operand = second_source ? {7'h10,mode_offset} :
+                              arithmetic ? math_target : unary ? (ir[0] ? 11'h265 : 11'h243) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
                            conditional ? {8'h0b,mode_offset[2:0]} :
@@ -257,14 +266,23 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if (commit && driven && word[70:69] == 3)
             scratch[m_index] <= wbus;
         else if (commit && driven && (word[70:69] == 2 ||
-                 (word[70:69] == 1 && dsize == 2 && rs == 6'h31 && osr[7:4] == 5)))
+                 (word[70:69] == 1 && dsize == 2 && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
             scratch[r_index] <= wbus;
     end
-    wire [31:0] console_data, status_data;
+    wire [31:0] console_data, status_data, q;
+    // Subtract sets C on borrow. The result sign and both operand
+    // signs determine carry and overflow without a second full adder.
+    wire lhs_sign = ir[0] ? mbus[31] : rbus[31];
+    wire rhs_sign = ir[0] ? q[31] : mbus[31];
+    wire math_v = (lhs_sign ^ wbus[31]) && ((lhs_sign ^ rhs_sign) == ir[1]);
+    wire math_c = ir[1] ? (lhs_sign != rhs_sign ? rhs_sign : wbus[31]) :
+                          (lhs_sign == rhs_sign ? lhs_sign : !wbus[31]);
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         else if (commit && driven) begin
             if (word[30:25] == 0) nzvc <= wbus[3:0];
+            else if (arithmetic && native && word[70:69]==1 && word[77:76]==0)
+                nzvc <= {wbus[31],~|wbus,math_v,math_c};
             // MOVL uses CCOP2. C is preserved, V is cleared.
             else if (word[77:76] == 0 && word[32:31] == 2 && ir == 8'hd0 &&
                      word[70:69] == 1 && rs == 6'h31)
@@ -328,7 +346,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:4],nzvc}),
         .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
-        .driven(driven), .va(va), .d(d), .step_count(step_count), .flag1(flag1),
+        .driven(driven), .va(va), .d(d), .q(q), .step_count(step_count), .flag1(flag1),
         .branch_mask(flow_mask), .clear_cache(clear_cache), .clear_tb(clear_tb),
         .tb_address(tb_address));
     ka750_status status(

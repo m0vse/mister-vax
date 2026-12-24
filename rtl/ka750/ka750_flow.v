@@ -10,14 +10,13 @@ module ka750_flow(
     output wire commit,
     output wire [31:0] wbus, long_literal,
     output wire driven,
-    output reg [31:0] va, d,
+    output reg [31:0] va, d, q,
     output reg [4:0] step_count,
     output reg flag1,
     output reg [13:0] branch_mask,
     output wire clear_cache, clear_tb,
     output wire [31:0] tb_address
 );
-    reg [31:0] q;
     reg [4:0] position;
     wire dr_shift = word[57:54] == 9;
     wire shift_q = dr_shift || word[57:54] == 3;

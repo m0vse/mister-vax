@@ -33,7 +33,7 @@ module system_tb;
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({sd_rd,tape_error,tape_irq,tape_active} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>1800000 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>2000000 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -55,10 +55,15 @@ module system_tb;
         "D/P 200 5507D0",CRLF,">>>","D/P 1200 FFFFFFFF",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
         "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>",
         "D/G 6 5A5A",CRLF,">>>"};
-    localparam EXPECTED={COLD,CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>",
+    localparam RESTARTED={COLD,CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>",
         "E/G 5",CRLF,"      G      00000005      00000000",CRLF,">>>",
         "E/G 6",CRLF,"      G      00000006      00005A5A",CRLF,">>>",
         "E/P 200",CRLF,"      P      00000200      005507D0",CRLF,">>>"};
+    localparam EXPECTED={RESTARTED,
+        "D/G E FA00",CRLF,">>>","D/P FA00 8FC34444",CRLF,">>>",
+        "D/P FA04 200",CRLF,">>>","D/P FA08 575E",CRLF,">>>",
+        "S FA02",CRLF,CRLF,"0000FA0B  06",CRLF,">>>",
+        "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>"};
     localparam N=$bits(EXPECTED)/8, FIRST=$bits(COLD)/8;
     wire valid, bad, lost;
     wire [7:0] data;
@@ -119,8 +124,18 @@ module system_tb;
         command("E/G 6",42);
         command("E/P 200",42);
         repeat(100) tick();
-        if (count!=N || writes!=2) $fatal(1,"reset transcript or writes");
+        if (count!=$bits(RESTARTED)/8 || writes!=2) $fatal(1,"reset transcript or writes");
         $display("PASS CPU reset clears R5 boot flags and preserves R6 and physical RAM across microverify");
+        // DD header and SUBL3 #512,SP,R7. Stop before the next ROM opcode.
+        command("D/G E FA00",5);
+        command("D/P FA00 8FC34444",5);
+        command("D/P FA04 200",5);
+        command("D/P FA08 575E",5);
+        command("S FA02",21);
+        command("E/G 7",42);
+        repeat(100) tick();
+        if (count!=N || writes!=5 || pc!=='hfa0b) $fatal(1,"DD arithmetic");
+        $display("PASS serial START of isolated DD SUBL3 at FA02 with R7 readback");
         $finish;
     end
 endmodule
