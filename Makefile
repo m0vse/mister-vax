@@ -24,6 +24,8 @@ init: $(INIT_ROWS)
 	vvp build/init_cached
 	iverilog -g2012 -s power_tb -o build/power rtl/ka750/*.v tests/power_tb.sv
 	vvp build/power
+	iverilog -g2012 -s system_tb -o build/system rtl/ka750/*.v tests/system_tb.sv
+	vvp build/system
 
 test: control_banks init
 	iverilog -g2012 -s branch_tb -o build/branch rtl/ka750/ka750_branch.v tests/branch_tb.sv
@@ -54,6 +56,7 @@ test: control_banks init
 	vvp build/control
 
 lint:
+	verilator --lint-only --top-module ka750_system rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_main_memory rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_ddram rtl/ka750/ka750_ddram.v
 	verilator --lint-only --top-module ka750_cached_port rtl/ka750/*.v
@@ -77,3 +80,4 @@ synth:
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_system; synth -top ka750_system -run begin:fine; check -assert; stat'

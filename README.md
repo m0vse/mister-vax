@@ -2,8 +2,9 @@
 
 This branch starts a new VAX-11/750 implementation from DEC hardware
 descriptions and observed machine behaviour. It builds without external
-RTL, submodules, ROMs or operating system media. It currently contains
-tested components. There is no complete CPU or MiSTer image here yet.
+RTL, submodules, ROMs or operating system media. The partial CPU can power up, load a short program through its serial
+console and execute it from simulated external memory. There is no
+complete CPU or MiSTer image here yet.
 
 ## Running the checks
 
@@ -12,9 +13,27 @@ Run `make test` with Icarus Verilog, `make lint` with Verilator and
 inference. Run `sh bench/fit.sh` with Python 3 and Quartus on PATH for
 a standalone Cyclone V engine fit. It uses virtual pins, a nominal 50 MHz
 clock and a dense, deterministic 6K × 80 synthetic ROM to prevent sparse
-test data from distorting the storage estimate. It excludes separate
-cache, translation store, trap logic and board peripherals. The timing
-report applies only to this benchmark. A board test needs a MiSTer top.
+test data from distorting the storage estimate. Use `sh bench/fit.sh system`
+to include the serial receiver, cache and DDR3 bridge. Both targets
+include the CPU's translation and trap logic. Neither includes a MiSTer
+board wrapper or its clocks, video and HPS connections.
+
+### Integrated power-up test
+
+`ka750_system` wires the CPU, UART and cached DDR3 port together.
+The maintenance address input is tied off. The FPGA starts the scratchpad
+at zero so the first cache save has defined parity. CPU reset leaves
+scratchpad contents intact for microverify to save and restore.
+The power-up value is an implementation choice.
+
+`tests/system_tb.sv` runs automatically in `make init`. It drives only
+external signals. It supplies an unlocked HALT panel, a minimal TU58
+cold flag and 2 MiB of simulated DDR3 with wait states. After the serial
+prompt it deposits MOVL #7,R5 and HALT at 200 hex, evicts the line by
+writing 1200 hex and requires an external read of 200. It starts at 200,
+checks the halt PC and reads back R5. A second run through the power-up
+sequence must clear R5 (CMT098 line 5352), preserve R6 and leave the
+program intact in memory. The TU58 data path and disk boot are still open.
 
 | Component | DEC reference | Verification |
 | --- | --- | --- |

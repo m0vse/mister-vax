@@ -1,0 +1,73 @@
+// KA750 with a physical serial console and cached external RAM.
+// reset resets the DDR interface too. cpu_reset leaves DDR running.
+// The external TU58 interface carries the register data on bits 23:16.
+`ifndef KA750_IMAGE
+`define KA750_IMAGE ""
+`endif
+module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434) (
+    input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
+    input wire [1:0] panel_action,
+    input wire rx,
+    output wire tx, framing, overrun,
+    input wire [7:0] base_page,
+    input wire [24:0] installed_bytes,
+    input wire [31:0] tu58_data, memscr,
+    output wire [31:0] wbus, pc,
+    output wire [13:0] address,
+    output wire [1:0] trar,
+    output wire [3:0] memscar,
+    output wire tu58_read, tu58_write, memscr_write, io_init,
+    output wire unsupported, parity_error, present,
+    output wire DDRAM_CLK,
+    input wire DDRAM_BUSY,
+    output wire [7:0] DDRAM_BURSTCNT,
+    output wire [28:0] DDRAM_ADDR,
+    input wire [63:0] DDRAM_DOUT,
+    input wire DDRAM_DOUT_READY,
+    output wire DDRAM_RD,
+    output wire [63:0] DDRAM_DIN,
+    output wire [7:0] DDRAM_BE,
+    output wire DDRAM_WE
+);
+    wire restarting = reset || cpu_reset;
+    wire rx_valid, rx_take;
+    wire [7:0] rx_data;
+    wire [31:0] va, memory_address, memory_write_data, memory_read_data;
+    wire [3:0] memory_lanes, caer;
+    wire memory_request, memory_write, memory_ready, memory_fault;
+    wire force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
+    ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
+        .clk(clk), .reset(restarting), .rx(rx), .take(rx_take), .valid(rx_valid),
+        .data(rx_data), .overrun(overrun), .framing(framing));
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS)) cpu(
+        .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
+        .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
+        .panel_halt(panel_halt), .panel_locked(panel_locked),
+        .rx_valid(rx_valid), .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(),
+        .memscr(memscr), .memscar(memscar), .memscr_write(memscr_write),
+        .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),
+        .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
+        .parity_error(parity_error), .unsupported(unsupported),
+        .memory_request(memory_request), .memory_write(memory_write),
+        .memory_address(memory_address), .memory_write_data(memory_write_data),
+        .memory_read_data(memory_read_data), .memory_lanes(memory_lanes),
+        .memory_ready(memory_ready), .memory_fault(memory_fault),
+        .clear_cache(clear_cache), .va(va), .cache_disabled(cache_disabled),
+        .cache_write_only(cache_write_only), .force_parity(force_parity),
+        .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(), .ir(), .osr(),
+        .scbb(), .fpd_offset(), .word(), .depth(), .commit(), .driven(), .d(),
+        .long_literal(), .step_count(), .ipl(), .software_level(), .ast_level(),
+        .interrupt_stack(), .flag1(), .processor_init(), .console_write(), .crar(),
+        .clear_tb(), .tb_address());
+    ka750_main_memory memory(
+        .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
+        .installed_bytes(installed_bytes), .request(memory_request), .writing(memory_write),
+        .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
+        .ready(memory_ready), .read_data(memory_read_data), .fault(memory_fault),
+        .clear_cache(clear_cache), .clear_address(va[23:0]), .cache_disabled(cache_disabled),
+        .cache_write_only(cache_write_only), .force_parity(force_parity),
+        .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
+        .DDRAM_CLK(DDRAM_CLK), .DDRAM_BUSY(DDRAM_BUSY), .DDRAM_BURSTCNT(DDRAM_BURSTCNT),
+        .DDRAM_ADDR(DDRAM_ADDR), .DDRAM_DOUT(DDRAM_DOUT), .DDRAM_DOUT_READY(DDRAM_DOUT_READY),
+        .DDRAM_RD(DDRAM_RD), .DDRAM_DIN(DDRAM_DIN), .DDRAM_BE(DDRAM_BE), .DDRAM_WE(DDRAM_WE));
+endmodule

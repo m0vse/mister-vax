@@ -223,6 +223,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // TEMP0..7 are common to M and R. TEMP8..15 are separate.
     // M uses locations 0..15. R8..47 occupy 16..55.
     reg [31:0] scratch [0:55];
+    // Define FPGA power-up contents for the register save before MV.
+    // Unknown bits would also poison the parity of the saved cache lines.
+    // No reset write port: subsequent resets must preserve the registers.
+    integer slot;
+    initial for (slot=0;slot<56;slot=slot+1) scratch[slot]=32'b0;
     wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
     reg [3:0] rnum;
     reg [31:0] mdr;

@@ -1,0 +1,119 @@
+// Only external pins are driven. No microaddress injection or register seeding.
+module system_tb;
+    reg clk=0, reset=1, cpu_reset=0, rx=1;
+    wire tx, framing, overrun, unsupported, present, parity_error;
+    wire [31:0] pc, wbus;
+    wire [13:0] address;
+    wire [1:0] trar;
+    wire tu58_write;
+    reg [31:0] tu58_data='h00800000;
+    wire [28:0] location;
+    wire [63:0] payload;
+    wire [7:0] lanes, burst;
+    wire rd, wr;
+    reg [63:0] ram[0:262143];
+    integer delay_count=0, cycles=0, writes=0, reads=0;
+    wire busy=cycles[1:0]==0;
+    wire response=delay_count==1;
+    ka750_system #(.IMAGE("build/init.hex"), .BIT_CLOCKS(8)) dut(
+        .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
+        .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
+        .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
+        .memscr(32'b0), .tu58_data(tu58_data), .tu58_write(tu58_write),
+        .trar(trar), .wbus(wbus), .address(address), .unsupported(unsupported),
+        .parity_error(parity_error), .present(present),
+        .base_page(8'h30), .installed_bytes(25'h200000),
+        .DDRAM_BUSY(busy), .DDRAM_ADDR(location), .DDRAM_BURSTCNT(burst),
+        .DDRAM_DOUT(ram[location[17:0]]), .DDRAM_DOUT_READY(response),
+        .DDRAM_RD(rd), .DDRAM_DIN(payload), .DDRAM_BE(lanes), .DDRAM_WE(wr));
+    integer lane, count=0;
+    reg refetched=0;
+    always @(posedge clk) if (!reset) begin
+        cycles <= cycles+1;
+        if (tu58_write && trar==3) tu58_data <= wbus;
+        if (cycles>1800000 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+            $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
+        if (delay_count!=0) delay_count <= delay_count-1;
+        if ((rd || wr) && !busy) begin
+            if (rd===wr || delay_count!=0 || burst!==1 || location[28:18]!==11'h180)
+                $fatal(1,"bad DDR command %h at %h",location,address);
+            if (rd) begin
+                delay_count <= 5;
+                if(writes==2 && location[17:0]==64) refetched <= 1;
+                reads <= reads+1;
+            end else begin
+                for(lane=0;lane<8;lane=lane+1)
+                    if(lanes[lane]) ram[location[17:0]][lane*8+:8] <= payload[lane*8+:8];
+                writes <= writes+1;
+            end
+        end
+    end
+    localparam CRLF=16'h0d0a;
+    localparam COLD={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>",
+        "D/P 200 5507D0",CRLF,">>>","D/P 1200 FFFFFFFF",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
+        "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>",
+        "D/G 6 5A5A",CRLF,">>>"};
+    localparam EXPECTED={COLD,CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>",
+        "E/G 5",CRLF,"      G      00000005      00000000",CRLF,">>>",
+        "E/G 6",CRLF,"      G      00000006      00005A5A",CRLF,">>>",
+        "E/P 200",CRLF,"      P      00000200      005507D0",CRLF,">>>"};
+    localparam N=$bits(EXPECTED)/8, FIRST=$bits(COLD)/8;
+    wire valid, bad, lost;
+    wire [7:0] data;
+    ka750_receiver #(.BIT_CLOCKS(8)) monitor(.clk(clk),.reset(reset),.rx(tx),
+        .take(valid),.valid(valid),.data(data),.framing(bad),.overrun(lost));
+    always @(posedge clk) if(!reset) begin
+        if ({framing,overrun,bad,lost} !== 0) $fatal(1,"serial framing or overrun");
+        if(valid) begin
+            if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
+                $fatal(1,"serial byte %d got %h at %h",count,data,address);
+            count <= count+1;
+        end
+    end
+    task tick;
+        begin #1 clk=1; #1 clk=0; #1; end
+    endtask
+    task command(input string line, input integer extra);
+        integer i,j,start;
+        reg [7:0] ch;
+        begin
+            start=count;
+            for(i=0;i<=line.len();i=i+1) begin
+                ch=i==line.len()?13:line[i];
+                rx=0; repeat(8) tick();
+                for(j=0;j<8;j=j+1) begin rx=ch[j]; repeat(8) tick(); end
+                rx=1; repeat(8) tick();
+                while(count<start+i+1) tick();
+            end
+            while(count<start+line.len()+extra) tick();
+        end
+    endtask
+    integer i;
+    initial begin
+        for(i=0;i<262144;i=i+1) ram[i]=64'ha5a5a5a5a5a5a5a5;
+        tick(); reset=0;
+        while(count<25) tick();
+        if(writes!=0 || tu58_data[23]!==0) $fatal(1,"startup touched RAM or left cold flag");
+        command("D/P 200 5507D0",5); // MOVL #7,R5 / HALT
+        // Evict the instruction line so the fetch must go out to DDR.
+        command("D/P 1200 FFFFFFFF",5);
+        command("S 200",21);
+        command("E/G 5",42);
+        command("D/G 6 5A5A",5);
+        repeat(100) tick();
+        if (writes!=2 || !refetched || ram[576]!==64'ha5a5a5a5ffffffff ||
+            reads==0 || ram[64]!==64'ha5a5a5a5005507d0 || count!=FIRST || pc!=='h204)
+            $fatal(1,"system PC %h writes %d reads %d RAM %h",pc,writes,reads,ram[64]);
+        $display("PASS cold serial console, DDR3 deposit, eviction, refetch, START, MOVL, HALT and R5 examine");
+        cpu_reset=1; repeat(3) tick(); cpu_reset=0;
+        while(count<FIRST+25) tick();
+        command("E/G 5",42);
+        // CMT098 line 5352 clears boot flags in R5 following MV.
+        command("E/G 6",42);
+        command("E/P 200",42);
+        repeat(100) tick();
+        if (count!=N || writes!=2) $fatal(1,"reset transcript or writes");
+        $display("PASS CPU reset clears R5 boot flags and preserves R6 and physical RAM across microverify");
+        $finish;
+    end
+endmodule
