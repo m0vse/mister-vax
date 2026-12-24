@@ -31,23 +31,47 @@ module init_tb;
     wire prefetch;
     wire [7:0] ir, osr;
     wire [31:0] memory_address, memory_write_data;
-    reg [31:0] ram [0:524287];
+    // Model a delayed DDR3 slave. The engine sees only the bridge.
+    reg [63:0] ram [0:262143];
     integer delay_count=0, transfers=0;
-    wire memory_ready = delay_count == 6;
-    wire [31:0] memory_read_data = ram[memory_address[20:2]];
+    wire memory_ready, memory_fault, rd, wr;
+    wire [31:0] memory_read_data;
+    wire [7:0] lanes, burst;
+    wire [28:0] location;
+    wire [63:0] payload;
+    wire busy = delay_count < 3;
+    wire response = delay_count == 6;
+    ka750_ddram main_ram(.clk(clk), .reset(reset), .cpu_reset(1'b0),
+        .base_page(8'h30), .installed_bytes(25'h200000),
+        .request(memory_request), .writing(memory_write),
+        .address(memory_address), .write_data(memory_write_data),
+        .ready(memory_ready), .fault(memory_fault), .read_data(memory_read_data),
+        .DDRAM_BUSY(busy), .DDRAM_ADDR(location), .DDRAM_BURSTCNT(burst),
+        .DDRAM_DOUT(ram[location[17:0]]), .DDRAM_DOUT_READY(response),
+        .DDRAM_RD(rd), .DDRAM_DIN(payload), .DDRAM_BE(lanes), .DDRAM_WE(wr));
     always @(posedge clk) begin
-        if (memory_request && prefetch) begin
-            if (memory_write !== 0 || memory_address[1:0] !== 0) $fatal(1,"bad prefetch");
+        if (memory_fault) $fatal(1,"DDR range %h",memory_address);
+        if (rd || wr) begin
+            if (!memory_request || location !== {8'h30,memory_address[23:3]} ||
+                wr !== memory_write || burst !== 1 || delay_count>3)
+                $fatal(1,"DDR command %h",location);
+            if (wr && !busy) begin
+                if (lanes !== 8'hf0 || location !== 29'h603ffff)
+                    $fatal(1,"DDR deposit lane %h at %h",lanes,location);
+                ram[location[17:0]][63:32] <= payload[63:32];
+            end
+        end
+        if (memory_request) begin
+            if (prefetch) begin
+                if (memory_write !== 0 || memory_address[1:0] !== 0) $fatal(1,"bad prefetch");
+            end else begin
+                if (memory_address !== 32'h001ffffc || memory_write !== (transfers==0) ||
+                    (memory_write && memory_write_data !== 32'hdeadbeef) || commit !== 0)
+                    $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
+                if (memory_ready) transfers <= transfers+1;
+            end
             delay_count <= memory_ready ? 0 : delay_count+1;
-        end else if (memory_request) begin
-            if (memory_address !== 32'h001ffffc || memory_write !== (transfers==0) ||
-                (memory_write && memory_write_data !== 32'hdeadbeef) || commit !== 0)
-                $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
-            if (memory_ready) begin
-                if (memory_write) ram[memory_address[20:2]] <= memory_write_data;
-                transfers <= transfers+1;
-                delay_count <= 0;
-            end else delay_count <= delay_count+1;
+            if (delay_count>6) $fatal(1,"missing DDR response");
         end else if (delay_count != 0) $fatal(1,"request withdrawn");
     end
     localparam BIT_CLOCKS=8;
@@ -270,7 +294,7 @@ module init_tb;
         if (engine.scratch[29] !== 32'h1234abcd) $fatal(1,"GPR5 deposit");
         command("E/G 5",42);
         command("D/P 1FFFFC DEADBEEF",5);
-        if (ram[524287] !== 32'hdeadbeef) $fatal(1,"physical deposit");
+        if (ram[262143][63:32] !== 32'hdeadbeef) $fatal(1,"physical deposit");
         command("E/P 1FFFFC",42);
         if (transfers !== 2) $fatal(1,"expected two transfers, got %d",transfers);
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
@@ -281,7 +305,7 @@ module init_tb;
             enter('h81e); execute('h81e,0,1,2);
             if (address !== 'h804+i) $fatal(1,"action %d",i);
         end
-        $display("PASS INIT 081D through TB/cache, PRINIT, IOINIT, serial H, E/G, D/G, D/P and E/P with delayed memory");
+        $display("PASS INIT 081D through TB/cache, PRINIT, IOINIT, serial H, E/G, D/G, D/P and E/P via delayed DDR3");
         $finish;
     end
 endmodule

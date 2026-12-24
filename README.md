@@ -153,13 +153,25 @@ receiver, checks the serial transcript and checks the R5 write.
 >>>
 ```
 
-The physical test connects the CPU memory port to a simulated 2 MiB
-array. It checks the last aligned longword and delays acknowledgement
-for six clocks. The port implements BUS 10 and 18 hex for untranslated
+The physical test connects the CPU memory port through ka750_ddram to
+a simulated 2 MiB external DDR3 slave. It checks the last aligned
+longword, holds off commands and delays the read response. The bridge
+implements single-beat transfers on [MiSTer's DDRAM port](https://github.com/MiSTer-devel/Template_MiSTer/blob/master/sys/emu_ports.vh)
+using the [system wrapper's waitrequest and readdatavalid signals](https://github.com/MiSTer-devel/Template_MiSTer/blob/master/sys/sys_top.v).
+The FPGA keeps only one transaction in flight. It selects a 32-bit half
+of a 64-bit beat using address bit 2 and write byte enables. An accepted
+read is drained on CPU reset. The base page in simulation is a fixture.
+A board wrapper must reserve a 16 MiB-aligned DDR window, connect the
+clock and reset, and handle address faults. No board image uses this
+bridge yet.
+
+The separate bridge test exercises 2 and 14 MiB limits. Neither
+configuration allocates the VAX memory array in FPGA block RAM.
+The port implements BUS 10 and 18 hex for untranslated
 aligned longwords (EK-KA750-TD-002 pp. 2-133 to 2-135). It holds a
 request until acknowledgement and records completion across a CPU
 pause. Unsupported sizes and alignments stall pending trap integration.
-The array has no board connection, CMI arbitration or ECC yet.
+CMI arbitration and ECC remain open.
 
 The microcode uses the TU58 CSR during command entry. The bench
 supplies a sample CSR and checks that the cold-start bit clears while

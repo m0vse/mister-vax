@@ -38,12 +38,15 @@ test: control_banks init
 	vvp build/cached_port
 	iverilog -g2012 -s xb_tb -o build/xb rtl/ka750/ka750_xb.v tests/xb_tb.sv
 	vvp build/xb
+	iverilog -g2012 -s ddram_tb -o build/ddram rtl/ka750/*.v tests/ddram_tb.sv
+	vvp build/ddram
 	iverilog -g2012 -s memory_port_tb -o build/memory rtl/ka750/ka750_memory_port.v tests/memory_port_tb.sv
 	vvp build/memory
 	iverilog -g2012 -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
 	vvp build/control
 
 lint:
+	verilator --lint-only --top-module ka750_ddram rtl/ka750/ka750_ddram.v
 	verilator --lint-only --top-module ka750_cached_port rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_receiver rtl/ka750/ka750_receiver.v
 	verilator --lint-only --top-module ka750_engine rtl/ka750/*.v
@@ -60,7 +63,7 @@ lint:
 synth:
 	mkdir -p build
 	python3 -B tools/dense_store.py build/dense.hex
-	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_receiver; do \
+	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_ddram ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
