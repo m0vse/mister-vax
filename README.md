@@ -15,15 +15,23 @@ inference. A Cyclone V fit and hardware test will require a board top.
 | --- | --- | --- |
 | DC628 request and priority logic | EK-GA750-RM-001 pp.383, 391–398, UTR Table 2 | All 22 priority positions and every pair, direct bus and instruction buffer inputs |
 | Translation buffer | EK-KA750-TD-002 §2.5.4.1, figures 2-49 through 2-52 | Two groups of 256 entries, validity, parity, aliases, multiple hits and modified-bit traps |
+| CCS and microsequencer | EK-KA750-TD-002 §§2.3.1–2.3.5 and CMT098 DEFIN.MIC | 6K × 80 PROM, parity, nested calls, modulo-64 returns, IRD selection, service vectors and external addressing |
 | DC630 register slice | EK-GA750-RM-001 pp.150–153, CMT098 INIT.MIC pp.147–148 | WBUS register operations, startup values and return checks |
+
+The control store accepts a logical 80-bit hex word per address. The
+test and synthesis targets generate a synthetic image. The sequencer
+expects externally resolved branch masks, IRD ROM addresses and service
+requests. It reports parity faults. Clock stopping, parity recovery, the
+patch store and writable control store are still open. An enabled clock
+edge represents one microword fetch, without modelling extended cycles.
 
 The input to the translation store is an already rotated PTE. A lookup
 takes one FPGA clock. The caller selects the group to fill or invalidate.
 A miss can leave a physical frame visible at the mux. Downstream logic
 must inhibit the access until a successful retry. The test uses the
 system addresses 80002070 and 80142070 observed during VMS startup.
-It supplies the refill externally. A microsequencer and memory bus still
-need to perform this sequence.
+It supplies the refill externally. The microsequencer still needs to drive
+this sequence through a memory bus.
 
 The status test drives the operations performed by console initialization.
 It checks that the PSL holds 041F0000 and ASTLVL holds 4. It does not

@@ -1,0 +1,59 @@
+module control_tb;
+    reg clk=0, reset=1, advance=0, external_enable=0;
+    reg [13:0] external_address=0, branch_mask=14'h002;
+    reg [10:0] ird_address=11'h500;
+    reg [2:0] ird_count=0;
+    reg enable_uvect=0, do_service=0;
+    reg [3:0] vector_bits=0;
+    wire [13:0] address;
+    wire [79:0] word;
+    wire present, parity_error;
+    wire [5:0] but_code;
+    wire [3:0] stack_pointer;
+    ka750_control #(.IMAGE("build/control.hex")) dut(.*);
+
+    task tick(input [13:0] expected, input [3:0] depth);
+        begin
+            #5 clk=1; #5 clk=0;
+            if (address !== expected || stack_pointer !== depth ||
+                present !== (expected < 14'h1800) ||
+                parity_error !== (expected >= 'h600 && expected < 'h650))
+                $fatal(1,"at %h depth %d parity %b expected %h depth %d",
+                       address,stack_pointer,parity_error,expected,depth);
+        end
+    endtask
+
+    integer i;
+    initial begin
+        tick(0,0); reset=0; advance=1;
+        tick('h83f,0);
+        advance=0; tick('h83f,0); advance=1;
+        tick('h1000,1); tick('h1400,2);
+        tick('h1001,1); tick('h800,0); // 83f + 1 wraps within block
+        tick('h400,0); tick('hc03,0); tick('h500,0);
+        ird_count=1; tick('h500,0);
+        enable_uvect=1; vector_bits=10; tick('h2a,1);
+        enable_uvect=0; tick('h500,0);
+        do_service=1; vector_bits=6; tick('h16,1);
+        enable_uvect=1; vector_bits=15; tick('h3f,2);
+        enable_uvect=0; do_service=0;
+        tick('h16,1); tick('h500,0);
+        // Stack 15 implicit calls, then use IRDX to pop with offset 1.
+        enable_uvect=1; vector_bits=10;
+        for (i=1;i<=15;i=i+1) tick('h2a,i[3:0]);
+        enable_uvect=0;
+        for (i=14;i>0;i=i-1) tick('h2a,i[3:0]);
+        external_enable=1; external_address='h500; tick('h500,1);
+        external_enable=0; ird_count=2; tick('h501,0);
+        tick('h17ff,1); tick('h502,0);
+        external_enable=1;
+        for (i=0;i<16384;i=i+1) begin
+            external_address=i[13:0]; tick(i[13:0],0);
+            if (!present && word !== 0) $fatal(1,"PROM alias at %h",address);
+            if (present && i >= 'h1500 && i < 'h17ff && word[13:0] !== address)
+                $fatal(1,"wrong bank at %h",address);
+        end
+        $display("PASS CCS/MSQ address space, stack, services, IRD and 80 parity faults");
+        $finish;
+    end
+endmodule

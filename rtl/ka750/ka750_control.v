@@ -1,0 +1,82 @@
+// KA750 CCS and MSQ, EK-KA750-TD-002 sections 2.3.1 through 2.3.5.
+// One enabled edge represents the next microinstruction latch event.
+// IMAGE is a $readmemh file of logical 80-bit words, address zero first.
+module ka750_control #(parameter IMAGE = "") (
+    input wire clk, reset, advance,
+    input wire external_enable,
+    input wire [13:0] external_address,
+    // Already selected by the branch hardware and IRD ROMs respectively.
+    input wire [13:0] branch_mask,
+    input wire [10:0] ird_address,
+    input wire [2:0] ird_count,
+    // Active-high equivalents of ENABLE UVECT and DO SRVC, table 2-2.
+    input wire enable_uvect, do_service,
+    input wire [3:0] vector_bits,
+    output reg [13:0] address,
+    output reg [79:0] word,
+    output wire present,
+    output wire parity_error,
+    output wire [5:0] but_code,
+    output reg [3:0] stack_pointer
+);
+    reg [79:0] rom [0:6143];
+    initial if (IMAGE != "") $readmemh(IMAGE, rom);
+
+    // CMT098 DEFIN.MIC PAR1 (even) and PAR2 (odd).
+    assign present = address < 14'h1800;
+    wire par1 = ^{word[78], word[70:34], word[32:31]};
+    wire par2 = ^{word[79], word[77:71], word[33], word[30:0]};
+    assign parity_error = present && (par1 || !par2);
+
+    wire [13:0] target = word[13:0];
+    wire push = word[14];
+    assign but_code = word[77:76] == 3 ? 6'd0 : word[47:42];
+    wire irdx = but_code == 1;
+    wire decode_ir = but_code == 4 || (irdx && ird_count < 2);
+    wire returning = !push && (but_code == 2 || but_code == 3 ||
+                               (irdx && ird_count >= 2));
+    wire service = enable_uvect || do_service;
+    reg [12:0] stack [0:15];
+    wire [12:0] saved = stack[stack_pointer];
+    wire [5:0] offset_sum = saved[5:0] + target[5:0];
+    reg [13:0] selected;
+    wire [13:0] fetch = reset ? 14'b0 : selected;
+    always @* begin
+        selected = target;
+        if (external_enable)
+            selected = external_address;
+        else if (enable_uvect && do_service)
+            selected = {11'h007, vector_bits[2:0]};
+        else if (enable_uvect)
+            selected = {10'h002, vector_bits};
+        else if (do_service)
+            selected = {10'h001, vector_bits};
+        else if (decode_ir)
+            selected = {3'b000, ird_address};
+        else if (returning)
+            selected = {1'b0, saved[12:6], offset_sum};
+        else if (but_code >= 6)
+            selected = target | branch_mask;
+
+    end
+
+    always @(posedge clk) begin
+        if (reset || advance) begin
+            address <= fetch;
+            // WCS and expansion addresses must never alias base PROM.
+            if (fetch < 14'h1800)
+                word <= rom[fetch[12:0]];
+            else
+                word <= 0;
+        end
+        if (reset)
+            stack_pointer <= 0;
+        else if (advance && !external_enable && present) begin
+            if (service || push) begin
+                stack[stack_pointer + 4'd1] <= address[12:0];
+                stack_pointer <= stack_pointer + 4'd1;
+            end else if (returning)
+                stack_pointer <= stack_pointer - 4'd1;
+        end
+    end
+endmodule
