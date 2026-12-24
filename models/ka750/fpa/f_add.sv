@@ -16,16 +16,16 @@ endmodule
 // VAX F_floating. The sign and excess-128 exponent are in the low
 // word, followed by 23 fraction bits in VAX word order. Round a tie
 // away from zero. Arithmetic exceptions are separate from the data.
-module ka750_f_add(
+module ka750_f_add(input clk,
     input [31:0] a,b,input subtract_a,
-    output reg [31:0] result,output reserved,output reg overflow,underflow
+    output reg [31:0] result,output reg reserved,output reg overflow,underflow
 );
     wire [7:0] ea=a[14:7],eb=b[14:7];
     wire [22:0] fa={a[6:0],a[31:16]},fb={b[6:0],b[31:16]};
     wire sa=a[15]^subtract_a,sb=b[15];
-    assign reserved=(ea==0 && a[15]) || (eb==0 && b[15]);
+    wire reserved_in=(ea==0 && a[15]) || (eb==0 && b[15]);
     wire a_larger={ea,fa}>{eb,fb};
-    wire sign=a_larger ? sa : sb;
+    wire sign_in=a_larger ? sa : sb;
     wire [7:0] hi=a_larger ? ea : eb,lo=a_larger ? eb : ea;
     wire [7:0] distance=hi-lo;
     wire [27:0] big={2'b01,(a_larger ? fa : fb),3'b0};
@@ -35,7 +35,19 @@ module ka750_f_add(
     wire [27:0] shifted=small_mantissa>>distance;
     wire sticky=(shifted<<distance)!=small_mantissa;
     wire [27:0] aligned=lo==0 ? 0 : shifted | {27'b0,sticky};
-    wire [27:0] sum=sa==sb ? big+aligned : big-aligned;
+    // Capture aligned operands before the add/subtract and normalize
+    // the registered sum in the next host cycle.
+    reg [27:0] large_q,small_q,sum;
+    reg same_sign_q,sign_q,reserved_q,sign;
+    reg [7:0] hi_q,exponent_base;
+    always @(posedge clk) begin
+        large_q<=big;
+        small_q<=aligned;
+        same_sign_q<=sa==sb;
+        {reserved_q,sign_q,hi_q}<={reserved_in,sign_in,hi};
+        sum<=same_sign_q ? large_q+small_q : large_q-small_q;
+        {reserved,sign,exponent_base}<={reserved_q,sign_q,hi_q};
+    end
     wire [31:0] left_sum;
     wire [4:0] shift_count;
     ka750_normalize normalize_sum({sum[26:0],5'b0},left_sum,shift_count);
@@ -44,14 +56,14 @@ module ka750_f_add(
     integer exponent;
     always @* begin
         normalized=sum[27] ? sum>>1 : {1'b0,left_sum[31:5]};
-        exponent={24'b0,hi}+(sum[27] ? 1 : 0)-(sum[27] ? 0 : {27'b0,shift_count});
+        exponent={24'b0,exponent_base}+(sum[27] ? 1 : 0)-(sum[27] ? 0 : {27'b0,shift_count});
         rounded={1'b0,normalized[26:3]}+normalized[2];
         if(rounded[24]) begin
             rounded=rounded>>1;
             exponent=exponent+1;
         end
         result=0;overflow=0;underflow=0;
-        if(!reserved && hi!=0 && sum!=0) begin
+        if(!reserved && exponent_base!=0 && sum!=0) begin
             overflow=exponent>255;
             underflow=exponent<1;
             if(!overflow && !underflow)
@@ -93,20 +105,28 @@ endmodule
 // EMODF. Append the extension byte to the first significand. The
 // intermediate fraction is truncated to 32 bits before normalization.
 // Split at the binary point before rounding the fractional destination.
-module ka750_emodf(input [31:0] a,b,input [7:0] extension,
+module ka750_emodf(input clk,input [31:0] a,b,input [7:0] extension,
     output [31:0] integral,fraction,output overflow,underflow);
     wire [31:0] left={1'b1,a[6:0],a[31:16],extension};
     wire [23:0] right={1'b1,b[6:0],b[31:16]};
     wire [55:0] full=left*right;
-    wire [31:0] mantissa=(a[14:7]==0 || b[14:7]==0) ? 0 : full[55:24];
-    wire negative=a[15]^b[15];
-    wire signed [9:0] power=$signed({2'b0,a[14:7]})+$signed({2'b0,b[14:7]})-10'sd256;
-    wire [63:0] split=power<0 ? {32'b0,mantissa} :
-                      power>=64 ? 0 : {32'b0,mantissa} << power[5:0];
+    wire [31:0] mantissa_in=(a[14:7]==0 || b[14:7]==0) ? 0 : full[55:24];
+    wire negative_in=a[15]^b[15];
+    wire signed [9:0] power_in=$signed({2'b0,a[14:7]})+$signed({2'b0,b[14:7]})-10'sd256;
+    reg [31:0] product_q;
+    reg signed [9:0] power_q,power;
+    reg sign_q,negative,nonzero,high_bit;
+    reg [63:0] split;
+    always @(posedge clk) begin
+        {sign_q,power_q,product_q}<={negative_in,power_in,mantissa_in};
+        {negative,power,nonzero,high_bit}<={sign_q,power_q,|product_q,product_q[31]};
+        split<=power_q<0 ? {32'b0,product_q} :
+               power_q>=64 ? 0 : {32'b0,product_q} << power_q[5:0];
+    end
     wire [31:0] whole=split[63:32];
     assign integral=negative ? -whole : whole;
-    assign overflow=mantissa!=0 && (power>33 ||
-                    (power==33 && mantissa[31]) ||
+    assign overflow=nonzero && (power>33 ||
+                    (power==33 && high_bit) ||
                     whole>(negative ? 32'h80000000 : 32'h7fffffff));
     wire [31:0] norm;
     wire [4:0] shift_count;

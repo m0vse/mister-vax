@@ -1,4 +1,8 @@
 module f_add_tb;
+    reg clk=0;
+    task advance;
+        repeat(2) begin #1; clk=1; #1; clk=0; end
+    endtask
     reg [31:0] a,b;
     reg subtract_a;
     wire [31:0] result;
@@ -6,7 +10,7 @@ module f_add_tb;
     ka750_f_add dut(.*);
     task check(input [31:0] x,y,input sub,input [31:0] expected,input [2:0] flags);
         begin
-            a=x;b=y;subtract_a=sub;#1;
+            a=x;b=y;subtract_a=sub;advance();
             if({reserved,overflow,underflow,result}!=={flags,expected})
                 $fatal(1,"a=%h b=%h sub=%b result=%h flags=%b",a,b,sub,result,{reserved,overflow,underflow});
         end
@@ -36,11 +40,11 @@ module f_add_tb;
     reg [7:0] extension;
     wire [31:0] integral,fraction;
     wire emod_v,emod_u;
-    ka750_emodf emod(.a(a),.b(b),.extension(extension),.integral(integral),
+    ka750_emodf emod(.clk(clk),.a(a),.b(b),.extension(extension),.integral(integral),
         .fraction(fraction),.overflow(emod_v),.underflow(emod_u));
     task check_emod(input [31:0] x,y,input [7:0] ext,input [31:0] whole,frac,input [1:0] flags);
         begin
-            a=x;b=y;extension=ext;#1;
+            a=x;b=y;extension=ext;advance();
             if({integral,fraction,emod_v,emod_u}!=={whole,frac,flags})
                 $fatal(1,"EMODF %h %h %h got %h %h %b",x,ext,y,integral,fraction,{emod_v,emod_u});
         end
