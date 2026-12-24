@@ -229,3 +229,30 @@ The test program starts at 1FFC with MTPR #4,ASTLVL. START initializes
 processor state, so a console deposit into ASTLVL before START did not
 prevent an unrelated AST on REI to IPL zero. With ASTs disabled in
 the program, the ROM console simulation halted at 200C with R4=1.
+
+## VMS P0 mapping investigation
+
+On `18c2e5d` the physical TX test halted at 200C with R4=1. With 8 MiB,
+CON05 CMT098 and R5=81 the VMS kit continued beyond console interrupts.
+It printed INVEXCEPTN in SWAPPER. The saved fault PC at 80000E94 was
+80005766 (MOVC3 R0,(R7),(R1)), saved PSL 08020004. After shutdown
+Ctrl-P and E/I 3E still reported 020062FF.
+
+Both SIMH and MiSTer had P0BR=8014EE0C, P0LR=800, SBR=3FBC00 and
+SLR=1100. The system PTE at 3FE5DC was B4001E28. On MiSTer E/V 0
+failed and all seven P0 entries at physical 3C500C through 3C5024
+were zero after shutdown. SIMH before the copy had B0001BB5 through
+B0001BAF. A single step in SIMH over 8000569B (BISL3 with deferred
+indexed destination) changed 8014EE0C from zero to B0001BB5.
+
+Two reduced tests on the cold MiSTer image used a 2 MiB layout.
+The same BISL3 at 8000569B with R9=0 wrote B0001BB5 at 8014EE0C.
+A separate MOVC3 at 80005766 copied E00 bytes from 80021800 to VA
+zero with the seven destination pages mapped in descending order
+from BB5 to BAF. The first and last longwords matched at 176A00
+and 175FFC. Both endpoint PTEs had their modified bit set.
+These observations leave open when the mappings diverge during boot.
+
+Separately, the `e0477a0` unpatched R5=80 queue simulation failed
+the pre-INSQUE check with 1590158F and 15921591 in the queue head
+and tail. Keep this distinct from the patched R5=81 hardware run.
