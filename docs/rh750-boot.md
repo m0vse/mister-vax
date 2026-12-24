@@ -128,3 +128,16 @@ A source change selects a new snapshot. With the core unloaded, old copies
 can be removed safely. Set `VAX_MEDIA_CACHE=on` to force caching on another
 filesystem or `VAX_MEDIA_CACHE=off` to open the files directly. F12 bypasses
 the launcher and therefore also bypasses the cache.
+
+### Set panel switches when launching
+
+```sh
+bash vax750-ssh.sh disk VAXVMS047A.dsk --device A --action halt --key local
+bash vax750-ssh.sh start CON05.TAP --device B --action boot --key local
+```
+
+The launcher uses MiSTer Main's MGL options. It writes no CFG file.
+Omit any switch to keep its normal setting. Device choices are A through D.
+Actions are halt, boot, restart-boot and restart-halt. Key choices are local,
+secure, remote, remote-secure and off. Secure locks console input and off
+powers down the simulated computer. For manual BOOT58 use local and halt.

@@ -77,3 +77,18 @@ class LauncherTest(unittest.TestCase):
                 self.assertNotEqual(run('disk', disk.name).returncode, 0)
                 self.assertIsNone(stream.read())
                 self.assertEqual(disk.stat().st_size, 8192)
+
+                env['VAX_MEDIA_CACHE'] = 'off'
+                for args in [('start',), ('disk', disk.name), ('start', image.name)]:
+                    result = run(*args, '--device', 'c', '--action', 'restart-halt',
+                                 '--key', 'remote-secure')
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                    tree = ET.parse(launcher)
+                    self.assertEqual({o.get('name'): o.get('value') for o in tree.findall('option')},
+                                     {'Boot device': 'C', 'Power-on action': 'Restart-Halt',
+                                      'Key switch': 'Remote-Secure'})
+                    self.assertEqual(len(tree.findall('file')), {'disk': 2}.get(args[0], len(args)-1))
+                for flag in ('--device', '--action', '--key', '--unknown'):
+                    self.assertNotEqual(run('start', flag, 'invalid').returncode, 0)
+                    self.assertIsNone(stream.read())

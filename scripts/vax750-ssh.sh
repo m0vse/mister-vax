@@ -57,6 +57,38 @@ load() {
     [[ -p $fifo ]] || die "MiSTer command FIFO unavailable"
     timeout 5 bash -c 'printf "load_core %s\n" "$1" > "$2"' sh "$1" "$fifo" || die "MiSTer did not accept the load command"
 }
+# Use Main's native MGL option names. Only explicit switches override the
+# defaults loaded by Main. Never edit the user's VAX750.CFG.
+device= action= key=
+if [[ ${1:-} == start || ${1:-} == disk || ${1:-} == mount ]]; then
+    verb=$1
+    shift
+    files=()
+    while (( $# )); do
+        case $1 in
+            --device|--action|--key)
+                [[ $# -ge 2 ]] || die "Missing value for $1"
+                case $1 in
+                    --device)
+                        case $2 in [Aa]) device=A ;; [Bb]) device=B ;; [Cc]) device=C ;; [Dd]) device=D ;;
+                            *) die "Expected boot device A, B, C or D" ;; esac ;;
+                    --action)
+                        case $2 in halt) action=Halt ;; boot) action=Boot ;;
+                            restart-boot) action=Restart-Boot ;; restart-halt) action=Restart-Halt ;;
+                            *) die "Expected halt, boot, restart-boot or restart-halt" ;; esac ;;
+                    --key)
+                        case $2 in local) key=Local ;; secure) key=Secure ;; remote) key=Remote ;;
+                            remote-secure) key=Remote-Secure ;; off) key=Off ;;
+                            *) die "Expected local, secure, remote, remote-secure or off" ;; esac ;;
+                esac
+                shift ;;
+            -*) die "Unknown option $1" ;;
+            *) files+=("$1") ;;
+        esac
+        shift
+    done
+    if (( ${#files[@]} )); then set -- "$verb" "${files[@]}"; else set -- "$verb"; fi
+fi
 # DB0 needs the console bootstrap tape for BOOT58 and VMB.
 if [[ ${1:-} == disk ]]; then
     [[ $# == 2 ]] || die "Specify one disk from the disks list"
@@ -74,20 +106,22 @@ case ${1:-help} in
     list) find "$games" -type f \( -iname '*.tap' -o -iname '*.bin' \) | sort ;;
     start|mount)
         core
-        if [[ $# == 1 && $1 == start ]]; then
+        if [[ $# == 1 && $1 == start && -z $device$action$key ]]; then
             load "$root/$rbf"
             exit
         fi
-        [[ ( $# == 2 || $# == 3 ) && $2 =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a cartridge and optional RP06 image filename"
-        name=$2
-        case $name in *.[Tt][Aa][Pp]|*.[Bb][Ii][Nn]) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
-        matches=()
-        for d in "$games" "$games/console" "$games/diagnostics"; do
-            if [[ -f $d/$name ]]; then matches+=("$d/$name"); fi
-        done
-        [[ ${#matches[@]} == 1 ]] || die "Cartridge missing or ambiguous: $name"
-        image=${matches[0]}
-        [[ $(wc -c < "$image") -eq 262144 ]] || die "Expected a 256 KiB TU58 cartridge"
+        if [[ $# != 1 || $1 != start ]]; then
+            [[ ( $# == 2 || $# == 3 ) && $2 =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a cartridge and optional RP06 image filename"
+            name=$2
+            case $name in *.[Tt][Aa][Pp]|*.[Bb][Ii][Nn]) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
+            matches=()
+            for d in "$games" "$games/console" "$games/diagnostics"; do
+                if [[ -f $d/$name ]]; then matches+=("$d/$name"); fi
+            done
+            [[ ${#matches[@]} == 1 ]] || die "Cartridge missing or ambiguous: $name"
+            image=${matches[0]}
+            [[ $(wc -c < "$image") -eq 262144 ]] || die "Expected a 256 KiB TU58 cartridge"
+        fi
         # Main resolves the RBF from the SD root. An absolute tape path
         # avoids prepending the core games directory a second time.
         # The games directory may be backed by a read-only archive.
@@ -97,13 +131,19 @@ case ${1:-help} in
         # S0 keeps the F12 filename and Backspace eject in sync. Older
         # download-only builds can still be selected with VAX_TU58_SLOT=F2.
         case ${VAX_TU58_SLOT:-S0} in
-            S0) kind=s; slot=0; image=$(mounted_path "$image") ;;
+            S0) kind=s; slot=0 ;;
             F2) kind=f; slot=2 ;;
             *) die "Expected VAX_TU58_SLOT=S0 or F2" ;;
         esac
         {
             printf '<mistergamedescription>\n<rbf>%s</rbf>\n' "${rbf%.*}"
-            printf '<file delay="2" type="%s" index="%s" path="%s"/>\n' "$kind" "$slot" "$image"
+            if [[ -n $device ]]; then printf '<option name="Boot device" value="%s"/>\n' "$device"; fi
+            if [[ -n $action ]]; then printf '<option name="Power-on action" value="%s"/>\n' "$action"; fi
+            if [[ -n $key ]]; then printf '<option name="Key switch" value="%s"/>\n' "$key"; fi
+            if [[ $# -ge 2 ]]; then
+                if [[ $kind == s ]]; then image=$(mounted_path "$image"); fi
+                printf '<file delay="2" type="%s" index="%s" path="%s"/>\n' "$kind" "$slot" "$image"
+            fi
             if [[ $# == 3 ]]; then
                 [[ $kind == s && $3 =~ ^[[:alnum:]_.-]+$ ]] || die "Expected an RP06 filename on a mounted-image core"
                 case $3 in *.[Dd][Ss][Kk]|*.[Ii][Mm][Gg]) ;; *) die "Expected a raw .dsk or .img" ;; esac
@@ -127,5 +167,7 @@ case ${1:-help} in
         exec picocom --baud 115200 --flow n --parity n --databits 8 "$port"
         ;;
     *) echo "Usage: $0 core | list | disks | disk disk.dsk | start [tape.TAP [disk.dsk]] | mount tape.TAP [disk.dsk] | console"
+       echo "Options: --device A|B|C|D --action halt|boot|restart-boot|restart-halt"
+       echo "         --key local|secure|remote|remote-secure|off"
        echo "Starting or mounting reloads the core and resets the VAX." ;;
 esac
