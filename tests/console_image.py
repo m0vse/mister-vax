@@ -115,6 +115,11 @@ def parser_program(u):
         0x890: compare(0x8a8, 'D'),
         0x891: select(0x108),
         0x8a8: compare(0x8cc, 'H'),
+        0x8cc: compare(0x8dc, 'N'),
+        0x8dc: compare(0x900, 'S'),
+        0x900: compare(0x920, 'C'),
+        0x901: select(0x157),
+        0x921: select(0x14f),
         0x8a9: select(0x110),
         0x8cd: select(0x12f),
         0x934: u(0x9ea, push=1),
@@ -229,4 +234,38 @@ def physical_program(u):
         0x8da: u(0x8df, 0x30, msrc=8, rot=14, alp=0x370),
         0x8df: u(0x8c0, spw=2, msrc=9, data=9 << 3, rot=22, alp=0x124, but=8),
         0x8c8: u(0x8f8, spw=2, data=10 << 3, rot=28, size=2, alp=0x310, bus=0x10),
+    }
+
+
+def start_program(u):
+    def imm(dst, value, op=2, **kw):
+        return u(dst, op, lit=1, data=value, rot=kw.pop("rot", 0x30), alp=kw.pop("alp", 0x370), **kw)
+
+    # Command dispatch, START initialization, saved PC and PSL restore.
+    return {
+        0x8b4: imm(0x94f, 64, msrc=3, spw=3, rot=0x34, misc=2),
+        0x8b5: u(0x940, but=0x10, misc=8),
+        0x94f: u(0x953, 0, data=12 << 3, alp=0x3f4, rot=0x16),
+        0x940: u(0x941, msrc=3, spw=3, alp=0x3e4, rot=0x16, data=31 << 3),
+        0x941: u(0x879, msrc=3, spw=2, alp=0x124, rot=0x16, data=31 << 3, push=1, misc=10),
+        0x82d: imm(1, 13, msrc=6, spw=3, but=2),
+        0x942: imm(0x953, 64, msrc=3, spw=3, rot=0x34, misc=2),
+        0x953: u(0x98a, 0x24, data=31 << 3, rot=0x16, alp=0x3e4, misc=0x14),
+        0x98a: imm(0x9f4, 0, 0x34, msrc=12, spw=3, misc=0x13, push=1),
+        0x98b: imm(0x946, 192, 0x12, rot=0x34, but=0x10),
+        0x946: u(0x947, 0x30, data=13 << 3, rot=0x16, alp=0x3e4),
+        0x947: u(0x945, 0x16, msrc=3, rot=0x16, alp=0x124, but=0x32),
+        0x945: u(0x831),
+        0x831: imm(0x81a, 0, msrc=12, spw=3, push=1),
+        0x81a: u(1, but=3),
+        0x832: u(0x722),
+        0x722: u(0, but=4),
+        # One-byte NOP and privileged HALT, both entered after IRD1.
+        0x3c0: imm(2, 1, 0x24, msrc=26, alp=0x100),
+        2: u(0, but=4),
+        0x310: u(0xc97, 4, msrc=1, spw=3),
+        0xc97: imm(0xcb8, 3, msrc=1, rot=0x32, alp=0x120, but=0x28),
+        0xcb9: imm(0xc98, 1, 0x24, msrc=26, alp=0x110),
+        0xc98: imm(1, 6, spw=3, msrc=12, misc=13),
+        0x8d1: imm(0x894, 1, msrc=29, misc=5, but=0x34),
     }

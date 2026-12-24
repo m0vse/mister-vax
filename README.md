@@ -110,7 +110,7 @@ longwords and reloads the PC for IRD1TST. Each iteration checks the opcode
 and first operand specifier. The next test consumes 1, 2, 4 and 1 bytes,
 including a longword at offset 3. The DSIZE test then decodes byte R0 and
 word deferred R1 and reaches parity test entry 1727. The separate operand
-test checks all six HALT size fields and all 14 native mode offsets. Native
+test checks all six HALT size fields and all 14 native mode offsets. Further native
 instruction dispatch, remaining operand sizes, translated fetches and prefetch
 error handling remain open.
 
@@ -189,8 +189,22 @@ receiver, checks the serial transcript and checks the R5 write.
 >>>D/P 1FFFFC DEADBEEF
 >>>E/P 1FFFFC
       P      001FFFFC      DEADBEEF
+>>>D/P 200 1
+>>>S 200
+
+00000202  06
+>>>C
+
+00000203  06
 >>>
 ```
+
+The little-endian longword at 200 contains NOP, HALT, HALT and a spare
+zero. The test checks each IRD1 fetch and the INIT pulse on START.
+CONTINUE resumes at 202 without another INIT. Dispatch for these two
+opcodes uses MS.NOP and MS.HALT (CMT098 pp.506–507). Both take two
+bytes in IRD1. MS.NOP backs up PC by one, while MS.HALT prepares the
+PC for console entry. Unknown opcodes stall and assert unsupported.
 
 The physical test connects the CPU memory port through ka750_ddram to
 a simulated 2 MiB external DDR3 slave. It checks the last aligned
@@ -223,9 +237,9 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 464 rows from PDF pages
-134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874, 923, 925, 1134–1165.
+CI uses synthetic operations. The local run uses 493 rows from PDF pages
+134–135, 137–138, 145–147, 152–156, 159–161, 164–171, 178–180, 182–183,
+188–190, 194–200, 202, 457, 506–507, 872–874, 923, 925, 930, 1134–1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local

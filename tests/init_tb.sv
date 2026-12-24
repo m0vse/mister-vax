@@ -33,7 +33,15 @@ module init_tb;
     wire [31:0] memory_address, memory_write_data;
     // Model a delayed DDR3 slave. The engine sees only the bridge.
     reg [63:0] ram [0:262143];
-    integer delay_count=0, transfers=0;
+    integer delay_count=0, transfers=0, instructions=0, inits=0;
+    always @(posedge clk) begin
+        if (processor_init) inits <= inits+1;
+        if (commit && engine.but_code == 4) begin
+            if (pc !== 'h200+instructions || engine.stream[7:0] !== (instructions==0 ? 1 : 0))
+                $fatal(1,"IRD1 instruction %d PC %h stream %h",instructions,pc,engine.stream);
+            instructions <= instructions+1;
+        end
+    end
     wire memory_ready, memory_fault, rd, wr;
     wire [31:0] memory_read_data;
     wire [7:0] lanes, burst;
@@ -56,17 +64,20 @@ module init_tb;
                 wr !== memory_write || burst !== 1 || delay_count>3)
                 $fatal(1,"DDR command %h",location);
             if (wr && !busy) begin
-                if (lanes !== 8'hf0 || location !== 29'h603ffff)
+                if (transfers==2 && lanes==8'h0f && location==29'h6000040)
+                    ram[64][31:0] <= payload[31:0];
+                else if (lanes !== 8'hf0 || location !== 29'h603ffff)
                     $fatal(1,"DDR deposit lane %h at %h",lanes,location);
-                ram[location[17:0]][63:32] <= payload[63:32];
+                else ram[location[17:0]][63:32] <= payload[63:32];
             end
         end
         if (memory_request) begin
             if (prefetch) begin
                 if (memory_write !== 0 || memory_address[1:0] !== 0) $fatal(1,"bad prefetch");
             end else begin
-                if (memory_address !== 32'h001ffffc || memory_write !== (transfers==0) ||
-                    (memory_write && memory_write_data !== 32'hdeadbeef) || commit !== 0)
+                if (transfers>2 || commit !== 0 || memory_write !== (transfers!=1) ||
+                    memory_address !== (transfers==2 ? 32'h200 : 32'h001ffffc) ||
+                    (memory_write && memory_write_data !== (transfers==2 ? 32'd1 : 32'hdeadbeef)))
                     $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
                 if (memory_ready) transfers <= transfers+1;
             end
@@ -99,7 +110,9 @@ module init_tb;
         ">>>E/G 5",8'h0d,8'h0a,"      G      00000005      00000000",8'h0d,8'h0a,
         ">>>D/G 5 1234ABCD",8'h0d,8'h0a,">>>E/G 5",8'h0d,8'h0a,
         "      G      00000005      1234ABCD",8'h0d,8'h0a,">>>D/P 1FFFFC DEADBEEF",8'h0d,8'h0a,">>>E/P 1FFFFC",8'h0d,8'h0a,
-        "      P      001FFFFC      DEADBEEF",8'h0d,8'h0a,">>>"};
+        "      P      001FFFFC      DEADBEEF",8'h0d,8'h0a,">>>D/P 200 1",8'h0d,8'h0a,
+        ">>>S 200",8'h0d,8'h0a,8'h0d,8'h0a,"00000202  06",8'h0d,8'h0a,
+        ">>>C",8'h0d,8'h0a,8'h0d,8'h0a,"00000203  06",8'h0d,8'h0a,">>>"};
     localparam NBYTES = $bits(EXPECTED)/8;
     integer count=0, sample=0;
     reg [7:0] decoded;
@@ -139,7 +152,7 @@ module init_tb;
                 if (parity_error !== 0 || present !== 1)
                     $fatal(1,"console fetch %h",address);
                 if ($test$plusargs("trace"))
-                    $display("%h %h %h %h %h %h",address,wbus,step_count,depth,engine.mbus,engine.rbus);
+                    $display("%h %h %h %h %h %h pc=%h R15=%h stream=%h",address,wbus,step_count,depth,engine.mbus,engine.rbus,pc,engine.scratch[39],engine.stream);
                 tick(); cycles=cycles+1;
             end
             if (count !== expected_count || address !== 'h964 || rx_valid !== 0 ||
@@ -301,6 +314,13 @@ module init_tb;
         if (ram[262143][63:32] !== 32'hdeadbeef) $fatal(1,"physical deposit");
         command("E/P 1FFFFC",42);
         if (transfers !== 2) $fatal(1,"expected two transfers, got %d",transfers);
+        command("D/P 200 1",5);
+        if (ram[64][31:0] !== 1 || transfers!=3) $fatal(1,"program deposit");
+        command("S 200",21);
+        if (instructions!=2 || pc !== 'h202 || inits!=2) $fatal(1,"START result %h",pc);
+        command("C",21);
+        if (instructions!=3 || pc !== 'h203 || inits!=2) $fatal(1,"CONTINUE result %h",pc);
+        $display("PASS serial START and CONTINUE, DDR3 NOP/HALT/HALT, PCs 202 and 203");
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;

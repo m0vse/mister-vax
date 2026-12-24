@@ -2,7 +2,7 @@
 import sys
 from power_image import power_program
 from xb_image import xb_program
-from console_image import console_program, parser_program, register_program, physical_program
+from console_image import console_program, parser_program, register_program, physical_program, start_program
 
 
 def encode(target, but=0, push=False, literal=False):
@@ -91,6 +91,7 @@ def init_rows():
     program.update(physical_program(u))
     program.update(power_program(u))
     program.update(xb_program(u))
+    program.update(start_program(u))
     for address, value in program.items():
         mark = ""
         if address == 0x17fd:

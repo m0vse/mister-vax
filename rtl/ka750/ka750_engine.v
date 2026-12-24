@@ -45,7 +45,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [13:0] branch_mask, flow_mask;
     wire [5:0] but_code;
     wire [4:0] ms = word[68:64];
+    wire [31:0] stream;
+    wire available;
     wire decode = but_code == 4 || but_code == 5;
+    // CMT098 pp.506–507. HALT and NOP have no specifier,
+    // but IRD1 takes both bytes. Their microroutines adjust PC.
+    wire native = but_code == 4;
+    wire unsupported_memory;
+    wire recognized = stream[7:0] == 0 || stream[7:0] == 1;
+    wire [10:0] dispatch = native ? (stream[7:0] == 0 ? 11'h310 : 11'h3c0) : ird_address;
+    assign unsupported = unsupported_memory || (native && available && !recognized);
     wire operand = but_code == 6 || but_code == 7;
     wire stream_op = ms == 5'h17 || decode || operand;
     wire [3:0] mode_offset;
@@ -54,8 +63,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [1:0] dsize = word[41:40] == 3 && size_known ? operand_size : word[41:40];
     wire [2:0] bytes = decode ? 3'd2 : operand || !word[33] ? 3'd1 :
                        dsize == 0 ? 3'd1 : dsize == 1 ? 3'd2 : 3'd4;
-    wire [31:0] stream, fetch_address, data_address;
-    wire available, data_request, data_write;
+    wire [31:0] fetch_address, data_address;
+    wire data_request, data_write;
     wire load_pc = commit && driven && word[30:25] == 6'h24;
     wire run = advance && !reset && !external_enable && present;
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
@@ -114,7 +123,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
     assign trap = run && inhibit;
-    wire execute_enable = run && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
+    wire execute_enable = run && (!native || recognized) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
@@ -157,7 +166,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .va(mapped ? {8'b0,physical} : va), .wbus(wbus), .cache_write_only(cache_write_only), .lanes(memory_lanes),
         .driven(driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
-        .unsupported(unsupported), .request(data_request), .writing(data_write),
+        .unsupported(unsupported_memory), .request(data_request), .writing(data_write),
         .location(data_address), .write_data(memory_write_data), .ready((memory_ready || memory_fault) && !prefetch));
 
     // FPS1 uses the action selector in START<1:0> and the independent
@@ -240,7 +249,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_control #(.IMAGE(IMAGE)) control(
         .clk(clk), .reset(reset), .advance(commit || trap || (external_enable && advance)),
         .external_enable(external_enable), .external_address(external_address),
-        .branch_mask(branch_mask), .but_code(but_code), .ird_address(ird_address),
+        .branch_mask(branch_mask), .but_code(but_code), .ird_address(dispatch),
         .ird_count(ird_count), .enable_uvect(trap), .do_service(1'b0), .vector_bits(vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
