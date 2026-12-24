@@ -45,6 +45,8 @@ integer no_manual_wh=0;
 integer native_start=3,native_end=3;
 integer mic_phase_offset=0;
 integer mic_repeat=1,mic_attempt;
+string mic_before="";
+integer before_count,cmd_start,cmd_end;
 integer range_mode=0;
 integer cycle_limit=130000000;
 integer cycles=0,f,i,x,y;
@@ -305,6 +307,9 @@ initial begin
   $fatal(1,"Invalid MIC command phase offset");
  if($value$plusargs("MIC_REPEAT=%d",mic_repeat) && (mic_repeat<1 || (!range_mode && mic_repeat!=1)))
   $fatal(1,"Invalid MIC repeat count");
+ if($value$plusargs("MIC_BEFORE=%s",mic_before) && (!range_mode || mic_before.len()%2))
+  $fatal(1,"Invalid diagnostic prefix");
+ before_count=mic_before.len()/2;
  if($value$plusargs("NO_MANUAL_WH=%d",no_manual_wh) && no_manual_wh)begin
   force dut.machine.execution.manual_wh_strobe=1'b0;
   dut.pll.pixel_enabled=0;
@@ -342,7 +347,14 @@ initial begin
  if(!tape_motion_seen || dut.rdm_tape_motion)$fatal(1,"TU58 motion indicator did not follow firmware reads");
  if(!range_mode && !no_manual_wh && !video_tape_motion_seen)$fatal(1,"TU58 motion indicator did not reach the panel");
  diagnostic_active=!range_mode || $test$plusargs("MIC_TRACE");
- for(mic_attempt=1;mic_attempt<=mic_repeat;mic_attempt=mic_attempt+1)begin
+ for(mic_attempt=1;mic_attempt<=before_count+mic_repeat;mic_attempt=mic_attempt+1)begin
+  cmd_start=native_start;
+  cmd_end=native_end;
+  if(mic_attempt<=before_count)begin
+   if($sscanf(mic_before.substr(2*mic_attempt-2,2*mic_attempt-1),"%h",cmd_start)!=1 ||
+      cmd_start<1 || cmd_start>232)$fatal(1,"Invalid preceding diagnostic");
+   cmd_end=cmd_start;
+  end
   $display("MIC ATTEMPT START %0d",mic_attempt);$fflush();
   repeat(130210+mic_phase_offset+(mic_attempt-1)*7)@(negedge clk);
   terminal_key(8'h23); // D
@@ -355,9 +367,9 @@ initial begin
   terminal_key(8'h24); // E
   keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0); // :
   repeat(13021)@(negedge clk);
-  hex_number(native_start);
+  hex_number(cmd_start);
   terminal_key(8'h29);
-  hex_number(native_end);
+  hex_number(cmd_end);
   terminal_key(8'h5a);
   wait(mic_prompts==mic_attempt+1);@(negedge clk);
  end

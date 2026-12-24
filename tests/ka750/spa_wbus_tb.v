@@ -93,6 +93,21 @@ module spa_wbus_tb;
             $fatal(1,"SPA retained entry across pointer wrap pointer=%h data=%h",dut.rbsp_h,dut.rbs_q_h);
         pulse;msrc=5'h16;#2;
         if(wb!==4'hf) $fatal(1,"SPA retained RNUM readback mismatch");
+        // Re-running 020 after the failed comparison starts at pointer 2.
+        // Two pushes leave the previously saved number in slot 4 visible.
+        for(value=0;value<2;value=value+1)begin
+            msrc=0;#2;clk=1;#2;rsrc=0;msrc=5'h14;phase=1;#2;
+            clk=0;#2;phase=0;clk=1;#2;msrc=0;clk=0;#2;
+        end
+        msrc=5'h1c;#2;
+        if(dut.rbsp_h!==4 || dut.rbs_q_h[3:0]!==0)
+            $fatal(1,"SPA retry read the wrong entry");
+        pulse;msrc=5'h16;#2;
+        if(wb!==0 || dut.rbsp_h!==5) $fatal(1,"SPA retry RNUM readback mismatch");
+        // DC616 2.4.2.2 and ECKAB 072 clear the pointer, preserving data.
+        ifetch=1;#2;ifetch=0;#2;
+        if(dut.rbsp_h!==0 || dut.rbsmem.rbs_mem_h[1][3:0]!==4'hf)
+            $fatal(1,"Instruction fetch must clear only the pointer");
         for(size=0;size<4;size=size+1) begin
             force dut.rbs_q_h=size<<4;
             msrc=5'h1c;#2;

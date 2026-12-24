@@ -73,11 +73,24 @@ The DPM cartridge's ECKAA-to-MIC> sequence and bounded DPM diagnostics are
 tested in CI. The MIC board cartridge `BE-S030M-DE.TAP` also loads the
 identical ECKAA monitor and executes original ECKAC V07.03. At `MIC>`, run
 `DI TE:1 C` to exercise the first twelve MIC diagnostics on 462f5f5 and
-later images. These passed on MiSTer hardware. On the DPM cartridge,
-run `DI TE:20 20` independently after reloading the core. Executing test
-01F first leaves register backup stack data that causes error 009A in
-test 020, subtest 02. That sequence reproduces in the native monitor
-simulation, including the reported FFFFFFFF comparison and loop count 0C.
+later images. These passed on MiSTer hardware.
+
+On the DPM cartridge, `DI TE:1F 20` still gives 009A in test 20,
+subtest 02. At the next `MIC>` prompt you can retry `DI TE:20 20`
+without a reset. To avoid the error on the first attempt, run these
+commands in the same session, waiting for `MIC>` after each one.
+
+```text
+DI TE:1F 1F
+DI TE:72 72
+DI TE:20 20
+```
+
+Test 72 issues an instruction fetch that clears the backup stack pointer.
+The original monitor completed this sequence in simulation. The direct
+1F–20 sequence remains open. Starting test 20 from a freshly loaded core
+is also a verified option.
+
 The remaining preserved tapes include VAX-native
 diagnostics, console bootstrap media and PCS updates whose hardware support
 is still in development.

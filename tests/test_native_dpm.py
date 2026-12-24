@@ -2,10 +2,25 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from run_native_dpm import monitor_result
+from run_native_dpm import monitor_result, session_results
 
 
 class NativeDpmTranscriptTest(unittest.TestCase):
+    def test_ordered_commands_require_every_span_in_one_session(self):
+        def entry(attempt, terminal):
+            banner = b'ECKAA-V08.05  DPM(L0002)-V09.01\r\n'
+            return f'MIC ATTEMPT START {attempt}\n' + ''.join(
+                f'TERM {byte:02x}\n' for byte in banner + terminal + b'\r\nMIC>')
+
+        spans = [(0x1f,0x1f), (0x72,0x72), (0x20,0x20)]
+        session = entry(1,b'1F,') + entry(2,b'72,') + entry(3,b'20,')
+        self.assertEqual([a['passed'] for a in session_results(session,spans)], [True]*3)
+        self.assertFalse(session_results(session,spans[::-1])[0]['passed'])
+        self.assertFalse(session_results(session.replace('START 2','START 1'),spans))
+        failed = entry(1,b'1F,20,\r\n?ERROR: 009A') + entry(2,b'20,')
+        results = session_results(failed,[(0x1f,0x20),(0x20,0x20)])
+        self.assertEqual([a['passed'] for a in results],[False,True])
+
     def test_only_quiet_bounded_completion_is_success(self):
         banner = b'MIC>DI TE:2 3\r\n\r\nECKAA-V08.05  DPM(L0002)-V09.01\r\n'
         self.assertEqual(monitor_result(banner+b'02,03,\r\nMIC>',2,3),([2,3],True))

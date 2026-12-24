@@ -318,6 +318,23 @@ confirmed on MiSTer that test 020 passes on its own and fails after 01F.
 CI retains separate bounded runs for 01F and 020. A chip regression checks
 the retained stack contents and RNUM readback across pointer wrap.
 
+Tracing an uninterrupted monitor session shows that READ RBS takes
+the pointer from 1 to 2 on the failing run. A second `DI TE:20 20`
+therefore writes entries 2 and 3 and reads entry 4. The saved register
+number is 0 there, and the monitor reads FFFFFFF0 and completes.
+Even separate commands for 1F and 20 reproduce 009A without a fetch.
+
+ECKAB 072 (listing pp.550–552) exercises IRD1TEST. The trace records
+INSTR FETCH H at CS 1803 with the pointer returning to zero while
+entry 1 still holds 4F. The two pushes in 020 then write entries 0 and
+1 before reading entry 2. DC616 pp.304–306 specifies this pointer clear.
+The intervening register-mode test 01E does not provide the clear.
+Reproduce the three separate original commands with a single firmware
+boot using `python3 scripts/run_native_dpm.py 20 20 --before 1f --before 72`.
+The runner checks every transcript separately, including any error
+before the final command. This sequencing workaround is distinct from
+the outstanding direct `DI TE:1F 20` failure.
+
 ECKAC 00D exposes three independent instruction-fetch errors. DC621
 pp.252–253 selects the IRD ROM only for IRD1 or terminal IRDX, while
 IRD1TST loads OSR and follows NEXT. MIC04 E65 NANDs INSTR FETCH H with

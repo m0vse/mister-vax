@@ -94,9 +94,26 @@ def pcs_absent_probe(log):
             'bus_error_register':f'{ber:08X}'}
 
 
+def session_results(log, spans, mic_board=False, rdm_board=False):
+    """Check each original monitor reply against its own requested range."""
+    sections = re.split(r'^MIC ATTEMPT START (\d+)$', log, flags=re.M)[1:]
+    if sections[::2] != [str(i+1) for i in range(len(spans))]:
+        return []
+    attempts = []
+    for (start,end), section in zip(spans, sections[1::2]):
+        output = bytes.fromhex(''.join(re.findall(r'^TERM ([0-9a-fA-F]{2})$',section,re.M)))
+        printed, completed = monitor_result(output,start,end,mic_board,rdm_board)
+        probe = pcs_absent_probe(section) if start==1 and not (mic_board or rdm_board) else None
+        attempts.append({'start':f'{start:03X}', 'end':f'{end:03X}',
+                         'passed':completed and (probe is None or probe['passed']),
+                         'printed_tests':[f'{t:03X}' for t in printed], 'pcs_absent_probe':probe,
+                         'terminal':output.decode('ascii',errors='replace')})
+    return attempts
+
+
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
-             initialize_cpu=False, cycle_limit=500000000, rdm_board=False):
+             initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=()):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
@@ -109,6 +126,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     command = [str(executable), f'+MIC_START={start:X}', f'+MIC_END={end:X}',
                f'+CYCLE_LIMIT={cycle_limit}', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}',
                f'+MIC_REPEAT={repeat_count}']
+    if before:
+        command.append('+MIC_BEFORE='+''.join(f'{test:02X}' for test in before))
     if ddr_seed is not None:
         command.append(f'+DDR_TIMING_SEED={ddr_seed}')
     if initialize_cpu:
@@ -138,17 +157,11 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     (folder/'terminal.txt').write_bytes(transcript)
     tokens, quiet = monitor_result(transcript, start, end, mic_board, rdm_board)
     check_pcs = start==1 and not (mic_board or rdm_board)
+    spans = [(t,t) for t in before] + [(start,end)]*repeat_count
     attempts = []
-    if repeat_count>1:
-        sections = re.split(r'^MIC ATTEMPT START \d+$', log, flags=re.M)[1:]
-        for section in sections:
-            output = bytes(int(byte,16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', section, re.M))
-            printed, completed = monitor_result(output,start,end,mic_board,rdm_board)
-            probe = pcs_absent_probe(section) if check_pcs else None
-            attempts.append({'passed':completed and (probe is None or probe['passed']),
-                             'printed_tests':[f'{t:03X}' for t in printed], 'pcs_absent_probe':probe,
-                             'terminal':output.decode('ascii',errors='replace')})
-        quiet = len(attempts)==repeat_count and all(attempt['passed'] for attempt in attempts)
+    if len(spans)>1:
+        attempts = session_results(log,spans,mic_board,rdm_board)
+        quiet = len(attempts)==len(spans) and all(attempt['passed'] for attempt in attempts)
     loaded_path = folder/'rdm-loaded.mem'
     loaded = bytes.fromhex(loaded_path.read_text()) if loaded_path.exists() else b''
     expected = next(data for data, meta in rt11_files(tape)
@@ -179,7 +192,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
                    if 0xDE <= n <= 0xE8 and f'{n:X},'.encode() + FPA_ABSENT in transcript}
         if skipped:
             report['skipped_tests'] = skipped
-    if repeat_count>1:
+    if len(spans)>1:
         report['attempts']=attempts
     for directory in ('rdm','rom','diagnostics','panel'):
         (folder/directory).unlink()
@@ -202,6 +215,8 @@ def main():
     boards.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
     boards.add_argument('--rdm-board', action='store_true', help='Run ECKAF with DI DM on the DPM cartridge')
     parser.add_argument('--phase-offset', type=int, default=0, help='Delay command entry by this number of host clock cycles')
+    parser.add_argument('--before', type=lambda value: int(value,16), action='append', default=[],
+                        help='Run one hexadecimal test first in the same monitor session (repeatable)')
     parser.add_argument('--repeat', type=int, default=1, help='Repeat a bounded diagnostic command in one monitor session')
     parser.add_argument('--real-tape-timing', action='store_true', help='Use the physical MiSTer TU58 timing parameters')
     parser.add_argument('--ddr-seed', type=int, help='Seed deterministic DDR wait-state and response-latency variation')
@@ -218,7 +233,7 @@ def main():
     if args.required:
         if args.rdm_board:
             parser.error('Specify an explicit span for ECKAF')
-        if args.start is not None or args.end is not None or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
+        if args.before or args.start is not None or args.end is not None or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
             parser.error('Use --required or an explicit span')
         spans = [(int(row['start'],16),int(row['end'],16)) for row in
                  json.loads((ROOT/'reports/mister/inputs.json').read_text())['native_mic_spans' if args.mic_board else 'native_dpm_spans']]
@@ -239,6 +254,8 @@ def main():
         last_test = 0x24
     if any(not 1 <= start <= end <= last_test for start,end in spans):
         parser.error(f'Span must be within 001–{last_test:03X}')
+    if any(not 1 <= test <= last_test for test in args.before):
+        parser.error('Preceding test outside board range')
     if args.phase_offset < 0:
         parser.error('Phase offset must be nonnegative')
     if args.repeat < 1:
@@ -246,6 +263,8 @@ def main():
     folder = ROOT/'reports/mister'/('native-mic-board' if args.mic_board else 'native-dpm')
     if args.rdm_board:
         folder = ROOT/'reports/mister/native-rdm-board'
+    if args.before:
+        folder = folder/('after-'+'-'.join(f'{t:02x}' for t in args.before))
     if args.phase_offset:
         folder = folder/f'phase-{args.phase_offset}'
     if args.repeat>1:
@@ -271,7 +290,7 @@ def main():
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
-                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board) for start,end in spans]
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)
