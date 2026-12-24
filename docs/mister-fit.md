@@ -286,3 +286,11 @@ The later UBI fit (147af77) failed setup in the HDMI output sweep at
 the saturated total-minus-one limits when the existing mode parameters
 are sampled. The count comparison then uses the registered limit directly.
 The GHDL check exercises every 12-bit count/total pair, including zero.
+
+The combined 462f5f5 image met timing (+0.390 ns setup, +0.264 ns hold;
+zero unconstrained clocks). Fitting used 26,603 ALMs (63%). The MAP
+register block accounted for 5,423 logic cells and 9,805 registers in
+analysis because the byte-slice write pattern prevented RAM inference.
+The next revision uses a synchronous 512×19 memory and a read-modify-write
+cycle for partial writes. All 512 entries and all four writable byte lanes
+are exercised by the CMI regression, including persistence across I/O init.

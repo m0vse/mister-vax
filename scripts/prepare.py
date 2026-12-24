@@ -55,6 +55,9 @@ def repair_sac_clock_control(text):
 
 
 def repair_sac_ird_counter(text):
+    # DC617 §2.2.26: instruction fetch requires GEN DEST INH L high.
+    text=replace_once(text,"( but_h == 3'h4 | but_h == 3'h5) & ~gen_dest_inh_l;",
+                      "( but_h == 3'h4 | but_h == 3'h5) & gen_dest_inh_l;")
     # DC617 p.296 section2.2.33, p.298 Table7: M CLOCK L rising clocks
     # the internal D register, MSEQ INIT clears it directly, IRD1 drives 7
     # on the output while loading zero into the register. The original
@@ -568,6 +571,10 @@ def prepare(model):
             # interrupts 38-3F. UBI/MIC/SAC supply the low vector bits.
             for old,new in [("6'b10000","6'h20"),("6'b1000","6'h10"),("6'b11100","6'h30")]:
                 text=replace_once(text,old,new)
+            # DC621 pp.252-253: IRD1TST (BUT 5) loads OSR but follows NEXT.
+            # Only IRD1 (BUT 4) or terminal IRDX may select the IRD ROM.
+            text=replace_once(text,'dec_ird1_h  = but_ird1_h | but_ird1tst_h;',
+                              'dec_ird1_h  = but_ird1_h;')
         if path.name == 'cmk.v':
             # DC623 p.120: address/function outputs use functions captured
             # during ADD REG ENA, not the next live microinstruction.
@@ -589,6 +596,9 @@ def prepare(model):
                 '`FF_P( b_clk_l, _sv_d_h, status_valid_h )\n    assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
                 'reg status_master_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_master_h)\n    `LATCH_P(b_clk_l, status_master_h, status_valid_h)\n    assign status_valid_l = ~(status_master_h | status_valid_h);')
         if path.name == 'mic.v':
+            # MP01024 MIC04 E65 pins 4/5: INSTR FETCH H NAND M CLK ENABLE H.
+            text=replace_once(text,'~(dpm_instr_fetch_h & mclk_ena_l )',
+                              '~(dpm_instr_fetch_h & ~mclk_ena_l )')
             # MIC CMK corrected-data interrupt is a UBI INT input on the
             # backplane. Export the existing driven net at the board boundary.
             text=replace_once(text,'output        wr_bus_err_int_l);',

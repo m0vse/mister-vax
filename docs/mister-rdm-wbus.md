@@ -293,3 +293,12 @@ and Appendix A). Original ROM console physical deposits and examines at
 F30800 and F30FFC correctly traverse the separate CMI register responder.
 The UET emits BR and NPR requests; DMA, grant sequencing and BDP buffering
 still need implementation.
+
+ECKAC 00D exposes three independent instruction-fetch errors. DC621
+pp.252–253 selects the IRD ROM only for IRD1 or terminal IRDX, while
+IRD1TST loads OSR and follows NEXT. MIC04 E65 NANDs INSTR FETCH H with
+M CLK ENABLE H to clock PC BACKUP. DC617 §2.2.26 qualifies INSTR FETCH H
+when GEN DEST INH L is high. With these corrections, ECKAC 00D's first
+comparison passes and the second reaches a prefetch stall. The original
+monitor independently completes 00E–011 and 013–014, and the ROM console
+still executes START and CONTINUE from RAM. Test 012 is a separate stall.

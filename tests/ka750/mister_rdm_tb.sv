@@ -51,6 +51,15 @@ integer cycles=0,f,i,x,y;
 integer b_edges=0,m_edges=0;
 always @(negedge dut.b_clock)b_edges=b_edges+1;
 always @(negedge dut.m_clock)m_edges=m_edges+1;
+always @(posedge dut.b_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") &&
+    dut.machine.cs_address>=14'h1800 && dut.machine.cs_address<14'h1840)
+ $display("MIC B EDGE CS=%h PRK=%b%b%b%b ADK=%b%b%b%b CMK=%b%b%b%b CAK=%b%b%b%b ST=%b SNAP=%b",
+    dut.machine.cs_address,
+    dut.machine.mic.PRK.prefetch_del_h,dut.machine.mic.PRK.add_reg_ena_h,dut.machine.mic.PRK.cyc_in_prog_h,dut.machine.mic.PRK.status_val_h,
+    dut.machine.mic.ADK.prefetch_del_h,dut.machine.mic.ADK.add_reg_ena_h,dut.machine.mic.ADK.cyc_in_prog_h,dut.machine.mic.ADK.status_val_h,
+    dut.machine.mic.CMK.prefetch_del_h,dut.machine.mic.CMK.add_reg_ena_h,dut.machine.mic.CMK.cmi_in_prog_h,dut.machine.mic.CMK.status_valid_h,
+    dut.machine.mic.CAK.prefetch_del_h,dut.machine.mic.CAK.add_reg_ena_h,dut.machine.mic.CAK.cyc_in_prog_h,dut.machine.mic.CAK.status_val_h,
+    dut.machine.mic.status_valid_l,dut.machine.mic.snapshot_cmi_l);
 always @(posedge dut.CLK_VIDEO)if(dut.video_tape_motion)video_tape_motion_seen=1;
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
  $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d UTRAP=%b LATCH=%b VECTOR=%h",
@@ -92,13 +101,14 @@ always @(posedge dut.machine.dpm.alps.qd_clk_l)if(range_mode && diagnostic_activ
   dut.machine.dpm.alps.sbus_h,dut.machine.dpm.alps.rotator._srk_sbus_h,dut.machine.dpm.alps.rotator._srm_sbus_h,
   dut.machine.dpm.alps.mbus_l);
 reg previous_stall=0;
+integer stall_age=0;
 reg [31:0] previous_trap_state=0;
 wire [31:0] trap_state={dut.machine.rdm.cs_trap,dut.machine.cs_address,
     dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,
     dut.machine.trap_clock_stop,dut.m_clock};
 always @(negedge clk)begin
  cycles=cycles+1;
- if(range_mode && diagnostic_active && native_start==1 && trap_state!=previous_trap_state &&
+ if(range_mode && diagnostic_active && (native_start==1 || $test$plusargs("MIC_TRACE")) && trap_state!=previous_trap_state &&
     (!dut.machine.mic_utrap_l || dut.machine.trap_clock_stop || !previous_trap_state[3] || previous_trap_state[1]))
   $display("MIC TRAP CYCLE=%0d CS=%04h UTRAP=%b LATCH=%b M=%b HALT=%b CSTRP=%04h RDCTRL=%02h",
     cycles,dut.machine.cs_address,dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,
@@ -113,6 +123,22 @@ always @(negedge clk)begin
     dut.machine.mic.PRK.pa_bus_ph2_stall_h,dut.machine.mic.PRK.msrc_stall_h,
     dut.machine.mic.PRK.mdr_stall_h,dut.machine.mic.PRK.mem_cyc_stall_h,
     dut.machine.mic.x_stall_h,dut.machine.mic.latched_utrap_h);
+ if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") &&
+    dut.machine.mic_stall && !previous_stall)
+  $display("MIC STALL RESOURCES PH1=%b PREFETCH=%b XB=%b LATXB=%b SNAP=%b CYCLE=%b ADRENA=%b MMUX=%b MEMREQ=%b XB0/1=%b%b",
+    dut.machine.mic.PRK.phase_1_h,dut.machine.mic.PRK.prefetch_h,
+    dut.machine.mic.PRK.xb_stall_h,dut.machine.mic.PRK.latched_xb_stall_h,
+    dut.machine.mic.PRK.snapshot_cmi_l,dut.machine.mic.PRK.cyc_in_prog_h,
+    dut.machine.mic.PRK.add_reg_ena_h,dut.machine.mic.PRK.mmux_sel_s1_h,
+    dut.machine.mic.PRK.mem_req_h,dut.machine.mic.PRK.xb0_ldd_h,dut.machine.mic.PRK.xb1_ldd_h);
+ if(dut.machine.mic_stall) stall_age=stall_age+1; else stall_age=0;
+ if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") && (stall_age==20 || stall_age==100))
+  $display("MIC STALL CMI CS=%h PRE=%b PREDEL=%b PRECYC=%b CYCLE=%b ADDR_EN=%b MEMREQ=%b VAL=%b CMK_CYC=%b BUSY=%b DBBZ=%b CMI=%h STATUS=%b",
+    dut.machine.cs_address,dut.machine.mic.PRK.prefetch_h,dut.machine.mic.PRK.prefetch_del_h,
+    dut.machine.mic.PRK.prefetch_cyc_h,dut.machine.mic.PRK.cyc_in_prog_h,
+    dut.machine.mic.PRK.add_reg_ena_h,dut.machine.mic.PRK.mem_req_h,dut.machine.mic.PRK.status_val_h,
+    dut.machine.mic.CMK.cmi_in_prog_h,dut.machine.mic.CMK.busy_h,dut.machine.cmi_local_dbbz_l,
+    dut.machine.cmi_local_data,dut.machine.cmi_local_status);
  previous_stall=dut.machine.mic_stall;
  if(dut.rdm.bus_wr && dut.rdm.bus_addr==16'hf80a)begin $display("LOCAL TX WRITE %h PC=%h",dut.rdm.bus_data_out,dut.rdm_pc);$fflush();end
  if(dut.rdm.local_receive)begin $display("LOCAL RX %h PC=%h",dut.console_rx_data,dut.rdm_pc);$fflush();end

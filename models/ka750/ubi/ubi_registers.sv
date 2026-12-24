@@ -8,7 +8,7 @@ module ka750_ubi_registers(
     input [31:0] write_data,
     input [3:0] byte_enable,
     output reg ready=0,
-    output reg [31:0] read_data=0,
+    output [31:0] read_data,
     output reg [1:0] response_status=0,
     output [3:0] br_request_h,
     output npr_request_h,
@@ -28,6 +28,23 @@ module ka750_ubi_registers(
     initial for(entry=0;entry<512;entry=entry+1) address_map[entry]=0;
 
     reg seen_request=0;
+    reg map_read_selected=0,map_write_pending=0;
+    reg [18:0] map_read_data=0,map_write_data=0,map_write_mask=0;
+    reg [8:0] map_write_index=0;
+    reg [31:0] register_read_data=0;
+    wire map_access=request && !seen_request && map_selected && !reset && !io_init;
+    assign read_data=map_read_selected ? {map_read_data[18],5'b0,map_read_data[17],
+        2'b0,map_read_data[16:15],6'b0,map_read_data[14:0]} : register_read_data;
+
+    // M10K single-word storage. All four byte lanes share a synchronous
+    // read port; a partial write merges the old bits on the next host cycle.
+    // Writing array slices in the bus handler prevents Quartus RAM inference.
+    always @(posedge clk) begin
+        if(map_access) map_read_data<=address_map[map_index];
+        if(map_write_pending && !reset && !io_init)
+            address_map[map_write_index]<= (map_read_data & ~map_write_mask) |
+                                          (map_write_data & map_write_mask);
+    end
     reg [2:0] bdp_nxm=0,bdp_uce=0;
     reg [15:0] uet_address=0,uet_data=0;
     reg [11:0] uet_control=0;
@@ -41,33 +58,32 @@ module ka750_ubi_registers(
         ready<=0;
         if(reset || io_init) begin
             seen_request<=0;
+            map_read_selected<=0;map_write_pending<=0;
             bdp_nxm<=0;bdp_uce<=0;
             uet_address<=0;uet_data<=0;uet_control<=0;
         end else begin
+            if(map_write_pending) begin
+                map_write_pending<=0;ready<=1;
+            end
             if(!request) seen_request<=0;
             else if(!seen_request) begin
                 seen_request<=1;ready<=1;response_status<=2'b11;
-                read_data<=0;
+                register_read_data<=0;map_read_selected<=0;
                 if(map_selected) begin
                     if(write_enable) begin
-                        if(byte_enable[3]) address_map[map_index][18:17]<= {write_data[31],write_data[25]};
-                        if(byte_enable[2]) address_map[map_index][16:15]<=write_data[22:21];
-                        if(byte_enable[1]) address_map[map_index][14:8]<=write_data[14:8];
-                        if(byte_enable[0]) address_map[map_index][7:0]<=write_data[7:0];
-                    end else begin
-                        read_data[31]<=address_map[map_index][18];
-                        read_data[25]<=address_map[map_index][17];
-                        read_data[22:21]<=address_map[map_index][16:15];
-                        read_data[14:0]<=address_map[map_index][14:0];
-                    end
+                        ready<=0;map_write_pending<=1;map_write_index<=map_index;
+                        map_write_data<={write_data[31],write_data[25],write_data[22:21],write_data[14:0]};
+                        map_write_mask<={{2{byte_enable[3]}},{2{byte_enable[2]}},
+                                         {7{byte_enable[1]}},{8{byte_enable[0]}}};
+                    end else map_read_selected<=1;
                 end else if(csr_selected) begin
                     if(write_enable && byte_enable[3]) begin
                         if(write_data[30]) bdp_nxm[csr_index-1'b1]<=0;
                         if(write_data[29]) bdp_uce[csr_index-1'b1]<=0;
                     end else if(!write_enable) begin
-                        read_data[31]<=bdp_nxm[csr_index-1'b1] | bdp_uce[csr_index-1'b1];
-                        read_data[30]<=bdp_nxm[csr_index-1'b1];
-                        read_data[29]<=bdp_uce[csr_index-1'b1];
+                        register_read_data[31]<=bdp_nxm[csr_index-1'b1] | bdp_uce[csr_index-1'b1];
+                        register_read_data[30]<=bdp_nxm[csr_index-1'b1];
+                        register_read_data[29]<=bdp_uce[csr_index-1'b1];
                     end
                     // Empty BDPs complete PUR immediately. Outstanding buffer
                     // transfers will assert PUR until the DMA controller drains them.
@@ -77,7 +93,7 @@ module ka750_ubi_registers(
                         else if(|byte_enable[1:0]) response_status<=0;
                         if(byte_enable[2]) uet_data[7:0]<=write_data[23:16];
                         if(byte_enable[3]) uet_data[15:8]<=write_data[31:24];
-                    end else read_data<={uet_data,uet_address};
+                    end else register_read_data<={uet_data,uet_address};
                 end else if(uet_cr_prom) begin
                     if(|byte_enable[3:2]) response_status<=0; // no optional PROM fitted
                     if(write_enable) begin
@@ -88,7 +104,7 @@ module ka750_ubi_registers(
                             if(byte_enable[1]) uet_control[11:8]<=write_data[11:8];
                             if(byte_enable[0]) uet_control[5:0]<=write_data[5:0];
                         end
-                    end else read_data[15:0]<={4'b0,uet_control};
+                    end else register_read_data[15:0]<={4'b0,uet_control};
                 end else response_status<=0;
             end
         end

@@ -11,6 +11,7 @@ module ubi_registers_tb;
     wire [3:0] byte_enable,br;
     wire [17:0] ub_address;
     wire [15:0] ub_data;
+    integer map_entry;
     ka750_cmi_ram #(.UBI_REGISTERS(1)) slave(.clk(clk),.reset(reset),.b_clk_l(b_clk_l),
         .ram_bytes(24'h200000),.cmi_data_h(master_data & data_out),.master_dbbz_l(master_busy),
         .data_out_h(data_out),.dbbz_out_l(slave_busy),.status_out_l(status),.request(request),
@@ -45,9 +46,18 @@ module ubi_registers_tb;
         transfer(0,24'hf30800,15,0,32'h82607fff,1);
         transfer(1,24'hf30800,1,32'h00000012,0,1);
         transfer(0,24'hf30800,15,0,32'h82607f12,1);
+        transfer(1,24'hf30800,4'h2,32'h00003400,0,1);
+        transfer(1,24'hf30800,4'h4,32'h00200000,0,1);
+        transfer(1,24'hf30800,4'h8,32'h80000000,0,1);
+        transfer(0,24'hf30800,15,0,32'h80203412,1);
+        for(map_entry=1;map_entry<511;map_entry=map_entry+1)
+            transfer(1,24'hf30800+map_entry*4,15,32'h80000000+map_entry*37,0,1);
+        for(map_entry=1;map_entry<511;map_entry=map_entry+1)
+            transfer(0,24'hf30800+map_entry*4,15,0,32'h80000000+map_entry*37,1);
+        transfer(0,24'hf30800,15,0,32'h80203412,1);
         transfer(1,24'hf30ffc,15,32'h800000aa,0,1);
         transfer(0,24'hf30ffc,15,0,32'h800000aa,1);
-        transfer(0,24'hf30800,15,0,32'h82607f12,1);
+        transfer(0,24'hf30800,15,0,32'h80203412,1);
         transfer(1,24'hf30004,15,1,0,1);
         transfer(0,24'hf30004,15,0,0,1); // purge of empty BDP
         transfer(0,24'h001000,15,0,0,0);
@@ -64,8 +74,8 @@ module ubi_registers_tb;
         if(br!==0 || npr!==0 || ub_address[17:16]!==3)$fatal(1,"UET initialize did not preserve address high bits");
         transfer(0,24'hfff464,12,0,0,0); // no optional PROM
         io_init=1;#30;io_init=0;
-        transfer(0,24'hf30800,15,0,32'h82607f12,1);
+        transfer(0,24'hf30800,15,0,32'h80203412,1);
         $display("PASS: UBI CMI MAP, BDP CSR and UET register addressing, masking and request signals");$finish;
     end
-    initial begin #200000;$fatal(1,"UBI register timeout");end
+    initial begin #2000000;$fatal(1,"UBI register timeout");end
 endmodule
