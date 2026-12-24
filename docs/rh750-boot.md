@@ -256,3 +256,35 @@ These observations leave open when the mappings diverge during boot.
 Separately, the `e0477a0` unpatched R5=80 queue simulation failed
 the pre-INSQUE check with 1590158F and 15921591 in the queue head
 and tail. Keep this distinct from the patched R5=81 hardware run.
+
+## DC628 simultaneous TB miss conditions
+
+See DEC EK-GA750-RM-001, DC628, printed page 383 (PDF page 387 in the
+[local reference collection](bitsavers-750-reference.md)). TB MISS H
+requires BUS UTRAP ENA H and either no tag hit or a write with M clear
+and TB parity enabled. On a tag miss the data selected by the mux can
+have M clear. DEC's plus represents OR. One-bit addition instead lost
+the request when both terms were asserted. The priority encoder already
+used OR, so its code could indicate a write miss without a matching
+request. The protocol regression checks all 64 input combinations and
+fails on the original operator.
+
+A patched 8 MiB R5=81 run on `18c2e5d` with a console stop during the
+banner also hit the earlier queue failure. The SID still read 020062FF.
+In the ROM console regression, three different VAs use TB index 90.
+After TBIA, TSTL reads 80012070 and 80002070. The original MOVW at
+80006A44 then addresses 80142070 via 8013F550 plus twice 1590.
+The first two VAs map to physical 1A4A70 in this 2 MiB test. The third
+maps to 19AC70. The program stops at the first mismatch or after 16
+iterations. Check R5 as well as HALT because both paths end at 80006A60.
+
+| Observation | Old MiSTer result | Required |
+| --- | --- | --- |
+| R5 | 10 | 0 |
+| Queue word | 80001591 | 8000206C |
+| PFN links | 15920000 | 15921591 |
+| Destination PTE | B0000CD6 | B4000CD6 |
+
+A separate loop at 8000569B builds seven P0 PTEs with BISL3 and executes
+MOVC3 at 80005766. It checks all 896 destination longwords and all seven
+modified bits. Neither reduced program requires VMS distribution media.

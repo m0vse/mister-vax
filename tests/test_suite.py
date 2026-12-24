@@ -39,7 +39,7 @@ class ReferenceRepairTest(unittest.TestCase):
             report = run(Path(temporary))
             self.assertEqual({r['bench'] for r in report['tests']}, {
                 'mic_status_protocol_tb','add_ma_phase_tb','utr_address_phase_tb','utr_vector_tb',
-                'adk_cycle_reset_tb','mdr_cmi_snapshot_tb','cmk_memory_command_tb','mic_completion_latch_tb','mic_utrap_clock_tb','utr_enable_tb','msq_service_vector_tb'})
+                'adk_cycle_reset_tb','mdr_cmi_snapshot_tb','cmk_memory_command_tb','mic_completion_latch_tb','mic_utrap_clock_tb','utr_enable_tb','utr_tb_miss_tb','msq_service_vector_tb'})
             self.assertTrue(all(r['corrected_passed'] and r['removal_detected'] for r in report['tests']))
 
     def test_mic_reference_repairs_and_removal(self):

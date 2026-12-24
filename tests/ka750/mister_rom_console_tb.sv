@@ -371,6 +371,95 @@ module mister_rom_console_tb #(
             $display("ROM command %s -> %s",text,transcript);$fflush();
         end
     endtask
+    task automatic mapped_page_copy;
+        // VMS 4.6 uses BISL3 with a deferred indexed destination at
+        // 8000569B to populate P0 PTEs, then MOVC3 at 80005766. Keep the
+        // VAs and operand bytes, using a short loop and 2 MiB physical layout.
+        command("D/I C 1FBC00",">>>");
+        command("D/I D 1100",">>>");
+        command("D/I 8 8014EE0C",">>>");
+        command("D/I 9 800",">>>");
+        command("D/G E 35FC",">>>");
+        command("D/P 1FE5F8 B0000F00",">>>");
+        command("D/P 1E01E4 F00003F6",">>>");
+        command("D/P 7ECA4 173801DA",">>>"); // MTPR #1,MAPEN and JMP
+        command("D/P 7ECA8 00569B9F",">>>");
+        command("D/P 7ECAC 80",">>>");
+        command("D/P 1FBCAC F000002B",">>>");
+        command("D/P 1FBC7C B400001F",">>>");
+        command("D/P 3F04 8014EE0C",">>>");
+        command("D/P 1FE5DC B4000E00",">>>");
+        command("D/P 5698 C9000000",">>>"); // BISL3 #B0000000,R0,@3F04[R9]
+        command("D/P 569C 8F",">>>");
+        command("D/P 56A0 DF4950B0",">>>");
+        command("D/P 56A4 50D7E85E",">>>"); // DECL R0
+        command("D/P 56A8 EF5907F2",">>>"); // AOBLSS #7,R9,569B
+        command("D/P 56AC 0E008FD0",">>>"); // MOVL #E00,R0
+        command("D/P 56B0 17500000",">>>");
+        command("D/P 56B4 0057669F",">>>"); // JMP @#80005766
+        command("D/P 56B8 80",">>>");
+        command("D/P 5764 50280000",">>>"); // MOVC3 R0,(R7),(R1)
+        command("D/P 5768 6167",">>>");     // HALT
+        for(integer page=0;page<7;page++) begin
+            string deposit_cmd;
+            deposit_cmd=$sformatf("D/P %0x %0x",'h1fc030+4*page,'hb000010c+page);
+            command(deposit_cmd.toupper(),">>>");
+            deposit_cmd=$sformatf("D/P %0x 0",'h1c000c+4*page);
+            command(deposit_cmd.toupper(),">>>");
+        end
+        command("D/G 0 BB5",">>>");
+        command("D/G 1 0",">>>");
+        command("D/G 7 80021800",">>>");
+        command("D/G 9 0",">>>");
+        command("D/P 21800 87654321",">>>");
+        command("D/P 225FC 12345678",">>>");
+        command("S 7ECA4","8000576B  06");
+        command("E/G 3","00000003      00000E00");
+        for(integer page=0;page<7;page++) begin
+            if(guest_ram_word('h1c000c+4*page)!==(32'hb4000bb5-page))
+                $fatal(1,"Bad P0 PTE after indexed write and MOVC3 at page %0d",page);
+            for(integer offset=0;offset<512;offset+=4)
+                if(guest_ram_word('h176a00-512*page+offset)!==guest_ram_word('h21800+512*page+offset))
+                    $fatal(1,"MOVC3 mismatch at page %0d offset %0h",page,offset);
+        end
+        $display("PASS indexed P0 page table writes and seven-page MOVC3");
+    endtask
+    task automatic mapped_alias_write;
+        // Reuse mapped_page_copy's tables and MAPEN trampoline. Three
+        // different system pages compete for TB index 90. Only the last
+        // one is written. The first two have M clear on purpose.
+        command("D/P 7ECA8 006A359F",">>>");
+        command("D/P 1FBCD4 F0000035",">>>");
+        command("D/P 1FBE40 F0000D25",">>>");
+        command("D/P 1FBC40 F0000D25",">>>");
+        command("D/P 1FE440 B0000CD6",">>>");
+        command("D/P 3FBC 8013F550",">>>");
+        command("D/P 1A4A70 8000206C",">>>");
+        command("D/P 19AC70 15920000",">>>");
+        command("D/P 6A34 3900DA00",">>>"); // MTPR #0,TBIA
+        command("D/P 6A38 20709FD5",">>>"); // TSTL @#80012070
+        command("D/P 6A3C 9FD58001",">>>"); // TSTL @#80002070
+        command("D/P 6A40 80002070",">>>");
+        command("D/P 6A44 DF4051B0",">>>"); // MOVW R1,@3FBC[R0] to 80142070
+        command("D/P 6A48 9FD1D572",">>>"); // CMPL @#80002070,R4
+        command("D/P 6A4C 80002070",">>>");
+        command("D/P 6A50 B10C1254",">>>"); // BNEQ halt, CMPW @#80142070,R1
+        command("D/P 6A54 1420709F",">>>");
+        command("D/P 6A58 03125180",">>>"); // BNEQ halt
+        command("D/P 6A5C 00D655F5",">>>"); // SOBGTR R5,6A35 and HALT
+        command("D/G 0 1590",">>>");
+        command("D/G 1 1591",">>>");
+        command("D/G 4 8000206C",">>>");
+        command("D/G 5 10",">>>");
+        command("S 7ECA4","80006A60  06");
+        if(guest_ram_word('h1a4a70)!==32'h8000206c ||
+           guest_ram_word('h19ac70)!==32'h15921591 ||
+           guest_ram_word('h1fe440)!==32'hb4000cd6)
+            $fatal(1,"TB alias queue=%h link=%h PTE=%h",guest_ram_word('h1a4a70),
+                   guest_ram_word('h19ac70),guest_ram_word('h1fe440));
+        command("E/G 5","00000005      00000000");
+        $display("PASS indexed word write across three system pages at one TB index");
+    endtask
     task automatic boot58_type(input string line);
         integer wait_count;
         if(!contains("BOOT58>")) $fatal(1,"Cannot send command without BOOT58>");
@@ -947,6 +1036,8 @@ module mister_rom_console_tb #(
         if(dut.machine.reset!==0 || dut.machine.memory.slave.ram_bytes!==24'h020000 ||
            guest_ram_word(32'h1000)!==32'b0)
             $fatal(1,"RAM reconfiguration did not clear memory and release CPU");
+        mapped_page_copy();
+        mapped_alias_write();
         $display("PASS: unchanged ROM console; PS/2 START/CONTINUE execute RAM MOVL/INCL/HALT; CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;
     end
