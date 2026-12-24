@@ -68,6 +68,117 @@ module power_tb;
                 $fatal(1,"error exit %d %h %h",fault,address,pc);
         end
     endtask
+    // UVERFY.MIC MV.SP.ZERO and MV.SP.CHECK.*. The first eight
+    // locations are dual port and are only exercised once in the fill.
+    task scratch_test(input integer fault_index, input integer fault_bit,
+                      input integer expected_code);
+        integer cycles, n, bitno, index, k;
+        reg [31:0] expected;
+        begin
+            if (fault_index >= 0) begin
+                reset=1; tick(); reset=0;
+                external_enable=1; external_address='h166d; tick(); external_enable=0;
+            end
+            cycles=0; n=0; bitno=0;
+            while (address !== 'h15df && address !== 'h3ef && cycles<4500) begin
+                if (present !== 1 || parity_error !== 0 || cmi_request !== 0)
+                    $fatal(1,"scratch fetch %h",address);
+                if ($test$plusargs("scratch"))
+                    $display("%h %h %h %h %h %h %h",address,wbus,d,cpu.flow.q,step_count,cpu.r_index,cpu.m_index);
+                if (address == 'h17a8 && long_literal !== 32'h11111111)
+                    $fatal(1,"scratch constant %h",long_literal);
+                if (address == 'h1617) begin
+                    for (k=0;k<56;k=k+1)
+                        if (cpu.scratch[k] !== 0) $fatal(1,"uncleared slot %d",k);
+                    if (fault_bit < 0 && fault_index >= 0) cpu.scratch[fault_index][0]=1;
+                end
+                if (address == 'h16ba || address == 'h16c4 ||
+                    address == 'h16ca || address == 'h16d4) begin
+                    index=n<8 ? n : n<48 ? n+8 : n-40;
+                    expected=32'hffffffff >> (31-bitno);
+                    if (n>=56 || cpu.scratch[index] !== expected || cpu.flow.q !== expected ||
+                        (n<48 ? cpu.r_index : cpu.m_index) !== index)
+                        $fatal(1,"slot %d bit %d Q %h stored %h",index,bitno,cpu.flow.q,cpu.scratch[index]);
+                    if (fault_index==index && fault_bit==bitno) cpu.scratch[index][bitno]=0;
+                    bitno=bitno+1;
+                    if (bitno==32) begin n=n+1; bitno=0; end
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (fault_index<0) begin
+                if (address !== 'h15df || n!=56 || bitno!=0)
+                    $fatal(1,"scratch exit %h PC %h at %d/%d",address,pc,n,bitno);
+                for (k=0;k<56;k=k+1)
+                    if (cpu.scratch[k] !== 'hffffffff) $fatal(1,"incomplete slot %d",k);
+            end else if (address !== 'h3ef || pc !== expected_code)
+                $fatal(1,"scratch fault %d exit %h PC %h",fault_index,address,pc);
+        end
+    endtask
+    task explicit_test;
+        integer cycles, k, index, comparisons;
+        begin
+            cycles=0; comparisons=0;
+            while (address !== 'h1707 && cycles<200) begin
+                if (present !== 1 || parity_error !== 0 || cmi_request !== 0)
+                    $fatal(1,"address fetch %h PC %h",address,pc);
+                if ($test$plusargs("explicit"))
+                    $display("%h %h %h %h %h %h",address,wbus,d,cpu.flow.q,cpu.r_index,cpu.m_index);
+                if (address == 'h17af) begin
+                    for (k=0;k<48;k=k+1) begin
+                        index=k<8 ? k : k+8;
+                        if (cpu.scratch[index] !== {8{k[3:0]}})
+                            $fatal(1,"slot %d pattern %h",index,cpu.scratch[index]);
+                    end
+                    if (cpu.scratch[8] !== 'h88888888) $fatal(1,"M8 copy");
+                end
+                if (word[47:42] == 'h28 && (address == 'h17af || address >= 'h16db && address <= 'h1705)) begin
+                    if (driven !== 1 || wbus !== 0) $fatal(1,"mismatch %h %h",address,wbus);
+                    comparisons=comparisons+1;
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h1707 || comparisons!=20) $fatal(1,"explicit exit %h %d",address,comparisons);
+            $display("PASS 48 indexed patterns and 20 explicit comparisons");
+        end
+    endtask
+    task restore_test(input reg corrupt);
+        integer cycles, checks, reads, k;
+        begin
+            if (corrupt) begin
+                reset=1; tick(); reset=0;
+                external_enable=1; external_address='h1707; tick(); external_enable=0;
+            end
+            cycles=0; checks=0; reads=0;
+            while (address !== 'h17b4 && address !== 'h3ef && cycles<200) begin
+                if (present !== 1 || parity_error !== 0 || cmi_request !== 0 || parity_fault !== 0)
+                    $fatal(1,"unexpected restore access %h",address);
+                if (address == 'h1653 && corrupt) cpu.scratch[4][5]=1;
+                if (address == 'h1655) begin
+                    if (d !== 7-checks) $fatal(1,"dual-port address %h",d);
+                    checks=checks+1;
+                end
+                if (memory_request) begin
+                    if (memory_write !== 0 || memory_address !== 'h100+4*reads)
+                        $fatal(1,"restore address %h",memory_address);
+                    if (memory_ready) begin
+                        if (memory_read_data !== 'h75400000+reads)
+                            $fatal(1,"restore data %h",memory_read_data);
+                        reads=reads+1;
+                    end
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (corrupt) begin
+                if (address !== 'h3ef || pc !== 'hce || checks!=4 || reads!=0)
+                    $fatal(1,"dual-port fault %h PC %h",address,pc);
+            end else begin
+                if (address !== 'h17b4 || reads!=16 || checks!=8 || va !== 'h140)
+                    $fatal(1,"restore %h PC %h reads %d checks %d VA %h",address,pc,reads,checks,va);
+                for (k=0;k<16;k=k+1)
+                    if (cpu.scratch[24+k] !== 'h75400000+k) $fatal(1,"restore R%d",k);
+            end
+        end
+    endtask
     initial begin
         tick(); reset=0;
         for(i=0;i<16;i=i+1) cpu.scratch[24+i]=32'h75400000+i;
@@ -114,6 +225,15 @@ module power_tb;
         for (i=0;i<16;i=i+1)
             if (bridge.cache.lines[64+i][31:0] !== 'h75400000+i) $fatal(1,"save %d",i);
         $display("PASS reset to MV scratchpad entry, saved 16 registers, R cycles %d M cycles %d",first,second);
+        scratch_test(-1,-1,0);
+        explicit_test();
+        restore_test(0); restore_test(1);
+        $display("PASS eight dual-port aliases, cache restore R0..15 and dual-port fault");
+        scratch_test(16,-1,'h51); scratch_test(24,-1,'h54);
+        scratch_test(40,-1,'h58); scratch_test(8,-1,'h5d);
+        scratch_test(7,12,'h52); scratch_test(39,31,'h57);
+        scratch_test(55,0,'h5b); scratch_test(15,22,'h5e);
+        $display("PASS 56 scratchpad locations, 1792 comparisons and eight fault exits");
         walk(0); walk(1); walk(2);
         $display("PASS isolated 32-bit walks and R8/M8 fault exits");
         $finish;

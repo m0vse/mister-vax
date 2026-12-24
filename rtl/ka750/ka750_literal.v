@@ -7,6 +7,7 @@ module ka750_literal(
     input wire [4:0] position,
     output reg [31:0] long_literal,
     output reg [31:0] wbus,
+    output wire [1:0] signed_sub_cc,
     output reg driven
 );
     wire [1:0] format_code = word[77:76];
@@ -55,6 +56,13 @@ module ka750_literal(
 
     wire plus_one = word[59:58] == 2;
     wire [31:0] carry_in = {31'b0,plus_one};
+    // CMT098 p.59 CCBR SIGND for D minus shifter. Signed comparison
+    // accounts for subtraction overflow even across the sign boundary.
+    assign signed_sub_cc = word[41:40] == 0 ?
+        { $signed(d[7:0]) < $signed(shifter[7:0]), d[7:0] == shifter[7:0] } :
+        word[41:40] == 1 ?
+        { $signed(d[15:0]) < $signed(shifter[15:0]), d[15:0] == shifter[15:0] } :
+        { $signed(d) < $signed(shifter), d == shifter };
     wire [31:0] dr_sum = d + rbus + carry_in;
     wire [31:0] mq_sum = mbus + q + carry_in;
     // DQ bits select the destination independently of the ALU result.
@@ -64,9 +72,19 @@ module ka750_literal(
         if (format_code == 0 && word[57:54] == 4'h2) begin
             case (word[53:50])
                 4: begin driven = 1; wbus = mq_sum; end
+                7: begin driven = 1; wbus = (mq_sum << 1) | {31'b0,word[60]}; end
+                12: begin driven = 1; wbus = q - mbus - carry_in; end
                 13: begin driven = 1; wbus = mbus ^ q; end
                 default: ;
             endcase
+        end else if (format_code == 0 && word[57:50] == 8'h0d) begin
+            driven = 1; wbus = mbus ^ rbus;
+        end else if (format_code == 0 && word[57:50] == 8'hed) begin
+            driven = 1; wbus = rbus ^ q;
+        end else if (format_code == 0 && word[57:50] == 8'he9) begin
+            driven = 1; wbus = rbus | q;
+        end else if (format_code == 0 && word[57:50] == 8'h3d) begin
+            driven = 1; wbus = mbus ^ q;
         end else if (format_code == 0 && word[57:50] == 8'ha4) begin
             driven = 1; wbus = d + q + carry_in;
         end else if (format_code == 0 && word[57:50] == 8'had) begin
@@ -99,6 +117,7 @@ module ka750_literal(
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end
+                8'hc9: begin driven = 1; wbus = d | shifter; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
                 8'hc0: begin driven = 1; wbus = d - shifter; end
                 8'h40: begin driven = 1; wbus = mbus - shifter; end

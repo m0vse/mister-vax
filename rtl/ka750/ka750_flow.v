@@ -31,6 +31,7 @@ module ka750_flow(
 
     wire [31:0] alu_bus;
     wire alu_driven;
+    wire [1:0] signed_sub_cc;
     assign driven = op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
     assign wbus = op == 4 ? status_data :
                   op == 6'h1e ? console_data :
@@ -39,7 +40,7 @@ module ka750_flow(
 
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
         .word(word), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .long_literal(long_literal),
-        .wbus(alu_bus), .driven(alu_driven));
+        .signed_sub_cc(signed_sub_cc), .wbus(alu_bus), .driven(alu_driven));
 
     // The branch sees the old flag and the decremented step count.
     always @* begin
@@ -47,6 +48,7 @@ module ka750_flow(
         case (but_code)
             6'h09: branch_mask[1:0] = wbus[1:0];
             6'h08: branch_mask[5:0] = wbus[5:0];
+            6'h14: branch_mask[1:0] = {flag1,flag0};
             6'h10: branch_mask[0] = flag0;
             6'h11: branch_mask[0] = noint;
             6'h13: branch_mask[0] = flag3;
@@ -55,6 +57,8 @@ module ka750_flow(
             6'h17: branch_mask[1] = flag1;
             6'h1a: branch_mask[0] = stack_flag;
             6'h1b: branch_mask[1:0] = wbus[31:30];
+            6'h2d: if (word[77:76] == 1 && word[57:50] == 8'hc0)
+                branch_mask[1:0] = signed_sub_cc;
             6'h29: branch_mask[0] = driven && wbus != 0;
             6'h28: branch_mask[0] = driven && wbus == 0;
             default: ;
@@ -80,10 +84,15 @@ module ka750_flow(
             if (commit) begin
                 if (driven && (op == 6'h25 || op == 6'h29 || op == 6'h2d))
                     va <= wbus;
+                else if (op == 6'h22)
+                    va <= va + 32'd4;
                 if (driven && word[77:76] != 3) begin
                     if (word[49] || dr_shift) d <= wbus;
-                    if (shift_q && !word[48] && word[62:60] == 4)
+                    if (shift_q && !word[48] &&
+                        (word[62:60] == 4 || word[62:60] == 1))
                         q <= {q[30:0],1'b1};
+                    else if (shift_q && !word[48] && word[62:60] == 3)
+                        q <= {q[30:0],q[31]};
                     else if (!shift_q && word[48]) q <= wbus;
                     if (word[63:58] == 6'h2f) position <= wbus[4:0];
                 end

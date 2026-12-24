@@ -69,8 +69,22 @@ groups are checked. Sparse addresses remain undefined in simulation.
 The power test starts at 0000, checks all 524,288 delay iterations and
 holds ACLO asserted for three polls. With the panel unlocked it checks
 CR, LF and % at the transmitter interface and saves 16 seeded registers
-at 013C down to 0100 in cache without a CMI write. It stops at 166D,
-the scratchpad test entry. The cache interface test checks delayed CMI
+at 013C down to 0100 in cache without a CMI write. At 166D the indexed
+scratchpad test checks
+all 56 physical locations, including the eight dual-port temporaries,
+at each of 32 bit positions. Separate runs inject zero-check and fill
+faults into all four banks and verify the resulting error codes. The
+signed branch uses the subtraction case of the CCBR chart on page 59.
+
+From 15DF, the test writes 48 repeated-nibble patterns through indexed
+addresses and checks 20 comparisons with direct addressing. It then
+writes all eight dual-port registers via M and reads them via R. A
+separate run injects a fault and checks error CE. Finally it reads the
+saved registers from cache and verifies R0 through R15 before stopping
+at 17B4, the entry to the XB, IR and OSR test. The sequence exercises
+VA+4 on successful memory reads and checks that VA finishes at 0140.
+
+The cache interface test checks delayed CMI
 responses, write-through, disabled hits, cache-only saves and parity
 against EK-KA750-TD-002 §2.5.5 and figure 2-60.
 
@@ -131,13 +145,15 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 232 rows from PDF pages
+CI uses synthetic operations. The local run uses 332 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874, 1134–1138 and 1165.
+188–190, 194–200, 202, 507, 872–874, 1134–1148 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local
-source transcription. These checks do not establish a bit-exact ROM.
+source transcription. The scan at 16D6 reads 5E for the M fill error,
+where the partial transcription says 5F. At 16D7 the first group was
+read as 0887 based on the M write from Q and parity. These checks do not establish a bit-exact ROM.
 
 The engine still needs the rest of microverification, full
 console command handling, interrupt service, TU58 data and hardware

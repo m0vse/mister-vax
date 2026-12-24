@@ -62,7 +62,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [3:0] rnum;
     reg [31:0] mdr;
     wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} :
-                        rs == 6'h33 ? {2'b01,rnum} : rs;
+                        rs == 6'h33 ? {2'b01,rnum} :
+                        rs == 6'h32 ? {2'b10,rnum} : rs;
     wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 0;
     wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 0;
     wire [31:0] mbus = ms == 5'h12 ? mdr : ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
