@@ -8,6 +8,35 @@ rbf=${VAX_RBF:-}
 games=$root/games/VAX750/Cartridges
 disks=$root/games/VAX750/Disks
 die() { echo "$*" >&2; exit 1; }
+# Main can open CIFS images O_RDWR even when the server denies writes.
+# Both S slots are read-only in this core. Cache an immutable snapshot
+# locally so menu and CLI loads do not depend on remote write access.
+mounted_path() {
+    local source=$1 mode=${VAX_MEDIA_CACHE:-auto} fs sum dir target tmp
+    case $mode in
+        auto)
+            fs=$(stat -f -c %T "$source" 2>/dev/null || true)
+            case $fs in smb*|cifs*) ;; *) printf '%s\n' "$source"; return ;; esac ;;
+        off) printf '%s\n' "$source"; return ;;
+        on) ;;
+        *) die "Expected VAX_MEDIA_CACHE=auto, on or off" ;;
+    esac
+    sum=$(sha256sum "$source") || die "Cannot hash $source"
+    sum=${sum%% *}
+    dir=$root/.vax750-cache/$sum
+    target=$dir/${source##*/}
+    mkdir -p "$dir" || die "Cannot create local media cache"
+    if [[ ! -f $target ]]; then
+        tmp=$(mktemp "$dir/.copy.XXXXXX") || die "Cannot create cache file"
+        if ! cp "$source" "$tmp" || ! echo "$sum  $tmp" | sha256sum -c - >/dev/null; then
+            rm -f "$tmp"
+            die "Failed to cache $source"
+        fi
+        mv -n "$tmp" "$target" || die "Cannot install snapshot"
+    fi
+    echo "$sum  $target" | sha256sum -c - >/dev/null || die "Corrupt image cache: $target"
+    printf '%s\n' "$target"
+}
 core() {
     local candidate
     if [[ -z $rbf ]]; then
@@ -68,7 +97,7 @@ case ${1:-help} in
         # S0 keeps the F12 filename and Backspace eject in sync. Older
         # download-only builds can still be selected with VAX_TU58_SLOT=F2.
         case ${VAX_TU58_SLOT:-S0} in
-            S0) kind=s; slot=0 ;;
+            S0) kind=s; slot=0; image=$(mounted_path "$image") ;;
             F2) kind=f; slot=2 ;;
             *) die "Expected VAX_TU58_SLOT=S0 or F2" ;;
         esac
@@ -82,6 +111,7 @@ case ${1:-help} in
                 [[ -f $disk ]] || die "Missing disk $disk"
                 bytes=$(wc -c < "$disk")
                 (( bytes > 0 && bytes <= 174423040 && bytes % 512 == 0 )) || die "Invalid RP06 image size"
+                disk=$(mounted_path "$disk")
                 printf '<file delay="1" type="s" index="1" path="%s"/>\n' "$disk"
             fi
             printf '</mistergamedescription>\n'

@@ -119,3 +119,12 @@ python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000
   --require-rom-copy --require-tape-data --require-directory-copy \
   --vms-kit /path/to/VAXVMS047A.dsk
 ```
+
+On SMB shares the client can report a writable image even when the server
+rejects MiSTer's read/write open. The launcher automatically copies mounted
+images from these shares to `/media/fat/.vax750-cache/<SHA256>/`. It verifies
+their contents before loading. This uses local storage once per snapshot.
+A source change selects a new snapshot. With the core unloaded, old copies
+can be removed safely. Set `VAX_MEDIA_CACHE=on` to force caching on another
+filesystem or `VAX_MEDIA_CACHE=off` to open the files directly. F12 bypasses
+the launcher and therefore also bypasses the cache.

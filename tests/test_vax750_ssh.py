@@ -1,4 +1,5 @@
 """Exercise the actual SSH launcher against a local MiSTer command FIFO."""
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -25,6 +26,7 @@ class LauncherTest(unittest.TestCase):
             for slot, kind, index in [('S0', 's', '0'), ('F2', 'f', '2'), ('DB0', 's', '0')]:
                 env = dict(os.environ, VAX_ROOT=directory, VAX_FIFO=str(fifo))
                 env.pop('VAX_RBF', None)
+                env['VAX_MEDIA_CACHE'] = 'off'
                 env.pop('VAX_TU58_SLOT', None)
                 if slot == 'F2':
                     env['VAX_TU58_SLOT'] = slot
@@ -62,3 +64,16 @@ class LauncherTest(unittest.TestCase):
                 self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
                 self.assertEqual([f.get('path') for f in ET.parse(launcher).findall('file')],
                                  [str(image), str(disk)])
+
+                env['VAX_MEDIA_CACHE'] = 'on'
+                self.assertEqual(run('disk', disk.name).returncode, 0)
+                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                for original, item in zip((image, disk), ET.parse(launcher).findall('file')):
+                    content = original.read_bytes()
+                    cached = root/'.vax750-cache'/hashlib.sha256(content).hexdigest()/original.name
+                    self.assertEqual(item.get('path'), str(cached))
+                    self.assertEqual(cached.read_bytes(), content)
+                cached.write_bytes(b'corrupt')
+                self.assertNotEqual(run('disk', disk.name).returncode, 0)
+                self.assertIsNone(stream.read())
+                self.assertEqual(disk.stat().st_size, 8192)
