@@ -34,7 +34,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [79:0] ccs_word;
     wire [13:0] cs_address;
     wire [13:0] ccs_address_drive;
-    wire ccs_hnext_par;
+    wire ccs_hnext_par, hnext_par;
     wire [31:0] mic_mbus_drive, mic_wbus_drive, dpm_mbus_drive;
     wire [31:0] external_mbus=mic_mbus_drive;
     wire [31:0] shared_mbus=dpm_mbus_drive & external_mbus;
@@ -298,7 +298,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .serial_int_l(CONSOLE ? serial_int_l : 1'b1),.bus_request_h(ubi_device_br_h | {CONSOLE && !tape_int_l,3'b0}),
         .int_pending_l(int_pending_l),.vector_out_h(int_vector));
     // DPM20 Q4 inverts the active-low high-NEXT parity contribution.
-    wire hnext_par = ccs_hnext_par & ~(dcs_high_next_active && (^high_next));
+    assign hnext_par = ccs_hnext_par & ~(dcs_high_next_active && (^high_next));
     always @(posedge b_clk_l or posedge dc_low or posedge reset) begin
         if(reset || dc_low) front_parity <= 0;
         else if(dcs_control[3]) front_parity <= front_parity | cs_par_error;

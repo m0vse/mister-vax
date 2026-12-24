@@ -213,6 +213,9 @@ jobs:
       - name: Repeat trace-pending flag comparison with varied DDR timing
         if: matrix.suite == 'native-dpm-2'
         run: python scripts/run_native_dpm.py 2a 2a --ddr-seed 750 --repeat 3 --reuse
+      - name: Check the backup stack across a genuine instruction fetch in one monitor session
+        if: matrix.suite == 'native-dpm-1'
+        run: python scripts/run_native_dpm.py 20 20 --before 1f --before 72 --phase-offset 12 --reuse
       - name: Original prefetch and execution-buffer diagnostics after CPU ROM initialization
         if: matrix.suite == 'native-dpm-0'
         run: |
