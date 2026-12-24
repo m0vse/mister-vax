@@ -329,6 +329,20 @@ module power_tb;
                 depth !== 1 || caer !== 0 || cpu.bus_error !== 0 || pc !== 3)
                 $fatal(1,"parity exit %h PC %h",address,pc);
             group_test();
+            if (parity_error !== 1 || cpu.trap !== 1 || commit !== 0 || cpu.requests !== 1)
+                $fatal(1,"control store fault not inhibited");
+            tick();
+            if (address !== 'h20 || depth !== 2 || cpu.control.stack[2] !== 'h17fd)
+                $fatal(1,"control store vector %h",address);
+            cycles=0;
+            while(address !== 'h1733 && cycles<8) begin
+                if (parity_error !== 0 || pc !== 3 || memory_request !== 0)
+                    $fatal(1,"CS parity handler %h",address);
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h1733 || depth !== 1 || cpu.scratch[11] !== 1 || pc !== 3)
+                $fatal(1,"CS parity return %h",address);
+            $display("PASS control store parity trap, ERRCOD 1 and return to 17FE");
             // Replay with the original healthy line and injection disabled.
             bridge.cache.tags[0]=saved_tag;
             bridge.cache.lines[0]=saved_line;

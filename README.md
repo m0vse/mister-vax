@@ -128,7 +128,9 @@ enables translation, forces one group, writes bad parity and issues
 a read. DC628 request 9 inhibits that read before any cache access.
 The test requires TBGPR 5 for group 0, A for group 1, and MCESR 4
 for both (EK-KA750-TD-002 fig. 2-59). It disables translation and
-reaches the control store parity test at 17FD. A second
+executes the deliberately faulty control word at 17FD. Request 1
+vectors to 0020 and suppresses the PC update. The handler writes
+ERRCOD 1 and returns to 17FE, reaching cache test entry 1733. A second
 run from 1727 suppresses injection and must reach 03EF with PC 181.
 This covers the diagnostic handler only. Normal machine-check frames,
 speculative faults and other error sources remain open.
@@ -205,7 +207,7 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 439 rows from PDF pages
+CI uses synthetic operations. The local run uses 443 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
 188–190, 194–200, 202, 507, 872–874, 923, 925, 1134–1162 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
@@ -217,9 +219,12 @@ read as 0887 based on the M write from Q and parity. These checks do not establi
 
 The engine still needs the rest of microverification, full
 console command handling, interrupt service, TU58 data and hardware
-integration. Tests supply zero for the memory status register and
-exercise an unlocked panel with no timer service. A parity fault stops
-retirement.
+integration. Tests supply zero for unimplemented memory status bits and
+exercise an unlocked panel with no timer service. Control store parity
+inhibits retirement and invokes the trap handler. The listing importer
+requires the suffix ` # PAR1/1,PAR2/0` for the deliberate parity error on
+PDF page 1162. It checks address 17FD, the two forced bits and both
+parity syndromes before allowing that exception.
 
 `python3 tools/cmt098.py --survey scan.txt` reports candidate rows in
 page-prefixed OCR text. Even a unique match with good parity can contain

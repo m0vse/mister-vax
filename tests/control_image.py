@@ -92,8 +92,13 @@ def init_rows():
     program.update(power_program(u))
     program.update(xb_program(u))
     for address, value in program.items():
+        mark = ""
+        if address == 0x17fd:
+            assert value >> 78 == 2, hex(value)
+            value ^= 3 << 78
+            mark = " # PAR1/1,PAR2/0"
         groups = f'{value:021X}'
-        print(f'1 U {address:04X},' + ','.join(groups[i:i+4] for i in range(0, 21, 4)))
+        print(f'1 U {address:04X},' + ','.join(groups[i:i+4] for i in range(0, 21, 4)) + mark)
 
 
 if __name__ == '__main__':

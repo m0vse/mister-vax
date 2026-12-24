@@ -57,7 +57,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] stream, fetch_address, data_address;
     wire available, data_request, data_write;
     wire load_pc = commit && driven && word[30:25] == 6'h24;
-    wire run = advance && !reset && !external_enable && present && !parity_error;
+    wire run = advance && !reset && !external_enable && present;
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
     // a translated data cycle. Keep sampling while the VA is held.
     reg mme, replace_group;
@@ -70,13 +70,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire tb_write = commit && driven && word[30:25] == 6'h28;
     wire group = tbgdr[3] ? tbgdr[2] : replace_group;
     wire [1:0] update = clear_tb ? 2'b11 : tb_write ? {group,!group} : 2'b00;
-    ka750_tb_store translations(.clk(clk), .lookup(run && mapped && !commit && !trap),
+    ka750_tb_store translations(.clk(clk), .lookup(run && !parity_error && mapped && !commit && !trap),
         .force_parity(tb_write && word[75:71] == 5'h1e), .disabled(tbgdr[1:0]),
         .address(clear_tb ? tb_address : va), .update(update),
         .rotated_pte(clear_tb ? 24'b0 : wbus[23:0]), .ready(tb_ready),
         .hits(hits), .physical(physical), .modified(modified), .protection(),
         .tag_fault(tag_fault), .data_fault(data_fault));
-    wire check_translation = run && mapped && tb_ready;
+    wire check_translation = run && !parity_error && mapped && tb_ready;
     wire [3:0] group_faults = {tag_fault, hits & {2{|data_fault}}};
     always @(posedge clk) begin
         if (reset || processor_init) begin
@@ -108,7 +108,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_requests traps(.bus_enable(check_translation), .writing(word[23]), .check_tb(1'b1),
         .modified(modified), .hits(hits), .bad_translation(|group_faults), .access_fault(1'b0),
         .bus_error(mdr_fault && ms == 5'h12 && word[77:76] != 3),
-        .unaligned_ub(1'b0), .exception(3'b0), .select_xb(1'b0), .xb_active(2'b0),
+        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : 3'd0), .select_xb(1'b0), .xb_active(2'b0),
         .xb_bad_translation(2'b0), .xb_bus_error(2'b0), .xb_unaligned(2'b0),
         .xb_missing(2'b0), .xb_denied(2'b0), .tb_miss(), .requests(requests));
     ka750_trap_priority priority_logic(.requests(requests), .number(),

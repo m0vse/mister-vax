@@ -18,7 +18,14 @@ def parse(line):
         raise ValueError("outside base PROM")
     # PAR1 even, PAR2 odd. The printed final digit carries NEXT<3:0>.
     even = sum((raw >> bit) & 1 for bit in (31, 32, *range(34, 71), 78))
-    if even % 2 or bin(raw).count('1') % 2 != 1:
+    # UVERFY.MIC p.1162 explicitly forces both parity bits at MV.CS.PARITY.
+    # Require an annotated transcription and both faulty groups. Never
+    # infer an exception from an OCR error or repair the stored bits.
+    odd = bin(raw).count('1') - even
+    if line.rstrip().endswith(' # PAR1/1,PAR2/0'):
+        if address != 0x17fd or raw >> 78 != 1 or even % 2 != 1 or odd % 2:
+            raise ValueError("forced parity")
+    elif even % 2 or odd % 2 != 1:
         raise ValueError("parity")
     return int(page), address, raw
 
