@@ -1,0 +1,41 @@
+# KA750 for MiSTer
+
+This branch starts a new VAX-11/750 implementation from DEC hardware
+descriptions and observed machine behaviour. It builds without external
+RTL, submodules, ROMs or operating system media. It currently contains
+tested components. There is no complete CPU or MiSTer image here yet.
+
+## Running the checks
+
+Run `make test` with Icarus Verilog, `make lint` with Verilator and
+`make synth` with Yosys. Synthesis checks generic logic and memory
+inference. A Cyclone V fit and hardware test will require a board top.
+
+| Component | DEC reference | Verification |
+| --- | --- | --- |
+| DC628 request and priority logic | EK-GA750-RM-001 pp.383, 391–398, UTR Table 2 | All 22 priority positions and every pair, direct bus and instruction buffer inputs |
+| Translation buffer | EK-KA750-TD-002 §2.5.4.1, figures 2-49 through 2-52 | Two groups of 256 entries, validity, parity, aliases, multiple hits and modified-bit traps |
+| DC630 register slice | EK-GA750-RM-001 pp.150–153, CMT098 INIT.MIC pp.147–148 | WBUS register operations, startup values and return checks |
+
+The input to the translation store is an already rotated PTE. A lookup
+takes one FPGA clock. The caller selects the group to fill or invalidate.
+A miss can leave a physical frame visible at the mux. Downstream logic
+must inhibit the access until a successful retry. The test uses the
+system addresses 80002070 and 80142070 observed during VMS startup.
+It supplies the refill externally. A microsequencer and memory bus still
+need to perform this sequence.
+
+The status test drives the operations performed by console initialization.
+It checks that the PSL holds 041F0000 and ASTLVL holds 4. It does not
+execute DEC firmware. Interrupt arbitration and register timing outside
+the D-phase commit are still open.
+
+## Provenance
+
+The design references the [DEC KA750 CPU Technical Description](https://bitsavers.org/pdf/dec/vax/750/EK-KA750-TD-002_VAX_750_CPU_Technical_Description_198103.pdf)
+and the [DEC gate-array reference and microcode listings](https://bitsavers.org/pdf/dec/vax/750/).
+No DEC media are bundled. The development team previously examined a
+different implementation. This branch makes no clean-room claim. Its
+source and tests are intended to stand on the published descriptions and
+reproducible hardware observations. Keep future contributions traceable
+to the applicable manual, drawing or measurement.
