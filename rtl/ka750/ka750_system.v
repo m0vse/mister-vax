@@ -1,6 +1,6 @@
 // KA750 with a physical serial console and cached external RAM.
 // reset resets the DDR interface too. cpu_reset leaves DDR running.
-// The external TU58 interface carries the register data on bits 23:16.
+// TU58 signals form the byte interface to the cartridge transport.
 `ifndef KA750_IMAGE
 `define KA750_IMAGE ""
 `endif
@@ -11,12 +11,15 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire tx, framing, overrun,
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
-    input wire [31:0] tu58_data, memscr,
+    input wire [31:0] memscr,
+    input wire [7:0] tape_rx_data,
+    input wire tape_rx_valid, tape_tx_ready,
+    output wire [7:0] tape_tx_data,
+    output wire tape_rx_ready, tape_tx_valid, tape_break, tape_irq,
     output wire [31:0] wbus, pc,
     output wire [13:0] address,
-    output wire [1:0] trar,
     output wire [3:0] memscar,
-    output wire tu58_read, tu58_write, memscr_write, io_init,
+    output wire memscr_write, io_init,
     output wire unsupported, parity_error, present,
     output wire DDRAM_CLK,
     input wire DDRAM_BUSY,
@@ -29,6 +32,14 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [7:0] DDRAM_BE,
     output wire DDRAM_WE
 );
+    wire [1:0] trar;
+    wire [31:0] tu58_data;
+    wire tu58_read, tu58_write;
+    ka750_tu58 tape(.clk(clk), .reset(reset), .io_init(io_init), .trar(trar),
+        .read_reg(tu58_read), .write_reg(tu58_write), .wbus(wbus), .read_data(tu58_data),
+        .irq(tape_irq), .rx_data(tape_rx_data), .rx_valid(tape_rx_valid),
+        .rx_ready(tape_rx_ready), .tx_data(tape_tx_data), .tx_valid(tape_tx_valid),
+        .tx_ready(tape_tx_ready), .start_break(tape_break));
     wire restarting = reset || cpu_reset;
     wire rx_valid, rx_take;
     wire [7:0] rx_data;

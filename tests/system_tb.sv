@@ -4,9 +4,7 @@ module system_tb;
     wire tx, framing, overrun, unsupported, present, parity_error;
     wire [31:0] pc, wbus;
     wire [13:0] address;
-    wire [1:0] trar;
-    wire tu58_write;
-    reg [31:0] tu58_data='h00800000;
+    wire tape_break, tape_irq, tape_tx_valid;
     wire [28:0] location;
     wire [63:0] payload;
     wire [7:0] lanes, burst;
@@ -19,8 +17,9 @@ module system_tb;
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
-        .memscr(32'b0), .tu58_data(tu58_data), .tu58_write(tu58_write),
-        .trar(trar), .wbus(wbus), .address(address), .unsupported(unsupported),
+        .memscr(32'b0), .tape_rx_valid(1'b0), .tape_rx_data(8'b0), .tape_tx_ready(1'b1),
+        .tape_break(tape_break), .tape_irq(tape_irq), .tape_tx_valid(tape_tx_valid),
+        .wbus(wbus), .address(address), .unsupported(unsupported),
         .parity_error(parity_error), .present(present),
         .base_page(8'h30), .installed_bytes(25'h200000),
         .DDRAM_BUSY(busy), .DDRAM_ADDR(location), .DDRAM_BURSTCNT(burst),
@@ -30,7 +29,7 @@ module system_tb;
     reg refetched=0;
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
-        if (tu58_write && trar==3) tu58_data <= wbus;
+        if ({tape_break,tape_irq,tape_tx_valid} !== 0) $fatal(1,"unexpected tape activity");
         if (cycles>1800000 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
@@ -93,7 +92,7 @@ module system_tb;
         for(i=0;i<262144;i=i+1) ram[i]=64'ha5a5a5a5a5a5a5a5;
         tick(); reset=0;
         while(count<25) tick();
-        if(writes!=0 || tu58_data[23]!==0) $fatal(1,"startup touched RAM or left cold flag");
+        if(writes!=0 || dut.tape.cold!==0) $fatal(1,"startup touched RAM or left cold flag");
         command("D/P 200 5507D0",5); // MOVL #7,R5 / HALT
         // Evict the instruction line so the fetch must go out to DDR.
         command("D/P 1200 FFFFFFFF",5);

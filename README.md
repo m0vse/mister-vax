@@ -27,13 +27,13 @@ scratchpad contents intact for microverify to save and restore.
 The power-up value is an implementation choice.
 
 `tests/system_tb.sv` runs automatically in `make init`. It drives only
-external signals. It supplies an unlocked HALT panel, a minimal TU58
-cold flag and 2 MiB of simulated DDR3 with wait states. After the serial
+external signals. It supplies an unlocked HALT panel, an idle TU58
+transport and 2 MiB of simulated DDR3 with wait states. After the serial
 prompt it deposits MOVL #7,R5 and HALT at 200 hex, evicts the line by
 writing 1200 hex and requires an external read of 200. It starts at 200,
 checks the halt PC and reads back R5. A second run through the power-up
 sequence must clear R5 (CMT098 line 5352), preserve R6 and leave the
-program intact in memory. The TU58 data path and disk boot are still open.
+program intact in memory. The TU58 drive and disk boot are still open.
 
 | Component | DEC reference | Verification |
 | --- | --- | --- |
@@ -286,9 +286,15 @@ with ALPCTL/NOP the model assumes zero for undriven data. The test
 only observes the parity status. Unsupported sizes and alignments stall pending trap integration.
 CMI arbitration and ECC remain open.
 
-The microcode uses the TU58 CSR during command entry. The bench
-supplies a sample CSR and checks that the cold-start bit clears while
-the other bits are preserved. This checks the interface only.
+The isolated console bench supplies a sample TU58 CSR and checks the
+cold-start bit update. The integrated test uses ka750_tu58. CMT098
+table 3 (scan p.64) specifies data, transmitter status, receiver status
+and command/status at TRAR 0–3. The interface uses WBUS bits 23–16.
+The interrupt flow on scan p.936 checks receiver DONE and IE before
+the transmitter request. The module exposes a combined request.
+CPU interrupt delivery and the tape transport remain open. Byte
+handshakes model the serial link. The test assumes enabling an already
+ready transmitter raises a request. Exact device timing is unverified.
 
 The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
