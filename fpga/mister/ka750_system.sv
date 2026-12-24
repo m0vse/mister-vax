@@ -198,7 +198,7 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
         reg emod_fraction=0;
         wire [31:0] emod_integer,emod_remainder;
         wire emod_overflow,emod_underflow;
-        ka750_emodf emod(.a(lhs),.extension(emod_middle[7:0]),.b(rhs),
+        ka750_emodf emod(.clk(host_clk),.a(lhs),.extension(emod_middle[7:0]),.b(rhs),
             .integral(emod_integer),.fraction(emod_remainder),
             .overflow(emod_overflow),.underflow(emod_underflow));
         wire multiply=operation==8'h44 || operation==8'h45;
@@ -208,24 +208,31 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
             .result(product),.overflow(mul_overflow),.underflow(mul_underflow));
         assign sum=modular ? emod_remainder : multiply || narrow ? product : add_result;
         wire reserved,overflow,underflow;
-        ka750_f_add add(.a(lhs),.b(rhs),.subtract_a(operation==8'h42 || operation==8'h43),
+        ka750_f_add add(.clk(host_clk),.a(lhs),.b(rhs),.subtract_a(operation==8'h42 || operation==8'h43),
             .result(add_result),.reserved(reserved),.overflow(add_overflow),.underflow(add_underflow));
         assign overflow=modular ? emod_overflow : multiply || narrow ? mul_overflow : add_overflow;
         assign underflow=modular ? emod_underflow : multiply || narrow ? mul_underflow : add_underflow;
         wire compare=operation==8'h51;
-        wire convert=operation==8'h48;
+        wire convert=operation[7:2]==6'h12;
         wire [31:0] integer_result;
-        wire convert_overflow;
-        ka750_cvtfb cvtfb(.operand(lhs),.value(integer_result),.overflow(convert_overflow));
-        wire [31:0] answer=modular && !emod_fraction ? emod_integer : convert ? integer_result : sum;
+        wire convert_overflow,convert_negative,convert_zero;
+        ka750_cvtfi cvtfi(.operand(lhs),.mode(operation[1:0]),.value(integer_result),
+            .overflow(convert_overflow),.negative(convert_negative),.zero(convert_zero));
+        // The slow D clock holds operands for multiple host clocks.
+        // Register arithmetic before driving the shared WBUS. EMODF's
+        // two destinations are selected on separate result orders.
+        reg [31:0] answer_q,integer_q;
+        reg [3:0] cc_q;
+        reg invalid_q,overflow_q,underflow_q,integer_trap_q;
+        wire [31:0] answer=modular && !emod_fraction ? integer_q : answer_q;
         wire equal=(lhs==rhs) || (lhs[14:7]==0 && rhs[14:7]==0);
         wire [30:0] magnitude_a={lhs[14:0],lhs[31:16]};
         wire [30:0] magnitude_b={rhs[14:0],rhs[31:16]};
         wire less=!equal && (lhs[15]!=rhs[15] ? lhs[15] :
                             lhs[15] ? magnitude_a>magnitude_b : magnitude_a<magnitude_b);
-        wire z=modular ? sum==0 : compare ? equal : convert ? integer_result[7:0]==0 : (sum==0 && !overflow);
+        wire z=modular ? sum==0 : compare ? equal : convert ? convert_zero : (sum==0 && !overflow);
         wire v=compare ? 1'b0 : convert ? convert_overflow : overflow;
-        wire n=compare ? less : convert ? integer_result[7] : sum[15];
+        wire n=compare ? less : convert ? convert_negative : sum[15];
         wire [3:0] cc={n,z,v,1'b0};
         reg [2:0] trap_code=0;
         reg integer_enable=0,fu_enable=0,trap_pending=0;
@@ -233,13 +240,22 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
         wire invalid=convert || narrow ? lhs[15] && lhs[14:7]==0 : reserved;
         wire float_overflow=!modular && !convert && !compare && overflow;
         wire float_underflow=!convert && !compare && underflow && fu_enable;
-        assign fp750_z_l=!(operand_valid && z);
-        assign fp750_v_l=!(operand_valid && v);
-        assign fp750_fault_l=!(result_read && (invalid || float_overflow || float_underflow));
+        always @(posedge host_clk) begin
+            answer_q<=convert ? integer_result : sum;
+            integer_q<=emod_integer;
+            cc_q<=cc;
+            invalid_q<=invalid;
+            overflow_q<=float_overflow;
+            underflow_q<=float_underflow;
+            integer_trap_q<=convert ? convert_overflow : modular && emod_overflow;
+        end
+        assign fp750_z_l=!(operand_valid && cc_q[2]);
+        assign fp750_v_l=!(operand_valid && cc_q[1]);
+        assign fp750_fault_l=!(result_read && (invalid_q || overflow_q || underflow_q));
         assign fp750_trap_l=!trap_pending;
         assign fp750_wbus=wctrl==3 ? {29'h1fffffff,trap_code} :
                           result_read ? answer :
-                          order==5 && !waiting ? {28'hfffffff,cc} : 32'hffffffff;
+                          order==5 && !waiting ? {28'hfffffff,cc_q} : 32'hffffffff;
         // ECKAB6 5680-5691 and 5865-5871 distinguish a fault on the
         // result cycle from an IV-enabled trap at the next instruction.
         // A fault inhibits the D clock on the same result cycle.
@@ -251,11 +267,10 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
                 if(dpm_d_en && wctrl==0) {fu_enable,integer_enable}<=resolved_wbus[6:5];
                 if(dpm_d_en && wctrl==3) begin trap_code<=0;trap_pending<=0;end
                 else if(result_read) begin
-                    if(invalid) trap_code<=0;
-                    else if(float_overflow) trap_code<=3;
-                    else if(float_underflow) trap_code<=4;
-                    else if(integer_enable && ((convert && convert_overflow) ||
-                        (modular && emod_fraction && emod_overflow))) begin
+                    if(invalid_q) trap_code<=0;
+                    else if(overflow_q) trap_code<=3;
+                    else if(underflow_q) trap_code<=4;
+                    else if(integer_enable && integer_trap_q && (!modular || emod_fraction)) begin
                         trap_pending<=1;trap_code<=1;
                     end
                 end
@@ -272,7 +287,7 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
                 operation<=0;waiting<=0;operand_valid<=0;lhs<=0;rhs<=0;
             end else if(dpm_ird1) begin
                 operation<=fp_opcode;operand_valid<=0;emod_fraction<=0;
-                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode==8'h48 || fp_opcode==8'h76 || fp_opcode==8'h54 || fp_opcode[7:1]==7'h22);
+                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode[7:2]==6'h12 || fp_opcode==8'h76 || fp_opcode==8'h54 || fp_opcode[7:1]==7'h22);
             end else if(!disabled) begin
                 // ECKAB6 6475-6495 sends a wake-up followed by the
                 // multiplier, extension and multiplicand. Return the
