@@ -213,10 +213,11 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
         assign overflow=modular ? emod_overflow : multiply || narrow ? mul_overflow : add_overflow;
         assign underflow=modular ? emod_underflow : multiply || narrow ? mul_underflow : add_underflow;
         wire compare=operation==8'h51;
-        wire convert=operation==8'h48;
+        wire convert=operation[7:2]==6'h12;
         wire [31:0] integer_result;
-        wire convert_overflow;
-        ka750_cvtfb cvtfb(.operand(lhs),.value(integer_result),.overflow(convert_overflow));
+        wire convert_overflow,convert_negative,convert_zero;
+        ka750_cvtfi cvtfi(.operand(lhs),.mode(operation[1:0]),.value(integer_result),
+            .overflow(convert_overflow),.negative(convert_negative),.zero(convert_zero));
         // The slow D clock holds operands for multiple host clocks.
         // Register arithmetic before driving the shared WBUS. EMODF's
         // two destinations are selected on separate result orders.
@@ -229,9 +230,9 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
         wire [30:0] magnitude_b={rhs[14:0],rhs[31:16]};
         wire less=!equal && (lhs[15]!=rhs[15] ? lhs[15] :
                             lhs[15] ? magnitude_a>magnitude_b : magnitude_a<magnitude_b);
-        wire z=modular ? sum==0 : compare ? equal : convert ? integer_result[7:0]==0 : (sum==0 && !overflow);
+        wire z=modular ? sum==0 : compare ? equal : convert ? convert_zero : (sum==0 && !overflow);
         wire v=compare ? 1'b0 : convert ? convert_overflow : overflow;
-        wire n=compare ? less : convert ? integer_result[7] : sum[15];
+        wire n=compare ? less : convert ? convert_negative : sum[15];
         wire [3:0] cc={n,z,v,1'b0};
         reg [2:0] trap_code=0;
         reg integer_enable=0,fu_enable=0,trap_pending=0;
@@ -286,7 +287,7 @@ module ka750_system #(parameter FP750_CONTROL=0,PANEL_INPUTS=0, CONSOLE=0, MAIN_
                 operation<=0;waiting<=0;operand_valid<=0;lhs<=0;rhs<=0;
             end else if(dpm_ird1) begin
                 operation<=fp_opcode;operand_valid<=0;emod_fraction<=0;
-                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode==8'h48 || fp_opcode==8'h76 || fp_opcode==8'h54 || fp_opcode[7:1]==7'h22);
+                waiting<=!disabled && (fp_opcode[7:2]==6'h10 || fp_opcode==8'h51 || fp_opcode[7:2]==6'h12 || fp_opcode==8'h76 || fp_opcode==8'h54 || fp_opcode[7:1]==7'h22);
             end else if(!disabled) begin
                 // ECKAB6 6475-6495 sends a wake-up followed by the
                 // multiplier, extension and multiplicand. Return the

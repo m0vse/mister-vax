@@ -72,15 +72,24 @@ module ka750_f_add(input clk,
     end
 endmodule
 
-// CVTFB truncates toward zero. Retain the unmasked low longword for
-// WBUS while computing V against the signed byte destination.
-module ka750_cvtfb(input [31:0] operand, output [31:0] value, output overflow);
+// Opcodes 48..4B select byte, word, longword or rounded longword.
+// Keep one extra low bit so CVTRFL rounds a half away from zero.
+// The WBUS supplies the low longword even on signed destination overflow.
+module ka750_cvtfi(input [31:0] operand, input [1:0] mode,
+    output [31:0] value, output overflow, negative, zero);
     wire [7:0] exp=operand[14:7];
-    wire [31:0] significand={8'b0,1'b1,operand[6:0],operand[31:16]};
-    wire [31:0] magnitude=exp>=152 ? significand<<(exp-8'd152) :
-                                      significand>>(8'd152-exp);
-    assign value=operand[15] ? -magnitude : magnitude;
-    assign overflow=exp>136 || magnitude>(operand[15] ? 128 : 127);
+    wire sign=operand[15];
+    wire [32:0] significand={9'b0,1'b1,operand[6:0],operand[31:16]};
+    wire [32:0] scaled=exp>=151 ? significand<<(exp-8'd151) :
+                                  significand>>(8'd151-exp);
+    wire increment=mode==3 && scaled[0];
+    // -(x+1) = ~x. Combine rounding and two's complement in one adder.
+    assign value=(scaled[32:1] ^ {32{sign}}) + {31'b0,sign ^ increment};
+    assign overflow=exp>160 || (mode==0 ? scaled[32:1]>(sign ? 128 : 127) :
+                    mode==1 ? scaled[32:1]>(sign ? 32768 : 32767) :
+                    scaled[32:1]>(sign ? 32'h80000000 : 32'h7fffffff));
+    assign negative=mode==0 ? value[7] : mode==1 ? value[15] : value[31];
+    assign zero=mode==0 ? value[7:0]==0 : mode==1 ? value[15:0]==0 : value==0;
 endmodule
 
 // Both D and F use the same excess-128 exponent. In CVTDF the second

@@ -458,13 +458,16 @@ module mister_rom_console_tb #(
         // Observe each completed read from the accelerator. A correct
         // answer from the software floating point path cannot pass this.
         always @(posedge dut.m_clock) if(dut.machine.fp750.result_read &&
-            probe_pc>=32'h2000 && probe_pc<=32'h2012) begin
+            probe_pc>=32'h2000 && probe_pc<=32'h201b) begin
             case(fp_writes)
                 0: if(dut.machine.fp750_wbus!==32'h4180) $fatal(1,"ADDF3 WBUS");
                 1: if(dut.machine.fp750_wbus!==32'h4080) $fatal(1,"SUBF3 WBUS");
                 2: if(dut.machine.fp750_wbus!==32'h4170) $fatal(1,"MULF3 WBUS");
                 3: if(dut.machine.fp750_wbus!==3) $fatal(1,"EMODF integer WBUS");
                 4: if(dut.machine.fp750_wbus!==32'h4040) $fatal(1,"EMODF fraction WBUS");
+                5: if(dut.machine.fp750_wbus!==1) $fatal(1,"CVTFW WBUS");
+                6: if(dut.machine.fp750_wbus!==2) $fatal(1,"CVTFL WBUS");
+                7: if(dut.machine.fp750_wbus!==3) $fatal(1,"CVTRFL WBUS");
                 default: $fatal(1,"Extra FP750 result cycle");
             endcase
             fp_writes<=fp_writes+1;
@@ -669,19 +672,25 @@ module mister_rom_console_tb #(
         if(FP750_CONTROL) begin
             command("D/G 1 40C0",">>>"); // 1.5
             command("D/G 2 4120",">>>"); // 2.5
+            command("D/G 8 0",">>>"); // CVTFW preserves the upper word
             command("D/G E 1F000",">>>");
             command("D/P 2000 53525141",">>>"); // ADDF3 R1,R2,R3
             command("D/P 2004 54525143",">>>"); // SUBF3 R1,R2,R4
             command("D/P 2008 55525145",">>>"); // MULF3 R1,R2,R5
             command("D/P 200C 52005154",">>>"); // EMODF R1,#0,R2,R6,R7
-            command("D/P 2010 5756",">>>");     // HALT
-            command("S 2000","00002013  06");
-            if(fp_writes!=5) $fatal(1,"Expected five FP750 output cycles, got %d",fp_writes);
+            command("D/P 2010 51495756",">>>"); // CVTFW R1,R8
+            command("D/P 2014 59524A58",">>>"); // CVTFL R2,R9
+            command("D/P 2018 005A524B",">>>"); // CVTRFL R2,R10 then HALT
+            command("S 2000","0000201C  06");
+            if(fp_writes!=8) $fatal(1,"Expected eight FP750 output cycles, got %d",fp_writes);
             command("E/G 3","00000003      00004180");
             command("E/G 4","00000004      00004080");
             command("E/G 5","00000005      00004170");
             command("E/G 6","00000006      00000003");
             command("E/G 7","00000007      00004040");
+            command("E/G 8","00000008      00000001");
+            command("E/G 9","00000009      00000002");
+            command("E/G A","0000000A      00000003");
             $display("PASS FP750 console arithmetic and WBUS results");
             $finish;
         end

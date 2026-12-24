@@ -1,4 +1,4 @@
-"""Check extended F multiply against exact integer arithmetic."""
+"""Check F conversions and extended multiply against exact integer arithmetic."""
 from pathlib import Path
 import random
 import shutil
@@ -42,7 +42,26 @@ def emodf(a, extension, b):
 
 
 @unittest.skipUnless(shutil.which('iverilog') and shutil.which('vvp'), 'Icarus required')
-class ExtendedMultiplyTest(unittest.TestCase):
+class FloatingPointTest(unittest.TestCase):
+    def test_cvtfi(self):
+        rng = random.Random(751)
+        vectors = []
+        for mode, width in enumerate((8, 16, 32, 32)):
+            for exp in range(1, 256):
+                for sign in (0, 1):
+                    fraction = rng.getrandbits(23)
+                    operand = ((fraction & 65535) << 16) | (sign << 15) | (exp << 7) | (fraction >> 16)
+                    numerator = ((1 << 23) | fraction) << exp
+                    quotient, remainder = divmod(numerator, 1 << 152)
+                    if mode == 3 and remainder >= (1 << 151):
+                        quotient += 1
+                    value = -quotient if sign else quotient
+                    limit = 1 << (width - 1)
+                    dest = value & (2 * limit - 1)
+                    nzv = (4 if dest >= limit else 2 if dest == 0 else 0) | int(not -limit <= value < limit)
+                    vectors.append(f"check_integer({mode},32'h{operand:x},32'h{value & 0xffffffff:x},{nzv});")
+        self.run_vectors(vectors)
+
     def test_emodf(self):
         rng = random.Random(750)
         vectors = []
@@ -55,6 +74,9 @@ class ExtendedMultiplyTest(unittest.TestCase):
             a, b, extension = operand(), operand(), rng.getrandbits(8)
             args = a, b, extension, *emodf(a, extension, b)
             vectors.append("check_emod(" + ",".join(f"'h{x:x}" for x in args) + ");")
+        self.run_vectors(vectors)
+
+    def run_vectors(self, vectors):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             (folder/'emod_vectors.vh').write_text('\n'.join(vectors))

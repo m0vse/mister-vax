@@ -17,10 +17,20 @@ module f_add_tb;
     endtask
     wire [31:0] value;
     wire byte_overflow;
-    ka750_cvtfb convert(.operand(a),.value(value),.overflow(byte_overflow));
+    reg [1:0] mode=0;
+    wire negative,zero;
+    ka750_cvtfi convert(.operand(a),.mode(mode),.value(value),.overflow(byte_overflow),
+                        .negative(negative),.zero(zero));
+    task check_integer(input [1:0] kind,input [31:0] x,expected,input [2:0] nzv);
+        begin
+            mode=kind;a=x;#1;
+            if({negative,zero,byte_overflow,value}!=={nzv,expected})
+                $fatal(1,"CVTFI %d %h got %h NZV=%b",kind,a,value,{negative,zero,byte_overflow});
+        end
+    endtask
     task check_byte(input [31:0] x,expected,input ov);
         begin
-            a=x;#1;
+            mode=0;a=x;#1;
             if({byte_overflow,value}!=={ov,expected})
                 $fatal(1,"CVTFB %h got %h V=%b",a,value,byte_overflow);
         end
@@ -83,6 +93,21 @@ module f_add_tb;
         check_byte('hc401,-129,1);
         check_byte('h4480,256,1);
         check_byte('h7fff,0,1);
+        check_integer(1,'hffff47ff,32767,0);
+        check_integer(1,'h4800,32768,5);
+        check_integer(1,'hc800,-32768,4);
+        check_integer(1,'h4880,65536,3);
+        check_integer(2,'h40c0,1,0);
+        check_integer(2,'hc0c0,-1,4);
+        check_integer(2,'h5000,32'h80000000,5);
+        check_integer(2,'hd000,32'h80000000,4);
+        check_integer(2,'h5080,0,3);
+        check_integer(3,'hffff3fff,0,2);
+        check_integer(3,'h4000,1,0);
+        check_integer(3,'hc000,-1,4);
+        check_integer(3,'h40c0,2,0);
+        check_integer(3,'hc0c0,-2,4);
+        check_integer(3,'h7fff,0,3);
         check_product('h4080,'hc080,0,'hc080,0);
         check_product('h40c0,'h40c0,0,'h4110,0);
         check_product('h0080,'h4080,0,'h0080,0);
@@ -102,7 +127,7 @@ module f_add_tb;
         check_emod('hd000,'h4080,0,'h80000000,0,0);
         check_emod('h0080,'h0080,0,0,0,1);
         check_emod('h7fff,'h7fff,0,0,0,2);
-        $display("PASS EMODF, VAX F add, subtract, multiply, rounding, CVTFB, CVTDF and exceptions");
+        $display("PASS EMODF, VAX F add, subtract, multiply, rounding, CVTFB through CVTRFL, CVTDF and exceptions");
         $finish;
     end
 endmodule
