@@ -145,8 +145,9 @@ ECKAC 059–05E compares actual processor visibility after the trap burst.
 The original monitor reads the serial visibility register without issuing
 a separate BUS_LOAD. Capturing the visibility pins at the same M-clock
 edge as CSTRP preserves the trap vector and clock-inhibit signals before
-the next address settles. All six tests complete after original CPU ROM
-initialization.
+the next address settles. The `059–05E` and `05F–060` spans complete
+after original CPU ROM initialization. A cold RDM session can still fail
+the translation-buffer comparison in `05A`.
 
 DPM21 (print set PDF p.39, E58/E50 DH through DA) also now supplies
 all sixteen DPM visibility scan signals from actual DPM/timer wiring.

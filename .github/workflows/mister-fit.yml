@@ -191,7 +191,9 @@ jobs:
         run: python scripts/run_native_dpm.py 51 53 --mic-board --initialize-cpu --reuse
       - name: ECKAC execution-buffer traps and D-clock inhibit
         if: matrix.suite == 'native-mic-1'
-        run: python scripts/run_native_dpm.py 59 5e --mic-board --initialize-cpu --phase-offset 1 --reuse
+        run: |
+          python scripts/run_native_dpm.py 59 5e --mic-board --initialize-cpu --phase-offset 1 --reuse
+          python scripts/run_native_dpm.py 5f 60 --mic-board --initialize-cpu --reuse
       - name: Original PCS probe with varied RDM and DDR timing
         if: matrix.suite == 'native-dpm-1'
         run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --ddr-seed 750 --repeat 3 --reuse

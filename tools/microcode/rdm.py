@@ -255,7 +255,11 @@ class RtlRdm:
                 self.process.kill()
                 self.process.wait(timeout=2)
         self.selector.close()
-        self.process.stdin.close()
+        try:
+            self.process.stdin.close()
+        except BrokenPipeError:
+            # A rejected bridge command may have already terminated the simulator.
+            pass
         self.process.stdout.close()
         self.log.close()
 
