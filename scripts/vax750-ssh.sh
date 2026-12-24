@@ -113,7 +113,7 @@ swap_slot() {
 }
 # Use Main's native MGL option names. Only explicit switches override the
 # defaults loaded by Main. Never edit the user's VAX750.CFG.
-device= action= key= live=no image=
+device= action= key= ram='2 MB' live=no image=
 if [[ ${1:-} == start || ${1:-} == disk ]]; then
     verb=$1
     shift
@@ -121,9 +121,16 @@ if [[ ${1:-} == start || ${1:-} == disk ]]; then
     while (( $# )); do
         case $1 in
             --live) live=yes ;;
-            --device|--action|--key)
+            --device|--action|--key|--ram)
                 [[ $# -ge 2 ]] || die "Missing value for $1"
                 case $1 in
+                    --ram)
+                        case $2 in
+                            1|2|4|8|14) ram="$2 MB" ;;
+                            128K|256K|512K) ram="${2%K} KB" ;;
+                            saved) ram= ;;
+                            *) die "Expected RAM in MB (1, 2, 4, 8, 14), 128K, 256K, 512K or saved" ;;
+                        esac ;;
                     --device)
                         case $2 in [Aa]) device=A ;; [Bb]) device=B ;; [Cc]) device=C ;; [Dd]) device=D ;;
                             *) die "Expected boot device A, B, C or D" ;; esac ;;
@@ -168,7 +175,7 @@ case ${1:-help} in
         swap_slot eject ;;
     start)
         core
-        if [[ $# == 1 && $1 == start && $live == no && -z $device$action$key ]]; then
+        if [[ $# == 1 && $1 == start && $live == no && -z $device$action$key$ram ]]; then
             load "$root/$rbf"
             exit
         fi
@@ -193,6 +200,7 @@ case ${1:-help} in
         esac
         {
             printf '<mistergamedescription>\n<rbf>%s</rbf>\n' "${rbf%.*}"
+            if [[ -n $ram ]]; then printf '<option name="RAM" value="%s"/>\n' "$ram"; fi
             if [[ -n $device ]]; then printf '<option name="Boot device" value="%s"/>\n' "$device"; fi
             if [[ -n $action ]]; then printf '<option name="Power-on action" value="%s"/>\n' "$action"; fi
             if [[ -n $key ]]; then printf '<option name="Key switch" value="%s"/>\n' "$key"; fi
@@ -225,5 +233,6 @@ case ${1:-help} in
     *) echo "Usage: $0 core | list | disks | disk disk.dsk | start [tape.TAP [disk.dsk]] | mount tape.TAP | eject | console"
        echo "Options: --live --device A|B|C|D --action halt|boot|restart-boot|restart-halt"
        echo "         --key local|secure|remote|remote-secure|off"
+       echo "         --ram 128K|256K|512K|1|2|4|8|14|saved (default 2 MB)"
        echo "start and disk reload the VAX. With --live, mount and eject only change the TU58." ;;
 esac

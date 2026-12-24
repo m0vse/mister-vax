@@ -13,6 +13,9 @@ recently modified nonempty `_Computer/VAX750_*.rbf` or `_Computer/VAX750.rbf`.
 The last filename in alphabetical order wins a timestamp tie. Run
 `bash vax750-ssh.sh core` to check the selection without restarting.
 For a network share, wait until CIFS has mounted before launching.
+SSH launches default to 2 MB for diagnostics. Use `--ram 8` to launch
+with 8 MB or `--ram saved` to follow the saved MiSTer setting. Neither
+changes the saved configuration.
 On the MiSTer over SSH, run these commands from a login with a terminal
 (`ssh -tt -p 2222 root@MISTER_IP`).
 

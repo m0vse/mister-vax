@@ -107,6 +107,18 @@ installation volume contains standalone BACKUP and the V4.6 installation
 and V4.7 upgrade kits. It requires a separate writable installation target.
 The kit is not included in this project.
 
+For a conversational boot of this kit use the sequence above with
+`D/G 5 81`. On MiSTer build 497024a with 8 MB, `START 200` reached
+`SYSBOOT>` and accepted both `SHOW PHYSICALPAGES` and `SHOW VAXCLUSTER`.
+The kit reported 8192 pages (4 MB) and clustering disabled. These are
+the kit settings. The hardware memory selector is independent.
+
+With `D/G 5 80` the kit produced `%SYSBOOT-F-Unexpected Exception`
+at 00005810 with 2 MB and 00005A10 with 4 MB. At 8 MB this build printed the VAX/VMS V4.6 banner and stopped
+at `8000481B  04` before standalone BACKUP. DEC's [CHARTS.MIC](../comet-microcode/CHARTS.MIC)
+identifies 04 as an invalid interrupt stack. The stack contained repeated
+exception frames. The underlying fault remains under investigation.
+
 With a local copy of that exact installation volume, the following
 optional regression checks the cold boot path through SYSBOOT entry.
 The volume stays outside the repository and public CI. The test checks
@@ -137,11 +149,21 @@ bash vax750-ssh.sh start CON05.TAP --device B --action boot --key local
 ```
 
 The launcher uses MiSTer Main's MGL options. It writes no CFG file.
-Omit any switch to keep its normal setting. Device choices are A through D.
+SSH `start` and `disk` default to 2 MB. Select another capacity with
+`--ram 128K`, `256K`, `512K`, `1`, `2`, `4`, `8` or `14`. Use `--ram saved`
+to use the MiSTer configuration. Live cartridge changes preserve RAM.
+Omit any panel switch to keep its normal setting. Device choices are A through D.
 Actions are halt, boot, restart-boot and restart-halt. Key choices are local,
 secure, remote, remote-secure and off. Secure locks console input and off
 powers down the simulated computer. For manual BOOT58 use local and halt.
 
+Use **Local** for the SSH serial session, including Ctrl-D. SSH connects
+to the local console UART. Remote selects the [KC750 modem path](rdm-console.md),
+which is separate and currently has no modem attached. On physical MiSTer
+build 3e425f0, selecting C, restart-halt and local produced halt 11 and
+the original DPM tests AE and AF reported device C and Restart-Halt. With
+the remote key the same cold start produced halt 11 but Ctrl-D did not
+give a local RDM prompt. The VAX750.CFG digest stayed unchanged.
 
 To enable live cartridge changes in the same session, use
 `bash vax750-ssh.sh disk DB0-test.dsk --live --device A --action halt --key local`.

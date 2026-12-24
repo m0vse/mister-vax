@@ -87,9 +87,16 @@ class LauncherTest(unittest.TestCase):
                     tree = ET.parse(launcher)
                     self.assertEqual({o.get('name'): o.get('value') for o in tree.findall('option')},
                                      {'Boot device': 'C', 'Power-on action': 'Restart-Halt',
-                                      'Key switch': 'Remote-Secure'})
+                                      'Key switch': 'Remote-Secure', 'RAM': '2 MB'})
                     self.assertEqual(len(tree.findall('file')), {'disk': 2}.get(args[0], len(args)-1))
-                for flag in ('--device', '--action', '--key', '--unknown'):
+                for value, expected in [('4', '4 MB'), ('8', '8 MB'), ('128K', '128 KB'), ('saved', None)]:
+                    result = run('disk', disk.name, '--ram', value)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                    options = ET.parse(launcher).findall('option')
+                    self.assertEqual([o.get('value') for o in options if o.get('name') == 'RAM'],
+                                     [expected] if expected else [])
+                for flag in ('--device', '--action', '--key', '--ram', '--unknown'):
                     self.assertNotEqual(run('start', flag, 'invalid').returncode, 0)
                     self.assertIsNone(stream.read())
 
