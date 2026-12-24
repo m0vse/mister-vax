@@ -68,7 +68,7 @@ module mister_tu58_mount #(parameter integer POLL_CYCLES=12500000)(
     localparam IDLE=0, REQUEST=1, RECEIVE=2, FETCH=3, SEND=4, DRAIN=5,
                POLL=6, SELECTOR=7, NOTIFY=8;
     reg [3:0] state=IDLE;
-    reg live=0,bank=0,padding=0;
+    reg live=0,bank=0,evict=0;
     reg [31:0] selection=0,header=0;
     reg [$clog2(POLL_CYCLES+1)-1:0] delay_count=0;
     wire polling=state==POLL || state==SELECTOR;
@@ -79,7 +79,7 @@ module mister_tu58_mount #(parameter integer POLL_CYCLES=12500000)(
     reg previous=0;
     wire mount_edge=mounted && !previous;
     assign changed=mount_edge || state==NOTIFY;
-    assign lba=polling ? (padding ? 32'd1025 : 32'd1024) : {22'b0,bank,sector};
+    assign lba=polling ? (evict ? 32'd0 : 32'd1024) : {22'b0,bank,sector};
     assign rd=(state==REQUEST || state==POLL) && !changed;
     assign busy=(state==REQUEST || state==RECEIVE || state==FETCH || state==SEND) && !changed;
     assign valid=state==SEND && !blocked && !changed;
@@ -91,7 +91,7 @@ module mister_tu58_mount #(parameter integer POLL_CYCLES=12500000)(
         if(reset) begin
             previous<=0;state<=IDLE;bad<=0;live<=0;bank<=0;
         end else if(mount_edge) begin
-            live<=size==525312;bank<=0;selection<=0;padding<=0;delay_count<=0;
+            live<=size==525312;bank<=0;selection<=0;evict<=0;delay_count<=0;
             bad<=size!=0 && size!=262144 && size!=525312;
             state<=(size==262144 || size==525312) ? DRAIN : IDLE;
             sector<=0;offset<=0;count<=0;
@@ -112,9 +112,10 @@ module mister_tu58_mount #(parameter integer POLL_CYCLES=12500000)(
                 end
             end else if(state==SELECTOR) begin
                 count<=0;state<=IDLE;delay_count<=POLL_CYCLES;
-                // Alternate LBAs to invalidate Main's single-block cache.
-                padding<=!padding;
-                if(!padding && count==512 && header[23:0]==24'h303537 &&
+                // Main caches 16 KiB per slot. Read LBN 0 between selector
+                // reads so that a host update cannot hit the old cache line.
+                evict<=!evict;
+                if(!evict && count==512 && header[23:0]==24'h303537 &&
                    (header[31:24]=="A" || header[31:24]=="B" || header[31:24]=="-") &&
                    header!=selection) begin
                     selection<=header;state<=NOTIFY;
