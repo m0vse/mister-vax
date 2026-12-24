@@ -378,8 +378,8 @@ one bit wide. The STAT latch has a transparent output while STATUS VAL
 is active, avoiding a stale status error during a fresh completion.
 The parity summary preset path is inferred from the original
 UVERFY.MIC group parity checks and DC628's parity-register clear rule.
-The CI boot checkpoint requires the actual original-ROM control flow
-past both groups. Full boot and native ECKAB 06B/06C remain in progress.
+The CI boot checkpoint requires actual original-ROM control flow past both
+groups.
 
 The interval timer transfer is a parallel load, so it must not generate
 a carry out of IICR even when the preceding count was FFFF. Test 07A
@@ -480,7 +480,23 @@ fiche 3 E9). MIC14 addresses the tag RAM with MAD31 and MAD15:09, and
 MIC17 checks parity on both tags. In a cold RDM session the diagnostic
 could hit an uninitialized tag with MAD31 set and fail with 00B3.
 Running the original CPU `IN.INIT` initializes the other half before
-entering the RDM. CI runs that sequence before the native 06B invocation.
+entering the RDM. ECKAB 06B and 06C both complete after that sequence.
+CI runs the original initialization before invoking each diagnostic.
 On MiSTer, choose **Start VAX ROM console**, wait for `>>>`, then choose
 **Start RDM console** and enter the monitor normally. Run `DI TE:6B 6B`
-at `MIC>`.
+or `DI TE:6C 6C` at `MIC>`.
+
+ECKAB D6–D9 constrain 534 compatibility-mode decode PROM entries. DPM18
+combines the PROM address with DC622's operand offset, so the recovery
+preserves any PROM bit that the diagnostic comparison cannot distinguish.
+The original monitor passes all four tests. D8 starts a burst after fetching
+a micro-order with STOP in its control byte. ECKAA START_EXECUTION (listing
+p.81) identifies the forced address and single tick used to load that word.
+The RDM model suppresses the persistent STOP during that forced fetch and
+still applies STOP when the same control byte is fetched during execution.
+The functional model follows the monitor sequence. The L0006 circuit that
+qualifies this signal remains unverified.
+
+B4 and B5 report the microcode and hardware revision levels. CI accepts
+their specific informational lines and still requires every requested test
+marker and a clean return to the monitor prompt.

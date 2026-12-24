@@ -62,7 +62,7 @@ resume PCs and verify every traced ROM word against the physical dump.
 
 The additional programs cover integer register arithmetic/logical operations,
 byte/word register preservation, MOVZ/CVT extension, carry/overflow/signed-compare
-branches, an aligned decrement loop and byte stores with autoincrement. They also
+branches, aligned and unaligned decrement loops and byte stores with autoincrement. They also
 exercise memory-destination ADDL2 and BISL3, then run register-destination BICL3
 with the same memory operand. The original console must see the BICL3 result
 of 18 in R9 and the preceding BISL3 result of 1A at physical address 2000.
@@ -77,16 +77,9 @@ isolated removal of its correction. These scripts run in investigation CI;
 the existing sampled MiSTer console regression and Quartus workflow remain
 separate validation of the FPGA configuration.
 
-## Open integration failures
-
-The unaligned backward-branch probe remains available:
-
-```
-python3 scripts/run_console_program.py --program unaligned-backward-branch
-```
-
-The probe can fetch an incorrect operand after a backward branch whose target
-straddles an XBUF word boundary. The intended result is a HALT with R6=0.
+The unaligned decrement loop branches to an instruction whose operand is in
+the next XBUF word. The original console checks the expected HALT address and
+R6=0.
 
 DC624, DC627 and DC623 qualify WRITE IF NOT RMODE with DST RMODE. The Verilog
 implementations of these BUS CYC DEC outputs previously recomputed only when

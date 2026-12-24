@@ -36,6 +36,13 @@ def monitor_result(transcript, start, end, mic_board=False):
     board = rb'MIC\(L0003\)' if mic_board else rb'DPM\(L0002\)'
     banner = re.search(board+rb'-V[0-9.]+\r\n', transcript)
     body = transcript[banner.end():] if banner else b''
+    if not mic_board:
+        # ECKAB B4 and B5 are revision-reporting diagnostics. Accept only
+        # their documented output at the corresponding test marker.
+        body = re.sub(rb'(?<![0-9A-F])(0?B4,)\r\nMICRO CODE REVISION LEVEL IS [0-9A-F]{2}\r\n',
+                      rb'\1\r\n', body)
+        body = re.sub(rb'(?<![0-9A-F])(0?B5,)\r\nHARDWARE REVISION LEVEL IS [0-9A-F]{2}\r\n',
+                      rb'\1\r\n', body)
     tokens = [int(t,16) for t in re.findall(rb'(?<![0-9A-F])([0-9A-F]{2,3}),', body)]
     quiet = (re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
              and tokens == list(range(start,end+1)))

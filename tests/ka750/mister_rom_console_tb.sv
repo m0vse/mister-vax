@@ -40,6 +40,7 @@ module mister_rom_console_tb #(
     integer first_read_offset,first_read_count,payload_received=0;
     integer first_directory_errors,second_directory_errors;
     integer second_read_offset,second_read_count;
+    integer previous_read_count=0;
     reg previous_boot_tape_rx=0;
     integer copy_word,copy_errors,rom_offset;
     always @(negedge clk) begin
@@ -52,10 +53,13 @@ module mister_rom_console_tb #(
         end
     end
     always @(posedge clk) if(probe_active) begin
-        if(dut.rdm_tape_reads!=0 && !first_read_seen) begin
-            first_read_seen=1;
-            first_read_offset=dut.rdm.tape.offset;
-            first_read_count=dut.rdm.tape.remaining;
+        if(dut.rdm_tape_reads!=previous_read_count) begin
+            previous_read_count=dut.rdm_tape_reads;
+            if(!first_read_seen) begin
+                first_read_seen=1;
+                first_read_offset=dut.rdm.tape.offset;
+                first_read_count=dut.rdm.tape.remaining;
+            end
             $display("BOOT TU58 READ: offset=%h count=%0d MRSP=%b",
                 dut.rdm.tape.offset,dut.rdm.tape.remaining,dut.rdm.tape.mrsp);
         end

@@ -25,10 +25,14 @@ def run():
            ('psl_registers_tb',[str(ROOT/'models/ka750/ubi/psl.v')],'missing-INT-registers')]
     # Test expected CS addresses/OSR controls directly against the board-level
     # PROM outputs, independently of the pin-image packing function.
-    from ird_proms import diagnostic_catalog
+    from ird_proms import CM_DIAGNOSTIC_CATALOG,diagnostic_catalog
     expected=diagnostic_catalog()
     for kind in ('ird1','irdx'):
         (rtl/f'rom/native-{kind}-expected.hex').write_text('\n'.join(expected[kind])+'\n')
+    compatibility=[0]*2048
+    for slot,(mask,value) in json.loads(CM_DIAGNOSTIC_CATALOG.read_text())['entries'].items():
+        compatibility[int(slot,16)]=(int(mask,16)<<11)|int(value,16)
+    (rtl/'rom/cm-ird-expected.hex').write_text(''.join(f'{entry:06x}\n' for entry in compatibility))
     rows=[]
     for top,relative,fault in cases:
         for removed in (False,True):

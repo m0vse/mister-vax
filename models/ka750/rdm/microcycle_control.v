@@ -40,7 +40,13 @@ module rdm_microcycle_control(
     wire clear_cf = reset || dcs_control[1];
     always @(posedge m_clk_l or posedge clear_cf) begin
         if(clear_cf) active_cf<=8'hff;
-        else if(enabled) active_cf<=control_file;
+        else if(enabled) begin
+            // ECKAA START_EXECUTION loads the specified micro-order with
+            // MICRO ADDRESS INHIBIT asserted. ECKAB D8 fetches a word with
+            // STOP set in this mode and then starts the execution burst.
+            // Only an execution cycle may latch a persistent clock stop.
+            active_cf<=control_file | {5'b0,dcs_control[7],2'b0};
+        end
     end
     // The maintenance WB->WH order and CF HRWBUS order address the same
     // physical WH register (ECKAA equates pp.39-41; ECKAB test 003 pp.67-68).

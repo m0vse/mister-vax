@@ -61,9 +61,10 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
               'tu58_payload_verified':'BOOT TU58 PAYLOAD VERIFIED:' in log,
               'directory_ram_checks':{address:int(errors) for address,errors in
                                       re.findall(r'BOOT DIRECTORY (F600|F800): mismatch=(\d+)',log)}}
-    first_read=re.search(r'BOOT TU58 READ: offset=([0-9a-f]+) count=(\d+) MRSP=([01])',log)
-    if first_read:
-        evidence['first_read']={'offset':int(first_read[1],16),'bytes':int(first_read[2]),'mrsp':first_read[3]=='1'}
+    reads=[{'offset':int(offset,16),'bytes':int(count),'mrsp':mrsp=='1'}
+           for offset,count,mrsp in re.findall(r'BOOT TU58 READ: offset=([0-9a-f]+) count=(\d+) MRSP=([01])',log)]
+    if reads:
+        evidence.update(first_read=reads[0],read_commands=reads)
     if summary:
         evidence.update(microcycles=int(summary[1]),control_store=summary[2],
                         tape_reads=int(summary[3]),transcript=summary[4].strip())

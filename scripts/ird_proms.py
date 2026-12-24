@@ -43,6 +43,7 @@ def recovered_entries():
 
 
 DIAGNOSTIC_CATALOG=CATALOG.with_name('native-ird-diagnostics.json')
+CM_DIAGNOSTIC_CATALOG=CATALOG.with_name('cm-ird-diagnostics.json')
 
 
 def diagnostic_catalog():
@@ -65,6 +66,28 @@ def complete_entries(kind):
 def ird1_pins(address,inhibit):
     """DPM18 E20/E21: high positive CS 9:6, inhibit and negative CS 5:3."""
     return (address>>6, (inhibit<<3)|(~address>>3&7))
+
+
+def install_cm(target):
+    source=json.loads(CM_DIAGNOSTIC_CATALOG.read_text())
+    paths=[target/'rom'/f'cm_ird_{part}.hex' for part in ('hi','mid','lo')]
+    tables=[[int(n,16) for n in path.read_text().split()] for path in paths]
+    if any(len(t)!=2048 or any(not 0<=n<=15 for n in t) for t in tables):
+        raise ValueError('Compatibility PROM shape changed')
+    for slot,(mask,value) in source['entries'].items():
+        index,mask,value=int(slot,16),int(mask,16),int(value,16)
+        if not 0<=index<2048 or mask&~0x7ff or value&~mask:
+            raise ValueError('Invalid compatibility PROM evidence at '+slot)
+        hi,mid,lo=(table[index] for table in tables)
+        address=((hi&7)<<7)|((hi>>3)<<6)|((mid>>3)<<10)|((~mid&7)<<3)|(~(lo>>1)&7)
+        for table,nibble in zip(tables,pins((address&~mask)|value,lo&1)):
+            table[index]=nibble
+    for path,table in zip(paths,tables):
+        path.write_text(''.join(f'{n:X}\n' for n in table))
+    return {'source':source['source'],'entries':len(source['entries']),
+            'comparison_tables':source['comparison_tables'],
+            'catalog_sha256':hashlib.sha256(CM_DIAGNOSTIC_CATALOG.read_bytes()).hexdigest(),
+            'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}}
 
 
 def install(target):
@@ -95,6 +118,7 @@ def install(target):
         'catalog_sha256':hashlib.sha256(CATALOG.read_bytes()).hexdigest(),
         'diagnostic_catalog_sha256':hashlib.sha256(DIAGNOSTIC_CATALOG.read_bytes()).hexdigest(),
         'ird1_entries':1024,'irdx_entries':2048,'cmt098_crosschecked_entries':source['cmt098_crosschecked_entries'],
-        'comparison_tables':source['comparison_tables'],'files':files}
+        'comparison_tables':source['comparison_tables'],'files':files,
+        'compatibility_decode':install_cm(target)}
     (target/'rom/native-irdx-recovery.json').write_text(json.dumps(report,indent=2)+'\n')
     return report

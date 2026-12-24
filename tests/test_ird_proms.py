@@ -13,13 +13,14 @@ class DecodeRecoveryTest(unittest.TestCase):
     def test_complete_native_prom_images(self):
         with tempfile.TemporaryDirectory() as temporary:
             target=Path(temporary);(target/'rom').mkdir()
-            for kind,parts in [('ird1',('hi','lo')),('irdx',('hi','mid','lo'))]:
+            for kind,parts in [('nm_ird1',('hi','lo')),('nm_irdx',('hi','mid','lo')),('cm_ird',('hi','mid','lo'))]:
                 for part in parts:
-                    name=f'nm_{kind}_{part}.hex'
+                    name=f'{kind}_{part}.hex'
                     shutil.copy2(ROOT/'comet-rtl/rom'/name,target/'rom'/name)
             report=install(target)
             self.assertEqual((report['ird1_entries'],report['irdx_entries']),(1024,2048))
             self.assertEqual(report['cmt098_crosschecked_entries'],1160)
+            self.assertEqual(report['compatibility_decode']['entries'],534)
             for kind,parts,pack in [('ird1',('hi','lo'),ird1_pins),('irdx',('hi','mid','lo'),pins)]:
                 tables=[[int(v,16) for v in (target/'rom'/f'nm_{kind}_{part}.hex').read_text().split()] for part in parts]
                 for index,address,inhibit in complete_entries(kind):

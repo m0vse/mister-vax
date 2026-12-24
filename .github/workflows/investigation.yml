@@ -169,6 +169,7 @@ jobs:
       - name: Original ROM initialization and ROM-backed 06B guard-removal retry
         run: |
           python scripts/recover_ird_diagnostics.py --check
+          python scripts/recover_cm_ird_diagnostics.py --check
           python scripts/run_rom_initialization.py
       - name: Original ROM console register deposit and examine
         run: python scripts/run_console_firmware.py
