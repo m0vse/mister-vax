@@ -9,7 +9,12 @@ tested components. There is no complete CPU or MiSTer image here yet.
 
 Run `make test` with Icarus Verilog, `make lint` with Verilator and
 `make synth` with Yosys. Synthesis checks generic logic and memory
-inference. A Cyclone V fit and hardware test will require a board top.
+inference. Run `sh bench/fit.sh` with Python 3 and Quartus on PATH for
+a standalone Cyclone V engine fit. It uses virtual pins, a nominal 50 MHz
+clock and a dense, deterministic 6K × 80 synthetic ROM to prevent sparse
+test data from distorting the storage estimate. It excludes separate
+cache, translation store, trap logic and board peripherals. The timing
+report applies only to this benchmark. A board test needs a MiSTer top.
 
 | Component | DEC reference | Verification |
 | --- | --- | --- |
@@ -80,12 +85,25 @@ From 15DF, the test writes 48 repeated-nibble patterns through indexed
 addresses and checks 20 comparisons with direct addressing. It then
 writes all eight dual-port registers via M and reads them via R. A
 separate run injects a fault and checks error CE. Finally it reads the
-saved registers from cache and verifies R0 through R15 before stopping
-at 17B4, the entry to the XB, IR and OSR test. The sequence exercises
+saved registers from cache and verifies R0 through R15 before
+entering the XB, IR and OSR test at 17B4. The sequence exercises
 VA+4 on successful memory reads and checks that VA finishes at 0140.
 
-The cache interface test checks delayed CMI
-responses, write-through, disabled hits, cache-only saves and parity
+The execution buffer follows EK-KA750-TD-002 §§2.5.3.3 and 2.5.9.4.
+PC loads flush both longwords. The controller discards stale responses,
+rotates the stream per table 2-32 and stalls the consumer when bytes are
+missing. Prefetch shares the aligned memory port with data accesses.
+The power bench starts four cache tags invalid for early speculative reads
+and supplies dummy CMI read data. Saves and test writes remain cache-only.
+
+The walking-bit loop writes 64 patterns through cache, sources both
+longwords and reloads the PC for IRD1TST. Each iteration checks the opcode
+and first operand specifier. The next test consumes 1, 2, 4 and 1 bytes,
+including a longword at offset 3. It stops at 171D before DSIZE. Native
+instruction dispatch, operand size ROMs, translated fetches and prefetch
+error handling remain open.
+
+The cache interface test checks delayed CMI responses, write-through, disabled hits, cache-only saves and parity
 against EK-KA750-TD-002 §2.5.5 and figure 2-60.
 
 An open discrepancy concerns the step counter. On this path the console
@@ -145,9 +163,9 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 332 rows from PDF pages
+CI uses synthetic operations. The local run uses 376 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874, 1134–1148 and 1165.
+188–190, 194–200, 202, 507, 872–874, 1134–1155 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local

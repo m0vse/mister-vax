@@ -22,7 +22,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output reg cache_disabled, cache_write_only,
     input wire [10:0] ird_address,
     input wire [2:0] ird_count,
-    output reg [31:0] pc,
+    output wire [31:0] pc,
+    output wire prefetch,
+    output reg [7:0] ir, osr,
     output wire [31:0] scbb, fpd_offset,
     output wire [13:0] address,
     output wire [79:0] word,
@@ -39,14 +41,34 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 );
     wire [13:0] branch_mask, flow_mask;
     wire [5:0] but_code;
-    wire execute_enable = advance && !reset && !external_enable && present && !parity_error;
+    wire [4:0] ms = word[68:64];
+    wire decode = but_code == 4 || but_code == 5;
+    wire operand = but_code == 6 || but_code == 7;
+    wire stream_op = ms == 5'h17 || decode || operand;
+    wire [2:0] bytes = decode ? 3'd2 : operand || !word[33] ? 3'd1 :
+                       word[41:40] == 0 ? 3'd1 : word[41:40] == 1 ? 3'd2 : 3'd4;
+    wire [31:0] stream, fetch_address, data_address;
+    wire available, data_request, data_write;
+    wire load_pc = commit && driven && word[30:25] == 6'h24;
+    wire run = advance && !reset && !external_enable && present && !parity_error;
+    wire execute_enable = run && (!stream_op || available);
+    // Never preempt an issued request. A data cycle in the current
+    // microword takes priority over starting a speculative fetch.
+    assign memory_request = prefetch || data_request;
+    assign memory_write = !prefetch && data_write;
+    assign memory_address = prefetch ? fetch_address : data_address;
+    ka750_xb xb(.clk(clk), .reset(reset), .load_pc(load_pc), .new_pc(wbus),
+        .consume(commit && stream_op), .bytes(bytes), .pc(pc),
+        .permit(run && !data_request && (!word[24] || (stream_op && !available))),
+        .stream(stream), .available(available), .request(prefetch),
+        .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
     wire retire;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
         .bus_op(word[24:20]), .wctrl(word[30:25]), .size(word[41:40]),
         .va(va), .wbus(wbus), .driven(driven), .retire(retire),
-        .unsupported(unsupported), .request(memory_request), .writing(memory_write),
-        .location(memory_address), .write_data(memory_write_data), .ready(memory_ready));
+        .unsupported(unsupported), .request(data_request), .writing(data_write),
+        .location(data_address), .write_data(memory_write_data), .ready(memory_ready && !prefetch));
 
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
@@ -57,7 +79,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // TEMP0..7 are common to M and R. TEMP8..15 are separate.
     // M uses locations 0..15. R8..47 occupy 16..55.
     reg [31:0] scratch [0:55];
-    wire [4:0] ms = word[68:64];
     wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
     reg [3:0] rnum;
     reg [31:0] mdr;
@@ -66,13 +87,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                         rs == 6'h32 ? {2'b10,rnum} : rs;
     wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 0;
     wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 0;
-    wire [31:0] mbus = ms == 5'h12 ? mdr : ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
+    wire [31:0] mbus = ms == 5'h12 ? mdr : ms == 5'h17 ? stream : ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
     wire [31:0] rbus = scratch[r_index];
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
         if (commit && word[30:25] == 6'h27) mdr <= 0;
-        else if (memory_request && memory_ready && !memory_write) mdr <= memory_read_data;
+        else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
+        else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};
+        else if (data_request && memory_ready && !prefetch && !data_write) mdr <= memory_read_data;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
@@ -80,8 +103,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             scratch[m_index] <= wbus;
         else if (commit && driven && word[70:69] == 2)
             scratch[r_index] <= wbus;
-        if (commit && driven && word[30:25] == 6'h24)
-            pc <= wbus;
+        if (reset) begin
+            ir <= 0;
+            osr <= 0;
+        end else if (commit && decode) begin
+            ir <= stream[7:0];
+            osr <= stream[15:8];
+        end else if (commit && operand) osr <= stream[7:0];
     end
     wire [31:0] console_data, status_data;
     ka750_console #(.BIT_CLOCKS(BIT_CLOCKS)) console(

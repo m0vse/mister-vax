@@ -31,6 +31,7 @@ module ka750_literal(
     wire short_lit = format_code == 1 &&
         (rotate[5:3] == 3'b110 || rotate == 6'h38 ||
          rotate == 6'h3a || rotate == 6'h3c || rotate == 6'h3e);
+    wire [63:0] rr = {rbus,rbus};
     wire [63:0] mm = {mbus, mbus};
     wire [4:0] shift = {word[41:40] + 2'd1, 3'b0};
     wire [5:0] left_index = 6'd32 - {1'b0,position};
@@ -44,6 +45,7 @@ module ka750_literal(
         else case (rotate)
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
             6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
+            6'h0a: shifter = rr[{1'b0,shift} +: 32];
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};
             6'h16: shifter = 0;
@@ -56,20 +58,37 @@ module ka750_literal(
 
     wire plus_one = word[59:58] == 2;
     wire [31:0] carry_in = {31'b0,plus_one};
-    // CMT098 p.59 CCBR SIGND for D minus shifter. Signed comparison
-    // accounts for subtraction overflow even across the sign boundary.
+    // CMT098 p.59 CCBR SIGND. Comparing the operands also accounts for
+    // signed overflow in D-S and M-R comparisons.
+    wire mr_sub = format_code == 0 && word[57:50] == 0;
+    wire xm_sub = format_code == 0 && word[57:50] == 8'h50 && !word[63];
+    wire [31:0] lhs = mr_sub || xm_sub ? mbus : d;
+    wire [31:0] rhs = mr_sub || xm_sub ? rbus : shifter;
     assign signed_sub_cc = word[41:40] == 0 ?
-        { $signed(d[7:0]) < $signed(shifter[7:0]), d[7:0] == shifter[7:0] } :
+        { $signed(lhs[7:0]) < $signed(rhs[7:0]), lhs[7:0] == rhs[7:0] } :
         word[41:40] == 1 ?
-        { $signed(d[15:0]) < $signed(shifter[15:0]), d[15:0] == shifter[15:0] } :
-        { $signed(d) < $signed(shifter), d == shifter };
+        { $signed(lhs[15:0]) < $signed(rhs[15:0]), lhs[15:0] == rhs[15:0] } :
+        { $signed(lhs) < $signed(rhs), lhs == rhs };
+    wire [31:0] xm = word[41:40] == 0 ? {24'b0,mbus[7:0]} :
+                     word[41:40] == 1 ? {16'b0,mbus[15:0]} : mbus;
+    wire [31:0] mr_sum = mbus + rbus + carry_in;
     wire [31:0] dr_sum = d + rbus + carry_in;
     wire [31:0] mq_sum = mbus + q + carry_in;
     // DQ bits select the destination independently of the ALU result.
     always @* begin
         driven = 0;
         wbus = 0;
-        if (format_code == 0 && word[57:54] == 4'h2) begin
+        if (mr_sub) begin
+            driven = 1; wbus = mbus - rbus - carry_in;
+        end else if (format_code == 0 && word[57:50] == 8'h07 && word[62:60] == 3) begin
+            driven = 1; wbus = {mr_sum[30:0],mr_sum[31]};
+        end else if (xm_sub) begin
+            driven = 1; wbus = xm - rbus - carry_in;
+        end else if (format_code == 0 && word[57:50] == 8'h59 && !word[63]) begin
+            driven = 1; wbus = xm | rbus;
+        end else if (format_code == 0 && word[57:50] == 8'h5d && !word[63]) begin
+            driven = 1; wbus = xm ^ rbus;
+        end else if (format_code == 0 && word[57:54] == 4'h2) begin
             case (word[53:50])
                 4: begin driven = 1; wbus = mq_sum; end
                 7: begin driven = 1; wbus = (mq_sum << 1) | {31'b0,word[60]}; end
@@ -114,6 +133,8 @@ module ka750_literal(
             wbus = {24'b0,mbus[7:0]} + rbus;
         end else if (shift_valid) begin
             case (word[57:50])
+                8'hff: begin driven = 1; wbus = ~rbus & shifter; end
+                8'h7d: if (!word[63]) begin driven = 1; wbus = xm ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end

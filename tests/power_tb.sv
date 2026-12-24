@@ -8,6 +8,8 @@ module power_tb;
     wire [4:0] step_count;
     wire [1:0] trar, crar;
     wire cache_disabled, cache_write_only, clear_cache;
+    wire prefetch;
+    wire [7:0] ir, osr;
     wire memory_request, memory_write, memory_ready, cmi_request, parity_fault;
     wire [31:0] memory_address, memory_write_data, memory_read_data;
     wire parity_error, present, commit, driven, io_init, console_write, tu58_write;
@@ -16,7 +18,7 @@ module power_tb;
         .external_address(external_address), .panel_action(2'b11), .panel_halt(1'b0),
         .panel_locked(1'b0), .aclo(aclo), .rx_valid(1'b0), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'h00800000), .ird_address(11'b0), .ird_count(3'b0),
-        .memory_request(memory_request), .memory_write(memory_write),
+        .prefetch(prefetch), .ir(ir), .osr(osr), .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
         .memory_read_data(memory_read_data), .memory_ready(memory_ready),
         .cache_disabled(cache_disabled), .cache_write_only(cache_write_only),
@@ -31,7 +33,7 @@ module power_tb;
         .cache_write_only(cache_write_only), .request(memory_request), .writing(memory_write),
         .address(memory_address[23:0]), .write_data(memory_write_data),
         .ready(memory_ready), .read_data(memory_read_data), .parity_fault(parity_fault),
-        .cmi_request(cmi_request), .cmi_ready(1'b0), .cmi_read_data(32'b0));
+        .cmi_request(cmi_request), .cmi_ready(1'b1), .cmi_read_data(32'ha5a5a5a5));
 
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
@@ -179,7 +181,87 @@ module power_tb;
             end
         end
     endtask
+    // Only instruction prefetch may miss in this cache-only diagnostic.
+    always @(posedge clk) if (!reset && cmi_request &&
+            (!prefetch || memory_write || memory_address > 12))
+        $fatal(1,"unexpected CMI access %h at %h",memory_address,address);
+    task xb_test;
+        integer cycles, n, lo, hi, writes, stalls;
+        reg [63:0] pattern;
+        begin
+            cycles=0; n=0; lo=0; hi=0; writes=0; stalls=0;
+            while (address !== 'h17bc && cycles<6000) begin
+                if ($test$plusargs("xb"))
+                    $display("%h pc=%h va=%h wb=%h stream=%h valid=%b commit=%b depth=%d",
+                        address,pc,va,wbus,cpu.stream,cpu.xb.valid,commit,depth);
+                if (present !== 1 || parity_error !== 0 || parity_fault !== 0)
+                    $fatal(1,"XB fetch %h PC %h",address,pc);
+                pattern=64'b1 << n;
+                if (memory_request && !prefetch && memory_ready) begin
+                    if (memory_write !== 1 || memory_address !== (writes%2)*4 ||
+                        memory_write_data !== (writes%2 ? pattern[63:32] : pattern[31:0]))
+                        $fatal(1,"XB pattern write %h %h",memory_address,memory_write_data);
+                    writes=writes+1;
+                end
+                if (cpu.stream_op && !cpu.available) begin
+                    if (commit !== 0) $fatal(1,"empty XB consumed");
+                    stalls=stalls+1;
+                end
+                if (commit) case (address)
+                    'h170f: begin
+                        if (pc !== 0 || cpu.stream !== pattern[31:0] || wbus !== 0)
+                            $fatal(1,"XB low bit %d",n);
+                        lo=lo+1;
+                    end
+                    'h1711: begin
+                        if (pc !== 4 || cpu.stream !== pattern[63:32] || wbus !== 0)
+                            $fatal(1,"XB high bit %d",n);
+                        hi=hi+1;
+                    end
+                    'h018f: begin
+                        if (pc !== 2 || {osr,ir} !== pattern[15:0])
+                            $fatal(1,"decode bit %d",n);
+                        n=n+1;
+                    end
+                endcase
+                tick(); cycles=cycles+1;
+            end
+            if (n!=64 || lo!=64 || hi!=64 || writes!=128 || !stalls || pc !== 0 || depth !== 1)
+                $fatal(1,"XB n=%d low=%d high=%d writes=%d stalls=%d at %h",n,lo,hi,writes,stalls,address);
+            $display("PASS 64 cache patterns through XB, IR and OSR with prefetch stalls");
+        end
+    endtask
+    task size_test;
+        integer cycles, reads;
+        reg [2:0] length;
+        reg [31:0] position;
+        begin
+            cycles=0; reads=0; position=0;
+            while (address !== 'h171d && cycles<200) begin
+                if ($test$plusargs("xb"))
+                    $display("%h pc=%h va=%h wb=%h stream=%h valid=%b commit=%b",
+                        address,pc,va,wbus,cpu.stream,cpu.xb.valid,commit);
+                if (present !== 1 || parity_error !== 0 || parity_fault !== 0)
+                    $fatal(1,"ISIZE fetch %h PC %h",address,pc);
+                if (commit && cpu.stream_op && depth == 1) begin
+                    length=reads==1 ? 2 : reads==2 ? 4 : 1;
+                    if (pc !== position || cpu.bytes !== length)
+                        $fatal(1,"ISIZE step %d PC %h size %d",reads,pc,cpu.bytes);
+                    if (position==3 && cpu.stream !== 32'haaccf0aa)
+                        $fatal(1,"unaligned longword %h",cpu.stream);
+                    position=position+length;
+                    reads=reads+1;
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h171d || reads!=4 || pc !== 8 || va !== 0)
+                $fatal(1,"ISIZE exit %h PC %h VA %h",address,pc,va);
+            $display("PASS byte, word, unaligned longword and byte across XB boundary");
+        end
+    endtask
     initial begin
+        // Defined cold state for speculative reads preceding the cache sweep.
+        for (i=0;i<4;i=i+1) bridge.cache.tags[i]=14'h1000;
         tick(); reset=0;
         for(i=0;i<16;i=i+1) cpu.scratch[24+i]=32'h75400000+i;
         if (address !== 0) $fatal(1,"reset");
@@ -199,14 +281,14 @@ module power_tb;
         end
         aclo=0; #1;
         while (address !== 'h166d && limit < 5000) begin
-            if (parity_error !== 0 || present !== 1 || cmi_request !== 0 || parity_fault !== 0)
+            if (parity_error !== 0 || present !== 1 || parity_fault !== 0)
                 $fatal(1,"unexpected fetch or CMI access at %h",address);
             if (tu58_write && trar == 3 && wbus[23] !== 0) $fatal(1,"cold flag");
             if (console_write && crar == 0) begin
                 output_bytes={output_bytes[15:0],wbus[23:16]};
                 chars=chars+1;
             end
-            if (memory_request) begin
+            if (memory_request && !prefetch) begin
                 if (memory_write !== 1 || memory_ready !== 1 || !cache_write_only ||
                     memory_address !== 'h13c-saves*4 ||
                     memory_write_data !== 'h7540000f-saves)
@@ -227,7 +309,7 @@ module power_tb;
         $display("PASS reset to MV scratchpad entry, saved 16 registers, R cycles %d M cycles %d",first,second);
         scratch_test(-1,-1,0);
         explicit_test();
-        restore_test(0); restore_test(1);
+        restore_test(0); xb_test(); size_test(); restore_test(1);
         $display("PASS eight dual-port aliases, cache restore R0..15 and dual-port fault");
         scratch_test(16,-1,'h51); scratch_test(24,-1,'h54);
         scratch_test(40,-1,'h58); scratch_test(8,-1,'h5d);

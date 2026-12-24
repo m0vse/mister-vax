@@ -1,6 +1,7 @@
 """Synthetic CCS contents for the sequencer bench. No DEC ROM required."""
 import sys
 from power_image import power_program
+from xb_image import xb_program
 from console_image import console_program, parser_program, register_program, physical_program
 
 
@@ -89,6 +90,7 @@ def init_rows():
     program.update(register_program(u))
     program.update(physical_program(u))
     program.update(power_program(u))
+    program.update(xb_program(u))
     for address, value in program.items():
         groups = f'{value:021X}'
         print(f'1 U {address:04X},' + ','.join(groups[i:i+4] for i in range(0, 21, 4)))

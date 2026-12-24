@@ -28,13 +28,18 @@ module init_tb;
         cold_writes <= cold_writes+1;
     end
     wire memory_request, memory_write, unsupported;
+    wire prefetch;
+    wire [7:0] ir, osr;
     wire [31:0] memory_address, memory_write_data;
     reg [31:0] ram [0:524287];
     integer delay_count=0, transfers=0;
     wire memory_ready = delay_count == 6;
     wire [31:0] memory_read_data = ram[memory_address[20:2]];
     always @(posedge clk) begin
-        if (memory_request) begin
+        if (memory_request && prefetch) begin
+            if (memory_write !== 0 || memory_address[1:0] !== 0) $fatal(1,"bad prefetch");
+            delay_count <= memory_ready ? 0 : delay_count+1;
+        end else if (memory_request) begin
             if (memory_address !== 32'h001ffffc || memory_write !== (transfers==0) ||
                 (memory_write && memory_write_data !== 32'hdeadbeef) || commit !== 0)
                 $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
