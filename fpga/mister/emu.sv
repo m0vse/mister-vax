@@ -1,5 +1,5 @@
 // MiSTer diagnostic bring-up wrapper. This is not a bootable VAX system.
-module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLES=52084) (
+module emu #(parameter FP750_CONTROL=0,RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLES=52084) (
     `include "sys/emu_ports.vh"
 );
     wire clk_sys,clk_video,pll_locked;
@@ -323,7 +323,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     end
     reg [4:0] usec_divider=0;
     always @(posedge clk_sys) usec_divider<=usec_divider==24 ? 0 : usec_divider+1'b1;
-    ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1),.MAIN_RAM(1)) machine(
+    ka750_system #(.FP750_CONTROL(FP750_CONTROL),.PANEL_INPUTS(1),.CONSOLE(1),.MAIN_RAM(1)) machine(
         .ram_bytes(ram_bytes),.memory_power_reset(asynchronous_reset | ram_reconfigure),.boot_rom_early(status[18]),
         .disk_blocks(disk_blocks),.disk_change(img_mounted[1]),.disk_lba(disk_lba),
         .target_blocks(target_blocks),.target_change(img_mounted[2]),.target_locked(target_locked || !status[20]),

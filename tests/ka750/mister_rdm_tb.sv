@@ -21,7 +21,7 @@ assign ioctl_download=downloading,ioctl_wr=wr,ioctl_index=index,ioctl_addr=addre
 endmodule
 `include "mister_ddram_model.sv"
 `include "tristate_startup_tb.sv"
-module mister_rdm_tb;
+module mister_rdm_tb #(parameter FP750_CONTROL=0);
 reg serial_in=1;
 wire serial_out;
 tristate_startup_probe startup_probe();
@@ -30,9 +30,9 @@ wire [45:0] hps;
 wire ddr_clk,ddr_busy,ddr_rd,ddr_we,ddr_valid;
 wire [28:0] ddr_address;wire [7:0] ddr_burst,ddr_be;wire [63:0] ddr_din,ddr_dout;
 `ifdef MIC_REAL_TAPE_TIMING
-emu dut(
+emu #(.FP750_CONTROL(FP750_CONTROL)) dut(
 `else
-emu #(.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
+emu #(.FP750_CONTROL(FP750_CONTROL),.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
 `endif
  .CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),.UART_RXD(serial_in),.UART_TXD(serial_out),
  .DDRAM_CLK(ddr_clk),.DDRAM_BUSY(ddr_busy),.DDRAM_RD(ddr_rd),.DDRAM_WE(ddr_we),

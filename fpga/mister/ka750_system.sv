@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 // Synthesizable integration boundary derived from the diagnostic fixture.
 // Functional RDM/UBI subset; no 8085, PCS or peripheral devices.
-module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
+module ka750_system #(parameter FP750_CONTROL=0, PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     input reference_osc, host_clk, reset, write,
     input [23:0] ram_bytes,
     input [19:0] target_blocks,input target_change,target_locked,
@@ -166,6 +166,23 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
                                 dpm_uvctr,dpm_ird1,dpm_service,dpm_fetch};
     assign visibility[39:32] = {mseq_init_l,dpm_mcs,dpm_size[1],dpm_size[0],
                                 timer_int_l,dpm_dst,dpm_isize[1],dpm_isize[0]};
+    // MP01269 FPA21 C81/B17, DPM BUT/30. ECKAB6 lines 5208-5243
+    // distinguish physical presence from the software enable latch.
+    // Keep the partial accelerator out of normal builds.
+    wire fp750_enabled_l;
+    generate if(FP750_CONTROL) begin: fp750
+        reg disabled=0;
+        reg [5:0] wctrl=2;
+        wire d_clk_l=b_clk_l | ~dpm_d_en;
+        always @(posedge m_clk_l) wctrl<=control_word[30:25];
+        always @(posedge d_clk_l or negedge mseq_init_l) begin
+            if(!mseq_init_l) disabled<=0;
+            else if(wctrl==6'h15) disabled<=!resolved_wbus[5];
+        end
+        assign fp750_enabled_l=disabled;
+    end else begin: no_fp750
+        assign fp750_enabled_l=1'b1;
+    end endgenerate
     // UBI03 E2/E4 latch BUS/FPA on M CLOCK and use EVEN output of 74S280.
     // High-NEXT parity follows the board which supplied the latched word.
     always @(posedge m_clk_l) begin
@@ -454,13 +471,13 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .micro_addr_inh_l(micro_addr_inh_l),
         .xbuf_h(mic_xbuf),
         .con_halt_l(CONSOLE ? console_halt_l : 1'b1),.timer_service_h(CONSOLE ? timer_service : 1'b0),
-        .fpa_present_l(1'b1),
+        .fpa_present_l(!FP750_CONTROL),
         .sync_aclo_h(sync_aclo_h),
         .fp_boot_h(PANEL_INPUTS ? panel_boot_h : 2'b0),
         .fp_start_h(PANEL_INPUTS ? panel_start_h : CONSOLE ? 2'b11 : 2'b00),
         .mic_latched_mbus_15_l(mic_mbus15),
         .int_pend_l(ubi_int_pending_l),
-        .fpa_enabled_l(1'b1),
+        .fpa_enabled_l(fp750_enabled_l),
         .frnt_pnl_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
         .prev_dest_inh_l(prev_dest_inh_l),
         .cs_but_h(control_word[47:42]),
