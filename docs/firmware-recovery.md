@@ -71,6 +71,14 @@ DEC's [11/750 revision-control document](https://pbx.sh/files/comet/1175xrva.txt
 
 ## Loading revision 98
 
+DEC's [revision matrix](https://pbx.sh/files/comet/1175xrva.txt) lists
+microcode 096/097 with system revisions 50/58, 098 with 60/68 and
+098/099 with 70/78/7C and 80/88/8C for VMS 4.x. The VMS 4.0 minimum
+of 098 specifically addresses CI750 systems without UDA50s. For an
+RH750 disk boot, compare the same kit and boot flags before and after
+loading the patch. Check the SID again after the boot attempt to confirm
+the overlay remained active.
+
 The cold console reports `02005FFF` from `E/I 3E`. In the SID the byte
 `5F` means revision 95 decimal. The low byte is the independent hardware
 revision setting. The original CON05 cartridge contains exactly the
@@ -101,6 +109,14 @@ the patch fetch and the change in SID. To reproduce the load manually,
 mounted. Use an idle machine as the program overwrites RAM starting at
 2000 and loads the file at 4000. After HALT, use `E/I 3E` at the CPU
 console and check for `020062FF`.
+
+On MiSTer build `f576fce`, the cold SID was `02005FFF`. The CON05
+loader halted at `00002052  06` and the SID changed to `020062FF`.
+A second `B/800`, VMB on RH750 DB0 with R5=81 and 8 MiB RAM, and
+`CONTINUE` at SYSBOOT printed the VAX/VMS V4.6 banner. After the halt
+at `80025202  06`, the SID still read `020062FF`. Revision 95 on
+`e7e8097` halted at the same PC. This confirms persistence across that
+software bootstrap. A core reset still clears the overlay.
 
 ## Existing upstream artifacts
 
