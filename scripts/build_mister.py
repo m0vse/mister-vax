@@ -266,7 +266,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         dest.parent.mkdir(exist_ok=True)
         shutil.copy2(source,dest)
         sources.append(dest)
-    for name in ('console','timer','psl'):
+    for name in ('console','timer','psl','power_fail'):
         dest=PROJECT/'ubi'/f'{name}.v';dest.parent.mkdir(exist_ok=True)
         shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
     for name in ('ubi_registers.sv','ubi_dma.sv'):

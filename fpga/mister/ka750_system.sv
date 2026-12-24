@@ -253,11 +253,15 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .d_clk_enable_h(dpm_d_en),.usec_clk_h(usec_clk_h),
         .cs_wctrl_h(control_word[30:25]),.wbus_h(resolved_wbus),.wbus_out_h(timer_wbus),
         .service_h(timer_service),.timer_int_l(timer_int_l));
+    wire sync_aclo_h,spfi_l;
+    ka750_power_fail power_fail(.host_clk(host_clk),.m_clk_l(m_clk_l),.reset(reset),
+        .dc_low(dc_low),.mseq_init_l(mseq_init_l),.received_aclo_h(rd_control[7]),
+        .rtut_dinh_l(ubi_rtut_dinh_l),.sync_aclo_h(sync_aclo_h),.spfi_l(spfi_l));
     ka750_psl psl_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.cs_wctrl_h(control_word[30:25]),
         .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus),.proc_init_l(proc_init_l),
         .do_service_l(dpm_service),.utrap_l(mic_utrap_l),.pte_check_or_probe_h(mic_pte_probe),
-        .uvector_branch_h(dpm_uvctr),.power_fail_l(1'b1),.write_error_l(mic_write_error_l),
+        .uvector_branch_h(dpm_uvctr),.power_fail_l(spfi_l),.write_error_l(mic_write_error_l),
         .corrected_data_l(mic_corrected_data_l),.timer_int_l(CONSOLE ? timer_int_l : 1'b1),
         .serial_int_l(CONSOLE ? serial_int_l : 1'b1),.bus_request_h(ubi_device_br_h | {CONSOLE && !tape_int_l,3'b0}),
         .int_pending_l(int_pending_l),.vector_out_h(int_vector));
@@ -338,7 +342,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .pte_check_or_probe_h(mic_pte_probe),.wr_bus_err_int_l(mic_write_error_l),
         .corr_data_int_l(mic_corrected_data_l),.status_valid_h(mic_status_valid),
         .ub_req_h(mic_ub_request),.interrupt_inh_h(mic_interrupt_inh));
-    ka750_dpm dpm(
+    ka750_dpm dpm(.proc_init_l(proc_init_l),
         .sac_reset_h(reset),
         .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.uvctr_branch_h(dpm_uvctr),.m_clk_enable_h(dpm_m_en),
         .d_clk_enable_h(dpm_d_en),.dst_rmode_h(dpm_dst),.d_size_h(dpm_size),
@@ -352,7 +356,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .xbuf_h(mic_xbuf),
         .con_halt_l(CONSOLE ? console_halt_l : 1'b1),.timer_service_h(CONSOLE ? timer_service : 1'b0),
         .fpa_present_l(1'b1),
-        .sync_aclo_h(1'b0),
+        .sync_aclo_h(sync_aclo_h),
         .fp_boot_h(PANEL_INPUTS ? panel_boot_h : 2'b0),
         .fp_start_h(PANEL_INPUTS ? panel_start_h : CONSOLE ? 2'b11 : 2'b00),
         .mic_latched_mbus_15_l(mic_mbus15),

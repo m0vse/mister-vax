@@ -134,15 +134,15 @@ jobs:
           key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
       - uses: actions/cache/restore@v4
         id: verilator-cache
-        if: matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
+        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Install pinned Verilator for the native monitor regression
-        if: matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
+        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic'
         run: bash scripts/install_ci_verilator.sh
       - uses: actions/cache/save@v4
-        if: (matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic') && steps.verilator-cache.outputs.cache-hit != 'true'
+        if: (matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-dpm-') || matrix.suite == 'native-mic') && steps.verilator-cache.outputs.cache-hit != 'true'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
@@ -164,6 +164,9 @@ jobs:
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
         if: matrix.suite == 'rom-console'
         run: python scripts/check_rom_console.py
+      - name: Original ROM boot microverification through XB and TB parity
+        if: matrix.suite == 'rom-console'
+        run: python scripts/probe_native_boot.py --checkpoint
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py

@@ -20,8 +20,10 @@ module mister_rom_console_tb;
     reg previous_tx=0;
     integer characters=0,rom_cycles=0;
     reg saw_init=0,saw_console=0;
-    reg boot_probe=0,probe_active=0;
-    integer probe_cycles=0;
+    reg boot_probe=0,probe_active=0,boot_detail=0,checkpoint_only=0,checkpoint_seen=0,bootstrap_seen=0;
+    integer probe_cycles=0,boot_host_budget=50000000;
+    wire [31:0] probe_pc={dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
+                          dut.machine.mic.ADP.ADD1.pc_q_h,dut.machine.mic.ADP.ADD0.pc_q_h};
     string boot_tape_path;
     reg [7:0] boot_tape[0:262143];
     always @(negedge clk) begin
@@ -39,7 +41,21 @@ module mister_rom_console_tb;
         if(dut.cs<14'h1800) rom_cycles=rom_cycles+1;
         if(probe_active) begin
             probe_cycles=probe_cycles+1;
-            if(probe_cycles<20000 || probe_cycles%4096==0)
+            // UVERFY.MIC reaches 1731 only after XB comparisons and both
+            // TB group parity and error-summary comparisons succeeded.
+            if(dut.cs==14'h1731 && !checkpoint_seen) begin
+                checkpoint_seen=1;
+                $display("BOOT CHECKPOINT: XB and both TB group parity checks complete");
+            end
+            if(probe_pc>=32'h00f20400 && probe_pc<32'h00f20800 && !bootstrap_seen) begin
+                bootstrap_seen=1;
+                $display("BOOT PROM ENTRY: PC=%h M=%0d",probe_pc,probe_cycles);
+            end
+            if(bootstrap_seen && boot_detail)
+                $display("BOOT PROM TRACE M=%0d CS=%h PC=%h IR=%h FETCH=%b WB=%h MB=%h WCTRL=%h BUS=%h",
+                    probe_cycles,dut.cs,probe_pc,dut.machine.dpm.instruction_h,dut.machine.dpm_fetch,
+                    dut.wbus,dut.mbus,dut.machine.control_word[30:25],dut.machine.control_word[24:20]);
+            if((boot_detail && probe_cycles<20000) || probe_cycles%4096==0)
                 $display("BOOT TRACE M=%0d CS=%04h PC=%h MK=%b TRAP=%b READS=%0d WBUS=%h MBUS=%h MAD=%h CACHE=%h HIT=%b XBS=%b",
                   probe_cycles,dut.cs,{dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
                   dut.machine.mic.ADP.ADD1.pc_q_h,dut.machine.mic.ADP.ADD0.pc_q_h},
@@ -48,7 +64,7 @@ module mister_rom_console_tb;
                   dut.machine.mic.ca_hit_h,dut.machine.mic.xb_select_h);
         end
     end
-    always @(posedge dut.b_clock) if(probe_active &&
+    always @(posedge dut.b_clock) if(probe_active && boot_detail && probe_cycles<20000 &&
         ((dut.cs>=14'h17b0 && dut.cs<=14'h17bf) || (dut.cs>=14'h170c && dut.cs<=14'h1717) ||
          dut.cs==14'h17dd || dut.cs==14'h03ef))
         $display("BOOT XB CS=%h XB0=%h XB1=%h SEL=%b PC=%b LDD=%b%b CLK=%b DBSEL=%b CACHE=%h WBUS=%h MBUS=%h RBUS=%h MSRC=%h RSRC=%h PRE=%b VAL=%b LOADPC=%b RESET=%b%b XBSD=%b PAD=%h",
@@ -67,15 +83,46 @@ module mister_rom_console_tb;
           dut.machine.mic.PRK.prefetch_cyc_h,dut.machine.mic.PRK.status_val_h,
           dut.machine.mic.PRK.load_pc_h,dut.machine.mic.PRK.reset_xb0_ldd_h,
           dut.machine.mic.PRK.reset_xb1_ldd_h,dut.machine.mic.PRK.xb_sel_del_h,dut.machine.mic.pad_h);
-    always @(posedge dut.b_clock) if(probe_active &&
+    always @(dut.b_clock) if(probe_active && boot_detail && probe_cycles<20000 &&
         (dut.cs==14'h170c || dut.cs==14'h170d || dut.cs==14'h170e ||
          dut.cs==14'h17dd || dut.cs==14'h17ba))
-        $display("BOOT MA CS=%h VA=%h MA=%h PAD=%h SEL=%b LMA=%b LMAD=%b AREG=%b ADKAREG=%b PRE=%b CYCLE=%b BUS=%h STALL=%b",
+        $display("BOOT MA CS=%h VA=%h MA=%h PAD=%h SEL=%b LMA=%b LMAD=%b AREG=%b ADKAREG=%b PRE=%b CYCLE=%b BUS=%h STALL=%b B=%b P1=%b MEMREQ=%b ADKMEM=%b LMAJK=%b%b INC=%b PREDEL=%b STAT=%b INHLMA=%b",
           dut.cs,{dut.machine.mic.ADP.ADD3.va_h,dut.machine.mic.ADP.ADD2.va_h,
           dut.machine.mic.ADP.ADD1.va_h,dut.machine.mic.ADP.ADD0.va_h},dut.machine.mic.mad_h,dut.machine.mic.pad_h,
           dut.machine.mic.ma_select_h,dut.machine.mic.latch_ma_l,dut.machine.mic.PRK.latch_ma_del_h,
           dut.machine.mic.PRK.add_reg_ena_h,dut.machine.mic.ADK.add_reg_ena_h,
-          dut.machine.mic.PRK.prefetch_h,dut.machine.mic.PRK.cyc_in_prog_h,dut.machine.mic.latched_bus_h,dut.machine.mic_stall);
+          dut.machine.mic.PRK.prefetch_h,dut.machine.mic.PRK.cyc_in_prog_h,dut.machine.mic.latched_bus_h,dut.machine.mic_stall,
+          dut.b_clock,dut.machine.mic.PRK.phase_1_h,dut.machine.mic.PRK.mem_req_h,dut.machine.mic.ADK.mem_req_h,
+          dut.machine.mic.PRK._lma_j_h,dut.machine.mic.PRK._lma_k_h,dut.machine.mic.PRK.inval_check_h,
+          dut.machine.mic.PRK.prefetch_del_h,dut.machine.mic.PRK.status_val_h,dut.machine.mic.inh_latch_ma_h);
+    always @(dut.b_clock) if(probe_active && boot_detail && probe_cycles<20000 &&
+        ((dut.cs>=14'h17c9 && dut.cs<=14'h17d0) || (dut.cs>=14'h1680 && dut.cs<=14'h169a) ||
+         (dut.cs>=14'h17d2 && dut.cs<=14'h17d6)))
+        $display("BOOT TB CS=%h B=%b P1=%b MAD=%h PAD=%h CTL=%h WR=%b HIT=%b RAWHIT=%b TP=%b DP=%b FORCE=%b PEENA=%b PEREG=%h LPER=%b%b%b LHIT=%b WB=%h UWB=%h SC=%h UT=%b",
+          dut.cs,dut.b_clock,dut.machine.mic.ADK.phase_1_h,dut.machine.mic.mad_h,dut.machine.mic.pad_h,
+          dut.machine.mic.ADK.tb_ctl_h,dut.machine.mic.tb_grp_wr_h,dut.machine.mic.tb_hit_h,dut.machine.mic._tlb_tb_hit_h,
+          dut.machine.mic.tb_tag_perr_h,dut.machine.mic.tb_data_perr_h,dut.machine.mic.ubi_force_tb_pe_l,dut.machine.mic.tb_parity_ena_h,
+          dut.machine.mic.UTR._per_q_h,dut.machine.mic.UTR.tag_1_perr_h,dut.machine.mic.UTR.tag_0_perr_h,dut.machine.mic.UTR.data_perr_h,
+          dut.machine.mic.UTR.hit_h,dut.wbus,dut.machine.mic._utr_wbus_h,dut.machine.mic.UTR.sc_add_h,dut.machine.mic_utrap_l);
+    always @(posedge clk) if(probe_active && boot_detail && probe_cycles<20000 &&
+        ((dut.cs>=14'h1680 && dut.cs<=14'h168b) || dut.cs==14'h0028 || dut.cs==14'h17cc))
+        if(dut.machine.mic.UTR.status_val_h || dut.machine.mic.UTR.set_non_exist_h || dut.machine.mic.UTR.set_uncorr_h)
+            $display("BOOT STATUS CS=%h B=%b USTAT=%b STAT=%b CMP=%b NONEX=%b UNCORR=%b XB0=%b XB1=%b CMIFINAL=%b TIMEOUT=%b CACHEINT=%b",
+              dut.cs,dut.b_clock,dut.machine.mic.UTR.stat_h,dut.machine.mic.UTR.status_h,dut.machine.mic.UTR.status_val_h,
+              dut.machine.mic.UTR.set_non_exist_h,dut.machine.mic.UTR.set_uncorr_h,dut.machine.mic.UTR.xb0_utrap_h,dut.machine.mic.UTR.xb1_utrap_h,
+              dut.machine.mic.CMK.final_cyc_dec_h,dut.machine.mic.CMK.timeout_h,dut.machine.mic.CMK.cache_int_l);
+    always @(dut.machine.mic.UTR.bus_error_bit_h) if(probe_active && boot_detail && probe_cycles<20000)
+        $display("BOOT BUSERR CS=%h ERR=%b STAT=%b SRC=%b VAL=%b NEX=%b UNC=%b CORR=%b XB0=%b XBSTAT0=%b XB1=%b XBSTAT1=%b ESRWRITE=%b WB=%h",
+          dut.cs,dut.machine.mic.UTR.bus_error_bit_h,dut.machine.mic.UTR.stat_h,dut.machine.mic.UTR.status_h,dut.machine.mic.UTR.status_val_h,
+          dut.machine.mic.UTR.set_non_exist_h,dut.machine.mic.UTR.set_uncorr_h,dut.machine.mic.UTR.set_corr_data_h,
+          dut.machine.mic.UTR.xb0_utrap_h,dut.machine.mic.UTR.xb0_status_h,dut.machine.mic.UTR.xb1_utrap_h,dut.machine.mic.UTR.xb1_status_h,
+          dut.machine.mic.UTR._esr_e_h,dut.wbus);
+    always @(posedge clk) if(probe_active && boot_detail && probe_cycles<20000 && (dut.cs==14'h1690 || dut.cs==14'h1680 || dut.cs==14'h0028))
+        $display("BOOT TBTIME CS=%h B=%b P1=%b WR=%b HIT=%b LHIT=%b FENA=%b AREGL=%b ADEL=%b EXAM=%b TAG=%b DATA=%b ERR=%h UTRAP=%b",
+          dut.cs,dut.b_clock,dut.machine.mic.UTR.phase_1_h,dut.machine.mic.tb_grp_wr_h,dut.machine.mic.tb_hit_h,dut.machine.mic.UTR.hit_h,
+          dut.machine.mic.UTR.func_latch_ena_h,dut.machine.mic.UTR.add_reg_ena_l,dut.machine.mic.UTR.add_reg_ena_del_h,
+          dut.machine.mic.UTR.exam_tb_err_h,dut.machine.mic.tb_tag_perr_h,dut.machine.mic.tb_data_perr_h,
+          dut.machine.mic.UTR._per_q_h,dut.machine.mic_utrap_l);
     function contains(input string needle);
         integer i;
         begin
@@ -153,6 +200,9 @@ module mister_rom_console_tb;
     integer f,pixels;
     initial begin
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
+        boot_detail=$test$plusargs("VAX_BOOT_TRACE");
+        checkpoint_only=$test$plusargs("VAX_BOOT_CHECKPOINT");
+        if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
         if(boot_probe) mount_boot_tape;
         dut.hps_io.controls[11]=1;repeat(8) @(negedge clk);dut.hps_io.controls[11]=0;
@@ -165,8 +215,10 @@ module mister_rom_console_tb;
         if(boot_probe) begin
             transcript="";probe_active=1;
             key("B");key(13);
-            for(pixels=0;pixels<50000000 && !contains(">>>") && !contains("BOOT58");pixels=pixels+4096)
+            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen);pixels=pixels+4096)
                 repeat(4096) @(negedge clk);
+            if(checkpoint_only && !checkpoint_seen)
+                $fatal(1,"Original ROM did not complete the XB and TB group parity comparisons: %s",transcript);
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;

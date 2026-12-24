@@ -15,7 +15,7 @@ module dpm_parity_tb;
     always @(posedge m_clk_l) begin
         busf<=control_word[24:16];hnext<=control_word[13:6];
     end
-    ka750_dpm dpm(
+    ka750_dpm dpm(.proc_init_l(!reset),
         .sac_reset_h(reset),
         .cs_addr_in_h(cs_address),
         .ubi_busf_par_h(ubi_busf_par),

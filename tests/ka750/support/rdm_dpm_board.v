@@ -54,7 +54,7 @@ rdm_wbus_registers wd(.clk(clk),.reset(reset),.write(write),.address(address),
  .wbus_in(resolved_wbus),.wbus_data(wd_data),.wbus_enable(wd_enable),
  .maintenance_control(maintenance));
 always @(posedge m_clk_l)begin bus_fpa<=control_word[24:16];high_next<=control_word[13:6];end
-ka750_dpm dpm(.sac_reset_h(reset),.cs_addr_in_h(cs_address),
+ka750_dpm dpm(.proc_init_l(!reset),.sac_reset_h(reset),.cs_addr_in_h(cs_address),
  .ubi_busf_par_h(~^bus_fpa),.micro_vector_h(4'b0),.mseq_init_l(~(reset|dc_low)),
  .micro_addr_inh_l(micro_addr_inh_l),.xbuf_h(16'b0),.con_halt_l(1'b1),
  .timer_service_h(1'b0),.fpa_present_l(1'b1),.sync_aclo_h(1'b0),

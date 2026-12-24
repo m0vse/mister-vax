@@ -7,7 +7,7 @@ module ccc_integer_tb;
     reg sign=0,carry_l=0,overflow=0;
     reg [7:0] opcode=0,data=0;
     wire [7:0] out;
-    dc610_ccc dut(.b_clk_l(clk),.d_clk_en_h(1'b1),.cc_ctrl_h(ctl),.d_size_h(size),
+    dc610_ccc dut(.proc_init_l(1'b1),.b_clk_l(clk),.d_clk_en_h(1'b1),.cc_ctrl_h(ctl),.d_size_h(size),
         .wmuxz_h(z),.ir_h(opcode),.fpa_z_l(1'b1),.fpa_v_l(1'b1),.fpa_present_l(1'b1),
         .wbus_31_h(sign),.wbus_15_h(sign),.wbus_h({sign,data[6:0]}),.wbus_out_h(out),
         .aluv_31_h(overflow),.aluv_15_h(overflow),.aluv_7_h(overflow),

@@ -17,7 +17,18 @@ module timer_registers_tb;
         write(6'h0a,32'hffff);latch(6'h0e);#1;
         if(out[15:0]!==16'hffff) $fatal(1,"INIR register load/read");
         write(6'h0b,32'h00100000);cycle;
-        if(dut.iicr!==16'hffff || dut.tr!==1) $fatal(1,"T did not transfer INIR and request service");
+        if(dut.iicr!==16'hffff || dut.tr!==1 || dut.transfer!==1)
+            $fatal(1,"T and TR must remain set when INC CLK loads IICR");
+        cycle;
+        if(dut.transfer!==0 || dut.iicr!==16'hffff)
+            $fatal(1,"T did not clear on following B CLK");
+        cycle;
+        // Reload FFFF through T with VP clear. Parallel load is not an
+        // arithmetic carry, even when the previous count was FFFF.
+        write(6'h0b,32'h00140000);cycle;cycle;
+        if(dut.sr!==0 || dut.error!==0 || dut.irq!==0)
+            $fatal(1,"Parallel transfer falsely raised interval overflow");
+        cycle;
         write(6'h0b,32'h002c0000);cycle;cycle;
         if(dut.iicr!==0 || dut.sr!==1 || service!==1 || int_l!==1)
             $fatal(1,"Single-step overflow did not request microcode service");

@@ -60,6 +60,14 @@ always @(posedge dut.b_clock) if(range_mode && diagnostic_active && $test$plusar
     dut.machine.mic.CMK.prefetch_del_h,dut.machine.mic.CMK.add_reg_ena_h,dut.machine.mic.CMK.cmi_in_prog_h,dut.machine.mic.CMK.status_valid_h,
     dut.machine.mic.CAK.prefetch_del_h,dut.machine.mic.CAK.add_reg_ena_h,dut.machine.mic.CAK.cyc_in_prog_h,dut.machine.mic.CAK.status_val_h,
     dut.machine.mic.status_valid_l,dut.machine.mic.snapshot_cmi_l);
+always @(posedge dut.b_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") &&
+    dut.machine.cs_address>=14'h1800 && dut.machine.cs_address<14'h1820 && native_start==10'h07a)
+ $display("TOK CS=%h CTL=%h WBUS=%h TCSR=%b%b%b%b%b%b%b%b%b%b IICR=%h SERVICE=%b INT=%b PENDING=%b BUT=%h",
+    dut.machine.cs_address,dut.machine.timer_device.wctrl,dut.wbus,dut.machine.timer_device.error,
+    dut.machine.timer_device.tvp,dut.machine.timer_device.irq,dut.machine.timer_device.ie,dut.machine.timer_device.sc,
+    dut.machine.timer_device.transfer,dut.machine.timer_device.sr,dut.machine.timer_device.tr,dut.machine.timer_device.vp,
+    dut.machine.timer_device.run,dut.machine.timer_device.iicr,dut.machine.timer_service,dut.machine.timer_int_l,
+    dut.machine.ubi_int_pending_l,dut.machine.dpm.msid_instance.but_instance.but_h);
 always @(posedge dut.CLK_VIDEO)if(dut.video_tape_motion)video_tape_motion_seen=1;
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
  $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d UTRAP=%b LATCH=%b VECTOR=%h",

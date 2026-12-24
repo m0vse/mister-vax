@@ -257,7 +257,7 @@ module dpm_clock_bridge_tb;
         .cmi_status_l(rom_mode ? cmi_local_status : 2'b11),.ubi_cmi_ub_inh_l(1'b1),
         .dpm_instr_fetch_h(dpm_fetch),.dpm_isize_l(dpm_isize),.latched_mbus15_l(mic_mbus15),
         .sncd_ub_h(1'b0),.mem_stall_h(mic_stall),.gen_dest_inh_l(mic_dest_inh_l));
-    ka750_dpm dpm(
+    ka750_dpm dpm(.proc_init_l(mic.proc_init_l),
         .sac_reset_h(reset),
         .phase_1_h(dpm_phase1),.do_service_l(dpm_service),.m_clk_enable_h(dpm_m_en),
         .d_clk_enable_h(dpm_d_en),.dst_rmode_h(dpm_dst),.d_size_h(dpm_size),

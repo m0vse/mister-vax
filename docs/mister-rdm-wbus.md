@@ -359,3 +359,39 @@ reaches microverification and reports %O with PC EF (failure code F1,
 first execution-buffer comparison). The trace identifies an incorrect
 cache write address during the second pattern; no TU58 block has yet
 been requested by the native VAX bootstrap.
+
+DC620 pp.343 and 345 clock the interval counter on the rising INC CLK
+and clear the transfer request bit on the following B clock. The
+registered INC CLK model preserves the transfer state during counter
+load. Native ECKAB 075–079 now complete; ECKAC 015–01A also complete.
+DC610 pp.92–93 define the sticky arithmetic trap, the PSL IV/DV bits,
+and the ATCR read/processor-initialize clear; these are now connected to
+the original DPM service path.
+
+The boot probe now completes the original execution-buffer comparisons
+and both TB group parity and summary comparisons, reaching CS 1731.
+The PRK address latch uses the existing experimental request-spacing
+qualification when retiring a prefetch. DC628 p.383 defines independent
+HIT latches with asymmetric parity-disable terms; p.386 qualifies both
+direct parity paths with EXAM TB ERR. The upstream HIT input was only
+one bit wide. The STAT latch has a transparent output while STATUS VAL
+is active, avoiding a stale status error during a fresh completion.
+The parity summary preset path is inferred from the original
+UVERFY.MIC group parity checks and DC628's parity-register clear rule.
+The CI boot checkpoint requires the actual original-ROM control flow
+past both groups. Full boot and native ECKAB 06B/06C remain in progress.
+
+The interval timer transfer is a parallel load, so it must not generate
+a carry out of IICR even when the preceding count was FFFF. Test 07A
+now completes, and 07B completes using the reconstructed CCC arithmetic
+trap. UBI14/15 ACLO synchronization, its initialization gate and SPFI
+pulse are connected to the RDM's ACLO control bit and INT's power-fail
+latch. The independent gate regression verifies blocked initialization,
+pulse duration and retriggering after ACLO is released.
+
+A longer native B-command run progressed through the original cache
+verification and memory initialization and entered the preserved MS750
+bootstrap ROM (PC F207BC). It then returned to the console with
+`00000001 06`, before any TU58 request. The checkpoint regression
+requires the completed XB/TB parity sequence; instruction tracing of the
+bootstrap continues separately.

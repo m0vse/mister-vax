@@ -10,7 +10,7 @@ import tempfile
 from build_mister import ROOT, PROJECT
 
 
-def run(tape_name, reuse=False):
+def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000):
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
@@ -19,7 +19,7 @@ def run(tape_name, reuse=False):
     digest=hashlib.sha256(tape).hexdigest()
     if len(tape)!=entries[0]['bytes'] or digest!=entries[0]['sha256']:
         raise ValueError('Boot tape hash mismatch')
-    report=ROOT/'reports/mister/native-boot';report.mkdir(parents=True,exist_ok=True)
+    report=ROOT/'reports/mister'/('native-boot-checkpoint' if checkpoint else 'native-boot');report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
     inputs_path=ROOT/'reports/mister/inputs.json'
     inputs=json.loads(inputs_path.read_text())
@@ -41,13 +41,20 @@ def run(tape_name, reuse=False):
         with (report/'compile.log').open('w') as log:
             subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=600)
     log_path=report/'execution.log'
+    command=[str(exe),'+VAX_BOOT_TAPE='+str(tape_hex),f'+VAX_BOOT_BUDGET={budget}']
+    if checkpoint:
+        command.append('+VAX_BOOT_CHECKPOINT')
+    if trace:
+        command.append('+VAX_BOOT_TRACE')
     with log_path.open('w') as log:
-        result=subprocess.run([str(exe),'+VAX_BOOT_TAPE='+str(tape_hex)],cwd=PROJECT,
+        result=subprocess.run(command,cwd=PROJECT,
                               stdout=log,stderr=subprocess.STDOUT,timeout=2400)
     log=log_path.read_text(errors='replace')
     summary=re.search(r'NATIVE BOOT PROBE (\d+) M clocks, CS=([0-9a-f]+) TU58 reads=(\d+) transcript=(.*?)(?=\n- |\Z)',log,re.S)
     evidence={'source_revision':inputs['source_revision'],'tape':tape_name,'tape_sha256':digest,
-              'returncode':result.returncode,'probe_completed':bool(summary)}
+              'returncode':result.returncode,'probe_completed':bool(summary),
+              'xb_tb_parity_completed':'BOOT CHECKPOINT:' in log,
+              'ms750_bootstrap_entered':'BOOT PROM ENTRY:' in log}
     if summary:
         evidence.update(microcycles=int(summary[1]),control_store=summary[2],
                         tape_reads=int(summary[3]),transcript=summary[4].strip())
@@ -60,4 +67,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tape',default='CON05.TAP')
     parser.add_argument('--reuse',action='store_true')
-    args=parser.parse_args();run(args.tape,args.reuse)
+    parser.add_argument('--checkpoint',action='store_true')
+    parser.add_argument('--trace',action='store_true')
+    parser.add_argument('--budget',type=int,default=50000000)
+    args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget)

@@ -332,8 +332,13 @@ def repair_prk_prefetch(text):
                       '( ~inval_check_h | inval_write_h)')
     text=replace_once(text,'( add_reg_ena_h & ~cyc_in_prog_h)',
                       '( add_reg_ena_h | ~cyc_in_prog_h)')
-    return replace_once(text,'`FF_P( b_clk_l, latch_ma_l, latch_ma_del_h )',
+    text = replace_once(text,'`FF_P( b_clk_l, latch_ma_l, latch_ma_del_h )',
                         '`FF_P( b_clk_l, latch_ma_h, latch_ma_del_h )')
+    # Match the FPGA request-spacing qualification in cycseq.vh when
+    # latching an address for a new memory request. Otherwise a retiring
+    # prefetch can lock the next PC even while ADD REG ENA is inhibited.
+    return replace_once(text,'((pa_bus_req_h & prefetch_l) | mem_req_h );',
+                        '((pa_bus_req_h & prefetch_l) | (mem_req_h & status_valid_l) );')
 
 
 def repair_ccs_rom_select(text):
@@ -534,6 +539,10 @@ def prepare(model):
     for path in (target / 'src').rglob('*.v'):
         text = normalize_literals(path.read_text())
         if path.name == 'dpath.v' and path.parent.name == 'dpm':
+            text=replace_once(text,'input             sac_reset_h,',
+                              'input             sac_reset_h,\n    input proc_init_l,')
+            text=replace_once(text,'dc610_ccc dc610_ccc_instance (',
+                              'dc610_ccc dc610_ccc_instance (\n        .proc_init_l(proc_init_l),')
             text = repair_dpm_parity(text)
             # DPM10 CCC WBUS pins and DPM18 IR bus are physical connections.
             text=replace_once(text,'wbus_h_in & _alu_wbus_h & _spa_wbus_h & _but_wbus_h;',
@@ -576,6 +585,18 @@ def prepare(model):
             # DC608 p.64: extended M is selected only with MB EXTEND EN L low.
             text=replace_once(text,'.ext_ena_h  ( mbxe_l     )', '.ext_ena_h  ( ~mbxe_l    )')
         if path.name == 'ccc.v':
+            # DC610 pp.92–93: ARITH TRAP is sticky, samples the input to
+            # PSL V at rising D CLK L, and clears at PROC INIT or ATCR read.
+            text=replace_once(text,'input b_clk_l,','input b_clk_l,\n        input proc_init_l,')
+            text=replace_once(text,"assign arith_trap_l  = 1'b1;",
+                              "reg arith_trap_h = 1'b0;\n    assign arith_trap_l = ~arith_trap_h;")
+            text=replace_once(text,'trap_cc_ctrl_h & atcr_h[1]',
+                              'trap_cc_ctrl_h & cc_d_h[1]')
+            text=replace_once(text,'(psl_fid_h[0] & dv_op_h) | ( psl_fid_h[1] & iv_op_h )',
+                              '(psl_fid_h[2] & dv_op_h) | ( psl_fid_h[0] & iv_op_h )')
+            text=replace_once(text,'endmodule',
+                'wire arith_clear_h = ~proc_init_l | (~d_clk_l & ccm_atcr_rd_h);\n'
+                '    `FF_RESET_P(d_clk_l, arith_clear_h, (arith_trap_h | set_arith_trap), arith_trap_h)\nendmodule')
             # DC610 p.94: ALU STATE clocks only for CC CTRL 5,6,7;
             # all other cycles retain it. CTRL 4 sources those stored bits.
             text=replace_once(text,"4'h6: alu_state_h <= { 2'bxx };",
@@ -651,6 +672,30 @@ def prepare(model):
                 "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
                 "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
         if path.name == 'utr.v':
+            # DC628 STAT is transparent during STATUS VAL. Its decoded
+            # asynchronous error presets must see the current status, not
+            # the previous host-clock sample at the start of a completion.
+            text=replace_once(text,"reg [1:0] stat_h = 2'b0;",
+                              "reg [1:0] stat_hold_h = 2'b0;\n    wire [1:0] stat_h = status_val_h ? status_h : stat_hold_h;")
+            text=replace_once(text,'`LATCH_P( status_val_h, status_h, stat_h )',
+                              '`LATCH_P( status_val_h, status_h, stat_hold_h )')
+            # DC628 p.383 defines separate HIT 1 and HIT 0 latches. The
+            # upstream one-bit D input silently discarded the group 1 bit.
+            text=replace_once(text,'wire _h_d_h = tb_hit_h | ~{2{tb_parity_ena_h}};',
+                'wire [1:0] _h_d_h = {tb_hit_h[1] | ~tb_parity_ena_h, tb_hit_h[0] & tb_parity_ena_h};')
+            # DC628 p.386: direct tag parity is qualified by EXAM TB ERR,
+            # as is direct data parity, rather than by memory completion.
+            text=replace_once(text,'(tag_1_perr_h & status_val_h )',
+                              '(tag_1_perr_h & exam_tb_err_h )')
+            text=replace_once(text,'(tag_0_perr_h & status_val_h )',
+                              '(tag_0_perr_h & exam_tb_err_h )')
+            # UVERFY.MIC MV.TB.GRP0.PARITY expects the actual parity error
+            # and summary bits to latch for a single corrupted TB group.
+            # DC628 pp.388,390 give the multiple-hit preset and the parity
+            # register's summary-bit clear, but omit the parity preset path.
+            text=replace_once(text,'( &hit_h & exam_tb_err_h );',
+                '( &hit_h & exam_tb_err_h ) | set_tag_1_perr_h | set_tag_0_perr_h |\n'
+                '        set_data_1_perr_h | set_data_0_perr_h;')
             # DC628 pp.388,390: S/C address and reference-cache-only are
             # B-clock-qualified latches; processor initialize clears last hit.
             text=replace_once(text, '`FF_EN_P( b_clk_l, _sca_e_h, wbus_h, sc_add_h ) // was latch',

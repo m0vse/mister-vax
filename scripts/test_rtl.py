@@ -21,7 +21,9 @@ def run_tb(top, sources):
         raise SystemExit(result.returncode)
 
 run_tb('components_tb', [ROOT/'tests/ka750/components_tb.v'] + sorted((rtl/'src/logic_ic').glob('*.v')))
+run_tb('utr_tb_hit_tb', [ROOT/'tests/ka750/utr_tb_hit_tb.v', rtl/'src/mic/utr/utr.v'])
 run_tb('utr_vector_tb', [ROOT/'tests/ka750/utr_vector_tb.v', rtl/'src/mic/utr/utr.v'])
+run_tb('ccc_arithmetic_trap_tb', [ROOT/'tests/ka750/ccc_arithmetic_trap_tb.v', rtl/'src/dpm/ccc/ccc.v'])
 run_tb('sac_ird_counter_tb', [ROOT/'tests/ka750/sac_ird_counter_tb.v', rtl/'src/dpm/sac/sac.v'])
 run_tb('sac_service_vector_tb', [ROOT/'tests/ka750/sac_service_vector_tb.v', rtl/'src/dpm/sac/sac.v'])
 run_tb('mic_cmi_bus_tb', [ROOT/'tests/ka750/mic_cmi_bus_tb.v'] +

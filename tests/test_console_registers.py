@@ -33,6 +33,15 @@ class ConsoleRegistersTest(unittest.TestCase):
             result=subprocess.run(['vvp',str(exe)],check=True,capture_output=True,text=True,timeout=30)
             self.assertIn('PASS:',result.stdout)
 
+    def test_power_fail_interrupt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe=Path(folder)/'power_fail.vvp'
+            subprocess.run(['iverilog','-g2012','-s','power_fail_tb','-o',str(exe),
+                str(ROOT/'tests/ka750/power_fail_tb.sv'),
+                str(ROOT/'models/ka750/ubi/power_fail.v')],check=True,capture_output=True,text=True,timeout=30)
+            result=subprocess.run(['vvp',str(exe)],check=True,capture_output=True,text=True,timeout=30)
+            self.assertIn('PASS:',result.stdout)
+
     def test_keyboard_fifo_and_terminal_scroll(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);(root/'diagnostics').mkdir()

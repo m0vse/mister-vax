@@ -7,7 +7,7 @@ module ccc_state_tb;
     reg [7:0] opcode=8'hd0,data=0;
     wire [1:0] branch;
     wire [7:0] out;
-    dc610_ccc dut(.b_clk_l(clk),.d_clk_en_h(en),.cc_ctrl_h(ctl),.d_size_h(2'd2),
+    dc610_ccc dut(.proc_init_l(1'b1),.b_clk_l(clk),.d_clk_en_h(en),.cc_ctrl_h(ctl),.d_size_h(2'd2),
         .wmuxz_h(z),.ir_h(opcode),.fpa_z_l(1'b1),.fpa_v_l(1'b1),.fpa_present_l(1'b1),
         .wbus_31_h(sign),.wbus_15_h(1'b0),.wbus_h(data),.wbus_out_h(out),
         .aluv_31_h(overflow),.aluv_15_h(1'b0),.aluv_7_h(1'b0),
