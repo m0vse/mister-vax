@@ -288,7 +288,7 @@ task insert_cartridge(input [4:0] expected_label);
   if(!dut.cartridge_present || dut.cartridge_label!=expected_label || dut.cartridge_bad)
    $fatal(1,"DDR cartridge/label failed");
   for(n=0;n<262144;n=n+1)
-   if(ddr.memory[1835008+n/8][(n%8)*8 +:8]!==replacement[n])
+   if(ddr.memory[32'h380000+n/8][(n%8)*8 +:8]!==replacement[n])
     $fatal(1,"Downloaded DDR cartridge byte %0d differs",n);
  end
 endtask

@@ -11,7 +11,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     output [3:0] ram_byte_enable,
     input ram_ready,
     input [31:0] ram_read_data,
+    input [6:0] ram_read_checks,
     input [1:0] ram_response_status,
+    output ram_disable_ecc,
     input [1:0] panel_boot_h, panel_start_h,
     input panel_lock_h,
     input [7:0] console_rx_data,
@@ -167,6 +169,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     end
     assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_ubi_data & cmi_control_data & cmi_rdm_data;
     assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_ubi_status & cmi_control_status;
+    wire [31:0] checked_ram_data;
+    wire [1:0] checked_ram_status;
     wire cmi_rdm_busy_l;
     wire cmi_master_dbbz_l=cmi_mic_dbbz_l & cmi_rdm_busy_l;
     assign cmi_local_dbbz_l=cmi_master_dbbz_l & cmi_memory_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
@@ -176,7 +180,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             .data_out_h(cmi_memory_data),.status_out_l(cmi_memory_status),.dbbz_out_l(cmi_memory_dbbz_l),
             .request(cpu_ram_request),.write_enable(cpu_ram_write),.word_address(cpu_ram_address),
             .write_data(cpu_ram_data),.byte_enable(cpu_ram_be),.ready(cpu_ram_ready),
-            .read_data(ram_read_data),.response_status(ram_response_status),.transactions());
+            .read_data(checked_ram_data),.response_status(checked_ram_status),.transactions());
         ka750_ram_arbiter arbitration(.clk(host_clk),.reset(reset),
             .cpu_request(cpu_ram_request),.cpu_write(cpu_ram_write),.cpu_address(cpu_ram_address),
             .cpu_data(cpu_ram_data),.cpu_be(cpu_ram_be),.cpu_ready(cpu_ram_ready),
@@ -211,6 +215,11 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             .power_reset(PANEL_INPUTS ? memory_power_reset : reset),
             .early_rom(PANEL_INPUTS ? boot_rom_early : 1'b0),.ram_bytes(ram_bytes),
             .full_memory_write(ram_request && ram_ready && ram_write && (&ram_byte_enable) && ram_response_status==2'b11),
+            .memory_complete(ram_request && ram_ready),.memory_write(ram_write),
+            .memory_address(ram_word_address),.memory_data(ram_read_data),.memory_write_data(ram_write_data),
+            .memory_checks(ram_read_checks),.memory_status(ram_response_status),
+            .checked_memory_data(checked_ram_data),.checked_memory_status(checked_ram_status),
+            .disable_ecc(ram_disable_ecc),
             .request(request),.write_enable(write_enable),.word_address(word_address),
             .write_data(write_data),.byte_enable(byte_enable),.ready(ready),
             .read_data(read_data),.response_status(response_status));
@@ -218,6 +227,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         assign cmi_control_data=32'hffffffff;
         assign cmi_control_status=2'b11;
         assign cmi_control_dbbz_l=1'b1;
+        assign checked_ram_data=ram_read_data;
+        assign checked_ram_status=ram_response_status;
+        assign ram_disable_ecc=1'b0;
     end endgenerate
     generate if(CONSOLE) begin: unibus_registers
         wire request,write_enable,ready;
@@ -239,7 +251,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             .unibus_address(),.unibus_data(),.unibus_command(),
             .dma_request(dma_ram_request),.dma_write(dma_ram_write),.dma_word_address(dma_ram_address),
             .dma_write_data(dma_ram_data),.dma_byte_enable(dma_ram_be),.dma_ready(dma_ram_ready),
-            .dma_read_data(ram_read_data),.dma_response_status(ram_response_status));
+            .dma_read_data(checked_ram_data),.dma_response_status(checked_ram_status));
     end else begin: no_unibus_registers
         assign cmi_ubi_data=32'hffffffff;
         assign cmi_ubi_status=2'b11;

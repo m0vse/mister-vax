@@ -145,6 +145,8 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     wire ram_initialized,ram_request,ram_write,ram_ready;
     wire [21:0] ram_word_address;
     wire [31:0] ram_write_data,ram_read_data;
+    wire [6:0] ram_read_checks;
+    wire ram_disable_ecc;
     wire [3:0] ram_byte_enable;
     wire [1:0] ram_response_status;
     // Keep a console-start action pending while installed RAM is initialized.
@@ -189,8 +191,8 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     vax750_cmi_ddram main_ram(.clk(clk_sys),.power_reset(asynchronous_reset),
         .abort_request(reset | test_reset | boot_reset),.reconfigure(ram_reconfigure),
         .ram_bytes(ram_bytes),.initialized(ram_initialized),.request(ram_request),
-        .write_enable(ram_write),.word_address(ram_word_address),.write_data(ram_write_data),
-        .byte_enable(ram_byte_enable),.ready(ram_ready),.read_data(ram_read_data),
+        .write_enable(ram_write),.disable_ecc(ram_disable_ecc),.word_address(ram_word_address),.write_data(ram_write_data),
+        .byte_enable(ram_byte_enable),.ready(ram_ready),.read_data(ram_read_data),.read_checks(ram_read_checks),
         .response_status(ram_response_status),.busy(cmi_ddr_busy),.burst_count(DDRAM_BURSTCNT),
         .address(cmi_ddr_address),.dout(DDRAM_DOUT),.dout_ready(cmi_ddr_ready),
         .din(cmi_ddr_din),.be(cmi_ddr_be),.rd(cmi_ddr_rd),.we(cmi_ddr_we));
@@ -253,7 +255,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .ram_request(ram_request),.ram_write(ram_write),
         .ram_word_address(ram_word_address),.ram_write_data(ram_write_data),
         .ram_byte_enable(ram_byte_enable),.ram_ready(ram_ready),.ram_read_data(ram_read_data),
-        .ram_response_status(ram_response_status),
+        .ram_response_status(ram_response_status),.ram_read_checks(ram_read_checks),.ram_disable_ecc(ram_disable_ecc),
         .console_rx_data(console_rx_data),.console_rx_valid(console_rx_valid && !rdm_active),
         .console_tx_ready(console_tx_ready),.console_rx_toggle(console_rx_toggle),
         .console_tx_toggle(console_tx_toggle),.console_tx_data(console_tx_data),

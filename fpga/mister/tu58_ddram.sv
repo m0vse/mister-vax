@@ -10,8 +10,8 @@ module mister_tu58_ddram(
     output reg [28:0] address=0,output reg [63:0] din=0,
     output reg [7:0] be=0,output reg rd=0,we=0
 );
-    // Guest memory ends at byte 0x30dfffff, so this is disjoint.
-    localparam [28:0] BASE=29'h61c0000;
+    // Guest memory and check bits end at byte 0x31bfffff.
+    localparam [28:0] BASE=29'h6380000;
     localparam IDLE=0,WRITE=1,READ_CMD=2,READ_WAIT=3;
     reg [1:0] state=IDLE;
     reg [14:0] cache_tag=0;

@@ -343,8 +343,7 @@ bootstrap sets at F20400–F207FF (EK-MS750-TD-001 §2.3, §3.19,
 Table 3-7). The ROM bytes are pinned to the SIMH repository commit
 45ccc78448bc4195609c96311d74da34876caa9d; independent PROM dump verification
 remains pending. Original console examines verify the CMI ROM mapping,
-boot-set selection and configured-memory result. ECC diagnostic data
-and check-bit storage remain to be implemented.
+boot-set selection and configured-memory result.
 
 DC617 pp.293–295 and MP01024 DPM14/DPM17 define the priority and
 active-low control-store address outputs of the SAC service-vector
@@ -521,6 +520,15 @@ The latched STROBE CHI control-file bit also supplies the MH capture
 for test 076, which verifies CPU-driven write data on the same bus.
 The master holds its address through a full B-clock phase so the CPU's
 CMK can acknowledge the write-vector cycle in test 077.
+
+The MS750 memory controller uses the check matrix in EK-MS750-TD-001
+Figure 3-18. Each guest longword and its seven check bits share a DDR
+word. The controller reports corrected and uncorrectable data on CMI,
+and models the diagnostic check substitution and ECC disable modes from
+Tables 3-3 and 3-4. The original ECKAC register test 07B completes. The
+ECC unit regression exercises each single-bit and two-bit error position.
+ECKAC 07F and 080 still fail downstream in the CPU's handling of CMI
+error status.
 
 Run the loader-entry check with:
 

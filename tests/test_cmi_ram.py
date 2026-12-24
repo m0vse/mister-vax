@@ -27,10 +27,11 @@ class CmiRamTest(unittest.TestCase):
             'models/ka750/ubi/ubi_registers.sv','models/ka750/ubi/ubi_dma.sv'])
 
     def test_memory_controller_csrs_and_boot_roms(self):
-        self.simulate('ms750_control_tb',['models/ka750/cmi/ms750_control.sv'])
+        self.simulate('ms750_control_tb',['models/ka750/cmi/ms750_control.sv','models/ka750/cmi/ms750_ecc.sv'])
 
     def test_ddram_protocol_and_byte_lanes(self):
-        self.simulate('cmi_ddram_tb',['fpga/mister/cmi_ddram.sv','fpga/mister/ram_size.sv'])
+        self.simulate('cmi_ddram_tb',['fpga/mister/cmi_ddram.sv','fpga/mister/ram_size.sv',
+                                      'models/ka750/cmi/ms750_ecc.sv'])
 
     def test_shared_ddram_cartridge(self):
         self.simulate('tu58_ddram_tb',['fpga/mister/tu58_ddram.sv',

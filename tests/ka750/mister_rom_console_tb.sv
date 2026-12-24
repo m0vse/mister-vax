@@ -46,6 +46,12 @@ module mister_rom_console_tb #(
     integer previous_read_count=0;
     reg previous_boot_tape_rx=0;
     integer copy_word,copy_errors,rom_offset;
+    function automatic [31:0] guest_ram_word(input integer byte_address);
+        return ddr.memory[byte_address>>2][31:0];
+    endfunction
+    function automatic [7:0] guest_ram_byte(input integer byte_address);
+        return ddr.memory[byte_address>>2][8*(byte_address&3)+:8];
+    endfunction
     function automatic [31:0] probe_gpr(input integer index);
         return {dut.machine.dpm.spad_r.gpr_24_h.stor[index],dut.machine.dpm.spad_r.gpr_24_l.stor[index],
                 dut.machine.dpm.spad_r.gpr_16_h.stor[index],dut.machine.dpm.spad_r.gpr_16_l.stor[index],
@@ -82,20 +88,20 @@ module mister_rom_console_tb #(
             second_read_offset=dut.rdm.tape.offset;second_read_count=dut.rdm.tape.remaining;
             first_directory_errors=0;
             for(integer byte_index=0;byte_index<512;byte_index=byte_index+1)
-                if(ddr.memory[32'h1ec0+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[first_read_offset+byte_index]) begin
+                if(guest_ram_byte(32'hf600+byte_index)!==boot_tape[first_read_offset+byte_index]) begin
                     first_directory_errors=first_directory_errors+1;
                     if(first_directory_errors<=8)$display("BOOT DIRECTORY F600 WRONG byte %0d actual=%h expected=%h",byte_index,
-                        ddr.memory[32'h1ec0+(byte_index>>3)][8*(byte_index&7)+:8],boot_tape[first_read_offset+byte_index]);
+                        guest_ram_byte(32'hf600+byte_index),boot_tape[first_read_offset+byte_index]);
                 end
             $display("BOOT DIRECTORY F600: mismatch=%0d next READ offset=%h count=%0d",first_directory_errors,second_read_offset,second_read_count);
         end
         if(!early_boot_rom && dut.rdm_tape_reads==3 && !second_directory_checked) begin
             second_directory_checked=1;second_directory_errors=0;
             for(integer byte_index=0;byte_index<512;byte_index=byte_index+1)
-                if(ddr.memory[32'h1f00+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[second_read_offset+byte_index]) begin
+                if(guest_ram_byte(32'hf800+byte_index)!==boot_tape[second_read_offset+byte_index]) begin
                     second_directory_errors=second_directory_errors+1;
                     if(second_directory_errors<=8)$display("BOOT DIRECTORY F800 WRONG byte %0d actual=%h expected=%h",byte_index,
-                        ddr.memory[32'h1f00+(byte_index>>3)][8*(byte_index&7)+:8],boot_tape[second_read_offset+byte_index]);
+                        guest_ram_byte(32'hf800+byte_index),boot_tape[second_read_offset+byte_index]);
                 end
             $display("BOOT DIRECTORY F800: mismatch=%0d next READ offset=%h count=%0d",second_directory_errors,dut.rdm.tape.offset,dut.rdm.tape.remaining);
         end
@@ -148,12 +154,13 @@ module mister_rom_console_tb #(
                 copy_errors=0;
                 rom_offset=dut.hps_io.controls[18] ? 256 : 0;
                 for(copy_word=0;copy_word<128;copy_word=copy_word+1)
-                    if(ddr.memory[32'h1f40+copy_word] !==
+                    if({guest_ram_word(32'hfa04+copy_word*8),guest_ram_word(32'hfa00+copy_word*8)} !==
                       {expected_boot_rom[rom_offset+2*copy_word+1],expected_boot_rom[rom_offset+2*copy_word]}) begin
                         copy_errors=copy_errors+1;
                         if(copy_errors<=8)
                             $display("BOOT COPY WRONG byte=%h DDR=%h expected=%h%h",32'hfa00+copy_word*8,
-                                ddr.memory[32'h1f40+copy_word],expected_boot_rom[rom_offset+2*copy_word+1],
+                                {guest_ram_word(32'hfa04+copy_word*8),guest_ram_word(32'hfa00+copy_word*8)},
+                                expected_boot_rom[rom_offset+2*copy_word+1],
                                 expected_boot_rom[rom_offset+2*copy_word]);
                     end
                 copy_checked=1;copy_verified=copy_errors==0;
@@ -165,7 +172,7 @@ module mister_rom_console_tb #(
             if(require_boot58 && dut.rdm_tape_reads>=(early_boot_rom ? 24 : 26) && dut.machine.dpm_fetch &&
                probe_pc>=32'hc000 && probe_pc<32'hc010 && !boot58_entry) begin
                 for(integer byte_index=0;byte_index<23*512;byte_index=byte_index+1)
-                    if(ddr.memory[32'h1800+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[8*512+byte_index])
+                    if(guest_ram_byte(32'hc000+byte_index)!==boot_tape[8*512+byte_index])
                         $fatal(1,"BOOT58 image differs from CON05 at byte %0d",byte_index);
                 boot58_entry=1;
                 $display("BOOT58 ENTRY VERIFIED: PC=%h, all %0d preserved bytes in RAM",
@@ -490,7 +497,7 @@ module mister_rom_console_tb #(
         end
         repeat(8) @(negedge clk);
         if(dut.machine.reset!==0 || dut.machine.memory.slave.ram_bytes!==24'h020000 ||
-           ddr.memory['h200]!==64'b0)
+           guest_ram_word(32'h1000)!==32'b0)
             $fatal(1,"RAM reconfiguration did not clear memory and release CPU");
         $display("PASS: unchanged ROM console; PS/2 START/CONTINUE execute RAM MOVL/INCL/HALT; CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;

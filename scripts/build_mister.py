@@ -273,7 +273,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     for name in ('ubi_registers.sv','ubi_dma.sv'):
         dest=PROJECT/'ubi'/name
         shutil.copy2(ROOT/'models/ka750/ubi'/name,dest);sources.append(dest)
-    for name in ('ram_slave.sv','ram_arbiter.sv','ms750_control.sv'):
+    for name in ('ram_slave.sv','ram_arbiter.sv','ms750_ecc.sv','ms750_control.sv'):
         dest=PROJECT/name
         shutil.copy2(ROOT/'models/ka750/cmi'/name,dest);sources.append(dest)
     from tools.microcode.rdm_cpu import prepare as prepare_rdm_cpu

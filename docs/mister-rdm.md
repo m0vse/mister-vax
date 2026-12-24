@@ -95,7 +95,7 @@ Native diagnostic fixes and their evidence are described in
 
 ### DDR3 cartridge backing
 
-The removable 256 KiB cartridge occupies byte addresses 0x30e00000–0x30e3ffff,
+The removable 256 KiB cartridge occupies byte addresses 0x31c00000–0x31c3ffff,
 immediately above the maximum guest RAM range. The core does not allocate
 any block RAM for the cartridge image. A one-word cache fetches eight bytes
 at a time, and the tape controller waits for a valid cache word before it
