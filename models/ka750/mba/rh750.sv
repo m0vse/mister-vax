@@ -61,19 +61,27 @@ module ka750_rh750(
     assign dma_address={dma_page[14:0],va[8:2]};
     wire [31:0] merged_va=({15'b0,va} & ~mask) | (write_data & mask);
     wire [31:0] merged_count=({16'b0,byte_count} & ~mask) | (write_data & mask);
-    reg [31:0] page_map[0:255];
     wire [7:0] index=word_address[7:0];
     reg [31:0] map_q;
     reg map_read=0;
     wire accept=request && !seen && !reset && !io_init;
     always @(posedge clk) begin
-        map_q<=page_map[index];
-        dma_page<=page_map[va[16:9]];
         if((phase==RECEIVE || phase==READ_SECTOR) && disk_ack && disk_wr) sector_memory[disk_offset[8:0]]<=disk_byte;
         byte_q<=sector_memory[cursor];
-        if(accept && offset[11:10]==2 && write_enable)
-            for(integer lane=0;lane<4;lane=lane+1)
-                if(byte_enable[lane]) page_map[index][8*lane+:8]<=write_data[8*lane+:8];
+    end
+    // Two independent synchronous read ports plus byte writes. Separate
+    // replicas keep the map in M10Ks even when the CPU examines it mid-DMA.
+    for(genvar lane=0;lane<4;lane=lane+1) begin: map_lane
+        (* ramstyle = "M10K" *) reg [7:0] cpu_map [0:255];
+        (* ramstyle = "M10K" *) reg [7:0] dma_map [0:255];
+        always @(posedge clk) begin
+            map_q[8*lane+:8]<=cpu_map[index];
+            dma_page[8*lane+:8]<=dma_map[va[16:9]];
+            if(accept && offset[11:10]==2 && write_enable && byte_enable[lane]) begin
+                cpu_map[index]<=write_data[8*lane+:8];
+                dma_map[index]<=write_data[8*lane+:8];
+            end
+        end
     end
     always @(posedge clk) begin
         ready<=0;
