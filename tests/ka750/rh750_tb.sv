@@ -1,0 +1,108 @@
+module rh750_tb;
+    reg clk=0,reset=1,io_init=0,request=0,write_enable=0;
+    reg [21:0] word_address;
+    reg [31:0] write_data;
+    reg [3:0] byte_enable;
+    wire ready;
+    wire [31:0] read_data;
+    wire [1:0] response_status;
+    always #5 clk=~clk;
+    reg [18:0] disk_blocks=0;
+    reg disk_change=0,disk_ack=0,disk_wr=0;
+    reg [13:0] disk_offset=0;
+    reg [7:0] disk_byte=0;
+    wire [31:0] disk_lba,dma_data;
+    wire disk_rd,dma_request;
+    wire [21:0] dma_address;
+    wire [3:0] dma_be;
+    wire [1:0] dma_status=3;
+    wire [23:0] ram_bytes=24'h200000;
+    reg dma_ready=0;
+    integer transfers=0;
+    ka750_rh750 adapter(.*);
+    always @(posedge clk) if(dma_ready && dma_request) begin
+        if(dma_address!==(transfers<2 ? 'h87f : 'h900+((transfers-2)>>2)) ||
+           dma_be!==(4'b1<<((transfers+2)%4)) || dma_data!=={4{transfers[7:0]}})
+            $fatal(1,"Bad DMA transfer %d addr=%h mask=%h data=%h",transfers,dma_address,dma_be,dma_data);
+        transfers=transfers+1;
+    end
+    task supply_sector(input integer lba);
+        begin
+            wait(disk_rd);@(negedge clk);
+            if(disk_lba!==lba)$fatal(1,"Wrong RP06 LBN %d",disk_lba);
+            disk_ack=1;
+            for(integer i=0;i<512;i=i+1)begin
+                disk_wr=1;disk_byte=i;disk_offset=i;@(negedge clk);
+            end
+            disk_wr=0;disk_ack=0;
+        end
+    endtask
+    initial begin #200000;$fatal(1,"Timeout");end
+    task cycle(input [11:0] offset,input wr,input [3:0] mask,input [31:0] value);
+        integer n;
+        begin
+            @(negedge clk);request=1;write_enable=wr;
+            word_address={12'hf28,offset[11:2]};write_data=value;byte_enable=mask;
+            for(n=0;n<20 && !ready;n=n+1) @(negedge clk);
+            if(!ready || response_status!==3 || (!wr && read_data!==value))
+                $fatal(1,"offset %h ready=%b status=%b expected %h got %h",offset,ready,response_status,value,read_data);
+            if(offset[11:10]==1 && !disk_blocks && n!=14)$fatal(1,"MRC timeout %d",n);
+            @(negedge clk);if(ready)$fatal(1,"repeated completion");
+            request=0;
+        end
+    endtask
+    initial begin
+        repeat(3)@(negedge clk);reset=0;
+        cycle('h000,0,15,'h20);
+        cycle('h004,1,15,1);
+        cycle('h004,0,15,0);
+        cycle('h800,1,15,'h80000010);
+        cycle('h804,1,15,'h80000011);
+        cycle('h800,0,15,'h80000010);
+        cycle('h804,0,15,'h80000011);
+        cycle('h00c,1,15,'h12345);
+        cycle('h00c,1,1,'hcc);
+        cycle('h00c,0,15,'h123cc);
+        cycle('h010,1,15,'hfe00);
+        cycle('h010,0,15,'hfe00fe00);
+        cycle('h410,0,15,0);
+        cycle('h008,0,15,0);
+        cycle('h404,0,15,'h40000);
+        cycle('h008,1,1,'h40000);
+        cycle('h008,0,15,'h40000);
+        cycle('h008,1,4,'h40000);
+        cycle('h008,0,15,0);
+        cycle('h784,0,15,'h40000);
+        io_init=1;@(negedge clk);io_init=0;
+        cycle('h008,0,15,0);
+        disk_blocks=1024;disk_change=1;@(negedge clk);disk_change=0;
+        cycle('h404,0,15,'h1980);
+        cycle('h418,0,15,'h2012);
+        cycle('h400,1,15,'h13);
+        cycle('h404,0,15,'h19c0);
+        cycle('h800,1,15,'h80000010);
+        cycle('h804,1,15,'h80000012);
+        cycle('h00c,1,15,510);
+        cycle('h010,1,15,'hfe00);
+        cycle('h428,1,15,1);
+        cycle('h414,1,15,'h115);
+        cycle('h400,1,15,'h39);
+        supply_sector(461);
+        while(adapter.active) begin
+            @(negedge clk);dma_ready=!dma_ready;
+        end
+        if(transfers!=512)$fatal(1,"Bad transfer length %d",transfers);
+        cycle('h008,0,15,'h2000);
+        cycle('h00c,0,15,1022);
+        cycle('h010,0,15,0);
+        cycle('h414,0,15,'h200);
+        cycle('h804,1,15,0);
+        cycle('h010,1,15,'hfe00);
+        cycle('h400,1,15,'h39);
+        supply_sector(462);wait(!adapter.active);
+        cycle('h008,0,15,'h1010);
+        if(transfers!=512)$fatal(1,"Invalid page wrote RAM");
+        $display("PASS RH750 register, page map and absent drive protocol");
+        $finish;
+    end
+endmodule

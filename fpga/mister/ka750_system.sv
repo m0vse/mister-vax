@@ -4,6 +4,9 @@
 module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     input reference_osc, host_clk, reset, write,
     input [23:0] ram_bytes,
+    input [18:0] disk_blocks,input disk_change,
+    output [31:0] disk_lba,output disk_rd,input disk_ack,
+    input [13:0] disk_offset,input disk_wr,input [7:0] disk_byte,
     input memory_power_reset,boot_rom_early,
     output ram_request,ram_write,
     output [21:0] ram_word_address,
@@ -40,6 +43,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] shared_mbus=dpm_mbus_drive & external_mbus;
     wire [31:0] external_wbus;
     wire [15:0] mic_xbuf;
+    wire [31:0] cmi_mba_data;
+    wire [1:0] cmi_mba_status;
+    wire cmi_mba_dbbz_l;
     wire [31:0] cmi_local_data;
     wire [1:0] cmi_local_status;
     wire cmi_local_dbbz_l, cmi_local_hold_l;
@@ -49,6 +55,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [3:0] ubi_device_br_h;
     wire cpu_ram_request,cpu_ram_write,cpu_ram_ready;
     wire dma_ram_request,dma_ram_write,dma_ram_ready;
+    wire mba_request,mba_ready,combined_request,combined_write,combined_ready;
+    wire [21:0] mba_address,combined_address;
+    wire [31:0] mba_data,combined_data;
+    wire [3:0] mba_be,combined_be;
     wire [21:0] cpu_ram_address,dma_ram_address;
     wire [31:0] cpu_ram_data,dma_ram_data;
     wire [3:0] cpu_ram_be,dma_ram_be;
@@ -174,13 +184,13 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             ubi_interrupt_inh_h<=(ubi_interrupt_inh_h | mic_interrupt_inh) & ~dpm_fetch;
         end
     end
-    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_ubi_data & cmi_control_data & cmi_rdm_data;
-    assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_ubi_status & cmi_control_status;
+    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_mba_data & cmi_ubi_data & cmi_control_data & cmi_rdm_data;
+    assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_mba_status & cmi_ubi_status & cmi_control_status;
     wire [31:0] checked_ram_data;
     wire [1:0] checked_ram_status;
     wire cmi_rdm_busy_l;
     wire cmi_master_dbbz_l=cmi_mic_dbbz_l & cmi_rdm_busy_l;
-    assign cmi_local_dbbz_l=cmi_master_dbbz_l & cmi_memory_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
+    assign cmi_local_dbbz_l=cmi_master_dbbz_l & cmi_memory_dbbz_l & cmi_mba_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
     generate if(MAIN_RAM) begin: memory
         ka750_cmi_ram slave(.clk(host_clk),.reset(!mseq_init_l),.b_clk_l(b_clk_l),
             .ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_master_dbbz_l),
@@ -188,11 +198,20 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             .request(cpu_ram_request),.write_enable(cpu_ram_write),.word_address(cpu_ram_address),
             .write_data(cpu_ram_data),.byte_enable(cpu_ram_be),.ready(cpu_ram_ready),
             .read_data(checked_ram_data),.response_status(checked_ram_status),.transactions());
+        // Hold the selected bus master until RAM acknowledges, including
+        // a partial write's ECC read/modify/write sequence.
+        ka750_ram_arbiter adapters(.clk(host_clk),.reset(reset),
+            .cpu_request(dma_ram_request),.cpu_write(dma_ram_write),.cpu_address(dma_ram_address),
+            .cpu_data(dma_ram_data),.cpu_be(dma_ram_be),.cpu_ready(dma_ram_ready),
+            .dma_request(mba_request),.dma_write(1'b1),.dma_address(mba_address),
+            .dma_data(mba_data),.dma_be(mba_be),.dma_ready(mba_ready),
+            .ram_request(combined_request),.ram_write(combined_write),.ram_address(combined_address),
+            .ram_data(combined_data),.ram_be(combined_be),.ram_ready(combined_ready));
         ka750_ram_arbiter arbitration(.clk(host_clk),.reset(reset),
             .cpu_request(cpu_ram_request),.cpu_write(cpu_ram_write),.cpu_address(cpu_ram_address),
             .cpu_data(cpu_ram_data),.cpu_be(cpu_ram_be),.cpu_ready(cpu_ram_ready),
-            .dma_request(dma_ram_request),.dma_write(dma_ram_write),.dma_address(dma_ram_address),
-            .dma_data(dma_ram_data),.dma_be(dma_ram_be),.dma_ready(dma_ram_ready),
+            .dma_request(combined_request),.dma_write(combined_write),.dma_address(combined_address),
+            .dma_data(combined_data),.dma_be(combined_be),.dma_ready(combined_ready),
             .ram_request(ram_request),.ram_write(ram_write),.ram_address(ram_word_address),
             .ram_data(ram_write_data),.ram_be(ram_byte_enable),.ram_ready(ram_ready));
     end else begin: no_memory
@@ -237,6 +256,35 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         assign checked_ram_data=ram_read_data;
         assign checked_ram_status=ram_response_status;
         assign ram_disable_ecc=1'b0;
+    end endgenerate
+    generate if(MAIN_RAM && CONSOLE) begin: mba0
+        wire request,write_enable,ready;
+        wire [21:0] word_address;
+        wire [31:0] write_data,read_data;
+        wire [3:0] byte_enable;
+        wire [1:0] response_status;
+        wire io_init=ubi_bus_fpa[8:4]==5'h03 || ubi_bus_fpa[8:4]==5'h01;
+        ka750_cmi_ram #(.MBA_REGISTERS(1)) slave(.clk(host_clk),.reset(!mseq_init_l),
+            .b_clk_l(b_clk_l),.ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),
+            .master_dbbz_l(cmi_master_dbbz_l),.data_out_h(cmi_mba_data),
+            .status_out_l(cmi_mba_status),.dbbz_out_l(cmi_mba_dbbz_l),
+            .request(request),.write_enable(write_enable),.word_address(word_address),
+            .write_data(write_data),.byte_enable(byte_enable),.ready(ready),.read_data(read_data),
+            .response_status(response_status),.transactions());
+        ka750_rh750 adapter(.clk(host_clk),.reset(!mseq_init_l),.io_init(io_init),
+            .disk_blocks(disk_blocks),.disk_change(disk_change),.disk_lba(disk_lba),.disk_rd(disk_rd),
+            .disk_ack(disk_ack),.disk_offset(disk_offset),.disk_wr(disk_wr),.disk_byte(disk_byte),
+            .dma_address(mba_address),.dma_request(mba_request),.dma_data(mba_data),.dma_be(mba_be),
+            .ram_bytes(ram_bytes),.dma_ready(mba_ready),.dma_status(checked_ram_status),
+            .request(request),.write_enable(write_enable),.word_address(word_address),
+            .write_data(write_data),.byte_enable(byte_enable),.ready(ready),
+            .read_data(read_data),.response_status(response_status));
+    end else begin: no_mba0
+        assign disk_lba=0;assign disk_rd=0;assign mba_request=0;
+        assign mba_address=0;assign mba_data=0;assign mba_be=0;
+        assign cmi_mba_data=32'hffffffff;
+        assign cmi_mba_status=2'b11;
+        assign cmi_mba_dbbz_l=1'b1;
     end endgenerate
     generate if(CONSOLE) begin: unibus_registers
         wire request,write_enable,ready;

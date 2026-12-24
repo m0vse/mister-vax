@@ -18,17 +18,20 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     wire [7:0] ioctl_dout;
     // R actions pulse the selected status bit and close the OSD, so results
     // are immediately visible: https://mister-devel.github.io/MkDocs_MiSTer/developer/conf_str/
-    wire img_mounted,sd_rd,sd_ack,sd_buff_wr;
+    wire [1:0] img_mounted,sd_rd,sd_ack;
+    wire sd_buff_wr;
     wire [63:0] img_size;
     wire [13:0] sd_buff_addr;
     wire [7:0] sd_buff_dout;
-    wire [31:0] sd_lba[1];
-    wire [5:0] sd_blk_cnt[1];
-    wire [7:0] sd_buff_din[1];
+    wire [31:0] sd_lba[2];
+    wire [5:0] sd_blk_cnt[2];
+    wire [7:0] sd_buff_din[2];
+    assign sd_blk_cnt[1]=0;
+    assign sd_buff_din[1]=0;
     assign sd_blk_cnt[0]=0;
     assign sd_buff_din[0]=0;
     localparam CONF_STR={"VAX750;;",
-        "S0,TAPBIN,TU58 cartridge;",
+        "S0,TAPBIN,TU58 cartridge;S1,DSKIMG,DB0 RP06 (read only);",
         "O[3:2],Boot device,A,B,C,D;",
         "O[18],Bootstrap ROMs,Later,Early;",
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
@@ -37,10 +40,10 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         "O[17],Console columns,80,132;",
         "R[9],Panel Reset;P1,Service;P1F1,RDM,Load register writes;",
         "P1R[10],Run CPU smoke tests;P1R[0],Core Reset (service);V,v0.8;"};
-    hps_io #(.CONF_STR(CONF_STR)) hps_io (
+    hps_io #(.CONF_STR(CONF_STR),.VDNUM(2)) hps_io (
         .clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .status(status), .buttons(buttons),.ps2_key(ps2_key),
         .img_mounted(img_mounted),.img_size(img_size),.sd_lba(sd_lba),.sd_blk_cnt(sd_blk_cnt),
-        .sd_rd(sd_rd),.sd_wr(1'b0),.sd_ack(sd_ack),.sd_buff_addr(sd_buff_addr),
+        .sd_rd(sd_rd),.sd_wr(2'b0),.sd_ack(sd_ack),.sd_buff_addr(sd_buff_addr),
         .sd_buff_wr(sd_buff_wr),.sd_buff_dout(sd_buff_dout),.sd_buff_din(sd_buff_din),
         .ioctl_download(downloading), .ioctl_wr(ioctl_wr),
         .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout),
@@ -105,11 +108,19 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     wire [17:0] mount_address;
     wire [7:0] mount_data;
     mister_tu58_mount slot(.clk(clk_sys),.reset(asynchronous_reset),
-        .mounted(img_mounted),.size(img_size),.lba(sd_lba[0]),.rd(sd_rd),
-        .ack(sd_ack),.buffer_address(sd_buff_addr),.buffer_data(sd_buff_dout),
+        .mounted(img_mounted[0]),.size(img_size),.lba(sd_lba[0]),.rd(sd_rd[0]),
+        .ack(sd_ack[0]),.buffer_address(sd_buff_addr),.buffer_data(sd_buff_dout),
         .buffer_write(sd_buff_wr),.blocked(tape_download_wait),
         .busy(mount_busy),.valid(mount_valid),.address(mount_address),
         .data(mount_data),.changed(media_changed),.bad(mount_bad));
+    // Raw read-only RP06 media. Reject partial sectors and images
+    // beyond 815 cylinders instead of truncating the host's size.
+    reg [18:0] disk_blocks=0;
+    always @(posedge clk_sys) begin
+        if(asynchronous_reset) disk_blocks<=0;
+        else if(img_mounted[1])
+            disk_blocks<=(img_size<=64'd174423040 && img_size[8:0]==0) ? img_size[27:9] : 0;
+    end
     wire cartridge_downloading=mount_busy || (downloading && ioctl_index[5:0]==2);
     wire tape_wr=mount_busy ? mount_valid : ioctl_wr;
     wire [26:0] tape_addr=mount_busy ? {9'b0,mount_address} : ioctl_addr;
@@ -291,6 +302,9 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     always @(posedge clk_sys) usec_divider<=usec_divider==24 ? 0 : usec_divider+1'b1;
     ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1),.MAIN_RAM(1)) machine(
         .ram_bytes(ram_bytes),.memory_power_reset(asynchronous_reset | ram_reconfigure),.boot_rom_early(status[18]),
+        .disk_blocks(disk_blocks),.disk_change(img_mounted[1]),.disk_lba(sd_lba[1]),
+        .disk_rd(sd_rd[1]),.disk_ack(sd_ack[1]),.disk_offset(sd_buff_addr),
+        .disk_wr(sd_buff_wr),.disk_byte(sd_buff_dout),
         .ram_request(ram_request),.ram_write(ram_write),
         .ram_word_address(ram_word_address),.ram_write_data(ram_write_data),
         .ram_byte_enable(ram_byte_enable),.ram_ready(ram_ready),.ram_read_data(ram_read_data),

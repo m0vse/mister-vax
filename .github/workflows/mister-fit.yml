@@ -91,11 +91,11 @@ jobs:
 
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.suite == 'tape1' && 355 || startsWith(matrix.suite, 'native-') && 180 || matrix.suite == 'rom-console' && 110 || 105 }}
+    timeout-minutes: ${{ matrix.suite == 'tape1' && 355 || startsWith(matrix.suite, 'native-') && 180 || matrix.suite == 'db0' && 180 || matrix.suite == 'rom-console' && 110 || 105 }}
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration, rom-console, rdm, tape1, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1, mic-march-1b, mic-march-1c, mic-march-1d]
+        suite: [integration, rom-console, db0, rdm, tape1, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1, mic-march-1b, mic-march-1c, mic-march-1d]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -167,9 +167,14 @@ jobs:
       - name: Power-on BOOT from panel A, MS750 bootstrap and TU58 directory
         if: matrix.suite == 'rom-console'
         run: python scripts/probe_native_boot.py --automatic --checkpoint --budget 115000000 --require-rom-copy --require-tape-read --require-tape-data --require-directory-copy --reuse
-      - name: Execute preserved BOOT58 and verify its VMB.EXE load
-        if: matrix.suite == 'rom-console'
-        run: python scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-vmb --reuse
+      - name: Check RH750 register timeout and cross-page RP06 DMA
+        if: matrix.suite == 'integration'
+        run: |
+          iverilog -g2012 -s rh750_tb -o /tmp/rh750_tb tests/ka750/rh750_tb.sv models/ka750/mba/rh750.sv
+          vvp /tmp/rh750_tb
+      - name: Boot DB0 through original BOOT58 and VMB on the sampled CPU
+        if: matrix.suite == 'db0'
+        run: python scripts/probe_native_boot.py --db0 --checkpoint --fast-tape --budget 190000000 --require-rom-copy --require-tape-data --require-directory-copy --require-vmb --reuse
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py

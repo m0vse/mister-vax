@@ -12,6 +12,8 @@ adds physical-memory deposit/examine and selectable capacities from 128 KB to
 14 MB (2 MB default), using MiSTer DDR3. [START and CONTINUE](docs/ram-program-execution.md)
 execute a tested MOVL/INCL/HALT program from RAM. The remaining ISA and disk boot remain further work.
 
+The [RH750 boot test](docs/rh750-boot.md) uses CON05 and a read-only RP06 boot sector on DB0.
+
 The optional L0006's [original RDM console](docs/rdm-console.md) now cold-boots
 on corrected 8085 RTL in simulation, reaches `RDM>`, and answers `SH/V`.
 Its [native TU58 boot regression](docs/rdm-tu58.md) loads the original

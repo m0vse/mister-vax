@@ -1,0 +1,84 @@
+# Boot a DB0 test sector on the VAX-11/750
+
+This test uses the original CON05 BOOT58 loader and VMB.EXE. The attached
+RP06 image contains a small VAX console program. It has no operating system
+or filesystem. The drive is read-only.
+
+1. Set the key to Local, RAM to 2 MB, power-on action to Halt, device A
+   and bootstrap ROMs to Later. Use Panel Reset if the VAX is running.
+2. Mount `CON05.TAP` under **TU58 cartridge** and `DB0-test.dsk` under
+   **DB0 RP06 (read only)**. Backspace in either empty search field ejects
+   the corresponding image. Wait for the cartridge label.
+3. Wait for the two percent signs, `00000000  16` and the `>>>` prompt.
+   Enter `B/800`. Wait for `BOOT58>`.
+4. Type one command at a time. Wait for the prompt before the next line.
+   The load reads 40 blocks and returns silently.
+
+```
+LOAD VMB.EXE/START:200
+D/G 0 0
+D/G 1 F28000
+D/G 2 0
+D/G 3 0
+D/G 4 0
+D/G 5 88
+D/G E 200
+START 200
+```
+
+These registers follow CON05's DB0BOO.CMD with R5 set to hexadecimal 88.
+Bit 7 inhibits the long memory test. Bit 3 requests a boot by logical block
+number. R4 selects LBN zero. R5 zero instead tries to locate a Files-11
+boot file, which this image does not contain.
+
+Expect the following output. The VAX program writes the message through
+TXCS and TXDB, puts 00110750 into R0, then executes HALT.
+
+```
+VAX-11/750  DB0 BOOT OK
+
+0000301F  06
+>>>
+```
+
+Use `E/G 0` to check R0. An absent drive should result in
+`%BOOT-F-Nonexistent drive`. A machine check is unexpected.
+
+## SSH
+
+From the MiSTer shell, with the disk in `/media/fat/games/VAX750/Disks`
+and the tape under `games/VAX750/Cartridges`, run the following commands.
+The first reloads the newest RBF and resets the VAX.
+
+```sh
+bash /media/fat/Scripts/vax750-ssh.sh start CON05.TAP DB0-test.dsk
+bash /media/fat/Scripts/vax750-ssh.sh console
+```
+
+## Implementation and regression
+
+The CPU accesses MBA0 at F28000 over CMI. The virtual adapter implements
+a subset of the internal registers, page map, and drive 0 register protocol.
+It sets NED on a missing drive after the register handshake times out.
+Register 4 is the attention summary and is exempt. The review references
+are DEC MP01045 RH750 prints, EK-GA750-RM-001 MRC sections 3.2 and
+3.9.5–3.9.7, and the [RP06 engineering specification](https://archive.computerhistory.org/resources/access/text/2024/09/102748567-05-0009-acc.pdf).
+The sector geometry is 815 cylinders, 19 tracks and 22 sectors per track.
+The HPS supplies sectors over S1. The adapter translates VA via 512-byte
+map entries and shares the ECC memory port with the CPU and UNIBUS.
+
+This is a functional boot subset. Interrupts, writes, mechanical timing,
+full status and maintenance functions and additional drives are outstanding.
+The included short disk exposes only its supplied sectors. Use raw images
+with integral 512-byte sectors up to 174423040 bytes.
+
+Generate a new probe image with `python3 scripts/make_rp06_test.py DB0-test.dsk`.
+The end-to-end test uses the prepared sampled-state project and checks
+the original BOOT58 and VMB bytes, VMB entry registers, a sector read,
+all 512 bytes in guest RAM at 3000, instruction fetch at 3002, the message,
+halt PC and R0.
+
+```sh
+python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 \
+  --require-rom-copy --require-tape-data --require-directory-copy --db0
+```

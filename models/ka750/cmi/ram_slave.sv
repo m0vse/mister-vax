@@ -2,7 +2,7 @@
 // Figs3-14/3-20 and MP01404 CMC address/data/status interface.
 // FPGA fast-clock sampling preserves the address-before-data B-clock boundary.
 // This is the bus/register boundary, not the CMC's DRAM/ECC ROM sequencer.
-module ka750_cmi_ram #(parameter UBI_REGISTERS=0,MEMORY_CONTROL=0)(
+module ka750_cmi_ram #(parameter UBI_REGISTERS=0,MEMORY_CONTROL=0,MBA_REGISTERS=0)(
     input clk,reset,b_clk_l,
     input [23:0] ram_bytes,
     input [31:0] cmi_data_h,
@@ -37,7 +37,9 @@ module ka750_cmi_ram #(parameter UBI_REGISTERS=0,MEMORY_CONTROL=0)(
                      physical_address==24'hfff460 || physical_address==24'hfff464;
     wire control_address=(physical_address>=24'hf20000 && physical_address<=24'hf20008) ||
                          (physical_address>=24'hf20400 && physical_address<24'hf20800);
-    wire selected=MEMORY_CONTROL ? control_address : UBI_REGISTERS ? ubi_address : physical_address<ram_bytes;
+    // MBA0 occupies CMI nexus 4. Keep the other adapter slots absent.
+    wire mba_address=physical_address[23:12]==12'hf28;
+    wire selected=MBA_REGISTERS ? mba_address : MEMORY_CONTROL ? control_address : UBI_REGISTERS ? ubi_address : physical_address<ram_bytes;
     always @(posedge clk) begin
         previous_b<=b_clk_l;
         previous_data<=cmi_data_h;

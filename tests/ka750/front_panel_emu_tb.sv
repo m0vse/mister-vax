@@ -1,10 +1,10 @@
 `timescale 1ns/1ps
 // Host/PLL stubs supply controls only. CPU, panel and video are the real RTL.
 `include "support/mister_pll_model.sv"
-module hps_io #(parameter CONF_STR="")(
-    output reg img_mounted=0,output reg [63:0] img_size=0,
-    input [31:0] sd_lba[1],input [5:0] sd_blk_cnt[1],input [7:0] sd_buff_din[1],
-    input sd_rd,sd_wr,output reg sd_ack=0,sd_buff_wr=0,
+module hps_io #(parameter CONF_STR="",VDNUM=2)(
+    output reg [1:0] img_mounted=0,output reg [63:0] img_size=0,
+    input [31:0] sd_lba[2],input [5:0] sd_blk_cnt[2],input [7:0] sd_buff_din[2],
+    input [1:0] sd_rd,sd_wr,output reg [1:0] sd_ack=0,output reg sd_buff_wr=0,
     output reg [13:0] sd_buff_addr=0,output reg [7:0] sd_buff_dout=0,
     output [10:0] ps2_key,
     input clk_sys, inout [45:0] HPS_BUS,

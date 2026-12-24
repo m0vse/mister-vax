@@ -368,6 +368,65 @@ module mister_rom_console_tb #(
             $display("ROM command %s -> %s",text,transcript);$fflush();
         end
     endtask
+    task automatic boot58_type(input string line);
+        integer wait_count;
+        if(!contains("BOOT58>")) $fatal(1,"Cannot send command without BOOT58>");
+        transcript="";
+        loader_waiting_for_input=0;
+        // BOOT58's echo routine reads RXDB to check for XOFF if a
+        // second key is pending. Wait for each echo as an operator would.
+        for(integer letter=0;letter<line.len();letter=letter+1) begin
+            key(line[letter]);
+            for(wait_count=0;wait_count<1000000 && transcript.len()<=letter;wait_count=wait_count+256)
+                repeat(256) @(negedge clk);
+            if(transcript.len()<=letter || transcript[letter]!==line[letter])
+                $fatal(1,"BOOT58 command echo mismatch at byte %0d: %s",letter,transcript);
+            repeat(20000) @(negedge clk);
+        end
+        $display("BOOT58 COMMAND TYPED: %s",transcript);
+    endtask
+    task automatic deposit(input string line);
+        boot58_type(line);
+        key(13);
+        for(integer elapsed=0;elapsed<16000000 && !contains("BOOT58>") && !contains(">>>");elapsed=elapsed+4096)
+            repeat(4096) @(negedge clk);
+        if(!contains("BOOT58>")) $fatal(1,"Deposit timeout PC=%h: %s",probe_pc,transcript);
+        if(contains("?") || contains("%")) $fatal(1,"Deposit rejected: %s",transcript);
+    endtask
+    string disk_image;
+    reg [7:0] db0[0:8191];
+    reg boot_disk=0,starting_vmb=0,vmb_entry=0,disk_entry=0;
+    integer disk_reads=0;
+    initial forever begin
+        wait(dut.sd_rd[1]);@(negedge clk);
+        if(!boot_disk || dut.hps_io.sd_wr[1] || dut.sd_lba[1]!==0 || !vmb_entry)
+            $fatal(1,"Unexpected DB0 request for block %h",dut.sd_lba[1]);
+        disk_reads=disk_reads+1;
+        dut.hps_io.sd_ack=2;
+        for(integer n=0;n<512;n=n+1)begin
+            dut.hps_io.sd_buff_addr=n[13:0];
+            dut.hps_io.sd_buff_dout=db0[n];
+            dut.hps_io.sd_buff_wr=1;@(negedge clk);
+        end
+        dut.hps_io.sd_buff_wr=0;@(negedge clk);dut.hps_io.sd_ack=0;
+    end
+    always @(posedge dut.m_clock) if(starting_vmb && dut.machine.dpm_fetch) begin
+        if(!vmb_entry && probe_pc==32'h200) begin
+            for(integer r=0;r<=5;r=r+1)
+                if(probe_gpr(r)!==(r==1 ? 32'hf28000 : r==5 ? 32'h88 : 0))
+                    $fatal(1,"Wrong VMB R%0d=%h",r,probe_gpr(r));
+            if(probe_gpr(14)!==32'h200) $fatal(1,"Wrong VMB SP=%h",probe_gpr(14));
+            vmb_entry=1;
+            $display("VMB ENTRY VERIFIED: PC=%h R1=%h SP=%h",probe_pc,probe_gpr(1),probe_gpr(14));
+        end
+        if(vmb_entry && disk_reads>0 && probe_pc==32'h3002 && !disk_entry) begin
+            for(integer n=0;n<512;n=n+1)
+                if(guest_ram_byte(32'h3000+n)!==db0[n])
+                    $fatal(1,"DB0 boot sector differs at byte %0d",n);
+            disk_entry=1;
+            $display("DB0 ENTRY VERIFIED: PC=%h, all 512 bytes in RAM",probe_pc);
+        end
+    end
     localparam string VMB_LOAD_COMMAND="LOAD VMB.EXE/START:200";
     integer f,pixels,reads_before_vmb;
     integer delay_cycles=0;
@@ -397,6 +456,12 @@ module mister_rom_console_tb #(
         if(boot_probe) $readmemh("rom/ka750_boot.hex",expected_boot_rom);
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
+        boot_disk=$value$plusargs("VAX_BOOT_DB0=%s",disk_image);
+        if(boot_disk) begin
+            $readmemh(disk_image,db0);
+            dut.hps_io.img_size=8192;dut.hps_io.img_mounted=2;
+            repeat(4) @(negedge clk);dut.hps_io.img_mounted=0;
+        end
         if(boot_probe) mount_boot_tape;
 
         // INIT.MIC executes the complete 0x80000 countdown. No clock
@@ -441,20 +506,7 @@ module mister_rom_console_tb #(
             if(require_boot58_prompt && !contains("BOOT58>"))
                 $fatal(1,"Preserved loader did not reach BOOT58>: %s",transcript);
             if(require_vmb_copy) begin
-                if(!contains("BOOT58>")) $fatal(1,"Cannot send VMB load without BOOT58>");
-                transcript="";
-                loader_waiting_for_input=0;
-                // BOOT58's echo routine reads RXDB to check for XOFF if a
-                // second key is pending. Wait for each echo as an operator would.
-                for(integer letter=0;letter<VMB_LOAD_COMMAND.len();letter=letter+1) begin
-                    key(VMB_LOAD_COMMAND[letter]);
-                    for(pixels=0;pixels<1000000 && transcript.len()<=letter;pixels=pixels+256)
-                        repeat(256) @(negedge clk);
-                    if(transcript.len()<=letter || transcript[letter]!==VMB_LOAD_COMMAND[letter])
-                        $fatal(1,"BOOT58 command echo mismatch at byte %0d: %s",letter,transcript);
-                    repeat(20000) @(negedge clk);
-                end
-                $display("BOOT58 COMMAND TYPED: %s",transcript);
+                boot58_type(VMB_LOAD_COMMAND);
                 reads_before_vmb=dut.rdm_tape_reads;
                 key(13);
                 for(pixels=0;pixels<8000000 && dut.rdm_tape_reads==reads_before_vmb && !contains("BOOT58>") && !contains(">>>");pixels=pixels+4096)
@@ -469,6 +521,27 @@ module mister_rom_console_tb #(
                     if(guest_ram_byte(32'h200+byte_index)!==boot_tape[34*512+byte_index])
                         $fatal(1,"BOOT58 loaded wrong VMB data at byte %0d",byte_index);
                 $display("VMB COPY VERIFIED: all %0d preserved bytes loaded at 0200 by BOOT58",40*512);
+                if(boot_disk) begin
+                    // CON05 DB0BOO.CMD with R5 bits 7 (omit the long RAM
+                    // test) and 3 (boot by LBN instead of Files-11 lookup).
+                    deposit("D/G 0 0");
+                    deposit("D/G 1 F28000");
+                    deposit("D/G 2 0");
+                    deposit("D/G 3 0");
+                    deposit("D/G 4 0");
+                    deposit("D/G 5 88");
+                    deposit("D/G E 200");
+                    boot58_type("START 200");
+                    starting_vmb=1;
+                    key(13);
+                    for(pixels=0;pixels<30000000 && !contains(">>>") && !contains("BOOT58>");pixels=pixels+4096)
+                        repeat(4096) @(negedge clk);
+                    if(!vmb_entry || !disk_entry || disk_reads!=1 ||
+                       !contains("VAX-11/750  DB0 BOOT OK") || !contains("0000301F  06") ||
+                       !contains(">>>") || probe_gpr(0)!==32'h00110750)
+                        $fatal(1,"DB0 execution failed PC=%h R0=%h: %s",probe_pc,probe_gpr(0),transcript);
+                    $display("DB0 EXECUTION VERIFIED: R0=%h",probe_gpr(0));
+                end
             end
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
@@ -582,7 +655,7 @@ module mister_rom_console_tb #(
     end
     initial begin
         #1;
-        if(boot_probe) #(64'(boot_host_budget)*(require_vmb_copy ? 80 : 40));
+        if(boot_probe) #(64'(boot_host_budget)*(boot_disk ? 128 : require_vmb_copy ? 80 : 40));
         #4000000000;
         #1500000000;
         $fatal(1,"ROM console test global timeout");

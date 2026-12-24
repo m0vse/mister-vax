@@ -36,7 +36,7 @@ case ${1:-help} in
             load "$root/$rbf"
             exit
         fi
-        [[ $# == 2 && $2 =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a single cartridge filename"
+        [[ ( $# == 2 || $# == 3 ) && $2 =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a cartridge and optional RP06 image filename"
         name=$2
         case $name in *.[Tt][Aa][Pp]|*.[Bb][Ii][Nn]) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
         matches=()
@@ -59,8 +59,20 @@ case ${1:-help} in
             F2) kind=f; slot=2 ;;
             *) die "Expected VAX_TU58_SLOT=S0 or F2" ;;
         esac
-        printf '<mistergamedescription>\n<rbf>%s</rbf>\n<file delay="2" type="%s" index="%s" path="%s"/>\n</mistergamedescription>\n' \
-            "${rbf%.*}" "$kind" "$slot" "$image" > "$tmp"
+        {
+            printf '<mistergamedescription>\n<rbf>%s</rbf>\n' "${rbf%.*}"
+            printf '<file delay="2" type="%s" index="%s" path="%s"/>\n' "$kind" "$slot" "$image"
+            if [[ $# == 3 ]]; then
+                [[ $kind == s && $3 =~ ^[[:alnum:]_.-]+$ ]] || die "Expected an RP06 filename on a mounted-image core"
+                case $3 in *.[Dd][Ss][Kk]|*.[Ii][Mm][Gg]) ;; *) die "Expected a raw .dsk or .img" ;; esac
+                disk=$root/games/VAX750/Disks/$3
+                [[ -f $disk ]] || die "Missing disk $disk"
+                bytes=$(wc -c < "$disk")
+                (( bytes > 0 && bytes <= 174423040 && bytes % 512 == 0 )) || die "Invalid RP06 image size"
+                printf '<file delay="1" type="s" index="1" path="%s"/>\n' "$disk"
+            fi
+            printf '</mistergamedescription>\n'
+        } > "$tmp"
         mv -f "$tmp" "$launcher"
         load "$launcher"
         ;;
@@ -71,6 +83,6 @@ case ${1:-help} in
         echo "115200 8N1. Exit with Ctrl-A then Ctrl-X."
         exec picocom --baud 115200 --flow n --parity n --databits 8 "$port"
         ;;
-    *) echo "Usage: $0 core | list | start [tape.TAP] | mount tape.TAP | console"
+    *) echo "Usage: $0 core | list | start [tape.TAP [disk.dsk]] | mount tape.TAP [disk.dsk] | console"
        echo "Starting or mounting reloads the core and resets the VAX." ;;
 esac

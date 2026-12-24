@@ -14,7 +14,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
         fast_tape=False, require_directory_copy=False, require_boot58=False,
         manual_loader=False, early_rom=False, require_prompt=False, require_vmb=False,
-        automatic=False):
+        automatic=False, db0=False):
+    require_vmb = require_vmb or db0
     if automatic and (manual_loader or require_vmb):
         raise ValueError("Panel BOOT cannot specify /800")
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
@@ -45,6 +46,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         name+='-prompt'
     if require_vmb:
         name+='-vmb'
+    if db0:
+        name+='-db0'
     report=ROOT/'reports/mister'/name
     report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
@@ -55,6 +58,11 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     exe=build_verilator(report,reuse=reuse,fast_tape=fast_tape)
     log_path=report/'execution.log'
     command=[str(exe),'+VAX_BOOT_TAPE='+str(tape_hex),f'+VAX_BOOT_BUDGET={budget}']
+    if db0:
+        from make_rp06_test import boot_sector
+        disk=report/'db0.hex'
+        disk.write_text(''.join(f'{b:02x}\n' for b in boot_sector().ljust(8192,bytes(1))))
+        command.append('+VAX_BOOT_DB0='+str(disk))
     if automatic:
         command.append('+VAX_BOOT_AUTOMATIC')
     if checkpoint:
@@ -81,7 +89,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         command.append('+VAX_BOOT_TRACE')
     # The 190M-clock VMB load reached 44 of 68 tape reads in 40 minutes
     # on a shared runner. Keep its cycle bound and every copy assertion.
-    wall_limit = 4500 if manual_loader and require_vmb else 2400
+    wall_limit = 9400 if db0 else 4500 if manual_loader and require_vmb else 2400
     with log_path.open('w') as log:
         result=subprocess.run(command,cwd=PROJECT,
                               stdout=log,stderr=subprocess.STDOUT,timeout=wall_limit)
@@ -98,6 +106,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
               'tu58_read_accepted':'BOOT TU58 READ:' in log,
               'tu58_payload_verified':'BOOT TU58 PAYLOAD VERIFIED:' in log,
               'boot58_entry_verified':'BOOT58 ENTRY VERIFIED:' in log,
+              'db0_execution_verified':'DB0 EXECUTION VERIFIED:' in log,
+              'vmb_entry_verified':'VMB ENTRY VERIFIED:' in log,
               'vmb_copy_verified':'VMB COPY VERIFIED:' in log,
               'boot58_entry_registers':dict(re.findall(r'BOOT58 REGISTER (R\d+)=([0-9a-f]+)',log)),
               'directory_ram_checks':{address:int(errors) for address,errors in
@@ -109,7 +119,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
     if summary:
         evidence.update(microcycles=int(summary[1]),control_store=summary[2],
                         tape_reads=int(summary[3]),transcript=summary[4].strip(),
-                        boot58_prompt='BOOT58>' in summary[4])
+                        boot58_prompt='BOOT58>' in log)
     (report/'execution.json').write_text(json.dumps(evidence,indent=2)+'\n')
     print(json.dumps(evidence,indent=2))
     result.check_returncode()
@@ -133,7 +143,8 @@ if __name__=='__main__':
     parser.add_argument('--early-rom',action='store_true',help='Use the early MS750 bootstrap ROM')
     parser.add_argument('--budget',type=int,default=40000000)
     parser.add_argument('--automatic',action='store_true',help='Select BOOT on the front panel without console input')
+    parser.add_argument('--db0',action='store_true',help='Require execution of the RP06 test boot sector via CON05 VMB')
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
                                 args.fast_tape,args.require_directory_copy,args.require_boot58,
-                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic)
+                                args.manual_loader,args.early_rom,args.require_prompt,args.require_vmb,args.automatic,args.db0)
