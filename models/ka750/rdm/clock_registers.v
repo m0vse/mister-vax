@@ -8,7 +8,7 @@ module rdm_clock_registers(
     output reg [7:0] read_data,
     output read_valid, write_valid,
     input reference_osc, b_clk_l, m_clk_l,
-    input cf_trace_enable, microtrap_l, cf_vbus_load,
+    input cf_trace_enable, microtrap_l, cf_vbus_load, cs_parity_error,
     input [13:0] cs_address,
     input [39:0] vbus_parallel,
     output [1:0] clk_ctrl_h,
@@ -18,6 +18,7 @@ module rdm_clock_registers(
     output micro_addr_inh_l,
     output [13:0] address_drive,
     output [7:0] dcs_control,
+    output parity_scan_halt,
     output reg trap_clock_stop
 );
     reg [7:0] dcscr, rdctrl, match_hi, match_lo;
@@ -26,12 +27,18 @@ module rdm_clock_registers(
     reg previous_b;
     reg [5:0] age;
     reg clock_known;
+    reg [13:0] scan_address;
+    reg scan_sample_valid,scan_stopped,previous_scan_m;
+    wire parity_scan=dcscr[7:3]==5'b11111;
+    wire scan_running=parity_scan && dc_low && rdctrl[3] && !scan_stopped;
+    assign parity_scan_halt=parity_scan && scan_stopped;
     assign dcs_control = dcscr;
-    assign clk_ctrl_h = ~dcscr[6:5]; // DPM17: 00 HALT, 11 RUN
+    assign clk_ctrl_h = scan_running ? 2'b11 : ~dcscr[6:5]; // DPM17: 00 HALT, 11 RUN
     assign dc_low = rdctrl[6];
     assign rd_control = rdctrl;
     assign micro_addr_inh_l = ~dcscr[7];
-    assign address_drive = dcscr[7] ? {match_hi[5:0],match_lo} : 14'h3fff;
+    assign address_drive = parity_scan ? scan_address :
+        dcscr[7] ? {match_hi[5:0],match_lo} : 14'h3fff;
     assign read_valid = address == 16'hf806 || address == 16'hf822 || address == 16'hf823 || address == 16'hf824 || address == 16'hf825;
     assign write_valid = address == 16'hf802 || address == 16'hf81e ||
                          address == 16'hf805 || address == 16'hf804;
@@ -45,6 +52,22 @@ module rdm_clock_registers(
             16'hf822: read_data = cs_trap[7:0];
             16'hf823: read_data = {2'b0,cs_trap[13:8]};
         endcase
+    end
+    // ECKAA DCSCR/RDCTRL and ECKAB 0DC (fiche 7 B5/C5): PARCHK
+    // sequences CSAMR with MICRO ADDRESS INHIBIT and DC LOW asserted.
+    // DPM parity describes the word latched on the preceding M edge.
+    // Advance the address on the detecting edge before holding CSBUF.
+    always @(posedge host_clk) begin
+        previous_scan_m<=m_clk_l;
+        if(reset || !parity_scan) begin
+            scan_address<={match_hi[5:0],match_lo};
+            scan_sample_valid<=0;
+            scan_stopped<=0;
+        end else if(scan_running && m_clk_l && !previous_scan_m) begin
+            scan_address<=scan_address+1'b1;
+            scan_sample_valid<=1;
+            if(scan_sample_valid && cs_parity_error) scan_stopped<=1;
+        end
     end
     // Reference oscillator remains alive when CPU B CLOCK is stopped.
     // Observe the physical B CLOCK input; never derive status from CLK CTRL.

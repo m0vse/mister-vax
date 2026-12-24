@@ -26,13 +26,13 @@ module alk_reference_tb;
     alkaludec arithmetic_decode(.alu_h(alu_op),.long_lit_l(llit),
         .alu_01xx_h(add_order),.sub_op_h(sub_order));
     reg [9:0] shift_order=0;
-    reg shift_llit_l=1;
+    reg shift_llit_l=1,shift_qd=0;
     wire q_shift_in_l;
     wire [6:4] literal_opcode_high;
     wire [1:0] literal_opcode_low,literal_wbus;
     wire [4:0] literal_shift_pins;
     wire literal_carry_l,literal_bcd_l,literal_double_h;
-    dc615_alk shift_control(.qdck_l(1'b0),.alpctl_h(shift_order),.rot_h(6'h2b),
+    dc615_alk shift_control(.qdck_l(shift_qd),.alpctl_h(shift_order),.rot_h(6'h2b),
         .dsize_h(2'b10),.spw_h(2'b00),.pslc_h(1'b0),.llit_l(shift_llit_l),.c31_l(1'b1),
         .a_so31_l(1'b0),.a_so0_l(1'b0),.q_so31_l(1'b1),.q_so15_l(1'b1),
         .q_so7_l(1'b1),.q_so0_l(1'b1),.wbus_h(2'b00),.q_si31_l(q_shift_in_l),
@@ -103,6 +103,20 @@ module alk_reference_tb;
                literal_bcd_l!==1'b1 || literal_double_h!==1'b0)
                 $fatal(1,"ALK changed an ALP control output during LLIT, ALPCTL=%h",shift_order);
         end
+        shift_llit_l=1;shift_order=10'h00f;
+        #1;shift_qd=1;#1;shift_qd=0;
+        if({shift_control.alkc_flag_h,shift_control.aluso_flag_h}!==2'b11)
+            $fatal(1,"ALK literal flag test could not prime ALKC/ALUSO");
+        shift_llit_l=0;shift_order=10'h279;
+        #1;shift_qd=1;#1;shift_qd=0;
+        if({shift_control.alkc_flag_h,shift_control.aluso_flag_h,shift_control.loop_flag_h}!==3'b110)
+            $fatal(1,"ALK decoded a literal as MUL and modified its flags");
+        shift_llit_l=1;
+        #1;shift_qd=1;#1;shift_qd=0;
+        if(shift_control.loop_flag_h!==1'b1)$fatal(1,"MUL did not set LOOP");
+        shift_llit_l=0;shift_order=10'h378;
+        #1;shift_qd=1;#1;shift_qd=0;
+        if(shift_control.loop_flag_h!==1'b0)$fatal(1,"Literal readback alias did not clear LOOP");
         // DC615 p.44 and chart 7: DIV- captures TOG during setup; a
         // low ALUC31 L selects opcode bit 4 in the ensuing LOOP cycle.
         divider_inactive=0;#1;qd=1;#1;

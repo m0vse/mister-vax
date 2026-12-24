@@ -517,12 +517,17 @@ def repair_alp_carry_flags(text):
     return text.replace('/* Propagate output */', flags+'\n/* Propagate output */')
 
 
-def repair_alk_double(text):
+def repair_alk_control(text):
     # DC615 pp.42/49: only MULFAST/DIVFAST loop cycles double QD clocks.
     text=replace_once(text,'input [9:0] alpctl_h,','input [9:0] alpctl_h,\n    input long_lit_l,')
     pattern=r'assign muldiv_fast_l =[^;]+;'
     text,count=re.subn(pattern,"assign muldiv_fast_l = ~(long_lit_l & loop_flag_h &\n        (alpctl_h[9:6]==4'h9) & alpctl_h[5] & alpctl_h[3] &\n        ~alpctl_h[1] & (alpctl_h[2] ^ alpctl_h[0]));",text)
     if count!=1:raise ValueError('ALK fast decode anchor changed')
+    # DC615 LLIT L preserves ALKC/ALUSO and clears LOOP. Literal data
+    # cannot look like a multiply/divide operation or LOOP readback.
+    text=replace_once(text,'~(alu_0xxx_l & alu_x0xx_l &', '~(long_lit_l & alu_0xxx_l & alu_x0xx_l &')
+    text=replace_once(text,'(alu_0xxx_l & &( {alpctl_h[9:6], alpctl_h[3]}',
+                      '(long_lit_l & alu_0xxx_l & &( {alpctl_h[9:6], alpctl_h[3]}')
     return text
 
 
@@ -842,7 +847,7 @@ def prepare(model):
         if path.name == 'alp.v':
             text = replace_once(text,'`NAND( { ~p_in_l, p_out_ctl } ) &\n\t\t`NAND( { ~g_in_l, g_out_ctl } )', '(~p_in_l & carry_in_h) | ~g_in_l')
         if path.name == 'alkctldec.v':
-            text = repair_alk_double(text)
+            text = repair_alk_control(text)
         if path.name == 'alkdec.v':
             text = replace_once(text,'alkctldec ctldec(', 'alkctldec ctldec(\n        .long_lit_l(long_lit_l),')
         if path.name == 'alk.v':

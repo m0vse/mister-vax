@@ -36,7 +36,13 @@ def monitor_result(transcript, start, end, mic_board=False):
     board = rb'MIC\(L0003\)' if mic_board else rb'DPM\(L0002\)'
     banner = re.search(board+rb'-V[0-9.]+\r\n', transcript)
     body = transcript[banner.end():] if banner else b''
-    if not mic_board:
+    if mic_board:
+        # ECKAC 07C identifies the installed memory. The MiSTer diagnostic
+        # bench uses the 2 MB configuration with eight 256 KB slots.
+        memory_report = b'\r\nMEMORY CONTROLLER = L0011\r\n' + b''.join(
+            f'SLOT[{slot}] = 256KB\r\n'.encode() for slot in range(8))
+        body = body.replace(b'7C,'+memory_report,b'7C,\r\n',1)
+    else:
         # ECKAB B4 and B5 are revision-reporting diagnostics. Accept only
         # their documented output at the corresponding test marker.
         body = re.sub(rb'(?<![0-9A-F])(0?B4,)\r\nMICRO CODE REVISION LEVEL IS [0-9A-F]{2}\r\n',

@@ -13,7 +13,7 @@ from check_rom_console import build_verilator
 def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
         fast_tape=False, require_directory_copy=False, require_boot58=False,
-        manual_loader=False, early_rom=False):
+        manual_loader=False, early_rom=False, require_prompt=False):
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
@@ -33,6 +33,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         name+='-manual-loader'
     if early_rom:
         name+='-early-rom'
+    if require_prompt:
+        name+='-prompt'
     report=ROOT/'reports/mister'/name
     report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
@@ -55,6 +57,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         command.append('+VAX_BOOT_REQUIRE_DIRECTORY_COPY')
     if require_boot58:
         command.append('+VAX_BOOT_REQUIRE_BOOT58')
+    if require_prompt:
+        command.append('+VAX_BOOT_REQUIRE_BOOT58_PROMPT')
     if manual_loader:
         command.append('+VAX_BOOT_MANUAL_LOADER')
     if early_rom:
@@ -85,7 +89,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         evidence.update(first_read=reads[0],read_commands=reads)
     if summary:
         evidence.update(microcycles=int(summary[1]),control_store=summary[2],
-                        tape_reads=int(summary[3]),transcript=summary[4].strip())
+                        tape_reads=int(summary[3]),transcript=summary[4].strip(),
+                        boot58_prompt='BOOT58>' in summary[4])
     (report/'execution.json').write_text(json.dumps(evidence,indent=2)+'\n')
     print(json.dumps(evidence,indent=2))
     result.check_returncode()
@@ -103,10 +108,11 @@ if __name__=='__main__':
     parser.add_argument('--require-tape-data',action='store_true')
     parser.add_argument('--require-directory-copy',action='store_true')
     parser.add_argument('--require-boot58',action='store_true')
+    parser.add_argument('--require-prompt',action='store_true',help='Require the complete BOOT58> prompt')
     parser.add_argument('--manual-loader',action='store_true',help='Boot with B/800 to skip DEFBOO.CMD')
     parser.add_argument('--early-rom',action='store_true',help='Use the early MS750 bootstrap ROM')
     parser.add_argument('--budget',type=int,default=40000000)
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
                                 args.fast_tape,args.require_directory_copy,args.require_boot58,
-                                args.manual_loader,args.early_rom)
+                                args.manual_loader,args.early_rom,args.require_prompt)

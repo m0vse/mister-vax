@@ -41,6 +41,7 @@
     {"start": "0D6", "end": "0D7"},
     {"start": "0D8", "end": "0D9"},
     {"start": "0DA", "end": "0DB"},
+    {"start": "0DC", "end": "0DC"},
     {"start": "0DD", "end": "0DD"}
   ]
 }

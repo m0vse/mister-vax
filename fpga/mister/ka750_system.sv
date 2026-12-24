@@ -102,7 +102,14 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire read_valid, write_valid, clock_stopped, dc_low;
     wire [1:0] requested_clk_ctrl;
     wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop) ? 2'b00 : requested_clk_ctrl;
-    wire cpu_osc=reference_osc;
+    wire parity_scan_halt;
+    reg cpu_osc_enabled=1;
+    // DC LOW holds the SAC halt latch reset during a parity scan. Apply
+    // PAR STOP outside the SAC, after the oscillator pulse has ended.
+    always @(negedge reference_osc or posedge reset)
+        if(reset) cpu_osc_enabled<=1;
+        else cpu_osc_enabled<=!parity_scan_halt;
+    wire cpu_osc=reference_osc & cpu_osc_enabled;
     wire b_clk_l, m_clk_l, disable_hi_next_h;
     // UBI15 E28 (74S374) D0/Q0: register MIC GEN DEST INH L on M CLK L.
     reg prev_dest_inh_l=1'b1;
@@ -319,9 +326,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .write_data(write_data), .read_data(read_data), .read_valid(read_valid),
         .write_valid(rd_write_valid), .reference_osc(reference_osc), .b_clk_l(b_clk_l),
         .m_clk_l(m_clk_l), .cf_trace_enable(cf_trace_enable), .microtrap_l(mic_utrap_l),.cf_vbus_load(cf_vbus_load), .cs_address(cs_address), .vbus_parallel(visibility),
-        .clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
+        .cs_parity_error(cs_par_error),.clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
-        .address_drive(rdm_address_drive), .dcs_control(dcs_control),.trap_clock_stop(trap_clock_stop));
+        .address_drive(rdm_address_drive), .dcs_control(dcs_control),
+        .parity_scan_halt(parity_scan_halt),.trap_clock_stop(trap_clock_stop));
     assign write_valid = rd_write_valid | wd_write_valid | store_write_valid;
     ka750_mic mic(
         .sac_reset_h(reset),.proc_init_l(proc_init_l),.b_clk_l(b_clk_l),.dpm_mcs_tmp_l(dpm_mcs),

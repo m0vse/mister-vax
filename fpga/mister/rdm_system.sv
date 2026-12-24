@@ -1,7 +1,8 @@
 // Original KC750 firmware on corrected 8085 RTL. All storage/serial/bus
 // interfaces use clk; the CPU's stack port writes independent even/odd banks.
 module mister_rdm_system #(parameter TAPE_CHARACTER_CYCLES=13021,TAPE_TURNAROUND_CYCLES=52084,
- parameter MAINTENANCE_RECOVERY_CYCLES=256,RUN_POLL_CYCLES=1024,FORCED_RUN_CYCLES=4096)(
+ parameter MAINTENANCE_RECOVERY_CYCLES=256,RUN_POLL_CYCLES=1024,FORCED_RUN_CYCLES=4096,
+ parameter PARITY_SCAN_CYCLES=2097152)(
  input clk,reset,input [1:0] panel_boot,panel_start,panel_lrd,
  input panel_lock,panel_init_l,parity_error,cpu_running,maintenance_clock_stopped,
  output [15:0] address,output [7:0] write_data,output write,
@@ -22,13 +23,18 @@ reg [7:0] bus_data_in=0;reg bus_ready=0;reg read_pending=0;
 // enough for SAC stepping. UART character transfers retain their own timing.
 localparam integer POLL_RECOVERY_MAX=MAINTENANCE_RECOVERY_CYCLES>RUN_POLL_CYCLES ?
                                     MAINTENANCE_RECOVERY_CYCLES : RUN_POLL_CYCLES;
-localparam integer RECOVERY_MAX=FORCED_RUN_CYCLES>POLL_RECOVERY_MAX ?
-                               FORCED_RUN_CYCLES : POLL_RECOVERY_MAX;
+localparam integer RUN_RECOVERY_MAX=FORCED_RUN_CYCLES>POLL_RECOVERY_MAX ?
+                                   FORCED_RUN_CYCLES : POLL_RECOVERY_MAX;
+localparam integer RECOVERY_MAX=PARITY_SCAN_CYCLES>RUN_RECOVERY_MAX ?
+                               PARITY_SCAN_CYCLES : RUN_RECOVERY_MAX;
 reg [$clog2(RECOVERY_MAX+2)-1:0] maintenance_recovery=0;
 reg forced_run=0,forced_run_seen_clock=0;
 wire bus_rd,bus_wr,stack_wr,io_rd,io_wr;
 wire start_forced_run=bus_wr && bus_addr==16'hf802 && bus_data_out[7] &&
                       bus_data_out[6:5]==0 && bus_data_out[4];
+reg parity_scan_armed=0;
+wire start_parity_scan=parity_scan_armed && bus_wr && bus_addr==16'hf81e &&
+                      (bus_data_out[6] && bus_data_out[3]);
 wire reply_ready=read_pending && maintenance_recovery==0;
 wire [7:0] cpu_a,cpu_b,cpu_c,cpu_d,cpu_e,cpu_h,cpu_l;
 wire cpu_halted,cpu_inte,cpu_flag_z,cpu_flag_c,cpu_mask_55,cpu_mask_65,cpu_mask_75,cpu_rst75_pending,cpu_sod;
@@ -111,13 +117,17 @@ reg [7:0] rd_control=0;
 always @(posedge clk)begin
  if(reset)begin
   bus_ready<=0;read_pending<=0;maintenance_recovery<=0;forced_run<=0;forced_run_seen_clock<=0;
-  terminal_rx_toggle<=0;terminal_tx_toggle<=0;fault<=0;rd_control<=0;
+  terminal_rx_toggle<=0;terminal_tx_toggle<=0;fault<=0;rd_control<=0;parity_scan_armed<=0;
  end else begin
+  if(bus_wr && bus_addr==16'hf802)parity_scan_armed<=bus_data_out[7:3]==5'b11111;
   // ECKAB DA/DB starts a forced DCS run by writing uADINH, PARSTP and
   // PARCHK before its next FETCH. Preserve time for the slower VAX to
   // execute that sequence before the 8085 changes the DCS pointer.
-  if(start_forced_run)begin
-   maintenance_recovery<=FORCED_RUN_CYCLES;
+  // ECKAB 0DC waits in firmware for a full CCS scan. Apply the same
+  // real B-clock completion handshake before its shortened 8085 wait
+  // loop can take DC LOW away from the divided VAX clock.
+  if(start_forced_run || start_parity_scan)begin
+   maintenance_recovery<=start_parity_scan ? PARITY_SCAN_CYCLES : FORCED_RUN_CYCLES;
    forced_run<=1;forced_run_seen_clock<=0;
   end else if(forced_run)begin
    if(!maintenance_clock_stopped)forced_run_seen_clock<=1;

@@ -476,9 +476,10 @@ reading the 23-block BOOT58.EXE from block eight. The longer probe uses
 accelerated tape pacing and an expanded cycle budget. With CON05, the
 probe observed 26 read requests, including all 23 loader sectors. The CI
 checkpoint compares all 11,776 bytes in RAM at the first instruction fetch
-from C000. A longer run reached the loader's console input loop at C995.
-The transcript ends with `EH?`; the expected `BOOT58>` prompt and a disk
-boot remain open.
+from C000. The original `B/800` boot now reaches `BOOT58>` with the
+CAK read-rotation correction. R5 bit 11 selects manual loader operation
+through the preserved CON05 cartridge. The normal-speed checkpoint
+still verifies both directory blocks.
 
 ECKAC 03C's original listing (fiche 2, frames D8–F8) carries the first
 test address in Q through two LONLIT orders before storing and reading
@@ -496,6 +497,18 @@ is cleared by STATUS VAL. Keeping it set through the following
 microorders allows DC607 to rotate the returned data using the original
 low address bits. The native console regression checks a PC-relative
 CALLS with a nonzero mask at an odd address, its argument and RET.
+
+ECKAB 0DC now scans the physical CCS ROM dump at its original addresses.
+The RDM clocks the CSAMR address from M CLK L during the PARCHK/DC LOW
+sequence and stops from the actual DPM parity output. The error at 17FD
+stops the clock at 17FF, as specified by the ECKAB listing (fiche 7,
+frames B5–C5). The original monitor reads that address from CSBUF.
+An independent RDM test injects parity earlier in a scan and checks
+the two-address delay and the retained stop address.
+
+The CPU-initialized MIC suite also runs ECKAC 051–053, covering prefetch
+incrementing and PC backup. A cold RDM session can still fault on those
+tests before the CPU ROM initializes the translation buffer.
 
 Run the loader-entry check with:
 

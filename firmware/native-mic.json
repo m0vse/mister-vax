@@ -15,9 +15,13 @@
     {"start": "031", "end": "033"},
     {"start": "034", "end": "036"},
     {"start": "037", "end": "039"},
-    {"start": "03C", "end": "03F"},
+    {"start": "03A", "end": "03F"},
     {"start": "046", "end": "048"},
     {"start": "049", "end": "04B"},
-    {"start": "04C", "end": "04E"}
+    {"start": "04C", "end": "04E"},
+    {"start": "04F", "end": "050"},
+    {"start": "054", "end": "058"},
+    {"start": "06D", "end": "073"},
+    {"start": "07C", "end": "07E"}
   ]
 }
