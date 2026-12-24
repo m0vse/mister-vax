@@ -70,6 +70,15 @@ module prk_prefetch_reference_tb;
         if(dut.mdr_ldd_h!==1)$fatal(1,"Write invalidated MDR read data");
         force dut.latched_bus_h=5'h10;clk=0;#1;clk=1;#1;
         if(dut.mdr_ldd_h!==0)$fatal(1,"Read did not invalidate MDR until completion");
+        // DC624 p.277: source TB DATA can select MMUX with no cycle in progress.
+        force dut.snapshot_cmi_l=1; force dut.either_xb_stall_h=0;
+        force dut.ena_msrc_add_h=0; force dut.prefetch_l=1;
+        force dut.cyc_in_prog_h=0; ms=5'h1f; #1;
+        clk=0;#1;clk=1;#1;
+        if(dut.mmux_sel_s1_h!==1)$fatal(1,"Idle TB DATA did not select MMUX");
+        force dut.cyc_in_prog_h=1;
+        clk=0;#1;clk=1;#1;
+        if(dut.mmux_sel_s1_h!==0)$fatal(1,"Busy cycle allowed TB DATA to select MMUX");
         $display("PASS PRK prefetch request, XB selection and MA selection"); $finish;
     end
 endmodule

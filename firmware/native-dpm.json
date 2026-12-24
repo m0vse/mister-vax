@@ -3,6 +3,7 @@
   "version": "V09.01",
   "required_spans": [
     {"start": "001", "end": "01F"},
+    {"start": "020", "end": "020"},
     {"start": "021", "end": "030"},
     {"start": "031", "end": "035"},
     {"start": "036", "end": "03E"},

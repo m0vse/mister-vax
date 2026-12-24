@@ -272,6 +272,9 @@ def repair_prk_prefetch(text):
     # DC624 p.277: a read cycle (LATCHED BUS 3 L) invalidates MDR LDD.
     text=replace_once(text,'_mld_k_h = bus_cyc_dec_h & latched_bus_h[3] & d_clk_en_h;',
                       '_mld_k_h = bus_cyc_dec_h & ~latched_bus_h[3] & d_clk_en_h;')
+    # DC624 p.277: SOURCE TB DATA selects MMUX only with CYC IN PROG L.
+    text=replace_once(text,"( cyc_in_prog_h & prefetch_l & msrc_h == 5'h1F)",
+                      "( ~cyc_in_prog_h & prefetch_l & msrc_h == 5'h1F)")
     # DC624 pp.278-279: independent XB1/XB0 reset inputs, B CLK L
     # rising edge for XB SEL, and PREFETCH CYC L in PREFETCH REQ.
     text=replace_once(text,'reset_xb0_ldd_h & ~reset_xb0_ldd_h',

@@ -281,7 +281,11 @@ direct MDR write to proceed. This initial state is an FPGA modeling choice;
 the first actual read still invalidates the register. The DC607 p.221
 MDR-zero decoding was also corrected using the DC626 p.34 CLK MDR order.
 The original ECKAC monitor now completes 006–00C locally; the required
-catalog adds 006 and 007. DPM 020 progresses to a later clock stall.
+catalog adds 006 and 007. The remaining DPM 020 stall occurred on SOURCE
+TB DATA (MSRC 1F). DC624 p.277 specifies CYC IN PROG L for the MMUX S1
+flip-flop, and the corrected polarity allows the original DPM test to
+complete through MIC with a three-cycle command phase offset. The CI
+catalog adds test 020 for a total of 112 DPM and 16 MIC tests.
 
 The CMI responder now implements the UI750 MAP, three empty BDP CSRs and
 the M9313 UET register block (EK-UI750-TD-001 Figs. 2-4, 2-5, 2-8, 2-9
