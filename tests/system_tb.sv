@@ -4,7 +4,7 @@ module system_tb;
     wire tx, framing, overrun, unsupported, present, parity_error;
     wire [31:0] pc, wbus;
     wire [13:0] address;
-    wire tape_break, tape_irq, tape_tx_valid;
+    wire tape_request, tape_irq, tape_active;
     wire [28:0] location;
     wire [63:0] payload;
     wire [7:0] lanes, burst;
@@ -17,8 +17,8 @@ module system_tb;
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
-        .memscr(32'b0), .tape_rx_valid(1'b0), .tape_rx_data(8'b0), .tape_tx_ready(1'b1),
-        .tape_break(tape_break), .tape_irq(tape_irq), .tape_tx_valid(tape_tx_valid),
+        .memscr(32'b0), .tape_mounted(1'b0), .tape_data(8'b0), .tape_ready(1'b0),
+        .tape_request(tape_request), .tape_irq(tape_irq), .tape_active(tape_active),
         .wbus(wbus), .address(address), .unsupported(unsupported),
         .parity_error(parity_error), .present(present),
         .base_page(8'h30), .installed_bytes(25'h200000),
@@ -29,7 +29,7 @@ module system_tb;
     reg refetched=0;
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
-        if ({tape_break,tape_irq,tape_tx_valid} !== 0) $fatal(1,"unexpected tape activity");
+        if ({tape_request,tape_irq,tape_active} !== 0) $fatal(1,"unexpected tape activity");
         if (cycles>1800000 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;

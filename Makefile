@@ -31,7 +31,14 @@ init: $(INIT_ROWS)
 	iverilog -g2012 -s boot_device_tb -o build/boot_device rtl/ka750/*.v tests/boot_device_tb.sv
 	vvp build/boot_device
 
-test: control_banks init
+.PHONY: transport
+transport:
+	mkdir -p build
+	python3 -B tests/transport_vectors.py $(if $(TAPE),"$(TAPE)")
+	iverilog -g2012 -s transport_tb -o build/transport rtl/ka750/*.v tests/transport_tb.sv
+	vvp build/transport
+
+test: control_banks init transport
 	iverilog -g2012 -s tu58_tb -o build/tu58 rtl/ka750/ka750_tu58.v tests/tu58_tb.sv
 	vvp build/tu58
 	iverilog -g2012 -s branch_tb -o build/branch rtl/ka750/ka750_branch.v tests/branch_tb.sv
@@ -81,7 +88,7 @@ lint:
 synth:
 	mkdir -p build
 	python3 -B tools/dense_store.py build/dense.hex
-	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_receiver; do \
+	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done

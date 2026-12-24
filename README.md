@@ -33,7 +33,7 @@ prompt it deposits MOVL #7,R5 and HALT at 200 hex, evicts the line by
 writing 1200 hex and requires an external read of 200. It starts at 200,
 checks the halt PC and reads back R5. A second run through the power-up
 sequence must clear R5 (CMT098 line 5352), preserve R6 and leave the
-program intact in memory. The TU58 drive and disk boot are still open.
+program intact in memory. The console bootstrap and disk boot are still open.
 
 | Component | DEC reference | Verification |
 | --- | --- | --- |
@@ -292,7 +292,7 @@ table 3 (scan p.64) specifies data, transmitter status, receiver status
 and command/status at TRAR 0–3. The interface uses WBUS bits 23–16.
 The interrupt flow on scan p.936 checks receiver DONE and IE before
 the transmitter request. The module exposes a combined request.
-CPU interrupt delivery and the tape transport remain open. Byte
+CPU interrupt delivery remains open. Byte
 handshakes model the serial link. The test assumes enabling an already
 ready transmitter raises a request. Exact device timing is unverified.
 
@@ -312,7 +312,7 @@ where the partial transcription says 5F. At 16D7 the first group was
 read as 0887 based on the M write from Q and parity. These checks do not establish a bit-exact ROM.
 
 The engine still needs additional microverify fault paths, full
-console command handling, interrupt service, TU58 data and hardware
+console command handling, interrupt service, TU58 boot and hardware
 integration. Tests supply zero for unimplemented memory status bits and
 exercise an unlocked panel with no timer service. Control store parity
 inhibits retirement and invokes the trap handler. The listing importer
@@ -352,3 +352,23 @@ The write loop checks zero, all ones, a walking one and a walking zero
 at FFFC. It verifies all 66 bus writes and readbacks and injects a fault
 on the ninth comparison. The failure sentinel only tests the substitute
 comparison. The DEC fault path and Unibus map initialization remain open.
+
+
+### TU58 transport
+
+The CPU register interface connects to a single read-only drive on unit
+zero. The byte window is 256 KiB. A request completes on ready, and
+BREAK or removal cancels it. The controller follows chapter 3 of the
+[DEC TU58 User Guide](https://www.filibeto.org/dec/hardware/EK-0TU58-UG-003.pdf#page=26)
+for raw bootstrap, RSP reads, MRSP byte handshaking, flow control and
+end-around checksums. Normal addressing uses 512-byte blocks. Special
+addressing uses 128-byte records. Byte handshakes abstract the UART
+timing and tape motion. The error summary models only the general error
+bit. Writes report write protection. Drive diagnostics are unimplemented.
+
+Run `make transport` with synthetic data or
+`make transport TAPE=/path/to/CON03.TAP` for an exact-size local image.
+The test drives TRAR and WBUS, checks both bootstrap sequences, reads
+every byte, and exercises removal during a read, recovery with BREAK,
+checksums, end of media and flow control. It does not execute the
+cartridge's VAX instructions. CI uses generated data only.
