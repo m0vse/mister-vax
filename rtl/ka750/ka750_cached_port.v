@@ -4,7 +4,10 @@ module ka750_cached_port(
     input wire clk, reset, clear_cache,
     input wire [23:0] clear_address,
     input wire cache_disabled, cache_write_only,
-    input wire request, writing,
+    input wire request, writing, force_parity,
+    input wire caer_write,
+    input wire [3:0] caer_in,
+    output reg [3:0] caer,
     input wire [23:0] address,
     input wire [31:0] write_data,
     output wire ready, parity_fault,
@@ -27,6 +30,20 @@ module ka750_cached_port(
     wire lookup = active && !writing && !cache_disabled;
     wire cache_hit = lookup && lookup_ready && hit;
     assign parity_fault = lookup && lookup_ready && (tag_fault || |data_fault);
+    // EK-KA750-TD-002 §2.5.6. Preserve errors until a MEMSCR write.
+    // Record each completed lookup once even if CMI stalls on a miss.
+    always @(posedge clk) begin
+        if (reset) caer <= 0;
+        else if (caer_write) caer <= caer_in;
+        else if (lookup && lookup_ready) begin
+            caer[0] <= hit;
+            if (parity_fault) begin
+                caer[3] <= caer[3] | tag_fault;
+                caer[2] <= caer[2] | (|data_fault);
+                caer[1] <= caer[1] | (|caer[3:2]);
+            end
+        end
+    end
     wire local_write = writing && cache_write_only;
     assign cmi_request = active && !parity_fault &&
         (writing ? !local_write : cache_disabled || miss || (lookup_ready && !hit));
@@ -41,6 +58,7 @@ module ka750_cached_port(
     // looking up after the first edge so no previous hit can be reused.
     ka750_cache cache(.clk(clk), .lookup(lookup && !lookup_ready && !miss),
         .fill(ready && !cache_hit), .invalidate(clear_cache),
+        .force_parity(force_parity && writing),
         .address(clear_cache ? clear_address : address),
         .data_in(writing ? write_data : cmi_read_data), .ready(lookup_ready),
         .hit(hit), .tag_fault(tag_fault), .data_fault(data_fault), .data_out(cached));

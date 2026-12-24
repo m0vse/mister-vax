@@ -1,4 +1,7 @@
 module cached_port_tb;
+    reg force_parity=0, caer_write=0;
+    reg [3:0] caer_in=0;
+    wire [3:0] caer;
     reg clk=0, reset=1, clear_cache=1, cache_disabled=0, cache_write_only=0;
     reg request=0, writing=0, cmi_ready=0;
     reg [23:0] address='h140, clear_address='h140;
@@ -42,8 +45,19 @@ module cached_port_tb;
         tick(); cache_disabled=0; cmi_ready=0; hit('h5678);
         port.cache.lines[80][3]=~port.cache.lines[80][3];
         tick(); check(0,0,1);
-        request=0; tick(); check(0,0,0);
-        $display("PASS cache miss hold, write-through, local save, disabled hits and parity");
+        tick(); request=0; tick(); check(0,0,0);
+        if (caer !== 5) $fatal(1,"data fault %h",caer);
+        caer_write=1; tick(); caer_write=0;
+        if (caer !== 0) $fatal(1,"CAER clear");
+        request=1; writing=1; cache_write_only=1; force_parity=1;
+        check(1,0,0); tick(); writing=0; force_parity=0;
+        tick(); check(0,0,1); tick();
+        if (caer !== 4'hd) $fatal(1,"forced tag/data hit %h",caer);
+        tick(); check(0,0,1); tick();
+        if (caer !== 4'hf) $fatal(1,"second fault %h",caer);
+        writing=1; tick(); writing=0; hit(write_data);
+        if (caer !== 4'hf) $fatal(1,"repair lost error history");
+        $display("PASS cache miss hold, write-through, local save, disabled hits, forced parity and CAER");
         $finish;
     end
 endmodule

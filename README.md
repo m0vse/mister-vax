@@ -112,7 +112,11 @@ instruction dispatch, remaining operand sizes, translated fetches and prefetch
 error handling remain open.
 
 The cache interface test checks delayed CMI responses, write-through, disabled hits, cache-only saves and parity
-against EK-KA750-TD-002 §2.5.5 and figure 2-60.
+against EK-KA750-TD-002 §§2.5.5–2.5.6 and figure 2-60. The cache test
+injects bad tag and byte parity on write, checks CAER D on the next hit
+(CMT098 PDF p.1159), then F on a repeat before service. Inverting all four
+byte parity bits models the aggregate data error. The CPU machine-check
+and MEMSCR service path still needs integration.
 
 An open discrepancy concerns the step counter. On this path the console
 routine returns 1 and the R walk runs once. The comment on PDF page 1135

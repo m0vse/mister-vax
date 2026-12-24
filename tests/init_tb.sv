@@ -95,7 +95,7 @@ module init_tb;
         .address(clear_tb ? tb_address : test_address),
         .update({2{seed || clear_tb}}), .rotated_pte(seed ? 24'h100 : 24'b0),
         .ready(tb_ready), .hits(hits), .tag_fault(tag_fault), .data_fault(data_fault));
-    ka750_cache cache(.clk(clk), .lookup(probe), .fill(seed), .invalidate(clear_cache),
+    ka750_cache cache(.clk(clk), .force_parity(1'b0), .lookup(probe), .fill(seed), .invalidate(clear_cache),
         .address(clear_cache ? va[23:0] : test_address[23:0]), .data_in(test_address),
         .ready(cache_ready), .hit(hit), .tag_fault(cache_fault),
         .data_fault(byte_fault), .data_out(cache_data));

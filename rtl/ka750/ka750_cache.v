@@ -2,7 +2,7 @@
 // One synchronous lookup port. The caller orders fills and invalidations
 // and supplies complete longwords after CMI reads or write-throughs.
 module ka750_cache(
-    input wire clk, lookup, fill, invalidate,
+    input wire clk, lookup, fill, invalidate, force_parity,
     input wire [23:0] address,
     input wire [31:0] data_in,
     output reg ready,
@@ -24,8 +24,10 @@ module ka750_cache(
         ready <= lookup && !invalidate && !fill;
         if (invalidate) tags[index] <= {1'b0,1'b1,12'b0};
         else if (fill) begin
-            tags[index] <= {1'b1,~^tag,tag};
-            lines[index] <= {parity(data_in),data_in};
+            // CMT098 MV.PARITY.TEST expects both checkers to fire
+            // without changing the address comparison or the payload.
+            tags[index] <= {1'b1,(~^tag) ^ force_parity,tag};
+            lines[index] <= {parity(data_in) ^ {4{force_parity}},data_in};
         end
         if (lookup) begin
             requested <= tag;
