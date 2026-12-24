@@ -185,7 +185,9 @@ jobs:
         run: python scripts/run_native_dpm.py --required --mic-board --jobs 4 --shards 2 --shard "${SUITE##*-}"
       - name: Repeat early MIC diagnostics with varied DDR timing
         if: matrix.suite == 'native-mic-0'
-        run: python scripts/run_native_dpm.py 1 5 --mic-board --ddr-seed 750 --reuse
+        run: |
+          python scripts/run_native_dpm.py 1 5 --mic-board --ddr-seed 750 --reuse
+          python scripts/run_native_dpm.py 7a 7a --mic-board --ddr-seed 750 --reuse
       - name: Original CPU initialization and ECKAC fetch diagnostics
         if: matrix.suite == 'native-mic-1'
         run: python scripts/run_native_dpm.py 51 53 --mic-board --initialize-cpu --reuse

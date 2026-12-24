@@ -648,3 +648,8 @@ accepted the timeout count and the preceding machine-check results.
 The subsequent 08D–091 tests complete with the same RTL. Test 092
 reports the optional writable control store is absent. CI records that
 outcome as a skipped hardware diagnostic.
+
+ECKAC 07A strobes VBUS before the CPU acknowledges the write bus
+error. The RDM retains that explicit control-file sample when
+capturing the later trap address. A burst without an explicit
+strobe still captures VBUS with its trap vector.

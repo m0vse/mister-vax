@@ -86,6 +86,12 @@ module rdm_trap_halt_tb;
         visibility=40'habcdef0123;repeat(2)@(negedge clk);
         vbus_load=0;visibility=0;repeat(2)@(negedge clk);
         if(dut.vbus!==40'habcdef0123)$fatal(1,"CF visibility load did not retain latest pins");
+        control(8'h28);edge_m(14'h003e,1);repeat(2)@(negedge clk);
+        if(dut.vbus!==40'habcdef0123)$fatal(1,"Trap replaced the explicit CF visibility sample");
+        control(0);write_register(16'hf802,8'h60);write_register(16'hf802,8'h00);
+        control(8'h28);visibility=40'h1111000000;edge_m(14'h003e,1);repeat(2)@(negedge clk);
+        if(dut.vbus!==40'h1111000000)$fatal(1,"New burst failed to capture the trap visibility");
+        control(0);
 
         // The scan must start from CSAMR and stop on parity at any word.
         write_register(16'hf804,8'h20);

@@ -25,6 +25,7 @@ module rdm_clock_registers(
     reg [7:0] dcscr, rdctrl, match_hi, match_lo;
     reg [13:0] cs_trap;
     reg [39:0] vbus;
+    reg cf_visibility_loaded;
     reg [39:0] trap_visibility;
     reg trap_visibility_toggle=0,trap_visibility_seen=0;
     reg previous_b;
@@ -142,10 +143,15 @@ module rdm_clock_registers(
             match_hi <= 0;
             match_lo <= 0;
             vbus <= 0;
+            cf_visibility_loaded <= 0;
             trap_visibility_seen <= trap_visibility_toggle;
         end else begin
             if(write)case (address)
-                16'hf802: dcscr <= write_data;
+                16'hf802: begin
+                    dcscr <= write_data;
+                    if (!write_data[7] && write_data[6:5]==0 && dcscr[6:5]!=0)
+                        cf_visibility_loaded <= 0;
+                end
                 16'hf804: match_lo <= write_data;
                 16'hf81e: begin
                     rdctrl <= write_data;
@@ -159,10 +165,17 @@ module rdm_clock_registers(
             endcase
             // The 74LS165 parallel inputs are live while SH/LD is low.
             // Hold the last captured values when the CF load is released.
-            if(cf_vbus_load) vbus<=vbus_parallel;
+            if(cf_vbus_load) begin
+                vbus<=vbus_parallel;
+                cf_visibility_loaded<=1;
+            end
             if(trap_visibility_toggle!=trap_visibility_seen) begin
                 trap_visibility_seen<=trap_visibility_toggle;
-                vbus<=trap_visibility;
+                // ECKAC 07A strobes the write-error signal before the
+                // CPU acknowledges it. A later trap must preserve that
+                // explicit CF capture from the same burst.
+                if(!cf_visibility_loaded && !cf_vbus_load)
+                    vbus<=trap_visibility;
             end
         end
     end
