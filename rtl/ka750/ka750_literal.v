@@ -3,7 +3,7 @@
 module ka750_literal(
     input wire clk, reset, commit,
     input wire [79:0] word,
-    input wire [31:0] va, d,
+    input wire [31:0] mbus, scratch_r, d,
     output reg [31:0] long_literal,
     output reg [31:0] wbus,
     output reg driven
@@ -28,23 +28,44 @@ module ka750_literal(
     wire short_lit = format_code == 1 &&
         (rotate[5:3] == 3'b110 || rotate == 6'h38 ||
          rotate == 6'h3a || rotate == 6'h3c || rotate == 6'h3e);
-    wire minus_one = format_code == 0 && rotate == 6'h39;
-    wire [31:0] shifter = short_lit ? rotated : (minus_one ? 32'hffffffff : 0);
+    wire [63:0] mm = {mbus, mbus};
+    wire [4:0] shift = {word[41:40] + 2'd1, 3'b0};
+    reg [31:0] shifter;
+    reg shift_valid;
+    always @* begin
+        shifter = 0;
+        shift_valid = 1;
+        if (short_lit) shifter = rotated;
+        else if (format_code != 0) shift_valid = 0;
+        else case (rotate)
+            6'h08: shifter = {scratch_r[27:0],mbus[31:28]};
+            6'h0e: shifter = mm[{1'b0,shift} +: 32];
+            6'h0f: shifter = {28'b0,mbus[3:0]};
+            6'h16: shifter = 0;
+            6'h1c: shifter = 32'd1 << word[41:40];
+            6'h39: shifter = 32'hffffffff;
+            default: shift_valid = 0;
+        endcase
+    end
 
     // DQ bits select the destination independently of the ALU result.
     always @* begin
         driven = 0;
         wbus = 0;
-        if (short_lit || minus_one || (format_code == 0 && rotate == 6'h16)) begin
+        if (format_code == 0 && word[57:50] == 8'h80 && source == 6'h36) begin
+            driven = 1;
+            wbus = d - {31'b0,word[59:58] == 2};
+        end else if (shift_valid) begin
             case (word[57:50])
-                8'hdc: begin driven = 1; wbus = shifter; end
+                8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
                 8'hc0: begin driven = 1; wbus = d - shifter; end
-                8'h44: if (word[68:64] == 5'h1b) begin
-                    driven = 1;
-                    wbus = va + shifter;
-                end
-                8'hf9, 8'hfd: if (format_code == 0 && !minus_one &&
+                8'h40: begin driven = 1; wbus = mbus - shifter; end
+                8'h44: begin driven = 1; wbus = mbus + shifter; end
+                8'h48: begin driven = 1; wbus = mbus & shifter; end
+                8'h49: begin driven = 1; wbus = mbus | shifter; end
+                8'h4d: begin driven = 1; wbus = mbus ^ shifter; end
+                8'hf9, 8'hfd: if (format_code == 0 && rotate == 6'h16 &&
                     (source == 6'h35 || source == 6'h36)) begin
                     driven = 1;
                     wbus = rbus;

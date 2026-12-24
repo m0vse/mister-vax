@@ -2,12 +2,12 @@
 .PHONY: test lint
 build/control.hex: tests/control_image.py
 	mkdir -p build
-	python3 $< > $@
+	python3 -B $< > $@
 
 INIT_ROWS ?= build/synthetic.rows
-build/synthetic.rows: tests/control_image.py
+build/synthetic.rows: tests/control_image.py tests/console_image.py
 	mkdir -p build
-	python3 $< --init > $@
+	python3 -B $< --init > $@
 
 .PHONY: init
 init: $(INIT_ROWS)
@@ -31,6 +31,7 @@ test: build/control.hex init
 	vvp build/control
 
 lint:
+	verilator --lint-only --top-module ka750_receiver rtl/ka750/ka750_receiver.v
 	verilator --lint-only --top-module ka750_engine rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_flow rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_cache rtl/ka750/ka750_cache.v
@@ -43,7 +44,7 @@ lint:
 
 .PHONY: synth
 synth: build/control.hex
-	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache; do \
+	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done

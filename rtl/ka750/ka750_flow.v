@@ -5,6 +5,7 @@
 module ka750_flow(
     input wire clk, reset, execute,
     input wire [79:0] word,
+    input wire [31:0] mbus, rbus, console_data, memscr, status_data,
     input wire [5:0] but_code,
     output wire commit,
     output wire [31:0] wbus, long_literal,
@@ -16,7 +17,7 @@ module ka750_flow(
     output wire clear_cache, clear_tb,
     output wire [31:0] tb_address
 );
-    reg flag2;
+    reg flag2, stack_flag;
     wire [5:0] op = word[30:25];
     reg second;
     assign clear_tb = execute && driven && op == 6'h29;
@@ -24,9 +25,14 @@ module ka750_flow(
     assign commit = execute && (!clear_tb || second);
     assign clear_cache = commit && driven && op == 6'h2d;
 
+    wire [31:0] alu_bus;
+    wire alu_driven;
+    assign driven = op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign wbus = op == 4 ? status_data : op == 6'h1e ? console_data : op == 6'h32 ? memscr : alu_bus;
+
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
-        .word(word), .va(va), .d(d), .long_literal(long_literal),
-        .wbus(wbus), .driven(driven));
+        .word(word), .mbus(mbus), .scratch_r(rbus), .d(d), .long_literal(long_literal),
+        .wbus(alu_bus), .driven(alu_driven));
 
     // The branch sees the old flag and the decremented step count.
     always @* begin
@@ -35,6 +41,9 @@ module ka750_flow(
             6'h0c: branch_mask[0] = step_count == 1;
             6'h12: branch_mask[2] = flag2;
             6'h17: branch_mask[1] = flag1;
+            6'h1a: branch_mask[0] = stack_flag;
+            6'h1b: branch_mask[1:0] = wbus[31:30];
+            6'h29: branch_mask[0] = driven && wbus != 0;
             6'h28: branch_mask[0] = driven && wbus == 0;
             default: ;
         endcase
@@ -47,6 +56,7 @@ module ka750_flow(
             d <= 0;
             flag1 <= 0;
             flag2 <= 0;
+            stack_flag <= 0;
             step_count <= 0;
         end else begin
             if (clear_tb) second <= !second;
@@ -58,6 +68,8 @@ module ka750_flow(
                 case (word[75:71])
                     5'h01: flag1 <= 0;
                     5'h09: flag1 <= 1;
+                    5'h05: stack_flag <= 0;
+                    5'h0d: stack_flag <= 1;
                     5'h02: flag2 <= 0;
                     5'h0a: flag2 <= 1;
                     default: ;

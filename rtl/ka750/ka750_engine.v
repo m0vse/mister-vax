@@ -4,10 +4,14 @@
 `ifndef KA750_IMAGE
 `define KA750_IMAGE ""
 `endif
-module ka750_engine #(parameter IMAGE = `KA750_IMAGE) (
+module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434) (
     input wire clk, reset, advance, external_enable,
     input wire [13:0] external_address,
     input wire [1:0] panel_action,
+    input wire rx_valid,
+    input wire [7:0] rx_data,
+    output wire rx_take, tx, tx_ready,
+    input wire [31:0] memscr,
     input wire panel_halt,
     input wire [10:0] ird_address,
     input wire [2:0] ird_count,
@@ -34,17 +38,35 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE) (
     assign branch_mask = but_code == 6'h34 ?
                          {11'b0, !panel_halt, panel_action} : flow_mask;
 
-    // Direct M scratchpad destinations. Only the INIT-visible registers
-    // are connected so far. Other destinations require further data paths.
-    reg [31:0] m [0:31];
-    assign scbb = m[14];
-    assign fpd_offset = m[12];
+    // TEMP0..7 are common to M and R. TEMP8..15 are separate.
+    // M uses locations 0..15. R8..47 occupy 16..55.
+    reg [31:0] scratch [0:55];
+    wire [4:0] ms = word[68:64];
+    wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
+    reg [3:0] rnum;
+    wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} : rs;
+    wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 0;
+    wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 0;
+    wire [31:0] mbus = ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
+    wire [31:0] rbus = scratch[r_index];
+    assign scbb = scratch[14];
+    assign fpd_offset = scratch[12];
     always @(posedge clk) begin
+        if (reset) rnum <= 0;
+        else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
         if (commit && driven && word[70:69] == 3)
-            m[word[68:64]] <= wbus;
+            scratch[m_index] <= wbus;
+        else if (commit && driven && word[70:69] == 2)
+            scratch[r_index] <= wbus;
         if (commit && driven && word[30:25] == 6'h24)
             pc <= wbus;
     end
+    wire [31:0] console_data, status_data;
+    ka750_console #(.BIT_CLOCKS(BIT_CLOCKS)) console(
+        .clk(clk), .reset(reset), .crar(crar),
+        .read_enable(commit && word[30:25] == 6'h1e), .write_enable(console_write),
+        .write_data(wbus), .read_data(console_data), .rx_valid(rx_valid),
+        .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(tx_ready));
 
     // BUS/PRINIT includes IOINIT. Preserve the separately programmed
     // address registers until a LOADCRAR or LOADTRAR microorder.
@@ -71,6 +93,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE) (
         .parity_error(parity_error), .stack_pointer(depth));
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(execute_enable), .word(word),
+        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(memscr), .status_data(status_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
         .driven(driven), .va(va), .d(d), .step_count(step_count), .flag1(flag1),
         .branch_mask(flow_mask), .clear_cache(clear_cache), .clear_tb(clear_tb),
@@ -79,5 +102,5 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE) (
         .clk(clk), .cold_reset(reset), .commit(commit && driven),
         .operation(word[30:25]), .bus(wbus), .ipl(ipl), .software_level(software_level),
         .ast_level(ast_level), .interrupt_stack(interrupt_stack),
-        .value(), .mask(), .mode(), .prior_mode(), .rei());
+        .value(status_data), .mask(), .mode(), .prior_mode(), .rei());
 endmodule

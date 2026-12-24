@@ -72,19 +72,43 @@ initializes PSL and runs the TB and cache routines. It returns through
 and writes the TU58 and console register interfaces. It initializes
 SCBB and returns to the panel switch test at 081E. HALT sets PC to 2
 and the halt code to 16 hex before reaching console entry 0001. The
-test also checks the other three action dispatch addresses. It seeds every TB slot and cache index, checks each clear in order
+test also checks the other three action dispatch addresses. It seeds
+every TB slot and cache index, checks each clear in order
 and reads everything back. The FPGA serializes each double-entry TB
 clear into two writes while holding the microinstruction. This is a
 functional implementation of the loop, without original phase timing.
 The cache exposes longword fills, lookups and index invalidation.
 Write-through, I/O snooping and CMI arbitration still need integration.
 
-CI uses synthetic words. The local run uses 34 rows from PDF pages
-134–135, 145–147, 872 and 874. The UART tests check address selection
-and write strobes. Serial data transfer and the downstream effects of
-reset still need integration. The engine implements selected data paths
-and does not yet execute from address zero or print a console prompt.
-Service inputs are inactive and a parity fault stops retirement.
+### Serial console
+
+The test follows the HALT path through the console routines. It samples
+the serial pin at the middle of each bit and requires CR LF, eight PC
+digits, two spaces, two halt digits, CR LF and the prompt.
+
+```text
+00000000  16
+>>>
+```
+
+It then sends E5 hex into the receiver and checks that the microcode
+reads the byte, strips parity and leaves 65 hex in TEMP5 at entry 0A2E.
+The transmitter uses 8N1 with a configurable clock divisor. Ready stays
+low until the stop bit completes. The receiver supplies a one-byte
+valid/take interface. The test uses eight clocks per bit for speed.
+
+CI uses synthetic operations. The local run uses 91 rows from PDF pages
+134–135, 145–147, 152–154, 165, 194–199, 202, 507, 872–874 and 1165.
+The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
+(MSRC B) and the one at 088E as WX_S using the source operations.
+At 08C1 the printed destination is 0FE7. This differs from the local
+source transcription. These checks do not establish a bit-exact ROM.
+
+The engine still needs reset-address startup, microverification, full
+console command handling, interrupt service, TU58 data and hardware
+integration. Tests supply zero for the memory status register and
+exercise an unlocked panel with no timer service. A parity fault stops
+retirement.
 
 `python3 tools/cmt098.py --survey scan.txt` reports candidate rows in
 page-prefixed OCR text. Even a unique match with good parity can contain

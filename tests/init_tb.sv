@@ -17,7 +17,15 @@ module init_tb;
     wire commit, flag1, clear_tb, clear_cache;
     wire [31:0] va, d, tb_address;
     wire [4:0] step_count;
-    ka750_engine #(.IMAGE("build/init.hex")) engine(
+    wire rx_take, tx, tx_ready;
+    localparam BIT_CLOCKS=8;
+    reg rx=1;
+    wire rx_valid, framing, overrun;
+    wire [7:0] rx_data;
+    ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(.take(rx_take),
+        .data(rx_data), .valid(rx_valid), .*);
+    ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
+        .memscr(32'b0),
         .ird_address(11'b0), .ird_count(3'b0), .*);
 
     reg seed=0, probe=0;
@@ -35,6 +43,26 @@ module init_tb;
         .address(clear_cache ? va[23:0] : test_address[23:0]), .data_in(test_address),
         .ready(cache_ready), .hit(hit), .tag_fault(cache_fault),
         .data_fault(byte_fault), .data_out(cache_data));
+    // Sample the pin at the middle of each serial bit, independent
+    // of the transmitter state, WBUS and internal write strobes.
+    localparam [8*19-1:0] EXPECTED = {8'h0d,8'h0a,"00000000  16",8'h0d,8'h0a,">>>"};
+    integer count=0, sample=0;
+    reg [7:0] decoded;
+    always @(negedge clk) begin
+        if (sample == 0) begin
+            if (tx === 0) sample=1;
+        end else begin
+            if (sample == BIT_CLOCKS/2 && tx !== 0) $fatal(1,"short start");
+            if (sample % BIT_CLOCKS == BIT_CLOCKS/2 && sample >= BIT_CLOCKS &&
+                sample < 9*BIT_CLOCKS) decoded[sample/BIT_CLOCKS-1]=tx;
+            if (sample == 9*BIT_CLOCKS+BIT_CLOCKS/2) begin
+                if (tx !== 1 || count >= 19 || decoded !== EXPECTED[(18-count)*8 +: 8])
+                    $fatal(1,"serial byte %d got %h at %h",count,decoded,address);
+                count=count+1;
+                sample=0;
+            end else sample=sample+1;
+        end
+    end
     task tick;
         begin #5 clk=1; #5 clk=0; end
     endtask
@@ -149,14 +177,39 @@ module init_tb;
         if (pc !== 2) $fatal(1,"PC before HALT");
         execute('h807,0,1,'h16);
         if (address !== 1 || fpd_offset !== 'h16) $fatal(1,"console entry");
-        advance=0; verify_memory(0);
+        cycles=0;
+        while ((count < 19 || address !== 'h964) && cycles<5000) begin
+            if (parity_error !== 0 || present !== 1)
+                $fatal(1,"console fetch %h",address);
+            if ($test$plusargs("trace"))
+                $display("%h %h %h %h %h %h",address,wbus,step_count,depth,engine.mbus,engine.rbus);
+            tick(); cycles=cycles+1;
+        end
+        advance=0;
+        repeat(10*BIT_CLOCKS) tick();
+        if (count !== 19 || address !== 'h964 || pc !== 0 || depth !== 2)
+            $fatal(1,"console output incomplete %d at %h",count,address);
+        verify_memory(0);
+        // Send a character with parity set, while the microcode polls.
+        advance=1;
+        rx=0; repeat(BIT_CLOCKS) tick();
+        for(i=0;i<8;i=i+1) begin
+            rx=(8'he5 >> i) & 1;
+            repeat(BIT_CLOCKS) tick();
+        end
+        rx=1;
+        for(i=0;i<32 && address !== 'ha2e;i=i+1) tick();
+        if (address !== 'ha2e || engine.scratch[5] !== 32'h65 ||
+            rx_valid !== 0 || framing !== 0 || overrun !== 0 || depth !== 2)
+            $fatal(1,"console receive %h data %h",address,engine.scratch[5]);
+        reset=1; tick(); reset=0;
         advance=1;
         for(i=0;i<4;i=i+1) begin
             panel_action=i[1:0];
             enter('h81e); execute('h81e,0,1,2);
             if (address !== 'h804+i) $fatal(1,"action %d",i);
         end
-        $display("PASS INIT 081D to console entry 0001, TB/cache, PSL/ASTLVL, PRINIT, 768 IOINIT cycles and UART strobes");
+        $display("PASS INIT 081D through TB/cache, PRINIT, IOINIT, serial PC, halt code and prompt");
         $finish;
     end
 endmodule

@@ -1,5 +1,6 @@
 """Synthetic CCS contents for the sequencer bench. No DEC ROM required."""
 import sys
+from console_image import console_program
 
 
 def encode(target, but=0, push=False, literal=False):
@@ -36,7 +37,7 @@ def init_rows():
     # Synthetic operations exercise the same register paths and call sites.
     # Unimplemented fields stay clear. These are not firmware words.
     def u(target, op=2, **fields):
-        offsets = dict(push=14, bus=20, data=31, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
+        offsets = dict(push=14, bus=20, data=31, size=40, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
         value = target | (op << 25)
         for field, operand in fields.items():
             value |= operand << offsets[field]
@@ -81,6 +82,7 @@ def init_rows():
         0x87e: u(0x87f, 0x12, lit=1, data=192, alp=0x370, rot=0x34),
         0x87f: u(0x829, 0x16, lit=1, data=64, alp=0x370, rot=0x34, but=0x12),
     }
+    program.update(console_program(u))
     for address, value in program.items():
         groups = f'{value:021X}'
         print(f'1 U {address:04X},' + ','.join(groups[i:i+4] for i in range(0, 21, 4)))
