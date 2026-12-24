@@ -31,3 +31,8 @@ class NativeDpmTranscriptTest(unittest.TestCase):
                       b'AF,\r\nPOWER ON ACTION IS HALT\r\nB0,\r\nMIC>')
         self.assertEqual(monitor_result(transcript,0xAD,0xB0),([0xAD,0xAE,0xAF,0xB0],True))
         self.assertFalse(monitor_result(transcript.replace(b'DEVICE A',b'DEVICE B'),0xAD,0xB0)[1])
+
+    def test_wcs_absence_is_only_expected_at_test_092(self):
+        transcript = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n91,92,\r\nWCS NOT INSTALLED\r\n\r\nMIC>'
+        self.assertEqual(monitor_result(transcript,0x91,0x92,True),([0x91,0x92],True))
+        self.assertFalse(monitor_result(transcript.replace(b'92,\r\n',b'93,\r\n'),0x91,0x93,True)[1])

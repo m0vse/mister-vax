@@ -645,3 +645,6 @@ another read lock from the CPU. CMK keeps that pending CMI function
 while the microcode increments a scratch register. The counter follows
 the binary and set-only modes in DC623 p.124. The original monitor
 accepted the timeout count and the preceding machine-check results.
+The subsequent 08D–091 tests complete with the same RTL. Test 092
+reports the optional writable control store is absent. CI records that
+outcome as a skipped hardware diagnostic.

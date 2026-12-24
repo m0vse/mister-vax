@@ -45,6 +45,8 @@ def monitor_result(transcript, start, end, mic_board=False):
         # ECKAC announces each physical array before exercising it.
         body = body.replace(b'81,\r\nTESTING ARRAY 0\r\n', b'81,\r\n', 1)
         body = body.replace(b'85,\r\nTESTING ARRAY 1\r\n', b'85,\r\n', 1)
+        # 092 reports a skip when the optional writable store is absent.
+        body = body.replace(b'92,\r\nWCS NOT INSTALLED\r\n',b'92,\r\n',1)
     else:
         # ECKAB AD–AF report the front-panel configuration used by the
         # native bench before returning to the normal diagnostic markers.
@@ -152,6 +154,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
               'terminal': transcript.decode('ascii', errors='replace')}
     if pcs_probe is not None:
         report['pcs_absent_probe']=pcs_probe
+    if mic_board and 0x92 in tokens and b'92,\r\nWCS NOT INSTALLED\r\n' in transcript:
+        report['skipped_tests']={'092':'WCS NOT INSTALLED'}
     if repeat_count>1:
         report['attempts']=attempts
     for directory in ('rdm','rom','diagnostics','panel'):
