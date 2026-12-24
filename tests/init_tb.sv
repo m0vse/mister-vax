@@ -25,6 +25,24 @@ module init_tb;
         tu58_data <= wbus;
         cold_writes <= cold_writes+1;
     end
+    wire memory_request, memory_write, unsupported;
+    wire [31:0] memory_address, memory_write_data;
+    reg [31:0] ram [0:524287];
+    integer delay_count=0, transfers=0;
+    wire memory_ready = delay_count == 6;
+    wire [31:0] memory_read_data = ram[memory_address[20:2]];
+    always @(posedge clk) begin
+        if (memory_request) begin
+            if (memory_address !== 32'h001ffffc || memory_write !== (transfers==0) ||
+                (memory_write && memory_write_data !== 32'hdeadbeef) || commit !== 0)
+                $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
+            if (memory_ready) begin
+                if (memory_write) ram[memory_address[20:2]] <= memory_write_data;
+                transfers <= transfers+1;
+                delay_count <= 0;
+            end else delay_count <= delay_count+1;
+        end else if (delay_count != 0) $fatal(1,"request withdrawn");
+    end
     localparam BIT_CLOCKS=8;
     reg rx=1;
     wire rx_valid, framing, overrun;
@@ -55,7 +73,8 @@ module init_tb;
     localparam EXPECTED = {8'h0d,8'h0a,"00000000  16",8'h0d,8'h0a,">>>H",8'h0d,8'h0a,
         ">>>E/G 5",8'h0d,8'h0a,"      G      00000005      00000000",8'h0d,8'h0a,
         ">>>D/G 5 1234ABCD",8'h0d,8'h0a,">>>E/G 5",8'h0d,8'h0a,
-        "      G      00000005      1234ABCD",8'h0d,8'h0a,">>>"};
+        "      G      00000005      1234ABCD",8'h0d,8'h0a,">>>D/P 1FFFFC DEADBEEF",8'h0d,8'h0a,">>>E/P 1FFFFC",8'h0d,8'h0a,
+        "      P      001FFFFC      DEADBEEF",8'h0d,8'h0a,">>>"};
     localparam NBYTES = $bits(EXPECTED)/8;
     integer count=0, sample=0;
     reg [7:0] decoded;
@@ -243,6 +262,10 @@ module init_tb;
         command("d/g 5 1234abcd",5);
         if (engine.scratch[29] !== 32'h1234abcd) $fatal(1,"GPR5 deposit");
         command("E/G 5",42);
+        command("D/P 1FFFFC DEADBEEF",5);
+        if (ram[524287] !== 32'hdeadbeef) $fatal(1,"physical deposit");
+        command("E/P 1FFFFC",42);
+        if (transfers !== 2) $fatal(1,"expected two transfers, got %d",transfers);
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;
@@ -251,7 +274,7 @@ module init_tb;
             enter('h81e); execute('h81e,0,1,2);
             if (address !== 'h804+i) $fatal(1,"action %d",i);
         end
-        $display("PASS INIT 081D through TB/cache, PRINIT, IOINIT, serial H, E/G, D/G and 1234ABCD readback");
+        $display("PASS INIT 081D through TB/cache, PRINIT, IOINIT, serial H, E/G, D/G, D/P and E/P with delayed memory");
         $finish;
     end
 endmodule

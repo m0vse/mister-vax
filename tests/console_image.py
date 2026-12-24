@@ -210,3 +210,23 @@ def register_program(u):
         program[0x9dc + buf//2] = u(done, msrc=buf, rot=22, alp=0x124, but=0x28)
         program[done] = u(2, but=2)
     return program
+
+
+def physical_program(u):
+    return {
+        # Select physical space and turn off translation.
+        0x9a6: u(0x9b6, msrc=6, rot=28, alp=0x120, but=0x28),
+        0x9b7: u(0xa0a, msrc=6, spw=3, rot=28, alp=0x124),
+        0xa0a: u(0x9b8, 0x30, rot=22, alp=0x370),
+        0x9b8: u(0x934, spw=3, msrc=8, rot=22, data=54 << 3, alp=0x3e4, push=1),
+        # Deposit an aligned longword, then advance the default address.
+        0x93c: u(0x937, 0x25, spw=2, msrc=1, data=7 << 3, rot=22, alp=0x124),
+        0x937: u(0x8d0, spw=2, msrc=9, data=9 << 3, rot=22, alp=0x124, but=8),
+        0x8d8: u(0x943, 0x2e, msrc=3, rot=22, alp=0x124, bus=0x18, size=2),
+        0x943: u(0x8af, spw=2, msrc=7, data=10 << 3, rot=28, size=2, alp=0x110),
+        # Read into MDR while calculating the next address from D.
+        0x938: u(0x8da, spw=3, msrc=10, data=ord('P'), lit=1, rot=0x30, alp=0x370),
+        0x8da: u(0x8df, 0x30, msrc=8, rot=14, alp=0x370),
+        0x8df: u(0x8c0, spw=2, msrc=9, data=9 << 3, rot=22, alp=0x124, but=8),
+        0x8c8: u(0x8f8, spw=2, data=10 << 3, rot=28, size=2, alp=0x310, bus=0x10),
+    }

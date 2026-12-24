@@ -27,6 +27,8 @@ test: build/control.hex init
 	vvp build/store
 	iverilog -g2012 -s cache_tb -o build/cache rtl/ka750/ka750_cache.v tests/cache_tb.sv
 	vvp build/cache
+	iverilog -g2012 -s memory_port_tb -o build/memory rtl/ka750/ka750_memory_port.v tests/memory_port_tb.sv
+	vvp build/memory
 	iverilog -g2012 -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
 	vvp build/control
 

@@ -13,6 +13,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire rx_take, tx, tx_ready,
     input wire [31:0] memscr, tu58_data,
     output wire tu58_read, memscr_write,
+    output wire memory_request, memory_write, unsupported,
+    output wire [31:0] memory_address, memory_write_data,
+    input wire memory_ready,
+    input wire [31:0] memory_read_data,
     input wire panel_halt,
     input wire [10:0] ird_address,
     input wire [2:0] ird_count,
@@ -34,6 +38,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [13:0] branch_mask, flow_mask;
     wire [5:0] but_code;
     wire execute_enable = advance && !reset && !external_enable && present && !parity_error;
+    wire retire;
+    ka750_memory_port memory(
+        .clk(clk), .reset(reset), .execute(execute_enable),
+        .bus_op(word[24:20]), .wctrl(word[30:25]), .size(word[41:40]),
+        .va(va), .wbus(wbus), .driven(driven), .retire(retire),
+        .unsupported(unsupported), .request(memory_request), .writing(memory_write),
+        .location(memory_address), .write_data(memory_write_data), .ready(memory_ready));
+
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
     assign branch_mask = but_code == 6'h34 ?
@@ -55,7 +67,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
-        if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
+        if (memory_request && memory_ready && !memory_write) mdr <= memory_read_data;
+        else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
         if (commit && driven && word[70:69] == 3)
@@ -98,7 +111,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     ka750_flow flow(
-        .clk(clk), .reset(reset), .execute(execute_enable), .word(word),
+        .clk(clk), .reset(reset), .execute(retire), .word(word),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(memscr), .status_data(status_data),
         .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),

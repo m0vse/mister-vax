@@ -95,8 +95,19 @@ receiver, checks the serial transcript and checks the R5 write.
 >>>D/G 5 1234ABCD
 >>>E/G 5
       G      00000005      1234ABCD
+>>>D/P 1FFFFC DEADBEEF
+>>>E/P 1FFFFC
+      P      001FFFFC      DEADBEEF
 >>>
 ```
+
+The physical test connects the CPU memory port to a simulated 2 MiB
+array. It checks the last aligned longword and delays acknowledgement
+for six clocks. The port implements BUS 10 and 18 hex for untranslated
+aligned longwords (EK-KA750-TD-002 pp. 2-133 to 2-135). It holds a
+request until acknowledgement and records completion across a CPU
+pause. Unsupported sizes and alignments stall pending trap integration.
+The array has no board connection, CMI arbitration or ECC yet.
 
 The microcode uses the TU58 CSR during command entry. The bench
 supplies a sample CSR and checks that the cold-start bit clears while
@@ -106,8 +117,8 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 177 rows from PDF pages
-134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 183,
+CI uses synthetic operations. The local run uses 189 rows from PDF pages
+134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
 188–190, 194–200, 202, 507, 872–874 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
