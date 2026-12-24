@@ -48,7 +48,9 @@ module ka750_ms750_control #(parameter BOOT_ROM_FILE="rom/ka750_boot.hex")(
     wire [31:0] write_mask={{8{byte_enable[3]}},{8{byte_enable[2]}},
                            {8{byte_enable[1]}},{8{byte_enable[0]}}};
     // Original 16K-chip arrays occupy two 128 KB segments when full.
-    // Later 64K/256K-chip controllers use the extended slot encodings.
+    // MP01404 MU14 E70/E71, ECKAC3 V08 lines 6452–6455 and 6817–6820.
+    // A 1 MB array reads 10 on both controllers. Only L0022 repurposes
+    // 01 (128 KB on earlier controllers) for a 4 MB array.
     always_comb begin
         chip_size=0;
         case(ram_bytes)
@@ -57,8 +59,8 @@ module ka750_ms750_control #(parameter BOOT_ROM_FILE="rom/ka750_boot.hex")(
             24'h080000: memory_present=16'h000f;
             24'h100000: memory_present=16'h00ff;
             24'h200000: memory_present=16'hffff;
-            24'h400000: begin chip_size=1;memory_present=16'h0055;end
-            24'h800000: begin chip_size=1;memory_present=16'h5555;end
+            24'h400000: begin chip_size=1;memory_present=16'h00aa;end
+            24'h800000: begin chip_size=1;memory_present=16'haaaa;end
             24'he00000: begin chip_size=2;memory_present=16'haaa5;end
             default: memory_present=0;
         endcase

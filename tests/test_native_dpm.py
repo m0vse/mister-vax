@@ -56,6 +56,19 @@ class NativeDpmTranscriptTest(unittest.TestCase):
             self.assertFalse(check(bad)[1])
         self.assertEqual(check(banner+b'01,02,\r\n?ERROR: 005C\r\nMIC>'),([1,2],False))
 
+    def test_l0016_inventory_matches_installed_arrays(self):
+        banner = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n7A,7B,7C,'
+        for mb in (4,8):
+            slots = b''.join(f"SLOT[{i}] = {'1MB' if i<mb else 'EMPTY'}\r\n".encode()
+                             for i in range(8))
+            data = banner+b'\r\nMEMORY CONTROLLER = L0016\r\n'+slots+b'\r\nMIC>'
+            def check(text):
+                return monitor_result(text,0x7a,0x7c,mic_board=True,ram_mb=mb)[1]
+            self.assertTrue(check(data))
+            for bad in (data.replace(b'1MB',b'128KB'),data.replace(b'L0016',b'L0011'),
+                        banner+b'\r\nMIC>',data.replace(b'7A,',b'')):
+                self.assertFalse(check(bad))
+
     def test_plain_di_mic_tape_requires_all_markers_and_terminal_pass(self):
         banner = b'MIC>DI\r\n\r\nECKAA-V08.05  MIC(L0003)-V07.03\r\n'
         markers = b''.join(f'{n:02X},'.encode() for n in range(1,0x93))

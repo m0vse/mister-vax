@@ -15,6 +15,34 @@ arrays (maximum 2 MB). L0016 configurations reach 8 MB; the L0022 upgrade reache
 14 MB using two 4 MB arrays and six 1 MB arrays. These are installed capacities,
 not a claim that each controller's complete gate array has been reconstructed.
 
+## Tape 2 and installed capacity
+
+For the original BE-S030M-DE tape use 2, 4 or 8 MB. At 8 MB, ECKAC
+V07.03 test 7C should report L0016 and eight 1 MB slots. At 4 MB
+the first four slots contain 1 MB each and the remaining four are empty.
+MP01404 sheet MU14 (PDF p.19) routes one pair of presence signals per
+slot to CSR2. ECKAC3 V08 lines 6444–6455 decode each pair as 00 empty,
+01 for 128 KB, 10 for 1 MB and 11 for 256 KB. The L0022 decoder on
+lines 6817–6820 reuses 01 for 4 MB. V07.03 lacks that decoder.
+
+At 14 MB, stop before test 7A on this tape. It deliberately issues a
+physical write to what it assumes is missing memory. RTEMP5 in the
+preserved ECKAC.EXE at offset 0x10597 holds 0x00800000, which is valid
+RAM at this capacity. That write can overwrite a longword. It completes
+normally and the expected write-error interrupt never occurs, giving
+0037 with 00000015 / 00000115. DEC's V08 listing (fiche 3 N12 lines
+6148–6152 and 6220) uses 0x00F10000 instead. Changing only that address
+in a temporary simulation copy allowed 7A to pass at 14 MB. The
+preserved media and the hardware address decoder are unchanged.
+
+The CI runs use the original cartridge through the UART and check both
+the selected byte count and the firmware's complete slot inventory.
+
+```sh
+python3 scripts/run_native_dpm.py 7a 7c --mic-board --ram-mb 4 --serial-console
+python3 scripts/run_native_dpm.py 7a 7c --mic-board --ram-mb 8 --serial-console --reuse
+```
+
 ## Console check
 
 Start **F12 → Start VAX ROM console**, then type:

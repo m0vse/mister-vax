@@ -34,7 +34,7 @@ def compile_monitor(output, real_tape_timing=False):
 FPA_ABSENT = b'\r\nTEST SKIPPED; FPA NOT PRESENT\r\n'
 
 
-def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, full_pass=False):
+def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, full_pass=False, ram_mb=2):
     """Check the selected board, ordered markers and command-specific completion."""
     board = rb'DPM\(L0002\)'
     if mic_board:
@@ -43,13 +43,18 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, ful
         board = rb'RDM\(L0006\)'
     banner = re.search(board+rb'-V[0-9.]+\r\n', transcript)
     body = transcript[banner.end():] if banner else b''
-    expected_wcs = (not mic_board or end!=0x92 or b'92,\r\nWCS NOT INSTALLED\r\n' in body)
+    expected_reports = (not mic_board or end!=0x92 or b'92,\r\nWCS NOT INSTALLED\r\n' in body)
     if mic_board:
-        # ECKAC 07C identifies the installed memory. The MiSTer diagnostic
-        # bench uses the 2 MB configuration with eight 256 KB slots.
-        memory_report = b'\r\nMEMORY CONTROLLER = L0011\r\n' + b''.join(
-            f'SLOT[{slot}] = 256KB\r\n'.encode() for slot in range(8))
-        body = body.replace(b'7C,'+memory_report,b'7C,\r\n',1)
+        # ECKAC V07.03 understands L0011 and L0016. Leave unknown
+        # configurations (including its L0022 misidentification) visible.
+        if ram_mb in (2,4,8):
+            controller = 'L0011' if ram_mb==2 else 'L0016'
+            sizes = ['256KB']*8 if ram_mb==2 else ['1MB']*ram_mb+['EMPTY']*(8-ram_mb)
+            memory_report = f'7C,\r\nMEMORY CONTROLLER = {controller}\r\n'.encode() + b''.join(
+                f'SLOT[{slot}] = {size}\r\n'.encode() for slot,size in enumerate(sizes))
+            if ram_mb in (4,8) and start<=0x7c<=end and memory_report not in body:
+                expected_reports = False
+            body = body.replace(memory_report,b'7C,\r\n',1)
         # ECKAC reports the boundaries of the physical array tests.
         body = body.replace(b'81,\r\nTESTING ARRAY 0\r\n', b'81,\r\n', 1)
         body = body.replace(b'84,\r\nFINISHED ARRAY 0\r\n', b'84,\r\n', 1)
@@ -88,7 +93,7 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, ful
         if complete:
             body = body[:end_marker.start()] + b'MIC>'
     tokens = [int(t,16) for t in re.findall(rb'(?<![0-9A-F])([0-9A-F]{2,3}),', body)]
-    quiet = (complete and expected_wcs and re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
+    quiet = (complete and expected_reports and re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
              and tokens == list(range(start,end+1)))
     return tokens, quiet
 
@@ -122,7 +127,7 @@ def wcs_absent_probe(log):
             'events':selected}
 
 
-def session_results(log, spans, mic_board=False, rdm_board=False):
+def session_results(log, spans, mic_board=False, rdm_board=False, ram_mb=2):
     """Check each original monitor reply against its own requested range."""
     sections = re.split(r'^MIC ATTEMPT START (\d+)$', log, flags=re.M)[1:]
     if sections[::2] != [str(i+1) for i in range(len(spans))]:
@@ -130,7 +135,7 @@ def session_results(log, spans, mic_board=False, rdm_board=False):
     attempts = []
     for (start,end), section in zip(spans, sections[1::2]):
         output = bytes.fromhex(''.join(re.findall(r'^TERM ([0-9a-fA-F]{2})$',section,re.M)))
-        printed, completed = monitor_result(output,start,end,mic_board,rdm_board)
+        printed, completed = monitor_result(output,start,end,mic_board,rdm_board,ram_mb=ram_mb)
         probe = pcs_absent_probe(section) if start==1 and not (mic_board or rdm_board) else None
         if mic_board and end==0x92:
             completed = completed and wcs_absent_probe(section)['passed']
@@ -143,7 +148,8 @@ def session_results(log, spans, mic_board=False, rdm_board=False):
 
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
-             initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=(), serial_console=False, full_pass=False):
+             initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=(), serial_console=False,
+             full_pass=False, ram_mb=2):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
@@ -158,6 +164,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     command = [str(executable), f'+MIC_START={start:X}', f'+MIC_END={end:X}',
                f'+CYCLE_LIMIT={cycle_limit}', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}',
                f'+MIC_REPEAT={repeat_count}']
+    selection = {2:0,4:5,8:6,14:7}[ram_mb]
+    command.append(f'+RAM_SELECTION={selection}')
     if full_pass:
         command.append('+MIC_FULL_PASS')
     if before:
@@ -191,7 +199,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     log = log_path.read_text(errors='replace')
     transcript = bytes(int(byte, 16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', log, re.M))
     (folder/'terminal.txt').write_bytes(transcript)
-    tokens, quiet = monitor_result(transcript, start, end, mic_board, rdm_board, full_pass)
+    tokens, quiet = monitor_result(transcript, start, end, mic_board, rdm_board, full_pass, ram_mb)
     if serial_console:
         serial = bytes.fromhex(''.join(re.findall(r'^SERIAL TX ([0-9a-fA-F]{2})$', log, re.M)))
         (folder/'serial.txt').write_bytes(serial)
@@ -201,7 +209,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     spans = [(t,t) for t in before] + [(start,end)]*repeat_count
     attempts = []
     if len(spans)>1:
-        attempts = session_results(log,spans,mic_board,rdm_board)
+        attempts = session_results(log,spans,mic_board,rdm_board,ram_mb)
         quiet = len(attempts)==len(spans) and all(attempt['passed'] for attempt in attempts)
     loaded_path = folder/'rdm-loaded.mem'
     loaded = bytes.fromhex(loaded_path.read_text()) if loaded_path.exists() else b''
@@ -212,12 +220,14 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     wcs_probe = wcs_absent_probe(log) if mic_board and end==0x92 else None
     if wcs_probe is not None:
         quiet = quiet and wcs_probe['passed']
-    passed = ((pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
+    ram_verified = re.search(rf'^RAM CONFIG {ram_mb<<20:06x}$',log,re.M|re.I) is not None
+    passed = (ram_verified and (pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
               and quiet and (not initialize_cpu or 'MIC CPU INITIALIZED' in log))
     report = {'status': 'passed' if passed else 'failed',
               'source_revision': inputs['source_revision'],
               'generated_source_sha256': inputs['generated_source_sha256'],
               'start': f'{start:03X}', 'end': f'{end:03X}', 'passed': passed,
+              'ram_mb': ram_mb, 'ram_verified': ram_verified,
               'cartridge': tape_name,
               'cartridge_sha256': sha256(tape),
               'command_phase_offset_cycles': phase_offset,
@@ -273,6 +283,7 @@ def main():
     parser.add_argument('--timeout', type=int, default=3600)
     parser.add_argument('--cycle-limit', type=int, default=500000000,
                         help='Maximum host-clock cycles before a diagnostic times out')
+    parser.add_argument('--ram-mb',type=int, choices=(2,4,8,14),default=2)
     args = parser.parse_args()
     if args.full_pass:
         if args.required or args.before or args.start is not None or args.end is not None or args.rdm_board or args.repeat!=1:
@@ -315,6 +326,8 @@ def main():
     folder = ROOT/'reports/mister'/('native-mic-board' if args.mic_board else 'native-dpm')
     if args.rdm_board:
         folder = ROOT/'reports/mister/native-rdm-board'
+    if args.ram_mb!=2:
+        folder = folder/f'ram-{args.ram_mb}mb'
     if args.full_pass:
         folder = folder/'full-pass'
     if args.before:
@@ -344,7 +357,7 @@ def main():
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
-                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console,args.full_pass) for start,end in spans]
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console,args.full_pass,args.ram_mb) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

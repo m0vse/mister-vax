@@ -69,6 +69,13 @@ integer range_mode=0;
 longint cycle_limit=130000000,cycles=0;
 integer f,i,x,y;
 integer b_edges=0,m_edges=0;
+integer ram_selection;
+always @(posedge dut.machine.host_clk) if(range_mode && $test$plusargs("MIC_TRACE") &&
+    dut.machine.ram_request && dut.machine.ram_ready)
+ $display("MIC RAM PA=%06h WRITE=%b DATA=%08h STATUS=%b",
+    {dut.machine.ram_word_address,2'b0},dut.machine.ram_write,dut.machine.ram_write_data,
+    dut.machine.ram_response_status);
+
 // ECKAC V07.03 092 (V08 listing lines 7687–7719). Observe the
 // address and following data at the same boundary as the CMI slave.
 reg wcs_address_seen=0;
@@ -368,7 +375,10 @@ initial begin
   force dut.machine.execution.manual_wh_strobe=1'b0;
   dut.pll.pixel_enabled=0;
  end
+ if($value$plusargs("RAM_SELECTION=%d",ram_selection))
+  dut.hps_io.controls[14:12]=ram_selection[2:0];
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
+ $display("RAM CONFIG %06h",dut.ram_bytes);
  if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
  if(dut.cartridge_present)$fatal(1,"Slot must be empty at cold boot");
  if($test$plusargs("MIC_INITIALIZE_CPU"))begin
