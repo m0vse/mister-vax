@@ -11,6 +11,7 @@ module utr_vector_tb;
     reg bus_error;
     integer i;
     dc628_utr dut(.micro_vector_out_h(out),.do_srvc_l(service_l),.msrc_xb_h(msrc_xb));
+    reg [22:1] requests;
     initial begin
         // Isolate the output drivers from the independently tested latch and
         // priority encoder. No force is applied to the output being checked.
@@ -40,6 +41,18 @@ module utr_vector_tb;
                 $fatal(1,"UTR XB bus-error priority input case=%0d",i);
         end
         $display("PASS: UTR MSRC and BUT XB bus-error inputs, every XB status and trap combination");
+        // DC628 Table 1. A miss must outrank ACV, even when both
+        // arrive on the first fetch after MTPR MAPEN.
+        force dut.utrap_pri_enc_h=requests;
+        for(i=1;i<16;i=i+1) begin
+            requests={i[3:0],18'b0}; #2;
+            if(dut.utr_trap_pri_h!==(i[0]?19:i[1]?20:i[2]?21:22))
+                $fatal(1,"BUT XB request priority %b",i[3:0]);
+            if(i==12 && dut.uvector_d_h!==4'h9)
+                $fatal(1,"Concurrent BUT XB TB miss and ACV must vector to 9");
+        end
+        release dut.utrap_pri_enc_h;
+        $display("PASS: DC628 simultaneous BUT XB microtraps");
         $finish;
     end
     initial begin #2000; $fatal(1,"UTR vector timeout"); end

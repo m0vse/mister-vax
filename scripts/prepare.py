@@ -837,6 +837,13 @@ def prepare(model):
                               "reg [1:0] stat_hold_h = 2'b0;\n    wire [1:0] stat_h = status_val_h ? status_h : stat_hold_h;")
             text=replace_once(text,'`LATCH_P( status_val_h, status_h, stat_h )',
                               '`LATCH_P( status_val_h, status_h, stat_hold_h )')
+            # DC628 pp.391–392 and 397: BUT XB exceptions form the
+            # lowest four inputs of the same priority encoder. Ignore
+            # lower-priority requests even when they arrive together.
+            for priority in (19, 20, 21):
+                # normalize_literals has already stripped leading zeroes.
+                low = '1' + '0' * (priority - 1) + ": utr_trap_pri_h"
+                text = replace_once(text, "22'b" + low, "22'b" + 'z' * (22 - priority) + low)
             # DC628 pp.385–389: LOST ERROR requires an already registered
             # bus error and a new SET pulse. Keep the prior B-clock state
             # across an entire SET pulse when FPGA memory stretches STATUS VAL.

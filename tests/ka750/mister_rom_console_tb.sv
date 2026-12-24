@@ -305,7 +305,7 @@ module mister_rom_console_tb #(
     endtask
     function [7:0] scan(input [7:0] ch);
         case(ch)
-            "D":scan=8'h23;"E":scan=8'h24;"G":scan=8'h34;"A":scan=8'h1c;"S":scan=8'h1b;
+            "I":scan=8'h43;"D":scan=8'h23;"E":scan=8'h24;"G":scan=8'h34;"A":scan=8'h1c;"S":scan=8'h1b;
             "L":scan=8'h4b;"P":scan=8'h4d;"W":scan=8'h1d;"B":scan=8'h32;"C":scan=8'h21;"F":scan=8'h2b;
             "O":scan=8'h44;"V":scan=8'h2a;"M":scan=8'h3a;"X":scan=8'h22;"T":scan=8'h2c;"R":scan=8'h2d;
             ".":scan=8'h49;":":scan=8'h4c;
@@ -671,6 +671,22 @@ module mister_rom_console_tb #(
         command("S 1000","00001006  06");
         command("E/G 0","00000000      89ABCDEF");
         command("E/G 8","00000008      0000EBA2");
+        // A P0 instruction crosses into mapped execution after MTPR
+        // #1,MAPEN. The first fetch must refill the TB before checking
+        // protection. P0BR + 4*3F6 = 8021B89C, whose system PTE is at
+        // 1FFF70. The P0 page and system page 127 alias physical page 3F6.
+        command("D/I C 1FBC00",">>>");
+        command("D/I D 1100",">>>");
+        command("D/I 8 8021A8C4",">>>");
+        command("D/I 9 400",">>>");
+        command("D/G E 35FC",">>>");
+        command("D/P/L 1FFF70 B0000FE0",">>>");
+        command("D/P/L 1FC09C F00003F6",">>>");
+        command("D/P/L 7ECA4 173801DA",">>>"); // MTPR and JMP
+        command("D/P/L 7ECA8 024EAD9F",">>>"); // absolute 80024EAD
+        command("D/P/L 7ECAC 80",">>>");       // HALT at 7ECAD
+        command("S 7ECA4","80024EAE  06");
+        $display("PASS mapped P0 refill and system-space jump");
         // Capacity changes must hold the slow CPU in reset until DDR clear
         // completes. Capture above preserves the useful console transcript.
         dut.hps_io.controls[14:12]=1;repeat(8) @(negedge clk);
