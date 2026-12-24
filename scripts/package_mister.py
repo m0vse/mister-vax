@@ -96,9 +96,11 @@ def validate_inputs(fit,diagnostics,run,allow_feature_build=False):
             if directory=='native-mic-board' and native.get('cartridge')!='BE-S030M-DE.TAP':
                 raise ValueError('Native MIC span evidence has the wrong cartridge')
             if directory=='native-dpm' and start==1:
-                probe=native.get('pcs_absent_probe',{})
-                if probe.get('passed') is not True or probe.get('vector')!='0028' or int(probe.get('bus_error_register','0'),16)&0x0f000000!=0x0a000000:
-                    raise ValueError('Missing original PCS-absent machine-check evidence')
+                probe=native.get('pcs_installed_probe',{})
+                if probe.get('passed') is not True or [event.upper() for event in probe.get('transactions',[])]!=[
+                        'PCS WRITE F08000 000AAAAA','PCS READ F08000 000AAAAA',
+                        'PCS WRITE F0C000 00000001','PCS BITMAP 8192 END F07FFC','PCS WRITE F0C000 00000000']:
+                    raise ValueError('Missing original PCS readback and bitmap sweep evidence')
     if not (fit/'vax750.rbf').stat().st_size:raise ValueError('Empty RBF')
     return inputs,result,rom,suite
 

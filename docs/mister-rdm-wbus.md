@@ -122,7 +122,21 @@ The native board regression exercises all four control modes, and the
 original monitor range regression exercises the failure boundary.
 
 
+## PCS probe with L0008 installed
+
+ECKAB1 lines 121–157 and 258–292 write 000AAAAA to F08000 and read
+back the low 20 bits. A write-only model took the machine check on
+the later read, giving BER 08000000 instead of the absent-board write
+fault 0A000000. The programming port now reads the four physical
+slices independently of the sequencer fetch port. For a present PCS,
+lines 192–253 initialize all 8192 patch bits to one. The bench checks
+that each transfer is a longword in increasing address order through
+F07FFC and observes the enable and disable writes to F0C000.
+
 ## PCS probe with no L0008 installed
+
+Use `python3 scripts/run_native_dpm.py 1 1 --no-pcs` to leave the
+programming interface disconnected for the absent-board regression.
 
 ECKAB test 001 (PDF pp.59–64) expects an absent optional PCS to generate
 a machine check and the masked Bus Error Register value 0A000000. The

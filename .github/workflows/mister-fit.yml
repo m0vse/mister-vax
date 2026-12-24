@@ -233,6 +233,9 @@ jobs:
         env:
           SUITE: ${{ matrix.suite }}
         run: python scripts/run_native_dpm.py "${SUITE##*-}" --mic-board --cycle-limit 1400000000 --timeout 4500
+      - name: Original machine check probe with the optional PCS removed
+        if: matrix.suite == 'native-dpm-2'
+        run: python scripts/run_native_dpm.py 1 1 --no-pcs
       - name: Original PCS probe with varied RDM and DDR timing
         if: matrix.suite == 'native-dpm-1'
         run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --ddr-seed 750 --repeat 3 --reuse

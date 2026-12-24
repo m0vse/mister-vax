@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 // Synthesizable integration boundary derived from the diagnostic fixture.
 // Functional RDM/UBI subset; no 8085, PCS or peripheral devices.
-module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
+module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0, PCS_INSTALLED=1)(
     input reference_osc, host_clk, reset, write,
     input [23:0] ram_bytes,
     input [19:0] target_blocks,input target_change,target_locked,
@@ -194,7 +194,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     end
     wire pcs_dbbz_l;
     wire [1:0] pcs_status;
-    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_mba_data & cmi_ubi_data & cmi_control_data & cmi_rdm_data;
+    wire [31:0] pcs_data;
+    assign cmi_local_data=pcs_data & cmi_mic_data & cmi_memory_data & cmi_mba_data & cmi_ubi_data & cmi_control_data & cmi_rdm_data;
     assign cmi_local_status=pcs_status & cmi_mic_status & cmi_memory_status & cmi_mba_status & cmi_ubi_status & cmi_control_status;
     wire [31:0] checked_ram_data;
     wire [1:0] checked_ram_status;
@@ -206,18 +207,23 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         wire [21:0] word_address;
         wire [31:0] write_data;
         wire [3:0] byte_enable;
+        wire [31:0] read_data;
+        reg read_valid=0;
+        always @(posedge host_clk) read_valid<=request && !write_enable;
+        wire ready=write_enable || read_valid;
         ka750_cmi_ram #(.PCS_REGISTERS(1)) slave(.clk(host_clk),.reset(!mseq_init_l),
             .b_clk_l(b_clk_l),.ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),
-            .master_dbbz_l(cmi_master_dbbz_l),.data_out_h(),
+            .master_dbbz_l(!PCS_INSTALLED || cmi_master_dbbz_l),.data_out_h(pcs_data),
             .status_out_l(pcs_status),.dbbz_out_l(pcs_dbbz_l),
             .request(request),.write_enable(write_enable),.word_address(word_address),
-            .write_data(write_data),.byte_enable(byte_enable),.ready(1'b1),.read_data(32'hffffffff),
+            .write_data(write_data),.byte_enable(byte_enable),.ready(ready),.read_data(read_data),
             .response_status(2'b11),.transactions());
         ka750_pcs750 board(.clk(host_clk),.reset(reset),
             .write(request && write_enable && (&byte_enable)),
             .address({word_address,2'b0}),.data(write_data),.fetch_address(cs_address),
-            .enabled(),.bitmap_write(),.patch(pcs_patch),.word(pcs_word));
+            .read_data(read_data),.enabled(),.bitmap_write(),.patch(pcs_patch),.word(pcs_word));
     end else begin: no_pcs
+        assign pcs_data=32'hffffffff;
         assign pcs_status=2'b11;
         assign pcs_dbbz_l=1;
         assign pcs_word={80{1'b1}};

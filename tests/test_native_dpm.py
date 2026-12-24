@@ -3,10 +3,22 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from run_native_dpm import monitor_result, session_results, wcs_absent_probe
+from run_native_dpm import monitor_result, session_results, wcs_absent_probe, pcs_installed_probe
 
 
 class NativeDpmTranscriptTest(unittest.TestCase):
+    def test_pcs_readback_and_sweep(self):
+        operations = ['PCS WRITE f08000 000aaaaa', 'PCS READ f08000 000aaaaa',
+                      'PCS WRITE f0c000 00000001', 'PCS BITMAP 8192 END f07ffc',
+                      'PCS WRITE f0c000 00000000']
+        transcript = '\n'.join(operations)
+        self.assertTrue(pcs_installed_probe(transcript)['passed'])
+        for op in operations:
+            self.assertFalse(pcs_installed_probe(transcript.replace(op,''))['passed'])
+        self.assertFalse(pcs_installed_probe(transcript.replace('READ f08000 000aaaaa',
+                                                                 'READ f08000 00055555'))['passed'])
+        self.assertFalse(pcs_installed_probe('\n'.join(reversed(operations)))['passed'])
+
     def test_required_ranges_cover_both_tapes_once(self):
         # March tests and ROM-initialized spans have dedicated CI commands.
         for board,last,dedicated in (
