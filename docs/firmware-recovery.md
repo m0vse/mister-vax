@@ -118,6 +118,22 @@ at `80025202  06`, the SID still read `020062FF`. Revision 95 on
 `e7e8097` halted at the same PC. This confirms persistence across that
 software bootstrap. A core reset still clears the overlay.
 
+### Choosing a revision for VMS 4.x
+
+The console prints hexadecimal. In the SID returned by `E/I 3E`, the
+byte immediately before the final hardware byte is the CPU microcode
+revision. Cold `5F` means decimal 95 and patched `62` means decimal 98.
+
+The [11/750 revision control table](https://gunkies.org/wiki/VAX-11/750_%26_VAX-11/751_Revision_Control)
+lists 96 and 97 for some VMS 4.x configurations. Its VMS 4.0 note
+specifies a minimum of 98 for CI750 systems without UDA50s. That note
+does not establish a minimum for the RH750 and RP06 combination.
+
+Use CMT098 for patched V4.6 hardware trials and retain a cold run as
+a control. On build `07bce9c` both reached the V4.6 banner and halted
+at `80004288  04`. See the [queue checks](rh750-boot.md) for the
+earlier fault in that run.
+
 ## Existing upstream artifacts
 
 In [issue 1](https://github.com/peterbjornx/comet-rtl/issues/1#issuecomment-3568307652), Peter Bosch said on 2025-11-23 that he was doing all-up testing with the microcode self-test, and that some work remained uncommitted on his hard drive. This is evidence that usable self-test inputs existed in his development environment, not proof of a complete public ROM release.

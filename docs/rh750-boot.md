@@ -170,3 +170,31 @@ To enable live cartridge changes in the same session, use
 `bash vax750-ssh.sh disk DB0-test.dsk --live --device A --action halt --key local`.
 See [changing cartridges](mister-rdm-guide.md#changing-cartridges-without-a-reset).
 Disk changes still require a fresh launch through the script.
+
+## VMS scheduler queue probe
+
+With the sampled core prepared and a local unmodified VAXVMS047A disk,
+run the following from the repository root. The disk stays outside git.
+
+```sh
+PYTHONPATH=scripts:. python3 scripts/probe_native_boot.py --checkpoint --fast-tape \
+  --budget 1500000000 --require-rom-copy --require-tape-data --require-directory-copy \
+  --vms-kit /path/to/VAXVMS047A.dsk --vms-queue
+```
+
+The bench selects 8 MiB and R5=80. It checks the TU58 load, VMB registers
+and 93 SYSBOOT blocks before following the guest through the V4.6 banner.
+The additional checks apply only to this exact disk and configuration.
+A successful insertion is an intermediate milestone on the way to boot.
+
+At PC 8000A487, SIMH VAX750 (45ccc784) reads R4=800024A8 and
+R1=80002070. The queue head at 8000206C points to itself in both
+directions. The PFN links at physical 39AC70 contain 15921591. At
+8000A48A both queue links point to 800024A8, and both links in the
+inserted entry point back to 8000206C.
+
+On MiSTer build 07bce9c, physical 3A4A70 (the queue tail) contained
+15921591 and 39AC70 was zero. The saved exception PC was 8000A487.
+Repeated exceptions in the bugcheck handler eventually exhausted the
+interrupt stack at 80004288. Changing the microcode from revision 95 to
+98 or using conversational startup did not cure this failure.
