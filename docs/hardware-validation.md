@@ -7,3 +7,36 @@ checks or an exact RBF filename.
 
 That report predates the original-ROM-console image `4d3d452`. Its hardware
 checklist is included with that package for a separate test report.
+
+## Tape 1 uninterrupted DPM pass, 24 December 2026
+
+The owner supplied the [MiSTer terminal transcript](../tests/ka750/transcripts/c354f9a-tape1.txt)
+after the launcher selected `VAX750_20261224_c354f9a.rbf`. The transcript
+is preserved with normalized line endings. The FPGA revision is inferred
+from deployment order as the DEC monitor prints only DEC revision levels.
+
+On BE-S029O-DE, `RDM> TE/C` followed by one `MIC>DI` ran ECKAA V08.05
+and DPM(L0002) V09.01 from 01 through E8. All 221 applicable tests
+completed with no reported error. The monitor explicitly skipped DE–E8
+because the optional FP750 was absent, printed `END OF PASS 01` and
+returned to `MIC>`. This includes the 1F to 20 handoff, 8F and 98.
+The panel selected boot device A and HALT. The reported microcode and
+hardware revisions were 5F and FF.
+
+[Quartus run 51579702249](https://github.com/m0vse/mister-vax/actions/runs/51579702249)
+produced the deployed RBF with SHA-256
+`9f50e6dfc8d81191de0287bdc1923ebfe541d93a7919d931e7cc8ea22c7d3a08`.
+The fit used 21,886 of 41,910 ALMs and 233 of 553 RAM blocks. Worst
+setup and hold slack were +0.190 ns and +0.247 ns respectively.
+
+## Tape 2 uninterrupted MIC pass, 24 December 2026
+
+The owner's [second MiSTer transcript](../tests/ka750/transcripts/c354f9a-tape2.txt)
+records `RDM> TE/C` and one `MIC>DI` on BE-S030M-DE. As with tape 1,
+the image attribution follows deployment order. ECKAA V08.05 ran
+MIC(L0003) V07.03 from 01 through 92, all 146 markers in sequence.
+Test 7C reported an L0011 controller with eight 256 KB slots (2 MB).
+Tests 81–88 announced the start and finish of both arrays. Test 92
+reported `WCS NOT INSTALLED`, as expected for this configuration. The
+monitor printed `END OF PASS 01` and returned to `MIC>` with no errors.
+This verifies the absence indication. An installed WCS remains untested.

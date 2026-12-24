@@ -35,7 +35,7 @@ FPA_ABSENT = b'\r\nTEST SKIPPED; FPA NOT PRESENT\r\n'
 
 
 def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, full_pass=False):
-    """Accept only the documented bounded-range completion transcript."""
+    """Check the selected board, ordered markers and command-specific completion."""
     board = rb'DPM\(L0002\)'
     if mic_board:
         board = rb'MIC\(L0003\)'
@@ -43,6 +43,7 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, ful
         board = rb'RDM\(L0006\)'
     banner = re.search(board+rb'-V[0-9.]+\r\n', transcript)
     body = transcript[banner.end():] if banner else b''
+    expected_wcs = (not mic_board or end!=0x92 or b'92,\r\nWCS NOT INSTALLED\r\n' in body)
     if mic_board:
         # ECKAC 07C identifies the installed memory. The MiSTer diagnostic
         # bench uses the 2 MB configuration with eight 256 KB slots.
@@ -54,7 +55,7 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, ful
         body = body.replace(b'84,\r\nFINISHED ARRAY 0\r\n', b'84,\r\n', 1)
         body = body.replace(b'85,\r\nTESTING ARRAY 1\r\n', b'85,\r\n', 1)
         body = body.replace(b'88,\r\nFINISHED ARRAY 1\r\n', b'88,\r\n', 1)
-        # 092 reports a skip when the optional writable store is absent.
+        # 092 reports the WCS presence branch. The bench has no WCS.
         body = body.replace(b'92,\r\nWCS NOT INSTALLED\r\n',b'92,\r\n',1)
     elif not rdm_board:
         # ECKAB6 tests DE–E8 check the optional FP750 before exercising it.
@@ -80,14 +81,14 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, ful
     complete = True
     if full_pass:
         # ECKAA lines 2377–2381 print a byte count after the pass message.
-        end_marker = b'END OF PASS 01\r\nMIC>'
-        complete = ((start,end)==(1,0xe8) and not (mic_board or rdm_board)
+        end_marker = re.search(rb'END OF PASS 01(?:\r\n)+MIC>\Z',body)
+        complete = ((start,end)==(1,0x92 if mic_board else 0xe8) and not rdm_board
                     and transcript.count(b'MIC>')==2 and b'MIC>DI\r\n' in transcript
-                    and body.endswith(end_marker))
+                    and end_marker is not None)
         if complete:
-            body = body[:-len(end_marker)] + b'MIC>'
+            body = body[:end_marker.start()] + b'MIC>'
     tokens = [int(t,16) for t in re.findall(rb'(?<![0-9A-F])([0-9A-F]{2,3}),', body)]
-    quiet = (complete and re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
+    quiet = (complete and expected_wcs and re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
              and tokens == list(range(start,end+1)))
     return tokens, quiet
 
@@ -103,6 +104,24 @@ def pcs_absent_probe(log):
             'bus_error_register':f'{ber:08X}'}
 
 
+def wcs_absent_probe(log):
+    """ECKAC 092 (V08 listing 093): verify the CMI write and E46 selection."""
+    # The bench qualifies the write on the CMI address phase at 00F00000.
+    # Scope evidence to the final 92 marker so earlier branches cannot pass.
+    events = re.findall(r'^TERM ([0-9a-fA-F]{2})$|^(WCS (?:WRITE|BRANCH) .*)$',log,re.M)
+    tail = b''
+    selected = []
+    for byte,event in events:
+        if byte:
+            tail = (tail+bytes.fromhex(byte))[-3:]
+            if tail==b'92,':
+                selected = []
+        elif tail==b'92,':
+            selected.append(event.lower())
+    return {'passed':selected==['wcs write data=00100000','wcs branch present_l=1 cs=1801'],
+            'events':selected}
+
+
 def session_results(log, spans, mic_board=False, rdm_board=False):
     """Check each original monitor reply against its own requested range."""
     sections = re.split(r'^MIC ATTEMPT START (\d+)$', log, flags=re.M)[1:]
@@ -113,6 +132,8 @@ def session_results(log, spans, mic_board=False, rdm_board=False):
         output = bytes.fromhex(''.join(re.findall(r'^TERM ([0-9a-fA-F]{2})$',section,re.M)))
         printed, completed = monitor_result(output,start,end,mic_board,rdm_board)
         probe = pcs_absent_probe(section) if start==1 and not (mic_board or rdm_board) else None
+        if mic_board and end==0x92:
+            completed = completed and wcs_absent_probe(section)['passed']
         attempts.append({'start':f'{start:03X}', 'end':f'{end:03X}',
                          'passed':completed and (probe is None or probe['passed']),
                          'printed_tests':[f'{t:03X}' for t in printed], 'pcs_absent_probe':probe,
@@ -156,7 +177,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         command.append('+MIC_BOARD_TAPE='+str(tape_mem))
     if serial_console:
         command.append('+SERIAL_CONSOLE')
-    if trace or (start==1 and not rdm_board):
+    if trace or (start==1 and not rdm_board and not full_pass):
         command.append('+MIC_TRACE')
     with log_path.open('w') as log:
         try:
@@ -188,6 +209,9 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
                     if meta['name']=='ECKAA.EXE')
     firmware_verified = loaded == expected
     pcs_probe = pcs_absent_probe(log) if check_pcs else None
+    wcs_probe = wcs_absent_probe(log) if mic_board and end==0x92 else None
+    if wcs_probe is not None:
+        quiet = quiet and wcs_probe['passed']
     passed = ((pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
               and quiet and (not initialize_cpu or 'MIC CPU INITIALIZED' in log))
     report = {'status': 'passed' if passed else 'failed',
@@ -207,8 +231,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         report['command']='DI'
     if pcs_probe is not None:
         report['pcs_absent_probe']=pcs_probe
-    if mic_board and 0x92 in tokens and b'92,\r\nWCS NOT INSTALLED\r\n' in transcript:
-        report['skipped_tests']={'092':'WCS NOT INSTALLED'}
+    if wcs_probe is not None:
+        report['wcs_absent_probe']=wcs_probe
     if not mic_board and not rdm_board:
         skipped = {f'{n:03X}': 'FPA NOT PRESENT' for n in tokens
                    if 0xDE <= n <= 0xE8 and f'{n:X},'.encode() + FPA_ABSENT in transcript}
@@ -227,7 +251,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('start', nargs='?', type=lambda value: int(value, 16))
     parser.add_argument('end', nargs='?', type=lambda value: int(value, 16))
-    parser.add_argument('--full-pass', action='store_true', help='Issue plain DI on the DPM tape and require end of pass')
+    parser.add_argument('--full-pass', action='store_true', help='Issue plain DI on the selected DPM or MIC tape and require end of pass')
     parser.add_argument('--required', action='store_true')
     parser.add_argument('--shard', type=int, help='Run one CI required-span group')
     parser.add_argument('--shards', type=int, default=3, help='Number of CI required-span groups')
@@ -251,9 +275,9 @@ def main():
                         help='Maximum host-clock cycles before a diagnostic times out')
     args = parser.parse_args()
     if args.full_pass:
-        if args.required or args.before or args.start is not None or args.end is not None or args.mic_board or args.rdm_board or args.repeat!=1:
-            parser.error('--full-pass requires one plain DI on tape 1')
-        args.start,args.end=1,0xe8
+        if args.required or args.before or args.start is not None or args.end is not None or args.rdm_board or args.repeat!=1:
+            parser.error('--full-pass requires one plain DI on the DPM or MIC board')
+        args.start,args.end=1,0x92 if args.mic_board else 0xe8
     if args.jobs<1: parser.error('--jobs must be positive')
     if not 0<args.cycle_limit<2**63: parser.error('--cycle-limit must fit a positive signed 64-bit count')
     if args.shards<1 or (args.shard is not None and not 0<=args.shard<args.shards):

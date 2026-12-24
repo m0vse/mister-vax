@@ -53,7 +53,12 @@ containing letters, digits, dots, underscores or hyphens.
    MIC>
    ```
 
-`TE/C` executes the real RDM loader and ECKAA monitor from the DPM cartridge.
+Use `TE/C` with either diagnostic cartridge. It loads ECKAA and waits for
+a command at `MIC>`. Plain `TE` starts the diagnostics immediately.
+The [KC750 Mini Reference Guide, printed p.6](https://manx-docs.org/collections/hcps/kc750rm2.pdf#page=12)
+lists both forms. The preserved RDM ROM also reached `MIC>` after two
+tape reads with `TE/D` in simulation on the DPM tape. This spelling is
+undocumented, and the observation covers only entry to the prompt.
 The FPGA does not parse that command or replace the firmware's file services.
 The panel stays visible above the paper-style terminal. Normal text comes
 only from the firmware; there are no command hints or decorative banners.

@@ -1,11 +1,45 @@
+import json
 import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from run_native_dpm import monitor_result, session_results
+from run_native_dpm import monitor_result, session_results, wcs_absent_probe
 
 
 class NativeDpmTranscriptTest(unittest.TestCase):
+    def test_required_ranges_cover_both_tapes_once(self):
+        # March tests and ROM-initialized spans have dedicated CI commands.
+        for board,last,dedicated in (
+            ('dpm',0xe8,[(0x6b,0x6c)]),
+            ('mic',0x92,[(0x1b,0x1d),(0x51,0x53),(0x59,0x60),(0x63,0x6c)]),
+        ):
+            manifest = Path(__file__).resolve().parents[1]/'firmware'/f'native-{board}.json'
+            spans = json.loads(manifest.read_text())['required_spans']
+            covered = [n for row in spans for n in range(int(row['start'],16),int(row['end'],16)+1)]
+            covered.extend(n for a,b in dedicated for n in range(a,b+1))
+            self.assertEqual(sorted(covered),list(range(1,last+1)),board)
+
+    def test_mister_c354f9a_tape1_transcript(self):
+        path = Path(__file__).parent/'ka750/transcripts/c354f9a-tape1.txt'
+        data = path.read_text().rstrip('\n').replace('\n','\r\n').encode('ascii')
+        tokens,complete = monitor_result(data,1,0xe8,full_pass=True)
+        self.assertTrue(complete)
+        self.assertEqual(tokens,list(range(1,0xe9)))
+        self.assertEqual(data.count(b'TEST SKIPPED; FPA NOT PRESENT'),11)
+        for marker in (b'20,',b'8F,',b'98,'):
+            self.assertFalse(monitor_result(data.replace(marker,b''),1,0xe8,full_pass=True)[1])
+
+    def test_mister_c354f9a_tape2_transcript(self):
+        path = Path(__file__).parent/'ka750/transcripts/c354f9a-tape2.txt'
+        data = path.read_text().rstrip('\n').replace('\n','\r\n').encode('ascii')
+        def check(text):
+            return monitor_result(text,1,0x92,mic_board=True,full_pass=True)
+        self.assertEqual(check(data),(list(range(1,0x93)),True))
+        for bad in (data.replace(b'92,',b''),data.replace(b'SLOT[7]',b'SLOT[6]'),
+                    data.replace(b'FINISHED ARRAY 1',b'FINISHED ARRAY 0'),
+                    data.replace(b'WCS NOT INSTALLED',b'WCS INSTALLED')):
+            self.assertFalse(check(bad)[1])
+
     def test_plain_di_requires_one_whole_pass(self):
         banner = b'MIC>DI\r\n\r\nECKAA-V08.05  DPM(L0002)-V09.01\r\n'
         markers = b''.join(f'{n:02X},'.encode() for n in range(1,0xe9))
@@ -14,12 +48,27 @@ class NativeDpmTranscriptTest(unittest.TestCase):
         def check(data):
             return monitor_result(data,1,0xe8,full_pass=True)
         self.assertTrue(check(valid)[1])
+        self.assertTrue(check(valid.replace(b'PASS 01\r\n',b'PASS 01\r\n\r\n'))[1])
         for bad in (valid.replace(b'20,',b''), valid.replace(b'DI',b'DI TE:1 E8'),
                     valid.replace(b'20,',b'20,\r\n?ERROR: 009A\r\n'),
                     valid.replace(b'20,',b'20,\r\nMIC>DI\r\n'), banner+markers+b'\r\nMIC>',
                     valid.replace(b'PASS 01',b'PASS 02')):
             self.assertFalse(check(bad)[1])
         self.assertEqual(check(banner+b'01,02,\r\n?ERROR: 005C\r\nMIC>'),([1,2],False))
+
+    def test_plain_di_mic_tape_requires_all_markers_and_terminal_pass(self):
+        banner = b'MIC>DI\r\n\r\nECKAA-V08.05  MIC(L0003)-V07.03\r\n'
+        markers = b''.join(f'{n:02X},'.encode() for n in range(1,0x93))
+        end = b'\r\nWCS NOT INSTALLED\r\n\r\nEND OF PASS 01\r\nMIC>'
+        valid = banner+markers+end
+        def check(data):
+            return monitor_result(data,1,0x92,mic_board=True,full_pass=True)
+        self.assertTrue(check(valid)[1])
+        self.assertFalse(monitor_result(valid,1,0x92,full_pass=True)[1])
+        for bad in (valid.replace(b'1B,',b''), valid.replace(b'92,',b''),
+                    valid.replace(b'WCS NOT INSTALLED',b'WCS ERROR'),valid.replace(b'WCS NOT INSTALLED',b''),
+                    valid.replace(b'END OF PASS 01',b''),valid.replace(b'51,',b'51,51,')):
+            self.assertFalse(check(bad)[1])
 
     def test_ordered_commands_require_every_span_in_one_session(self):
         def entry(attempt, terminal):
@@ -67,6 +116,16 @@ class NativeDpmTranscriptTest(unittest.TestCase):
                       b'AF,\r\nPOWER ON ACTION IS HALT\r\nB0,\r\nMIC>')
         self.assertEqual(monitor_result(transcript,0xAD,0xB0),([0xAD,0xAE,0xAF,0xB0],True))
         self.assertFalse(monitor_result(transcript.replace(b'DEVICE A',b'DEVICE B'),0xAD,0xB0)[1])
+
+    def test_wcs_presence_requires_the_actual_write_then_branch(self):
+        marker = 'TERM 39\nTERM 32\nTERM 2c\n'
+        write = 'WCS WRITE DATA=00100000\n'
+        branch = 'WCS BRANCH PRESENT_L=1 CS=1801\n'
+        self.assertTrue(wcs_absent_probe(marker+write+branch)['passed'])
+        for bad in (write+marker+branch,marker+branch+write,marker+write,
+                    marker+write.replace('00100000','00000000')+branch,
+                    marker+write+branch.replace('1801','1800')):
+            self.assertFalse(wcs_absent_probe(bad)['passed'])
 
     def test_wcs_absence_is_only_expected_at_test_092(self):
         transcript = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n91,92,\r\nWCS NOT INSTALLED\r\n\r\nMIC>'

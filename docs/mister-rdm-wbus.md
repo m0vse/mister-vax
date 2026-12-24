@@ -701,8 +701,18 @@ while the microcode increments a scratch register. The counter follows
 the binary and set-only modes in DC623 p.124. The original monitor
 accepted the timeout count and the preceding machine-check results.
 The subsequent 08D–091 tests complete with the same RTL. Test 092
-reports the optional writable control store is absent. CI records that
-outcome as a skipped hardware diagnostic.
+reports the optional writable control store is absent. The DEC V08
+listing calls this test 093 (ECKAC pp.746–747, lines 7601–7726).
+It tests the presence branch and requires checking the message against
+the installed hardware. On the V07.03 cartridge the 092 trace shows a
+CMI physical write of 00100000 to 00F00000 followed by BUT/WCSENA
+with PRESENT L high and CS 1801. DPM E46 selects that input for BUT 27.
+The regression requires this sequence and the absence message. It does
+not exercise writable storage.
+
+To run one uninterrupted MIC pass with the original RDM and CPU initialization,
+use `python3 scripts/run_native_dpm.py --mic-board --full-pass --initialize-cpu --serial-console --cycle-limit 12000000000 --timeout 60000`.
+The V07.03 tape must print every marker from 01 to 92 before its pass message.
 
 On 24 December 2026 the owner reported completing the second cartridge
 on the physical MiSTer through `WCS NOT INSTALLED`. This confirms the

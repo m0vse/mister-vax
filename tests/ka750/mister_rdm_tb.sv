@@ -69,6 +69,20 @@ integer range_mode=0;
 longint cycle_limit=130000000,cycles=0;
 integer f,i,x,y;
 integer b_edges=0,m_edges=0;
+// ECKAC V07.03 092 (V08 listing lines 7687–7719). Observe the
+// address and following data at the same boundary as the CMI slave.
+reg wcs_address_seen=0;
+always @(posedge dut.machine.host_clk) if(range_mode && $test$plusargs("MIC_BOARD_TAPE") &&
+    dut.machine.memory.slave.edge_b) begin
+ if(wcs_address_seen)
+  $display("WCS WRITE DATA=%08h",dut.machine.memory.slave.previous_data);
+ wcs_address_seen<=!dut.machine.memory.slave.previous_busy &&
+                   dut.machine.memory.slave.previous_data[27] &&
+                   dut.machine.memory.slave.previous_data[23:0]==24'hf00000;
+end
+always @(posedge dut.m_clock) if(range_mode && $test$plusargs("MIC_BOARD_TAPE") &&
+    dut.machine.dpm.but_h==6'h27)
+ $display("WCS BRANCH PRESENT_L=%b CS=%04h",dut.machine.dpm.wcs_present_l,dut.machine.cs_address);
 always @(negedge dut.b_clock)b_edges=b_edges+1;
 always @(negedge dut.m_clock)m_edges=m_edges+1;
 always @(posedge dut.b_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") &&
