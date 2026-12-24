@@ -115,10 +115,15 @@ def pcs_installed_probe(log):
     """ECKAB1 121-157: physical probe followed by the complete bitmap sweep."""
     events = re.findall(r'^PCS (?:READ|WRITE|BITMAP) .+$', log, re.M)
     expected = ['PCS WRITE F08000 000AAAAA', 'PCS READ F08000 000AAAAA',
-                'PCS WRITE F0C000 00000001', 'PCS BITMAP 8192 END F07FFC',
-                'PCS WRITE F0C000 00000000']
-    return {'passed': [event.upper() for event in events[:5]] == expected,
-            'transactions': events[:5]}
+                'PCS WRITE F0C000 00000001', 'PCS BITMAP 8192 END F07FFC']
+    # The normal clock stop branches to 100$ (ECKAB1 line 145).
+    # There the monitor reads WHREG to verify the final physical VA.
+    tail = log.partition('PCS BITMAP 8192 END')[2]
+    readback = re.findall(r'^DIAG READ f83([0-3]) ([0-9a-f]{2})$', tail, re.I | re.M)[:4]
+    valid = [i for i, _ in readback] == list('0123')
+    address = ''.join(byte for _, byte in reversed(readback)).upper() if valid else None
+    return {'passed': [event.upper() for event in events[:4]] == expected and address=='00F07FFC',
+            'transactions': events[:4], 'monitor_va': address}
 
 
 def wcs_absent_probe(log):

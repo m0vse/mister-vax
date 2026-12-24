@@ -131,7 +131,8 @@ fault 0A000000. The programming port now reads the four physical
 slices independently of the sequencer fetch port. For a present PCS,
 lines 192–253 initialize all 8192 patch bits to one. The bench checks
 that each transfer is a longword in increasing address order through
-F07FFC and observes the enable and disable writes to F0C000.
+F07FFC. The successful clock stop branches to 100$ and reads the
+final VA back through WHREG. The test checks the observed four bytes.
 
 ## PCS probe with no L0008 installed
 
