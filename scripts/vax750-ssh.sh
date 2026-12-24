@@ -6,6 +6,7 @@ fifo=${VAX_FIFO:-/dev/MiSTer_cmd}
 port=${VAX_PORT:-/dev/ttyS1}
 rbf=${VAX_RBF:-}
 games=$root/games/VAX750/Cartridges
+disks=$root/games/VAX750/Disks
 die() { echo "$*" >&2; exit 1; }
 core() {
     local candidate
@@ -27,7 +28,19 @@ load() {
     [[ -p $fifo ]] || die "MiSTer command FIFO unavailable"
     timeout 5 bash -c 'printf "load_core %s\n" "$1" > "$2"' sh "$1" "$fifo" || die "MiSTer did not accept the load command"
 }
+# DB0 needs the console bootstrap tape for BOOT58 and VMB.
+if [[ ${1:-} == disk ]]; then
+    [[ $# == 2 ]] || die "Specify one disk from the disks list"
+    set -- start CON05.TAP "$2"
+fi
 case ${1:-help} in
+    disks)
+        [[ -d $disks ]] || die "Missing disk directory $disks"
+        shopt -s nocaseglob nullglob
+        for entry in "$disks"/*.{dsk,img}; do
+            [[ -f $entry ]] && printf '%s\n' "${entry##*/}"
+        done | sort
+        ;;
     core) core ;;
     list) find "$games" -type f \( -iname '*.tap' -o -iname '*.bin' \) | sort ;;
     start|mount)
@@ -65,7 +78,7 @@ case ${1:-help} in
             if [[ $# == 3 ]]; then
                 [[ $kind == s && $3 =~ ^[[:alnum:]_.-]+$ ]] || die "Expected an RP06 filename on a mounted-image core"
                 case $3 in *.[Dd][Ss][Kk]|*.[Ii][Mm][Gg]) ;; *) die "Expected a raw .dsk or .img" ;; esac
-                disk=$root/games/VAX750/Disks/$3
+                disk=$disks/$3
                 [[ -f $disk ]] || die "Missing disk $disk"
                 bytes=$(wc -c < "$disk")
                 (( bytes > 0 && bytes <= 174423040 && bytes % 512 == 0 )) || die "Invalid RP06 image size"
@@ -83,6 +96,6 @@ case ${1:-help} in
         echo "115200 8N1. Exit with Ctrl-A then Ctrl-X."
         exec picocom --baud 115200 --flow n --parity n --databits 8 "$port"
         ;;
-    *) echo "Usage: $0 core | list | start [tape.TAP [disk.dsk]] | mount tape.TAP [disk.dsk] | console"
+    *) echo "Usage: $0 core | list | disks | disk disk.dsk | start [tape.TAP [disk.dsk]] | mount tape.TAP [disk.dsk] | console"
        echo "Starting or mounting reloads the core and resets the VAX." ;;
 esac

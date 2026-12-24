@@ -82,3 +82,27 @@ halt PC and R0.
 python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 \
   --require-rom-copy --require-tape-data --require-directory-copy --db0
 ```
+
+## Remote disk selection
+
+Run these commands on MiSTer Linux over SSH. The disk command selects the
+newest VAX750 RBF, reloads the FPGA and mounts CON05.TAP in S0 and the named
+raw image from games/VAX750/Disks in S1. Reloading discards the current RAM
+contents. The disks command only lists images.
+
+```sh
+cd /media/fat/Scripts
+bash vax750-ssh.sh disks
+bash vax750-ssh.sh disk DB0-test.dsk
+bash vax750-ssh.sh console
+```
+
+Use an interactive SSH connection with a tty for the console. Exit picocom
+with Ctrl-A then Ctrl-X. To choose a different cartridge as well, use
+`bash vax750-ssh.sh start CON05.TAP DB0-test.dsk`.
+
+For a Files-11 system or installation disk, substitute its filename and
+use `D/G 5 80` in BOOT58 to look up SYSBOOT.EXE. For example, the VAXVMS047A
+installation volume contains standalone BACKUP and the V4.6 installation
+and V4.7 upgrade kits. It requires a separate writable installation target.
+The kit is not included in this project.

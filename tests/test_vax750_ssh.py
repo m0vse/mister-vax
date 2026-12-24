@@ -43,3 +43,22 @@ class LauncherTest(unittest.TestCase):
                 if slot == 'DB0':
                     self.assertEqual(files[1].attrib, {
                         'type': 's', 'index': '1', 'delay': '1', 'path': str(disk)})
+
+            command = ['bash', 'scripts/vax750-ssh.sh']
+            def run(*args):
+                return subprocess.run(command + list(args), env=env, timeout=8,
+                                      capture_output=True, text=True)
+            (disk.parent/'second.IMG').write_bytes(bytes(512))
+            (disk.parent/'ignore.txt').touch()
+            self.assertEqual(run('disks').stdout.splitlines(), ['db0.dsk', 'second.IMG'])
+            launcher.unlink()
+            with open(fifo, 'rb+', buffering=0) as stream:
+                os.set_blocking(stream.fileno(), False)
+                for name in ('../db0.dsk', 'missing.dsk', 'ignore.txt'):
+                    self.assertNotEqual(run('disk', name).returncode, 0)
+                    self.assertIsNone(stream.read())
+                    self.assertFalse(launcher.exists())
+                self.assertEqual(run('disk', disk.name).returncode, 0)
+                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                self.assertEqual([f.get('path') for f in ET.parse(launcher).findall('file')],
+                                 [str(image), str(disk)])
