@@ -66,7 +66,21 @@ has an address, five four-digit groups and a final nibble. The leading
 padding nibble must be zero for this base-store reader. Both parity
 groups are checked. Sparse addresses remain undefined in simulation.
 
-The engine enters 081D after the microverify call. It calls 0879,
+The power test starts at 0000, checks all 524,288 delay iterations and
+holds ACLO asserted for three polls. With the panel unlocked it checks
+CR, LF and % at the transmitter interface and saves 16 seeded registers
+at 013C down to 0100 in cache without a CMI write. It stops at 166D,
+the scratchpad test entry. The cache interface test checks delayed CMI
+responses, write-through, disabled hits, cache-only saves and parity
+against EK-KA750-TD-002 §2.5.5 and figure 2-60.
+
+An open discrepancy concerns the step counter. On this path the console
+routine returns 1 and the R walk runs once. The comment on PDF page 1135
+expects zero. A separate test enters at 179C with the reset counter,
+checks all 32 positions on both walks and injects R8 and M8 faults to
+check the error codes at 03EF. It does not override the reset sequence.
+
+The separate console test enters 081D after the microverify call. It calls 0879,
 initializes PSL and runs the TB and cache routines. It returns through
 084B, sets ASTLVL, issues PRINIT at 086B, runs 768 IOINIT iterations
 and writes the TU58 and console register interfaces. It initializes
@@ -117,15 +131,15 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 189 rows from PDF pages
+CI uses synthetic operations. The local run uses 232 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874 and 1165.
+188–190, 194–200, 202, 507, 872–874, 1134–1138 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local
 source transcription. These checks do not establish a bit-exact ROM.
 
-The engine still needs reset-address startup, microverification, full
+The engine still needs the rest of microverification, full
 console command handling, interrupt service, TU58 data and hardware
 integration. Tests supply zero for the memory status register and
 exercise an unlocked panel with no timer service. A parity fault stops

@@ -17,6 +17,10 @@ module ka750_flow(
     output wire clear_cache, clear_tb,
     output wire [31:0] tb_address
 );
+    reg [31:0] q;
+    reg [4:0] position;
+    wire dr_shift = word[57:54] == 9;
+    wire shift_q = dr_shift || word[57:54] == 3;
     reg flag0, flag2, flag3, noint, stack_flag;
     wire [5:0] op = word[30:25];
     reg second;
@@ -34,7 +38,7 @@ module ka750_flow(
                   op == 6'h32 ? memscr : alu_bus;
 
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
-        .word(word), .mbus(mbus), .scratch_r(rbus), .d(d), .long_literal(long_literal),
+        .word(word), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .long_literal(long_literal),
         .wbus(alu_bus), .driven(alu_driven));
 
     // The branch sees the old flag and the decremented step count.
@@ -62,6 +66,8 @@ module ka750_flow(
             second <= 0;
             va <= 0;
             d <= 0;
+            q <= 0;
+            position <= 0;
             flag0 <= 0;
             flag3 <= 0;
             noint <= 0;
@@ -74,8 +80,13 @@ module ka750_flow(
             if (commit) begin
                 if (driven && (op == 6'h25 || op == 6'h29 || op == 6'h2d))
                     va <= wbus;
-                if (driven && word[49] && word[77:76] != 3)
-                    d <= wbus;
+                if (driven && word[77:76] != 3) begin
+                    if (word[49] || dr_shift) d <= wbus;
+                    if (shift_q && !word[48] && word[62:60] == 4)
+                        q <= {q[30:0],1'b1};
+                    else if (!shift_q && word[48]) q <= wbus;
+                    if (word[63:58] == 6'h2f) position <= wbus[4:0];
+                end
                 case (word[75:71])
                     5'h00: flag0 <= 0;
                     5'h08: flag0 <= 1;

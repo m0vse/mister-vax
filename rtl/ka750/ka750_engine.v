@@ -17,7 +17,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [31:0] memory_address, memory_write_data,
     input wire memory_ready,
     input wire [31:0] memory_read_data,
-    input wire panel_halt,
+    input wire panel_halt, panel_locked, aclo,
+    output reg [3:0] memscar,
+    output reg cache_disabled, cache_write_only,
     input wire [10:0] ird_address,
     input wire [2:0] ird_count,
     output reg [31:0] pc,
@@ -49,7 +51,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
     assign branch_mask = but_code == 6'h34 ?
-                         {11'b0, !panel_halt, panel_action} : flow_mask;
+                         {11'b0, !panel_halt, panel_action} :
+                         but_code == 6'h32 ? {12'b0,aclo,panel_locked} : flow_mask;
 
     // TEMP0..7 are common to M and R. TEMP8..15 are separate.
     // M uses locations 0..15. R8..47 occupy 16..55.
@@ -67,7 +70,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
-        if (memory_request && memory_ready && !memory_write) mdr <= memory_read_data;
+        if (commit && word[30:25] == 6'h27) mdr <= 0;
+        else if (memory_request && memory_ready && !memory_write) mdr <= memory_read_data;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
@@ -100,6 +104,20 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         end else if (commit && driven) begin
             if (word[30:25] == 6'h12) crar <= wbus[23:22];
             if (word[30:25] == 6'h13) trar <= wbus[23:22];
+        end
+    end
+
+    // MEMSCAR selects four-bit windows on WBUS<27:24>.
+    always @(posedge clk) begin
+        if (reset || processor_init) begin
+            memscar <= 0;
+            cache_disabled <= 0;
+            cache_write_only <= 0;
+        end else if (commit && driven && word[30:25] == 6'h34)
+            memscar <= wbus[27:24];
+        else if (memscr_write) begin
+            if (memscar == 6) cache_disabled <= wbus[24];
+            if (memscar == 14) cache_write_only <= wbus[24];
         end
     end
 

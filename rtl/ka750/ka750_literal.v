@@ -3,7 +3,8 @@
 module ka750_literal(
     input wire clk, reset, commit,
     input wire [79:0] word,
-    input wire [31:0] mbus, scratch_r, d,
+    input wire [31:0] mbus, scratch_r, d, q,
+    input wire [4:0] position,
     output reg [31:0] long_literal,
     output reg [31:0] wbus,
     output reg driven
@@ -31,6 +32,7 @@ module ka750_literal(
          rotate == 6'h3a || rotate == 6'h3c || rotate == 6'h3e);
     wire [63:0] mm = {mbus, mbus};
     wire [4:0] shift = {word[41:40] + 2'd1, 3'b0};
+    wire [5:0] left_index = 6'd32 - {1'b0,position};
     reg [31:0] shifter;
     reg shift_valid;
     always @* begin
@@ -45,16 +47,41 @@ module ka750_literal(
             6'h0f: shifter = {28'b0,mbus[3:0]};
             6'h16: shifter = 0;
             6'h1c: shifter = 32'd1 << word[41:40];
+            6'h21: shifter = mm[left_index +: 32];
             6'h39: shifter = 32'hffffffff;
             default: shift_valid = 0;
         endcase
     end
 
+    wire plus_one = word[59:58] == 2;
+    wire [31:0] carry_in = {31'b0,plus_one};
+    wire [31:0] dr_sum = d + rbus + carry_in;
+    wire [31:0] mq_sum = mbus + q + carry_in;
     // DQ bits select the destination independently of the ALU result.
     always @* begin
         driven = 0;
         wbus = 0;
-        if (format_code == 0 && word[57:50] == 8'h04 && source == 6'h36) begin
+        if (format_code == 0 && word[57:54] == 4'h2) begin
+            case (word[53:50])
+                4: begin driven = 1; wbus = mq_sum; end
+                13: begin driven = 1; wbus = mbus ^ q; end
+                default: ;
+            endcase
+        end else if (format_code == 0 && word[57:50] == 8'ha4) begin
+            driven = 1; wbus = d + q + carry_in;
+        end else if (format_code == 0 && word[57:50] == 8'had) begin
+            driven = 1; wbus = d ^ q;
+        end else if (format_code == 0 && word[57:50] == 8'h8d) begin
+            driven = 1; wbus = d ^ rbus;
+        end else if (format_code == 0 && word[57:50] == 8'he4) begin
+            driven = 1; wbus = rbus + q + carry_in;
+        end else if (format_code == 0 && word[57:50] == 8'h97) begin
+            driven = 1; wbus = dr_sum << 1;
+        end else if (format_code == 0 && word[57:50] == 8'h37) begin
+            driven = 1; wbus = mq_sum << 1;
+        end else if (format_code == 0 && word[57:50] == 8'hf8 && source == 6'h36) begin
+            driven = 1; wbus = 0;
+        end else if (format_code == 0 && word[57:50] == 8'h04 && source == 6'h36) begin
             driven = 1;
             wbus = mbus + {31'b0,word[59:58] == 2};
         end else if (format_code == 0 && word[57:50] == 8'h80 && source == 6'h36) begin
@@ -71,6 +98,7 @@ module ka750_literal(
             case (word[57:50])
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
+                8'hcd: begin driven = 1; wbus = d ^ shifter; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
                 8'hc0: begin driven = 1; wbus = d - shifter; end
                 8'h40: begin driven = 1; wbus = mbus - shifter; end

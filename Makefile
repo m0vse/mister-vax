@@ -5,7 +5,7 @@ build/control.hex: tests/control_image.py
 	python3 -B $< > $@
 
 INIT_ROWS ?= build/synthetic.rows
-build/synthetic.rows: tests/control_image.py tests/console_image.py
+build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py
 	mkdir -p build
 	python3 -B $< --init > $@
 
@@ -15,6 +15,8 @@ init: $(INIT_ROWS)
 	python3 tools/cmt098.py "$<" > build/init.hex
 	iverilog -g2012 -s init_tb -o build/init rtl/ka750/*.v tests/init_tb.sv
 	vvp build/init
+	iverilog -g2012 -s power_tb -o build/power rtl/ka750/*.v tests/power_tb.sv
+	vvp build/power
 
 test: build/control.hex init
 	python3 -B -m unittest discover -s tests
@@ -27,12 +29,15 @@ test: build/control.hex init
 	vvp build/store
 	iverilog -g2012 -s cache_tb -o build/cache rtl/ka750/ka750_cache.v tests/cache_tb.sv
 	vvp build/cache
+	iverilog -g2012 -s cached_port_tb -o build/cached_port rtl/ka750/*.v tests/cached_port_tb.sv
+	vvp build/cached_port
 	iverilog -g2012 -s memory_port_tb -o build/memory rtl/ka750/ka750_memory_port.v tests/memory_port_tb.sv
 	vvp build/memory
 	iverilog -g2012 -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
 	vvp build/control
 
 lint:
+	verilator --lint-only --top-module ka750_cached_port rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_receiver rtl/ka750/ka750_receiver.v
 	verilator --lint-only --top-module ka750_engine rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_flow rtl/ka750/*.v
@@ -46,7 +51,7 @@ lint:
 
 .PHONY: synth
 synth: build/control.hex
-	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_receiver; do \
+	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
