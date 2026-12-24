@@ -94,3 +94,21 @@ console image without successful matching-revision console evidence.
 [Console instructions](mister-rom-console-guide.md) cover `D/G` and `E/G`,
 reset/lock checks and the existing CPU smoke tests. Entry bypasses cold-start
 microverify and memory sizing; CMI RAM and OS boot remain unimplemented.
+
+### Staging test images
+
+By default, `scripts/stage_mister_rbf.py RUN HOST` requires the complete
+successful fit workflow including provenance. For a hardware test while
+the uninterrupted tape run is still executing, run the relevant UART
+regressions on the same prepared revision and specify the spans explicitly.
+
+```sh
+python3 scripts/run_native_dpm.py 1f 20 --serial-console
+python3 scripts/run_native_dpm.py 8f 9a --serial-console --reuse
+python3 scripts/stage_mister_rbf.py "$RUN" "$HOST" --port "$PORT" --test-span 01f-020 --test-span 08f-09a
+```
+
+This mode checks the successful Quartus job, time analysis, source and
+configuration hashes, firmware verification, monitor results and matching
+serial output. It verifies the installed checksum and leaves the running
+core alone. The test image does not establish a complete DI pass.

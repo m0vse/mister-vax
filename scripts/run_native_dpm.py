@@ -127,6 +127,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
     (folder/'execution.json').write_text('{"status":"incomplete"}\n')
+    # A later keyboard-only run must not inherit a previous UART transcript.
+    (folder/'serial.txt').unlink(missing_ok=True)
     (folder/'rdm-loaded.mem').unlink(missing_ok=True)
     for directory in ('rdm', 'rom', 'diagnostics', 'panel'):
         target = folder/directory
