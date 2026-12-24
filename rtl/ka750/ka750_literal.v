@@ -76,6 +76,7 @@ module ka750_literal(
                      word[41:40] == 1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
     wire [31:0] mr_sum = mbus + rbus + carry_in;
     wire [31:0] dr_sum = d + rbus + carry_in;
+    wire [31:0] rq_sum = rbus + q + carry_in;
     wire [31:0] mq_sum = mbus + q + carry_in;
     // DQ bits select the destination independently of the ALU result.
     always @* begin
@@ -123,10 +124,13 @@ module ka750_literal(
             driven = 1; wbus = d ^ q;
         end else if (format_code == 0 && word[57:50] == 8'h8d) begin
             driven = 1; wbus = d ^ rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h399 && rotate == 6'h0c) begin
+            // BO.WRITE_WALK0, CMT098 line 5587. Rotate the sum right one bit.
+            driven = 1; wbus = {rq_sum[0],rq_sum[31:1]};
         end else if (format_code == 0 && word[57:50] == 8'he7) begin
-            driven = 1; wbus = ((rbus + q + carry_in) << 1) | {31'b0,word[60]};
+            driven = 1; wbus = (rq_sum << 1) | {31'b0,word[60]};
         end else if (format_code == 0 && word[57:50] == 8'he4) begin
-            driven = 1; wbus = rbus + q + carry_in;
+            driven = 1; wbus = rq_sum;
         end else if (format_code == 0 && word[57:50] == 8'h97) begin
             driven = 1; wbus = dr_sum << 1;
         end else if (format_code == 0 && word[57:50] == 8'h37) begin

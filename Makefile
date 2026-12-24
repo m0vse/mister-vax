@@ -26,6 +26,8 @@ init: $(INIT_ROWS)
 	vvp build/power
 	iverilog -g2012 -s system_tb -o build/system rtl/ka750/*.v tests/system_tb.sv
 	vvp build/system
+	python3 -B tests/boot_readback.py
+	python3 tools/split_store.py build/walk.hex
 	iverilog -g2012 -s boot_device_tb -o build/boot_device rtl/ka750/*.v tests/boot_device_tb.sv
 	vvp build/boot_device
 

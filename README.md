@@ -341,7 +341,14 @@ adapter initialization. No device ROM or operating system is booted.
 
 A separate run in the same bench enters at 080E and follows the actual
 call to BO.BOOT_SUB. It checks dispatch slot 2, cache disable and 16,384
-delayed longword reads at 0 through FFFC. It stops at 082C before the
+delayed longword reads at 0 through FFFC. It reaches 082C before the
 write tests. In the local CMT098 scan p.140 ends at line 5608 and p.141
-starts at 5717. The intervening BO.READ_SUB and adapter code need
-another source or an explicitly identified reconstruction.
+starts at 5717. The intervening BO.READ_SUB and adapter code are missing.
+
+For this bench only, tests/boot_readback.py creates a separate walk.hex
+with a synthetic longword read, comparison against Q and return −2 as
+documented by the callers. It refuses to overwrite existing words.
+The write loop checks zero, all ones, a walking one and a walking zero
+at FFFC. It verifies all 66 bus writes and readbacks and injects a fault
+on the ninth comparison. The failure sentinel only tests the substitute
+comparison. The DEC fault path and Unibus map initialization remain open.

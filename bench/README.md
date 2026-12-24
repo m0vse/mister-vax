@@ -43,3 +43,9 @@ The slow 100 °C corner reached 34.45 MHz. At the benchmark target of
 50 MHz, setup slack was −9.027 ns and hold slack was +0.264 ns.
 This fit does not establish board timing or account for the MiSTer
 framework, FP750, mass storage or complete CPU.
+
+A full-path TimeQuest setup report on this fit traced the slowest
+path from the bank 0 control ROM through the scratchpad R address
+and read mux, shifter, adder, WBUS selection and zero comparison to
+the next control ROM address. The 27.455 ns data path is internal
+to the processor. Moving more main memory off chip would not remove it.

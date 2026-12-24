@@ -11,23 +11,40 @@ module boot_device_tb;
     wire memory_request, memory_write, commit, parity_error, cache_disabled, prefetch;
     wire [31:0] va;
     integer beats=0, delay_count=0;
-    reg searching=0;
+    reg searching=0, walking=0, corrupt=0;
+    integer writes=0, checks=0;
+    reg [31:0] stored;
+    // One walks left. The zero starts at bit 0 and rotates right.
+    wire [4:0] zero_bit = 5'd2 - writes[4:0];
+    wire [31:0] expected = writes==0 ? 0 : writes==1 ? 32'hffffffff :
+        writes<34 ? 32'd1 << (writes-2) : ~(32'd1 << zero_bit);
+    wire [31:0] result = corrupt && checks==8 ? stored ^ 32'h40 : stored;
     wire ready = memory_request && (!searching || delay_count==2);
     always @(posedge clk) if(searching && memory_request) begin
-        if(memory_write !== 0 || prefetch !== 0 || memory_address !== beats*4 ||
+        if(walking) begin
+            if (memory_address!=='hfffc || prefetch!==0 || cache_disabled!==1 || commit!==0 ||
+                memory_write!==(writes==checks))
+                $fatal(1,"walk cycle %h writes %d reads %d",address,writes,checks);
+            if (memory_write && cpu.memory_write_data!==expected)
+                $fatal(1,"walk data %d %h expected %h",writes,cpu.memory_write_data,expected);
+            if(ready && memory_write) begin
+                stored <= cpu.memory_write_data;
+                writes <= writes+1;
+            end else if(ready) checks <= checks+1;
+        end else if(memory_write !== 0 || prefetch !== 0 || memory_address !== beats*4 ||
            cache_disabled !== 1 || commit !== 0)
             $fatal(1,"boot read %d address %h uPC %h",beats,memory_address,address);
-        if(ready) beats <= beats+1;
+        if(ready && !walking) beats <= beats+1;
         delay_count <= ready ? 0 : delay_count+1;
     end
-    ka750_engine #(.IMAGE("build/init.hex")) cpu(
+    ka750_engine #(.IMAGE("build/walk.hex")) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(boot_device), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0),
         .va(va), .prefetch(prefetch), .cache_disabled(cache_disabled),
         .memory_ready(ready), .memory_fault(1'b0),
-        .memory_read_data(memory_address==base ? {header,16'h1234} : 32'hfeedface),
+        .memory_read_data(walking ? result : memory_address==base ? {header,16'h1234} : 32'hfeedface),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .pc(pc), .address(address), .fpd_offset(fpd_offset), .commit(commit),
         .parity_error(parity_error), .wbus(wbus));
@@ -75,6 +92,19 @@ module boot_device_tb;
            cpu.scratch[1]!==0 || fpd_offset!=='h80000002)
             $fatal(1,"scan %h reads %d VA %h count %h FPD %h",address,beats,va,cpu.scratch[1],fpd_offset);
         $display("PASS BO.BOOT_SUB cache disable and 16,384 delayed reads of first 64 KiB");
+        // Simulation-only readback routine. The caller words are from p.140.
+        for(j=0;j<2;j=j+1) begin
+            walking=1; corrupt=j[0]; writes=0; checks=0;
+            if(corrupt) enter('h82c);
+            n=0;
+            while(address!=='h83e && address!=='h15f3 && n<1200) begin
+                if(parity_error!==0) $fatal(1,"unexpected walk uPC %h",address);
+                tick(); n=n+1;
+            end
+            if(address!==(corrupt ? 'h15f3 : 'h83e) || writes!=(corrupt ? 9 : 66) || checks!=writes)
+                $fatal(1,"walk exit %h writes %d reads %d",address,writes,checks);
+        end
+        $display("PASS bootstrap write patterns with synthetic readback and injected mismatch");
         $finish;
     end
 endmodule

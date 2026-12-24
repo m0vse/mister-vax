@@ -35,17 +35,18 @@ program = {
     0x16: encode(0, but=2),
     0x3f: encode(0, but=2),
 }
+def u(target, op=2, **fields):
+    offsets = dict(push=14, bus=20, data=31, size=40, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
+    fields.setdefault("misc", 0x10)  # zero would clear FLAG0
+    value = target | (op << 25)
+    for field, operand in fields.items():
+        value |= operand << offsets[field]
+    return add_parity(value)
+
+
 def init_rows():
     # Synthetic operations exercise the same register paths and call sites.
     # Unimplemented fields stay clear. These are not firmware words.
-    def u(target, op=2, **fields):
-        offsets = dict(push=14, bus=20, data=31, size=40, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
-        fields.setdefault("misc", 0x10)  # zero would clear FLAG0
-        value = target | (op << 25)
-        for field, operand in fields.items():
-            value |= operand << offsets[field]
-        return add_parity(value)
-
     def zero(target, op, but=0, **fields):
         return u(target, op, alp=0x3e4, rot=0x16, data=0x36 << 3, but=but, **fields)
 
