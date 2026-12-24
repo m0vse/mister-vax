@@ -38,7 +38,7 @@ module pcs750_tb;
         if(enabled!==1) $fatal(1,"PCS enable failed");
         for(i=0;i<1024;i=i+1) begin
             fetch_address='h2800+i;tick;
-            if(^word===1'bx || word!==expected[i] || patch!==0) $fatal(1,"PCS row %h",i);
+            if(^word===1'bx || (word^80'h3fc0)!==expected[i] || patch!==0) $fatal(1,"PCS row %h",i);
         end
         hits=0;
         for(i=0;i<6144;i=i+1) begin
@@ -47,8 +47,8 @@ module pcs750_tb;
             if(patch) begin
                 hits=hits+1;
                 fetch_address={4'ha,base[i][9:0]};tick;
-                if(^word===1'bx || word===expected[0]) $fatal(1,"Empty NEXT from %h",i);
-                if(i=='hebb && (fetch_address!='h2bf6 || word[71:64]!=8'h62))
+                if(^word===1'bx || (word^80'h3fc0)===expected[0]) $fatal(1,"Empty NEXT from %h",i);
+                if(i=='hebb && (fetch_address!='h2bf6 || word[71:64]!=8'h62 || word[13:0]!=base['hff6][13:0]))
                     $fatal(1,"Missing CMT098 revision literal");
             end
         end

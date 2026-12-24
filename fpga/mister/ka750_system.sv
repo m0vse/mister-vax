@@ -103,9 +103,11 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [13:0] trace_write_address;
     wire [7:0] maintenance_control;
     wire [79:0] physical_word, mapped_word;
-    // Neither CCS nor DCS drives a word in the unpopulated PCS range.
+    wire [79:0] pcs_word;
+    wire pcs_patch;
+    reg pcs_redirect=0;
     wire [79:0] control_word = cs_address<14'h1800 ? ccs_word :
-        cs_address<14'h2000 ? mapped_word : {80{1'b1}};
+        cs_address<14'h2000 ? mapped_word : pcs_word;
     wire [7:0] control_file,host_control_file;
     wire store_write_valid;
     wire rd_write_valid;
@@ -151,8 +153,10 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     // Comet models released open-collector CS address drivers as logic 1.
     wire [13:0] next_address_drive = !disable_hi_next_h ?
         {high_next,6'h3f} : 14'h3fff;
-    assign cs_address = dpm_address_drive & rdm_address_drive & next_address_drive &
-        ccs_address_drive;
+    wire [13:0] ordinary_next=next_address_drive & ccs_address_drive;
+    wire [13:0] selected_next=pcs_redirect && !disable_hi_next_h ?
+        {4'ha,ordinary_next[9:0]} : ordinary_next;
+    assign cs_address = dpm_address_drive & rdm_address_drive & selected_next;
     // UBI15 E16, MIC04 E44/E84, and DPM21 E58/E50. Each 74LS165 shifts
     // DH first; UBI follows MIC which follows the DPM in the daisy chain.
     wire [39:0] visibility;
@@ -171,7 +175,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     always @(posedge m_clk_l) begin
         ubi_bus_fpa <= control_word[24:16];
         high_next <= control_word[13:6];
-        dcs_high_next_active <= cs_address[13:11]==3'b011 && !dcs_control[2];
+        pcs_redirect <= pcs_patch;
+        dcs_high_next_active <= (cs_address[13:11]==3'b011 && !dcs_control[2]) ||
+                                cs_address[13:10]==4'ha;
     end
     // UBI03 E17/E29 capture MISC, BUT and LIT on M CLK L. E66 qualifies
     // return-with-destination-inhibit, and E130 retains the interrupt inhibit
@@ -186,13 +192,37 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             ubi_interrupt_inh_h<=(ubi_interrupt_inh_h | mic_interrupt_inh) & ~dpm_fetch;
         end
     end
+    wire pcs_dbbz_l;
+    wire [1:0] pcs_status;
     assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_mba_data & cmi_ubi_data & cmi_control_data & cmi_rdm_data;
-    assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_mba_status & cmi_ubi_status & cmi_control_status;
+    assign cmi_local_status=pcs_status & cmi_mic_status & cmi_memory_status & cmi_mba_status & cmi_ubi_status & cmi_control_status;
     wire [31:0] checked_ram_data;
     wire [1:0] checked_ram_status;
     wire cmi_rdm_busy_l;
     wire cmi_master_dbbz_l=cmi_mic_dbbz_l & cmi_rdm_busy_l;
-    assign cmi_local_dbbz_l=cmi_master_dbbz_l & cmi_memory_dbbz_l & cmi_mba_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
+    assign cmi_local_dbbz_l=pcs_dbbz_l & cmi_master_dbbz_l & cmi_memory_dbbz_l & cmi_mba_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
+    generate if(MAIN_RAM) begin: pcs
+        wire request,write_enable;
+        wire [21:0] word_address;
+        wire [31:0] write_data;
+        wire [3:0] byte_enable;
+        ka750_cmi_ram #(.PCS_REGISTERS(1)) slave(.clk(host_clk),.reset(!mseq_init_l),
+            .b_clk_l(b_clk_l),.ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),
+            .master_dbbz_l(cmi_master_dbbz_l),.data_out_h(),
+            .status_out_l(pcs_status),.dbbz_out_l(pcs_dbbz_l),
+            .request(request),.write_enable(write_enable),.word_address(word_address),
+            .write_data(write_data),.byte_enable(byte_enable),.ready(1'b1),.read_data(32'hffffffff),
+            .response_status(2'b11),.transactions());
+        ka750_pcs750 board(.clk(host_clk),.reset(reset),
+            .write(request && write_enable && (&byte_enable)),
+            .address({word_address,2'b0}),.data(write_data),.fetch_address(cs_address),
+            .enabled(),.bitmap_write(),.patch(pcs_patch),.word(pcs_word));
+    end else begin: no_pcs
+        assign pcs_status=2'b11;
+        assign pcs_dbbz_l=1;
+        assign pcs_word={80{1'b1}};
+        assign pcs_patch=0;
+    end endgenerate
     generate if(MAIN_RAM) begin: memory
         ka750_cmi_ram slave(.clk(host_clk),.reset(!mseq_init_l),.b_clk_l(b_clk_l),
             .ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_master_dbbz_l),

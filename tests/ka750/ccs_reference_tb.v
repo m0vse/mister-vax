@@ -34,6 +34,16 @@ module ccs_reference_tb;
         address=14'h1fff;#2;if(word!=={80{1'b1}})$fatal(1,"CCS must release WCS lines");
         address=14'h2000;#2;if(word!=={80{1'b1}})$fatal(1,"CCS high disabled bank");
         address=14'h3fff;#2;if(word!=={80{1'b1}})$fatal(1,"CCS disabled bank");
+        // Model the alias seen on the CCS pins when a patch redirects
+        // the already driven 0FF6 to 2BF6. CCS must release NEXT on the
+        // following edge even though the wired address reads row 0BF6.
+        dut.stor['hebb]=80'h08613b70010004700ff6;
+        dut.stor['hbf6]=80'h581ac1000300c87015ae;
+        address=14'h0ebb;#2;tick;disable_next=0;#2;
+        if(drive!==14'h0fff)$fatal(1,"CCS failed to drive source NEXT");
+        address=14'h2bf6;#2;tick;
+        if(drive!==14'h3fff || cs_hnext_par!==1)
+            $fatal(1,"CCS aliased over PCS high NEXT");
         $display("PASS: CCS 12 verified ROM words, 80 field pins, missing-word X and six-bank decode");$finish;
     end
 endmodule

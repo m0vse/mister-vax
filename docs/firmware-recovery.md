@@ -55,7 +55,7 @@ is separate from the normal CPU-microcoded console.
 
 The diagnostic tapes use a single-segment RT-11 directory. The patch tape is an ODS-2 volume. The extractor validates primary-header checksums and retrieval-map bounds; it does not carve a payload based only on recognizable bytes. This intentionally limited ODS-2 reader scans file headers in the pinned image rather than implementing a general filesystem/path resolver. Unsupported formats fail explicitly.
 
-The patch file is 11264 bytes: 1024 bitmap bytes plus 1024 packed 80-bit words. This matches the layout described by the original [4.3BSD loader](https://retro11.de/ouxr/43bsd/usr/src/sys/stand/boot.c.html), which loads bitmap bits and then four 20-bit chunks per microword. Little-endian bit order is used. All 1024 words pass the documented parity tests. The bitmap has ten zero bits; the hardware interpretation and mapping still need checking against the PCS schematics before integration.
+The patch file is 11264 bytes: 1024 bitmap bytes plus 1024 packed 80-bit words. This matches the layout described by the original [4.3BSD loader](https://retro11.de/ouxr/43bsd/usr/src/sys/stand/boot.c.html), which loads bitmap bits and then four 20-bit chunks per microword. Little-endian bit order is used. All 1024 words pass the documented parity tests. The bitmap has ten zero bits. The experimental L0008 model treats these as patch requests on the source microwords.
 
 Extracted DEC payload SHA-256:
 
@@ -69,7 +69,36 @@ The DPM executable contains named tests for control-store bus integrity, clocks,
 
 DEC's [11/750 revision-control document](https://pbx.sh/files/comet/1175xrva.txt) explicitly identifies TU58 Tape #3, BE-T538A-DE, as containing PCS updates. A machine with L0008 but without the update tape could still run revision 94; loading the tape enabled later microcode revisions. Thus the cassette contains important microcode, but it does not replace the entire base PROM store.
 
-The later BE-T538D image above is a surviving update kit. This changes the plan: preserve base PROM and PCS updates separately and model their actual selection/loading hardware. Do not silently flatten the revision-98 PATCH bit into the current 80-bit CCS model.
+## Loading revision 98
+
+The cold console reports `02005FFF` from `E/I 3E`. In the SID the byte
+`5F` means revision 95 decimal. The low byte is the independent hardware
+revision setting. The original CON05 cartridge contains exactly the
+same CMT098 payload as BE-T538D-DE. Mounting that cartridge alone leaves
+the base ROM selected.
+
+The experimental PCS path uses CMI longword writes to enable bitmap
+programming at F0C000, transfer 8192 entries at F00000, disable bitmap
+programming and transfer four 20-bit slices per word at F08000. A final
+write to F08000 sets bit 31. Reset disables the overlay. Readback of
+these programming locations is not implemented.
+
+The model selects patch space on the branch following a marked ROM
+address. It complements the eight high NEXT bits as the stored words
+are read. This polarity is inferred from the return addresses in the
+DEC payload. For example, 0EBB redirects to 2BF6, which supplies the
+revision literal 62 and rejoins the SID routine at 0FF1. This example
+does not establish the behavior of every patch path.
+
+After preparing the sampled FPGA project, run
+`PYTHONPATH=. python3 scripts/check_pcs_load.py`. The bench places an
+82-byte VAX program and the packed file in main memory. The real CPU
+executes EXTZV to unpack the file, and the bench checks each CMI transfer,
+the patch fetch and the change in SID. To reproduce the load manually,
+`python3 scripts/pcs_console.py` prints commands for BOOT58 with CON05
+mounted. Use an idle machine as the program overwrites RAM starting at
+2000 and loads the file at 4000. After HALT, use `E/I 3E` at the CPU
+console and check for `020062FF`.
 
 ## Existing upstream artifacts
 
@@ -116,8 +145,9 @@ in `firmware/ka750-rom.json`. No CMT098 patch is applied on power-up.
 
 ## Next gates
 
-1. Implement PCS selection/loading and check the SID after a patch load.
-2. Extend original diagnostic coverage beyond the 42 required DPM passes.
+1. Verify the loaded patch on the physical FPGA and exercise the
+   remaining marked branches with the original diagnostic media.
+2. Check the default VMS bootstrap path for automatic PCS loading.
 3. Run full microverify in CI with explicit failure-address detection,
    missing-word rejection and bounded execution. A timeout or partial trace
    must never count as success.

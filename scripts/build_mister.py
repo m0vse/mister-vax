@@ -272,6 +272,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     for name in ('ubi_registers.sv','ubi_dma.sv'):
         dest=PROJECT/'ubi'/name
         shutil.copy2(ROOT/'models/ka750/ubi'/name,dest);sources.append(dest)
+    dest=PROJECT/'pcs750.sv'
+    shutil.copy2(ROOT/'models/ka750/pcs/pcs750.sv',dest);sources.append(dest)
     dest=PROJECT/'rh750.sv'
     shutil.copy2(ROOT/'models/ka750/mba/rh750.sv',dest);sources.append(dest)
     for name in ('ram_slave.sv','ram_arbiter.sv','ms750_ecc.sv','ms750_control.sv'):
@@ -353,7 +355,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         'clocked_memory_mapping':memory_mapping,
         'clocked_state_mapping':state_mapping,
         'front_panel_art':panel_art,
-        'scope':'DPM/MIC/CCS plus functional RDM, UBI CON/TOK/INT PSL boundaries, CMI RAM, local terminal and MiSTer framework; maintenance-entry ROM console and MOV/INC subset, original RDM 8085 and TU58 monitor boot; no VAX cold boot/PCS/full ISA',
+        'scope':'DPM/MIC/CCS plus functional RDM, UBI CON/TOK/INT PSL boundaries, CMI RAM, local terminal and MiSTer framework; maintenance-entry ROM console and MOV/INC subset, original RDM 8085 and TU58 monitor boot; experimental CMI-loaded PCS, partial ISA',
         'source_files':[p.relative_to(PROJECT).as_posix() for p in sources],
         'synthesis_adaptations':[
             'Expand nested R_RAM_BANK calls into identical R_RAM_BYTE calls for Quartus 17',

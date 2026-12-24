@@ -296,7 +296,7 @@ module mister_rom_console_tb #(
         integer budget;
         begin
             budget=0;
-            while(!contains(needle) && budget<2000000) begin
+            while(!contains(needle) && budget<(pcs_test ? 100000000 : 2000000)) begin
                 repeat(256) @(negedge clk);budget=budget+256;
             end
             if(!contains(needle)) $fatal(1,"ROM console timeout CS=%h CRAR=%h WCTRL=%h output=%s wanted=%s",dut.cs,dut.machine.console_device.crar,dut.machine.console_device.wctrl,transcript,needle);
@@ -351,8 +351,10 @@ module mister_rom_console_tb #(
     endtask
     task command(input string text,input string response);
         integer i;
+        reg [31:0] before_pcs;
         reg [31:0] before_transactions,before_ubi_transactions,before_control_transactions;
         begin
+            before_pcs=dut.machine.pcs.slave.transactions;
             before_transactions=dut.machine.memory.slave.transactions;
             before_ubi_transactions=dut.machine.unibus_registers.slave.transactions;
             before_control_transactions=dut.machine.memory_control.slave.transactions;
@@ -362,7 +364,7 @@ module mister_rom_console_tb #(
             if(!contains(response)) $fatal(1,"Wrong original console response: %s",transcript);
             if(text.len()>3 && text.substr(1,2)=="/P" &&
                dut.machine.memory.slave.transactions+dut.machine.unibus_registers.slave.transactions+
-                   dut.machine.memory_control.slave.transactions!=
+                   dut.machine.memory_control.slave.transactions+dut.machine.pcs.slave.transactions!=before_pcs+
                    before_transactions+before_ubi_transactions+before_control_transactions+(text=="E/P/L 200000" ? 0 : 1))
                 $fatal(1,"Console command did not complete exactly one real CMI transaction");
             $display("ROM command %s -> %s",text,transcript);$fflush();
@@ -451,6 +453,34 @@ module mister_rom_console_tb #(
     end
     localparam string VMB_LOAD_COMMAND="LOAD VMB.EXE/START:200";
     integer f,pixels,reads_before_vmb;
+    string pcs_file;
+    reg [31:0] fixture_data;
+    wire [6:0] fixture_checks;
+    ka750_ms750_ecc fixture_ecc(.data(fixture_data),.stored_checks(7'b0),.generated_checks(fixture_checks));
+    reg pcs_test=0;
+    integer pcs_writes=0;
+    reg [31:0] expected_pcs[0:12290];
+    reg saw_revision=0;
+    always @(posedge dut.m_clock) if(pcs_test && dut.machine.cs_address==14'h2bf6) begin
+        saw_revision<=1;
+        $display("PCS revision fetch %h",dut.machine.control_word);
+    end
+    // Two bitmap enable writes bracket 8192 bits. The last write
+    // revisits slice zero to bring the patch store online.
+    wire [31:0] pcs_expected_address =
+        pcs_writes==0 || pcs_writes==8193 ? 32'hf0c000 :
+        pcs_writes<=8192 ? 32'hf00000 + (pcs_writes-1)*4 :
+        pcs_writes==12290 ? 32'hf08000 : 32'hf08000 + (pcs_writes-8194)*4;
+    always @(posedge clk) if(pcs_test && dut.machine.pcs.request) begin
+        if({dut.machine.pcs.word_address,2'b0}!==pcs_expected_address[23:0])
+            $fatal(1,"PCS transfer %d expected address %h, received %h",pcs_writes,
+                pcs_expected_address,{dut.machine.pcs.word_address,2'b0});
+        if(!dut.machine.pcs.write_enable || dut.machine.pcs.byte_enable!=15 ||
+           pcs_writes>=12291 || dut.machine.pcs.write_data!==expected_pcs[pcs_writes])
+            $fatal(1,"PCS transfer %d addr=%h data=%h",pcs_writes,
+                {dut.machine.pcs.word_address,2'b0},dut.machine.pcs.write_data);
+        pcs_writes<=pcs_writes+1;
+    end
     integer delay_cycles=0;
     reg saw_zero=0,saw_verify=0,auto_boot=0;
     always @(posedge dut.m_clock) if(dut.console_active && !dut.boot_reset && !dut.reset) begin
@@ -459,6 +489,7 @@ module mister_rom_console_tb #(
         if(dut.cs==14'h162c) saw_verify=1;
     end
     initial begin
+        pcs_test=$value$plusargs("PCS_LOAD=%s",pcs_file);
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
         manual_loader=$test$plusargs("VAX_BOOT_MANUAL_LOADER");
@@ -598,6 +629,25 @@ module mister_rom_console_tb #(
         // DEC 1175XRVA, SID bits 15:8 identify the power-up microcode.
         // Leave the hardware revision switches (bits 7:0) independent.
         command("E/I 3E","0000003E      02005F");
+        if(pcs_test) begin
+            // Preload the same guest loader and packed file as BOOT58.
+            // Only VAX instructions can write to the patch store.
+            $readmemh({pcs_file,".ram"},ddr.memory,2048,6911);
+            $readmemh({pcs_file,".writes"},expected_pcs);
+            for(integer i=2048;i<6912;i=i+1) begin
+                fixture_data=ddr.memory[i][31:0];
+                @(negedge clk);
+                ddr.memory[i][38:32]=fixture_checks;
+            end
+            command("D/G E 1F000",">>>");
+            command("S 2000","00002052  06");
+            if(pcs_writes!=12291 || !dut.machine.pcs.board.enabled)
+                $fatal(1,"Incomplete PCS load: %d writes",pcs_writes);
+            command("E/I 3E","020062");
+            if(!saw_revision) $fatal(1,"No revision word fetch");
+            $display("PASS PCS load through CPU and CMI");
+            $finish;
+        end
         command("D/G 0 12345678",">>>");
         command("E/G 0","00000000      12345678");
         command("D/G 1 89ABCDEF",">>>");
@@ -730,7 +780,12 @@ module mister_rom_console_tb #(
     end
     initial begin
         #1;
-        if(boot_probe) #(64'(boot_host_budget)*(boot_disk ? 128 : require_vmb_copy ? 80 : 40));
+        // boot_disk is assigned after power-on. Select the watchdog from
+        // the same plusargs here, before the cold boot starts.
+        if(boot_probe) #(64'(boot_host_budget)*(conversational ? 240 :
+            ($test$plusargs("VAX_BOOT_KIT") || $test$plusargs("VAX_BOOT_DB0")) ? 128 :
+            require_vmb_copy ? 80 : 40));
+        if(pcs_test) #(64'd12000000000);
         #4000000000;
         #1500000000;
         $fatal(1,"ROM console test global timeout");

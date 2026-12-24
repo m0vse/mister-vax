@@ -354,6 +354,10 @@ def repair_prk_prefetch(text):
 
 def repair_ccs_rom_select(text):
     # EK-KA750-TD-002 Fig.2-27 (p.2-51): only six 1K ROM banks.
+    # A PCS redirect overrides the high bank bits. Do not drive the
+    # following NEXT from a CCS row aliased underneath the patch bank.
+    text=replace_once(text,'hi_next_ff_d_h = ~&cs_addr_h[12:11];',
+                      'hi_next_ff_d_h = ~cs_addr_h[13] & ~&cs_addr_h[12:11];')
     # All 80 open-collector data outputs release outside 0000..17FF.
     return replace_once(text,
         "assign cs_q_h = cs_addr_rom_h[13] ? 80'hFFFFFFFFFF : stor[cs_addr_rom_h[12:0]];",

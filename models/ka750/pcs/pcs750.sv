@@ -43,5 +43,9 @@ module ka750_pcs750(
     // The bitmap marks the branch source. Low NEXT bits come from
     // that word and the sequencer, including conditional branch bits.
     assign patch=enabled && fetch_q<14'h1800 && !bit_q;
-    assign word=enabled && fetch_q[13:10]==4'ha ? word_q : {80{1'b1}};
+    // PCS stores high NEXT in the opposite polarity to the logical
+    // CCS words. Row 3F6 rejoins the SID routine at 0FF1, and 025
+    // rejoins the base path at 0C95. Keep the physical file unchanged.
+    wire [79:0] logical_word={word_q[79:14],~word_q[13:6],word_q[5:0]};
+    assign word=enabled && fetch_q[13:10]==4'ha ? logical_word : {80{1'b1}};
 endmodule
