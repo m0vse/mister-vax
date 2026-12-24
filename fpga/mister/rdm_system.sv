@@ -90,7 +90,7 @@ ka750_rdm_uart_bank uart(.clk(clk),.reset(reset),.select(uart_selected),
  .rx_enabled(rx_enabled),.tx_valid(tx_valid),.tx_data(tx_data),.tx_irq(tx_irq),.rx_irq(rx_irq),
  .dtr(),.rts(),.modes(modes),.commands(commands));
 mister_tu58 #(.CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),.TURNAROUND_CYCLES(TAPE_TURNAROUND_CYCLES)) tape(
- .clk(clk),.reset(cpu_tape_select ? cpu_tape_reset : reset),
+ .clk(clk),.reset(cpu_tape_reset || (!cpu_tape_select && reset)),
  .send_break(!cpu_tape_select && commands[19]),
  .host_valid(cpu_tape_select ? cpu_tape_tx_valid : tx_valid[2]),
  .host_data(cpu_tape_select ? cpu_tape_tx_data : tx_data[23:16]),

@@ -55,23 +55,33 @@ endmodule
 
 // MiSTer S0. Capture one sector at HPS speed, then drain it to the
 // existing TU58 cache at DDR speed. Only expose complete 256 KiB media.
-module mister_tu58_mount(
+// Raw S0 files are unchanged. An optional SSH-managed S0 container has
+// two complete cartridge banks, a selector sector and a padding sector.
+// Read the selector through the normal HPS block interface. Never HPS-write.
+module mister_tu58_mount #(parameter integer POLL_CYCLES=12500000)(
     input clk,reset,mounted,input [63:0] size,
     output [31:0] lba,output rd,input ack,
     input [13:0] buffer_address,input [7:0] buffer_data,input buffer_write,
     input blocked,output busy,output valid,output [17:0] address,
     output reg [7:0] data,output changed,output reg bad=0
 );
-    localparam IDLE=0, REQUEST=1, RECEIVE=2, FETCH=3, SEND=4, DRAIN=5;
-    reg [2:0] state=IDLE;
+    localparam IDLE=0, REQUEST=1, RECEIVE=2, FETCH=3, SEND=4, DRAIN=5,
+               POLL=6, SELECTOR=7, NOTIFY=8;
+    reg [3:0] state=IDLE;
+    reg live=0,bank=0,padding=0;
+    reg [31:0] selection=0,header=0;
+    reg [$clog2(POLL_CYCLES+1)-1:0] delay_count=0;
+    wire polling=state==POLL || state==SELECTOR;
+    wire inserted=selection[31:24]=="A" || selection[31:24]=="B";
     reg [8:0] sector=0,offset=0;
     reg [9:0] count=0;
     reg [7:0] buffer_mem[0:511];
     reg previous=0;
-    assign changed=mounted && !previous;
-    assign lba={23'b0,sector};
-    assign rd=state==REQUEST && !changed;
-    assign busy=state!=IDLE && !changed;
+    wire mount_edge=mounted && !previous;
+    assign changed=mount_edge || state==NOTIFY;
+    assign lba=polling ? (padding ? 32'd1025 : 32'd1024) : {22'b0,bank,sector};
+    assign rd=(state==REQUEST || state==POLL) && !changed;
+    assign busy=(state==REQUEST || state==RECEIVE || state==FETCH || state==SEND) && !changed;
     assign valid=state==SEND && !blocked && !changed;
     assign address={sector,offset};
     always @(posedge clk) begin
@@ -79,13 +89,42 @@ module mister_tu58_mount(
         data<=buffer_mem[offset];
         previous<=mounted;
         if(reset) begin
-            previous<=0;state<=IDLE;bad<=0;
-        end else if(changed) begin
-            bad<=size!=0 && size!=262144;
-            state<=size==262144 ? DRAIN : IDLE;
+            previous<=0;state<=IDLE;bad<=0;live<=0;bank<=0;
+        end else if(mount_edge) begin
+            live<=size==525312;bank<=0;selection<=0;padding<=0;delay_count<=0;
+            bad<=size!=0 && size!=262144 && size!=525312;
+            state<=(size==262144 || size==525312) ? DRAIN : IDLE;
             sector<=0;offset<=0;count<=0;
         end else case(state)
-            DRAIN: if(!ack && !mounted) state<=REQUEST;
+            IDLE: if(live) begin
+                if(delay_count==0) begin state<=POLL;count<=0;header<=0;end
+                else delay_count<=delay_count-1'b1;
+            end
+            DRAIN: if(!ack && !mounted) state<=live ? POLL : REQUEST;
+            POLL,SELECTOR: if(ack) begin
+                state<=SELECTOR;
+                if(buffer_write) begin
+                    if(buffer_address!={4'b0,count} || count>=512) count<=513;
+                    else begin
+                        count<=count+1'b1;
+                        if(count<4) header<={buffer_data,header[31:8]};
+                    end
+                end
+            end else if(state==SELECTOR) begin
+                count<=0;state<=IDLE;delay_count<=POLL_CYCLES;
+                // Alternate LBAs to invalidate Main's single-block cache.
+                padding<=!padding;
+                if(!padding && count==512 && header[23:0]==24'h303537 &&
+                   (header[31:24]=="A" || header[31:24]=="B" || header[31:24]=="-") &&
+                   header!=selection) begin
+                    selection<=header;state<=NOTIFY;
+                end
+            end
+            NOTIFY: begin
+                sector<=0;offset<=0;count<=0;bad<=0;
+                bank<=selection[31:24]=="B";
+                state<=inserted ? REQUEST : IDLE;
+            end
             REQUEST,RECEIVE: if(ack) begin
                 state<=RECEIVE;
                 if(buffer_write) begin

@@ -163,7 +163,9 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
             cartridge_present<=1;cartridge_mount_pending<=0;
         end
     end
-    wire rdm_reset=reset || !rdm_active || media_changed || cartridge_downloading;
+    // Media removal affects only the TU58 transport. The KC750 keeps
+    // running ECKAA from its own RAM, including while no cartridge is in.
+    wire rdm_reset=reset || !rdm_active;
     wire [15:0] rdm_address,rdm_pc,rdm_tape_reads;
     wire [7:0] rdm_write_data,rdm_tx_data;
     wire rdm_write,rdm_rx_toggle,rdm_tx_toggle,rdm_fault,rdm_tape_error,rdm_tape_motion;
@@ -389,7 +391,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .file_loaded(video_file_loaded),.file_bytes(video_file_bytes),.checks(video_checks),
         .expected(video_expected),.received(video_received),.mask(video_mask),.rgb(console_rgb));
     wire [23:0] terminal_rgb;
-    wire terminal_reset=reset | boot_reset | test_reset | (rdm_active && (media_changed || cartridge_downloading));
+    wire terminal_reset=reset | boot_reset | test_reset;
     wire [7:0] remote_data;
     wire remote_valid,remote_ready,remote_tx_ready,paper_ready;
     wire [7:0] active_data=rdm_active ? rdm_tx_data : console_tx_data;

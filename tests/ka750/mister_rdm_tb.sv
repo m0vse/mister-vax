@@ -350,6 +350,10 @@ task automatic screenshot(input string name);
   $fclose(file_handle);
  end
 endtask
+reg checking_swap=0;
+always @(posedge clk) if(checking_swap &&
+    (dut.rdm_reset || dut.terminal_reset || dut.reset || !dut.rdm_active || dut.boot_reset))
+    $fatal(1,"Media change reset the running machine");
 reg [7:0] replacement[0:262143];reg [4095:0] replacement_path;
 task insert_cartridge(input [4:0] expected_label);
  integer n;
@@ -475,6 +479,7 @@ initial begin
  if(!dut.terminal.columns_132)$fatal(1,"132-column OSD selection did not reach terminal");
  screenshot("rdm-screen-132.ppm");
  dut.hps_io.controls[17]=0;repeat(8)@(negedge clk);
+ checking_swap=1;
  // Use the mounted image interface to replace the cartridge and identify its label.
  if(!$value$plusargs("REPLACEMENT=%s",replacement_path))$fatal(1,"Missing replacement tape");
  $readmemh(replacement_path,replacement);
