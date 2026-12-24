@@ -86,15 +86,9 @@ module init_tb;
 
     reg seed=0, probe=0;
     reg [31:0] test_address=0;
-    wire [1:0] hits, tag_fault;
-    wire [2:0] data_fault;
-    wire hit, cache_fault, tb_ready, cache_ready;
+    wire hit, cache_fault, cache_ready;
     wire [3:0] byte_fault;
     wire [31:0] cache_data;
-    ka750_tb_store translations(.clk(clk), .lookup(probe),
-        .address(clear_tb ? tb_address : test_address),
-        .update({2{seed || clear_tb}}), .rotated_pte(seed ? 24'h100 : 24'b0),
-        .ready(tb_ready), .hits(hits), .tag_fault(tag_fault), .data_fault(data_fault));
     ka750_cache cache(.clk(clk), .force_parity(1'b0), .lookup(probe), .fill(seed), .invalidate(clear_cache),
         .address(clear_cache ? va[23:0] : test_address[23:0]), .data_in(test_address),
         .ready(cache_ready), .hit(hit), .tag_fault(cache_fault),
@@ -182,6 +176,13 @@ module init_tb;
     reg [255:0] tb_seen=0;
     reg [1023:0] cache_seen=0;
     wire [7:0] row = {tb_address[31],tb_address[15:9]};
+    task verify_entry(input [39:0] entry, input valid, input integer row_index);
+        begin
+            if (entry[38] !== valid || ^entry[39:23] !== 1 ||
+                entry[22:20] !== {~^entry[19:14],~^entry[13:7],~^entry[6:0]})
+                $fatal(1,"TB row %d entry %h",row_index,entry);
+        end
+    endtask
     task verify_memory(input valid);
         begin
             probe=1;
@@ -192,9 +193,11 @@ module init_tb;
                     $fatal(1,"cache line %d",i);
             end
             for(i=0;i<256;i=i+1) begin
-                test_address={i[7],15'b0,i[6:0],9'b0}; tick();
-                if (tb_ready !== 1 || hits !== {2{valid}} || tag_fault !== 0 || data_fault !== 0)
-                    $fatal(1,"TB row %d",i);
+                // Verify both physical banks of the CPU's own store.
+                // Each key carries the invalidated VA tag, so check
+                // validity and parity independently of the tag value.
+                verify_entry(engine.translations.bank[0].ram[i],valid,i);
+                verify_entry(engine.translations.bank[1].ram[i],valid,i);
             end
             probe=0;
         end
@@ -203,7 +206,8 @@ module init_tb;
         tick(); reset=0; seed=1;
         // Seed both TB halves first, then every physical cache index.
         for(i=0;i<256;i=i+1) begin
-            test_address={i[7],15'b0,i[6:0],9'b0}; tick();
+            engine.translations.bank[0].ram[i]={2'b01,15'b0,3'b111,20'b0};
+            engine.translations.bank[1].ram[i]={2'b01,15'b0,3'b111,20'b0};
         end
         for(i=0;i<1024;i=i+1) begin test_address=i*4; tick(); end
         seed=0; verify_memory(1); advance=1;

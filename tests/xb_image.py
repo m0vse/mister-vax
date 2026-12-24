@@ -102,4 +102,25 @@ def xb_program(u):
         program[start] = u(0x17d4, 0x34, lit=1, data=selector, alp=0x370, rot=0x32, push=1)
         program[start+1] = u(fail, 0x25, lit=1, data=expected, rot=0x32, alp=0x134, msrc=1, but=0x28)
         program[fail] = imm(0x3ef, code, 0x24)
+    # Verify both replacement selections and tag/data error reporting.
+    def scr(dst, value, op=0x34, **fields):
+        return u(dst, op, lit=1, data=value, rot=0x32, alp=0x370, **fields)
+
+    program[0x172d] = scr(0x17c9, 0)
+    program[0x17c9] = scr(0x17ca, 1, 0x30)
+    program[0x1731] = scr(0x17d1, 0)
+    program[0x17d1] = scr(0x17fd, 0, 0x30)
+    for group, setup, fill, read, compare, check, end in (
+        (0, 0x17ca, 0x17cb, 0x1680, 0x17cd, 0x1688, 0x172e),
+        (1, 0x172f, 0x17ce, 0x1690, 0x17d0, 0x1694, 0x1730),
+    ):
+        program[setup] = scr(fill, 3)
+        program[fill] = scr(fill+1, 13 if group else 10, 0x30)
+        program[fill+1] = u(read, 0x28, alp=0x370, rot=0x39, msrc=27, misc=30)
+        program[read] = imm(0x3ef, 0x1b7 if group else 0x1b1, 0x24, bus=0x10, size=2)
+        program[read+1] = scr(0x17d4, 13, push=1)
+        program[read+2] = imm(compare, 0, 0x28)
+        program[compare] = u(check, 0x25, lit=1, data=5 << group, rot=0x32, alp=0x134, msrc=1, but=0x28)
+        program[check+1] = scr(0x17d4, 8, push=1)
+        program[check+2] = u(end, 0x25, lit=1, data=4, rot=0x32, alp=0x134, msrc=1, but=0x28)
     return program

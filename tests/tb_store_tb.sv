@@ -12,7 +12,7 @@ module tb_store_tb;
     wire [22:1] requests;
     wire [4:0] winner;
     wire inhibit;
-    ka750_tb_store store(clk,lookup,va,update,rotated,ready,hits,pa,prot,dirty,tag_fault,data_fault);
+    ka750_tb_store store(clk,lookup,1'b0,2'b0,va,update,rotated,ready,hits,pa,prot,dirty,tag_fault,data_fault);
     ka750_trap_requests decode(ready,writing,1'b1,dirty,hits,
         |tag_fault || |data_fault,1'b0,1'b0,1'b0,3'd0,1'b0,
         2'd0,2'd0,2'd0,2'd0,2'd0,2'd0,miss,requests);

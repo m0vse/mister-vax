@@ -58,26 +58,70 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire available, data_request, data_write;
     wire load_pc = commit && driven && word[30:25] == 6'h24;
     wire run = advance && !reset && !external_enable && present && !parity_error;
+    // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
+    // a translated data cycle. Keep sampling while the VA is held.
+    reg mme, replace_group;
+    reg [3:0] tbgdr, tbgpr;
+    wire mapped = mme && (word[24:20] == 5'h10 || word[24:20] == 5'h18);
+    wire tb_ready, modified, trap;
+    wire [1:0] hits, tag_fault;
+    wire [2:0] data_fault;
+    wire [23:0] physical;
+    wire tb_write = commit && driven && word[30:25] == 6'h28;
+    wire group = tbgdr[3] ? tbgdr[2] : replace_group;
+    wire [1:0] update = clear_tb ? 2'b11 : tb_write ? {group,!group} : 2'b00;
+    ka750_tb_store translations(.clk(clk), .lookup(run && mapped && !commit && !trap),
+        .force_parity(tb_write && word[75:71] == 5'h1e), .disabled(tbgdr[1:0]),
+        .address(clear_tb ? tb_address : va), .update(update),
+        .rotated_pte(clear_tb ? 24'b0 : wbus[23:0]), .ready(tb_ready),
+        .hits(hits), .physical(physical), .modified(modified), .protection(),
+        .tag_fault(tag_fault), .data_fault(data_fault));
+    wire check_translation = run && mapped && tb_ready;
+    wire [3:0] group_faults = {tag_fault, hits & {2{|data_fault}}};
+    always @(posedge clk) begin
+        if (reset || processor_init) begin
+            mme <= 0;
+            tbgdr <= 0;
+            tbgpr <= 0;
+            replace_group <= 0;
+        end else begin
+            if (tb_write) replace_group <= !group;
+            if (memscr_write && memscar == 0) mme <= wbus[24];
+            if (memscr_write && memscar == 3) tbgdr <= wbus[27:24];
+            if (check_translation) tbgpr <= tbgpr | group_faults;
+            else if (memscr_write && memscar == 13) tbgpr <= wbus[27:24];
+        end
+    end
+    reg tb_error;
+    always @(posedge clk) begin
+        if (reset || processor_init) tb_error <= 0;
+        else if (check_translation && |group_faults) tb_error <= 1;
+        else if (memscr_write && memscar == 8) tb_error <= wbus[26];
+    end
+
     // DC628 request 5 is deferred until the bad MDR is selected.
     // A trap substitutes a vector fetch for the entire microinstruction.
     reg mdr_fault, bus_error;
     wire [22:1] requests;
     wire [3:0] vector_bits;
     wire inhibit;
-    ka750_trap_requests traps(.bus_enable(1'b0), .writing(1'b0), .check_tb(1'b0),
-        .modified(1'b0), .hits(2'b0), .bad_translation(1'b0), .access_fault(1'b0),
+    ka750_trap_requests traps(.bus_enable(check_translation), .writing(word[23]), .check_tb(1'b1),
+        .modified(modified), .hits(hits), .bad_translation(|group_faults), .access_fault(1'b0),
         .bus_error(mdr_fault && ms == 5'h12 && word[77:76] != 3),
         .unaligned_ub(1'b0), .exception(3'b0), .select_xb(1'b0), .xb_active(2'b0),
         .xb_bad_translation(2'b0), .xb_bus_error(2'b0), .xb_unaligned(2'b0),
         .xb_missing(2'b0), .xb_denied(2'b0), .tb_miss(), .requests(requests));
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
-    wire trap = run && inhibit;
-    wire execute_enable = run && !inhibit && (!stream_op || available);
+    assign trap = run && inhibit;
+    wire execute_enable = run && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
-        memscar == 8 ? {4'b0,bus_error,memscr[26:0]} : memscr;
+        memscar == 8 ? {4'b0,bus_error,tb_error,memscr[25:0]} :
+        memscar == 13 ? {4'b0,tbgpr,24'b0} :
+        memscar == 3 ? {4'b0,tbgdr,24'b0} :
+        memscar == 0 ? {7'b0,mme,24'b0} : memscr;
     wire data_response = data_request && !prefetch && !data_write && (memory_ready || memory_fault);
     always @(posedge clk) begin
         if (reset || processor_init) begin
@@ -98,7 +142,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign memory_address = prefetch ? fetch_address : data_address;
     ka750_xb xb(.clk(clk), .reset(reset), .load_pc(load_pc), .new_pc(wbus),
         .consume(commit && stream_op), .bytes(bytes), .pc(pc),
-        .permit(run && !inhibit && !data_request && (!word[24] || (stream_op && !available))),
+        .permit(run && !mme && !inhibit && !data_request && (!word[24] || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
     ka750_operand operands(.clk(clk), .reset(reset), .commit(commit),
@@ -110,7 +154,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .bus_op(word[24:20]), .wctrl(word[30:25]), .size(dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
-        .va(va), .wbus(wbus), .cache_write_only(cache_write_only), .lanes(memory_lanes),
+        .va(mapped ? {8'b0,physical} : va), .wbus(wbus), .cache_write_only(cache_write_only), .lanes(memory_lanes),
         .driven(driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
         .unsupported(unsupported), .request(data_request), .writing(data_write),

@@ -45,7 +45,10 @@ A miss can leave a physical frame visible at the mux. Downstream logic
 must inhibit the access until a successful retry. The test uses the
 system addresses 80002070 and 80142070 observed during VMS startup.
 It supplies the refill externally. The microsequencer still needs to drive
-this sequence through a memory bus.
+this sequence through a memory bus. The engine uses forced group selection
+for the diagnostic and alternates groups for unforced fills. This is an
+approximation of random replacement. Translated reads and writes lack
+access protection checks. Instruction prefetch is held while MME is set.
 
 The status test drives the operations performed by console initialization.
 It checks that the PSL holds 041F0000 and ASTLVL holds 4. It does not
@@ -120,7 +123,12 @@ then exercises the MDR path. With bad cache parity the read completes
 and DC628 request 5 inhibits the MDR consumer at 1674. Vector 0028
 saves the microaddress. The handler returns to 1675 without changing PC.
 The diagnostic reads and clears MCESR 8 and CAER D through MEMSCR,
-then reaches the group 0 translation buffer test at 172D. A second
+then runs the translation buffer tests at 172D and 172F. Each test
+enables translation, forces one group, writes bad parity and issues
+a read. DC628 request 9 inhibits that read before any cache access.
+The test requires TBGPR 5 for group 0, A for group 1, and MCESR 4
+for both (EK-KA750-TD-002 fig. 2-59). It disables translation and
+reaches the control store parity test at 17FD. A second
 run from 1727 suppresses injection and must reach 03EF with PC 181.
 This covers the diagnostic handler only. Normal machine-check frames,
 speculative faults and other error sources remain open.
@@ -197,9 +205,9 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 413 rows from PDF pages
+CI uses synthetic operations. The local run uses 439 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874, 923, 925, 1134–1159, 1162 and 1165.
+188–190, 194–200, 202, 507, 872–874, 923, 925, 1134–1162 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local

@@ -2,7 +2,8 @@
 // The caller supplies the rotated PTE and selects the group(s) for a write.
 // Initialize through the write port, just as the console must do at power-up.
 module ka750_tb_store(
-    input clk, lookup,
+    input clk, lookup, force_parity,
+    input [1:0] disabled,
     input [31:0] address,
     input [1:0] update,
     input [23:0] rotated_pte,
@@ -23,7 +24,8 @@ module ka750_tb_store(
     function [2:0] checks(input [19:0] d);
         checks = {~^d[19:14],~^d[13:7],~^d[6:0]};
     endfunction
-    wire [39:0] entry = {~^key,key,checks(attributes),attributes};
+    wire [39:0] entry = {(~^key) ^ force_parity,key,
+                         checks(attributes) ^ {3{force_parity}},attributes};
     reg [14:0] query_tag;
     reg [8:0] offset;
     wire [22:0] fields [0:1];
@@ -42,8 +44,8 @@ module ka750_tb_store(
             if(update[g]) ram[row] <= entry;
             if(lookup) line <= ram[row];
         end
-        assign hits[g] = ready && line[38] && line[37:23]==query_tag;
-        assign tag_fault[g] = ready && !(^line[39:23]);
+        assign hits[g] = ready && !disabled[g] && line[38] && line[37:23]==query_tag;
+        assign tag_fault[g] = ready && !disabled[g] && !(^line[39:23]);
         assign fields[g] = line[22:0];
     end endgenerate
 

@@ -264,6 +264,34 @@ module power_tb;
             $display("PASS byte, word, unaligned longword and byte across XB boundary");
         end
     endtask
+    task group_test;
+        integer cycles, traps, reads;
+        begin
+            cycles=0; traps=0; reads=0;
+            while(address !== 'h17fd && cycles<75) begin
+                if (present !== 1 || parity_error !== 0 || cmi_request !== 0 ||
+                    memory_request !== 0 || pc !== 3)
+                    $fatal(1,"TB test %h PC %h memory %b",address,pc,memory_request);
+                if (cpu.trap) begin
+                    if (cpu.requests !== 256 || commit !== 0 ||
+                        address !== (traps ? 'h1690 : 'h1680))
+                        $fatal(1,"TB trap %h requests %h",address,cpu.requests);
+                    traps=traps+1;
+                end
+                if (address == 'h17d4) begin
+                    if (memscar !== (reads[0] ? 8 : 13) ||
+                        wbus !== (reads[0] ? 'h04000000 : reads ? 'h0a000000 : 'h05000000))
+                        $fatal(1,"TB read %d %h %h",reads,memscar,wbus);
+                    reads=reads+1;
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h17fd || traps!=2 || reads!=4 || cpu.mme !== 0 ||
+                cpu.tb_error !== 0 || cpu.tbgpr !== 0 || depth !== 1)
+                $fatal(1,"TB exit %h traps %d reads %d",address,traps,reads);
+            $display("PASS TB parity traps for both groups, TBGPR 5/A, MCESR 4 and MME clear");
+        end
+    endtask
     task parity_test;
         integer cycles, faults, traps, vectors, reads;
         reg [13:0] saved_tag;
@@ -300,6 +328,7 @@ module power_tb;
             if (address !== 'h172d || faults!=1 || traps!=1 || vectors!=1 || reads!=2 ||
                 depth !== 1 || caer !== 0 || cpu.bus_error !== 0 || pc !== 3)
                 $fatal(1,"parity exit %h PC %h",address,pc);
+            group_test();
             // Replay with the original healthy line and injection disabled.
             bridge.cache.tags[0]=saved_tag;
             bridge.cache.lines[0]=saved_line;
