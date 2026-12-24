@@ -267,6 +267,26 @@ def start_program(u):
         0x48e: u(1, 0x23, msrc=18, spw=3, alp=0xc7, size=3, but=1),
         0x0f1: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 2, size=3,
                  rot=22, alp=0x124, bus=0x1a, but=4),
+        # OS.RED and OS.WRT2 register deferred. MOVL.MEM sources Q.
+        0x108: u(0x10e, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
+        0x10e: u(1, bus=0x10, size=3, but=1),
+        0x158: u(1, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
+        0xee: u(0, 0x2e, spw=1, data=(0x31 << 3) | 2, size=3, alp=0x2c7, bus=0x1a, but=4),
+        # Pointer update, displacement and absolute modes.
+        0x101: u(0x48c, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
+        0x48c: u(1, bus=0x10, spw=2, msrc=21, rot=28, alp=0x3d0, size=3, data=0x33 << 3, but=1),
+        0x151: u(0x4d3, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
+        0x4d3: u(1, spw=2, msrc=21, rot=28, alp=0x3d0, size=3, data=0x33 << 3, but=1),
+        0x494: u(1, bus=0x10, msrc=18, spw=3, alp=0x125, rot=22, size=3, but=1),
+        0x150: u(1, msrc=18, spw=3, alp=0x125, rot=22, size=3, but=1),
+        **{base+4: u(dst, 0x25, msrc=20, spw=2, rot=28, alp=0x3c0, data=0x33 << 3, size=3)
+           for base,dst in ((0x100,0x494),(0x150,0x150))},
+        **{base+5: u(dst, 0x20, msrc=23, rot=32, alp=0x164, size=3, data=0x36 << 3)
+           for base,dst in ((0x100,0x494),(0x150,0x150))},
+        **{base+6: u(dst, 0x25, msrc=23, rot=32, alp=0x150, size=3, data=0x33 << 3)
+           for base,dst in ((0x100,0x494),(0x150,0x150))},
+        **{base+7: u(dst, 0x25, msrc=23, alp=0x24, size=2, data=(0x36 << 3) | 4)
+           for base,dst in ((0x100,0x494),(0x150,0x150))},
         # OS.MOD Rn, CNT0 with no new operand, then CCOP1.
         0x110: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
         0x243: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,

@@ -39,7 +39,8 @@ module init_tb;
         if (commit && address == 'h310 && instructions==7 && wbus !== 'h041f0008)
             $fatal(1,"MOVL negative NZVC in saved PSL %h",wbus);
         if (commit && engine.but_code==1 && ir=='hd0 &&
-            (engine.ird_count !== 0 || engine.dsize !== 2 || !engine.available))
+            (engine.dsize !== 2 || engine.ird_count > 1 ||
+             (engine.ird_count == 0 && !engine.available)))
             $fatal(1,"MOVL destination decode %h",pc);
         if (commit && engine.but_code == 4) begin
             case (instructions)
@@ -59,6 +60,19 @@ module init_tb;
                 17: check_fetch('h223,'h11);
                 18: check_fetch('h226,1);
                 19: check_fetch('h227,0);
+                20: check_fetch('h228,'hd0);
+                21: check_fetch('h22b,'hd0);
+                22: check_fetch('h22e,'hd0);
+                23: check_fetch('h231,0);
+                24: check_fetch('h234,'hd0);
+                25: check_fetch('h237,'hd0);
+                26: check_fetch('h23a,'hd0);
+                27: check_fetch('h23e,'hd0);
+                28: check_fetch('h244,'hd0);
+                29: check_fetch('h24d,'hd0);
+                30: check_fetch('h258,'hd0);
+                31: check_fetch('h261,'hd0);
+                32: check_fetch('h268,0);
                 default: $fatal(1,"unexpected IRD1");
             endcase
             instructions <= instructions+1;
@@ -68,6 +82,10 @@ module init_tb;
     wire [31:0] memory_read_data;
     wire [7:0] lanes, burst;
     wire [28:0] location;
+    task check_access(input bit writing, input [31:0] location32);
+        if (memory_write !== writing || memory_address !== location32)
+            $fatal(1,"transfer %d expected %h got %h write %b",transfers,location32,memory_address,memory_write);
+    endtask
     task check_fetch(input [31:0] expected_pc, input [7:0] opcode);
         if (pc !== expected_pc || engine.stream[7:0] !== opcode)
             $fatal(1,"IRD1 instruction %d PC %h stream %h",instructions,pc,engine.stream);
@@ -100,7 +118,34 @@ module init_tb;
             if (prefetch) begin
                 if (memory_write !== 0 || memory_address[1:0] !== 0) $fatal(1,"bad prefetch");
             end else begin
-                if (transfers>11 || commit !== 0 || memory_write !== (transfers!=1) ||
+                if (transfers >= 20) begin
+                    if (commit !== 0) $fatal(1,"early retirement");
+                    case (transfers)
+                        20,21,22,23,24,25,26,27,28,29,30,31,32,33:
+                            check_access(1,'h234+4*(transfers-20));
+                        34: check_access(0,'h400);
+                        35: check_access(1,'h404);
+                        36: check_access(0,'h404);
+                        37: check_access(1,'h400);
+                        38: check_access(1,'h408);
+                        39: check_access(0,'h400);
+                        40: check_access(1,'h40c);
+                        41: check_access(0,'h408);
+                        42: check_access(1,'h410);
+                        43: check_access(0,'h40c);
+                        44: check_access(1,'h414);
+                        45: check_access(0,'h410);
+                        46: check_access(1,'h418);
+                        47: check_access(0,'h418);
+                        default: $fatal(1,"unexpected data cycle");
+                    endcase
+                end else if (transfers >= 15) begin
+                    if (transfers > 19 || commit !== 0 ||
+                        memory_write !== (transfers==15 || transfers==17) ||
+                        memory_address !== (transfers<17 ? 32'h400 : 32'h404) ||
+                        (memory_write && memory_write_data !== 32'h1234abcd))
+                        $fatal(1,"data cycle %d address %h data %h",transfers,memory_address,memory_write_data);
+                end else if (commit !== 0 || memory_write !== (transfers!=1) ||
                     memory_address !== (transfers>=2 ? 32'h200+4*(transfers-2) : 32'h001ffffc) ||
                     (transfers==0 && memory_write_data !== 32'hdeadbeef))
                     $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
@@ -146,7 +191,27 @@ module init_tb;
         ">>>S 214",8'h0d,8'h0a,8'h0d,8'h0a,"00000219  06",8'h0d,8'h0a,
         ">>>D/P 21C D75903D0",8'h0d,8'h0a,">>>D/P 220 11FC1259",8'h0d,8'h0a,
         ">>>D/P 224 10001",8'h0d,8'h0a,">>>S 21C",8'h0d,8'h0a,8'h0d,8'h0a,
-        "00000228  06",8'h0d,8'h0a,">>>"};
+        "00000228  06",8'h0d,8'h0a,
+        ">>>D/G 1 400",8'h0d,8'h0a,">>>D/G 2 404",8'h0d,8'h0a,
+        ">>>D/P 228 D06155D0",8'h0d,8'h0a,">>>D/P 22C 62D06261",8'h0d,8'h0a,
+        ">>>D/P 230 53",8'h0d,8'h0a,">>>S 228",8'h0d,8'h0a,8'h0d,8'h0a,
+        "00000232  06",8'h0d,8'h0a,">>>E/P 404",8'h0d,8'h0a,
+        "      P      00000404      1234ABCD",8'h0d,8'h0a,
+        ">>>D/P 234 D08281D0",8'h0d,8'h0a,
+        ">>>D/P 238 56D07172",8'h0d,8'h0a,
+        ">>>D/P 23C A2D004A2",8'h0d,8'h0a,
+        ">>>D/P 240 8C2FC",8'h0d,8'h0a,
+        ">>>D/P 244 4C2D0",8'h0d,8'h0a,
+        ">>>D/P 248 CE2",8'h0d,8'h0a,
+        ">>>D/P 24C 8E2D000",8'h0d,8'h0a,
+        ">>>D/P 250 9F000000",8'h0d,8'h0a,
+        ">>>D/P 254 414",8'h0d,8'h0a,
+        ">>>D/P 258 4109FD0",8'h0d,8'h0a,
+        ">>>D/P 25C B7CF0000",8'h0d,8'h0a,
+        ">>>D/P 260 B1EFD001",8'h0d,8'h0a,
+        ">>>D/P 264 54000001",8'h0d,8'h0a,
+        ">>>D/P 268 0",8'h0d,8'h0a,
+        ">>>S 234",8'h0d,8'h0a,8'h0d,8'h0a,"00000269  06",8'h0d,8'h0a,">>>"};
     localparam NBYTES = $bits(EXPECTED)/8;
     integer count=0, sample=0;
     reg [7:0] decoded;
@@ -182,7 +247,7 @@ module init_tb;
         integer cycles;
         begin
             cycles=0;
-            while ((count < expected_count || address !== 'h964) && cycles<5000) begin
+            while ((count < expected_count || address !== 'h964) && cycles<10000) begin
                 if (parity_error !== 0 || present !== 1)
                     $fatal(1,"console fetch %h",address);
                 if ($test$plusargs("trace"))
@@ -190,7 +255,7 @@ module init_tb;
                 tick(); cycles=cycles+1;
             end
             if (count !== expected_count || address !== 'h964 || rx_valid !== 0 ||
-                framing !== 0 || overrun !== 0) $fatal(1,"receive loop %h %d",address,count);
+                framing !== 0 || overrun !== 0) $fatal(1,"receive loop %h %d expected %d flags %b%b%b cycles %d",address,count,expected_count,rx_valid,framing,overrun,cycles);
         end
     endtask
     task command(input string line, input integer result_bytes);
@@ -382,6 +447,42 @@ module init_tb;
         if (instructions!=20 || pc !== 'h228 || inits!=5 || transfers!=12 ||
             engine.scratch[33] !== 0) $fatal(1,"branch result %h PC %h",engine.scratch[33],pc);
         $display("PASS three DECL iterations, BNEQ taken and untaken, BRB skips HALT");
+        // MOVL R5,(R1) / MOVL (R1),(R2) / MOVL (R2),R3 / HALT.
+        command("D/G 1 400",5);
+        command("D/G 2 404",5);
+        command("D/P 228 D06155D0",5);
+        command("D/P 22C 62D06261",5);
+        command("D/P 230 53",5);
+        command("S 228",21);
+        command("E/P 404",42);
+        if (instructions!=24 || pc !== 'h232 || inits!=6 || transfers!=20 ||
+            engine.scratch[25] !== 'h400 || engine.scratch[26] !== 'h404 ||
+            engine.scratch[27] !== 'h1234abcd || ram[128] !== 64'h1234abcd1234abcd)
+            $fatal(1,"memory MOVL failure %h %h",engine.scratch[27],ram[128]);
+        $display("PASS MOVL register to RAM, RAM to RAM and RAM to register via delayed DDR3");
+        // MOVL (R1)+,(R2)+ / -(R2),-(R1) / R6,4(R2) / -4(R2),8(R2)
+        // 4(R2),12(R2) / 8(R2),@#414 / @#410,418(PC relative) / 418(PC relative),R4.
+        command("D/P 234 D08281D0",5);
+        command("D/P 238 56D07172",5);
+        command("D/P 23C A2D004A2",5);
+        command("D/P 240 8C2FC",5);
+        command("D/P 244 4C2D0",5);
+        command("D/P 248 CE2",5);
+        command("D/P 24C 8E2D000",5);
+        command("D/P 250 9F000000",5);
+        command("D/P 254 414",5);
+        command("D/P 258 4109FD0",5);
+        command("D/P 25C B7CF0000",5);
+        command("D/P 260 B1EFD001",5);
+        command("D/P 264 54000001",5);
+        command("D/P 268 0",5);
+        command("S 234",21);
+        if (instructions!=33 || pc !== 'h269 || inits!=7 || transfers!=48 ||
+            engine.scratch[25] !== 'h400 || engine.scratch[26] !== 'h404 ||
+            engine.scratch[28] !== 'h1234abce || ram[129] !== 64'h1234abcd1234abce ||
+            ram[130] !== 64'h1234abcd1234abce || ram[131][31:0] !== 'h1234abce)
+            $fatal(1,"addressing %h %h %h",ram[129],ram[130],engine.scratch[28]);
+        $display("PASS MOVL auto updates, byte/word/long displacement, absolute and PC-relative");
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;

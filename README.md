@@ -213,7 +213,7 @@ the negative flag in the saved PSL and the serial E/G 8 response. At
 for these two unary operations inhibit the specifier load, preserving
 the register number. These tests use register destinations R0–R14 and
 the normal native dispatch table without FPD or FPA. They do not yet
-cover memory destinations, PC destinations or integer overflow traps.
+cover PC destinations or integer overflow traps.
 
 The program at 21C loads R9 with 3, decrements it and branches back
 with BNEQ until R9 reaches zero. BRB skips an early HALT and the
@@ -223,6 +223,15 @@ For BGTR and BLEQ the
 [VAX instruction reference, p.200](https://docs.vmssoftware.com/docs/VAX_MACRO_INSTRUCTION_SET_REF.pdf#page=200)
 specifies N OR Z. EK-GA750-RM-001 p.94 appears to print N OR V for
 14 and 15. This implementation follows the instruction reference.
+
+The program at 228 writes R5 to (R1), copies (R1) to (R2), then
+loads (R2) into R3. It verifies both halves of the DDR3 beat and
+examines the copy with E/P 404. The program at 234 checks postincrement
+and predecrement on both operands, negative byte displacement, word and
+longword displacements, absolute and PC-relative references. Each
+address and direction is checked through delayed memory responses.
+Displacement width follows EK-KA750-TD-002 table 2-21. The data accesses
+are aligned longwords. Register rollback on faults is still open.
 
 The physical test connects the CPU memory port through ka750_ddram to
 a simulated 2 MiB external DDR3 slave. It checks the last aligned
@@ -255,10 +264,10 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 518 rows from PDF pages
+CI uses synthetic operations. The local run uses 536 rows from PDF pages
 134–135, 137–138, 145–147, 152–156, 159–161, 164–171, 178–180, 182–183,
 188–190, 194–200, 202, 210, 216, 218, 456–458, 506–507, 872–874, 923, 925, 930,
-1091–1092, 1102 and 1134–1165.
+1091–1093, 1102, 1107, 1112–1113 and 1134–1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local

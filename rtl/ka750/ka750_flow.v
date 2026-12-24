@@ -5,7 +5,7 @@
 module ka750_flow(
     input wire clk, reset, execute,
     input wire [79:0] word,
-    input wire [31:0] mbus, rbus, console_data, memscr, status_data, tu58_data,
+    input wire [31:0] pc_after_stream, mbus, rbus, console_data, memscr, status_data, tu58_data,
     input wire [5:0] but_code,
     output wire commit,
     output wire [31:0] wbus, long_literal,
@@ -87,11 +87,15 @@ module ka750_flow(
             if (commit) begin
                 if (driven && (op == 6'h25 || op == 6'h29 || op == 6'h2d))
                     va <= wbus;
+                else if (driven && op == 6'h20)
+                    va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
                 if (driven && word[77:76] != 3) begin
                     if (word[57:48] == 10'h047 || word[57:48] == 10'h0c7)
                         q <= mbus;
+                    else if (word[57:48] == 10'h2c7)
+                        q <= d;
                     else begin
                         if (word[49] || dr_shift) d <= wbus;
                         if (shift_q && !word[48] &&

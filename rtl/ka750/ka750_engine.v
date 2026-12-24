@@ -61,27 +61,41 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [3:0] mode_offset;
     wire unary = ir == 8'hd6 || ir == 8'hd7;
     wire first_reg = mode_offset == 0 && stream[11:8] != 15;
-    wire mov_source = first_reg ||
-                      mode_offset == 2 || mode_offset == 3;
-    wire mov_dest = stream[7:4] == 5 && stream[3:0] != 15;
+    // OS.RED and OS.WRT2 share the same offset encoding.
+    wire mov_shared = mode_offset <= 8 && mode_offset != 2 && mode_offset != 3 &&
+                      !((mode_offset == 0 || mode_offset == 8) &&
+                        (native ? stream[11:8] : stream[3:0]) == 15);
+    wire mov_source = mov_shared || mode_offset == 2 || mode_offset == 3;
+    wire mov_dest = mov_shared;
+    // CMT098 p.253 CNT0 loads the destination. For a memory
+    // destination CNT1 keeps OSR and uses the value saved in Q.
+    wire destination_load = irdx && !unary && ird_count == 0;
+    wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire recognized = native ? (conditional || stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                (stream[7:0] == 8'hd0 && mov_source) ||
                                (stream[7:1] == 7'h6b && first_reg)) :
-                      irdx ? ird_count == 0 && (unary || (ir == 8'hd0 && mov_dest)) : 1'b1;
-    wire [10:0] dispatch = irdx ? (unary ? (ir[0] ? 11'h265 : 11'h243) : 11'h0f1) :
+                      irdx ? (unary && ird_count == 0) ||
+                             (ir == 8'hd0 && (mov_finish || (destination_load && mov_dest))) : 1'b1;
+    wire [10:0] next_operand = unary ? (ir[0] ? 11'h265 : 11'h243) :
+                              mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
+    wire [10:0] dispatch = irdx ? next_operand :
                            conditional ? {8'h0b,mode_offset[2:0]} :
                            stream[7:0] == 8'h11 ? {8'h0f,mode_offset[2:0]} :
                            stream[7:1] == 7'h6b ? 11'h110 :
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h3c0 : {7'h10,mode_offset};
     assign unsupported = unsupported_memory || (available && !recognized);
-    wire operand = but_code == 6 || but_code == 7 || (irdx && !unary);
+    wire operand = but_code == 6 || but_code == 7 || destination_load;
     wire stream_op = ms == 5'h17 || decode || operand;
     wire [1:0] operand_size;
     wire size_known;
     wire [1:0] dsize = word[41:40] == 3 && size_known ? operand_size : word[41:40];
-    wire [2:0] bytes = decode ? 3'd2 : operand || !word[33] ? 3'd1 :
-                       dsize == 0 ? 3'd1 : dsize == 1 ? 3'd2 : 3'd4;
+    // EK-KA750-TD-002 table 2-21. A displacement can be sized
+    // independently of the actual load or store that follows it.
+    wire disp = ms == 5'h17 && !word[33] && osr[7:5] >= 5;
+    wire [1:0] stream_size = disp ? osr[6:5] - 2'd1 : dsize;
+    wire [2:0] bytes = decode ? 3'd2 : operand || (!word[33] && !disp) ? 3'd1 :
+                       stream_size == 0 ? 3'd1 : stream_size == 1 ? 3'd2 : 3'd4;
     wire [31:0] fetch_address, data_address;
     wire data_request, data_write;
     wire relative_pc = word[30:25] == 6'h2c;
@@ -91,7 +105,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // a translated data cycle. Keep sampling while the VA is held.
     reg mme, replace_group;
     reg [3:0] tbgdr, tbgpr;
-    wire mapped = mme && (word[24:20] == 5'h10 || word[24:20] == 5'h18);
+    // WRITE.NOREG is qualified by the saved destination, even
+    // while IRD1 is inspecting the following instruction.
+    wire [4:0] bus_op = word[24:20] == 5'h1a ?
+                        (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
+    wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
     wire tb_ready, modified, trap;
     wire [1:0] hits, tag_fault;
     wire [2:0] data_fault;
@@ -175,13 +193,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
     // IRDx entries without a load leave the operand latches alone.
-    ka750_operand operands(.clk(clk), .reset(reset), .commit(commit && (!irdx || !unary)),
+    ka750_operand operands(.clk(clk), .reset(reset), .commit(commit && (!irdx || destination_load)),
         .but_code(but_code), .stream(stream[15:0]), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
     wire retire;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
-        .bus_op(word[24:20]), .wctrl(word[30:25]), .size(dsize),
+        .bus_op(bus_op), .wctrl(word[30:25]), .size(dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
         .va(mapped ? {8'b0,physical} : va), .wbus(wbus), .cache_write_only(cache_write_only), .lanes(memory_lanes),
@@ -292,9 +310,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
     // size bits as data, and control store parity covers the raw word.
-    wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],dsize,word[39:0]};
+    wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],stream_size,word[39:0]};
     ka750_flow flow(
-        .clk(clk), .reset(reset), .execute(retire), .word(datapath_word),
+        .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:4],nzvc}),
         .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),

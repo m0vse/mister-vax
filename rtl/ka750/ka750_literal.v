@@ -72,6 +72,8 @@ module ka750_literal(
         { $signed(lhs) < $signed(rhs), lhs == rhs };
     wire [31:0] xm = word[41:40] == 0 ? {24'b0,mbus[7:0]} :
                      word[41:40] == 1 ? {16'b0,mbus[15:0]} : mbus;
+    wire [31:0] sx = word[41:40] == 0 ? {{24{mbus[7]}},mbus[7:0]} :
+                     word[41:40] == 1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
     wire [31:0] mr_sum = mbus + rbus + carry_in;
     wire [31:0] dr_sum = d + rbus + carry_in;
     wire [31:0] mq_sum = mbus + q + carry_in;
@@ -82,7 +84,7 @@ module ka750_literal(
         // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
         if (format_code == 0 && word[57:48] == 10'h047) begin
             driven = 1; wbus = rbus;
-        end else if (format_code == 0 && word[57:48] == 10'h0c7) begin
+        end else if (format_code == 0 && (word[57:48] == 10'h0c7 || word[57:48] == 10'h2c7)) begin
             driven = 1; wbus = q;
         end else if (mr_sub) begin
             driven = 1; wbus = mbus - rbus - carry_in;
@@ -92,11 +94,9 @@ module ka750_literal(
             driven = 1; wbus = xm - rbus - carry_in;
         end else if (format_code == 0 && word[57:50] == 8'h59 && word[63]) begin
             driven = 1;
-            case (word[41:40])
-                0: wbus = {{24{mbus[7]}},mbus[7:0]} | rbus;
-                1: wbus = {{16{mbus[15]}},mbus[15:0]} | rbus;
-                default: wbus = mbus | rbus;
-            endcase
+            wbus = sx | rbus;
+        end else if (format_code == 0 && word[57:50] == 8'h54 && word[63]) begin
+            driven = 1; wbus = sx + rbus + carry_in;
         end else if (format_code == 0 && word[57:50] == 8'h59 && !word[63]) begin
             driven = 1; wbus = xm | rbus;
         end else if (format_code == 0 && word[57:50] == 8'h5d && !word[63]) begin
@@ -161,6 +161,7 @@ module ka750_literal(
                 8'h48: begin driven = 1; wbus = mbus & shifter; end
                 8'h49: begin driven = 1; wbus = mbus | shifter; end
                 8'h4d: begin driven = 1; wbus = mbus ^ shifter; end
+                8'hf0: begin driven = 1; wbus = rbus - shifter - carry_in; end
                 8'hf4: begin driven = 1; wbus = rbus + shifter; end
                 8'hf9: begin driven = 1; wbus = rbus | shifter; end
                 8'hfd: begin driven = 1; wbus = rbus ^ shifter; end
