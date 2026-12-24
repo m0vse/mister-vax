@@ -28,6 +28,8 @@ module ccc_arithmetic_trap_tb;
         if(trap_l!==1) $fatal(1,"ATCR read did not clear request");
         wr_psl(8'h80);opcode=8'h20;control=15;tick;
         if(trap_l!==0) $fatal(1,"Enabled DV failed to request trap");
+        opcode=8'hc0;tick;
+        if(trap_l!==0) $fatal(1,"Masked IV lost the outstanding decimal trap");
         control=2;#1;
         if(out[3:0]!==6) $fatal(1,"Wrong decimal arithmetic trap code");
         control=0;init_l=0;#2;

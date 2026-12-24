@@ -175,23 +175,7 @@ jobs:
         run: python scripts/check_mister_rdm.py
       - name: Original ECKAF RDM board diagnostics
         if: matrix.suite == 'rdm'
-        run: |
-          python scripts/run_native_dpm.py 1 6 --rdm-board
-          python scripts/run_native_dpm.py 7 a --rdm-board --reuse
-          python scripts/run_native_dpm.py b b --rdm-board --reuse
-          python scripts/run_native_dpm.py c c --rdm-board --reuse
-          python scripts/run_native_dpm.py d 11 --rdm-board --reuse
-          python scripts/run_native_dpm.py 12 12 --rdm-board --reuse
-          python scripts/run_native_dpm.py 13 13 --rdm-board --reuse
-          python scripts/run_native_dpm.py 14 15 --rdm-board --reuse
-          python scripts/run_native_dpm.py 16 17 --rdm-board --reuse
-          python scripts/run_native_dpm.py 18 19 --rdm-board --reuse
-          python scripts/run_native_dpm.py 1a 1e --rdm-board --reuse
-          python scripts/run_native_dpm.py 1f 1f --rdm-board --reuse
-          python scripts/run_native_dpm.py 20 20 --rdm-board --reuse
-          python scripts/run_native_dpm.py 21 21 --rdm-board --reuse
-          python scripts/run_native_dpm.py 22 22 --rdm-board --reuse
-          python scripts/run_native_dpm.py 23 24 --rdm-board --reuse
+        run: python scripts/run_native_dpm.py 1 24 --rdm-board --cycle-limit 900000000
       - name: Required original MIC DPM diagnostics
         if: startsWith(matrix.suite, 'native-dpm-')
         env:

@@ -120,10 +120,13 @@ module rdm_clock_registers(
     end
     // ECKAF 00C also tests a non-DCS address driven directly by CSAMR.
     wire address_trap=!in_dcs && (previous_dcs || dcscr[7]);
+    // During MICRO ADDR INH the MIC cannot supply a vector on the CS bus.
+    // ECKAF 00C/4 runs inside DCS even after an earlier pending microtrap.
+    wire vector_trap=!dcscr[7] && !microtrap_l;
     wire clear_trap_halt=reset || !trap_enabled;
     always @(posedge m_clk_l or posedge clear_trap_halt) begin
         if(clear_trap_halt) trap_clock_stop<=0;
-        else if(!microtrap_l || address_trap) trap_clock_stop<=1;
+        else if(vector_trap || address_trap) trap_clock_stop<=1;
     end
     always @(posedge m_clk_l or posedge clear_match_halt) begin
         if(clear_match_halt) match_clock_stop<=0;
@@ -137,11 +140,11 @@ module rdm_clock_registers(
         end
         else if (!trap_clock_stop && !match_clock_stop) begin
             if(dcscr[2]) trace_write_address<=cs_trap;
-            if (micro_match || (trap_enabled && (!microtrap_l || address_trap)) || dcscr[2] || cf_trace_enable)
+            if (micro_match || (trap_enabled && (vector_trap || address_trap)) || dcscr[2] || cf_trace_enable)
                 cs_trap <= cs_address;
             // ECKAC reads VBUS after a trap burst without issuing BUS_LOAD.
             // Sample the vector with CSTRP, before the next address settles.
-            if (trap_enabled && !microtrap_l) begin
+            if (trap_enabled && vector_trap) begin
                 trap_visibility<=vbus_parallel;
                 trap_visibility_toggle<=~trap_visibility_toggle;
             end

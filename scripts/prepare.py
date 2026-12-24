@@ -593,7 +593,15 @@ def prepare(model):
     shutil.copytree(ROOT / config['source'], target, ignore=shutil.ignore_patterns('.git'))
     for path in (target / 'src').rglob('*.v'):
         text = normalize_literals(path.read_text())
+        if path.name == 'aludp.v' and path.parent.name == 'dpm':
+            # DPM10 DC612 C H feeds the DPM BUT/BCDCHK selector.
+            text=replace_once(text,'wire non_bcd_h;', '')
+            text=replace_once(text,'output [3:0]      wmuxz_h',
+                              'output non_bcd_h,\n    output [3:0]      wmuxz_h')
         if path.name == 'dpath.v' and path.parent.name == 'dpm':
+            text=replace_once(text,'wire non_bcd_h;', '')
+            text=replace_once(text,'aludp alps(',
+                              'wire non_bcd_h;\n    aludp alps(\n        .non_bcd_h(non_bcd_h),')
             text=replace_once(text,'input             sac_reset_h,',
                               'input             sac_reset_h,\n    input proc_init_l,')
             text=replace_once(text,'dc610_ccc dc610_ccc_instance (',
@@ -649,15 +657,27 @@ def prepare(model):
                               'trap_cc_ctrl_h & cc_d_h[1]')
             text=replace_once(text,'(psl_fid_h[0] & dv_op_h) | ( psl_fid_h[1] & iv_op_h )',
                               '(psl_fid_h[2] & dv_op_h) | ( psl_fid_h[0] & iv_op_h )')
+            # ECKAB 09C reads ATCR after a mixture of decimal and integer
+            # operations. Masked integer overflow must preserve the DV code.
+            text=replace_once(text,'( iv_op_h | dv_op_h ) & ~comp_h;',
+                '((psl_fid_h[0] & iv_op_h) | (psl_fid_h[2] & dv_op_h)) & ~comp_h;')
             text=replace_once(text,'endmodule',
                 'wire arith_clear_h = ~proc_init_l | (~d_clk_l & ccm_atcr_rd_h);\n'
                 '    `FF_RESET_P(d_clk_l, arith_clear_h, (arith_trap_h | set_arith_trap), arith_trap_h)\nendmodule')
             # DC610 p.94: ALU STATE clocks only for CC CTRL 5,6,7;
             # all other cycles retain it. CTRL 4 sources those stored bits.
+            # CMT098 DEFIN ALUS_DSDZ stores the decimal sign and zero.
+            # ECKAB 09D, fiche 4 D16, also identifies 5 as a negative sign.
+            text=replace_once(text,"wbus_h[3:0] == 4'h3 | wbus_h[3:0] == 4'h9",
+                "wbus_h[3:0] == 4'h3 | wbus_h[3:0] == 4'h5 | wbus_h[3:0] == 4'h9")
+            text=replace_once(text,"4'h5: alu_state_h <= { alus_5_1_h, 1'bx };",
+                "4'h5: alu_state_h <= {alus_5_1_h, dz_psw_h[2]};")
             text=replace_once(text,"4'h6: alu_state_h <= { 2'bxx };",
                 "4'h6: alu_state_h <= {dz_psw_h[3] ^ dz_psw_h[1], dz_psw_h[2]};")
             text=replace_once(text,'default: alu_state_h <= 2\'bxx;',
                 'default: alu_state_h <= alu_state_h;')
+            text=replace_once(text,'{alu_state_h[1], dz_psw_h[3] & dz_psw_h[1]}',
+                '{alu_state_h[1], dz_psw_h[3] ^ dz_psw_h[1]}')
             text=replace_once(text,"4'b1: ccbr_h <= 2'bxx; //",
                 "4'b0001: ccbr_h <= {1'b0,branch_true_h}; // DC610 pp.93–94")
             text=replace_once(text,'assign wbus_out_h[3:0] = wmux_h;',
@@ -671,6 +691,9 @@ def prepare(model):
             text=replace_once(text,'always @ ( cmux_sel_h )','always @*')
             text=replace_once(text,'always @ ( wmux_sel_h )','always @*')
         if path.name == 'msid.v':
+            # DPM19 E31 decodes latched byte size for BUT/CM.ODD.ADD.
+            text=replace_once(text,'wire [1:0] dsize_lat_l;',
+                              "wire [1:0] dsize_lat_l;\n    assign dsize_latch_byte_l = |dsize_lat_h;")
             text=replace_once(text,'output [3:0] cc_ctrl_h,','output [3:0] cc_ctrl_h,\n    output [7:0] ir_h,')
             text=replace_once(text,'wire [7:0] ir_h;', '')
             text=replace_once(text,'_cs_addr_but_l   & _cs_addr_ird_l;',

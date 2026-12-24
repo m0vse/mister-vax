@@ -650,6 +650,11 @@ The subsequent 08D–091 tests complete with the same RTL. Test 092
 reports the optional writable control store is absent. CI records that
 outcome as a skipped hardware diagnostic.
 
+On 24 December 2026 the owner reported completing the second cartridge
+on the physical MiSTer through `WCS NOT INSTALLED`. This confirms the
+original monitor's hardware result for the cartridge with the optional
+store absent. The installed-store case still needs a writable store.
+
 ECKAC 07A strobes VBUS before the CPU acknowledges the write bus
 error. The RDM retains that explicit control-file sample when
 capturing the later trap address. A burst without an explicit
@@ -689,3 +694,40 @@ ECKAF 014–015 exercise the CSAMR counter and the address captured on a
 parity error. ECKAF 01F verifies that PAR STP halts the clock and that
 the same parity error leaves the clock running with PAR STP cleared.
 The CI ranges cover all 36 ECKAF tests from 001 through 024.
+
+ECKAF 00C subtest 4 (fiche 1 J4, instructions 1365–1376) forces the
+control-store address to 1800 with microaddress inhibit asserted. A
+pending MIC trap from earlier tests cannot drive its vector while this
+address is forced. Treating the raw trap request as an address transition
+used to stop the clock at 1800 in the combined 007–00C command. The full
+`DI DM TE:1 24` command now completes in a single monitor session. CI
+keeps the 36 tests together to exercise that retained state and save
+15 additional firmware and cartridge startups.
+
+ECKAB 0AB (fiche 5 M4–O4) rotates a digit into each ALP slice and checks
+the BUT/BCDCHK branch. The DC612 C output (Table 2, pp.110–114) already
+combined all the slice carries. It terminated inside the ALU wrapper, so
+the branch input was undriven. Connecting it to BUT lets the original
+monitor distinguish 0–9 from A–F in all eight digit positions.
+
+The original ECKAB 09C listing (fiche 4 M15–B16) reads the arithmetic
+trap code after a sequence of 13 opcodes with DV enabled and IV masked.
+The native trace shows a decimal request for 20 and E8. A later masked
+integer operation used to overwrite code 6 with 1. DC610 pp.92–93 specify
+the enable bits and the D clock edges. Qualifying the code write by the
+corresponding enable is inferred from the ECKAB readback, since the
+printed ATCR equation omits those enables. The code survives ATCR read.
+
+ECKAB 09D–09E check the DC610 ALU state through the next control-store
+address. `ALUS_DSDZ` latches decimal sign and zero (CMT098 DEFIN, field
+32:25). The DC610 p.94 sign list omits nibble 5 and leaves the low latch
+unspecified for this operation. ECKAB fiche 4 D16 and F16 distinguish
+zero from a nonzero byte and include the negative digit `25`. Compare
+signs keeps the saved high state and routes current sign XOR overflow
+to CCBR bit 0.
+
+ECKAB 0CE checks a compatibility-mode odd-address branch with both MOVB
+and MOV. MP01024 DPM19 E31 decodes the latched DSIZE bits, which both
+go low for byte operands. The BUT selector now receives the active-low
+byte indication from the instruction's saved size. ECKAB fiche 6 N14
+expects only the word operation at an odd VA to branch.

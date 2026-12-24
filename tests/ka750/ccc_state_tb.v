@@ -25,8 +25,18 @@ module ccc_state_tb;
             if(branch!==saved)$fatal(1,"ALUS changed with D clock disabled");en=1;
             ctl=6;tick;saved={sign^overflow,&z};
             if(branch!==saved)$fatal(1,"Signed ALUS");
+            ctl=8;sign=~sign;#2;
+            if(branch!=={saved[1],sign^overflow})$fatal(1,"Compare signs with saved ALUS");
             ctl=0;tick;ctl=9;#2;if(branch!==saved)$fatal(1,"CTRL9 ALUS routing");
         end
+        ctl=5;data=0;z=15;tick;
+        if(branch!==2'b01)$fatal(1,"Decimal ALUS zero");
+        data=8'h13;z=0;tick;
+        if(branch!==2'b10)$fatal(1,"Decimal ALUS sign");
+        data=8'h25;tick;
+        if(branch!==2'b10)$fatal(1,"Decimal ALUS sign 5");
+        data=8'h80;tick;
+        if(branch!==2'b00)$fatal(1,"Decimal sign must use the low digit");
         // Initialize C through the actual CC write path, then execute both
         // instruction-specific operations and read the stored flags.
         ctl=10;data=1;tick;sign=0;z=0;overflow=1;opcode=8'hd0;ctl=14;tick;
