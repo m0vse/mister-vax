@@ -707,6 +707,17 @@ def prepare(model):
                 '`FF_P( b_clk_l, _sv_d_h, status_valid_h )\n    assign status_valid_l = ~( b_clk_h & _sv_d_h | status_valid_h );',
                 'reg status_master_h=0;\n    `LATCH_N(b_clk_l, _sv_d_h, status_master_h)\n    `LATCH_P(b_clk_l, status_master_h, status_valid_h)\n    assign status_valid_l = ~(status_master_h | status_valid_h);')
         if path.name == 'mic.v':
+            # ENC0 carries the probe branch result as well as encoded
+            # faults. Connect the real DC625 requests separately so
+            # the FPGA does not feed UTRAP back into its own decoder.
+            text=replace_once(text,'wire [2:0] enc_utrap_l;',
+                              'wire [2:0] enc_utrap_l;\n    wire acv_bus_fault_h, acv_always_fault_h;')
+            wiring = ('.enc_utrap_l(enc_utrap_l),\n'
+                      '        .acv_bus_fault_h(acv_bus_fault_h),\n'
+                      '        .acv_always_fault_h(acv_always_fault_h),')
+            if text.count('.enc_utrap_l(enc_utrap_l),') != 2:
+                raise ValueError('Unexpected ACV/UTR trap wiring')
+            text=text.replace('.enc_utrap_l(enc_utrap_l),',wiring)
             # MP01024 MIC04 E65 pins 4/5: INSTR FETCH H NAND M CLK ENABLE H.
             text=replace_once(text,'~(dpm_instr_fetch_h & mclk_ena_l )',
                               '~(dpm_instr_fetch_h & ~mclk_ena_l )')
@@ -731,16 +742,26 @@ def prepare(model):
                 "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
                 "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
         if path.name == 'acv.v':
+            text=replace_once(text,'output reg [2:0] enc_utrap_l,',
+                              'output reg [2:0] enc_utrap_l,\n'
+                              '    output acv_bus_fault_h, acv_always_fault_h,')
+            text=replace_once(text,'wire notrap_eut0_l =',
+                              'assign acv_bus_fault_h = |utrap_encbus_h;\n'
+                              '    assign acv_always_fault_h = |utrap_encbus_h[6:5];\n'
+                              '    wire notrap_eut0_l =')
             # DC625 section 3.3: a PTE access check validates the
             # protection code in the supplied PTE, even without a TB hit.
             text=replace_once(text,'tb_valid_h & pte_access_check_h;',
                               '~acv_h & (tb_valid_h | pte_access_check_h);')
         if path.name == 'utr.v':
-            # DC628 p.382: BUS UTRAP ENA qualifies the OR of the three
-            # active-high encoded trap bits. In active-low form, any bit
-            # cleared is sufficient, including the unaligned-data code 1.
-            text=replace_once(text,"bus_utrap_ena_h & ( enc_utrap_l == 3'b0);",
-                              'bus_utrap_ena_h & (|(~enc_utrap_l));')
+            # DC628 p.382: CS parity and FPA reserved operands bypass
+            # BUS UTRAP ENA. All other genuine ACV faults require it.
+            text=replace_once(text,'input [2:0] enc_utrap_l,',
+                              'input [2:0] enc_utrap_l,\n'
+                              '    input acv_bus_fault_h, acv_always_fault_h,')
+            text=replace_once(text,
+                "assign enc_utrap_h = \n        ( &(~enc_utrap_l[2:1]) ) |\n        bus_utrap_ena_h & ( enc_utrap_l == 3'b0);",
+                'assign enc_utrap_h = acv_always_fault_h | (bus_utrap_ena_h & acv_bus_fault_h);')
             # DC628 pp.387–388: acknowledge a write error in phase 2,
             # then clear the request in phase 1 only after acknowledgment.
             text=replace_once(text,'_wes_r_h = write_bus_err_h & ~phase_1_h & ~b_clk_l;',

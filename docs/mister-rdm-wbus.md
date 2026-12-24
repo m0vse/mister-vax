@@ -613,6 +613,9 @@ access even when the TB valid bit is clear. This correction advances
 the original CPU-initialized ECKAC 067–06A run.
 
 DC628 p.382 qualifies any nonzero encoded microtrap with BUS UTRAP ENA.
+The synthesis model qualifies the actual DC625 fault requests directly.
+ENC0 also carries a non-trapping probe result. Keeping that result on
+the vector output removes the feedback path through the trap decoder.
 The original BOOT58 loader uses an indexed deferred CALLG whose pointer
 at EB9E crosses a longword boundary. The console regression deposits
 the same operand form, starts it through the original ROM, and checks
