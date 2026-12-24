@@ -42,7 +42,7 @@ module rh750_tb;
             disk_wr=0;disk_ack=0;
         end
     endtask
-    initial begin #200000;$fatal(1,"Timeout");end
+    initial begin #1000000;$fatal(1,"Timeout");end
     task cycle(input [11:0] offset,input wr,input [3:0] mask,input [31:0] value);
         integer n;
         begin
@@ -54,6 +54,33 @@ module rh750_tb;
             if(offset[11:10]==1 && !disk_blocks && n!=14)$fatal(1,"MRC timeout %d",n);
             @(negedge clk);if(ready)$fatal(1,"repeated completion");
             request=0;
+        end
+    endtask
+    // Read the final legal sector on each geometry. Allow the
+    // controller to roll over, then reject the next command before DMA.
+    task last_sector(input integer blocks, cyl, trk, sec, dtype);
+        begin
+            target_change=1;target_blocks=blocks;@(negedge clk);target_change=0;
+            cycle('h498,0,15,dtype);
+            cycle('h480,1,15,'h13);
+            cycle('h00c,1,15,510);
+            cycle('h010,1,15,'hfe00);
+            cycle('h4a8,1,15,cyl);
+            cycle('h494,1,15,(trk<<8)|sec);
+            transfers=0;
+            cycle('h480,1,15,'h39);
+            supply_sector(blocks-1);
+            while(adapter.active) begin
+                @(negedge clk);dma_ready=!dma_ready;
+            end
+            if(transfers!=512)$fatal(1,"Last sector length %d",transfers);
+            cycle('h494,0,15,0);
+            cycle('h4a8,0,15,cyl+1);
+            cycle('h010,1,15,'hfe00);
+            cycle('h480,1,15,'h39);
+            @(negedge clk);
+            if(disk_rd || dma_request || target_write)$fatal(1,"Past pack end");
+            cycle('h488,0,15,'h400);
         end
     endtask
     initial begin
@@ -166,11 +193,14 @@ module rh750_tb;
         cycle('h480,1,15,'h31);
         cycle('h488,0,15,'h800);
         if(target_write || adapter.active)$fatal(1,"Locked target write escaped");
-        target_blocks=131680;cycle('h498,0,15,16'o020024);
-        target_blocks=500384;cycle('h498,0,15,16'o020027);
-        target_blocks=171798;cycle('h498,0,15,16'o020020);
-        target_blocks=1008000;cycle('h498,0,15,16'o020042);
+        last_sector(131680,822,4,31,16'o020024);
+        last_sector(500384,822,18,31,16'o020027);
+        last_sector(171798,410,18,21,16'o020020);
+        last_sector(1008000,629,31,49,16'o020042);
+        last_sector(242606,558,13,30,16'o020026);
+        last_sector(340670,814,18,21,16'o020022);
         $display("PASS RH750 register, page map and absent drive protocol");
+        $display("PASS dual drives, Permit/Protect, both DMA directions and six MASSBUS geometries");
         $finish;
     end
 endmodule

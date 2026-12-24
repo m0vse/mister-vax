@@ -1,5 +1,4 @@
 """Exercise the actual SSH launcher against a local MiSTer command FIFO."""
-import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -26,7 +25,6 @@ class LauncherTest(unittest.TestCase):
             for slot, kind, index in [('S0', 's', '0'), ('F2', 'f', '2'), ('DB0', 's', '0')]:
                 env = dict(os.environ, VAX_ROOT=directory, VAX_FIFO=str(fifo))
                 env.pop('VAX_RBF', None)
-                env['VAX_MEDIA_CACHE'] = 'off'
                 env.pop('VAX_TU58_SLOT', None)
                 if slot == 'F2':
                     env['VAX_TU58_SLOT'] = slot
@@ -65,20 +63,6 @@ class LauncherTest(unittest.TestCase):
                 self.assertEqual([f.get('path') for f in ET.parse(launcher).findall('file')],
                                  [str(image), str(disk)])
 
-                env['VAX_MEDIA_CACHE'] = 'on'
-                self.assertEqual(run('disk', disk.name).returncode, 0)
-                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
-                for original, item in zip((image, disk), ET.parse(launcher).findall('file')):
-                    content = original.read_bytes()
-                    cached = root/'.vax750-cache'/hashlib.sha256(content).hexdigest()/original.name
-                    self.assertEqual(item.get('path'), str(cached))
-                    self.assertEqual(cached.read_bytes(), content)
-                cached.write_bytes(b'corrupt')
-                self.assertNotEqual(run('disk', disk.name).returncode, 0)
-                self.assertIsNone(stream.read())
-                self.assertEqual(disk.stat().st_size, 8192)
-
-                env['VAX_MEDIA_CACHE'] = 'off'
                 for args in [('start',), ('disk', disk.name), ('start', image.name)]:
                     result = run(*args, '--device', 'c', '--action', 'restart-halt',
                                  '--key', 'remote-secure')
@@ -103,9 +87,12 @@ class LauncherTest(unittest.TestCase):
 
                 self.assertNotEqual(run('create', 'RP06', '../bad.dsk').returncode, 0)
                 self.assertNotEqual(run('create', 'unknown', 'bad.dsk').returncode, 0)
-                target_dir = root/'VAX750/Disks'
-                target_dir.mkdir(parents=True)
-                pack = target_dir/'system.dsk'
+                legacy = root/'VAX750/Disks'
+                legacy.mkdir(parents=True)
+                pack = disk.parent/'system.dsk'
+                (legacy/pack.name).touch()
+                self.assertNotEqual(run('disk', pack.name).returncode, 0)
+                self.assertIsNone(stream.read())
                 pack.write_bytes(b'keep')
                 self.assertNotEqual(run('create', 'RM80', pack.name).returncode, 0)
                 self.assertEqual(pack.read_bytes(), b'keep')
@@ -136,6 +123,21 @@ class LauncherTest(unittest.TestCase):
                 self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
                 self.assertEqual(ET.parse(launcher).findall('file')[1].get('path'), str(pack))
 
+                shared = disk.parent/'shared.dsk'
+                pack.rename(shared)
+                self.assertEqual(run('disk', disk.name, '--target', shared.name, '--db1', 'permit').returncode, 0)
+                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                self.assertEqual(ET.parse(launcher).findall('file')[2].get('path'), str(shared))
+                self.assertEqual(run('disk', shared.name, '--db0', 'permit').returncode, 0)
+                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                self.assertEqual(ET.parse(launcher).findall('file')[1].get('path'), str(shared))
+                self.assertNotEqual(run('disk', shared.name, '--target', shared.name).returncode, 0)
+                self.assertEqual(run('create', 'RM03', 'fresh.dsk').returncode, 0)
+                self.assertEqual((disk.parent/'fresh.dsk').stat().st_size, 131680*512)
+                self.assertFalse((root/'.vax750-cache').exists())
+                self.assertIsNone(stream.read())
+                self.assertEqual(shared.stat().st_size, 242606*512)
+
                 # Simulate Main holding S0 open. No UART or real FIFO is used.
                 for tool in ('fuser', 'flock'):
                     executable = root/tool
@@ -147,6 +149,7 @@ class LauncherTest(unittest.TestCase):
                 self.assertEqual(run('start', '--live', image.name).returncode, 0)
                 self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
                 slot = Path(ET.parse(launcher).find('file').get('path'))
+                self.assertEqual(slot.parent, root/'games/VAX750/.live')
                 self.assertEqual(slot.stat().st_size, 1026*512)
                 self.assertEqual(slot.read_bytes()[524288:524292], b'750A')
                 other = image.with_name('DIAG.TAP')

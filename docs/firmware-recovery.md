@@ -104,9 +104,19 @@ The complete scan has 1427 PDF pages. The upstream OCR repository contains only 
 
 The scan is pinned by SHA-256 `f67b07718b5899a96900dec2ecc9a29005b8e72e04b709cd2c1c050f296369b6`. Revision 98 declares an 81-bit word including PATCH at bit 80; the physical data/parity portion remains 80 bits. The printed final nibble is part of the word, not a checksum. Unknown words and the extra bit must not be discarded or filled with invented values.
 
+## Power-up revision
+
+The [DEC 11/750 revision guide](https://pbx.sh/files/comet/1175xrva.txt)
+identifies SID bits 15 through 8 as the microcode revision. On the
+physical MiSTer with build `18829f3`, the original console returned
+`02005FFF` for `E/I 3E`. This gives revision **95** (hex 5F), also
+reported by ECKAB B4. The low byte FF comes from the hardware revision
+switches. The build manifest selects the unmodified 6144-word dump
+in `firmware/ka750-rom.json`. No CMT098 patch is applied on power-up.
+
 ## Next gates
 
-1. Establish the exact physical ROM revision and implement PCS selection/loading.
+1. Implement PCS selection/loading and check the SID after a patch load.
 2. Extend original diagnostic coverage beyond the 42 required DPM passes.
 3. Run full microverify in CI with explicit failure-address detection,
    missing-word rejection and bounded execution. A timeout or partial trace

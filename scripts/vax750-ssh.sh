@@ -7,37 +7,11 @@ port=${VAX_PORT:-/dev/ttyS1}
 rbf=${VAX_RBF:-}
 games=$root/games/VAX750/Cartridges
 disks=$root/games/VAX750/Disks
-# Persistent targets must never be served from the read-only image cache.
-targets=$root/VAX750/Disks
 die() { echo "$*" >&2; exit 1; }
-# Main can open CIFS images O_RDWR even when the server denies writes.
-# For cartridges and protected boot sources, cache a snapshot
-# locally so menu and CLI loads do not depend on remote write access.
-mounted_path() {
-    local source=$1 mode=${VAX_MEDIA_CACHE:-auto} fs sum dir target tmp
-    case $mode in
-        auto)
-            fs=$(stat -f -c %T "$source" 2>/dev/null || true)
-            case $fs in smb*|cifs*) ;; *) printf '%s\n' "$source"; return ;; esac ;;
-        off) printf '%s\n' "$source"; return ;;
-        on) ;;
-        *) die "Expected VAX_MEDIA_CACHE=auto, on or off" ;;
-    esac
-    sum=$(sha256sum "$source") || die "Cannot hash $source"
-    sum=${sum%% *}
-    dir=$root/.vax750-cache/$sum
-    target=$dir/${source##*/}
-    mkdir -p "$dir" || die "Cannot create local media cache"
-    if [[ ! -f $target ]]; then
-        tmp=$(mktemp "$dir/.copy.XXXXXX") || die "Cannot create cache file"
-        if ! cp "$source" "$tmp" || ! echo "$sum  $tmp" | sha256sum -c - >/dev/null; then
-            rm -f "$tmp"
-            die "Failed to cache $source"
-        fi
-        mv -n "$tmp" "$target" || die "Cannot install snapshot"
-    fi
-    echo "$sum  $target" | sha256sum -c - >/dev/null || die "Corrupt image cache: $target"
-    printf '%s\n' "$target"
+# CIFS mode bits may advertise write access even when the server denies
+# Main's O_RDWR open. Probe without truncation or any data transfer.
+can_open_rw() {
+    [[ -f $1 && ! -L $1 ]] && (exec 8<>"$1") 2>/dev/null
 }
 core() {
     local candidate
@@ -74,9 +48,10 @@ cartridge() {
 }
 # A live S0 image has two 256 KiB banks. Publish the new bank only after
 # verifying its bytes. Main keeps the same open file across media changes.
-slot_dir=$root/.vax750-cache
+slot_dir=$root/games/VAX750/.live
 slot_file=$slot_dir/live.tap
 lock_slot() {
+    [[ -d $games ]] || die "Missing cartridge directory $games"
     mkdir -p "$slot_dir"
     exec 9>"$slot_dir/live.lock"
     flock -n 9 || die "Another cartridge operation is in progress"
@@ -127,11 +102,14 @@ new_target() {
         *) die "Expected RM03, RP04, RM80, RP06, RM05 or RP07" ;;
     esac
     target_name "$2"
-    mkdir -p "$targets"
-    path=$targets/$2
+    [[ -d $disks ]] || die "Missing disk directory $disks"
+    path=$disks/$2
     [[ ! -e $path && ! -L $path ]] || die "Target already exists"
     # Allocate through a new descriptor with noclobber. Never truncate a pack.
-    (set -C; dd if=/dev/zero bs=512 count="$blocks" >"$path") || die "Could not create $path"
+    (set -C
+     { dd if=/dev/zero bs=1048576 count=$((blocks/2048)) &&
+       dd if=/dev/zero bs=512 count=$((blocks%2048))
+     } >"$path") || die "Could not create $path"
     [[ $(wc -c <"$path") -eq $((512*blocks)) ]] || die "Short target $path"
     echo "$path"
 }
@@ -154,7 +132,7 @@ if [[ ${1:-} == start || ${1:-} == disk ]]; then
                             *) die "Select protect or permit" ;;
                         esac
                         if [[ $1 == --db0 ]]; then drive0=$mode; else drive1=$mode; fi ;;
-                    --target) target_name "$2"; target=$targets/$2 ;;
+                    --target) target_name "$2"; target=$disks/$2 ;;
                     --ram)
                         case $2 in
                             1|2|4|8|14) ram="$2 MB" ;;
@@ -192,9 +170,13 @@ case ${1:-help} in
         [[ $# == 3 ]] || die "Use create MODEL filename.dsk"
         new_target "$2" "$3" ;;
     targets)
+        [[ -d $disks ]] || die "Missing disk directory $disks"
         shopt -s nullglob nocaseglob
-        for item in "$targets"/*.{dsk,img}; do
-            [[ -f $item ]] && printf '%s\n' "${item##*/}"
+        for item in "$disks"/*.{dsk,img}; do
+            [[ -f $item && ! -L $item ]] || continue
+            case $(wc -c < "$item" | tr -d " ") in
+                67420160|87960576|124214272|174423040|256196608|516096000) printf '%s\n' "${item##*/}" ;;
+            esac
         done | sort ;;
     disks)
         [[ -d $disks ]] || die "Missing disk directory $disks"
@@ -214,20 +196,19 @@ case ${1:-help} in
         swap_slot eject ;;
     start)
         core
-        source_dir=$disks
         if [[ $drive0 == Permit ]]; then
-            [[ $# == 3 ]] || die "Select a local pack for drive 0"
-            source_dir=$targets
+            [[ $# == 3 ]] || die "Select a full pack for drive 0"
+            target_name "$3"
         fi
         if [[ $drive1 == Permit && -z $target ]]; then die "Specify --target for writable drive 1"; fi
         if [[ -n $target ]]; then
-            [[ ${VAX_TU58_SLOT:-S0} == S0 && -f $target && ! -L $target && -w $target ]] ||
-                die "Missing or unwritable local target $target"
+            [[ ${VAX_TU58_SLOT:-S0} == S0 && -f $target && ! -L $target ]] && can_open_rw "$target" ||
+                die "Missing or unwritable target $target"
             case $(wc -c < "$target" | tr -d ' ') in
                 67420160|87960576|124214272|174423040|256196608|516096000) ;;
                 *) die "Expected a full MASSBUS disk image" ;;
             esac
-            [[ $# != 3 || ! $target -ef $source_dir/$3 ]] || die "Boot and target images must be distinct"
+            [[ $# != 3 || ! $target -ef $disks/$3 ]] || die "Boot and target images must be distinct"
         fi
         if [[ $# == 1 && $1 == start && $live == no && -z $device$action$key$ram$target ]]; then
             load "$root/$rbf"
@@ -241,7 +222,6 @@ case ${1:-help} in
         fi
         # Main resolves the RBF from the SD root. An absolute tape path
         # avoids prepending the core games directory a second time.
-        # The games directory may be backed by a read-only archive.
         launcher=$root/Scripts/VAX750-Remote.mgl
         tmp=$(mktemp "$launcher.XXXXXX")
         trap 'rm -f "$tmp"' EXIT
@@ -261,24 +241,24 @@ case ${1:-help} in
             if [[ -n $action ]]; then printf '<option name="Power-on action" value="%s"/>\n' "$action"; fi
             if [[ -n $key ]]; then printf '<option name="Key switch" value="%s"/>\n' "$key"; fi
             if [[ -n $image ]]; then
-                if [[ $kind == s ]]; then image=$(mounted_path "$image"); fi
+                if [[ $kind == s ]]; then can_open_rw "$image" || die "Cannot open $image read/write for S0"; fi
                 printf '<file delay="2" type="%s" index="%s" path="%s"/>\n' "$kind" "$slot" "$image"
             fi
             if [[ $# == 3 ]]; then
                 [[ $kind == s && $3 =~ ^[[:alnum:]_.-]+$ ]] || die "Expected a MASSBUS filename on a mounted-image core"
                 case $3 in *.[Dd][Ss][Kk]|*.[Ii][Mm][Gg]) ;; *) die "Expected a raw .dsk or .img" ;; esac
-                disk=$source_dir/$3
+                disk=$disks/$3
                 [[ -f $disk ]] || die "Missing disk $disk"
                 bytes=$(wc -c < "$disk" | tr -d " ")
                 (( bytes > 0 && (bytes <= 174423040 || bytes == 256196608 || bytes == 516096000) && bytes % 512 == 0 )) || die "Invalid MASSBUS image size"
                 if [[ $drive0 == Permit ]]; then
-                    [[ -w $disk && ! -L $disk ]] || die "Cannot write local pack $disk"
+                    can_open_rw "$disk" || die "Cannot write pack $disk"
                     case $bytes in
                         67420160|87960576|124214272|174423040|256196608|516096000) ;;
-                        *) die "Drive 0 requires a full local pack for Permit" ;;
+                        *) die "Drive 0 requires a full pack for Permit" ;;
                     esac
                 else
-                    disk=$(mounted_path "$disk")
+                    can_open_rw "$disk" || die "Cannot open $disk read/write for S1"
                 fi
                 printf '<file delay="1" type="s" index="1" path="%s"/>\n' "$disk"
             fi
@@ -299,7 +279,7 @@ case ${1:-help} in
         ;;
     *) echo "Usage: $0 core | list | disks | disk disk.dsk | start [tape.TAP [disk.dsk]] | mount tape.TAP | eject | console"
        echo "Targets: create MODEL name.dsk | targets | disk kit.dsk --target name.dsk"
-       echo "         --db0 protect|permit --db1 protect|permit (Permit uses local packs)"
+       echo "         --db0 protect|permit --db1 protect|permit (Permit requires writable full packs)"
        echo "Options: --live --device A|B|C|D --action halt|boot|restart-boot|restart-halt"
        echo "         --key local|secure|remote|remote-secure|off"
        echo "         --ram 128K|256K|512K|1|2|4|8|14|saved (default 2 MB)"

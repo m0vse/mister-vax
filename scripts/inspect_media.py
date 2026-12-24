@@ -50,6 +50,7 @@ for entry in json.loads((ROOT/'firmware/media.json').read_text()):
             raise ValueError('Unexpected DEC PCS750.BIN payload')
         words,validation=pcs_image(content)
         (folder/'PCS750.BIN').write_bytes(content)
+        (folder/'pcs-load.hex').write_text(''.join(f'{byte:02x}\n' for byte in content))
         (folder/'pcs-store.hex').write_text(''.join(f'{w:020x}\n' for w in words))
         result['file']=meta;result['validation']=validation
     results.append(result)

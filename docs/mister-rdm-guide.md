@@ -49,9 +49,12 @@ new label before issuing another tape command. The loaded monitor stays
 in memory. A swap does not run TE/C or any other command. Only start and
 disk load a core. The same --live flag works with disk and the panel options.
 
-With --live, F12 shows live.tap. The launcher publishes one of two 256 KiB
-banks in a local S0 image, using a selector at LBN 1024 after checking the
-inactive copy. The core polls the selector about once a second. Selecting a
+MiSTer Main can change cartridges through F12. Its command FIFO can load
+a core, but has no equivalent command for swapping an image in place.
+For SSH swaps, `--live` keeps `games/VAX750/.live/live.tap` open on S0.
+F12 shows `live.tap`. The launcher writes the next cartridge into the
+inactive 256 KiB bank and verifies it before switching the selector at
+LBN 1024. The core polls the selector about once a second. Selecting a
 regular cartridge through F12 or using Backspace detaches the live slot.
 The SSH mount command then fails without reloading. Without --live, S0
 uses the raw cartridge filename. Older download-only builds can still use

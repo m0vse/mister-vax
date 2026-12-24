@@ -40,3 +40,38 @@ Tests 81–88 announced the start and finish of both arrays. Test 92
 reported `WCS NOT INSTALLED`, as expected for this configuration. The
 monitor printed `END OF PASS 01` and returned to `MIC>` with no errors.
 This verifies the absence indication. An installed WCS remains untested.
+
+## Two-megabyte configuration and live media, 24 December 2026
+
+On 497024a one uninterrupted DI on each cartridge reached END OF PASS 01.
+Tape 1 skipped the eleven optional FP750 checks. Tape 2 detected L0011,
+eight 256 KB boards, and completed arrays 0 and 1. With 8 MB test 81
+reported 0116 at 000AC094 on loop 2, matching the RTL simulation.
+
+On 5d97d33 the SSH launcher started with an empty live drive. After
+depositing 12345678 into R0, inserting BE-S029O-DE.TAP preserved R0.
+TE/C and DI TE:3 3 produced DPM 03. MIC remained responsive during
+eject and insertion of BE-S030M-DE.TAP. Ctrl-D followed by TE/C and
+DI TE:7C 7C then reported MIC L0011 with eight 256 KB boards.
+
+## Dual-drive boot and write checks on 18829f3
+
+The physical MiSTer ran `VAX750_20261224_18829f3.rbf` with the SSH
+launcher from `4b390fb`. All mounted images were on the SMB share.
+Quartus reported setup slack +0.321 ns and hold slack +0.256 ns.
+
+* The protected short DB0 test pack rejected WRITE DATA with ER1 0800.
+* A disposable full RM80 on DB1 accepted 128 longwords from 75000000
+  through 7500007F at LBN 30. MBA status was 2000 and the drive address
+  advanced to 0100. The 512 bytes read directly on the NAS had SHA-256
+  `72bc6edfecc1ab1d26721f13d397c288f8459c63d62e25e5cdf9406dc3190dfb`.
+  The VAX read the sector back into a different page and both endpoint
+  longwords matched.
+* Cold BOOT58 and VMB with R5=88 executed DB0-test.dsk and printed
+  `VAX-11/750  DB0 BOOT OK`, then halted at 0000301F with code 06.
+* With 8 MB, the protected installation volume in DB0 and a protected
+  blank RP06 in DB1, R5=81 reached `SYSBOOT>`. SHOW PHYSICALPAGES
+  returned 8192. Setting 16384 and checking with SHOW succeeded.
+  CONTINUE printed the VAX/VMS V4.6 banner and halted at 8000481B
+  with code 04, the same stop as the default page limit.
+  Standalone BACKUP and installation remain unverified.

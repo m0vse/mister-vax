@@ -395,7 +395,8 @@ module mister_rom_console_tb #(
     endtask
     string disk_image;
     reg [7:0] db0[0:8191];
-    reg kit=0;
+    reg kit=0,conversational=0;
+    wire [31:0] sysboot_base=conversational ? 32'h3600 : 32'h3000;
     integer kit_file;
     // VAXVMS047A ODS-2 file header LBN 155650, map at word 100:
     // format 1, 405c 005d => 93 blocks beginning at LBN 93.
@@ -426,16 +427,16 @@ module mister_rom_console_tb #(
     always @(posedge dut.m_clock) if(starting_vmb && dut.machine.dpm_fetch) begin
         if(!vmb_entry && probe_pc==32'h200) begin
             for(integer r=0;r<=5;r=r+1)
-                if(probe_gpr(r)!==(r==1 ? 32'hf28000 : r==5 ? (kit ? 32'h80 : 32'h88) : 0))
+                if(probe_gpr(r)!==(r==1 ? 32'hf28000 : r==5 ? (kit ? (conversational ? 32'h81 : 32'h80) : 32'h88) : 0))
                     $fatal(1,"Wrong VMB R%0d=%h",r,probe_gpr(r));
             if(probe_gpr(14)!==32'h200) $fatal(1,"Wrong VMB SP=%h",probe_gpr(14));
             vmb_entry=1;
             $display("VMB ENTRY VERIFIED: PC=%h R1=%h SP=%h",probe_pc,probe_gpr(1),probe_gpr(14));
         end
-        if(kit && vmb_entry && disk_reads>0 && probe_pc==32'h3000 && !disk_entry) begin
+        if(kit && vmb_entry && disk_reads>0 && probe_pc==sysboot_base && !disk_entry) begin
             if(!(&kit_reads)) $fatal(1,"Missing SYSBOOT sectors");
             for(integer n=0;n<47616;n=n+1)
-                if(guest_ram_byte(32'h3000+n)!==sysboot[n])
+                if(guest_ram_byte(sysboot_base+n)!==sysboot[n])
                     $fatal(1,"SYSBOOT.EXE mismatch at byte %d",n);
             disk_entry=1;
             $display("SYSBOOT ENTRY VERIFIED: PC=%h, 93 blocks in RAM",probe_pc);
@@ -461,6 +462,8 @@ module mister_rom_console_tb #(
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
         manual_loader=$test$plusargs("VAX_BOOT_MANUAL_LOADER");
+        conversational=$test$plusargs("VAX_BOOT_CONVERSATIONAL");
+        if(conversational) dut.hps_io.controls[14:12]=6;
         early_boot_rom=$test$plusargs("VAX_BOOT_EARLY_ROM");
         dut.hps_io.controls[18]=early_boot_rom;
         checkpoint_only=$test$plusargs("VAX_BOOT_CHECKPOINT");
@@ -558,7 +561,9 @@ module mister_rom_console_tb #(
                     deposit("D/G 2 0");
                     deposit("D/G 3 0");
                     deposit("D/G 4 0");
-                    if(kit) deposit("D/G 5 80"); else deposit("D/G 5 88");
+                    if(conversational) deposit("D/G 5 81");
+                    else if(kit) deposit("D/G 5 80");
+                    else deposit("D/G 5 88");
                     deposit("D/G E 200");
                     boot58_type("START 200");
                     starting_vmb=1;
@@ -567,6 +572,13 @@ module mister_rom_console_tb #(
                         for(pixels=0;pixels<30000000 && !disk_entry;pixels=pixels+4096)
                             repeat(4096) @(negedge clk);
                         if(!disk_entry) $fatal(1,"SYSBOOT timeout PC=%h: %s",probe_pc,transcript);
+                        if(conversational) begin
+                            for(pixels=0;pixels<boot_host_budget && !contains("SYSBOOT>") && !contains(">>>");pixels=pixels+4096)
+                                repeat(4096) @(negedge clk);
+                            if(!contains("SYSBOOT>") || contains(">>>") || contains("-F-"))
+                                $fatal(1,"Conversational boot failed PC=%h: %s",probe_pc,transcript);
+                            $display("SYSBOOT PROMPT VERIFIED: R5=81 RAM=8MB");
+                        end
                         $fclose(kit_file);
                     end else begin
                         for(pixels=0;pixels<30000000 && !contains(">>>") && !contains("BOOT58>");pixels=pixels+4096)
@@ -583,6 +595,9 @@ module mister_rom_console_tb #(
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;
         end
+        // DEC 1175XRVA, SID bits 15:8 identify the power-up microcode.
+        // Leave the hardware revision switches (bits 7:0) independent.
+        command("E/I 3E","0000003E      02005F");
         command("D/G 0 12345678",">>>");
         command("E/G 0","00000000      12345678");
         command("D/G 1 89ABCDEF",">>>");

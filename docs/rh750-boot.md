@@ -2,12 +2,12 @@
 
 This test uses the original CON05 BOOT58 loader and VMB.EXE. The attached
 RP06 image contains a small VAX console program. It has no operating system
-or filesystem. The drive is read-only.
+or filesystem. Keep the boot source protected.
 
 1. Set the key to Local, RAM to 2 MB, power-on action to Halt, device A
    and bootstrap ROMs to Later. Use Panel Reset if the VAX is running.
 2. Mount `CON05.TAP` under **TU58 cartridge** and `DB0-test.dsk` under
-   **DB0 RP06 (read only)**. Backspace in either empty search field ejects
+   **MASSBUS 0** and set **Drive 0** to **Protect**. Backspace in either empty search field ejects
    the corresponding image. Wait for the cartridge label.
 3. Wait for the two percent signs, `00000000  16` and the `>>>` prompt.
    Enter `B/800`. Wait for `BOOT58>`.
@@ -58,19 +58,19 @@ bash /media/fat/Scripts/vax750-ssh.sh console
 ## Implementation and regression
 
 The CPU accesses MBA0 at F28000 over CMI. The virtual adapter implements
-a subset of the internal registers, page map, and drive 0 register protocol.
+a subset of the internal registers, page map, and the drive register protocol for two units.
 It sets NED on a missing drive after the register handshake times out.
 Register 4 is the attention summary and is exempt. The review references
 are DEC MP01045 RH750 prints, EK-GA750-RM-001 MRC sections 3.2 and
 3.9.5–3.9.7, and the [RP06 engineering specification](https://archive.computerhistory.org/resources/access/text/2024/09/102748567-05-0009-acc.pdf).
-The sector geometry is 815 cylinders, 19 tracks and 22 sectors per track.
+The RP06 geometry is 815 cylinders, 19 tracks and 22 sectors per track.
 The HPS supplies sectors over S1. The adapter translates VA via 512-byte
 map entries and shares the ECC memory port with the CPU and UNIBUS.
 
-This is a functional boot subset. Interrupts, writes, mechanical timing,
-full status and maintenance functions and additional drives are outstanding.
-The included short disk exposes only its supplied sectors. Use raw images
-with integral 512-byte sectors up to 174423040 bytes.
+The [drive guide](massbus-drives.md) describes the second unit, persistent
+disk packs and Permit/Protect switches. The short probe exposes only its
+supplied sectors. Interrupt delivery, mechanical timing, full status and
+maintenance functions are outstanding.
 
 Generate a new probe image with `python3 scripts/make_rp06_test.py DB0-test.dsk`.
 The end-to-end test uses the prepared sampled-state project and checks
@@ -132,14 +132,15 @@ python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000
   --vms-kit /path/to/VAXVMS047A.dsk
 ```
 
-On SMB shares the client can report a writable image even when the server
-rejects MiSTer's read/write open. The launcher automatically copies mounted
-images from these shares to `/media/fat/.vax750-cache/<SHA256>/`. It verifies
-their contents before loading. This uses local storage once per snapshot.
-A source change selects a new snapshot. With the core unloaded, old copies
-can be removed safely. Set `VAX_MEDIA_CACHE=on` to force caching on another
-filesystem or `VAX_MEDIA_CACHE=off` to open the files directly. F12 bypasses
-the launcher and therefore also bypasses the cache.
+Add `--conversational` to select 8 MB and set R5 to 81. This checks
+all 93 blocks at 3600 and requires a live `SYSBOOT>` prompt. The default
+kit check uses 2 MB, R5=80 and an entry address of 3000.
+
+The launcher opens media directly under `games/VAX750`. Keep TU58 files in
+`Cartridges` and disk images in `Disks`. MiSTer Main needs read/write access
+to mounted images even with the emulated drive set to Protect. If the open
+fails, check the share permissions. Live TU58 swaps use a two-bank transfer
+file in `games/VAX750/.live` so Main can keep S0 open across a swap.
 
 ### Set panel switches when launching
 
