@@ -57,9 +57,11 @@ lint:
 	verilator --lint-only --top-module ka750_tb_store rtl/ka750/ka750_tb_store.v
 
 .PHONY: synth
-synth: control_banks
+synth:
+	mkdir -p build
+	python3 -B tools/dense_store.py build/dense.hex
 	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
-	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/control.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'

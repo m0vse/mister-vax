@@ -3,16 +3,10 @@
 set -eu
 mkdir -p build/engine-fit
 python3 - <<'PY'
-import hashlib
 import re
 from pathlib import Path
 
 root = Path('build/engine-fit')
-with (root / 'dense.hex').open('w') as f:
-    for address in range(6144):
-        # Exercise the complete memory shape with distinct data at every
-        # address. These words are not intended for execution.
-        print(hashlib.sha256(('KA750-%d' % address).encode()).hexdigest()[:20], file=f)
 # Keep the clock on a physical pin and virtualize only top-level data.
 top = Path('rtl/ka750/ka750_engine.v').read_text().split(');', 1)[0]
 with (root / 'ports.tcl').open('w') as f:
@@ -23,7 +17,7 @@ with (root / 'ports.tcl').open('w') as f:
                 if name != 'clk':
                     print('set_instance_assignment -name VIRTUAL_PIN ON -to ' + name, file=f)
 PY
-python3 tools/split_store.py build/engine-fit/dense.hex
+python3 -B tools/dense_store.py build/engine-fit/dense.hex
 cd build/engine-fit
 cat >engine.qpf <<'QPF'
 PROJECT_REVISION = "engine"
