@@ -134,15 +134,15 @@ jobs:
           key: iverilog-13-ubuntu24-${{ hashFiles('fpga/mister/iverilog.json') }}
       - uses: actions/cache/restore@v4
         id: verilator-cache
-        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-')
+        if: matrix.suite != 'integration'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
       - name: Install pinned Verilator for the native monitor regression
-        if: matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-')
+        if: matrix.suite != 'integration'
         run: bash scripts/install_ci_verilator.sh
       - uses: actions/cache/save@v4
-        if: (matrix.suite == 'rom-console' || matrix.suite == 'rdm' || startsWith(matrix.suite, 'native-')) && steps.verilator-cache.outputs.cache-hit != 'true'
+        if: matrix.suite != 'integration' && steps.verilator-cache.outputs.cache-hit != 'true'
         with:
           path: build/verilator/install/
           key: verilator-ubuntu24-${{ hashFiles('fpga/mister/verilator.json') }}
@@ -177,8 +177,11 @@ jobs:
         if: matrix.suite == 'rdm'
         run: |
           python scripts/run_native_dpm.py 1 6 --rdm-board
+          python scripts/run_native_dpm.py 7 a --rdm-board --reuse
+          python scripts/run_native_dpm.py d 11 --rdm-board --reuse
           python scripts/run_native_dpm.py 12 12 --rdm-board --reuse
           python scripts/run_native_dpm.py 18 19 --rdm-board --reuse
+          python scripts/run_native_dpm.py 1a 1e --rdm-board --reuse
           python scripts/run_native_dpm.py 20 20 --rdm-board --reuse
           python scripts/run_native_dpm.py 23 24 --rdm-board --reuse
       - name: Required original MIC DPM diagnostics

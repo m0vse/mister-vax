@@ -658,8 +658,9 @@ The original monitor selects ECKAF on the DPM cartridge with
 `DI DM TE:1 6` (ECKAA §5.1.1). ECKAF 003 identifies CLK CTRL 0 and 1
 at F827 bits 6 and 7. Test 005 confirms that CLEAR CONTROL FILE
 clears the F803 latch and that selecting the RAM address reloads it.
-CI also covers test 012, 018–019, and 023–024 for WD/WH, the clock
-stop and WBUS strobes, and RDM CMI data and status.
+CI also covers 007–00A, 00D–011, 012, 018–01E, and 023–024.
+These cover DCS sequencing and address drivers, WD/WH, control-file
+strobes, and RDM CMI data and status.
 
 The active high-NEXT source supplies parity through the DPM20 Q4
 input. When the RDM supplies the DCS word, the parity contribution
