@@ -158,3 +158,21 @@ adaptation inferred from the trace. The printed J equation does
 not show that extra qualification. MEM REQ and UTRAP remain independent.
 The PRK unit test checks acquire, release and trap priority. The ROM
 console test checks the resulting instruction stream.
+
+### IRD fetch across a cold system page
+
+The ROM console regression places a BISL3 opcode at 800251FF and its
+immediate specifier on the following page. Warming the second translation
+before the jump masked two faults. DC624 pp.273 and 283 require both
+buffers for this two-byte request. When SAC restores IR on a microtrap,
+the live LD OSR decode can drop before DC628 samples LATCHED UTRAP on
+rising B CLK L (p.387). The FPGA holds the prior half-cycle's operand
+request during phase-two IRD. This register models the timing of the
+handoff and is an implementation choice.
+
+DC628 p.398 qualifies GEN DEST INH with service or an actual trap of
+priority 1 through UNALIGNED DATA WRITE UNLOCK. Once only LATCHED UTRAP
+remains, the encoder's idle zero cannot assert that condition. Otherwise
+UBI15 E28 records a false inhibit and DPM16 E46 selects 15FC repeatedly.
+The corrected path takes vector 0029, then 15FD, refills the translation,
+and halts at 80025208 with R0=00001BE1 and R1=B0001BE1.

@@ -797,6 +797,22 @@ module mister_rom_console_tb #(
         command("D/P/L 7ECAC 80",">>>");       // HALT at 7ECAD
         command("S 7ECA4","80024EAE  06");
         $display("PASS mapped P0 refill and system-space jump");
+        // The BISL3 opcode occupies the final byte of a mapped page.
+        // Fetch the immediate specifier through a cold system translation.
+        // Keep both physical pages inside the standard 2 MiB configuration.
+        command("D/P/L 1FC0A0 F0000BF7",">>>");
+        command("D/P/L 1FC0A4 F0000BF8",">>>");
+        command("D/P/L 7ECA8 0251F89F",">>>");
+        command("D/G 0 FFE01BE1",">>>");
+        command("D/G 1 0",">>>");
+        command("D/P 17EFF8 8FCA",">>>");     // BICL2 #FFE00000,R0
+        command("D/P 17EFFC C950FFE0",">>>"); // BISL3 #B0000000,R0,R1
+        command("D/P 17F000 8F",">>>");
+        command("D/P 17F004 5150B0",">>>");   // HALT
+        command("S 7ECA4","80025208  06");
+        command("E/G 0","00000000      00001BE1");
+        command("E/G 1","00000001      B0001BE1");
+        $display("PASS mapped instruction spanning a cold page");
         // Capacity changes must hold the slow CPU in reset until DDR clear
         // completes. Capture above preserves the useful console transcript.
         dut.hps_io.controls[14:12]=1;repeat(8) @(negedge clk);

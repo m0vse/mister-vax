@@ -297,6 +297,12 @@ def repair_mdr_datapath(text):
 
 
 def repair_prk_prefetch(text):
+    # Preserve the phase-two IRD request across SAC's IR rollback. The
+    # DC628 vector latch must still see the second XB until rising B CLK L.
+    text=replace_once(text,"wire ld_osr_h = ~ld_osr_l;", """wire live_osr_h = ~ld_osr_l;
+    reg sampled_osr_h = 1'b0;
+    `FF_N( b_clk_l, live_osr_h, sampled_osr_h )
+    wire ld_osr_h = live_osr_h | (ird1_h & ~phase_1_h & sampled_osr_h);""")
     # DC624 p.277 specifies no power-on clear for MDR LDD. The original
     # maintenance monitor assumes previously valid MDR data when it writes
     # MDR directly with MEMSCR disabled. Model the unreset flip-flop's
@@ -836,6 +842,11 @@ def prepare(model):
                               '_wes_r_h = ~write_bus_err_h & ~b_clk_l;')
             text=replace_once(text,'( write_err_set_h | phase_1_h )',
                               '( write_err_set_h & phase_1_h )')
+            # DC628 p.398: zero means no encoded condition. A held
+            # UTRAP alone cannot qualify as UNALIGNED DATA WRITE
+            # UNLOCK or a higher priority condition.
+            text=replace_once(text,'( utr_trap_pri_h <= `UTR_UNALIGN_DATA_WU)',
+                              '( (|utr_trap_pri_h) & (utr_trap_pri_h <= `UTR_UNALIGN_DATA_WU))')
             # DC628 pp.394 and 396: each XB contributes its own status;
             # the two terms are ORed for either MSRC or BUT XB selection.
             old='( xb1_utrap_h & ~xb1_status_h[1] + xb0_utrap_h & ~xb1_status_h[1] )'
