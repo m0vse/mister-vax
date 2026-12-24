@@ -744,6 +744,11 @@ def prepare(model):
             text=replace_once(text,
                 "assign micro_vector_out_h = ena_uvctr_hi_h ? mvec_d_h  : 2'b11;\n    assign micro_vector_out_h = ena_uvctr_h    ? uvector_h : 2'b11;",
                 "assign micro_vector_out_h[3] = ena_uvctr_hi_h ? mvec_d_h[3] : 1'b1;\n    assign micro_vector_out_h[2] = (ena_uvctr_hi_h & do_srvc_l) ? mvec_d_h[2] : 1'b1;\n    assign micro_vector_out_h[1:0] = ena_uvctr_h ? uvector_h[1:0] : 2'b11;")
+        if path.name in ('cak.v', 'cmk.v', 'prk.v'):
+            # DC624/DC627/DC623 BUS CYC DEC reads DST RMODE as well as BUS.
+            bus='bus_h' if path.name=='cak.v' else 'latched_bus_h'
+            text=replace_once(text,f'always @ ( {bus} ) begin',
+                              f'always @ ( {bus} or dst_rmode_h ) begin')
         if path.name == 'cak.v':
             # DC627 pp.81-82: S/C address, cache group disable and write
             # cache only are latches. The cache error register is edge triggered.

@@ -5,13 +5,15 @@ from build_mister import ROOT,PROJECT
 from package_mister import PROGRAM_COMMANDS, REGISTER_COMMANDS, MEMORY_COMMANDS, UBI_COMMANDS, UBI_DMA_COMMANDS, MS750_COMMANDS
 
 
-def build_verilator(report, reuse=True):
+def build_verilator(report, reuse=True, fast_tape=False):
     inputs_path=ROOT/'reports/mister/inputs.json'
     inputs=json.loads(inputs_path.read_text())
     bench=ROOT/'tests/ka750/mister_rom_console_tb.sv'
     fingerprint=hashlib.sha256(inputs_path.read_bytes()+bench.read_bytes())
     for dependency in ('front_panel_emu_tb.sv','mister_ddram_model.sv','support/mister_pll_model.sv'):
         fingerprint.update((bench.parent/dependency).read_bytes())
+    tape_options=['-GTAPE_CHARACTER_CYCLES=2048','-GTAPE_TURNAROUND_CYCLES=32768'] if fast_tape else []
+    fingerprint.update(' '.join(tape_options).encode())
     build=Path(tempfile.gettempdir())/('mister-rom-console-'+fingerprint.hexdigest()[:16])
     exe=build/'Vmister_rom_console_tb'
     if not reuse or not exe.exists():
@@ -19,6 +21,7 @@ def build_verilator(report, reuse=True):
         command=['verilator','--binary','--timing','-Wno-fatal','--top-module','mister_rom_console_tb',
                  '--Mdir',str(build),'-j','4','-DKA750_ROM','-I'+str(PROJECT/'vax/inc'),
                  '-I'+str(PROJECT),'-I'+str(bench.parent),str(bench)]
+        command.extend(tape_options)
         command.extend(str(PROJECT/source) for source in inputs['source_files'])
         with (report/'rom-console-compile.log').open('w') as log:
             subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=600)

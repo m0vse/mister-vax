@@ -1,7 +1,10 @@
 `timescale 1ns/1ps
 `include "front_panel_emu_tb.sv"
 `include "mister_ddram_model.sv"
-module mister_rom_console_tb;
+module mister_rom_console_tb #(
+    parameter TAPE_CHARACTER_CYCLES=13021,
+    parameter TAPE_TURNAROUND_CYCLES=52084
+);
     reg clk=0,rst=1;
     always #20 clk=~clk;
     wire [45:0] hps;
@@ -9,7 +12,9 @@ module mister_rom_console_tb;
     wire [28:0] ddr_address;
     wire [7:0] ddr_burst,ddr_be;
     wire [63:0] ddr_din,ddr_dout;
-    emu dut(.CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),
+    emu #(.RDM_TAPE_CHARACTER_CYCLES(TAPE_CHARACTER_CYCLES),
+          .RDM_TAPE_TURNAROUND_CYCLES(TAPE_TURNAROUND_CYCLES))
+    dut(.CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),
         .DDRAM_CLK(ddr_clk),.DDRAM_BUSY(ddr_busy),.DDRAM_RD(ddr_rd),.DDRAM_WE(ddr_we),
         .DDRAM_ADDR(ddr_address),.DDRAM_BURSTCNT(ddr_burst),.DDRAM_BE(ddr_be),
         .DDRAM_DIN(ddr_din),.DDRAM_DOUT(ddr_dout),.DDRAM_DOUT_READY(ddr_valid));
@@ -29,9 +34,12 @@ module mister_rom_console_tb;
     reg [31:0] expected_boot_rom[0:511];
     reg require_rom_copy=0,copy_checked=0,copy_verified=0;
     reg require_tape_read=0,first_read_seen=0,require_tape_data=0;
-    reg first_payload_verified=0,payload_pending=0,boot_block_checked=0;
+    reg first_payload_verified=0,payload_pending=0;
+    reg require_directory_copy=0,first_directory_checked=0,second_directory_checked=0;
     reg [7:0] expected_payload_byte;
-    integer first_read_offset,first_read_count,payload_received=0,boot_block_errors;
+    integer first_read_offset,first_read_count,payload_received=0;
+    integer first_directory_errors,second_directory_errors;
+    integer second_read_offset,second_read_count;
     reg previous_boot_tape_rx=0;
     integer copy_word,copy_errors,rom_offset;
     always @(negedge clk) begin
@@ -50,6 +58,31 @@ module mister_rom_console_tb;
             first_read_count=dut.rdm.tape.remaining;
             $display("BOOT TU58 READ: offset=%h count=%0d MRSP=%b",
                 dut.rdm.tape.offset,dut.rdm.tape.remaining,dut.rdm.tape.mrsp);
+        end
+        // The new MS750 bootstrap reads the two directory sectors into
+        // F600 and F800 while looking for a PCS loader. Observe DDR after
+        // each completed call when the next READ has been accepted.
+        if(dut.rdm_tape_reads==2 && !first_directory_checked) begin
+            first_directory_checked=1;
+            second_read_offset=dut.rdm.tape.offset;second_read_count=dut.rdm.tape.remaining;
+            first_directory_errors=0;
+            for(integer byte_index=0;byte_index<512;byte_index=byte_index+1)
+                if(ddr.memory[32'h1ec0+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[first_read_offset+byte_index]) begin
+                    first_directory_errors=first_directory_errors+1;
+                    if(first_directory_errors<=8)$display("BOOT DIRECTORY F600 WRONG byte %0d actual=%h expected=%h",byte_index,
+                        ddr.memory[32'h1ec0+(byte_index>>3)][8*(byte_index&7)+:8],boot_tape[first_read_offset+byte_index]);
+                end
+            $display("BOOT DIRECTORY F600: mismatch=%0d next READ offset=%h count=%0d",first_directory_errors,second_read_offset,second_read_count);
+        end
+        if(dut.rdm_tape_reads==3 && !second_directory_checked) begin
+            second_directory_checked=1;second_directory_errors=0;
+            for(integer byte_index=0;byte_index<512;byte_index=byte_index+1)
+                if(ddr.memory[32'h1f00+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[second_read_offset+byte_index]) begin
+                    second_directory_errors=second_directory_errors+1;
+                    if(second_directory_errors<=8)$display("BOOT DIRECTORY F800 WRONG byte %0d actual=%h expected=%h",byte_index,
+                        ddr.memory[32'h1f00+(byte_index>>3)][8*(byte_index&7)+:8],boot_tape[second_read_offset+byte_index]);
+                end
+            $display("BOOT DIRECTORY F800: mismatch=%0d next READ offset=%h count=%0d",second_directory_errors,dut.rdm.tape.offset,dut.rdm.tape.remaining);
         end
         if(boot_detail && dut.cpu_tape_tx_valid)
             $display("BOOT TU58 TX: %h PC=%h state=%d RXINDEX=%d",dut.cpu_tape_tx_data,probe_pc,dut.rdm.tape.state,dut.rdm.tape.rx_index);
@@ -112,19 +145,11 @@ module mister_rom_console_tb;
                 if(copy_verified) $display("BOOT COPY VERIFIED: all 1024 preserved ROM bytes in CMI RAM");
                 else $display("BOOT COPY MISMATCH: %0d doublewords",copy_errors);
             end
-            if(bootstrap_seen && boot_detail && (probe_cycles<200000 || probe_cycles%1024==0))
+            if(bootstrap_seen && boot_detail && (probe_cycles<200000 || probe_cycles%1024==0 ||
+                (probe_pc>=32'hfd44 && probe_pc<32'hfe00)))
                 $display("BOOT PROM TRACE M=%0d CS=%h PC=%h IR=%h FETCH=%b WB=%h MB=%h WCTRL=%h BUS=%h",
                     probe_cycles,dut.cs,probe_pc,dut.machine.dpm.instruction_h,dut.machine.dpm_fetch,
                     dut.wbus,dut.mbus,dut.machine.control_word[30:25],dut.machine.control_word[24:20]);
-            if(first_payload_verified && !boot_block_checked && first_read_count==512 &&
-               dut.machine.dpm_fetch && probe_pc>=32'hf600 && probe_pc<32'hf800) begin
-                boot_block_checked=1;boot_block_errors=0;
-                for(integer payload_byte=0;payload_byte<512;payload_byte=payload_byte+1)
-                    if(ddr.memory[32'h1ec0+(payload_byte>>3)][8*(payload_byte&7)+:8]!==boot_tape[first_read_offset+payload_byte])
-                        boot_block_errors=boot_block_errors+1;
-                if(boot_block_errors==0)$display("BOOT TAPE BLOCK VERIFIED: all 512 bytes in RAM at F600");
-                else $display("BOOT TAPE BLOCK MISMATCH: %0d bytes",boot_block_errors);
-            end
             if((boot_detail && probe_cycles<20000) || probe_cycles%4096==0)
                 $display("BOOT TRACE M=%0d CS=%04h PC=%h MK=%b TRAP=%b READS=%0d WBUS=%h MBUS=%h MAD=%h CACHE=%h HIT=%b XBS=%b",
                   probe_cycles,dut.cs,{dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
@@ -298,6 +323,7 @@ module mister_rom_console_tb;
         require_rom_copy=$test$plusargs("VAX_BOOT_REQUIRE_COPY");
         require_tape_read=$test$plusargs("VAX_BOOT_REQUIRE_TAPE_READ");
         require_tape_data=$test$plusargs("VAX_BOOT_REQUIRE_TAPE_DATA");
+        require_directory_copy=$test$plusargs("VAX_BOOT_REQUIRE_DIRECTORY_COPY");
         if(boot_probe) $readmemh("rom/ka750_boot.hex",expected_boot_rom);
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
@@ -312,7 +338,7 @@ module mister_rom_console_tb;
         if(boot_probe) begin
             transcript="";probe_active=1;
             key("B");key(13);
-            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked) && (!require_tape_read || first_read_seen) && (!require_tape_data || first_payload_verified));pixels=pixels+4096)
+            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked) && (!require_tape_read || first_read_seen) && (!require_tape_data || first_payload_verified) && (!require_directory_copy || second_directory_checked));pixels=pixels+4096)
                 repeat(4096) @(negedge clk);
             if(checkpoint_only && !checkpoint_seen)
                 $fatal(1,"Original ROM did not complete the XB and TB group parity comparisons: %s",transcript);
@@ -322,6 +348,10 @@ module mister_rom_console_tb;
                 $fatal(1,"Original bootstrap did not submit a valid TU58 READ command");
             if(require_tape_data && !first_payload_verified)
                 $fatal(1,"Original bootstrap did not consume the complete TU58 payload (%0d bytes)",payload_received);
+            if(require_directory_copy && (!second_directory_checked || first_directory_errors!=0 ||
+               second_directory_errors!=0 || first_read_offset!=3072 || first_read_count!=512 ||
+               second_read_offset!=3584 || second_read_count!=512))
+                $fatal(1,"Original bootstrap did not copy both TU58 directory blocks into CMI RAM");
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;
@@ -413,5 +443,10 @@ module mister_rom_console_tb;
         $display("PASS: unchanged ROM console; PS/2 START/CONTINUE execute RAM MOVL/INCL/HALT; CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;
     end
-    initial begin #1500000000; if(boot_probe) #1500000000; $fatal(1,"ROM console test global timeout");end
+    initial begin
+        #1;
+        if(boot_probe) #(64'(boot_host_budget)*40);
+        #1500000000;
+        $fatal(1,"ROM console test global timeout");
+    end
 endmodule

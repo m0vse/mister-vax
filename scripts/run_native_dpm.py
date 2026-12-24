@@ -53,7 +53,9 @@ def pcs_absent_probe(log):
             'bus_error_register':f'{ber:08X}'}
 
 
-def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False, phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None):
+def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
+             phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
+             initialize_cpu=False):
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
     (folder/'execution.json').write_text('{"status":"incomplete"}\n')
@@ -67,6 +69,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
                f'+MIC_REPEAT={repeat_count}']
     if ddr_seed is not None:
         command.append(f'+DDR_TIMING_SEED={ddr_seed}')
+    if initialize_cpu:
+        command.append('+MIC_INITIALIZE_CPU')
     tape_name = 'BE-S030M-DE.TAP' if mic_board else 'BE-S029O-DE.TAP'
     tape = (ROOT/'downloads/tu58'/tape_name).read_bytes()
     tape_mem = None
@@ -107,7 +111,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     firmware_verified = loaded == expected
     pcs_probe = pcs_absent_probe(log) if start==1 and not mic_board else None
     passed = ((pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
-              and quiet)
+              and quiet and (not initialize_cpu or 'MIC CPU INITIALIZED' in log))
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     report = {'status': 'passed' if passed else 'failed',
               'source_revision': inputs['source_revision'],
@@ -116,6 +120,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
               'cartridge': tape_name,
               'cartridge_sha256': sha256(tape),
               'command_phase_offset_cycles': phase_offset,
+              'initialize_cpu': initialize_cpu,
               'real_tape_timing': real_tape_timing,
               'ddr_timing_seed': ddr_seed,
               'returncode': returncode, 'firmware_verified': firmware_verified, 'loaded_sha256': sha256(loaded), 'printed_tests': [f'{t:03X}' for t in tokens],
@@ -145,6 +150,8 @@ def main():
     parser.add_argument('--repeat', type=int, default=1, help='Repeat a bounded diagnostic command in one monitor session')
     parser.add_argument('--real-tape-timing', action='store_true', help='Use the physical MiSTer TU58 timing parameters')
     parser.add_argument('--ddr-seed', type=int, help='Seed deterministic DDR wait-state and response-latency variation')
+    parser.add_argument('--initialize-cpu', action='store_true',
+                        help='Run original CPU ROM initialization before entering the RDM')
     parser.add_argument('--timeout', type=int, default=3600)
     args = parser.parse_args()
     if args.jobs<1: parser.error('--jobs must be positive')
@@ -177,6 +184,8 @@ def main():
         folder = folder/'hardware-timing'
     if args.ddr_seed is not None:
         folder = folder/f'ddr-seed-{args.ddr_seed}'
+    if args.initialize_cpu:
+        folder = folder/'initialized-cpu'
     fingerprint = hashlib.sha256((ROOT/'reports/mister/inputs.json').read_bytes())
     for dependency in ('mister_rdm_tb.sv', 'mister_ddram_model.sv',
                        'tristate_startup_tb.sv', 'support/mister_pll_model.sv'):
@@ -184,10 +193,12 @@ def main():
     if args.real_tape_timing:
         fingerprint.update(b'MIC_REAL_TAPE_TIMING')
     output = Path(tempfile.gettempdir())/('mister-native-dpm-'+fingerprint.hexdigest()[:16])
-    exe = output/'Vmister_rdm_tb' if args.reuse else compile_monitor(output,args.real_tape_timing)
+    exe = output/'Vmister_rdm_tb'
+    if not args.reuse or not exe.exists():
+        exe = compile_monitor(output,args.real_tape_timing)
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
-                               args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,args.ddr_seed) for start,end in spans]
+                               args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,args.ddr_seed,args.initialize_cpu) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

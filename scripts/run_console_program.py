@@ -76,8 +76,11 @@ def run(selected=None):
         ]
         programs += [('backward-branch',0x1500,'d00356 01 d756 12fc 00',{6:0}),
                      ('unaligned-backward-branch',0x1600,'d00356 d756 12fc 00',{6:0})]
+        programs += [('byte-memory-autoincrement',0x1700,
+            'd08f0020000057 d08f4433221167 908faa87 908fbb87 908fcc87 908fdd87 d08f0020000056 d06650 00',
+            {0:0xddccbbaa,6:0x2000,7:0x2004})]
         if not selected:
-            programs=[p for p in programs if p[0] not in ('integer-memory','unaligned-backward-branch')]
+            programs=[p for p in programs if p[0]!='unaligned-backward-branch']
         if selected:
             programs=[p for p in programs if p[0]==selected]
             if not programs:raise ValueError('Unknown RAM program: '+selected)
@@ -91,6 +94,7 @@ def run(selected=None):
             for register,value in registers.items():
                 commands.append((f'E/G {register:X}',f'{value:08X}',None))
             if name=='integer-memory':commands.append(('E/P/L 2000','0000001A',None))
+            if name=='byte-memory-autoincrement':commands.append(('E/P/L 2000','DDCCBBAA',None))
         for text,expected,expected_transactions in commands:
             output=b''
             for byte in (text+'\r').encode():
@@ -131,8 +135,8 @@ def run(selected=None):
             'cmi_transactions':previous_transactions,
             'programs':[{'name':n,'address':a,'bytes':bytes.fromhex(b).hex(),'expected_registers':r} for n,a,b,r in programs],
             'decoder_proms':json.loads((rtl/'rom/native-irdx-recovery.json').read_text()),
-            'scope':'Native DPM/MIC/CCS, unchanged control-store ROM, recovered INTLOG IRDX table; original console START/CONTINUE and RAM instruction fetch, integer register results, data-size transitions and carry/overflow/branch checks; maintenance entry, not a complete ISA or cold boot',
-            'unverified_paths':['integer-memory and unaligned-backward-branch remain opt-in failing probes; this passing suite does not establish general prefetch correctness','Unrecovered native opcode groups and recovered dispatch entries without execution coverage remain unsupported'] }
+            'scope':'Native DPM/MIC/CCS, original control-store ROM, recovered native decode PROMs; original console START/CONTINUE, RAM instruction fetch, byte stores with autoincrement, integer register results, data-size transitions and carry/overflow/branch checks via maintenance entry',
+            'unverified_paths':['unaligned-backward-branch remains an opt-in failing probe','Native decode recovery does not establish execution coverage for all instructions'] }
     (folder/'execution.json').write_text(json.dumps(result,indent=2)+'\n')
     print('PASS: unchanged console ROM executes '+', '.join(p[0] for p in programs)+'; register values, HALT PCs and original ROM words verified')
     return result

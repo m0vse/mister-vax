@@ -164,9 +164,9 @@ jobs:
       - name: Original ROM console and START/CONTINUE on sampled FPGA RTL
         if: matrix.suite == 'rom-console'
         run: python scripts/check_rom_console.py --verilator
-      - name: Original ROM boot microverification, MS750 bootstrap and TU58 READ
+      - name: Original ROM boot microverification, MS750 bootstrap and TU58 directory
         if: matrix.suite == 'rom-console'
-        run: python scripts/probe_native_boot.py --checkpoint --require-rom-copy --require-tape-read --require-tape-data --reuse
+        run: python scripts/probe_native_boot.py --checkpoint --require-rom-copy --require-tape-read --require-tape-data --require-directory-copy --reuse
       - name: Original RDM, TU58 and native WBUS test 003 on synthesis RTL
         if: matrix.suite == 'rdm'
         run: python scripts/check_mister_rdm.py
@@ -186,6 +186,9 @@ jobs:
       - name: Repeat trace-pending flag comparison with varied DDR timing
         if: matrix.suite == 'native-dpm-2'
         run: python scripts/run_native_dpm.py 2a 2a --ddr-seed 750 --repeat 3 --reuse
+      - name: Original prefetch diagnostic after CPU ROM initialization
+        if: matrix.suite == 'native-dpm-0'
+        run: python scripts/run_native_dpm.py 6b 6b --initialize-cpu --reuse
       - uses: actions/upload-artifact@v4
         if: always()
         with:

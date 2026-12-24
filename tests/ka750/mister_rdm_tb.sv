@@ -312,6 +312,14 @@ initial begin
  repeat(10)@(negedge clk);rst=0;repeat(1100)@(negedge clk);
  if(!dut.rdm_active)$fatal(1,"RDM did not start automatically");
  if(dut.cartridge_present)$fatal(1,"Slot must be empty at cold boot");
+ if($test$plusargs("MIC_INITIALIZE_CPU"))begin
+  dut.hps_io.controls[11]=1;repeat(8)@(negedge clk);dut.hps_io.controls[11]=0;
+  wait(dut.boot_busy);
+  wait(!dut.boot_busy);
+  if(dut.boot_failed || !dut.console_active)
+   $fatal(1,"Original CPU initialization failed before RDM entry");
+  $display("MIC CPU INITIALIZED through original console ROM");
+ end
  if($value$plusargs("MIC_BOARD_TAPE=%s",replacement_path))begin
   if(!range_mode)$fatal(1,"MIC board tape requires a bounded diagnostic run");
   $readmemh(replacement_path,replacement);insert_cartridge(2);

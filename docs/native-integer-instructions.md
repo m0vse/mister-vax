@@ -62,7 +62,11 @@ resume PCs and verify every traced ROM word against the physical dump.
 
 The additional programs cover integer register arithmetic/logical operations,
 byte/word register preservation, MOVZ/CVT extension, carry/overflow/signed-compare
-branches and an aligned decrement loop. A recovered entry alone does not count
+branches, an aligned decrement loop and byte stores with autoincrement. They also
+exercise memory-destination ADDL2 and BISL3, then run register-destination BICL3
+with the same memory operand. The original console must see the BICL3 result
+of 18 in R9 and the preceding BISL3 result of 1A at physical address 2000.
+A recovered entry alone does not count
 as an executed instruction: multiply, divide, most addressing modes, exceptions
 and FPA operation remain unverified.
 
@@ -75,20 +79,20 @@ separate validation of the FPGA configuration.
 
 ## Open integration failures
 
-These stricter probes remain available and **currently fail**:
+The unaligned backward-branch probe remains available:
 
 ```
-python3 scripts/run_console_program.py --program integer-memory
 python3 scripts/run_console_program.py --program unaligned-backward-branch
 ```
 
-The first loses the following operand specifier after memory-destination
-MOVL/ADDL2 (the observed XB stream contains released ones). The second can fetch
-an incorrect operand after a backward branch whose target straddles an XBUF word
-boundary. The intended result is a HALT with R6=0; the observed run stalls with
-unknown downstream state. The passing default suite does not establish these
-paths. No request-spacing workaround has been added for them. Their relationship
-to the existing experimental MIC completion serialization remains unresolved.
+The probe can fetch an incorrect operand after a backward branch whose target
+straddles an XBUF word boundary. The intended result is a HALT with R6=0.
+
+DC624, DC627 and DC623 qualify WRITE IF NOT RMODE with DST RMODE. The Verilog
+implementations of these BUS CYC DEC outputs previously recomputed only when
+the latched BUS field changed. CAK could then continue allocating a cache write
+when the destination changed to a register. The integer-memory regression
+detected this as cached 18 at address 2000 even though CMI had written 1A.
 
 The terminal should eventually resemble a real LA34, as requested. That visual
 follow-up is separate from the current CPU work.

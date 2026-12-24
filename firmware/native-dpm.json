@@ -25,6 +25,12 @@
     {"start": "0AD", "end": "0B3"},
     {"start": "0B6", "end": "0C0"},
     {"start": "0C1", "end": "0C2"},
+    {"start": "0C3", "end": "0C3"},
+    {"start": "0C4", "end": "0C5"},
+    {"start": "0C6", "end": "0C7"},
+    {"start": "0C8", "end": "0C9"},
+    {"start": "0CA", "end": "0CB"},
+    {"start": "0CC", "end": "0CD"},
     {"start": "0CF", "end": "0D2"},
     {"start": "0D4", "end": "0D5"},
     {"start": "0DD", "end": "0DD"}

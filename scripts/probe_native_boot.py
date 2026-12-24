@@ -10,7 +10,9 @@ from build_mister import ROOT, PROJECT
 from check_rom_console import build_verilator
 
 
-def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000, require_rom_copy=False, require_tape_read=False, require_tape_data=False):
+def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
+        require_rom_copy=False, require_tape_read=False, require_tape_data=False,
+        fast_tape=False, require_directory_copy=False):
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
@@ -19,13 +21,17 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000, 
     digest=hashlib.sha256(tape).hexdigest()
     if len(tape)!=entries[0]['bytes'] or digest!=entries[0]['sha256']:
         raise ValueError('Boot tape hash mismatch')
-    report=ROOT/'reports/mister'/('native-boot-checkpoint' if checkpoint else 'native-boot');report.mkdir(parents=True,exist_ok=True)
+    name='native-boot-checkpoint' if checkpoint else 'native-boot'
+    if fast_tape:
+        name+='-fast-tape'
+    report=ROOT/'reports/mister'/name
+    report.mkdir(parents=True,exist_ok=True)
     tape_hex=report/'boot-tape.hex';tape_hex.write_text(''.join(f'{byte:02x}\n' for byte in tape))
     inputs_path=ROOT/'reports/mister/inputs.json'
     inputs=json.loads(inputs_path.read_text())
     if 'boot_roms' not in inputs:
         raise ValueError('Prepare the project with the MS750 bootstrap ROMs first')
-    exe=build_verilator(report,reuse=reuse)
+    exe=build_verilator(report,reuse=reuse,fast_tape=fast_tape)
     log_path=report/'execution.log'
     command=[str(exe),'+VAX_BOOT_TAPE='+str(tape_hex),f'+VAX_BOOT_BUDGET={budget}']
     if checkpoint:
@@ -36,6 +42,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000, 
         command.append('+VAX_BOOT_REQUIRE_TAPE_READ')
     if require_tape_data:
         command.append('+VAX_BOOT_REQUIRE_TAPE_DATA')
+    if require_directory_copy:
+        command.append('+VAX_BOOT_REQUIRE_DIRECTORY_COPY')
     if trace:
         command.append('+VAX_BOOT_TRACE')
     with log_path.open('w') as log:
@@ -44,13 +52,15 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000, 
     log=log_path.read_text(errors='replace')
     summary=re.search(r'NATIVE BOOT PROBE (\d+) M clocks, CS=([0-9a-f]+) TU58 reads=(\d+) transcript=(.*?)(?=\n- |\Z)',log,re.S)
     evidence={'source_revision':inputs['source_revision'],'tape':tape_name,'tape_sha256':digest,
+              'accelerated_tape_pacing':fast_tape,
               'returncode':result.returncode,'probe_completed':bool(summary),
               'xb_tb_parity_completed':'BOOT CHECKPOINT:' in log,
               'ms750_bootstrap_entered':'BOOT PROM ENTRY:' in log,
               'ms750_rom_copy_verified':'BOOT COPY VERIFIED:' in log,
               'tu58_read_accepted':'BOOT TU58 READ:' in log,
               'tu58_payload_verified':'BOOT TU58 PAYLOAD VERIFIED:' in log,
-              'boot_block_verified':'BOOT TAPE BLOCK VERIFIED:' in log}
+              'directory_ram_checks':{address:int(errors) for address,errors in
+                                      re.findall(r'BOOT DIRECTORY (F600|F800): mismatch=(\d+)',log)}}
     first_read=re.search(r'BOOT TU58 READ: offset=([0-9a-f]+) count=(\d+) MRSP=([01])',log)
     if first_read:
         evidence['first_read']={'offset':int(first_read[1],16),'bytes':int(first_read[2]),'mrsp':first_read[3]=='1'}
@@ -68,8 +78,12 @@ if __name__=='__main__':
     parser.add_argument('--reuse',action='store_true')
     parser.add_argument('--checkpoint',action='store_true')
     parser.add_argument('--trace',action='store_true')
+    parser.add_argument('--fast-tape',action='store_true',help='Use accelerated TU58 pacing in simulation')
     parser.add_argument('--require-rom-copy',action='store_true')
     parser.add_argument('--require-tape-read',action='store_true')
     parser.add_argument('--require-tape-data',action='store_true')
+    parser.add_argument('--require-directory-copy',action='store_true')
     parser.add_argument('--budget',type=int,default=40000000)
-    args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,args.require_rom_copy,args.require_tape_read,args.require_tape_data)
+    args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
+                                args.require_rom_copy,args.require_tape_read,args.require_tape_data,
+                                args.fast_tape,args.require_directory_copy)

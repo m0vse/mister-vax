@@ -461,13 +461,26 @@ ECKAA BURST_CLOCK p.197 explicitly expects a captured address outside DCS
 space during an enabled trap. ECKAB C2 executes IRD1 and checks the native
 control-store address with no MIC error condition. The RDM now detects a
 clocked departure from the DCS region, using the same halt enables and
-CSTRP retention path. C2 completes all 256 opcode iterations.
+CSTRP retention path. C2 completes all 256 opcode iterations. C3–CD also
+complete through the original monitor and are required in CI.
 
 The corrected DPM16 branch selector now transmits exactly the 14-byte TU58
 READ packet. The native boot fixture checks that the CPU consumes all 512
 payload bytes from the initial block-six read, comparing the actual media
 address, delivered byte and CPU receive acknowledgment against the preserved
-cartridge. The full probe issued three READ packets and printed a question
-mark; the boot code has yet to transfer control to the loaded program. CI
-requires complete original microverification, the 1024-byte MS750 copy and
-the verified first TU58 payload.
+cartridge. CI also checks the two directory sectors copied to F600 and F800,
+byte for byte, at normal TU58 pacing. The later MS750 bootstrap looks for
+`PCSLOD.EXE`, which CON05 lacks, prints `?`, then reads block zero.
+The preserved block-zero loader uses its count and starting block to begin
+reading the 23-block BOOT58.EXE from block eight. The longer probe uses
+accelerated tape pacing and an expanded cycle budget.
+
+ECKAB 06B invalidates 128 translations during its own setup (ECKAB-9.2,
+fiche 3 E9). MIC14 addresses the tag RAM with MAD31 and MAD15:09, and
+MIC17 checks parity on both tags. In a cold RDM session the diagnostic
+could hit an uninitialized tag with MAD31 set and fail with 00B3.
+Running the original CPU `IN.INIT` initializes the other half before
+entering the RDM. CI runs that sequence before the native 06B invocation.
+On MiSTer, choose **Start VAX ROM console**, wait for `>>>`, then choose
+**Start RDM console** and enter the monitor normally. Run `DI TE:6B 6B`
+at `MIC>`.
