@@ -1,6 +1,6 @@
 // KA750 with a physical serial console and cached external RAM.
 // reset resets the DDR interface too. cpu_reset leaves DDR running.
-// TU58 media signals address bytes in a read-only 256 KiB cartridge.
+// Connect the tape signals to one hps_io virtual drive in byte mode.
 `ifndef KA750_IMAGE
 `define KA750_IMAGE ""
 `endif
@@ -12,10 +12,14 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
     input wire [31:0] memscr,
-    input wire tape_mounted, tape_ready,
-    input wire [7:0] tape_data,
-    output wire [17:0] tape_address,
-    output wire tape_request, tape_active, tape_irq,
+    input wire img_mounted,
+    input wire [63:0] img_size,
+    input wire sd_ack, sd_buff_wr,
+    input wire [13:0] sd_buff_addr,
+    input wire [7:0] sd_buff_dout,
+    output wire [31:0] sd_lba,
+    output wire [5:0] sd_blk_cnt,
+    output wire sd_rd, tape_mounted, tape_error, tape_active, tape_irq,
     output wire [31:0] wbus, pc,
     output wire [13:0] address,
     output wire [3:0] memscar,
@@ -35,6 +39,14 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [1:0] trar;
     wire [31:0] tu58_data;
     wire tu58_read, tu58_write;
+    wire [7:0] tape_data;
+    wire tape_ready, tape_request;
+    wire [17:0] tape_address;
+    ka750_cartridge cartridge(.clk(clk), .reset(reset), .img_mounted(img_mounted),
+        .img_size(img_size), .mounted(tape_mounted), .media_error(tape_error),
+        .sd_lba(sd_lba), .sd_blk_cnt(sd_blk_cnt), .sd_rd(sd_rd), .sd_ack(sd_ack),
+        .sd_buff_wr(sd_buff_wr), .sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout),
+        .request(tape_request), .address(tape_address), .ready(tape_ready), .data(tape_data));
     wire [7:0] tape_rx_data, tape_tx_data;
     wire tape_rx_valid, tape_tx_ready, tape_tx_valid, tape_rx_ready, tape_break;
     ka750_transport drive(.clk(clk), .reset(reset), .start_break(tape_break),

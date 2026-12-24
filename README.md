@@ -372,3 +372,18 @@ The test drives TRAR and WBUS, checks both bootstrap sequences, reads
 every byte, and exercises removal during a read, recovery with BREAK,
 checksums, end of media and flow control. It does not execute the
 cartridge's VAX instructions. CI uses generated data only.
+
+### MiSTer virtual drive
+
+The system exposes one sector port following the
+[MiSTer template hps_io interface](https://github.com/MiSTer-devel/Template_MiSTer/blob/d6324f2/sys/hps_io.sv)
+with WIDE=0 and BLKSZ=2. The board wrapper must connect one drive's
+mount notification, size, read request, LBA, sector count and ACK,
+plus the shared byte buffer. Tie the corresponding write request and
+write data to zero. The core does not yet include the menu wrapper.
+
+Only one 512-byte sector is buffered. The adapter checks the entire
+64-bit size, drains an outstanding ACK on replacement and rejects
+incomplete or out-of-order sectors. Mount and eject do not reset the
+processor. The sector test models hps_io signals. Actual HPS operation
+still requires a board test.

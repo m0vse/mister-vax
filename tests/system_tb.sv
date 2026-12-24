@@ -4,7 +4,9 @@ module system_tb;
     wire tx, framing, overrun, unsupported, present, parity_error;
     wire [31:0] pc, wbus;
     wire [13:0] address;
-    wire tape_request, tape_irq, tape_active;
+    wire sd_rd, tape_mounted, tape_error, tape_irq, tape_active;
+    reg img_mounted=0;
+    reg [63:0] img_size=0;
     wire [28:0] location;
     wire [63:0] payload;
     wire [7:0] lanes, burst;
@@ -17,8 +19,9 @@ module system_tb;
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
-        .memscr(32'b0), .tape_mounted(1'b0), .tape_data(8'b0), .tape_ready(1'b0),
-        .tape_request(tape_request), .tape_irq(tape_irq), .tape_active(tape_active),
+        .memscr(32'b0), .img_mounted(img_mounted), .img_size(img_size),
+        .sd_ack(1'b0), .sd_buff_wr(1'b0), .sd_buff_addr(14'b0), .sd_buff_dout(8'b0),
+        .sd_rd(sd_rd), .tape_mounted(tape_mounted), .tape_error(tape_error), .tape_irq(tape_irq), .tape_active(tape_active),
         .wbus(wbus), .address(address), .unsupported(unsupported),
         .parity_error(parity_error), .present(present),
         .base_page(8'h30), .installed_bytes(25'h200000),
@@ -29,7 +32,7 @@ module system_tb;
     reg refetched=0;
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
-        if ({tape_request,tape_irq,tape_active} !== 0) $fatal(1,"unexpected tape activity");
+        if ({sd_rd,tape_error,tape_irq,tape_active} !== 0) $fatal(1,"unexpected tape activity");
         if (cycles>1800000 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
@@ -96,6 +99,11 @@ module system_tb;
         command("D/P 200 5507D0",5); // MOVL #7,R5 / HALT
         // Evict the instruction line so the fetch must go out to DDR.
         command("D/P 1200 FFFFFFFF",5);
+        // Mount and eject between deposit and START, with no CPU reset.
+        img_size=262144; img_mounted=1; tick(); img_mounted=0; tick();
+        if (tape_mounted!==1) $fatal(1,"mount");
+        img_size=0; img_mounted=1; tick(); img_mounted=0; tick();
+        if (tape_mounted!==0) $fatal(1,"eject");
         command("S 200",21);
         command("E/G 5",42);
         command("D/G 6 5A5A",5);
