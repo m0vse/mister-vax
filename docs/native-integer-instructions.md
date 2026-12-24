@@ -62,7 +62,8 @@ resume PCs and verify every traced ROM word against the physical dump.
 
 The additional programs cover integer register arithmetic/logical operations,
 byte/word register preservation, MOVZ/CVT extension, carry/overflow/signed-compare
-branches, aligned and unaligned decrement loops and byte stores with autoincrement. They also
+branches, aligned and unaligned decrement loops, byte stores with autoincrement
+and an eight-byte MOVC3 between two physical RAM buffers. They also
 exercise memory-destination ADDL2 and BISL3, then run register-destination BICL3
 with the same memory operand. The original console must see the BICL3 result
 of 18 in R9 and the preceding BISL3 result of 1A at physical address 2000.

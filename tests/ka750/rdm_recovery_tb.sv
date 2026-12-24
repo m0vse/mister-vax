@@ -9,10 +9,13 @@ wire [7:0] cpu_tape_rx_data;
 reg [15:0] address=0;
 reg [7:0] data=0;
 reg [7:0] machine_read=8'h5a;
+reg maintenance_clock_stopped=1;
 always #5 clk=~clk;
-mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16),.RUN_POLL_CYCLES(32),.TAPE_CHARACTER_CYCLES(2),.TAPE_TURNAROUND_CYCLES(4)) dut(
+mister_rdm_system #(.MAINTENANCE_RECOVERY_CYCLES(16),.RUN_POLL_CYCLES(32),
+ .FORCED_RUN_CYCLES(48),.TAPE_CHARACTER_CYCLES(2),.TAPE_TURNAROUND_CYCLES(4)) dut(
  .clk(clk),.reset(reset),.panel_boot(2'b11),.panel_start(2'b11),.panel_lrd(2'b10),
  .panel_lock(1'b0),.panel_init_l(1'b1),.parity_error(1'b0),.cpu_running(1'b0),
+ .maintenance_clock_stopped(maintenance_clock_stopped),
  .machine_read(machine_read),.terminal_rx_data(8'h41),.terminal_rx_valid(rx_valid),.terminal_tx_ready(1'b1),
  .media_request(),.media_address(),.media_data(8'b0),.media_ready(1'b1),.cartridge_present(1'b1),
  .cpu_tape_select(cpu_tape_select),.cpu_tape_reset(cpu_tape_reset),.cpu_tape_tx_valid(cpu_tape_tx_valid),
@@ -60,6 +63,17 @@ initial begin
  tick;rd=1;tick;rd=0;ticks=0;
  while(!dut.bus_ready)begin tick;ticks=ticks+1;if(ticks>3)$fatal(1,"Stopped DCS poll delayed");end
  if(dut.bus_data_in!==8'hc6)$fatal(1,"Stopped DCS poll reply mismatch");
+ tick;write_byte(16'hf802,8'h98);
+ address=16'hf827;rd=1;tick;rd=0;
+ repeat(4)begin tick;if(dut.bus_ready)$fatal(1,"Forced run released on the original stopped state");end
+ maintenance_clock_stopped=0;
+ repeat(19)begin tick;if(dut.bus_ready)$fatal(1,"Forced run released while the VAX was still running");end
+ maintenance_clock_stopped=1;ticks=0;
+ while(!dut.bus_ready)begin tick;ticks=ticks+1;if(ticks>4)$fatal(1,"Forced run did not release after VAX stop");end
+ tick;write_byte(16'hf802,8'h98);
+ address=16'hf827;rd=1;tick;rd=0;ticks=0;
+ while(!dut.bus_ready)begin tick;ticks=ticks+1;if(ticks>49)$fatal(1,"Forced run timed out without releasing the 8085");end
+ if(ticks<46)$fatal(1,"Forced run timed out before its budget");
  // Switching the physical cartridge to the CPU keeps the same TU58 protocol
  // engine accessible while the RDM CPU and UARTs are held in reset.
  cpu_tape_select=1;reset=1;tick;cpu_tape_reset=0;tick;

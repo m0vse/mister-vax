@@ -12,11 +12,13 @@ from check_rom_console import build_verilator
 
 def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         require_rom_copy=False, require_tape_read=False, require_tape_data=False,
-        fast_tape=False, require_directory_copy=False):
+        fast_tape=False, require_directory_copy=False, require_boot58=False):
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
         raise ValueError('Select a preserved raw TU58 image from the cartridge catalog')
+    if require_boot58 and tape_name!='CON05.TAP':
+        raise ValueError('The BOOT58 image checkpoint requires CON05.TAP')
     tape=(ROOT/'downloads/cartridges'/tape_name).read_bytes()
     digest=hashlib.sha256(tape).hexdigest()
     if len(tape)!=entries[0]['bytes'] or digest!=entries[0]['sha256']:
@@ -44,6 +46,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         command.append('+VAX_BOOT_REQUIRE_TAPE_DATA')
     if require_directory_copy:
         command.append('+VAX_BOOT_REQUIRE_DIRECTORY_COPY')
+    if require_boot58:
+        command.append('+VAX_BOOT_REQUIRE_BOOT58')
     if trace:
         command.append('+VAX_BOOT_TRACE')
     with log_path.open('w') as log:
@@ -59,6 +63,7 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
               'ms750_rom_copy_verified':'BOOT COPY VERIFIED:' in log,
               'tu58_read_accepted':'BOOT TU58 READ:' in log,
               'tu58_payload_verified':'BOOT TU58 PAYLOAD VERIFIED:' in log,
+              'boot58_entry_verified':'BOOT58 ENTRY VERIFIED:' in log,
               'directory_ram_checks':{address:int(errors) for address,errors in
                                       re.findall(r'BOOT DIRECTORY (F600|F800): mismatch=(\d+)',log)}}
     reads=[{'offset':int(offset,16),'bytes':int(count),'mrsp':mrsp=='1'}
@@ -84,7 +89,8 @@ if __name__=='__main__':
     parser.add_argument('--require-tape-read',action='store_true')
     parser.add_argument('--require-tape-data',action='store_true')
     parser.add_argument('--require-directory-copy',action='store_true')
+    parser.add_argument('--require-boot58',action='store_true')
     parser.add_argument('--budget',type=int,default=40000000)
     args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,
                                 args.require_rom_copy,args.require_tape_read,args.require_tape_data,
-                                args.fast_tape,args.require_directory_copy)
+                                args.fast_tape,args.require_directory_copy,args.require_boot58)

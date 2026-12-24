@@ -36,6 +36,7 @@ module mister_rom_console_tb #(
     reg require_tape_read=0,first_read_seen=0,require_tape_data=0;
     reg first_payload_verified=0,payload_pending=0;
     reg require_directory_copy=0,first_directory_checked=0,second_directory_checked=0;
+    reg require_boot58=0,boot58_entry=0;
     reg [7:0] expected_payload_byte;
     integer first_read_offset,first_read_count,payload_received=0;
     integer first_directory_errors,second_directory_errors;
@@ -50,6 +51,8 @@ module mister_rom_console_tb #(
             if((^dut.console_tx_data)===1'bx) $fatal(1,"Unknown firmware output byte");
             transcript={transcript,$sformatf("%c",dut.console_tx_data)};
             characters=characters+1;
+            if(probe_active && boot_detail)
+                $display("BOOT TERMINAL TX: %02h PC=%h CS=%h",dut.console_tx_data,probe_pc,dut.cs);
         end
     end
     always @(posedge clk) if(probe_active) begin
@@ -148,6 +151,17 @@ module mister_rom_console_tb #(
                 copy_checked=1;copy_verified=copy_errors==0;
                 if(copy_verified) $display("BOOT COPY VERIFIED: all 1024 preserved ROM bytes in CMI RAM");
                 else $display("BOOT COPY MISMATCH: %0d doublewords",copy_errors);
+            end
+            // CON05 block zero loads its 23-block image from LBN 8 at C000.
+            // Check RAM when the CPU first fetches from the image.
+            if(require_boot58 && dut.rdm_tape_reads>=26 && dut.machine.dpm_fetch &&
+               probe_pc>=32'hc000 && probe_pc<32'hc010 && !boot58_entry) begin
+                for(integer byte_index=0;byte_index<23*512;byte_index=byte_index+1)
+                    if(ddr.memory[32'h1800+(byte_index>>3)][8*(byte_index&7)+:8]!==boot_tape[8*512+byte_index])
+                        $fatal(1,"BOOT58 image differs from CON05 at byte %0d",byte_index);
+                boot58_entry=1;
+                $display("BOOT58 ENTRY VERIFIED: PC=%h, all %0d preserved bytes in RAM",
+                         probe_pc,23*512);
             end
             if(bootstrap_seen && boot_detail && (probe_cycles<200000 || probe_cycles%1024==0 ||
                 (probe_pc>=32'hfd44 && probe_pc<32'hfe00)))
@@ -328,6 +342,8 @@ module mister_rom_console_tb #(
         require_tape_read=$test$plusargs("VAX_BOOT_REQUIRE_TAPE_READ");
         require_tape_data=$test$plusargs("VAX_BOOT_REQUIRE_TAPE_DATA");
         require_directory_copy=$test$plusargs("VAX_BOOT_REQUIRE_DIRECTORY_COPY");
+        require_boot58=$test$plusargs("VAX_BOOT_REQUIRE_BOOT58");
+        if(boot_probe) dut.pll.pixel_enabled=0;
         if(boot_probe) $readmemh("rom/ka750_boot.hex",expected_boot_rom);
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
@@ -342,7 +358,7 @@ module mister_rom_console_tb #(
         if(boot_probe) begin
             transcript="";probe_active=1;
             key("B");key(13);
-            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked) && (!require_tape_read || first_read_seen) && (!require_tape_data || first_payload_verified) && (!require_directory_copy || second_directory_checked));pixels=pixels+4096)
+            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked) && (!require_tape_read || first_read_seen) && (!require_tape_data || first_payload_verified) && (!require_directory_copy || second_directory_checked) && (!require_boot58 || boot58_entry));pixels=pixels+4096)
                 repeat(4096) @(negedge clk);
             if(checkpoint_only && !checkpoint_seen)
                 $fatal(1,"Original ROM did not complete the XB and TB group parity comparisons: %s",transcript);
@@ -356,6 +372,8 @@ module mister_rom_console_tb #(
                second_directory_errors!=0 || first_read_offset!=3072 || first_read_count!=512 ||
                second_read_offset!=3584 || second_read_count!=512))
                 $fatal(1,"Original bootstrap did not copy both TU58 directory blocks into CMI RAM");
+            if(require_boot58 && !boot58_entry)
+                $fatal(1,"Original bootstrap did not enter the verified BOOT58 image");
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;

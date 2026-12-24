@@ -63,12 +63,20 @@ module rdm_microcycle_tb;
         cf=8'h77;#5;if(!vbus_load)$fatal(1,"Unlatched CF released VBUS load");
         mclk=0;#5;mclk=1;#5;
         if(vbus_load)$fatal(1,"CF VBUS load did not release");
-        control=8'h88;cf=8'h53;mclk=0;#5;mclk=1;#5;
+        control=8'ha8;cf=8'h53;mclk=0;#5;mclk=1;#5;
         if(stop_clock || !drive_wbus)$fatal(1,"Forced fetch must suppress STOP while retaining the WD driver");
         control=0;#5;
         if(stop_clock)$fatal(1,"Releasing address inhibit activated an earlier STOP");
         mclk=0;#5;mclk=1;#5;
         if(!stop_clock)$fatal(1,"Executing the same CF must stop the clock");
+        control=8'h9a;#5;
+        control=8'h98;mclk=0;#5;mclk=1;#5;
+        if(!stop_clock)$fatal(1,"Forced RUN must still latch STOP");
+        control=2;#5;control=0;
+        cf=8'h77;#5;if(trace_enable)$fatal(1,"Unlatched CF enabled trace");
+        mclk=0;#5;mclk=1;#5;
+        if(!trace_enable)$fatal(1,"Latched ENTRACE must be active for the next M clock");
+        cf=8'h7b;#5;if(!trace_enable)$fatal(1,"Next CF disabled trace before the capture edge");
         $display("PASS: CF latch/STOP, shared manual/M CLOCK WH capture, hold and byte order");$finish;
     end
     initial begin #1000;$fatal(1,"CF adapter timeout");end

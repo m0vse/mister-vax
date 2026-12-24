@@ -272,6 +272,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .clk(clk_sys),.reset(rdm_reset),.panel_boot(panel_boot),.panel_start(panel_start),
         .panel_lrd(panel_lrd),.panel_lock(panel_lock),.panel_init_l(panel_init_l),
         .parity_error(parity_error),.cpu_running(console_active && console_halt_l),
+        .maintenance_clock_stopped(stopped),
         .address(rdm_address),.write_data(rdm_write_data),.write(rdm_write),.machine_read(read_data),
         .terminal_rx_data(console_rx_data),.terminal_rx_valid(rdm_active && console_rx_valid),
         .terminal_tx_ready(rdm_active && console_tx_ready),

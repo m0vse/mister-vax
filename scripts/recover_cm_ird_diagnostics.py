@@ -1,4 +1,4 @@
-"""Recover observable DPM18 compatibility decode bits from ECKAB D6–D9."""
+"""Recover observable DPM18 compatibility decode bits from ECKAB D6–DB."""
 import argparse
 import hashlib
 import json
@@ -40,9 +40,10 @@ def operand_address(specifier):
 def reconstruct():
     entries={}
     evidence=[]
-    for number,compare_offset,table_offset,count in (
-        (0xd6,0x32,0x25c,256),(0xd7,0x32,0x94,28),
-        (0xd8,0x32,0x25c,256),(0xd9,0x32,0x98,30),
+    for number,compare_offset,operand_offset,table_offset,count in (
+        (0xd6,0x32,0x5c,0x25c,256),(0xd7,0x32,0x5c,0x94,28),
+        (0xd8,0x32,0x5c,0x25c,256),(0xd9,0x32,0x5c,0x98,30),
+        (0xda,0x62,0x8c,0x266,237),(0xdb,0x62,0x8c,0xee,49),
     ):
         version,overlay=original_test(number)
         start=overlay.stream_offset
@@ -56,9 +57,10 @@ def reconstruct():
             struct.pack('<BHH',0,0,count-1)):
             raise ValueError(f'Unexpected ECKAB {number:03X} loop size')
         load=overlay.instruction(start+0x1f)
-        if load['name']!='LOAD_REG' or bytes.fromhex(load['arguments'])!=b'\x2c\xf8\x5c\x00\x00\x02':
+        if (load['name']!='LOAD_REG' or bytes.fromhex(load['arguments'])!=
+            struct.pack('<HHBB',0xf82c,operand_offset,0,2)):
             raise ValueError(f'Unexpected ECKAB {number:03X} operand table')
-        operands=overlay.data[start+0x5c:start+0x5c+2*count]
+        operands=overlay.data[start+operand_offset:start+operand_offset+2*count]
         addresses=overlay.data[start+table_offset:start+table_offset+2*count]
         evidence.append({'test':f'{number:03X}','sha256':hashlib.sha256(operands+addresses).hexdigest()})
         for raw,address in zip(struct.unpack(f'<{count}H',operands),struct.unpack(f'<{count}H',addresses)):
@@ -71,10 +73,15 @@ def reconstruct():
                 register=not no_operand and specifier>>3==0
                 index=8*ir+6+register
                 contribution=14 if no_operand else operand_address(specifier)
-            else:
+            elif number<=0xd9:
                 specifier=raw&63
                 index=8*ir+(specifier>>3==0)
                 contribution=operand_address(specifier) if kind=='B1' or (kind=='B2' and upper==4) else 0
+            else:
+                # Second IRDX uses counter bit zero high. Neither the
+                # register-mode input nor operand offset is asserted after LD IR.
+                index=8*ir+2
+                contribution=0
             if not 0<=address<2048 or contribution&~address:
                 raise ValueError(f'CM operand address cannot produce CSTRP {address:03X}')
             mask=0x7ff^contribution
@@ -82,7 +89,7 @@ def reconstruct():
             if (previous_value^address)&mask&previous_mask:
                 raise ValueError(f'Conflicting CM decode evidence at {index:03X}')
             entries[index]=(previous_mask|mask,previous_value|(address&mask))
-    return {'source':'ECKAB V09.01 D6–D9, DPM18 and DC622 Table 2/Charts 1B and 3',
+    return {'source':'ECKAB V09.01 D6–DB, DPM18 and DC622 Table 2/Charts 1B and 3',
             'comparison_tables':evidence,
             'entries':{f'{i:03x}':[f'{m:03x}',f'{v:03x}'] for i,(m,v) in sorted(entries.items())}}
 

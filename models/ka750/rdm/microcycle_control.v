@@ -23,7 +23,8 @@ module rdm_microcycle_control(
     assign stop_clock = enabled && !active_cf[2];
     // CF bit 0 drives the active-low visibility shift-register load.
     assign vbus_load = enabled && !active_cf[0];
-    assign trace_enable = enabled && !control_file[3];
+    // ECKAA §5.1.8: ENTRACE samples CS on the next rising M clock.
+    assign trace_enable = enabled && !active_cf[3];
     assign read_valid = enabled && (address==16'hf827 ||
         (address>=16'hf830 && address<=16'hf833));
     always @* begin
@@ -38,6 +39,7 @@ module rdm_microcycle_control(
     end
     // CLEAR CONTROL FILE resets the output latch, not the stored CF bytes.
     wire clear_cf = reset || dcs_control[1];
+    wire forced_fetch=dcs_control[7] && dcs_control[6:5]!=0;
     always @(posedge m_clk_l or posedge clear_cf) begin
         if(clear_cf) active_cf<=8'hff;
         else if(enabled) begin
@@ -45,7 +47,7 @@ module rdm_microcycle_control(
             // MICRO ADDRESS INHIBIT asserted. ECKAB D8 fetches a word with
             // STOP set in this mode and then starts the execution burst.
             // Only an execution cycle may latch a persistent clock stop.
-            active_cf<=control_file | {5'b0,dcs_control[7],2'b0};
+            active_cf<=control_file | {5'b0,forced_fetch,2'b0};
         end
     end
     // The maintenance WB->WH order and CF HRWBUS order address the same

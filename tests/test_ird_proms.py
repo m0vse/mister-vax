@@ -20,7 +20,7 @@ class DecodeRecoveryTest(unittest.TestCase):
             report=install(target)
             self.assertEqual((report['ird1_entries'],report['irdx_entries']),(1024,2048))
             self.assertEqual(report['cmt098_crosschecked_entries'],1160)
-            self.assertEqual(report['compatibility_decode']['entries'],534)
+            self.assertEqual(report['compatibility_decode']['entries'],689)
             for kind,parts,pack in [('ird1',('hi','lo'),ird1_pins),('irdx',('hi','mid','lo'),pins)]:
                 tables=[[int(v,16) for v in (target/'rom'/f'nm_{kind}_{part}.hex').read_text().split()] for part in parts]
                 for index,address,inhibit in complete_entries(kind):

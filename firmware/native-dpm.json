@@ -20,6 +20,9 @@
     {"start": "075", "end": "07C"},
     {"start": "07D", "end": "081"},
     {"start": "082", "end": "08E"},
+    {"start": "099", "end": "09A"},
+    {"start": "09B", "end": "09B"},
+    {"start": "09F", "end": "0A0"},
     {"start": "0A1", "end": "0A9"},
     {"start": "0AA", "end": "0AA"},
     {"start": "0AD", "end": "0B3"},
@@ -33,9 +36,11 @@
     {"start": "0CA", "end": "0CB"},
     {"start": "0CC", "end": "0CD"},
     {"start": "0CF", "end": "0D2"},
+    {"start": "0D3", "end": "0D3"},
     {"start": "0D4", "end": "0D5"},
     {"start": "0D6", "end": "0D7"},
     {"start": "0D8", "end": "0D9"},
+    {"start": "0DA", "end": "0DB"},
     {"start": "0DD", "end": "0DD"}
   ]
 }

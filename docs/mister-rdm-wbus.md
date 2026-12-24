@@ -473,7 +473,18 @@ byte for byte, at normal TU58 pacing. The later MS750 bootstrap looks for
 `PCSLOD.EXE`, which CON05 lacks, prints `?`, then reads block zero.
 The preserved block-zero loader uses its count and starting block to begin
 reading the 23-block BOOT58.EXE from block eight. The longer probe uses
-accelerated tape pacing and an expanded cycle budget.
+accelerated tape pacing and an expanded cycle budget. With CON05, the
+probe observed 26 read requests, including all 23 loader sectors. The CPU
+then executed BOOT58 from C000 and reached its console input loop at C995.
+The transcript ends with `EH?`; the expected `BOOT58>` prompt and a disk
+boot remain open.
+
+Run the loader-entry check with:
+
+```sh
+python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000 \
+    --require-rom-copy --require-tape-data --require-directory-copy --require-boot58 --reuse
+```
 
 ECKAB 06B invalidates 128 translations during its own setup (ECKAB-9.2,
 fiche 3 E9). MIC14 addresses the tag RAM with MAD31 and MAD15:09, and
@@ -486,10 +497,10 @@ On MiSTer, choose **Start VAX ROM console**, wait for `>>>`, then choose
 **Start RDM console** and enter the monitor normally. Run `DI TE:6B 6B`
 or `DI TE:6C 6C` at `MIC>`.
 
-ECKAB D6–D9 constrain 534 compatibility-mode decode PROM entries. DPM18
+ECKAB D6–DB constrain 689 compatibility-mode decode PROM entries. DPM18
 combines the PROM address with DC622's operand offset, so the recovery
 preserves any PROM bit that the diagnostic comparison cannot distinguish.
-The original monitor passes all four tests. D8 starts a burst after fetching
+The original monitor passes all six tests. D8 starts a burst after fetching
 a micro-order with STOP in its control byte. ECKAA START_EXECUTION (listing
 p.81) identifies the forced address and single tick used to load that word.
 The RDM model suppresses the persistent STOP during that forced fetch and
@@ -497,6 +508,24 @@ still applies STOP when the same control byte is fetched during execution.
 The functional model follows the monitor sequence. The L0006 circuit that
 qualifies this signal remains unverified.
 
+DA and DB run several micro-orders with the RDM supplying the address.
+The original 8085 code relies on the VAX finishing that short run before
+the next FETCH changes the DCS address pointer. On MiSTer the divided VAX
+clock invalidates that assumption. The FPGA bus adapter defers the next
+8085 read until it observes the VAX clock stop or reaches a bounded timeout.
+The control-file STOP remains active during forced-address RUN. The unit
+test checks both early completion and the timeout.
+
+ECKAA §5.1.8 places ENTRACE on the next rising M clock. The RDM now uses
+the latched control-file byte when sampling the address, allowing a branch
+to be captured on the cycle that loads the following STOP control byte.
+ECKAB 099 and 09A supply observable CCC branch values for combinations
+that DC610 p.94 leaves undefined. The implementation leaves the other
+undocumented combinations unspecified. Both tests now complete.
+
 B4 and B5 report the microcode and hardware revision levels. CI accepts
 their specific informational lines and still requires every requested test
 marker and a clean return to the monitor prompt.
+
+The MIC-board cartridge also completes every test from 021 to 039 in the
+native bench. CI requires those spans in addition to 001–01A and 01E–020.

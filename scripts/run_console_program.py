@@ -79,6 +79,9 @@ def run(selected=None):
         programs += [('byte-memory-autoincrement',0x1700,
             'd08f0020000057 d08f4433221167 908faa87 908fbb87 908fcc87 908fdd87 d08f0020000056 d06650 00',
             {0:0xddccbbaa,6:0x2000,7:0x2004})]
+        programs += [('movc3',0x1800,
+            'd08f0020000056 d08f0021000057 d08f0001020366 d08f04050607a604 28086667 d06758 d0a70459 00',
+            {8:0x03020100,9:0x07060504})]
         if selected:
             programs=[p for p in programs if p[0]==selected]
             if not programs:raise ValueError('Unknown RAM program: '+selected)
@@ -93,6 +96,8 @@ def run(selected=None):
                 commands.append((f'E/G {register:X}',f'{value:08X}',None))
             if name=='integer-memory':commands.append(('E/P/L 2000','0000001A',None))
             if name=='byte-memory-autoincrement':commands.append(('E/P/L 2000','DDCCBBAA',None))
+            if name=='movc3':
+                commands.extend((('E/P/L 2100','03020100',None),('E/P/L 2104','07060504',None)))
         for text,expected,expected_transactions in commands:
             output=b''
             for byte in (text+'\r').encode():
@@ -133,7 +138,7 @@ def run(selected=None):
             'cmi_transactions':previous_transactions,
             'programs':[{'name':n,'address':a,'bytes':bytes.fromhex(b).hex(),'expected_registers':r} for n,a,b,r in programs],
             'decoder_proms':json.loads((rtl/'rom/native-irdx-recovery.json').read_text()),
-            'scope':'Native DPM/MIC/CCS, original control-store ROM, recovered native decode PROMs; original console START/CONTINUE, RAM instruction fetch, byte stores with autoincrement, integer register results, data-size transitions and carry/overflow/branch checks via maintenance entry',
+            'scope':'Native DPM/MIC/CCS, original control-store ROM, recovered native decode PROMs; original console START/CONTINUE, RAM instruction fetch, byte stores with autoincrement, integer register results, data-size transitions, MOVC3 and carry/overflow/branch checks via maintenance entry',
             'unverified_paths':['Native decode recovery does not establish execution coverage for all instructions'] }
     (folder/'execution.json').write_text(json.dumps(result,indent=2)+'\n')
     print('PASS: unchanged console ROM executes '+', '.join(p[0] for p in programs)+'; register values, HALT PCs and original ROM words verified')
