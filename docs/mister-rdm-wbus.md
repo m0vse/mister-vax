@@ -780,3 +780,35 @@ The follow-up MiSTer run confirmed DPM 090–092. Test 020 still reported
 009A in subtest 02. Test 08F reported 0078 in subtest 01 with expected
 00000008, received 00000000 and iteration 00000004. The last failure
 matches the native monitor trace at CCOP2, IR 41, word result zero.
+
+### DC610 sign and compatibility diagnostics
+
+ECKAB 08F (pp.761–764) uses DEC logic-simulator patterns. DC610 p.91
+leaves opcode and micro-order pairs outside its tables undefined. For
+these pairs the RTL infers only the sign path that the listing checks.
+In particular, the floating CCOP2 operation at IR 41 uses the low-word
+zero inputs with the active-low carry pin. A zero word with carry out
+at iteration 15 and a zero word without carry out at iteration 04
+distinguish the two inputs. At iteration 22 the low byte is C0 and
+bit 15 is clear. The floating result takes its sign from bit 15.
+
+The regression boots the original cartridge and runs `DI TE:8F 94`
+in a single monitor session. For an independent UART check, use
+`python3 scripts/run_native_dpm.py 8f 94 --serial-console`. Compare the
+decoded serial transcript with the paper display through the final
+`MIC>`. Physical confirmation of 08F requires the image with this decode.
+
+ECKAB 098, listing pp.802–804, exercises the compatibility carry flag.
+The first three additions all yield a zero sized result with carry out
+and overflow set. The expected carry flags are 1, 0, 1 for IR 22, A6
+and A0 respectively. Iteration A distinguishes IR 20 from A0. The
+CCOP1 input polarity for this group is inferred from these additional
+patterns. DC610 Table 6 specifies the ordinary compare under CCOP2.
+
+ECKAB 096 (pp.793–795) checks the compatibility V inputs on CCOP2.
+Vectors 04 and 0F both use IR 84 in byte mode. The sign of the byte
+is set in 04 and clear in 0F, while WBUS31 goes from zero to one.
+The expected flags follow WBUS31. Vectors 08 and 11 at IR 24 instead
+separate long overflow from the upper-word nonzero test. DC610 Table 6
+p.106 specifies both inputs on shift operations. Their selection for the
+diagnostic's additional IR forms is inferred from the original vectors.

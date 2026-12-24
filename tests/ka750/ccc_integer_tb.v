@@ -148,6 +148,34 @@ module ccc_integer_tb;
         if(dut.cc_h[3]!==1)$fatal(1,"Compatibility sign on negative result");
         size=2;opcode=8'h80;tick;
         if(dut.cc_h[3]!==1)$fatal(1,"Compatibility long sign");
+        // ECKAB 096, IR 24. The first result sets long overflow and
+        // the second has a nonzero high word without long overflow.
+        ctl=10;data=0;sign=0;tick;
+        ctl=14;size=2;opcode=8'h24;z=4'b1101;overflow=1;tick;
+        if(dut.cc_h[1]!==0)$fatal(1,"Compatibility word shift upper zero");
+        z=4'b1000;overflow=0;tick;
+        if(dut.cc_h[1]!==1)$fatal(1,"Compatibility word shift upper nonzero");
+        ctl=10;data=8;tick;
+        ctl=14;tick;
+        if(dut.cc_h[1]!==0)$fatal(1,"Compatibility rotate with incoming N");
+        // ECKAB 098, Table 1. Vary the pin separately so a fixed
+        // flag cannot pass on the original additions alone.
+        ctl=12;
+        for(n=0;n<2;n=n+1)begin
+            carry_l=n[0];
+            opcode=8'h22;tick;
+            if(dut.cc_h[0]!==~carry_l)$fatal(1,"Compare word carry");
+            opcode=8'ha6;tick;
+            if(dut.cc_h[0]!==carry_l)$fatal(1,"Compare byte borrow");
+            opcode=8'ha0;tick;
+            if(dut.cc_h[0]!==~carry_l)$fatal(1,"Compare byte carry");
+            opcode=8'h20;tick;
+            if(dut.cc_h[0]!==carry_l)$fatal(1,"Compare word borrow");
+            opcode=8'h04;tick;
+            if(dut.cc_h[0]!==carry_l)$fatal(1,"Control negative carry");
+            opcode=8'h06;tick;
+            if(dut.cc_h[0]!==~carry_l)$fatal(1,"Control positive carry");
+        end
         release dut.comp_h;
         $display("PASS: 3456 DEC CCC integer flag vectors, all data sizes; unknown unsupported operation");$finish;
     end

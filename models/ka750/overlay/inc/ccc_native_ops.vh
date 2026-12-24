@@ -126,6 +126,23 @@ end else begin
     // ECKAB 094 exercises compatibility CCOP2 with byte, word and long
     // results in the control instruction group.
     cc_op2_h[2]=dz_psw_h[2];
+    // ECKAB 098, listing pp.802–804, exercises CCOP1 on forms whose
+    // normal execution uses CCOP2. DC610 pp.104–105 distinguishes CRY
+    // from the ALUC L pin. Decode only the extra carry input here.
+    // ECKAB 096 (pp.793–795) also exercises the secondary overflow
+    // mux. DC610 Table 6 pp.105–106 gives the shift inputs. IR 84
+    // distinguishes WBUS31 from the sized sign with a byte result.
+    cc_op2_h[1]=dz_psw_h[1];
+    casez (ir_h[6:0])
+        7'b1?0????: if (!ir_h[7]) cc_op2_h[1]=dz_psw_h[0];
+        7'h04: cc_op2_h[1]=wbus_31_h;
+        default: begin end
+    endcase
+    case (ir_h[6:0])
+        7'h02,7'h04: cc_op1_h[0]=dz_psw_h[0];
+        7'h06,7'h46: cc_op1_h[0]=~dz_psw_h[0];
+        default: begin end
+    endcase
     // DC610 Table 6 p.104. PDP-11 byte and word forms share IR[6:0].
     casez (ir_h[6:0])
         7'b001????: cc_op1_h={dz_psw_h[3:2],1'b0,cc_h[0]}; // MOV
@@ -134,6 +151,13 @@ end else begin
         // even on overflow. DC610 p.91 leaves unlisted operations undefined.
         7'b010????: begin
             cc_op2_h=dz_psw_h;
+            // ROL word overflow uses the incoming N and the upper word.
+            // Vectors 08 and 11 have opposite long and upper-word flags.
+            cc_op2_h[1]=ir_h[2] ? (cc_h[3] ^ ~(&wmuxz_h[3:2])) :
+                                  dz_psw_h[1] & ~ir_h[3];
+            // Word and byte compares in 098 select opposite carry
+            // polarities. IR 22 and A0 select CRY, A6 and 20 select ALUC L.
+            cc_op1_h[0]=dz_psw_h[0]^ir_h[7]^ir_h[1];
             if (~|ir_h[2:1])
                 cc_op2_h[3]=dz_psw_h[3]^dz_psw_h[1];
             // ECKAB 094 vectors 1, 5 and 7 distinguish the full zero
