@@ -731,6 +731,11 @@ def prepare(model):
                 "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
                 "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
         if path.name == 'utr.v':
+            # DC628 p.382: BUS UTRAP ENA qualifies the OR of the three
+            # active-high encoded trap bits. In active-low form, any bit
+            # cleared is sufficient, including the unaligned-data code 1.
+            text=replace_once(text,"bus_utrap_ena_h & ( enc_utrap_l == 3'b0);",
+                              'bus_utrap_ena_h & (|(~enc_utrap_l));')
             # DC628 pp.387–388: acknowledge a write error in phase 2,
             # then clear the request in phase 1 only after acknowledgment.
             text=replace_once(text,'_wes_r_h = write_bus_err_h & ~phase_1_h & ~b_clk_l;',
