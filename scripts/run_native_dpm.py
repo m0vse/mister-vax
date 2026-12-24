@@ -50,6 +50,7 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False):
         body = body.replace(b'81,\r\nTESTING ARRAY 0\r\n', b'81,\r\n', 1)
         body = body.replace(b'84,\r\nFINISHED ARRAY 0\r\n', b'84,\r\n', 1)
         body = body.replace(b'85,\r\nTESTING ARRAY 1\r\n', b'85,\r\n', 1)
+        body = body.replace(b'88,\r\nFINISHED ARRAY 1\r\n', b'88,\r\n', 1)
         # 092 reports a skip when the optional writable store is absent.
         body = body.replace(b'92,\r\nWCS NOT INSTALLED\r\n',b'92,\r\n',1)
     elif not rdm_board:

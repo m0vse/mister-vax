@@ -637,8 +637,9 @@ control. The RDM now compares the live control-store address on the M
 clock edge and captures CSTRP when it stops the clocks. Its read response
 is paced while the slower FPGA VAX clock runs to a match. ECKAC 081
 completed two stops at 1801 during the original array-0 test, then
-returned to the monitor prompt. The original 082, 083, and 085
-diagnostics also completed in separate monitor runs.
+returned to the monitor prompt. All eight array diagnostics, 081–088,
+completed as separate commands. CI checks the exact array announcements
+and still rejects diagnostic errors within the reported range.
 
 ECKAC V07.03 test 08C sets a read lock through the RDM, then issues
 another read lock from the CPU. CMK keeps that pending CMI function

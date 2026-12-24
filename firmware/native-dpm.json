@@ -28,6 +28,7 @@
     {"start": "09F", "end": "0A0"},
     {"start": "0A1", "end": "0A9"},
     {"start": "0AA", "end": "0AA"},
+    {"start": "0AC", "end": "0AC"},
     {"start": "0AD", "end": "0B3"},
     {"start": "0B4", "end": "0B5"},
     {"start": "0B6", "end": "0C0"},
