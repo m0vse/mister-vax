@@ -79,4 +79,27 @@ def xb_program(u):
         0x1666: u(0x1726, 0x25, msrc=3, lit=1, data=2, rot=0x30, alp=0x134, but=0x28),
         0x1726: imm(0x3ef, 0x124, 0x24),
     })
+    # Local write and read, followed by an MDR use that should trap.
+    # The handler dispatches on FPD offset and returns over the use.
+    program.update({
+        0x1727: u(0x17c5, lit=1, data=0x18, rot=0x31, alp=0x370, msrc=12, spw=3),
+        0x17c5: imm(0x17c6, 0, 0x25),
+        0x17c6: u(0x17c7, 0x2e, bus=0x18, size=3, alp=0x364, misc=31),
+        0x17c7: u(0x17c8, 0x27, misc=31),
+        0x17c8: u(0x1674, bus=0x10, size=2),
+        0x1674: imm(0x3ef, 0x181, 0x24, msrc=18),
+        0x28: imm(0xf56, 2, spw=3, msrc=11),
+        0xf56: u(0xf7d, msrc=12, rot=0x16, alp=0x124, but=0x1b),
+        0xf7f: u(0xef8, msrc=12, rot=0x16, alp=0x124, but=8),
+        0xef9: u(1, but=2),
+        0x17d4: u(0x17d5, 0x32, spw=3, msrc=1),
+        0x17d5: u(0x17d6, lit=1, data=15, rot=0x32, alp=0x120, msrc=1, spw=3),
+        0x17d6: imm(1, 0, 0x30, but=2),
+    })
+    for start, selector, expected, fail, code in (
+        (0x1675, 8, 8, 0x1678, 0x182), (0x1679, 4, 13, 0x172c, 0x184)
+    ):
+        program[start] = u(0x17d4, 0x34, lit=1, data=selector, alp=0x370, rot=0x32, push=1)
+        program[start+1] = u(fail, 0x25, lit=1, data=expected, rot=0x32, alp=0x134, msrc=1, but=0x28)
+        program[fail] = imm(0x3ef, code, 0x24)
     return program

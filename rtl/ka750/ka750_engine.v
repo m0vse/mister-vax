@@ -15,7 +15,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire tu58_read, memscr_write,
     output wire memory_request, memory_write, unsupported,
     output wire [31:0] memory_address, memory_write_data,
-    input wire memory_ready,
+    input wire memory_ready, memory_fault,
+    output wire [3:0] memory_lanes,
+    output wire force_parity, caer_write,
+    input wire [3:0] caer,
     input wire [31:0] memory_read_data,
     input wire panel_halt, panel_locked, aclo,
     output reg [3:0] memscar,
@@ -55,7 +58,39 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire available, data_request, data_write;
     wire load_pc = commit && driven && word[30:25] == 6'h24;
     wire run = advance && !reset && !external_enable && present && !parity_error;
-    wire execute_enable = run && (!stream_op || available);
+    // DC628 request 5 is deferred until the bad MDR is selected.
+    // A trap substitutes a vector fetch for the entire microinstruction.
+    reg mdr_fault, bus_error;
+    wire [22:1] requests;
+    wire [3:0] vector_bits;
+    wire inhibit;
+    ka750_trap_requests traps(.bus_enable(1'b0), .writing(1'b0), .check_tb(1'b0),
+        .modified(1'b0), .hits(2'b0), .bad_translation(1'b0), .access_fault(1'b0),
+        .bus_error(mdr_fault && ms == 5'h12 && word[77:76] != 3),
+        .unaligned_ub(1'b0), .exception(3'b0), .select_xb(1'b0), .xb_active(2'b0),
+        .xb_bad_translation(2'b0), .xb_bus_error(2'b0), .xb_unaligned(2'b0),
+        .xb_missing(2'b0), .xb_denied(2'b0), .tb_miss(), .requests(requests));
+    ka750_trap_priority priority_logic(.requests(requests), .number(),
+        .microvector(vector_bits), .inhibit(inhibit));
+    wire trap = run && inhibit;
+    wire execute_enable = run && !inhibit && (!stream_op || available);
+    assign force_parity = word[75:71] == 5'h1f;
+    assign caer_write = memscr_write && memscar == 4;
+    wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
+        memscar == 8 ? {4'b0,bus_error,memscr[26:0]} : memscr;
+    wire data_response = data_request && !prefetch && !data_write && (memory_ready || memory_fault);
+    always @(posedge clk) begin
+        if (reset || processor_init) begin
+            mdr_fault <= 0;
+            bus_error <= 0;
+        end else begin
+            if (data_response) mdr_fault <= memory_fault;
+            else if (trap || (commit && (word[30:25] == 6'h27 || word[30:25] == 6'h2b ||
+                     word[30:25] == 6'h2f || (word[30:25] == 6'h23 && driven)))) mdr_fault <= 0;
+            if (data_response && memory_fault) bus_error <= 1;
+            else if (memscr_write && memscar == 8) bus_error <= wbus[27];
+        end
+    end
     // Never preempt an issued request. A data cycle in the current
     // microword takes priority over starting a speculative fetch.
     assign memory_request = prefetch || data_request;
@@ -63,7 +98,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign memory_address = prefetch ? fetch_address : data_address;
     ka750_xb xb(.clk(clk), .reset(reset), .load_pc(load_pc), .new_pc(wbus),
         .consume(commit && stream_op), .bytes(bytes), .pc(pc),
-        .permit(run && !data_request && (!word[24] || (stream_op && !available))),
+        .permit(run && !inhibit && !data_request && (!word[24] || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
     ka750_operand operands(.clk(clk), .reset(reset), .commit(commit),
@@ -73,9 +108,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
         .bus_op(word[24:20]), .wctrl(word[30:25]), .size(dsize),
-        .va(va), .wbus(wbus), .driven(driven), .retire(retire),
+        // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
+        // its unspecified payload as zero only for a local forced write.
+        .va(va), .wbus(wbus), .cache_write_only(cache_write_only), .lanes(memory_lanes),
+        .driven(driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
+        .retire(retire),
         .unsupported(unsupported), .request(data_request), .writing(data_write),
-        .location(data_address), .write_data(memory_write_data), .ready(memory_ready && !prefetch));
+        .location(data_address), .write_data(memory_write_data), .ready((memory_ready || memory_fault) && !prefetch));
 
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
@@ -155,10 +194,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     end
 
     ka750_control #(.IMAGE(IMAGE)) control(
-        .clk(clk), .reset(reset), .advance(commit || (external_enable && advance)),
+        .clk(clk), .reset(reset), .advance(commit || trap || (external_enable && advance)),
         .external_enable(external_enable), .external_address(external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(ird_address),
-        .ird_count(ird_count), .enable_uvect(1'b0), .do_service(1'b0), .vector_bits(4'b0),
+        .ird_count(ird_count), .enable_uvect(trap), .do_service(1'b0), .vector_bits(vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
@@ -166,7 +205,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],dsize,word[39:0]};
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word),
-        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(memscr), .status_data(status_data),
+        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data(status_data),
         .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
         .driven(driven), .va(va), .d(d), .step_count(step_count), .flag1(flag1),

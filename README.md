@@ -115,8 +115,15 @@ The cache interface test checks delayed CMI responses, write-through, disabled h
 against EK-KA750-TD-002 §§2.5.5–2.5.6 and figure 2-60. The cache test
 injects bad tag and byte parity on write, checks CAER D on the next hit
 (CMT098 PDF p.1159), then F on a repeat before service. Inverting all four
-byte parity bits models the aggregate data error. The CPU machine-check
-and MEMSCR service path still needs integration.
+byte parity bits models the aggregate data error. The power-up run
+then exercises the MDR path. With bad cache parity the read completes
+and DC628 request 5 inhibits the MDR consumer at 1674. Vector 0028
+saves the microaddress. The handler returns to 1675 without changing PC.
+The diagnostic reads and clears MCESR 8 and CAER D through MEMSCR,
+then reaches the group 0 translation buffer test at 172D. A second
+run from 1727 suppresses injection and must reach 03EF with PC 181.
+This covers the diagnostic handler only. Normal machine-check frames,
+speculative faults and other error sources remain open.
 
 An open discrepancy concerns the step counter. On this path the console
 routine returns 1 and the R walk runs once. The comment on PDF page 1135
@@ -176,7 +183,10 @@ configuration allocates the VAX memory array in FPGA block RAM.
 The port implements BUS 10 and 18 hex for untranslated
 aligned longwords (EK-KA750-TD-002 pp. 2-133 to 2-135). It holds a
 request until acknowledgement and records completion across a CPU
-pause. Unsupported sizes and alignments stall pending trap integration.
+pause. Local cache-only byte and word stores at offset zero merge
+on a hit and leave a missed line alone. For the forced parity write
+with ALPCTL/NOP the model assumes zero for undriven data. The test
+only observes the parity status. Unsupported sizes and alignments stall pending trap integration.
 CMI arbitration and ECC remain open.
 
 The microcode uses the TU58 CSR during command entry. The bench
@@ -187,9 +197,9 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 394 rows from PDF pages
+CI uses synthetic operations. The local run uses 413 rows from PDF pages
 134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 182–183,
-188–190, 194–200, 202, 507, 872–874, 1134–1157 and 1165.
+188–190, 194–200, 202, 507, 872–874, 923, 925, 1134–1159, 1162 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local

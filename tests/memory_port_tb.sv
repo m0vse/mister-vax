@@ -1,4 +1,6 @@
 module memory_port_tb;
+    wire [3:0] lanes;
+    reg cache_write_only=0;
     reg clk=0, reset=1, execute=0, ready=0, driven=1;
     reg [4:0] bus_op=5'h18;
     reg [5:0] wctrl=6'h2e;

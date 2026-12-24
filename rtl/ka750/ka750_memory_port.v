@@ -7,9 +7,10 @@ module ka750_memory_port(
     input wire [5:0] wctrl,
     input wire [1:0] size,
     input wire [31:0] va, wbus,
-    input wire driven,
+    input wire driven, cache_write_only,
     output wire retire, unsupported,
     output reg request, writing,
+    output reg [3:0] lanes,
     output reg [31:0] location, write_data,
     input wire ready
 );
@@ -17,7 +18,10 @@ module ka750_memory_port(
     wire read_op = bus_op == 5'h10;
     wire write_op = bus_op == 5'h18;
     wire transfer = read_op || write_op;
-    assign unsupported = transfer && (size != 2 || va[1:0] != 0 ||
+    // Sub-longword cache-only writes merge on a hit. The CMI port
+    // still requires full beats. Only offset zero is supported here.
+    wire narrow = write_op && cache_write_only && size < 2;
+    assign unsupported = transfer && ((size != 2 && !narrow) || va[1:0] != 0 ||
                          (write_op && (wctrl != 6'h2e || !driven)));
     assign retire = execute && (!transfer || complete);
 
@@ -37,6 +41,7 @@ module ka750_memory_port(
                 request <= 1;
                 writing <= write_op;
                 location <= va;
+                lanes <= size == 0 ? 4'b0001 : size == 1 ? 4'b0011 : 4'b1111;
                 write_data <= wbus;
             end
         end

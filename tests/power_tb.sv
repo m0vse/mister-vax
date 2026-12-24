@@ -8,7 +8,9 @@ module power_tb;
     wire [4:0] step_count;
     wire [1:0] trar, crar;
     wire cache_disabled, cache_write_only, clear_cache;
-    wire prefetch;
+    wire prefetch, force_parity, caer_write;
+    wire [3:0] memory_lanes, caer;
+    reg inject=1;
     wire [7:0] ir, osr;
     wire memory_request, memory_write, memory_ready, cmi_request, parity_fault;
     wire [31:0] memory_address, memory_write_data, memory_read_data;
@@ -17,6 +19,8 @@ module power_tb;
         .clk(clk), .reset(reset), .advance(advance), .external_enable(external_enable),
         .external_address(external_address), .panel_action(2'b11), .panel_halt(1'b0),
         .panel_locked(1'b0), .aclo(aclo), .rx_valid(1'b0), .rx_data(8'b0),
+        .memory_fault(parity_fault), .caer(caer), .caer_write(caer_write),
+        .force_parity(force_parity), .memory_lanes(memory_lanes),
         .memscr(32'b0), .tu58_data(32'h00800000), .ird_address(11'b0), .ird_count(),
         .prefetch(prefetch), .ir(ir), .osr(osr), .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
@@ -28,8 +32,8 @@ module power_tb;
         .io_init(io_init), .present(present), .parity_error(parity_error),
         .crar(crar), .trar(trar), .console_write(console_write), .tu58_write(tu58_write));
 
-    ka750_cached_port bridge(.force_parity(word[75:71] == 5'h1f),
-        .caer_write(1'b0), .caer_in(4'b0), .clk(clk), .reset(reset), .clear_cache(clear_cache),
+    ka750_cached_port bridge(.force_parity(force_parity && inject), .lanes(memory_lanes), .caer(caer),
+        .caer_write(caer_write), .caer_in(wbus[27:24]), .clk(clk), .reset(reset), .clear_cache(clear_cache),
         .clear_address(va[23:0]), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .request(memory_request), .writing(memory_write),
         .address(memory_address[23:0]), .write_data(memory_write_data),
@@ -260,6 +264,56 @@ module power_tb;
             $display("PASS byte, word, unaligned longword and byte across XB boundary");
         end
     endtask
+    task parity_test;
+        integer cycles, faults, traps, vectors, reads;
+        reg [13:0] saved_tag;
+        reg [35:0] saved_line;
+        begin
+            saved_tag=bridge.cache.tags[0];
+            saved_line=bridge.cache.lines[0];
+            cycles=0; faults=0; traps=0; vectors=0; reads=0;
+            while(address !== 'h172d && address !== 'h3ef && cycles<48) begin
+                if (parity_error !== 0 || present !== 1 || cmi_request !== 0 || pc !== 3)
+                    $fatal(1,"parity test at %h PC %h",address,pc);
+                if (parity_fault) begin
+                    if (address !== 'h17c8 || prefetch || memory_write)
+                        $fatal(1,"wrong parity source");
+                    faults=faults+1;
+                end
+                if (cpu.trap) begin
+                    if (address !== 'h1674 || commit !== 0 || cpu.requests !== 16)
+                        $fatal(1,"MDR trap at %h",address);
+                    traps=traps+1;
+                end
+                if (address == 'h28) begin
+                    if (depth !== 2 || cpu.control.stack[2] !== 'h1674)
+                        $fatal(1,"wrong trap frame");
+                    vectors=vectors+1;
+                end
+                if (address == 'h17d4) begin
+                    if (memscar !== (reads ? 4 : 8) || wbus !== (reads ? 'h0d000000 : 'h08000000))
+                        $fatal(1,"MEMSCR %h = %h",memscar,wbus);
+                    reads=reads+1;
+                end
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h172d || faults!=1 || traps!=1 || vectors!=1 || reads!=2 ||
+                depth !== 1 || caer !== 0 || cpu.bus_error !== 0 || pc !== 3)
+                $fatal(1,"parity exit %h PC %h",address,pc);
+            // Replay with the original healthy line and injection disabled.
+            bridge.cache.tags[0]=saved_tag;
+            bridge.cache.lines[0]=saved_line;
+            inject=0; external_enable=1; external_address='h1727; tick(); external_enable=0;
+            cycles=0;
+            while(address !== 'h3ef && cycles<24) begin
+                if (parity_fault !== 0 || cpu.trap !== 0) $fatal(1,"spurious machine check");
+                tick(); cycles=cycles+1;
+            end
+            if (address !== 'h3ef || pc !== 'h181) $fatal(1,"missing parity failure %h %h",address,pc);
+            inject=1;
+            $display("PASS cache parity machine check, return, MCESR/CAER clear and missing fault exit");
+        end
+    endtask
     task operand_test;
         integer cycles, checks;
         begin
@@ -335,7 +389,7 @@ module power_tb;
         $display("PASS reset to MV scratchpad entry, saved 16 registers, R cycles %d M cycles %d",first,second);
         scratch_test(-1,-1,0);
         explicit_test();
-        restore_test(0); xb_test(); size_test(); operand_test(); restore_test(1);
+        restore_test(0); xb_test(); size_test(); operand_test(); parity_test(); restore_test(1);
         $display("PASS eight dual-port aliases, cache restore R0..15 and dual-port fault");
         scratch_test(16,-1,'h51); scratch_test(24,-1,'h54);
         scratch_test(40,-1,'h58); scratch_test(8,-1,'h5d);

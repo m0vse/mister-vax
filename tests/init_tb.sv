@@ -81,7 +81,7 @@ module init_tb;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(.take(rx_take),
         .data(rx_data), .valid(rx_valid), .*);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
-        .memscr(32'b0),
+        .memscr(32'b0), .memory_fault(1'b0), .caer(4'b0), .caer_write(), .force_parity(), .memory_lanes(),
         .ird_address(11'b0), .ird_count(), .*);
 
     reg seed=0, probe=0;

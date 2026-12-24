@@ -5,6 +5,7 @@ module ka750_cached_port(
     input wire [23:0] clear_address,
     input wire cache_disabled, cache_write_only,
     input wire request, writing, force_parity,
+    input wire [3:0] lanes,
     input wire caer_write,
     input wire [3:0] caer_in,
     output reg [3:0] caer,
@@ -27,7 +28,9 @@ module ka750_cached_port(
     wire [3:0] data_fault;
     wire [31:0] cached;
     wire active = request && !reset && !clear_cache;
-    wire lookup = active && !writing && !cache_disabled;
+    wire local_write = writing && cache_write_only;
+    wire merge = local_write && !(&lanes);
+    wire lookup = active && ((!writing && !cache_disabled) || merge);
     wire cache_hit = lookup && lookup_ready && hit;
     assign parity_fault = lookup && lookup_ready && (tag_fault || |data_fault);
     // EK-KA750-TD-002 §2.5.6. Preserve errors until a MEMSCR write.
@@ -44,22 +47,23 @@ module ka750_cached_port(
             end
         end
     end
-    wire local_write = writing && cache_write_only;
+    wire [31:0] mask = {{8{lanes[3]}},{8{lanes[2]}},{8{lanes[1]}},{8{lanes[0]}}};
+    wire [31:0] merged = (write_data & mask) | (cached & ~mask);
     assign cmi_request = active && !parity_fault &&
         (writing ? !local_write : cache_disabled || miss || (lookup_ready && !hit));
     assign cmi_write = writing;
     assign cmi_address = address;
     assign cmi_write_data = write_data;
     assign ready = active && !parity_fault &&
-        (local_write || cache_hit || (cmi_request && cmi_ready));
+        ((local_write && (!merge || lookup_ready)) || cache_hit || (cmi_request && cmi_ready));
     assign read_data = cache_hit ? cached : cmi_read_data;
 
     // The requester holds address/data through acknowledgement. Stop
     // looking up after the first edge so no previous hit can be reused.
     ka750_cache cache(.clk(clk), .lookup(lookup && !lookup_ready && !miss),
-        .fill(ready && !cache_hit), .invalidate(clear_cache),
+        .fill(ready && (merge ? hit : !cache_hit)), .invalidate(clear_cache),
         .force_parity(force_parity && writing),
         .address(clear_cache ? clear_address : address),
-        .data_in(writing ? write_data : cmi_read_data), .ready(lookup_ready),
+        .data_in(merge ? merged : writing ? write_data : cmi_read_data), .ready(lookup_ready),
         .hit(hit), .tag_fault(tag_fault), .data_fault(data_fault), .data_out(cached));
 endmodule

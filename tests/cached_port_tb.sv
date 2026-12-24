@@ -1,4 +1,5 @@
 module cached_port_tb;
+    reg [3:0] lanes=15;
     reg force_parity=0, caer_write=0;
     reg [3:0] caer_in=0;
     wire [3:0] caer;
@@ -57,6 +58,10 @@ module cached_port_tb;
         if (caer !== 4'hf) $fatal(1,"second fault %h",caer);
         writing=1; tick(); writing=0; hit(write_data);
         if (caer !== 4'hf) $fatal(1,"repair lost error history");
+        lanes=3; write_data=32'h12345678; writing=1;
+        check(0,0,0); tick(); check(1,0,0); tick(); writing=0; hit(32'hdead5678);
+        address[12]=1; writing=1; tick(); check(1,0,0); tick();
+        address[12]=0; writing=0; hit(32'hdead5678);
         $display("PASS cache miss hold, write-through, local save, disabled hits, forced parity and CAER");
         $finish;
     end
