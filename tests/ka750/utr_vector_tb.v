@@ -6,8 +6,11 @@ module utr_vector_tb;
     reg [3:0] vector=0;
     wire [3:0] out;
     reg [3:0] expected;
+    reg msrc_xb=0,xb0_trap=0,xb1_trap=0;
+    reg [1:0] xb0_status=3,xb1_status=3;
+    reg bus_error;
     integer i;
-    dc628_utr dut(.micro_vector_out_h(out),.do_srvc_l(service_l));
+    dc628_utr dut(.micro_vector_out_h(out),.do_srvc_l(service_l),.msrc_xb_h(msrc_xb));
     initial begin
         // Isolate the output drivers from the independently tested latch and
         // priority encoder. No force is applied to the output being checked.
@@ -24,6 +27,19 @@ module utr_vector_tb;
             if(out!==expected) $fatal(1,"UTR vector driver case=%0d got=%b expected=%b",i,out,expected);
         end
         $display("PASS: UTR four vector pins, all 512 data/enable combinations");
+        force dut.xb0_utrap_h=xb0_trap;
+        force dut.xb1_utrap_h=xb1_trap;
+        force dut.xb0_status_h=xb0_status;
+        force dut.xb1_status_h=xb1_status;
+        for(i=0;i<128;i=i+1) begin
+            {msrc_xb,xb0_trap,xb1_trap,xb0_status,xb1_status}=i[6:0];
+            #2;
+            bus_error=(xb0_trap && xb0_status<2) || (xb1_trap && xb1_status<2);
+            if({dut.utrap_pri_enc_h[4],dut.utrap_pri_enc_h[20]}!==
+               {bus_error && msrc_xb,bus_error && !msrc_xb})
+                $fatal(1,"UTR XB bus-error priority input case=%0d",i);
+        end
+        $display("PASS: UTR MSRC and BUT XB bus-error inputs, every XB status and trap combination");
         $finish;
     end
     initial begin #2000; $fatal(1,"UTR vector timeout"); end

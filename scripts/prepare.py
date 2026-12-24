@@ -731,6 +731,18 @@ def prepare(model):
                 "`FF_PRESET_RESET_EN_P( _nc_l, status_valid_h, b_clk_h , 1'b0, 1'b0, e4b_q_h )",
                 "always @(status_valid_h or b_clk_h)\n        if(b_clk_h) e4b_q_h <= 0;\n        else if(status_valid_h) e4b_q_h <= 1;")
         if path.name == 'utr.v':
+            # DC628 pp.387–388: acknowledge a write error in phase 2,
+            # then clear the request in phase 1 only after acknowledgment.
+            text=replace_once(text,'_wes_r_h = write_bus_err_h & ~phase_1_h & ~b_clk_l;',
+                              '_wes_r_h = ~write_bus_err_h & ~b_clk_l;')
+            text=replace_once(text,'( write_err_set_h | phase_1_h )',
+                              '( write_err_set_h & phase_1_h )')
+            # DC628 pp.394 and 396: each XB contributes its own status;
+            # the two terms are ORed for either MSRC or BUT XB selection.
+            old='( xb1_utrap_h & ~xb1_status_h[1] + xb0_utrap_h & ~xb1_status_h[1] )'
+            if text.count(old)!=2:
+                raise ValueError('UTR XB bus-error decode anchors changed')
+            text=text.replace(old,'((xb1_utrap_h & ~xb1_status_h[1]) | (xb0_utrap_h & ~xb0_status_h[1]))')
             # DC628 STAT is transparent during STATUS VAL. Its decoded
             # asynchronous error presets must see the current status, not
             # the previous host-clock sample at the start of a completion.

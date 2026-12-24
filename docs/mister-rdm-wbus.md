@@ -534,6 +534,12 @@ holds the previous bus-error state through each SET pulse. A single
 stretched STATUS VALID therefore records one error, and a later response
 sets LOST ERROR.
 
+ECKAC 07A verifies the write bus error interrupt. DC628 pp.387–388 use
+WRITE BUS ERR L to reset the acknowledgement latch and require both
+that acknowledgement and phase 1 to clear the interrupt. Its XB bus
+error decode also tests each buffer's own status in the MSRC and BUT
+paths, as specified on pp.394 and 396.
+
 Run the loader-entry check with:
 
 ```sh
