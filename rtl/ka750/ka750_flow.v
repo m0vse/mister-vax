@@ -18,6 +18,15 @@ module ka750_flow(
     output wire [31:0] tb_address
 );
     reg [4:0] position;
+    // PL_MSS captures the highest set bit for the PL*2 dispatch.
+    function automatic [4:0] highest(input [31:0] bits);
+        integer i;
+        begin
+            highest = 0;
+            for (i=0;i<32;i=i+1)
+                if (bits[i]) highest = i[4:0];
+        end
+    endfunction
     wire dr_shift = word[57:54] == 9;
     wire shift_q = dr_shift || word[57:54] == 3;
     reg flag0, flag2, flag3, noint, stack_flag;
@@ -57,7 +66,10 @@ module ka750_flow(
             6'h17: branch_mask[1] = flag1;
             6'h1a: branch_mask[0] = stack_flag;
             6'h1b: branch_mask[1:0] = wbus[31:30];
-            6'h2d: if ((word[77:76] == 1 && (word[57:50] == 8'hc0 || word[57:50] == 8'h40)) ||
+            6'h37: branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
+            6'h2d: if (word[77:76] == 0 && word[57:48] == 10'h12d && word[41:40] == 1)
+                branch_mask[1:0] = {wbus[15],~|wbus[15:0]};
+            else if ((word[77:76] == 1 && (word[57:50] == 8'hc0 || word[57:50] == 8'h40)) ||
                        (word[77:76] == 0 && (word[57:50] == 0 ||
                        (word[57:50] == 8'h50 && !word[63]))))
                 branch_mask[1:0] = signed_sub_cc;
@@ -105,6 +117,7 @@ module ka750_flow(
                         else if (!shift_q && word[48]) q <= wbus;
                     end
                     if (word[63:58] == 6'h2f) position <= wbus[4:0];
+                    else if (word[77:76] == 0 && word[63:58] == 6'h27) position <= highest(mbus);
                 end
                 case (word[75:71])
                     5'h00: flag0 <= 0;

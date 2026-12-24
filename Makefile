@@ -9,7 +9,7 @@ control_banks: build/control.hex
 	python3 tools/split_store.py $<
 
 INIT_ROWS ?= build/synthetic.rows
-build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py
+build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py
 	mkdir -p build
 	python3 -B $< --init > $@
 
@@ -28,6 +28,8 @@ init: $(INIT_ROWS)
 	vvp build/system
 	iverilog -g2012 -s arithmetic_tb -o build/arithmetic rtl/ka750/*.v tests/arithmetic_tb.sv
 	vvp build/arithmetic
+	iverilog -g2012 -s pushr_tb -o build/pushr rtl/ka750/*.v tests/pushr_tb.sv
+	vvp build/pushr
 	python3 -B tests/boot_readback.py
 	python3 tools/split_store.py build/walk.hex
 	iverilog -g2012 -s boot_device_tb -o build/boot_device rtl/ka750/*.v tests/boot_device_tb.sv

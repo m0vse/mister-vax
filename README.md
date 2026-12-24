@@ -400,7 +400,16 @@ Overflow traps and memory destinations are still open.
 The TU58 entries in SIMH's [older KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_old.bin)
 and [newer KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_new.bin)
 start with ADDL2 #256,SP and SUBL3 #512,SP,R7 respectively.
-The serial test deposits the DD identifier and newer opening instruction
-at FA00, sets SP to FA00, starts at FA02 and examines R7 for F800.
-HALT replaces PUSHR to isolate that instruction. This does not run the
-rest of the boot ROM or fetch a tape block with VAX code.
+The serial test deposits the DD identifier, SUBL3 and PUSHR #63 at FA00,
+sets SP to FA00 and starts at FA02. It checks six DDR3 stack writes and
+examines R7 for F800 and SP for F9E8. HALT replaces the following BSBW.
+The rest of the boot ROM and tape reads from VAX code remain untested.
+
+PUSHR uses the physical write probe in CMT098 scan pp.510–511.
+The scan on p.79 specifies BUT/UVCTR as 1E, matching the word at 0CA8.
+The register scan and descending stores are on pp.490–495 and 497.
+The delayed-memory regression checks short literal, immediate and register
+masks, including the empty mask, bit 15, the original SP, and unchanged
+NZVC. CI uses a synthetic loop that rescans after each write. The local DEC
+listing also exercises the consecutive-register path. Mapped probes,
+unaligned stacks and word-sized memory sources remain unsupported.

@@ -63,6 +63,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.RED twice. The second source moves the first from MDR to Q.
     wire arithmetic = ir[7:2] == 6'b110000;
     wire second_source = arithmetic && ir[0] && ird_count==0;
+    wire pushr = ir == 8'hbb;
     wire unary = ir == 8'hd6 || ir == 8'hd7;
     wire first_reg = mode_offset == 0 && stream[11:8] != 15;
     // OS.RED and OS.WRT2 share the same offset encoding.
@@ -73,18 +74,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_dest = mov_shared;
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
-    wire destination_load = irdx && !unary && (ird_count == 0 || (arithmetic && ir[0]));
+    wire destination_load = irdx && !pushr && !unary && (ird_count == 0 || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire arithmetic_load = second_source ? mov_source : register_operand;
     wire recognized = native ? (conditional || stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
-                               ((stream[7:0] == 8'hd0 || stream[7:2] == 6'b110000) && mov_source) ||
+                               ((stream[7:0] == 8'hbb || stream[7:0] == 8'hd0 || stream[7:2] == 6'b110000) && mov_source) ||
                                (stream[7:1] == 7'h6b && first_reg)) :
-                      irdx ? (unary && ird_count == 0) || (arithmetic && arithmetic_load) ||
+                      irdx ? ((pushr || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (ir == 8'hd0 && (mov_finish || (destination_load && mov_dest))) : 1'b1;
     wire [10:0] math_target = ir[1] ? (ir[0] ? 11'h25b : 11'h251) :
                                       (ir[0] ? 11'h23d : 11'h237);
-    wire [10:0] next_operand = second_source ? {7'h10,mode_offset} :
+    wire [10:0] next_operand = pushr ? 11'h3a6 : second_source ? {7'h10,mode_offset} :
                               arithmetic ? math_target : unary ? (ir[0] ? 11'h265 : 11'h243) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
@@ -93,7 +94,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:1] == 7'h6b ? 11'h110 :
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h3c0 : {7'h10,mode_offset};
-    assign unsupported = unsupported_memory || (available && !recognized);
     wire operand = but_code == 6 || but_code == 7 || destination_load;
     wire stream_op = ms == 5'h17 || decode || operand;
     wire [1:0] operand_size;
@@ -118,6 +118,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // while IRD1 is inspecting the following instruction.
     wire [4:0] bus_op = word[24:20] == 5'h1a ?
                         (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
+    wire probe_write = bus_op == 5'h1d;
+    assign unsupported = unsupported_memory || (probe_write && mme) || (available && !recognized);
     wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
     wire tb_ready, modified, trap;
     wire [1:0] hits, tag_fault;
@@ -170,7 +172,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
     assign trap = run && inhibit;
-    wire execute_enable = run && recognized && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
+    wire execute_enable = run && recognized && !(probe_write && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
@@ -222,7 +224,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
-    assign branch_mask = but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
+    // CMT098 scan pp.79,510-511. BUT/UVCTR=1E. Physical PRB.WR
+    // asserts all four probe bits. Mapped probes require access checks.
+    assign branch_mask = but_code == 6'h1e && probe_write && !mme ? 14'hf :
+                         but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
                          // FPS2 BOOT<1:0> selects D,C,B,A in ascending order.

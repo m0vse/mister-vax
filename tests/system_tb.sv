@@ -61,9 +61,10 @@ module system_tb;
         "E/P 200",CRLF,"      P      00000200      005507D0",CRLF,">>>"};
     localparam EXPECTED={RESTARTED,
         "D/G E FA00",CRLF,">>>","D/P FA00 8FC34444",CRLF,">>>",
-        "D/P FA04 200",CRLF,">>>","D/P FA08 575E",CRLF,">>>",
-        "S FA02",CRLF,CRLF,"0000FA0B  06",CRLF,">>>",
-        "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>"};
+        "D/P FA04 200",CRLF,">>>","D/P FA08 3FBB575E",CRLF,">>>",
+        "D/P FA0C 0",CRLF,">>>","S FA02",CRLF,CRLF,"0000FA0D  06",CRLF,">>>",
+        "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>",
+        "E/G E",CRLF,"      G      0000000E      0000F9E8",CRLF,">>>"};
     localparam N=$bits(EXPECTED)/8, FIRST=$bits(COLD)/8;
     wire valid, bad, lost;
     wire [7:0] data;
@@ -126,16 +127,18 @@ module system_tb;
         repeat(100) tick();
         if (count!=$bits(RESTARTED)/8 || writes!=2) $fatal(1,"reset transcript or writes");
         $display("PASS CPU reset clears R5 boot flags and preserves R6 and physical RAM across microverify");
-        // DD header and SUBL3 #512,SP,R7. Stop before the next ROM opcode.
+        // DD header and SUBL3 #512,SP,R7 followed by PUSHR #63. Stop before the next ROM opcode.
         command("D/G E FA00",5);
         command("D/P FA00 8FC34444",5);
         command("D/P FA04 200",5);
-        command("D/P FA08 575E",5);
+        command("D/P FA08 3FBB575E",5);
+        command("D/P FA0C 0",5);
         command("S FA02",21);
         command("E/G 7",42);
+        command("E/G E",42);
         repeat(100) tick();
-        if (count!=N || writes!=5 || pc!=='hfa0b) $fatal(1,"DD arithmetic");
-        $display("PASS serial START of isolated DD SUBL3 at FA02 with R7 readback");
+        if (count!=N || writes!=12 || pc!=='hfa0d) $fatal(1,"DD arithmetic");
+        $display("PASS serial START of DD SUBL3 and PUSHR with R7 and SP readback");
         $finish;
     end
 endmodule

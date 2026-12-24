@@ -51,6 +51,7 @@ module ka750_literal(
             6'h16: shifter = 0;
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h21: shifter = mm[left_index +: 32];
+            6'h2c: shifter = {26'b0,position,1'b0};
             6'h39: shifter = 32'hffffffff;
             default: shift_valid = 0;
         endcase
@@ -93,6 +94,8 @@ module ka750_literal(
             driven = 1; wbus = mbus - q - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h010) begin
             driven = 1; wbus = mr_sum;
+        end else if (format_code == 0 && word[57:48] == 10'h12d) begin
+            driven = 1; wbus = mbus << 1;
         end else if (mr_sub) begin
             driven = 1; wbus = mbus - rbus - carry_in;
         end else if (format_code == 0 && word[57:50] == 8'h07 && word[62:60] == 3) begin
@@ -159,9 +162,10 @@ module ka750_literal(
         end else if (shift_valid) begin
             case (word[57:50])
                 8'hff: begin driven = 1; wbus = ~rbus & shifter; end
+                8'h79: begin driven = 1; wbus = (word[63] ? sx : xm) | shifter; end
                 8'h7d: begin driven = 1; wbus = (word[63] ? sx : xm) ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
-                8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
+                8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end
                 8'hc9: begin driven = 1; wbus = d | shifter; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
