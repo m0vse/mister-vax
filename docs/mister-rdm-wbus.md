@@ -527,8 +527,12 @@ word. The controller reports corrected and uncorrectable data on CMI,
 and models the diagnostic check substitution and ECC disable modes from
 Tables 3-3 and 3-4. The original ECKAC register test 07B completes. The
 ECC unit regression exercises each single-bit and two-bit error position.
-ECKAC 07F and 080 still fail downstream in the CPU's handling of CMI
-error status.
+ECKAC 07F and 080 verify the CPU's handling of CMI error status. MIC18
+E1 is a 74S27 NOR, and UBI03 E17 retains its inhibit signal from an I/O
+operand address until the next instruction fetch. In DC628, the FPGA
+holds the previous bus-error state through each SET pulse. A single
+stretched STATUS VALID therefore records one error, and a later response
+sets LOST ERROR.
 
 Run the loader-entry check with:
 

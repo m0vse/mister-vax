@@ -710,6 +710,10 @@ def prepare(model):
             # MP01024 MIC04 E65 pins 4/5: INSTR FETCH H NAND M CLK ENABLE H.
             text=replace_once(text,'~(dpm_instr_fetch_h & mclk_ena_l )',
                               '~(dpm_instr_fetch_h & ~mclk_ena_l )')
+            # MIC18 E1 is a 74S27 NOR. UBI03 E17 retains the inhibit
+            # from an I/O operand address until the next instruction fetch.
+            text=replace_once(text,'dpm_instr_fetch_h &  add_reg_ena_l & io_address_l',
+                              '~(dpm_instr_fetch_h | add_reg_ena_l | io_address_l)')
             # MIC CMK corrected-data interrupt is a UBI INT input on the
             # backplane. Export the existing driven net at the board boundary.
             text=replace_once(text,'output        wr_bus_err_int_l);',
@@ -734,6 +738,15 @@ def prepare(model):
                               "reg [1:0] stat_hold_h = 2'b0;\n    wire [1:0] stat_h = status_val_h ? status_h : stat_hold_h;")
             text=replace_once(text,'`LATCH_P( status_val_h, status_h, stat_h )',
                               '`LATCH_P( status_val_h, status_h, stat_hold_h )')
+            # DC628 pp.385–389: LOST ERROR requires an already registered
+            # bus error and a new SET pulse. Keep the prior B-clock state
+            # across an entire SET pulse when FPGA memory stretches STATUS VAL.
+            text=replace_once(text,
+                'wire _le_s_h = bus_error_set_h & ( set_non_exist_h | set_uncorr_h | set_corr_data_h );',
+                'wire bus_error_detected_h = set_non_exist_h | set_uncorr_h | set_corr_data_h;\n'
+                "    reg previous_bus_error_h = 1'b0;\n"
+                '    `LATCH_N( bus_error_detected_h, bus_error_set_h, previous_bus_error_h )\n'
+                '    wire _le_s_h = previous_bus_error_h & bus_error_detected_h;')
             # DC628 p.383 defines separate HIT 1 and HIT 0 latches. The
             # upstream one-bit D input silently discarded the group 1 bit.
             text=replace_once(text,'wire _h_d_h = tb_hit_h | ~{2{tb_parity_ena_h}};',
