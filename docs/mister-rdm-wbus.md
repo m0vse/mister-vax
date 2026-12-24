@@ -601,8 +601,8 @@ tests 03F–041 run as separate monitor commands in CI.
 The MIC-board cartridge also completes every test from 021 to 039 in the
 native bench. CI requires those spans in addition to 001–01A and 01E–020.
 
-The native MIC suite also runs the cache data memory march test 01B with
-a longer execution budget and runs 040–045 as individual commands. The
+The native MIC suite also runs the cache data and tag memory march tests
+01B and 01C on separate runners and runs 040–045 as individual commands. The
 CPU-initialized suite checks 063–066, including the unaligned read and
 write data paths. Test 078 checks an RDM write and readback through the
 main memory interface.
@@ -637,4 +637,5 @@ control. The RDM now compares the live control-store address on the M
 clock edge and captures CSTRP when it stops the clocks. Its read response
 is paced while the slower FPGA VAX clock runs to a match. ECKAC 081
 completed two stops at 1801 during the original array-0 test, then
-returned to the monitor prompt.
+returned to the monitor prompt. The original 082 array-0 test also
+completed in a separate monitor run.

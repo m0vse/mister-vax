@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1]
+        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1, mic-march-1b, mic-march-1c]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -197,9 +197,11 @@ jobs:
           python scripts/run_native_dpm.py 63 66 --mic-board --initialize-cpu --reuse
           python scripts/run_native_dpm.py 67 6a --mic-board --initialize-cpu --reuse
           python scripts/run_native_dpm.py 6b 6c --mic-board --initialize-cpu --phase-offset 9 --reuse
-      - name: Original ECKAC cache data march test
-        if: matrix.suite == 'native-mic-0'
-        run: python scripts/run_native_dpm.py 1b 1b --mic-board --cycle-limit 1400000000 --reuse
+      - name: Original ECKAC cache march test
+        if: startsWith(matrix.suite, 'mic-march-')
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: python scripts/run_native_dpm.py "${SUITE##*-}" --mic-board --cycle-limit 1400000000 --timeout 4500
       - name: Original PCS probe with varied RDM and DDR timing
         if: matrix.suite == 'native-dpm-1'
         run: python scripts/run_native_dpm.py 1 1 --phase-offset 7 --ddr-seed 750 --repeat 3 --reuse
