@@ -34,7 +34,7 @@ def compile_monitor(output, real_tape_timing=False):
 FPA_ABSENT = b'\r\nTEST SKIPPED; FPA NOT PRESENT\r\n'
 
 
-def monitor_result(transcript, start, end, mic_board=False, rdm_board=False):
+def monitor_result(transcript, start, end, mic_board=False, rdm_board=False, full_pass=False):
     """Accept only the documented bounded-range completion transcript."""
     board = rb'DPM\(L0002\)'
     if mic_board:
@@ -77,8 +77,17 @@ def monitor_result(transcript, start, end, mic_board=False, rdm_board=False):
                       rb'\1\r\n', body)
         body = re.sub(rb'(?<![0-9A-F])(0?B5,)\r\nHARDWARE REVISION LEVEL IS [0-9A-F]{2}\r\n',
                       rb'\1\r\n', body)
+    complete = True
+    if full_pass:
+        # ECKAA lines 2377–2381 print a byte count after the pass message.
+        end_marker = b'END OF PASS 01\r\nMIC>'
+        complete = ((start,end)==(1,0xe8) and not (mic_board or rdm_board)
+                    and transcript.count(b'MIC>')==2 and b'MIC>DI\r\n' in transcript
+                    and body.endswith(end_marker))
+        if complete:
+            body = body[:-len(end_marker)] + b'MIC>'
     tokens = [int(t,16) for t in re.findall(rb'(?<![0-9A-F])([0-9A-F]{2,3}),', body)]
-    quiet = (re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
+    quiet = (complete and re.fullmatch(rb'(?:[0-9A-F]{2,3},[ \r\n]*)+MIC>',body) is not None
              and tokens == list(range(start,end+1)))
     return tokens, quiet
 
@@ -113,7 +122,7 @@ def session_results(log, spans, mic_board=False, rdm_board=False):
 
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
-             initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=(), serial_console=False):
+             initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=(), serial_console=False, full_pass=False):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
@@ -126,6 +135,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     command = [str(executable), f'+MIC_START={start:X}', f'+MIC_END={end:X}',
                f'+CYCLE_LIMIT={cycle_limit}', '+MIC_NO_VIDEO', f'+MIC_PHASE_OFFSET={phase_offset}',
                f'+MIC_REPEAT={repeat_count}']
+    if full_pass:
+        command.append('+MIC_FULL_PASS')
     if before:
         command.append('+MIC_BEFORE='+''.join(f'{test:02X}' for test in before))
     if ddr_seed is not None:
@@ -157,7 +168,7 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     log = log_path.read_text(errors='replace')
     transcript = bytes(int(byte, 16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', log, re.M))
     (folder/'terminal.txt').write_bytes(transcript)
-    tokens, quiet = monitor_result(transcript, start, end, mic_board, rdm_board)
+    tokens, quiet = monitor_result(transcript, start, end, mic_board, rdm_board, full_pass)
     if serial_console:
         serial = bytes.fromhex(''.join(re.findall(r'^SERIAL TX ([0-9a-fA-F]{2})$', log, re.M)))
         (folder/'serial.txt').write_bytes(serial)
@@ -190,6 +201,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
               'ddr_timing_seed': ddr_seed,
               'returncode': returncode, 'firmware_verified': firmware_verified, 'loaded_sha256': sha256(loaded), 'printed_tests': [f'{t:03X}' for t in tokens],
               'terminal': transcript.decode('ascii', errors='replace')}
+    if full_pass:
+        report['command']='DI'
     if pcs_probe is not None:
         report['pcs_absent_probe']=pcs_probe
     if mic_board and 0x92 in tokens and b'92,\r\nWCS NOT INSTALLED\r\n' in transcript:
@@ -212,6 +225,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('start', nargs='?', type=lambda value: int(value, 16))
     parser.add_argument('end', nargs='?', type=lambda value: int(value, 16))
+    parser.add_argument('--full-pass', action='store_true', help='Issue plain DI on the DPM tape and require end of pass')
     parser.add_argument('--required', action='store_true')
     parser.add_argument('--shard', type=int, help='Run one CI required-span group')
     parser.add_argument('--shards', type=int, default=3, help='Number of CI required-span groups')
@@ -234,8 +248,12 @@ def main():
     parser.add_argument('--cycle-limit', type=int, default=500000000,
                         help='Maximum host-clock cycles before a diagnostic times out')
     args = parser.parse_args()
+    if args.full_pass:
+        if args.required or args.before or args.start is not None or args.end is not None or args.mic_board or args.rdm_board or args.repeat!=1:
+            parser.error('--full-pass requires one plain DI on tape 1')
+        args.start,args.end=1,0xe8
     if args.jobs<1: parser.error('--jobs must be positive')
-    if not 0<args.cycle_limit<2**31: parser.error('--cycle-limit must fit a positive signed 32-bit count')
+    if not 0<args.cycle_limit<2**63: parser.error('--cycle-limit must fit a positive signed 64-bit count')
     if args.shards<1 or (args.shard is not None and not 0<=args.shard<args.shards):
         parser.error('--shard must be between zero and --shards minus one')
     if args.required:
@@ -271,6 +289,8 @@ def main():
     folder = ROOT/'reports/mister'/('native-mic-board' if args.mic_board else 'native-dpm')
     if args.rdm_board:
         folder = ROOT/'reports/mister/native-rdm-board'
+    if args.full_pass:
+        folder = folder/'full-pass'
     if args.before:
         folder = folder/('after-'+'-'.join(f'{t:02x}' for t in args.before))
     if args.phase_offset:
@@ -298,7 +318,7 @@ def main():
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
-                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console) for start,end in spans]
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console,args.full_pass) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

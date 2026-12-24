@@ -72,9 +72,12 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=40000000,
         command.append('+VAX_BOOT_EARLY_ROM')
     if trace:
         command.append('+VAX_BOOT_TRACE')
+    # The 190M-clock VMB load reached 44 of 68 tape reads in 40 minutes
+    # on a shared runner. Keep its cycle bound and every copy assertion.
+    wall_limit = 4500 if manual_loader and require_vmb else 2400
     with log_path.open('w') as log:
         result=subprocess.run(command,cwd=PROJECT,
-                              stdout=log,stderr=subprocess.STDOUT,timeout=2400)
+                              stdout=log,stderr=subprocess.STDOUT,timeout=wall_limit)
     log=log_path.read_text(errors='replace')
     summary=re.search(r'NATIVE BOOT PROBE (\d+) M clocks, CS=([0-9a-f]+) TU58 reads=(\d+) transcript=(.*?)(?=\n- |\Z)',log,re.S)
     evidence={'source_revision':inputs['source_revision'],'tape':tape_name,'tape_sha256':digest,

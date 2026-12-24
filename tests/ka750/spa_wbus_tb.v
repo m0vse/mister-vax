@@ -65,7 +65,25 @@ module spa_wbus_tb;
             if(status!==(value<=4?2'b11:(value<=7 || value>=14)?2'b10:2'b00))
                 $fatal(1,"SPA WBUS decode status mismatch");
         end
+        // Six independent DC616 words. Give each a distinct address,
+        // size and sign, then exercise all eight pointer codes.
+        ifetch=1;#2;ifetch=0;
+        for(value=0;value<8;value=value+1)begin
+            msrc=0;clk=1;#2;
+            rsrc=6'h10+value;msrc=value[0]?5'h15:5'h14;dsize=value[1:0];
+            phase=1;#2;clk=0;#2;phase=0;
+            clk=1;#2;msrc=0;clk=0;#2;
+        end
+        rsrc=0;
+        for(value=0;value<8;value=value+1)begin
+            size=value<2 ? value+6 : value;
+            msrc=5'h1c;#2;
+            if(dut.rbsp_h!==value[2:0] || dut.rbs_q_h!=={size[0],size[1:0],size[3:0]})
+                $fatal(1,"SPA storage decode at pointer %0d",value);
+            pulse;
+        end
         // ECKAB 01F subtest 8 uses all eight logical addresses.
+        dsize=0;
         ifetch=1;#2;ifetch=0;
         for(value=0;value<8;value=value+1)begin
             msrc=0;clk=1;#2;
@@ -80,20 +98,21 @@ module spa_wbus_tb;
                 $fatal(1,"SPA RBS data mismatch at %0d",value);
             pulse;
         end
-        // ECKAB 01F leaves the pointer at 7 and entry 1 at F. ECKAB 020
-        // then pushes entries 7 and 0, and READ RBS loads entry 1 into RNUM.
-        // DC616 p.306 does not clear stack contents when the pointer advances.
+        // The final 01F reads leave pointer 7 and word 1 at F.
+        // The first 020 push must replace that word before READ RBS.
         for(value=0;value<7;value=value+1) begin msrc=5'h1c;pulse;end
+        if(dut.rbsp_h!==7 || dut.rbsmem.rbs_mem_h[1][3:0]!==4'hf)
+            $fatal(1,"SPA handoff before push");
         for(value=0;value<2;value=value+1)begin
             msrc=0;#2;clk=1;#2;rsrc=0;msrc=5'h14;phase=1;#2;
             clk=0;#2;phase=0;clk=1;#2;msrc=0;clk=0;#2;
         end
         msrc=5'h1c;#2;
-        if(dut.rbsp_h!==1 || dut.rbs_q_h[3:0]!==4'hf)
-            $fatal(1,"SPA retained entry across pointer wrap pointer=%h data=%h",dut.rbsp_h,dut.rbs_q_h);
+        if(dut.rbsp_h!==1 || dut.rbs_q_h[3:0]!==0)
+            $fatal(1,"SPA wrong entry across pointer wrap pointer=%h data=%h",dut.rbsp_h,dut.rbs_q_h);
         pulse;msrc=5'h16;#2;
-        if(wb!==4'hf) $fatal(1,"SPA retained RNUM readback mismatch");
-        // Re-running 020 after the failed comparison starts at pointer 2.
+        if(wb!==0) $fatal(1,"SPA wrapped RNUM readback mismatch");
+        // Re-running 020 starts at pointer 2.
         // Two pushes leave the previously saved number in slot 4 visible.
         for(value=0;value<2;value=value+1)begin
             msrc=0;#2;clk=1;#2;rsrc=0;msrc=5'h14;phase=1;#2;
@@ -106,7 +125,7 @@ module spa_wbus_tb;
         if(wb!==0 || dut.rbsp_h!==5) $fatal(1,"SPA retry RNUM readback mismatch");
         // DC616 2.4.2.2 and ECKAB 072 clear the pointer, preserving data.
         ifetch=1;#2;ifetch=0;#2;
-        if(dut.rbsp_h!==0 || dut.rbsmem.rbs_mem_h[1][3:0]!==4'hf)
+        if(dut.rbsp_h!==0 || dut.rbsmem.rbs_mem_h[5][3:0]!==4'hf)
             $fatal(1,"Instruction fetch must clear only the pointer");
         for(size=0;size<4;size=size+1) begin
             force dut.rbs_q_h=size<<4;

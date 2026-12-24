@@ -212,19 +212,18 @@ def repair_spa_pointer(text):
 
 
 def repair_spa_stack(text):
-    # DC616 p.306 defines the latch timing. ECKAB 01F subtest 8 (listing
-    # pp.160–164) writes and reads all eight three-bit pointer locations.
-    # The earlier reference describes six useful entries for instruction undo.
+    # DC616 §2.4.2: six physical words, independent three-bit counter.
+    # The overrun decode is inferred from ECKAB 01F followed by 020.
     text = replace_once(text, 'module sparbsarray(', 'module sparbsarray(input phase_h,')
-    text = replace_once(text, 'rbs_mem_h [0:5];', '''rbs_mem_h [0:7];
-    // DC616 does not specify a power-up value for the stack latches.
-    // Give FPGA configuration the same deterministic starting value as
-    // the two-state simulator; CPU initialization leaves stored data intact.
+    text = replace_once(text, '//XXX: Mismatch with spec!', """// Keep the pointer visible as 6/7 but wrap storage onto the first pair.
+    wire [2:0] slot_h = &addr_h[2:1] ? {2'b00,addr_h[0]} : addr_h;
     integer initial_entry;
-    initial for(initial_entry=0; initial_entry<8; initial_entry=initial_entry+1)
-        rbs_mem_h[initial_entry]=7'b0;''')
+    initial for(initial_entry=0; initial_entry<6; initial_entry=initial_entry+1)
+        rbs_mem_h[initial_entry]=7'b0;""")
+    text = replace_once(text, 'rbs_mem_h[ addr_h ]', 'rbs_mem_h[slot_h]')
+    text = replace_once(text, 'rbs_mem_h[addr_h]', 'rbs_mem_h[slot_h]')
     text = replace_once(text, 'always @ ( negedge m_clk_l ) begin\n\tif ( en_h )',
-        'always @(phase_h or m_clk_l or en_h or addr_h or d_h) begin\n    if (phase_h && m_clk_l && en_h)')
+        'always @(phase_h or m_clk_l or en_h or slot_h or d_h) begin\n    if (phase_h && m_clk_l && en_h)')
     return text
 
 

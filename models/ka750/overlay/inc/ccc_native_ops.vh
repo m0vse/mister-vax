@@ -114,6 +114,27 @@ if (!comp_h) begin
         8'h11,8'h0e,8'h5c,8'he4,8'he5,8'hf7,8'h76: cc_op2_h[3]=cc_h[3];
         default: begin end
     endcase
+    // DC610 pp.97–99 distinguish sized overflow, the nonzero residue
+    // and the size-selected zero input. ECKAB 095 (pp.788–790) probes
+    // these additional CCOP2 selects, including data in unused lanes.
+    case (ir_h)
+        8'h00,8'h06,8'h07: cc_op2_h[1]=dz_psw_h[2];
+        8'h44,8'h45,8'h64,8'h65: cc_op2_h[1]=~(&wmuxz_h);
+        8'h18,8'h19: cc_op2_h[1]=dz_psw_h[1];
+        8'h08,8'h12,8'h1c,8'h1e,8'h46,8'h4c,8'h60,8'h74,
+        8'h86,8'hd8: cc_op2_h[1]=1'b0;
+        default: begin end
+    endcase
+    // ECKAB 097 (pp.797–800) probes the otherwise unused CCOP1
+    // carry selects. MOV uses CCOP2 for architectural C retention.
+    // Make the observed clear paths explicit even in four-state RTL.
+    case (ir_h)
+        8'h9e,8'h3e,8'hde,8'h59,8'he4: cc_op1_h[0]=dz_psw_h[0];
+        8'h00,8'h90,8'hb0,8'hd0: cc_op1_h[0]=1'b1;
+        8'h08,8'h10,8'h1f,8'h58,8'h83,8'hcd,8'he0,8'hf0,
+        8'hf4,8'hfb: cc_op1_h[0]=1'b0;
+        default: begin end
+    endcase
     // DC610 pp.91–92: hardware FPA supplies Z and V for floating ops.
     if (!fpa_present_l && fpa_op_h) begin
         cc_op1_h[2:1]={~fpa_z_l,~fpa_v_l};

@@ -307,7 +307,7 @@ advanced to error 009A, subtest 02, loop count 0C: the captured value is
 FFFFFFFF, which the original listing explicitly requires to be unequal
 to FFFFFFFF. ECKAB listing pp.166–169 identifies that iteration as
 MSRC/WBUS_RNUM, immediately following the READ RBS micro-order.
-The failure reproduces exactly in a single native monitor session running
+With eight independent stack locations the failure reproduces in a single native monitor session running
 `DI TE:1F 20`. Test 01F ends with RBSP=7 and RBS entry 1 containing a
 register number of F. Test 020 writes entries 7 and 0, then READ RBS
 loads entry 1 into RNUM. DC616 p.306 specifies that the stack retains its
@@ -327,8 +327,8 @@ RBSP at lines 5145–5147 and sets a seven-iteration loop at line 5148.
 An eighth read at the end of subtest 9 would wrap the pointer to zero
 and invalidate the handoff reproducer.
 
-CI retains separate bounded runs for 01F and 020. A chip regression checks
-the retained stack contents and RNUM readback across pointer wrap.
+The original separate bounded runs for 01F and 020 each passed. They missed
+the failure when passing from one test to the next.
 
 Tracing an uninterrupted monitor session shows that READ RBS takes
 the pointer from 1 to 2 on the failing run. A second `DI TE:20 20`
@@ -344,8 +344,33 @@ The intervening register-mode test 01E does not provide the clear.
 Reproduce the three separate original commands with a single firmware
 boot using `python3 scripts/run_native_dpm.py 20 20 --before 1f --before 72`.
 The runner checks every transcript separately, including any error
-before the final command. This sequencing workaround is distinct from
-the outstanding direct `DI TE:1F 20` failure.
+before the final command. This sequence remains a separate instruction-fetch regression.
+
+#### DC616 storage selection and uninterrupted DI
+
+DEC EK-GA750-RM-001 p.306 §2.4.2 specifies six seven-bit latch words
+and a three-bit pointer. The pointer increments on enabled PUSH and READ
+RBS and clears on IFETCH or nonliteral CLR RBSP. DEC does not give the
+physical word selects for pointer codes 6 and 7. The RTL now models these
+as the first pair of the six words, keeping all eight pointer values
+visible. This wrap is an inference, subject to confirmation by probing
+a physical DC616 with distinct data at each address.
+
+The ECKAB listing pp.160–164, lines 5122–5139 and table 25$, uses
+alternating register numbers 0 and F. This cannot distinguish six words
+with pair reuse from eight independent words. A chip test writes distinct
+register numbers and sizes and checks the complete seven-bit readback.
+In 020, table 3$ (lines 5665–5677), PSHSUB at pointer 7 stores RSPA 0
+in word 1 and PSHADD at pointer 0 stores RSPA 0 in word 0. READRBS then
+loads word 1. WBUS_RNUM drives FFFFFFF0 through the ordinary four SPA pins.
+The monitor tests M[TEMP0] against FFFFFFFF at lines 5644–5645.
+
+The integration checks use both `DI TE:1F 20` and plain `DI`. To run the
+latter after preparing the clocked design, use
+`python3 scripts/run_native_dpm.py --full-pass --initialize-cpu --serial-console --cycle-limit 12000000000 --timeout 20100`.
+The original CPU initializes once before RDM entry. The monitor must
+report 01 through E8 in order, print END OF PASS with count 01 and return
+to MIC without a retry. Optional FP750 skips are recorded separately.
 
 ECKAC 00D exposes three independent instruction-fetch errors. DC621
 pp.252–253 selects the IRD ROM only for IRD1 or terminal IRDX, while
@@ -792,9 +817,9 @@ at iteration 15 and a zero word without carry out at iteration 04
 distinguish the two inputs. At iteration 22 the low byte is C0 and
 bit 15 is clear. The floating result takes its sign from bit 15.
 
-The regression boots the original cartridge and runs `DI TE:8F 94`
+The regression boots the original cartridge and runs `DI TE:8F 9A`
 in a single monitor session. For an independent UART check, use
-`python3 scripts/run_native_dpm.py 8f 94 --serial-console`. Compare the
+`python3 scripts/run_native_dpm.py 8f 9a --serial-console`. Compare the
 decoded serial transcript with the paper display through the final
 `MIC>`. Physical confirmation of 08F requires the image with this decode.
 
@@ -812,3 +837,10 @@ The expected flags follow WBUS31. Vectors 08 and 11 at IR 24 instead
 separate long overflow from the upper-word nonzero test. DC610 Table 6
 p.106 specifies both inputs on shift operations. Their selection for the
 diagnostic's additional IR forms is inferred from the original vectors.
+
+ECKAB 095 (pp.788–790) probes native CCOP2 overflow from the sized zero
+signal, full result residue and sized overflow. ECKAB 097 (pp.797–800)
+probes native CCOP1 carry. These additional selects are inferred from the
+listing where DC610 leaves the opcode and micro-order pair unspecified.
+The normal MOV CCOP2 still retains the previous carry. Four-state tests
+vary the ALU inputs independently and check the selected bits for X.

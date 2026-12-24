@@ -91,11 +91,11 @@ jobs:
 
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.suite == 'tape1' && 355 || matrix.suite == 'rom-console' && 110 || 105 }}
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1, mic-march-1b, mic-march-1c, mic-march-1d]
+        suite: [integration, rom-console, rdm, tape1, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1, mic-march-1b, mic-march-1c, mic-march-1d]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -179,6 +179,12 @@ jobs:
       - name: Check UART command input and byte-for-byte paper console output
         if: matrix.suite == 'rdm'
         run: python scripts/run_native_dpm.py 90 94 --serial-console --reuse
+      - name: Uninterrupted tape 1 DI through the original MIC monitor
+        if: matrix.suite == 'tape1'
+        run: python scripts/run_native_dpm.py --full-pass --initialize-cpu --serial-console --cycle-limit 12000000000 --timeout 20100
+      - name: Direct backup stack handoff without an intervening fetch
+        if: matrix.suite == 'rdm'
+        run: python scripts/run_native_dpm.py 1f 20 --reuse
       - name: Required original MIC DPM diagnostics
         if: startsWith(matrix.suite, 'native-dpm-')
         env:

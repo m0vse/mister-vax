@@ -102,7 +102,7 @@ def adapt(project,sources,event_edge='rising',include_headers=False):
             return '\n'.join(declarations)+ ('\nalways @(negedge fpga_clk) begin\n' if event_edge=='falling' else '\nalways @(posedge fpga_clk) begin\n')+ '\n'.join(samples)+ '\nif ('+' || '.join(conditions)+') begin\n'+body+'\nend\nend'
         # Manual genuine transparent/RS storage, not the surrounding decoders.
         manual={
-            'sparbsarray.v':[r'always\s*@\s*\(phase_h or m_clk_l or en_h or addr_h or d_h\)'],
+            'sparbsarray.v':[r'always\s*@\s*\(phase_h or m_clk_l or en_h or slot_h or d_h\)'],
             'ram_85S68.v':[r'always\s*@\s*\*\s*(?=if\s*\(nOS\))'],
             'mic.v':[r'always\s*@\s*\(status_valid_h or b_clk_h\)',r'always\s*@\s*\(\s*mbus_l\[15\]\s+or\s+phase1_l\s*\)'],
             'cak.v':[r'always\s*@\s*\(\s*add_reg_ena_h\s+or\s+bus_h\s+or\s+prefetch_h\s*\)'],

@@ -105,6 +105,27 @@ module ccc_integer_tb;
         if(dut.cc_h[2]!==1)$fatal(1,"Floating add CCOP2 narrow zero");
         opcode=8'h44;tick;
         if(dut.cc_h[2]!==0)$fatal(1,"Floating multiply low word nonzero");
+        // ECKAB 095 and 097. Vary unused lanes, ALUV and ALUC L
+        // independently. Case inequality catches an undriven select.
+        for(n=0;n<16;n=n+1) begin
+            ctl=14;size=0;z={3'b111,n[0]};z[3]=n[1];
+            overflow=n[2];carry_l=n[3];
+            opcode=8'h06;tick;
+            if(dut.cc_h[1]!==z[0])$fatal(1,"CCOP2 sized zero to V");
+            opcode=8'h44;tick;
+            if(dut.cc_h[2:1]!=={z[0],~(&z)})$fatal(1,"CCOP2 floating residue");
+            opcode=8'h18;tick;
+            if(dut.cc_h[1]!==overflow)$fatal(1,"CCOP2 overflow");
+            opcode=8'h46;tick;
+            if(dut.cc_h[1]!==0)$fatal(1,"CCOP2 V clear");
+            ctl=12;opcode=8'h9e;tick;
+            if(dut.cc_h[0]!==carry_l)$fatal(1,"CCOP1 address carry");
+            opcode=8'h90;tick;
+            if(dut.cc_h[0]!==1)$fatal(1,"CCOP1 MOV carry");
+            opcode=8'he0;tick;
+            if(dut.cc_h[0]!==0)$fatal(1,"CCOP1 bit branch carry");
+        end
+        ctl=14;size=0;z=4'b0001;
         force dut.comp_h=1'b1;
         opcode=8'h04;tick;
         if(dut.cc_h[2]!==1)$fatal(1,"ECKAB 094 control byte zero");

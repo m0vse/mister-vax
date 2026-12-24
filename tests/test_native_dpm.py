@@ -6,6 +6,21 @@ from run_native_dpm import monitor_result, session_results
 
 
 class NativeDpmTranscriptTest(unittest.TestCase):
+    def test_plain_di_requires_one_whole_pass(self):
+        banner = b'MIC>DI\r\n\r\nECKAA-V08.05  DPM(L0002)-V09.01\r\n'
+        markers = b''.join(f'{n:02X},'.encode() for n in range(1,0xe9))
+        end = b'\r\nEND OF PASS 01\r\nMIC>'
+        valid = banner+markers+end
+        def check(data):
+            return monitor_result(data,1,0xe8,full_pass=True)
+        self.assertTrue(check(valid)[1])
+        for bad in (valid.replace(b'20,',b''), valid.replace(b'DI',b'DI TE:1 E8'),
+                    valid.replace(b'20,',b'20,\r\n?ERROR: 009A\r\n'),
+                    valid.replace(b'20,',b'20,\r\nMIC>DI\r\n'), banner+markers+b'\r\nMIC>',
+                    valid.replace(b'PASS 01',b'PASS 02')):
+            self.assertFalse(check(bad)[1])
+        self.assertEqual(check(banner+b'01,02,\r\n?ERROR: 005C\r\nMIC>'),([1,2],False))
+
     def test_ordered_commands_require_every_span_in_one_session(self):
         def entry(attempt, terminal):
             banner = b'ECKAA-V08.05  DPM(L0002)-V09.01\r\n'

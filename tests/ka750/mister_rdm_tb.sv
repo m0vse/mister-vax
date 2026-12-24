@@ -66,8 +66,8 @@ integer mic_repeat=1,mic_attempt;
 string mic_before="";
 integer before_count,cmd_start,cmd_end;
 integer range_mode=0;
-integer cycle_limit=130000000;
-integer cycles=0,f,i,x,y;
+longint cycle_limit=130000000,cycles=0;
+integer f,i,x,y;
 integer b_edges=0,m_edges=0;
 always @(negedge dut.b_clock)b_edges=b_edges+1;
 always @(negedge dut.m_clock)m_edges=m_edges+1;
@@ -120,7 +120,7 @@ always @(dut.b_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_
     dut.machine.mic.UTR.xb0_tb_hit_h,dut.machine.mic.UTR.xb1_tb_hit_h,
     dut.machine.resolved_wbus,dut.machine.mic.latched_wctrl_h);
 always @(posedge dut.CLK_VIDEO)if(dut.video_tape_motion)video_tape_motion_seen=1;
-always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
+always @(posedge dut.m_clock)if(range_mode && (diagnostic_active || ($test$plusargs("MIC_FULL_PASS") && dut.machine.cs_address==14'h28)))
  $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d UTRAP=%b LATCH=%b VECTOR=%h",
   dut.machine.cs_address,dut.machine.control_file,dut.machine.execution.active_cf,
   dut.machine.execute_pointer,b_edges,m_edges,dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,dut.machine.mic_vector);
@@ -240,7 +240,7 @@ always @(negedge clk)begin
   $display("MIC STATUS READ %h %h CS=%04h STOP=%b PTR=%02h AGE=%0d CTRL=%02h B=%0d M=%0d",
     dut.rdm.bus_addr,dut.rdm.machine_read,dut.machine.cs_address,dut.machine.clock_stopped,
     dut.machine.execute_pointer,dut.machine.rdm.age,dut.machine.dcs_control,b_edges,m_edges);
- if(diagnostic_active && dut.rdm.read_pending && dut.rdm.bus_addr>=16'hf830 && dut.rdm.bus_addr<=16'hf833)
+ if((diagnostic_active || $test$plusargs("MIC_FULL_PASS")) && dut.rdm.read_pending && dut.rdm.bus_addr>=16'hf830 && dut.rdm.bus_addr<=16'hf833)
   $display("DIAG READ %h %h",dut.rdm.bus_addr,dut.rdm.machine_read);
  if(!dut.rdm_reset && dut.rdm_pc==16'h8400 && !entered)begin
   entered=1;
@@ -399,18 +399,20 @@ initial begin
   repeat(130210+mic_phase_offset+(mic_attempt-1)*7)@(negedge clk);
   terminal_key(8'h23); // D
   terminal_key(8'h43); // I
-  terminal_key(8'h29);
-  if($test$plusargs("MIC_RDM_TESTS")) begin
-   terminal_key(8'h23);terminal_key(8'h3a);terminal_key(8'h29); // DM
+  if(!$test$plusargs("MIC_FULL_PASS"))begin
+   terminal_key(8'h29);
+   if($test$plusargs("MIC_RDM_TESTS")) begin
+    terminal_key(8'h23);terminal_key(8'h3a);terminal_key(8'h29); // DM
+   end
+   terminal_key(8'h2c); // T
+   terminal_key(8'h24); // E
+   if($test$plusargs("SERIAL_CONSOLE"))serial_byte(8'h3a);
+   else begin keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0);end // :
+   repeat(13021)@(negedge clk);
+   hex_number(cmd_start);
+   terminal_key(8'h29);
+   hex_number(cmd_end);
   end
-  terminal_key(8'h2c); // T
-  terminal_key(8'h24); // E
-  if($test$plusargs("SERIAL_CONSOLE"))serial_byte(8'h3a);
-  else begin keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0);end // :
-  repeat(13021)@(negedge clk);
-  hex_number(cmd_start);
-  terminal_key(8'h29);
-  hex_number(cmd_end);
   terminal_key(8'h5a);
   wait(mic_prompts==mic_attempt+1);@(negedge clk);
  end
