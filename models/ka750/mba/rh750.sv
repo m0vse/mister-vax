@@ -1,10 +1,10 @@
 // RH750 external register boundary, MBA0. EK-GA750-RM-001 MRC
-// sections 3.2, 3.9.5-7 and 3.10. DB0 is the protected boot pack. DB1 is
-// a separate RP06 target. RP06 spec sections 11.2-11.3, command 61
-// (octal) and ER1 bit 11. Never forward writes to the boot pack.
+// sections 3.2, 3.9.5-7 and 3.10. Each drive has its own Permit/Protect
+// switch and a host media lock. RP06 spec sections 11.2-11.3, command 61
+// (octal) and ER1 bit 11.
 module ka750_rh750(
     input clk,reset,io_init,request,write_enable,
-    input [19:0] disk_blocks, input disk_change,
+    input [19:0] disk_blocks, input disk_change,disk_locked,
     output [31:0] disk_lba,output disk_rd,input disk_ack,
     input [13:0] disk_offset,input disk_wr,input [7:0] disk_byte,
     input [19:0] target_blocks,input target_change,target_locked,
@@ -49,7 +49,8 @@ module ka750_rh750(
     wire sel=word_address[5];
     wire present=word_address[7:6]==0 && (sel ? |target_blocks : |disk_blocks);
     wire media_change=unit ? target_change : disk_change;
-    wire locked=!sel || target_locked;
+    wire locked=sel ? target_locked : disk_locked;
+    wire transfer_locked=unit ? target_locked : disk_locked;
     wire [31:0] status={active,12'b0,ned,2'b0,transfer_status};
     wire [15:0] drive_status={1'b0,|drive_error[sel],1'b0,1'b1,locked,2'b0,1'b1,
                               !active || unit!=sel,volume_valid[sel],6'b0};
@@ -81,7 +82,7 @@ module ka750_rh750(
     wire address_valid=track[unit]<tracks && sector[unit]<sectors && block_number<capacity;
     assign disk_lba={11'b0,block_number};
     assign disk_rd=phase==READ_SECTOR && address_valid && !media_change;
-    assign target_write=phase==SEND && unit && !target_locked && !target_change && address_valid;
+    assign target_write=phase==SEND && !transfer_locked && !media_change && address_valid;
     assign dma_write=!writing;
     reg [9:0] received=0;
     reg [8:0] cursor=0;
@@ -146,6 +147,10 @@ module ka750_rh750(
         end
         if(reset || io_init || media_change) begin
             phase<=IDLE;transfer_status<=0;writing<=0;unit<=0;
+        end else if(writing && active && transfer_locked && phase!=WAIT_ACK_LOW) begin
+            // Cancel a pending write before it reaches the host. An
+            // accepted sector finishes before sampling the next lock.
+            drive_error[unit]<=16'h0800;transfer_status<=16'h1080;phase<=IDLE;
         end else case(phase)
             READ_SECTOR,RECEIVE: if(!address_valid) begin
                 drive_error[unit]<=16'h0400;transfer_status<=16'h1080;phase<=IDLE;
