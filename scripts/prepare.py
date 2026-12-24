@@ -687,6 +687,25 @@ def prepare(model):
             text=replace_once(text,'dec_ird1_h  = but_ird1_h | but_ird1tst_h;',
                               'dec_ird1_h  = but_ird1_h;')
         if path.name == 'cmk.v':
+            # DC623 p.124: the counter counts in binary with LOCK set.
+            # Otherwise each tick sets the next bit without clearing the
+            # lower bits. The full counter wraps and idle clears it when
+            # its low bit is already clear.
+            text=replace_once(text,"timeout_counter_h = 8'h11;",
+                              "timeout_counter_h = 8'h00;")
+            text=replace_once(text,
+                "`FF_EN_P( timeout_clk_h, timeout_en_h, timeout_counter_h + 8'h1, timeout_counter_h )",
+                """wire [7:0] timeout_increment_h = timeout_counter_h + 8'h01;
+    wire [7:0] timeout_next_h =
+        (&timeout_counter_h || (!timeout_en_h && !timeout_counter_h[0])) ? 8'h00 :
+        !timeout_en_h ? timeout_counter_h :
+        (lock_h | read_lock_inhibit_h) ? timeout_increment_h : timeout_counter_h | timeout_increment_h;
+    `FF_P( timeout_clk_h, timeout_next_h, timeout_counter_h )""")
+            # A pending CMI request retains its function while microcode
+            # loops on other bus fields waiting for the locked bus.
+            text=replace_once(text,
+                'lock_set_h & latched_bus_h == `UC_BUS_READ_MOD_LCK;',
+                'lock_set_h & cmi_function_h[27:25] == `CMI_FUNC_RD_LOCK;')
             # DC623 p.120: address/function outputs use functions captured
             # during ADD REG ENA, not the next live microinstruction.
             text=replace_once(text,'assign cmi_out_h[31:28] = ena_func_h ? cmi_d_h[31:28]',

@@ -42,8 +42,9 @@ def monitor_result(transcript, start, end, mic_board=False):
         memory_report = b'\r\nMEMORY CONTROLLER = L0011\r\n' + b''.join(
             f'SLOT[{slot}] = 256KB\r\n'.encode() for slot in range(8))
         body = body.replace(b'7C,'+memory_report,b'7C,\r\n',1)
-        # ECKAC 081 identifies the physical array before exercising it.
+        # ECKAC announces each physical array before exercising it.
         body = body.replace(b'81,\r\nTESTING ARRAY 0\r\n', b'81,\r\n', 1)
+        body = body.replace(b'85,\r\nTESTING ARRAY 1\r\n', b'85,\r\n', 1)
     else:
         # ECKAB AD–AF report the front-panel configuration used by the
         # native bench before returning to the normal diagnostic markers.

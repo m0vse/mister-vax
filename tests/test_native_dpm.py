@@ -19,9 +19,11 @@ class NativeDpmTranscriptTest(unittest.TestCase):
         self.assertFalse(monitor_result(transcript,1,2)[1])
 
     def test_array_announcement_does_not_hide_errors(self):
-        transcript = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n81,\r\nTESTING ARRAY 0\r\n\r\n'
-        self.assertEqual(monitor_result(transcript+b'MIC>',0x81,0x81,True),([0x81],True))
-        self.assertFalse(monitor_result(transcript+b'?ERROR: 0116\r\nMIC>',0x81,0x81,True)[1])
+        banner = b'ECKAA-V08.05  MIC(L0003)-V07.03\r\n'
+        for number, array in ((0x81,0),(0x85,1)):
+            transcript = banner + f'{number:X},\r\nTESTING ARRAY {array}\r\n\r\n'.encode()
+            self.assertEqual(monitor_result(transcript+b'MIC>',number,number,True),([number],True))
+            self.assertFalse(monitor_result(transcript+b'?ERROR: 0116\r\nMIC>',number,number,True)[1])
 
     def test_panel_reports_keep_the_expected_configuration(self):
         transcript = (b'ECKAA-V08.05  DPM(L0002)-V09.01\r\n'

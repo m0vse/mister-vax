@@ -637,5 +637,11 @@ control. The RDM now compares the live control-store address on the M
 clock edge and captures CSTRP when it stops the clocks. Its read response
 is paced while the slower FPGA VAX clock runs to a match. ECKAC 081
 completed two stops at 1801 during the original array-0 test, then
-returned to the monitor prompt. The original 082 array-0 test also
-completed in a separate monitor run.
+returned to the monitor prompt. The original 082, 083, and 085
+diagnostics also completed in separate monitor runs.
+
+ECKAC V07.03 test 08C sets a read lock through the RDM, then issues
+another read lock from the CPU. CMK keeps that pending CMI function
+while the microcode increments a scratch register. The counter follows
+the binary and set-only modes in DC623 p.124. The original monitor
+accepted the timeout count and the preceding machine-check results.
