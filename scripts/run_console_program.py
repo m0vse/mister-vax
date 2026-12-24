@@ -87,6 +87,10 @@ def run(selected=None):
             'd08f003000005e dd8fefbe0000 fb019f20190000 1114 '
             '00000000000000000000 0000 d0ac0458 d06c59 04 00',
             {8:0xbeef,9:1})]
+        programs += [('calls-relative',0x1a00,
+            'd08f003000005e dd8fefbe0000 fb01cf0f00 1119 '
+            '00000000000000000000000000 1403 d0ac0456 d06c57 d452 04 00',
+            {6:0xbeef,7:1})]
         if selected:
             programs=[p for p in programs if p[0]==selected]
             if not programs:raise ValueError('Unknown RAM program: '+selected)

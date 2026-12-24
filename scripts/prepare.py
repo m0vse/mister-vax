@@ -536,6 +536,31 @@ def repair_alk_q_size(text):
     return text
 
 
+def repair_alk_long_literal(text):
+    # DC615 LLIT L pin description: OPCODE<6,5,4,1,0> is 01100,
+    # both shift buses and WBUS drivers release, and CARRY OUT L is low.
+    # Literal bits that alias ALPCTL must never update Q or D.
+    pin_drivers = []
+    for pin, width, inactive in (
+        ('alk_op_64_h', '[6:4] ', "3'b011"),
+        ('alk_op_10_h', '[1:0] ', "2'b00"),
+        ('a_si0_l', '', "1'b1"),
+        ('a_si31_l', '', "1'b1"),
+        ('q_si0_l', '', "1'b1"),
+        ('q_si7_l', '', "1'b1"),
+        ('q_si15_l', '', "1'b1"),
+        ('q_si31_l', '', "1'b1"),
+        ('cout_l', '', "1'b0"),
+        ('wbus_h_out', '[31:30] ', "2'b11"),
+    ):
+        text,count=re.subn(r'(\.[a-z0-9_]+\s*\(\s*)'+pin+r'(\s*\))',
+                          lambda match:match[1]+'decoded_'+pin+match[2],text)
+        if count!=1:raise ValueError('ALK LLIT pin anchor changed: '+pin)
+        pin_drivers.append(f'wire {width}decoded_{pin};')
+        pin_drivers.append(f'assign {pin} = llit_l ? decoded_{pin} : {inactive};')
+    return replace_once(text,'wire c32_in_h','\n\t'.join(pin_drivers+['wire c32_in_h']))
+
+
 def recovered_definitions():
     # Numeric encodings come from DEC's recovered machine definition, not guesses.
     definition = (ROOT / 'comet-microcode/DEFIN.MIC').read_text()
@@ -758,6 +783,15 @@ def prepare(model):
                 "`LATCH_P( (proc_init_h | (~b_clk_l & _cgdr_w_h)), (proc_init_h ? 4'b0 : wbus_h), cache_ctl_h )")
             text=replace_once(text, '`FF_RESET_EN_P( b_clk_l, proc_init_h, _wcor_w_h, wbus_h[24], wr_cache_only_h )',
                 "`LATCH_P( (proc_init_h | (~b_clk_l & _wcor_w_h)), (proc_init_h ? 1'b0 : wbus_h[24]), wr_cache_only_h )")
+            # DC627 LATCHED READ ROT is set by READ ROT DEC, D CLK ENABLE
+            # and B CLK H. Later microorders cannot clear it before status.
+            text=replace_once(text,
+                'always @ ( posedge status_val_h or posedge _d_clk_h )//TODO\n'
+                '        if ( status_val_h )\n'
+                "            latched_read_rot_h <= 1'b0;\n"
+                '        else\n'
+                '            latched_read_rot_h <= read_rot_dec_h;',
+                '`RSFF((read_rot_dec_h & _d_clk_h), status_val_h, latched_read_rot_h)')
             # DC627 p.83: K = INVAL CHECK L + ENA ALLOCATE L.
             text = replace_once(text,'inval_check_l   & ~ena_allocate_h', 'inval_check_l | ~ena_allocate_h')
             # cycseq.vh already owns this exact FF. INVAL CHECK L is the
@@ -816,6 +850,7 @@ def prepare(model):
             # ASIO 00 into Q right. An ALU left shift instead feeds zero.
             text = replace_once(text, '.alu_shr_op_h(alu_shl_op_h)',
                                 '.alu_shr_op_h(alu_shr_op_h)')
+            text = repair_alk_long_literal(text)
         if path.name == 'alkqsio.v':
             text = repair_alk_q_size(text)
         if path.name == 'alkaludec.v':

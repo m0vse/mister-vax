@@ -26,11 +26,20 @@ module alk_reference_tb;
     alkaludec arithmetic_decode(.alu_h(alu_op),.long_lit_l(llit),
         .alu_01xx_h(add_order),.sub_op_h(sub_order));
     reg [9:0] shift_order=0;
+    reg shift_llit_l=1;
     wire q_shift_in_l;
+    wire [6:4] literal_opcode_high;
+    wire [1:0] literal_opcode_low,literal_wbus;
+    wire [4:0] literal_shift_pins;
+    wire literal_carry_l,literal_bcd_l,literal_double_h;
     dc615_alk shift_control(.qdck_l(1'b0),.alpctl_h(shift_order),.rot_h(6'h2b),
-        .dsize_h(2'b10),.spw_h(2'b00),.pslc_h(1'b0),.llit_l(1'b1),.c31_l(1'b1),
+        .dsize_h(2'b10),.spw_h(2'b00),.pslc_h(1'b0),.llit_l(shift_llit_l),.c31_l(1'b1),
         .a_so31_l(1'b0),.a_so0_l(1'b0),.q_so31_l(1'b1),.q_so15_l(1'b1),
-        .q_so7_l(1'b1),.q_so0_l(1'b1),.wbus_h(2'b00),.q_si31_l(q_shift_in_l));
+        .q_so7_l(1'b1),.q_so0_l(1'b1),.wbus_h(2'b00),.q_si31_l(q_shift_in_l),
+        .a_si0_l(literal_shift_pins[0]),.a_si31_l(literal_shift_pins[1]),
+        .q_si0_l(literal_shift_pins[2]),.q_si7_l(literal_shift_pins[3]),.q_si15_l(literal_shift_pins[4]),
+        .alk_op_64_h(literal_opcode_high),.alk_op_10_h(literal_opcode_low),
+        .wbus_h_out(literal_wbus),.cout_l(literal_carry_l),.bcd_l(literal_bcd_l),.dbl_h(literal_double_h));
     reg qd=0, divider_inactive=1;
     wire div_loop;
     wire [6:4] div_opcode;
@@ -83,6 +92,17 @@ module alk_reference_tb;
         if(q_shift_in_l!==1'b1)$fatal(1,"ALK Q SR during ALU SL must insert zero");
         shift_order=10'h06b;#1;
         if(q_shift_in_l!==1'b0)$fatal(1,"ALK Q SR during ALU SR must insert ASIO 00");
+        // DC615 LLIT L overrides all ALPCTL encodings. ECKAC 03C even
+        // puts 27F and 2FF on the nominal ALPCTL lines as literal data.
+        shift_llit_l=0;
+        for(value=0;value<1024;value=value+1)begin
+            shift_order=value;#1;
+            if({literal_opcode_high,literal_opcode_low}!==5'b01100 ||
+               {q_shift_in_l,literal_shift_pins}!==6'b111111 ||
+               literal_wbus!==2'b11 || literal_carry_l!==1'b0 ||
+               literal_bcd_l!==1'b1 || literal_double_h!==1'b0)
+                $fatal(1,"ALK changed an ALP control output during LLIT, ALPCTL=%h",shift_order);
+        end
         // DC615 p.44 and chart 7: DIV- captures TOG during setup; a
         // low ALUC31 L selects opcode bit 4 in the ensuing LOOP cycle.
         divider_inactive=0;#1;qd=1;#1;

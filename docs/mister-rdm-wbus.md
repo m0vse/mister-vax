@@ -480,6 +480,23 @@ from C000. A longer run reached the loader's console input loop at C995.
 The transcript ends with `EH?`; the expected `BOOT58>` prompt and a disk
 boot remain open.
 
+ECKAC 03C's original listing (fiche 2, frames D8–F8) carries the first
+test address in Q through two LONLIT orders before storing and reading
+the PTE. The literal value appears on the ALPCTL pins during those orders.
+DC615's LLIT L pin definition forces opcode bits 6, 5, 4, 1 and 0 to
+`01100`, releases the shift and WBUS drivers, and drives CARRY OUT L low.
+The pin regression checks all 1,024 literal bit patterns. The original
+MIC monitor completes ECKAC 03C–03F with this correction.
+
+The BOOT58 trace reached its first CALLS at C102 and took a reserved
+operand exception while reading the procedure mask at C8DD. CMT098
+PCALL.MIC pp.486–487 uses READ with word size for this mask. DC627's
+LATCHED READ ROT is set by READ ROT DEC, D CLK ENABLE and B CLK H, and
+is cleared by STATUS VAL. Keeping it set through the following
+microorders allows DC607 to rotate the returned data using the original
+low address bits. The native console regression checks a PC-relative
+CALLS with a nonzero mask at an odd address, its argument and RET.
+
 Run the loader-entry check with:
 
 ```sh
