@@ -8,7 +8,6 @@ from run_clock_diagnostic import compile_clock_bridge
 from run_wbus_diagnostic import original_file, original_test
 from tools.microcode.cpu_init import CpuInitialization
 from tools.microcode.dcs import monitor_bit_map
-from tools.microcode.execute import DiagnosticFailure
 from tools.microcode.prefetch import PrefetchDiagnostic
 from tools.microcode.rdm import RtlRdm
 
@@ -42,30 +41,22 @@ def run():
         name='guarded' if guarded else 'unguarded'
         with RtlRdm(binaries[guarded],folder/name/'rtl.log',cwd=rtl) as hardware:
             diagnostic=RomInitializedPrefetch(overlay,hardware,mapping,monitor)
-            try:
-                result=diagnostic.run()
-            except DiagnosticFailure:
-                if guarded or not hasattr(diagnostic,'original_initialization'): raise
-                expected={'pc':235,'register':0xf830,'expected':'55555555','received':'aaaaaaaa','passed':False}
-                if diagnostic.pending_failure!=expected or len(diagnostic.comparisons)!=4:
-                    raise RuntimeError('ROM-backed unguarded counterexample changed')
-                result={'status':'comparison-failed','failure':diagnostic.pending_failure,
-                        'comparisons':diagnostic.comparisons}
-            else:
-                if not guarded: raise RuntimeError('Unguarded result improved: review and remove guard requirement')
-                if (len(result['comparisons']),len(result['microinstruction_trace']))!=(124,5688):
-                    raise RuntimeError('ROM-backed original 06B execution counts changed')
+            result=diagnostic.run()
+            if (len(result['comparisons']),len(result['microinstruction_trace']))!=(124,5688):
+                raise RuntimeError(f'ROM-backed original 06B execution counts changed ({name})')
             initialization=diagnostic.original_initialization
             (folder/name/'initialization.json').write_text(json.dumps(initialization,indent=2)+'\n')
             (folder/name/'transactions.json').write_text(json.dumps(hardware.transactions,indent=2)+'\n')
             result.update(original_rom_initialization_executed=True,full_cpu_initialization=False,
+                          request_spacing_resolved=True,address_enable_guards_active=guarded,
                           initialization_scope=initialization['scope'],
                           initialization_report=name+'/initialization.json',module_version=version)
             results[name]=result
-    summary={'status':'verified','runs':results,'request_spacing_resolved':False,
+    summary={'status':'verified','runs':results,'request_spacing_resolved':True,
+             'unguarded_scope':'Three ADD REG ENA STATUS VALID qualifiers removed; the PRK address and prefetch retirement corrections remain active',
              'scope':'Actual DPM/MIC/CCS ROM routine, not complete console/8085/system boot'}
     report.write_text(json.dumps(summary,indent=2)+'\n')
-    print('PASS: original ROM IN.INIT returns after 2979 microinstructions; 06B passes 124 guarded comparisons; unguarded comparison failure preserved')
+    print('PASS: original ROM IN.INIT returns after 2979 microinstructions; 06B passes 124 comparisons with and without the three address-enable guards')
     return summary
 
 

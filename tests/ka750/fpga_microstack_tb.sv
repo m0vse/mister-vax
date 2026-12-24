@@ -16,8 +16,10 @@ module fpga_microstack_tb;
         disable_output=1;#1;
         if(q!==15) $fatal(1,"Microstack OD did not release output");
         for(i=0;i<16;i=i+1) begin
-            address=i;data=i^10;nwe=0;settle;
-            write_clock=1;settle;write_clock=0;settle;
+            address=i;data=~(i^10);nwe=0;settle;
+            write_clock=1;settle;
+            // CS address can settle after the sampled start of M CLK H.
+            data=i^10;settle;write_clock=0;settle;
         end
         nwe=1;disable_output=0;
         for(i=0;i<16;i=i+1) begin

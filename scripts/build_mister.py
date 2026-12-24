@@ -308,7 +308,18 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     if clocked_state:
         if not clocked_memory: raise ValueError('Clocked state requires clocked memories')
         from fpga_state import adapt as adapt_state
+        # DPM13/14's bipolar stack receives the settled CS address at the
+        # M CLK H write edge. Several reconstructed combinatorial drivers
+        # are host-clock sampled, so the address can still be settling at
+        # that edge. Commit the FPGA RAM write at the end of that same
+        # M pulse, before the next micro-order's pointer/address updates.
+        stack=PROJECT/'vax/src/logic_ic/ram_85S68.v'
+        stack_text=stack.read_text()
+        if stack_text.count('always @(posedge clk)')!=1:
+            raise ValueError('Microstack write edge anchor changed')
+        stack.write_text(stack_text.replace('always @(posedge clk)','always @(negedge clk)'))
         state_mapping=adapt_state(PROJECT,sources,include_headers=True)
+        state_mapping['microstack_write']='settled CS address at end of M pulse'
         memory_mapping['sram_clock_edge']='rising'
         memory_mapping['write_sampling']='every active-enable rising fast-clock edge'
         shutil.copy2(ROOT/'fpga/mister/vax750-sampled.sdc',PROJECT/'vax750.sdc')

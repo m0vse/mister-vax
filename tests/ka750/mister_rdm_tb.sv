@@ -88,6 +88,17 @@ always @(dut.m_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_
     dut.machine.dpm.msid_instance._cs_addr_h,dut.machine.dpm.msid_instance.ustk_q_h,
     dut.machine.dpm.msid_instance.MSQ._jsr_h,dut.machine.dpm.msid_instance.MSQ.dec_ret_h,
     dut.machine.dpm.msid_instance.MSQ.am_ret_h,dut.machine.dpm.msid_instance.MSQ.next_h);
+always @(dut.b_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") && native_start==10'h0a7 &&
+    dut.machine.cs_address>=14'h1800 && dut.machine.cs_address<14'h1810)
+ $display("BUTXB CS=%h B=%b GDI=%b UTRAP=%b PEND=%b PRI=%0d SRC=%b INUSE=%b SEL=%b PEND0=%b PEND1=%b STAT0=%b STAT1=%b STATUS=%b PREF=%b VAL=%b MME=%b/%b PAR=%b HIT=%b/%b WB=%h WC=%h",
+    dut.machine.cs_address,dut.b_clock,dut.machine.mic_dest_inh_l,dut.machine.mic_utrap_l,
+    dut.machine.mic.UTR.utrap_pend_h,dut.machine.mic.UTR.utr_trap_pri_h,dut.machine.mic.UTR.msrc_xb_h,
+    dut.machine.mic.UTR.xb_in_use_l,dut.machine.mic.UTR.xb_select_h,dut.machine.mic.UTR.xb0_utrap_pend_h,dut.machine.mic.UTR.xb1_utrap_pend_h,
+    dut.machine.mic.UTR.xb0_status_h,dut.machine.mic.UTR.xb1_status_h,dut.machine.mic.UTR.status_h,
+    dut.machine.mic.UTR.prefetch_cyc_h,dut.machine.mic.UTR.status_val_h,
+    dut.machine.mic.ADK.mme_h,dut.machine.mic.ACV.mme_h,dut.machine.mic.tb_parity_ena_h,
+    dut.machine.mic.UTR.xb0_tb_hit_h,dut.machine.mic.UTR.xb1_tb_hit_h,
+    dut.machine.resolved_wbus,dut.machine.mic.latched_wctrl_h);
 always @(posedge dut.CLK_VIDEO)if(dut.video_tape_motion)video_tape_motion_seen=1;
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
  $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d UTRAP=%b LATCH=%b VECTOR=%h",

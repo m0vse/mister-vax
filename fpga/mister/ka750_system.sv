@@ -104,6 +104,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop) ? 2'b00 : requested_clk_ctrl;
     wire cpu_osc=reference_osc;
     wire b_clk_l, m_clk_l, disable_hi_next_h;
+    // UBI15 E28 (74S374) D0/Q0: register MIC GEN DEST INH L on M CLK L.
+    reg prev_dest_inh_l=1'b1;
+    always @(posedge m_clk_l) prev_dest_inh_l <= mic_dest_inh_l;
     // UBI14 E132 (74S175): DCLO BBSY L clears Q2 and Q1. D2 is
     // DCLO BBSY L and D1 is Q2, so release follows two M clock edges.
     reg mseq_init_stage=0, mseq_init_l=0;
@@ -364,7 +367,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .int_pend_l(ubi_int_pending_l),
         .fpa_enabled_l(1'b1),
         .frnt_pnl_lock_h(PANEL_INPUTS ? panel_lock_h : 1'b0),
-        .prev_dest_inh_l(1'b1),
+        .prev_dest_inh_l(prev_dest_inh_l),
         .cs_but_h(control_word[47:42]),
         .cs_dtype_h(control_word[41:40]),
         .cs_msrc_h(control_word[68:64]),

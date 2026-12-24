@@ -319,6 +319,14 @@ def repair_prk_prefetch(text):
                       '( ~prefetch_cyc_h | aborted_cyc_h ));')
     text=replace_once(text,'( ena_msrc_add_h | msrc_h[1] )',
                       '( ena_msrc_add_h & msrc_h[1] )')
+    # DC624 p.283: XB SEL selects the refill buffer. The in-use pins
+    # select the opposite (older) buffer unless both buffers are required.
+    text=replace_once(text,
+        "(bytes_req_1_h | bytes_req_0_h ) & _xb1_sel_h);",
+        "(bytes_req_1_h | bytes_req_0_h ) & (both_xbs_req_h | ~xb_sel_h));")
+    text=replace_once(text,
+        "(bytes_req_1_h | bytes_req_0_h ) & _xb0_sel_h);",
+        "(bytes_req_1_h | bytes_req_0_h ) & (both_xbs_req_h | xb_sel_h));")
     # DC624 pp.273-274: crossing is a sum of three products; PC CLK REQ
     # samples on the falling edge, before MA selection at the rising edge.
     text=replace_once(text,

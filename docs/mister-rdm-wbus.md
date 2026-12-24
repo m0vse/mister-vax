@@ -411,13 +411,32 @@ bytes into CMI-backed RAM at FA00–FDFF. CI checks every doubleword after
 the first instruction fetch from this relocated bootstrap. MTPR's original
 IRDX CNT1 entry is 0390 (CMT098 MPRCHM.MIC p.853/884); the six documented
 MPRCHM opcode rows are now recovered alongside the INTLOG table. The
-bootstrap executes MTPR and currently encounters a microstack return
-address discrepancy (039D rather than 0393).
+bootstrap executes MTPR. The sampled DPM13/14 stack write is retired at
+the end of the same M pulse to capture the settled control-store address
+(0390 instead of a transient 039A), producing the correct return 0393.
+The sampled stack regression changes its input during the M pulse. The
+bootstrap subsequently completed BBC iterations and actual console tape
+status reads, then reached BLBS. CONTRL.MIC pp.458–477 and 478–483
+identify the complete control instruction dispatch table now recovered in IRDX.
+The bootstrap then reached CALLG. PCALL.MIC pp.486 and 502 define CALLG
+and CALLS operand dispatch through OS.ADD (0120) and PC.CALLG/CALLS (03A5).
 
 SRK Table 3/4, pp.324–326, specifies a full-width sum greater than 32
 for field crossing, and repeats the BCD/ASCII sign decodes in both
-rotator-code groups. Native test 0A1 passes with the field sum corrected;
+rotator-code groups. Native tests 0A1–0A6 pass with these corrections;
 all 4096 PL/SL combinations and all sign status input patterns are checked.
 The DCS selects the 1800–1FFF region (ECKAB 065 jumps to 1AAA while the
 RDM independently sequences its store). The expanded address-select unit
 check also verifies that the PCS range at 2000 releases the DCS.
+
+DC624 p.283 uses the opposite of the refill selector for the two XB IN USE
+pins. The full input truth table checks both pins. ECKAB A7 subtest 2 now
+asserts GEN DEST INH L on the expected translation-buffer miss. UBI15 E28
+(74S374 D0/Q0) registers this signal on M CLK L as PREV DEST INH L, which
+is now wired to DPM16's BUT 20 input.
+
+The ROM-initialized 06B fixture has independently completed all 124 original
+comparisons with the three additional ADD REG ENA STATUS VALID qualifiers
+removed. The later PRK and PREFETCH DEL retirement qualifications are still
+present, and the FPGA keeps the address-enable guards pending wider native
+regressions.

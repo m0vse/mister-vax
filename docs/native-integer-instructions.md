@@ -1,10 +1,10 @@
 # Native integer instruction recovery
 
-The native IRDX recovery now covers all **103 opcode rows / 824 PROM addresses**
-in CMT098's `INTLOG.MIC` tables, printed pp.245–257, and `MPRCHM.MIC` p.884 (MTPR/MFPR and CHMx). The previous recovery covered
+The native IRDX recovery now covers all **145 opcode rows / 1,160 PROM addresses**
+in CMT098's `INTLOG.MIC` tables, printed pp.245–257, `MPRCHM.MIC` p.884 (MTPR/MFPR and CHMx), `CONTRL.MIC` pp.478–483 (control instructions), and `PCALL.MIC` p.502 (procedure calls). The previous recovery covered
 six opcodes / 48 addresses. Both counter values, register/memory inputs and FPA
 states are represented, including the different FPA multiply/EMUL targets.
-The other **159 opcode groups / 1,272 addresses remain upstream and unverified**.
+The other **111 opcode groups / 888 addresses remain upstream and unverified**.
 This is not recovery of the entire native decoder or verification of the full ISA.
 
 [firmware/native-irdx-intlog.json](../firmware/native-irdx-intlog.json) records
@@ -60,7 +60,7 @@ branches and an aligned decrement loop. A recovered entry alone does not count
 as an executed instruction: multiply, divide, most addressing modes, exceptions
 and FPA operation remain unverified.
 
-`python3 scripts/run_decode_regression.py` checks all 824 IRDX entries through
+`python3 scripts/run_decode_regression.py` checks all 1,160 IRDX entries through
 actual PROM models and includes CCC flags/branch truth tables, E13 overlap,
 ALP extension polarity and DSIZE updates. Each component check rejects an
 isolated removal of its correction. These scripts run in investigation CI;

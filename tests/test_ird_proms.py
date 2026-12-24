@@ -20,7 +20,7 @@ class DecodeRecoveryTest(unittest.TestCase):
                 originals[name]=(target/'rom'/name).read_text().split()
             report=install(target)
             indices={int(row['index'],16) for row in report['entries']}
-            self.assertEqual(len(indices),824)
+            self.assertEqual(len(indices),1160)
             self.assertEqual({i>>3 for i in indices},{int(r['opcode'],16) for r in catalog()['instructions']})
             for name,before in originals.items():
                 after=(target/'rom'/name).read_text().split()
@@ -51,6 +51,22 @@ class DecodeRecoveryTest(unittest.TestCase):
         self.assertEqual(entries[0xdb*8+3],(0x398,1))
         self.assertEqual(entries[0xdb*8+1],(0x3c5,1))
         self.assertEqual(entries[0xbc*8+7],(0x3f8,1))
+        # CONTRL.MIC pp.478–479, bit-branch operand dispatch.
+        for opcode, memory in [(0xe0,0xbf),(0xe1,0xbf),(0xe2,0xdf),(0xe3,0xdf),
+                               (0xe4,0xdf),(0xe5,0xdf),(0xe6,0xff),(0xe7,0xff)]:
+            self.assertEqual(entries[opcode*8+3],(0x397,0))
+            self.assertEqual(entries[opcode*8+2],(memory,0))
+            self.assertEqual(entries[opcode*8+6],(0x287,1))
+        self.assertEqual(entries[0xe8*8+3],(0x39d,1))
+        self.assertEqual(entries[0xe9*8+2],(0x39e,1))
+        self.assertEqual(entries[0xf5*8+3],(0x3a2,1))
+        self.assertEqual(entries[0x9d*8+6],(0x28f,0))
+        self.assertEqual(entries[0xf3*8+2],(0x110,0))
+        self.assertEqual(entries[0xcf*8+7],(0x3a3,0))
+        self.assertEqual(entries[0x17*8+2],(0x396,1))
+        for opcode in (0xfa,0xfb):
+            self.assertEqual(entries[opcode*8+3],(0x120,0))
+            self.assertEqual(entries[opcode*8+6],(0x3a5,1))
 
     def test_rejects_a_control_store_with_different_target_words(self):
         words=[0]*6144

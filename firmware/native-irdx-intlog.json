@@ -1,6 +1,6 @@
 {
-  "source": "CMT098 INTLOG.MIC .OCODE tables, printed pp.245\u2013257; target routines pp.208\u2013244; OSR.MIC OS.RED/MOD/WRT2/QRED; IE.BAD.IRD printed p.918 (PDF p.923); MP01024 DPM18; CMT098 MPRCHM.MIC .OCODE table p.884, MTPR p.853, MFPR p.870, CHMX pp.880\u2013881.",
-  "scope": "Complete INTLOG.MIC and MPRCHM.MIC native IRDX tables; other opcode groups remain upstream/unverified. Dispatch recovery alone does not establish execution support.",
+  "source": "CMT098 INTLOG.MIC .OCODE tables, printed pp.245\u2013257; target routines pp.208\u2013244; OSR.MIC OS.RED/MOD/WRT2/QRED; IE.BAD.IRD printed p.918 (PDF p.923); MP01024 DPM18; CMT098 MPRCHM.MIC .OCODE table p.884, MTPR p.853, MFPR p.870, CHMX pp.880\u2013881. CONTRL.MIC pp.478\u2013483, target routines pp.458\u2013477. PCALL.MIC pp.486,502; OSR.MIC OS.ADD p.1098.",
+  "scope": "Complete INTLOG.MIC, MPRCHM.MIC, CONTRL.MIC and PCALL.MIC native IRDX tables; other opcode groups remain upstream/unverified. Dispatch recovery alone does not establish execution support.",
   "target_signature_source": "Pinned physical ROM, not an independent transcription of the microinstruction words",
   "target_words": {
     "0004": "086403a41bd804704100",
@@ -22,13 +22,17 @@
     "0092": "c852bcc71b0c04704140",
     "00ae": "886003a48bd8dd80049c",
     "00af": "883200a4630504704140",
+    "00bf": "c8527770030404704286",
     "00ce": "483259258bcc8470049e",
     "00cf": "c83200b8630504704140",
+    "00df": "c8527770030404704286",
     "00e5": "081281651bd804700140",
     "00ee": "882002c713c55da003f9",
     "00f1": "8832592413c55da003f9",
+    "00ff": "c8527770030404704286",
     "0100": "4872004707cc46710001",
     "0110": "4872004707cc46710001",
+    "0120": "c8000364030004700fdc",
     "0150": "88725925070004700001",
     "0170": "08615be403cc047004df",
     "01af": "08000b8013d95d8003f9",
@@ -59,11 +63,14 @@
     "0277": "0832003413cd047003f9",
     "0279": "883200b413c55da003f9",
     "027f": "4832002413cd047003f9",
+    "0287": "4812fc100b044a703fff",
     "028b": "c83200a413c55da003f9",
     "028e": "4832003c13cd047003f9",
+    "028f": "c86102c7630004704110",
     "0291": "883200b813c55da003f9",
     "0297": "c852e5e003198c700041",
     "02a7": "c812036403000471001d",
+    "02af": "085200b0630c04704100",
     "02b9": "4a52e5e01b0d8c700110",
     "02bf": "cad2e5e01b0d8c700110",
     "02c9": "cb52e5e01b0d8c700110",
@@ -72,7 +79,17 @@
     "0305": "4b52e5e01b0d8c700100",
     "0309": "c8728157b7d984700456",
     "0390": "885259247b042070cdac",
+    "0396": "0812002403d848700722",
+    "0397": "1812c138a30f84700734",
     "0398": "885259247b042070cdac",
+    "039d": "5812c120a3008470074e",
+    "039e": "1812c120a7008470074e",
+    "039f": "c817816689da0470028c",
+    "03a1": "8817816690da0470075e",
+    "03a2": "0817816500da04700766",
+    "03a3": "885200b0030c0470076a",
+    "03a4": "885a5924030004700772",
+    "03a5": "0412002403d84a700c1b",
     "03c5": "1800c370030090700398",
     "03c6": "185dc370030004700e63",
     "03c7": "d85dc370030084700ebc",
@@ -2117,6 +2134,804 @@
         false
       ],
       "mnemonic": "MTPR"
+    },
+    {
+      "opcode": "e0",
+      "cmt_page": 479,
+      "targets": [
+        [
+          919,
+          191
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBS"
+    },
+    {
+      "opcode": "e1",
+      "cmt_page": 478,
+      "targets": [
+        [
+          919,
+          191
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBC"
+    },
+    {
+      "opcode": "e2",
+      "cmt_page": 479,
+      "targets": [
+        [
+          919,
+          223
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBSS"
+    },
+    {
+      "opcode": "e3",
+      "cmt_page": 479,
+      "targets": [
+        [
+          919,
+          223
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBCS"
+    },
+    {
+      "opcode": "e4",
+      "cmt_page": 479,
+      "targets": [
+        [
+          919,
+          223
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBSC"
+    },
+    {
+      "opcode": "e5",
+      "cmt_page": 478,
+      "targets": [
+        [
+          919,
+          223
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBCC"
+    },
+    {
+      "opcode": "e6",
+      "cmt_page": 479,
+      "targets": [
+        [
+          919,
+          255
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBSSI"
+    },
+    {
+      "opcode": "e7",
+      "cmt_page": 479,
+      "targets": [
+        [
+          919,
+          255
+        ],
+        [
+          647,
+          647
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "BBCCI"
+    },
+    {
+      "opcode": "e8",
+      "cmt_page": 480,
+      "targets": [
+        [
+          925,
+          925
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BLBS"
+    },
+    {
+      "opcode": "e9",
+      "cmt_page": 480,
+      "targets": [
+        [
+          926,
+          926
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BLBC"
+    },
+    {
+      "opcode": "9d",
+      "cmt_page": 478,
+      "targets": [
+        [
+          256,
+          256
+        ],
+        [
+          927,
+          655
+        ]
+      ],
+      "load_osr": [
+        true,
+        true
+      ],
+      "mnemonic": "ACBB"
+    },
+    {
+      "opcode": "f1",
+      "cmt_page": 478,
+      "targets": [
+        [
+          256,
+          256
+        ],
+        [
+          927,
+          655
+        ]
+      ],
+      "load_osr": [
+        true,
+        true
+      ],
+      "mnemonic": "ACBL"
+    },
+    {
+      "opcode": "3d",
+      "cmt_page": 478,
+      "targets": [
+        [
+          256,
+          256
+        ],
+        [
+          927,
+          655
+        ]
+      ],
+      "load_osr": [
+        true,
+        true
+      ],
+      "mnemonic": "ACBW"
+    },
+    {
+      "opcode": "f2",
+      "cmt_page": 478,
+      "targets": [
+        [
+          929,
+          272
+        ],
+        [
+          929,
+          929
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "AOBLSS"
+    },
+    {
+      "opcode": "f3",
+      "cmt_page": 478,
+      "targets": [
+        [
+          929,
+          272
+        ],
+        [
+          929,
+          929
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "AOBLEQ"
+    },
+    {
+      "opcode": "8f",
+      "cmt_page": 482,
+      "targets": [
+        [
+          256,
+          256
+        ],
+        [
+          931,
+          687
+        ]
+      ],
+      "load_osr": [
+        true,
+        true
+      ],
+      "mnemonic": "CASEB"
+    },
+    {
+      "opcode": "af",
+      "cmt_page": 482,
+      "targets": [
+        [
+          256,
+          256
+        ],
+        [
+          931,
+          687
+        ]
+      ],
+      "load_osr": [
+        true,
+        true
+      ],
+      "mnemonic": "CASEW"
+    },
+    {
+      "opcode": "cf",
+      "cmt_page": 482,
+      "targets": [
+        [
+          256,
+          256
+        ],
+        [
+          931,
+          687
+        ]
+      ],
+      "load_osr": [
+        true,
+        true
+      ],
+      "mnemonic": "CASEL"
+    },
+    {
+      "opcode": "17",
+      "cmt_page": 482,
+      "targets": [
+        [
+          918,
+          918
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "JMP"
+    },
+    {
+      "opcode": "16",
+      "cmt_page": 482,
+      "targets": [
+        [
+          932,
+          932
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "JSB"
+    },
+    {
+      "opcode": "f4",
+      "cmt_page": 483,
+      "targets": [
+        [
+          930,
+          930
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "SOBGEQ"
+    },
+    {
+      "opcode": "f5",
+      "cmt_page": 483,
+      "targets": [
+        [
+          930,
+          930
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "SOBGTR"
+    },
+    {
+      "opcode": "1e",
+      "cmt_page": 479,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BCC"
+    },
+    {
+      "opcode": "1f",
+      "cmt_page": 479,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BCS"
+    },
+    {
+      "opcode": "13",
+      "cmt_page": 480,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BEQL"
+    },
+    {
+      "opcode": "18",
+      "cmt_page": 480,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BGEQ"
+    },
+    {
+      "opcode": "14",
+      "cmt_page": 480,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BGTR"
+    },
+    {
+      "opcode": "1a",
+      "cmt_page": 480,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BGTRU"
+    },
+    {
+      "opcode": "15",
+      "cmt_page": 480,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BLEQ"
+    },
+    {
+      "opcode": "1b",
+      "cmt_page": 481,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BLEQU"
+    },
+    {
+      "opcode": "19",
+      "cmt_page": 481,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BLSS"
+    },
+    {
+      "opcode": "12",
+      "cmt_page": 481,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BNEQ"
+    },
+    {
+      "opcode": "11",
+      "cmt_page": 481,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BRB"
+    },
+    {
+      "opcode": "31",
+      "cmt_page": 481,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BRW"
+    },
+    {
+      "opcode": "10",
+      "cmt_page": 481,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BSBB"
+    },
+    {
+      "opcode": "30",
+      "cmt_page": 481,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BSBW"
+    },
+    {
+      "opcode": "1c",
+      "cmt_page": 482,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BVC"
+    },
+    {
+      "opcode": "1d",
+      "cmt_page": 482,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "BVS"
+    },
+    {
+      "opcode": "05",
+      "cmt_page": 482,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "RSB"
+    },
+    {
+      "opcode": "fa",
+      "cmt_page": 502,
+      "targets": [
+        [
+          288,
+          288
+        ],
+        [
+          933,
+          933
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "CALLG"
+    },
+    {
+      "opcode": "fb",
+      "cmt_page": 502,
+      "targets": [
+        [
+          288,
+          288
+        ],
+        [
+          933,
+          933
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "CALLS"
+    },
+    {
+      "opcode": "04",
+      "cmt_page": 502,
+      "targets": [
+        [
+          1016,
+          1016
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "RET"
     }
   ]
 }

@@ -4,7 +4,7 @@ module prk_prefetch_reference_tb;
     reg [4:0] ms=0;
     reg r0=0,r1=0,x0=0,x1=0,pc=0,ab=0;
     integer v,offset,size;
-    reg rq0=0,rq1=0;
+    reg rq0=0,rq1=0,sel=0,both=0;
     reg [1:0] pcbyte=0;
     reg expected;
     dc624_prk dut(.b_clk_l(clk),.mseq_init_l(1'b0),.phase_1_h(1'b1),
@@ -28,6 +28,15 @@ module prk_prefetch_reference_tb;
             expected=offset+(size==3 ? 4 : size)>4;
             if(dut.both_xbs_req_h!==expected) $fatal(1,"XB crossing offset=%d size=%d",offset,size);
         end
+        // DC624 p.283: XB in-use selection is opposite the refill selector.
+        force dut.xb_sel_h=sel; force dut.both_xbs_req_h=both;
+        for(v=0;v<64;v=v+1) begin
+            {r0,r1,rq1,rq0,sel,both}=v; #1;
+            if(dut.xb_in_use_l[1]!==!( !r1 && (rq0 || rq1) && (both || !sel)) ||
+               dut.xb_in_use_l[0]!==!( !r0 && (rq0 || rq1) && (both || sel)))
+                $fatal(1,"XB in-use truth table row=%h",v);
+        end
+        sel=0;#1;release dut.xb_sel_h;release dut.both_xbs_req_h;
         force dut.pc_enable_h=1;force dut.cyc_in_prog_h=0;
         #1;clk=0;#1;
         if(dut.pc_clk_req_h!==1) $fatal(1,"PC CLK REQ did not sample falling edge");

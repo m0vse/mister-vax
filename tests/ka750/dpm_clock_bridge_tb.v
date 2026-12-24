@@ -126,6 +126,9 @@ module dpm_clock_bridge_tb;
     // UBI DC LOW->MSEQ INIT boundary adapter, not a full UBI power sequencer.
     wire mseq_init_l = ~(init_fixture | (dc_low && fault!=3));
     wire b_clk_l, m_clk_l, disable_hi_next_h;
+    // UBI15 E28 D0/Q0, same input and clock as the FPGA system.
+    reg prev_dest_inh_l=1'b1;
+    always @(posedge m_clk_l) prev_dest_inh_l <= mic_mode ? mic_dest_inh_l : 1'b1;
     wire micro_addr_inh_l;
     wire [13:0] dpm_address_drive, rdm_address_drive;
     // Comet models released open-collector CS address drivers as logic 1.
@@ -284,7 +287,7 @@ module dpm_clock_bridge_tb;
         .int_pend_l(1'b1),
         .fpa_enabled_l(1'b1),
         .frnt_pnl_lock_h(1'b0),
-        .prev_dest_inh_l(1'b1),
+        .prev_dest_inh_l(prev_dest_inh_l),
         .cs_but_h(control_word[47:42]),
         .cs_dtype_h(control_word[41:40]),
         .cs_msrc_h(control_word[68:64]),

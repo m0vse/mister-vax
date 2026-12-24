@@ -160,7 +160,10 @@ CMK drivers on 31:25. A 4096-case regression checks the resolved bus and its
 released state.
 
 The experimental STATUS VALID request-spacing guard remains enabled. The
-original ROM initialization does not resolve the unguarded 06B failure.
+ROM-backed 06B now passes without the three ADD REG ENA STATUS VALID
+qualifiers with the corrected PRK address and prefetch retirement logic.
+The FPGA still includes the address-enable qualifiers pending full boot and
+native diagnostic verification.
 Original gate-array timing, latch behavior in the FPGA and unconstrained
 paths still require review before any hardware success claim.
 
