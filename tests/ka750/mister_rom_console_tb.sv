@@ -1021,6 +1021,8 @@ module mister_rom_console_tb #(
         command("E/G 2","00000002      00000C00");
         command("E/G 6","00000006      0000000B");
         $display("PASS reserved instruction faults on the interrupt stack and REI");
+        mapped_page_copy();
+        mapped_alias_write();
         // Capacity changes must hold the slow CPU in reset until DDR clear
         // completes. Capture above preserves the useful console transcript.
         dut.hps_io.controls[14:12]=1;repeat(8) @(negedge clk);
@@ -1036,8 +1038,6 @@ module mister_rom_console_tb #(
         if(dut.machine.reset!==0 || dut.machine.memory.slave.ram_bytes!==24'h020000 ||
            guest_ram_word(32'h1000)!==32'b0)
             $fatal(1,"RAM reconfiguration did not clear memory and release CPU");
-        mapped_page_copy();
-        mapped_alias_write();
         $display("PASS: unchanged ROM console; PS/2 START/CONTINUE execute RAM MOVL/INCL/HALT; CMI RAM, partial writes, NXM recovery; panel and terminal captured");
         $finish;
     end
