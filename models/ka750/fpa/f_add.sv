@@ -4,11 +4,12 @@ module ka750_normalize(input [31:0] value, output [31:0] normalized,
                        output [4:0] distance);
     wire [31:0] stage [0:5];
     assign stage[0]=value;
-    for(genvar i=0;i<5;i=i+1) begin : shifts
+    genvar i;
+    generate for(i=0;i<5;i=i+1) begin : shifts
         localparam integer WIDTH=16>>i;
         assign distance[4-i]=~|stage[i][31 -: WIDTH];
         assign stage[i+1]=distance[4-i] ? stage[i]<<WIDTH : stage[i];
-    end
+    end endgenerate
     assign normalized=stage[5];
 endmodule
 
@@ -43,7 +44,7 @@ module ka750_f_add(
     integer exponent;
     always @* begin
         normalized=sum[27] ? sum>>1 : {1'b0,left_sum[31:5]};
-        exponent=integer'(hi)+(sum[27] ? 1 : -integer'(shift_count));
+        exponent={24'b0,hi}+(sum[27] ? 1 : 0)-(sum[27] ? 0 : {27'b0,shift_count});
         rounded={1'b0,normalized[26:3]}+normalized[2];
         if(rounded[24]) begin
             rounded=rounded>>1;
@@ -113,7 +114,7 @@ module ka750_emodf(input [31:0] a,b,input [7:0] extension,
     integer exp;
     reg [24:0] rounded;
     always @* begin
-        exp=128+(power<0 ? integer'(power) : 0)-integer'(shift_count);
+        exp=128+(power<0 ? $signed({{22{power[9]}},power}) : 0)-$signed({27'b0,shift_count});
         rounded={1'b0,norm[31:8]}+norm[7];
         if(rounded[24]) begin
             rounded=rounded>>1;
