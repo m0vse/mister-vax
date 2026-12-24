@@ -7,9 +7,12 @@ module ccc_integer_tb;
     reg sign=0,carry_l=0,overflow=0;
     reg [7:0] opcode=0,data=0;
     wire [7:0] out;
+    reg split_sign=0,word_sign=0;
+    wire sign7=split_sign ? data[7] : sign;
+    wire sign15=split_sign ? word_sign : sign;
     dc610_ccc dut(.proc_init_l(1'b1),.b_clk_l(clk),.d_clk_en_h(1'b1),.cc_ctrl_h(ctl),.d_size_h(size),
         .wmuxz_h(z),.ir_h(opcode),.fpa_z_l(1'b1),.fpa_v_l(1'b1),.fpa_present_l(1'b1),
-        .wbus_31_h(sign),.wbus_15_h(sign),.wbus_h({sign,data[6:0]}),.wbus_out_h(out),
+        .wbus_31_h(sign),.wbus_15_h(sign15),.wbus_h({sign7,data[6:0]}),.wbus_out_h(out),
         .aluv_31_h(overflow),.aluv_15_h(overflow),.aluv_7_h(overflow),
         .aluc_31_l(carry_l),.aluc_15_l(carry_l),.aluc_7_l(carry_l));
     task tick;begin #2;clk=0;#2;clk=1;#2;end endtask
@@ -56,7 +59,32 @@ module ccc_integer_tb;
         end
         opcode=8'hff;ctl=12;tick;ctl=3;#2;
         if(!$isunknown(out[3:0]))$fatal(1,"Unsupported operation silently invented flags");
+        // ECKAB 091 lines 559 and 569. MOV CCOP1 samples the size-selected
+        // sign even when signed addition overflows.
+        for(sz=0;sz<3;sz=sz+1) for(n=0;n<4;n=n+1) begin
+            size=sz;opcode=8'h90+(sz<<5);ctl=12;
+            sign=n[1];overflow=n[0];tick;
+            if(dut.cc_h[3]!==sign)$fatal(1,"MOV CCOP1 sign IR=%h",opcode);
+        end
+        // ECKAB 091 iterations 06 and 0B have identical word signs.
+        // Only the latter overflows. Iteration 21 selects floating sign.
+        opcode=8'hee;size=1;sign=0;overflow=0;ctl=12;tick;
+        if(dut.cc_h[3]!==0)$fatal(1,"EXTV word sign");
+        overflow=1;tick;
+        if(dut.cc_h[3]!==1)$fatal(1,"EXTV word overflow");
+        split_sign=1;word_sign=0;data=8'h80;opcode=8'h4f;size=0;tick;
+        if(dut.cc_h[3]!==0)$fatal(1,"ACBF selected byte sign");
+        split_sign=0;
         force dut.comp_h=1'b1;
+        split_sign=1;ctl=12;
+        for(n=0;n<4;n=n+1) begin
+            opcode=n==0 ? 6 : 0;
+            size=(n==1 || n==2) ? 1 : 0;
+            word_sign=n==1;data=n==3 ? 8'h80 : 0;
+            tick;
+            if(dut.cc_h[3]!==n[0])$fatal(1,"ECKAB 092 sign vector %d",n+1);
+        end
+        split_sign=0;
         for(sz=0;sz<2;sz=sz+1) for(group=0;group<6;group=group+1)
         for(n=0;n<32;n=n+1) begin
             size=sz;{negative,zero,ov,borrow,old_c}=n[4:0];

@@ -71,12 +71,30 @@ if (!comp_h) begin
         end
         default: begin end
     endcase
+    // Partial CCOP1 decode inferred from ECKAB 091 (listing pp.770–773).
+    // DC610 p.91 leaves these combinations unspecified. Only N is observed.
+    case (ir_h)
+        8'h90,8'hb0,8'hd0,8'hfa,8'hfb,8'he0,8'he1,8'he2,8'he3,
+        8'he4,8'he5,8'he6,8'he7,8'h59,8'h5c,8'h9a,8'hb3,8'hd3,
+        8'h58,8'h04,8'h20,8'h88,8'h89,8'ha8,8'ha9,8'hc8,8'hc9:
+            cc_op1_h[3]=dz_psw_h[3];
+        // The field comparison path extends to the adjacent extract codes.
+        8'hee,8'hef,8'hf0,8'h0e: cc_op1_h[3]=dz_psw_h[3]^dz_psw_h[1];
+        8'h4f,8'h6f: cc_op1_h[3]=wbus_15_h;
+        8'h30: cc_op1_h[3]=dz_psw_h[0];
+        8'h31: cc_op1_h[3]=dz_psw_h[1];
+        8'h10,8'h11,8'h1b: cc_op1_h[3]=cc_h[3];
+        default: begin end
+    endcase
     // DC610 pp.91–92: hardware FPA supplies Z and V for floating ops.
     if (!fpa_present_l && fpa_op_h) begin
         cc_op1_h[2:1]={~fpa_z_l,~fpa_v_l};
         cc_op2_h[2:1]={~fpa_z_l,~fpa_v_l};
     end
 end else begin
+    // ECKAB 092, lines 888–891 and 955–958: the compatibility CCOP1
+    // sign input also operates outside the MOV/CLR/TST opcode classes.
+    cc_op1_h[3]=dz_psw_h[3];
     // DC610 Table 6 p.104. PDP-11 byte and word forms share IR[6:0].
     casez (ir_h[6:0])
         7'b001????: cc_op1_h={dz_psw_h[3:2],1'b0,cc_h[0]}; // MOV
