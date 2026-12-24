@@ -1,6 +1,6 @@
 """Synthetic CCS contents for the sequencer bench. No DEC ROM required."""
 import sys
-from console_image import console_program
+from console_image import console_program, parser_program, register_program
 
 
 def encode(target, but=0, push=False, literal=False):
@@ -38,6 +38,7 @@ def init_rows():
     # Unimplemented fields stay clear. These are not firmware words.
     def u(target, op=2, **fields):
         offsets = dict(push=14, bus=20, data=31, size=40, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
+        fields.setdefault("misc", 0x10)  # zero would clear FLAG0
         value = target | (op << 25)
         for field, operand in fields.items():
             value |= operand << offsets[field]
@@ -47,7 +48,7 @@ def init_rows():
         return u(target, op, alp=0x3e4, rot=0x16, data=0x36 << 3, but=but, **fields)
 
     program = {
-        0x81d: u(0x879, push=1, misc=2, alp=0x370, rot=0x16),
+        0x81d: u(0x879, push=1, misc=2, spw=2, data=21 << 3, alp=0x370, rot=0x16),
         0x829: u(1, but=2, msrc=14, spw=3, alp=0x370, rot=0x39),
         0x81e: u(0x804, 0x24, lit=1, data=2, alp=0x370, rot=0x30, but=0x34),
         0x807: u(1, lit=1, data=0x16, alp=0x370, rot=0x30, msrc=12, spw=3),
@@ -83,6 +84,8 @@ def init_rows():
         0x87f: u(0x829, 0x16, lit=1, data=64, alp=0x370, rot=0x34, but=0x12),
     }
     program.update(console_program(u))
+    program.update(parser_program(u))
+    program.update(register_program(u))
     for address, value in program.items():
         groups = f'{value:021X}'
         print(f'1 U {address:04X},' + ','.join(groups[i:i+4] for i in range(0, 21, 4)))

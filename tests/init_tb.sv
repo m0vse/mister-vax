@@ -17,7 +17,14 @@ module init_tb;
     wire commit, flag1, clear_tb, clear_cache;
     wire [31:0] va, d, tb_address;
     wire [4:0] step_count;
-    wire rx_take, tx, tx_ready;
+    wire rx_take, tx, tx_ready, tu58_read, memscr_write;
+    reg [31:0] tu58_data=32'h00a50000;
+    integer cold_writes=0;
+    always @(posedge clk) if (tu58_write && trar == 3) begin
+        if (wbus !== 32'h00250000) $fatal(1,"cold bit read-modify-write %h",wbus);
+        tu58_data <= wbus;
+        cold_writes <= cold_writes+1;
+    end
     localparam BIT_CLOCKS=8;
     reg rx=1;
     wire rx_valid, framing, overrun;
@@ -45,7 +52,11 @@ module init_tb;
         .data_fault(byte_fault), .data_out(cache_data));
     // Sample the pin at the middle of each serial bit, independent
     // of the transmitter state, WBUS and internal write strobes.
-    localparam [8*19-1:0] EXPECTED = {8'h0d,8'h0a,"00000000  16",8'h0d,8'h0a,">>>"};
+    localparam EXPECTED = {8'h0d,8'h0a,"00000000  16",8'h0d,8'h0a,">>>H",8'h0d,8'h0a,
+        ">>>E/G 5",8'h0d,8'h0a,"      G      00000005      00000000",8'h0d,8'h0a,
+        ">>>D/G 5 1234ABCD",8'h0d,8'h0a,">>>E/G 5",8'h0d,8'h0a,
+        "      G      00000005      1234ABCD",8'h0d,8'h0a,">>>"};
+    localparam NBYTES = $bits(EXPECTED)/8;
     integer count=0, sample=0;
     reg [7:0] decoded;
     always @(negedge clk) begin
@@ -56,7 +67,7 @@ module init_tb;
             if (sample % BIT_CLOCKS == BIT_CLOCKS/2 && sample >= BIT_CLOCKS &&
                 sample < 9*BIT_CLOCKS) decoded[sample/BIT_CLOCKS-1]=tx;
             if (sample == 9*BIT_CLOCKS+BIT_CLOCKS/2) begin
-                if (tx !== 1 || count >= 19 || decoded !== EXPECTED[(18-count)*8 +: 8])
+                if (tx !== 1 || count >= NBYTES || decoded !== EXPECTED[(NBYTES-1-count)*8 +: 8])
                     $fatal(1,"serial byte %d got %h at %h",count,decoded,address);
                 count=count+1;
                 sample=0;
@@ -65,6 +76,43 @@ module init_tb;
     end
     task tick;
         begin #5 clk=1; #5 clk=0; end
+    endtask
+    task send_byte(input [7:0] data);
+        integer bit_index;
+        begin
+            rx=0; repeat(BIT_CLOCKS) tick();
+            for(bit_index=0;bit_index<8;bit_index=bit_index+1) begin
+                rx=data[bit_index]; repeat(BIT_CLOCKS) tick();
+            end
+            rx=1; repeat(BIT_CLOCKS) tick();
+        end
+    endtask
+    task wait_input(input integer expected_count);
+        integer cycles;
+        begin
+            cycles=0;
+            while ((count < expected_count || address !== 'h964) && cycles<5000) begin
+                if (parity_error !== 0 || present !== 1)
+                    $fatal(1,"console fetch %h",address);
+                if ($test$plusargs("trace"))
+                    $display("%h %h %h %h %h %h",address,wbus,step_count,depth,engine.mbus,engine.rbus);
+                tick(); cycles=cycles+1;
+            end
+            if (count !== expected_count || address !== 'h964 || rx_valid !== 0 ||
+                framing !== 0 || overrun !== 0) $fatal(1,"receive loop %h %d",address,count);
+        end
+    endtask
+    task command(input string line, input integer result_bytes);
+        integer pos, n;
+        begin
+            n=count;
+            for(pos=0;pos<line.len();pos=pos+1) begin
+                send_byte(line[pos]);
+                wait_input(n+pos+1);
+            end
+            send_byte(13);
+            wait_input(n+line.len()+result_bytes);
+        end
     endtask
     task enter(input [13:0] entry);
         begin
@@ -177,31 +225,25 @@ module init_tb;
         if (pc !== 2) $fatal(1,"PC before HALT");
         execute('h807,0,1,'h16);
         if (address !== 1 || fpd_offset !== 'h16) $fatal(1,"console entry");
-        cycles=0;
-        while ((count < 19 || address !== 'h964) && cycles<5000) begin
-            if (parity_error !== 0 || present !== 1)
-                $fatal(1,"console fetch %h",address);
-            if ($test$plusargs("trace"))
-                $display("%h %h %h %h %h %h",address,wbus,step_count,depth,engine.mbus,engine.rbus);
-            tick(); cycles=cycles+1;
-        end
+        wait_input(19);
         advance=0;
         repeat(10*BIT_CLOCKS) tick();
         if (count !== 19 || address !== 'h964 || pc !== 0 || depth !== 2)
             $fatal(1,"console output incomplete %d at %h",count,address);
         verify_memory(0);
-        // Send a character with parity set, while the microcode polls.
         advance=1;
-        rx=0; repeat(BIT_CLOCKS) tick();
-        for(i=0;i<8;i=i+1) begin
-            rx=(8'he5 >> i) & 1;
-            repeat(BIT_CLOCKS) tick();
-        end
-        rx=1;
-        for(i=0;i<32 && address !== 'ha2e;i=i+1) tick();
-        if (address !== 'ha2e || engine.scratch[5] !== 32'h65 ||
-            rx_valid !== 0 || framing !== 0 || overrun !== 0 || depth !== 2)
-            $fatal(1,"console receive %h data %h",address,engine.scratch[5]);
+        send_byte(8'he8); // lowercase h with bit 7 set
+        wait_input(20);
+        if (engine.scratch[6] !== 32'hffffff2f || cold_writes !== 1)
+            $fatal(1,"HALT not selected");
+        send_byte(13);
+        wait_input(25);
+        if (pc !== 2 || depth !== 3) $fatal(1,"HALT return %h %h",pc,depth);
+        command("e/g 5",42);
+        command("d/g 5 1234abcd",5);
+        if (engine.scratch[29] !== 32'h1234abcd) $fatal(1,"GPR5 deposit");
+        command("E/G 5",42);
+        if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;
         for(i=0;i<4;i=i+1) begin
@@ -209,7 +251,7 @@ module init_tb;
             enter('h81e); execute('h81e,0,1,2);
             if (address !== 'h804+i) $fatal(1,"action %d",i);
         end
-        $display("PASS INIT 081D through TB/cache, PRINIT, IOINIT, serial PC, halt code and prompt");
+        $display("PASS INIT 081D through TB/cache, PRINIT, IOINIT, serial H, E/G, D/G and 1234ABCD readback");
         $finish;
     end
 endmodule

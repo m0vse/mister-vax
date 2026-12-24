@@ -5,7 +5,7 @@
 module ka750_flow(
     input wire clk, reset, execute,
     input wire [79:0] word,
-    input wire [31:0] mbus, rbus, console_data, memscr, status_data,
+    input wire [31:0] mbus, rbus, console_data, memscr, status_data, tu58_data,
     input wire [5:0] but_code,
     output wire commit,
     output wire [31:0] wbus, long_literal,
@@ -17,7 +17,7 @@ module ka750_flow(
     output wire clear_cache, clear_tb,
     output wire [31:0] tb_address
 );
-    reg flag2, stack_flag;
+    reg flag0, flag2, flag3, noint, stack_flag;
     wire [5:0] op = word[30:25];
     reg second;
     assign clear_tb = execute && driven && op == 6'h29;
@@ -27,8 +27,11 @@ module ka750_flow(
 
     wire [31:0] alu_bus;
     wire alu_driven;
-    assign driven = op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
-    assign wbus = op == 4 ? status_data : op == 6'h1e ? console_data : op == 6'h32 ? memscr : alu_bus;
+    assign driven = op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign wbus = op == 4 ? status_data :
+                  op == 6'h1e ? console_data :
+                  op == 6'h1f ? tu58_data :
+                  op == 6'h32 ? memscr : alu_bus;
 
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
         .word(word), .mbus(mbus), .scratch_r(rbus), .d(d), .long_literal(long_literal),
@@ -38,6 +41,11 @@ module ka750_flow(
     always @* begin
         branch_mask = 0;
         case (but_code)
+            6'h09: branch_mask[1:0] = wbus[1:0];
+            6'h08: branch_mask[5:0] = wbus[5:0];
+            6'h10: branch_mask[0] = flag0;
+            6'h11: branch_mask[0] = noint;
+            6'h13: branch_mask[0] = flag3;
             6'h0c: branch_mask[0] = step_count == 1;
             6'h12: branch_mask[2] = flag2;
             6'h17: branch_mask[1] = flag1;
@@ -54,6 +62,9 @@ module ka750_flow(
             second <= 0;
             va <= 0;
             d <= 0;
+            flag0 <= 0;
+            flag3 <= 0;
+            noint <= 0;
             flag1 <= 0;
             flag2 <= 0;
             stack_flag <= 0;
@@ -66,6 +77,12 @@ module ka750_flow(
                 if (driven && word[49] && word[77:76] != 3)
                     d <= wbus;
                 case (word[75:71])
+                    5'h00: flag0 <= 0;
+                    5'h08: flag0 <= 1;
+                    5'h03: flag3 <= 0;
+                    5'h0b: flag3 <= 1;
+                    5'h04: noint <= 0;
+                    5'h0c: noint <= 1;
                     5'h01: flag1 <= 0;
                     5'h09: flag1 <= 1;
                     5'h05: stack_flag <= 0;

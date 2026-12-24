@@ -28,9 +28,9 @@ def console_program(u):
         0xc9a: imm(0x884, 144, 0x16, shift=16),
         0x884: imm(0x885, 0, 0x12),
         0x885: get_status(0x893, 5),
-        0x893: u(0x89c, 0x24, msrc=26, rot=28, size=1, alp=0x100, misc=2),
+        0x893: u(0x89c, 0x24, msrc=26, data=31 << 3, spw=2, rot=28, size=1, alp=0x100, misc=2),
         0x89c: imm(0x8a5, 0, 0x34),
-        0x8a5: u(0x8ac, 0x32, misc=0x14),
+        0x8a5: u(0x8ac, 0x32, misc=0x14, spw=2, data=13 << 3),
         0x8ac: imm(0x9f4, 13, m=5, write=True, push=1, misc=0x13),
         0x8ad: u(0x88c, msrc=26, spw=2, data=7 << 3, rot=22, alp=0x124),
         0x88c: imm(0xa29, 8, m=10, write=True, push=1),
@@ -61,14 +61,14 @@ def console_program(u):
         0x971: u(0xa35, spw=2, data=48 << 3, rot=22, alp=0x370),
         0xa35: u(0x16b6, spw=3, msrc=16, rot=22, alp=0x370, push=1),
         0x16b6: imm(1, 192, 0x12, shift=16, but=2),
-        0xa36: u(0x971, msrc=29, alp=0x202, rot=2, data=54 << 3, but=0x1b),
+        0xa36: u(0x971, msrc=29, misc=0, alp=0x202, rot=2, data=54 << 3, but=0x1b),
         0x973: imm(1, 0, m=29, but=2),
         0x88a: imm(0x8ab, 8, m=9, write=True),
         0x8ab: u(0x8bc, msrc=9, spw=2, data=9 << 3, rot=22, alp=0x124),
         0x8bc: u(0xfe1, 4, spw=2, data=12 << 3),
         0xfe1: imm(0xe4f, 144, 0x16, shift=16, misc=0x14),
         0xe4f: u(0x8af, 4, spw=2, data=12 << 3, misc=0x13),
-        0x8af: imm(0x8c0, 31, 0, shift=16),
+        0x8af: imm(0x8c0, 31, 0, shift=16, misc=4),
         0x8c0: send(13),
         0x8c1: imm(0xfe7, 6, m=12, alp=0x134, but=0x28),
         0xfe7: imm(0x8d0, 192, 0x12, shift=16, but=0x1a),
@@ -85,3 +85,128 @@ def console_program(u):
         0xa2d: u(0x923, msrc=5, spw=3, rot=14, size=1, alp=0x370),
         0x923: imm(0xa2e, 127, m=5, write=True, alp=0x120),
     }
+
+
+def parser_program(u):
+    def compare(target, char, but=0x28):
+        return u(target, msrc=5, alp=0x134, rot=0x30, data=ord(char), lit=1, but=but)
+
+    def select(flags):
+        return u(0x934, msrc=6, spw=3, lit=1, rot=0x38, data=flags, alp=0x370, push=1)
+
+    return {
+        # Fold ASCII letters, check control characters and accumulate input.
+        0xa2e: u(0x9fc, msrc=5, lit=1, data=64, rot=0x30, alp=0x120, but=0x28),
+        0x9fc: u(0x9fd, msrc=5, spw=3, lit=1, data=223, rot=0x30, alp=0x120),
+        0x9fd: u(0xeca, msrc=5, lit=1, data=21, rot=0x30, alp=0x100, but=0x28),
+        0xeca: u(0x968, msrc=5, lit=1, data=16, rot=0x30, alp=0x100, but=0x28),
+        0x968: u(1, msrc=7, spw=3, data=5 << 3, alp=0x150, but=2),
+        0x9eb: compare(0x9ec, '_'),
+        0x9ec: u(0x95c, msrc=5, data=54 << 3, alp=0x26, but=0x11),
+        0x95c: u(2, but=2),
+        # Clear command buffers and restore the saved memory mode.
+        0x89a: u(0x971, msrc=29, misc=0, lit=1, data=3, rot=0x30, alp=0x352, push=1),
+        0x89b: u(0x81f, msrc=12, spw=3, lit=1, data=8, rot=0x31, alp=0x370, push=1),
+        0x81f: u(0x825, 0x13, lit=1, data=192, rot=0x34, alp=0x370),
+        0x825: u(0x1728, 0x1f, msrc=6, spw=3, but=0x10),
+        0x1728: u(3, 0x17, msrc=6, lit=1, data=383, rot=0x3c, alp=0x120, but=2),
+        0x89e: u(0x8ae, 0x30, data=13 << 3, rot=22, alp=0x3e4),
+        0x8ae: compare(0x890, 'E'),
+        0x890: compare(0x8a8, 'D'),
+        0x891: select(0x108),
+        0x8a8: compare(0x8cc, 'H'),
+        0x8a9: select(0x110),
+        0x8cd: select(0x12f),
+        0x934: u(0x9ea, push=1),
+        0x936: compare(0x976, '/', 0x29),
+        0x977: compare(0x978, ' ', 0x29),
+        0x979: compare(0x97a, '\r', 0x29),
+        0x97a: u(0x8b0, msrc=6, data=6 << 3, alp=0x370, rot=9, but=8, misc=12),
+        0x8b0: u(0x982, alp=0x124, rot=22, but=0x29),
+        0x8b1: u(0x986, 0x30, msrc=8, rot=14, alp=0x370, but=0x10),
+        0x8b2: u(0x8af, 0x24, data=31 << 3, size=1, rot=28, alp=0x3d0),
+    }
+
+
+def register_program(u):
+    def immediate(target, val, m, alp=0x370, **kw):
+        return u(target, lit=1, rot=0x30, data=val, msrc=m, alp=alp, **kw)
+
+    def switch(target, letter):
+        return immediate(target, ord(letter), 5, 0x134, but=0x29)
+
+    def bound(target, char):
+        return immediate(target, ord(char), 5, 0x100, but=0x1b)
+
+    def from_m(target, m, r, **kw):
+        return u(target, rot=22, alp=0x124, msrc=m, data=r << 3, spw=2, **kw)
+
+    def from_r(target, r, m, **kw):
+        return u(target, rot=22, alp=0x3e4, msrc=m, data=r << 3, spw=3, **kw)
+
+    def index(target):
+        return u(target, rot=22, alp=0x3e4, msrc=29, data=1 << 3)
+
+    def spaces():
+        return immediate(0x9f4, 32, 5, spw=3, misc=0x15, push=1)
+
+    program = {
+        # Select register space, then collect address and optional data.
+        0x976: u(0x97c),
+        0x97c: u(0x948, push=1),
+        0x948: u(0x9ea, push=1),
+        0x94a: switch(0x9a6, 'P'),
+        0x9a7: switch(0x9a8, 'V'),
+        0x9a9: switch(0x9aa, 'G'),
+        0x9aa: u(0x9be, msrc=6, rot=28, alp=0x120, but=0x28),
+        0x9bf: u(0x9c0, msrc=6, spw=3, rot=28, alp=0x124),
+        0x9c0: immediate(0x934, 2, 8, spw=3, push=1),
+        0x978: u(0x97e, but=0x13),
+        0x97e: u(0x8a0, msrc=6, rot=28, size=2, alp=0x120, but=0x28),
+        0x8a1: u(0x910, msrc=6, spw=3, rot=28, size=2, alp=0x124, push=1),
+        0x8a0: immediate(0x8e0, 8, 6, 0x120, but=0x28),
+        0x8e1: immediate(0x910, 8, 6, 0x124, misc=8, spw=3, push=1),
+        0x8a3: u(0x936, push=1),
+        0x8e3: u(0x936, push=1),
+        0x910: u(0x9ea, push=1),
+        0x912: bound(0x8ed, '0'),
+        0x8ed: bound(0x8f5, ':'),
+        0x8f5: bound(0x905, 'A'),
+        0x905: bound(0x915, 'G'),
+        0x917: u(0xa20, msrc=5, spw=2, rot=15, alp=0x370, data=4 << 3),
+        0xa20: immediate(0x9d6, 9, 4, 0x110, spw=3, but=0x10),
+        0x8f7: u(0x9d6, msrc=5, spw=2, rot=15, alp=0x370, data=4 << 3, but=0x10),
+        0x8ef: u(0x9dc, but=0x10),
+        # Examine and deposit use the same indexed register selector.
+        0x983: u(0x8cf, 0x25, msrc=7, data=1 << 3, rot=22, alp=0x3e6, spw=3),
+        0x8cf: from_m(0x938, 8, 8, but=9),
+        0x93a: index(0x8e5),
+        0x8e5: u(0x8ee, msrc=1, spw=2, rot=15, alp=0x370, data=7 << 3),
+        0x8ee: immediate(0x8f0, ord('G'), 10, spw=3),
+        0x8f0: u(0x906, 0x23, rot=22, alp=0x3e4, data=0x33 << 3),
+        0x906: from_r(0x8f6, 9, 9, misc=0x14),
+        0x8f6: u(0x8ff, spw=2, data=9 << 3, rot=28, size=2, alp=0x35c, misc=0x13),
+        0x8ff: u(0x8f8, spw=2, data=10 << 3, msrc=7, rot=28, alp=0x110),
+        0x987: u(0x988, rot=22, alp=0x124, but=0x29),
+        0x989: from_m(0x93c, 8, 8, misc=3, but=9),
+        0x93e: index(0x944),
+        0x944: u(0x94b, spw=2, data=10 << 3, msrc=1, rot=28, alp=0x110),
+        0x94b: from_m(0x8af, 3, 0x33),
+        # Format space, address and data.
+        0x8f8: immediate(0x9f4, 13, 5, spw=3, push=1),
+        0x8f9: spaces(),
+        0x8fa: from_m(0x9f4, 10, 5, push=1),
+        0x8fb: spaces(),
+        0x8fc: immediate(0xa29, 8, 10, spw=3, push=1),
+        0x8fd: spaces(),
+        0x8fe: from_r(0x9a4, 9, 10),
+        0x9a4: from_m(0xa29, 18, 7, push=1),
+        0x9a5: from_m(0x8af, 9, 9),
+    }
+    for buf, append, inc, done in [(0, 0x9db, 0xa1f, 0x9e0), (2, 0x9d9, 0xa1e, 0x9de)]:
+        program[0x9d6 + buf//2] = immediate(append-1, 8, buf, 0x134, but=0x29)
+        program[append] = u(inc, msrc=buf+1, spw=3, rot=8, alp=0x3e4, data=4 << 3)
+        program[inc] = u(0x910, msrc=buf, spw=3, rot=2, alp=0x10, data=54 << 3)
+        program[0x9dc + buf//2] = u(done, msrc=buf, rot=22, alp=0x124, but=0x28)
+        program[done] = u(2, but=2)
+    return program

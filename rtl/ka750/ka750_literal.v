@@ -16,7 +16,8 @@ module ka750_literal(
     wire [63:0] duplicated = {extended, extended};
     wire [5:0] right_shift = {1'b0, rotate[2:0], 2'b00};
     wire [31:0] rotated = duplicated[right_shift +: 32];
-    wire [31:0] rbus = source == 6'h35 ? long_literal : 32'b0;
+    wire [31:0] rbus = source == 6'h35 ? long_literal :
+                       source == 6'h36 ? 0 : scratch_r;
 
     always @(posedge clk) begin
         if (reset)
@@ -38,7 +39,8 @@ module ka750_literal(
         if (short_lit) shifter = rotated;
         else if (format_code != 0) shift_valid = 0;
         else case (rotate)
-            6'h08: shifter = {scratch_r[27:0],mbus[31:28]};
+            6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
+            6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};
             6'h16: shifter = 0;
@@ -52,11 +54,22 @@ module ka750_literal(
     always @* begin
         driven = 0;
         wbus = 0;
-        if (format_code == 0 && word[57:50] == 8'h80 && source == 6'h36) begin
+        if (format_code == 0 && word[57:50] == 8'h04 && source == 6'h36) begin
+            driven = 1;
+            wbus = mbus + {31'b0,word[59:58] == 2};
+        end else if (format_code == 0 && word[57:50] == 8'h80 && source == 6'h36) begin
             driven = 1;
             wbus = d - {31'b0,word[59:58] == 2};
+        end else if (format_code == 0 && word[57:50] == 8'h09) begin
+            driven = 1;
+            wbus = mbus | rbus;
+        end else if (format_code == 0 && word[57:50] == 8'h54 &&
+                     word[41:40] == 0 && !word[63]) begin
+            driven = 1;
+            wbus = {24'b0,mbus[7:0]} + rbus;
         end else if (shift_valid) begin
             case (word[57:50])
+                8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
                 8'hc0: begin driven = 1; wbus = d - shifter; end
@@ -65,11 +78,9 @@ module ka750_literal(
                 8'h48: begin driven = 1; wbus = mbus & shifter; end
                 8'h49: begin driven = 1; wbus = mbus | shifter; end
                 8'h4d: begin driven = 1; wbus = mbus ^ shifter; end
-                8'hf9, 8'hfd: if (format_code == 0 && rotate == 6'h16 &&
-                    (source == 6'h35 || source == 6'h36)) begin
-                    driven = 1;
-                    wbus = rbus;
-                end
+                8'hf4: begin driven = 1; wbus = rbus + shifter; end
+                8'hf9: begin driven = 1; wbus = rbus | shifter; end
+                8'hfd: begin driven = 1; wbus = rbus ^ shifter; end
                 default: ;
             endcase
         end

@@ -11,7 +11,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire rx_valid,
     input wire [7:0] rx_data,
     output wire rx_take, tx, tx_ready,
-    input wire [31:0] memscr,
+    input wire [31:0] memscr, tu58_data,
+    output wire tu58_read, memscr_write,
     input wire panel_halt,
     input wire [10:0] ird_address,
     input wire [2:0] ird_count,
@@ -44,14 +45,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [4:0] ms = word[68:64];
     wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
     reg [3:0] rnum;
-    wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} : rs;
+    reg [31:0] mdr;
+    wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} :
+                        rs == 6'h33 ? {2'b01,rnum} : rs;
     wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 0;
     wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 0;
-    wire [31:0] mbus = ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
+    wire [31:0] mbus = ms == 5'h12 ? mdr : ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
     wire [31:0] rbus = scratch[r_index];
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
+        if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
         if (commit && driven && word[70:69] == 3)
@@ -73,6 +77,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign processor_init = commit && word[24:20] == 5'h01;
     assign io_init = processor_init || (commit && word[24:20] == 5'h03);
     assign console_write = commit && driven && word[30:25] == 6'h16;
+    assign tu58_read = commit && word[30:25] == 6'h1f;
+    assign memscr_write = commit && driven && word[30:25] == 6'h30;
     assign tu58_write = commit && driven && word[30:25] == 6'h17;
     always @(posedge clk) begin
         if (reset) begin
@@ -94,6 +100,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(execute_enable), .word(word),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(memscr), .status_data(status_data),
+        .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
         .driven(driven), .va(va), .d(d), .step_count(step_count), .flag1(flag1),
         .branch_mask(flow_mask), .clear_cache(clear_cache), .clear_tb(clear_tb),

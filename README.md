@@ -82,23 +82,33 @@ Write-through, I/O snooping and CMI arbitration still need integration.
 
 ### Serial console
 
-The test follows the HALT path through the console routines. It samples
-the serial pin at the middle of each bit and requires CR LF, eight PC
-digits, two spaces, two halt digits, CR LF and the prompt.
+The test samples the serial pin at the middle of each bit. After the
+first prompt it sends a lowercase h with the high bit set and requires
+an uppercase echo. It sends the remaining commands through the same
+receiver, checks the serial transcript and checks the R5 write.
 
 ```text
 00000000  16
+>>>H
+>>>E/G 5
+      G      00000005      00000000
+>>>D/G 5 1234ABCD
+>>>E/G 5
+      G      00000005      1234ABCD
 >>>
 ```
 
-It then sends E5 hex into the receiver and checks that the microcode
-reads the byte, strips parity and leaves 65 hex in TEMP5 at entry 0A2E.
+The microcode uses the TU58 CSR during command entry. The bench
+supplies a sample CSR and checks that the cold-start bit clears while
+the other bits are preserved. This checks the interface only.
+
 The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 91 rows from PDF pages
-134–135, 145–147, 152–154, 165, 194–199, 202, 507, 872–874 and 1165.
+CI uses synthetic operations. The local run uses 177 rows from PDF pages
+134–135, 138, 145–147, 152–155, 159–161, 164–170, 178–180, 183,
+188–190, 194–200, 202, 507, 872–874 and 1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local
