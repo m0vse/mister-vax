@@ -32,7 +32,10 @@ localparam integer RECOVERY_MAX=PARITY_SCAN_CYCLES>CMI_RECOVERY_MAX ?
 reg [$clog2(RECOVERY_MAX+2)-1:0] maintenance_recovery=0;
 reg forced_run=0,forced_run_seen_clock=0;
 reg address_match_run=0;
-reg [5:0] match_read_phase=0;
+// ECKAC4 lines 222-232 poll for a stop with a finite watchdog.
+// Give an address-match run eight divided oscillator periods per
+// firmware read, releasing immediately when the VAX actually stops.
+reg [6:0] match_read_phase=0;
 reg [7:0] rd_control=0;
 wire bus_rd,bus_wr,stack_wr,io_rd,io_wr;
 wire start_forced_run=bus_wr && bus_addr==16'hf802 && bus_data_out[7] &&

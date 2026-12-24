@@ -71,7 +71,8 @@ module ka750_rh750(
     end
     // Two independent synchronous read ports plus byte writes. Separate
     // replicas keep the map in M10Ks even when the CPU examines it mid-DMA.
-    for(genvar lane=0;lane<4;lane=lane+1) begin: map_lane
+    genvar lane;
+    generate for(lane=0;lane<4;lane=lane+1) begin: map_lane
         (* ramstyle = "M10K" *) reg [7:0] cpu_map [0:255];
         (* ramstyle = "M10K" *) reg [7:0] dma_map [0:255];
         always @(posedge clk) begin
@@ -82,7 +83,7 @@ module ka750_rh750(
                 dma_map[index]<=write_data[8*lane+:8];
             end
         end
-    end
+    end endgenerate
     always @(posedge clk) begin
         ready<=0;
         if(reset || io_init || disk_change) begin
