@@ -612,6 +612,12 @@ bus function checks a supplied PTE. The result can indicate allowed
 access even when the TB valid bit is clear. This correction advances
 the original CPU-initialized ECKAC 067–06A run.
 
+ECKAC 06B supplies the observable boundary case where DC625 p.10
+lists access probes under both write-trap decodes. A translated
+cross-page probe branches on vector 7. A probe with translation off
+branches on vector F at the same address. The CPU-initialized
+monitor completes ECKAC 06B–06C with those probe results.
+
 DC628 p.382 qualifies any nonzero encoded microtrap with BUS UTRAP ENA.
 The synthesis model qualifies the actual DC625 fault requests directly.
 ENC0 also carries a non-trapping probe result. Keeping that result on

@@ -753,6 +753,21 @@ def prepare(model):
             # protection code in the supplied PTE, even without a TB hit.
             text=replace_once(text,'tb_valid_h & pte_access_check_h;',
                               '~acv_h & (tb_valid_h | pte_access_check_h);')
+            # ECKAC 06B/7-8 requires ENC0 low to branch on vector 7.
+            # The DC625 prose lists probes in both write-trap decodes.
+            # Giving them the regular write encoding would drive ENC0 high.
+            write_trap=text.index('wire write_xpage_utrap_h =')
+            cross_page=text.index('wire eop_h =',write_trap)
+            text=text[:write_trap]+"""wire write_xpage_utrap_h = cross_page_h & (
+        latched_bus_h == `UC_BUS_WRITE | latched_bus_h == `UC_BUS_WRITE_NOREG);
+
+    """+text[cross_page:]
+            # A probe with translation disabled advances on vector F
+            # even at an unaligned address (ECKAC 06B/9-10).
+            text=replace_once(text,
+                'wire unaligned_data_utrap_h = unal_d_h & unaligned_data_en_h;',
+                'wire unaligned_data_utrap_h = unal_d_h & unaligned_data_en_h &\n'
+                '        (~access_probe_h | mme_h);')
         if path.name == 'utr.v':
             # DC628 p.382: CS parity and FPA reserved operands bypass
             # BUS UTRAP ENA. All other genuine ACV faults require it.
