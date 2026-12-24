@@ -6,8 +6,10 @@ and **Drive 1** switches in F12.
 
 ## Keep the installation kit separate
 
-The launcher reads protected sources from `games/VAX750/Disks` and keeps
-writable packs in `/media/fat/VAX750/Disks`. A pack survives reboots and
+The launcher reads protected sources from `games/VAX750/Disks`. Create
+stores new local packs in `/media/fat/VAX750/Disks`. A full pack for
+`--target` or `--db0 permit` may also live in the shared Disks directory.
+The name must be unique across both directories. A pack survives reboots and
 is never written into the cartridge or SMB cache. Make a backup with the
 core unloaded before giving a guest write access. Creating a pack refuses
 to overwrite an existing file.
@@ -66,3 +68,13 @@ TS11 or MASSBUS tape controller need separate controller and media models.
 A TU58 cartridge uses the console serial path. It cannot stand in for a
 reel-to-reel distribution tape. The physical panel, console and TU58
 checks are recorded in [hardware validation](hardware-validation.md).
+
+## Shared media
+
+On the tested RetroNAS Samba share, a new disk created by MiSTer had
+mode 0764 and a new directory had 0775 on the server. NAS-created
+images with 0644 failed the MiSTer read/write open. A default ACL of
+`u::rwx,g::rwx,o::rx` on the VAX media directories made normal NAS
+file creation inherit 0664. File copies that explicitly preserve 0644
+can still require `chmod g+w` on the server. Verify access as the
+MiSTer client. Keep one writer per image and unload before copying it.

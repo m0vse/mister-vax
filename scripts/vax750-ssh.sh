@@ -10,15 +10,27 @@ disks=$root/games/VAX750/Disks
 # Persistent targets must never be served from the read-only image cache.
 targets=$root/VAX750/Disks
 die() { echo "$*" >&2; exit 1; }
-# Main can open CIFS images O_RDWR even when the server denies writes.
-# For cartridges and protected boot sources, cache a snapshot
-# locally so menu and CLI loads do not depend on remote write access.
+# CIFS mode bits may advertise write access even when the server denies
+# Main's O_RDWR open. Probe without truncation or any data transfer.
+can_open_rw() {
+    [[ -f $1 && ! -L $1 ]] && (exec 8<>"$1") 2>/dev/null
+}
+pack_dir() {
+    target_name "$1"
+    if [[ -f $targets/$1 ]]; then
+        [[ ! -f $disks/$1 ]] || die "Ambiguous local and shared pack name $1"
+        printf '%s\n' "$targets"
+    else
+        printf '%s\n' "$disks"
+    fi
+}
 mounted_path() {
     local source=$1 mode=${VAX_MEDIA_CACHE:-auto} fs sum dir target tmp
     case $mode in
         auto)
             fs=$(stat -f -c %T "$source" 2>/dev/null || true)
-            case $fs in smb*|cifs*) ;; *) printf '%s\n' "$source"; return ;; esac ;;
+            case $fs in smb*|cifs*) ;; *) printf '%s\n' "$source"; return ;; esac
+            if can_open_rw "$source"; then printf '%s\n' "$source"; return; fi ;;
         off) printf '%s\n' "$source"; return ;;
         on) ;;
         *) die "Expected VAX_MEDIA_CACHE=auto, on or off" ;;
@@ -157,7 +169,7 @@ if [[ ${1:-} == start || ${1:-} == disk ]]; then
                             *) die "Select protect or permit" ;;
                         esac
                         if [[ $1 == --db0 ]]; then drive0=$mode; else drive1=$mode; fi ;;
-                    --target) target_name "$2"; target=$targets/$2 ;;
+                    --target) target=$(pack_dir "$2")/$2 ;;
                     --ram)
                         case $2 in
                             1|2|4|8|14) ram="$2 MB" ;;
@@ -219,13 +231,13 @@ case ${1:-help} in
         core
         source_dir=$disks
         if [[ $drive0 == Permit ]]; then
-            [[ $# == 3 ]] || die "Select a local pack for drive 0"
-            source_dir=$targets
+            [[ $# == 3 ]] || die "Select a full pack for drive 0"
+            source_dir=$(pack_dir "$3")
         fi
         if [[ $drive1 == Permit && -z $target ]]; then die "Specify --target for writable drive 1"; fi
         if [[ -n $target ]]; then
-            [[ ${VAX_TU58_SLOT:-S0} == S0 && -f $target && ! -L $target && -w $target ]] ||
-                die "Missing or unwritable local target $target"
+            [[ ${VAX_TU58_SLOT:-S0} == S0 && -f $target && ! -L $target ]] && can_open_rw "$target" ||
+                die "Missing or unwritable target $target"
             case $(wc -c < "$target" | tr -d ' ') in
                 67420160|87960576|124214272|174423040|256196608|516096000) ;;
                 *) die "Expected a full MASSBUS disk image" ;;
@@ -275,10 +287,10 @@ case ${1:-help} in
                 bytes=$(wc -c < "$disk" | tr -d " ")
                 (( bytes > 0 && (bytes <= 174423040 || bytes == 256196608 || bytes == 516096000) && bytes % 512 == 0 )) || die "Invalid MASSBUS image size"
                 if [[ $drive0 == Permit ]]; then
-                    [[ -w $disk && ! -L $disk ]] || die "Cannot write local pack $disk"
+                    can_open_rw "$disk" || die "Cannot write pack $disk"
                     case $bytes in
                         67420160|87960576|124214272|174423040|256196608|516096000) ;;
-                        *) die "Drive 0 requires a full local pack for Permit" ;;
+                        *) die "Drive 0 requires a full pack for Permit" ;;
                     esac
                 else
                     disk=$(mounted_path "$disk")
@@ -302,7 +314,7 @@ case ${1:-help} in
         ;;
     *) echo "Usage: $0 core | list | disks | disk disk.dsk | start [tape.TAP [disk.dsk]] | mount tape.TAP | eject | console"
        echo "Targets: create MODEL name.dsk | targets | disk kit.dsk --target name.dsk"
-       echo "         --db0 protect|permit --db1 protect|permit (Permit uses local packs)"
+       echo "         --db0 protect|permit --db1 protect|permit (Permit requires writable full packs)"
        echo "Options: --live --device A|B|C|D --action halt|boot|restart-boot|restart-halt"
        echo "         --key local|secure|remote|remote-secure|off"
        echo "         --ram 128K|256K|512K|1|2|4|8|14|saved (default 2 MB)"

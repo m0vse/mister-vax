@@ -136,6 +136,20 @@ class LauncherTest(unittest.TestCase):
                 self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
                 self.assertEqual(ET.parse(launcher).findall('file')[1].get('path'), str(pack))
 
+                shared = disk.parent/'shared.dsk'
+                pack.rename(shared)
+                self.assertEqual(run('disk', disk.name, '--target', shared.name, '--db1', 'permit').returncode, 0)
+                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                self.assertEqual(ET.parse(launcher).findall('file')[2].get('path'), str(shared))
+                self.assertEqual(run('disk', shared.name, '--db0', 'permit').returncode, 0)
+                self.assertEqual(stream.read(), f'load_core {launcher}\n'.encode())
+                self.assertEqual(ET.parse(launcher).findall('file')[1].get('path'), str(shared))
+                self.assertNotEqual(run('disk', shared.name, '--target', shared.name).returncode, 0)
+                (target_dir/shared.name).touch()
+                self.assertNotEqual(run('disk', shared.name, '--db0', 'permit').returncode, 0)
+                self.assertIsNone(stream.read())
+                self.assertEqual(shared.stat().st_size, 242606*512)
+
                 # Simulate Main holding S0 open. No UART or real FIFO is used.
                 for tool in ('fuser', 'flock'):
                     executable = root/tool
