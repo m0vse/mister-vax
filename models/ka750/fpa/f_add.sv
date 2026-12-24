@@ -1,3 +1,17 @@
+// Five conditional shifts normalize a nonzero significand. The zero
+// result is handled by the caller and has no meaningful exponent.
+module ka750_normalize(input [31:0] value, output [31:0] normalized,
+                       output [4:0] distance);
+    wire [31:0] stage [0:5];
+    assign stage[0]=value;
+    for(genvar i=0;i<5;i=i+1) begin : shifts
+        localparam integer WIDTH=16>>i;
+        assign distance[4-i]=~|stage[i][31 -: WIDTH];
+        assign stage[i+1]=distance[4-i] ? stage[i]<<WIDTH : stage[i];
+    end
+    assign normalized=stage[5];
+endmodule
+
 // VAX F_floating. The sign and excess-128 exponent are in the low
 // word, followed by 23 fraction bits in VAX word order. Round a tie
 // away from zero. Arithmetic exceptions are separate from the data.
@@ -21,21 +35,15 @@ module ka750_f_add(
     wire sticky=(shifted<<distance)!=small_mantissa;
     wire [27:0] aligned=lo==0 ? 0 : shifted | {27'b0,sticky};
     wire [27:0] sum=sa==sb ? big+aligned : big-aligned;
+    wire [31:0] left_sum;
+    wire [4:0] shift_count;
+    ka750_normalize normalize_sum({sum[26:0],5'b0},left_sum,shift_count);
     reg [27:0] normalized;
     reg [24:0] rounded;
     integer exponent;
     always @* begin
-        normalized=sum;
-        exponent={24'b0,hi};
-        if(sum[27]) begin
-            normalized=sum>>1;
-            exponent=exponent+1;
-        end else begin
-            for(integer k=0;k<27;k=k+1) if(!normalized[26]) begin
-                normalized=normalized<<1;
-                exponent=exponent-1;
-            end
-        end
+        normalized=sum[27] ? sum>>1 : {1'b0,left_sum[31:5]};
+        exponent=integer'(hi)+(sum[27] ? 1 : -integer'(shift_count));
         rounded={1'b0,normalized[26:3]}+normalized[2];
         if(rounded[24]) begin
             rounded=rounded>>1;
@@ -99,16 +107,13 @@ module ka750_emodf(input [31:0] a,b,input [7:0] extension,
     assign overflow=mantissa!=0 && (power>33 ||
                     (power==33 && mantissa[31]) ||
                     whole>(negative ? 32'h80000000 : 32'h7fffffff));
-    reg [31:0] norm;
+    wire [31:0] norm;
+    wire [4:0] shift_count;
+    ka750_normalize normalize_fraction(split[31:0],norm,shift_count);
     integer exp;
     reg [24:0] rounded;
     always @* begin
-        norm=split[31:0];
-        exp=128+(power<0 ? integer'(power) : 0);
-        for(integer k=0;k<32;k=k+1) if(!norm[31]) begin
-            norm=norm<<1;
-            exp=exp-1;
-        end
+        exp=128+(power<0 ? integer'(power) : 0)-integer'(shift_count);
         rounded={1'b0,norm[31:8]}+norm[7];
         if(rounded[24]) begin
             rounded=rounded>>1;

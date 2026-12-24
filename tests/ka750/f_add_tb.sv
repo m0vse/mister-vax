@@ -45,7 +45,17 @@ module f_add_tb;
                 $fatal(1,"EMODF %h %h %h got %h %h %b",x,ext,y,integral,fraction,{emod_v,emod_u});
         end
     endtask
+    reg [31:0] significand;
+    wire [31:0] normalized;
+    wire [4:0] distance;
+    ka750_normalize normalize(significand,normalized,distance);
     initial begin
+        for(integer i=0;i<32;i=i+1) begin
+            significand=32'hffffffff>>i;
+            #1;
+            if(distance!==i[4:0] || normalized!==(significand<<i))
+                $fatal(1,"normalize input=%h shift=%d result=%h",significand,distance,normalized);
+        end
 `ifdef EMOD_VECTORS
         `include "emod_vectors.vh"
 `endif
