@@ -20,7 +20,7 @@ class DecodeRecoveryTest(unittest.TestCase):
                 originals[name]=(target/'rom'/name).read_text().split()
             report=install(target)
             indices={int(row['index'],16) for row in report['entries']}
-            self.assertEqual(len(indices),776)
+            self.assertEqual(len(indices),824)
             self.assertEqual({i>>3 for i in indices},{int(r['opcode'],16) for r in catalog()['instructions']})
             for name,before in originals.items():
                 after=(target/'rom'/name).read_text().split()
@@ -44,6 +44,13 @@ class DecodeRecoveryTest(unittest.TestCase):
         self.assertEqual(entries[0xc4*8+4],(0x2a7,1))
         self.assertEqual(entries[0x7a*8+6],(0x4,1))
         self.assertEqual(entries[0x7a*8+4],(0x18,1))
+        # MPRCHM.MIC p.884; IRD counter 1 dispatches MTPR, and MFPR
+        # selects the documented FPA entry only when FPA ENABLED L is low.
+        self.assertEqual(entries[0xda*8+3],(0x100,0))
+        self.assertEqual(entries[0xda*8+7],(0x390,1))
+        self.assertEqual(entries[0xdb*8+3],(0x398,1))
+        self.assertEqual(entries[0xdb*8+1],(0x3c5,1))
+        self.assertEqual(entries[0xbc*8+7],(0x3f8,1))
 
     def test_rejects_a_control_store_with_different_target_words(self):
         words=[0]*6144

@@ -812,6 +812,16 @@ def prepare(model):
         if path.name == 'sparbsarray.v':
             text = repair_spa_stack(text)
         if path.name == 'srk.v':
+            # DC614 Table 3 p.325: the second group of eight rotator
+            # codes repeats the BCD and ASCII sign status decode.
+            text=replace_once(text,"6'b0101zz: sta_h <= asciisign_h;",
+                "6'b0101zz: sta_h <= asciisign_h;\n            6'b0110zz: sta_h <= bcdsign_h;\n            6'b0111zz: sta_h <= asciisign_h;")
+            # DC614 Tables 3 and 4 (pp.324,326): field crosses a
+            # longword only when the full sum of PL<4:0> and SL exceeds
+            # 32. Preserve its seventh bit for the 63+31 boundary.
+            text=replace_once(text,"wire [5:0] vield_add_h = {1'b0, pl_q[4:0]}+sl_q;",
+                "wire [6:0] vield_add_h = {2'b0, pl_q[4:0]}+{1'b0,sl_q};")
+            text=replace_once(text,"vield_add_h >= 6'd32", "vield_add_h > 7'd32")
             # DC614 p.317: only PL/SL readback drives SBUS; otherwise
             # the SRK releases the bus even before either latch is used.
             text = replace_once(text, 'output reg [7:0] sbus_out_h',

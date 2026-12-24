@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 
 from build_mister import ROOT, PROJECT
+from check_rom_console import build_verilator
 
 
-def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000):
+def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000, require_rom_copy=False):
     catalog=json.loads((ROOT/'firmware/cartridges.json').read_text())['cartridges']
     entries=[entry for entry in catalog if entry['file']==tape_name and entry['raw_tu58']]
     if len(entries)!=1:
@@ -25,25 +25,13 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000):
     inputs=json.loads(inputs_path.read_text())
     if 'boot_roms' not in inputs:
         raise ValueError('Prepare the project with the MS750 bootstrap ROMs first')
-    bench=ROOT/'tests/ka750/mister_rom_console_tb.sv'
-    fingerprint=hashlib.sha256(inputs_path.read_bytes()+bench.read_bytes())
-    for dependency in ('front_panel_emu_tb.sv','mister_ddram_model.sv','support/mister_pll_model.sv'):
-        fingerprint.update((bench.parent/dependency).read_bytes())
-    fingerprint=fingerprint.hexdigest()[:16]
-    build=Path(tempfile.gettempdir())/('mister-native-boot-'+fingerprint)
-    exe=build/'Vmister_rom_console_tb'
-    if not reuse or not exe.exists():
-        build.mkdir(exist_ok=True)
-        command=['verilator','--binary','--timing','-Wno-fatal','--top-module','mister_rom_console_tb',
-                 '--Mdir',str(build),'-j','4','-DKA750_ROM','-I'+str(PROJECT/'vax/inc'),
-                 '-I'+str(PROJECT),'-I'+str(bench.parent),str(bench)]
-        command.extend(str(PROJECT/source) for source in inputs['source_files'])
-        with (report/'compile.log').open('w') as log:
-            subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=600)
+    exe=build_verilator(report,reuse=reuse)
     log_path=report/'execution.log'
     command=[str(exe),'+VAX_BOOT_TAPE='+str(tape_hex),f'+VAX_BOOT_BUDGET={budget}']
     if checkpoint:
         command.append('+VAX_BOOT_CHECKPOINT')
+    if require_rom_copy:
+        command.append('+VAX_BOOT_REQUIRE_COPY')
     if trace:
         command.append('+VAX_BOOT_TRACE')
     with log_path.open('w') as log:
@@ -54,7 +42,8 @@ def run(tape_name, reuse=False, checkpoint=False, trace=False, budget=50000000):
     evidence={'source_revision':inputs['source_revision'],'tape':tape_name,'tape_sha256':digest,
               'returncode':result.returncode,'probe_completed':bool(summary),
               'xb_tb_parity_completed':'BOOT CHECKPOINT:' in log,
-              'ms750_bootstrap_entered':'BOOT PROM ENTRY:' in log}
+              'ms750_bootstrap_entered':'BOOT PROM ENTRY:' in log,
+              'ms750_rom_copy_verified':'BOOT COPY VERIFIED:' in log}
     if summary:
         evidence.update(microcycles=int(summary[1]),control_store=summary[2],
                         tape_reads=int(summary[3]),transcript=summary[4].strip())
@@ -69,5 +58,6 @@ if __name__=='__main__':
     parser.add_argument('--reuse',action='store_true')
     parser.add_argument('--checkpoint',action='store_true')
     parser.add_argument('--trace',action='store_true')
+    parser.add_argument('--require-rom-copy',action='store_true')
     parser.add_argument('--budget',type=int,default=50000000)
-    args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget)
+    args=parser.parse_args();run(args.tape,args.reuse,args.checkpoint,args.trace,args.budget,args.require_rom_copy)

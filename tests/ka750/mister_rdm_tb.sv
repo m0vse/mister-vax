@@ -68,6 +68,26 @@ always @(posedge dut.b_clock) if(range_mode && diagnostic_active && $test$plusar
     dut.machine.timer_device.transfer,dut.machine.timer_device.sr,dut.machine.timer_device.tr,dut.machine.timer_device.vp,
     dut.machine.timer_device.run,dut.machine.timer_device.iicr,dut.machine.timer_service,dut.machine.timer_int_l,
     dut.machine.ubi_int_pending_l,dut.machine.dpm.msid_instance.but_instance.but_h);
+always @(posedge dut.m_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") && native_start==10'h07c)
+ $display("ACLO CS=%h RDCTRL=%h MSEQ=%b RTUT=%b MISC=%h SYNC=%b PREV=%b GATE=%b SPFI=%b PEND=%b IPL=%h RAWINT=%b",
+    dut.machine.cs_address,dut.machine.rd_control,dut.machine.mseq_init_l,dut.machine.ubi_rtut_dinh_l,
+    dut.machine.ubi_misc,dut.machine.sync_aclo_h,dut.machine.power_fail.previous_aclo_h,dut.machine.power_fail.init_time_l,
+    dut.machine.spfi_l,dut.machine.psl_device.power_pending,dut.machine.psl_device.ipl,dut.machine.int_pending_l);
+always @(posedge dut.b_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") &&
+    native_start>=10'h08f && native_start<=10'h098 &&
+    (dut.machine.dpm.dc610_ccc_instance.cc_ctrl_h==4'hc || dut.machine.dpm.dc610_ccc_instance.cc_ctrl_h==4'he))
+ $display("CCC CC CS=%h IR=%h CTL=%h SIZE=%b WB=%h NATIVE=%b PSW=%b OLD=%b CC1=%b CC2=%b NEW=%b",
+    dut.machine.cs_address,dut.machine.dpm.dc610_ccc_instance.ir_h,dut.machine.dpm.dc610_ccc_instance.cc_ctrl_h,
+    dut.machine.dpm.dc610_ccc_instance.d_size_h,dut.wbus,!dut.machine.dpm.dc610_ccc_instance.comp_h,
+    dut.machine.dpm.dc610_ccc_instance.dz_psw_h,dut.machine.dpm.dc610_ccc_instance.cc_h,
+    dut.machine.dpm.dc610_ccc_instance.cc_op1_h,dut.machine.dpm.dc610_ccc_instance.cc_op2_h,dut.machine.dpm.dc610_ccc_instance.cc_d_h);
+always @(dut.m_clock) if(range_mode && diagnostic_active && $test$plusargs("MIC_TRACE") && native_start==10'h065)
+ $display("USTK CS=%h M=%b P1=%b PTR=%h A=%h IN=%h OUT=%h JS=%b DEC=%b SEL=%b NEXT=%h",
+    dut.machine.cs_address,dut.m_clock,dut.machine.dpm_phase1,
+    dut.machine.dpm.msid_instance.MSQ.ustkptr_h,dut.machine.dpm.msid_instance.ustk_addr_h,
+    dut.machine.dpm.msid_instance._cs_addr_h,dut.machine.dpm.msid_instance.ustk_q_h,
+    dut.machine.dpm.msid_instance.MSQ._jsr_h,dut.machine.dpm.msid_instance.MSQ.dec_ret_h,
+    dut.machine.dpm.msid_instance.MSQ.am_ret_h,dut.machine.dpm.msid_instance.MSQ.next_h);
 always @(posedge dut.CLK_VIDEO)if(dut.video_tape_motion)video_tape_motion_seen=1;
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
  $display("MIC M EDGE CS=%04h CF=%02h ACTIVE=%02h PTR=%02h B=%0d M=%0d UTRAP=%b LATCH=%b VECTOR=%h",

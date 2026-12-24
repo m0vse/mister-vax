@@ -395,3 +395,29 @@ bootstrap ROM (PC F207BC). It then returned to the console with
 `00000001 06`, before any TU58 request. The checkpoint regression
 requires the completed XB/TB parity sequence; instruction tracing of the
 bootstrap continues separately.
+
+The ACLO synchronizer now preserves the simultaneous UBI03 E17 / UBI14
+E132 transition when RSBC enables the E30/E65 pulse path at the edge
+retiring ACLO. ECKAB 07C independently passes; CI requires 075–07C.
+The ROM console and bootstrap-checkpoint jobs share the pinned
+Verilator executable, with an input/bench fingerprint. The normal
+console regression completed locally in 32 seconds of simulation.
+The original Icarus invocation remains available for four-state checks.
+
+Qualifying PREFETCH DEL with the existing FPGA request-spacing signal
+prevents a completed RAM write from being misclassified as a new XB fill.
+The original bootstrap transfer now copies all 1024 preserved MS750 ROM
+bytes into CMI-backed RAM at FA00–FDFF. CI checks every doubleword after
+the first instruction fetch from this relocated bootstrap. MTPR's original
+IRDX CNT1 entry is 0390 (CMT098 MPRCHM.MIC p.853/884); the six documented
+MPRCHM opcode rows are now recovered alongside the INTLOG table. The
+bootstrap executes MTPR and currently encounters a microstack return
+address discrepancy (039D rather than 0393).
+
+SRK Table 3/4, pp.324–326, specifies a full-width sum greater than 32
+for field crossing, and repeats the BCD/ASCII sign decodes in both
+rotator-code groups. Native test 0A1 passes with the field sum corrected;
+all 4096 PL/SL combinations and all sign status input patterns are checked.
+The DCS selects the 1800–1FFF region (ECKAB 065 jumps to 1AAA while the
+RDM independently sequences its store). The expanded address-select unit
+check also verifies that the PCS range at 2000 releases the DCS.

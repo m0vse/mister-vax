@@ -1,6 +1,6 @@
 {
-  "source": "CMT098 INTLOG.MIC .OCODE tables, printed pp.245\u2013257; target routines pp.208\u2013244; OSR.MIC OS.RED/MOD/WRT2/QRED; IE.BAD.IRD printed p.918 (PDF p.923); MP01024 DPM18",
-  "scope": "Complete INTLOG.MIC native IRDX table; other instruction groups remain upstream/unverified. A recovered dispatch is not evidence of execution support.",
+  "source": "CMT098 INTLOG.MIC .OCODE tables, printed pp.245\u2013257; target routines pp.208\u2013244; OSR.MIC OS.RED/MOD/WRT2/QRED; IE.BAD.IRD printed p.918 (PDF p.923); MP01024 DPM18; CMT098 MPRCHM.MIC .OCODE table p.884, MTPR p.853, MFPR p.870, CHMX pp.880\u2013881.",
+  "scope": "Complete INTLOG.MIC and MPRCHM.MIC native IRDX tables; other opcode groups remain upstream/unverified. Dispatch recovery alone does not establish execution support.",
   "target_signature_source": "Pinned physical ROM, not an independent transcription of the microinstruction words",
   "target_words": {
     "0004": "086403a41bd804704100",
@@ -71,6 +71,13 @@
     "0301": "4ad2e5e01b0d8c700100",
     "0305": "4b52e5e01b0d8c700100",
     "0309": "c8728157b7d984700456",
+    "0390": "885259247b042070cdac",
+    "0398": "885259247b042070cdac",
+    "03c5": "1800c370030090700398",
+    "03c6": "185dc370030004700e63",
+    "03c7": "d85dc370030084700ebc",
+    "03c8": "d85dc370030104700ebc",
+    "03c9": "985dc370030184700ebc",
     "03f8": "186bc370030384700f56"
   },
   "instructions": [
@@ -1986,6 +1993,130 @@
         false
       ],
       "mnemonic": "CVTLW"
+    },
+    {
+      "opcode": "bc",
+      "cmt_page": 884,
+      "targets": [
+        [
+          966,
+          966
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "CHMK"
+    },
+    {
+      "opcode": "bd",
+      "cmt_page": 884,
+      "targets": [
+        [
+          967,
+          967
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "CHME"
+    },
+    {
+      "opcode": "be",
+      "cmt_page": 884,
+      "targets": [
+        [
+          968,
+          968
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "CHMS"
+    },
+    {
+      "opcode": "bf",
+      "cmt_page": 884,
+      "targets": [
+        [
+          969,
+          969
+        ],
+        [
+          1016,
+          1016
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "CHMU"
+    },
+    {
+      "opcode": "db",
+      "cmt_page": 884,
+      "targets": [
+        [
+          920,
+          920
+        ],
+        [
+          238,
+          238
+        ]
+      ],
+      "load_osr": [
+        false,
+        false
+      ],
+      "mnemonic": "MFPR",
+      "fpa_targets": [
+        [
+          965,
+          965
+        ],
+        [
+          238,
+          238
+        ]
+      ]
+    },
+    {
+      "opcode": "da",
+      "cmt_page": 884,
+      "targets": [
+        [
+          256,
+          256
+        ],
+        [
+          912,
+          912
+        ]
+      ],
+      "load_osr": [
+        true,
+        false
+      ],
+      "mnemonic": "MTPR"
     }
   ]
 }

@@ -47,7 +47,7 @@ module rdm_control_file_tb;
         // produced by a microbranch, while the high address selects DCS.
         sequential=1;cs=14'h1802;#1;
         if(cf!==8'h67 || pointer!==3)$fatal(1,"DCS start pointer ignored");
-        microstep;
+        cs=14'h1aaa;microstep;
         if(cf!==8'h77 || pointer!==4 || word_value!==80'h89888786858483828180)
             $fatal(1,"DCS address followed CPU microbranch instead of incrementing");
         @(negedge clk);mclk=0;repeat(2)@(negedge clk);
@@ -56,6 +56,7 @@ module rdm_control_file_tb;
         put(16'hf801,5);put(16'hf800,8'h75);
         microstep;if(pointer!==0)$fatal(1,"Control-file DCS address clear ignored");
         cs=14'h0028;microstep;if(pointer!==0)$fatal(1,"DCS advanced outside DCS region");
+        cs=14'h2000;microstep;if(pointer!==0 || cf!==8'hff) $fatal(1,"DCS drove absent PCS range");
         $display("PASS: DCS host control-file readback and read-modify-write");
         $finish;
     end

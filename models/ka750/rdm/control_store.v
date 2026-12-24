@@ -24,7 +24,9 @@ module rdm_control_store(
     assign host_control_file=store[pointer][87:80];
     assign write_valid = address==16'hf800 || address==16'hf801;
     // Trace mode uses this RAM for history rather than driving micro-orders.
-    wire selected = cs_address[13:6]==8'h60 && !trace_enable;
+    // ECKAB 065 explicitly branches within the 1800–1FFF CCS hole
+    // while the RDM continues its independent 64-word sequence.
+    wire selected = cs_address[13:11]==3'b011 && !trace_enable;
     // KA750 TD section 2.3: the RDM sequences DCS independently of the
     // CPU address generator. The CPU address still selects the DCS region.
     wire [5:0] execution_address=sequential_execution ? pointer : cs_address[5:0];

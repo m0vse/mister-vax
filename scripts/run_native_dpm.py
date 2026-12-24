@@ -139,6 +139,7 @@ def main():
     parser.add_argument('--shard', type=int, choices=range(3), help='Run one of the three CI required-span groups')
     parser.add_argument('--trace', action='store_true')
     parser.add_argument('--reuse', action='store_true')
+    parser.add_argument('--jobs', type=int, default=2, help='Independent native diagnostic spans to run in parallel')
     parser.add_argument('--mic-board', action='store_true', help='Use original MIC board cartridge BE-S030M-DE')
     parser.add_argument('--phase-offset', type=int, default=0, help='Delay command entry by this number of host clock cycles')
     parser.add_argument('--repeat', type=int, default=1, help='Repeat a bounded diagnostic command in one monitor session')
@@ -146,6 +147,7 @@ def main():
     parser.add_argument('--ddr-seed', type=int, help='Seed deterministic DDR wait-state and response-latency variation')
     parser.add_argument('--timeout', type=int, default=3600)
     args = parser.parse_args()
+    if args.jobs<1: parser.error('--jobs must be positive')
     if args.required:
         if args.start is not None or args.end is not None or args.phase_offset or args.repeat!=1 or args.real_tape_timing or args.ddr_seed is not None:
             parser.error('Use --required or an explicit span')
@@ -183,7 +185,7 @@ def main():
         fingerprint.update(b'MIC_REAL_TAPE_TIMING')
     output = Path(tempfile.gettempdir())/('mister-native-dpm-'+fingerprint.hexdigest()[:16])
     exe = output/'Vmister_rdm_tb' if args.reuse else compile_monitor(output,args.real_tape_timing)
-    with ThreadPoolExecutor(max_workers=min(2,len(spans))) as pool:
+    with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,args.ddr_seed) for start,end in spans]
         results = [future.result() for future in pending]

@@ -23,6 +23,7 @@ def run_tb(top, sources):
 run_tb('components_tb', [ROOT/'tests/ka750/components_tb.v'] + sorted((rtl/'src/logic_ic').glob('*.v')))
 run_tb('utr_tb_hit_tb', [ROOT/'tests/ka750/utr_tb_hit_tb.v', rtl/'src/mic/utr/utr.v'])
 run_tb('utr_vector_tb', [ROOT/'tests/ka750/utr_vector_tb.v', rtl/'src/mic/utr/utr.v'])
+run_tb('srk_field_status_tb', [ROOT/'tests/ka750/srk_field_status_tb.v', rtl/'src/dpm/srk/srk.v'])
 run_tb('ccc_arithmetic_trap_tb', [ROOT/'tests/ka750/ccc_arithmetic_trap_tb.v', rtl/'src/dpm/ccc/ccc.v'])
 run_tb('sac_ird_counter_tb', [ROOT/'tests/ka750/sac_ird_counter_tb.v', rtl/'src/dpm/sac/sac.v'])
 run_tb('sac_service_vector_tb', [ROOT/'tests/ka750/sac_service_vector_tb.v', rtl/'src/dpm/sac/sac.v'])
@@ -87,8 +88,12 @@ initial begin
  busy=0;cmip=1;#2;
  if(req !== 4'b1011) $fatal(1,"CMK CMI-in-progress gate");
  cmip=0;busreq=0;
+ // A retiring memory completion cannot start a new prefetch delay.
+ status=1;pl=0;tick;
+ if(delayed !== 0) $fatal(1,"new prefetch reclassified an old completion");
+ status=0;tick;
  // Prefetch delay has asynchronous clear, not a clock-enabled hold.
- pl=0;tick;
+
  if(delayed !== 4'b1111) $fatal(1,"prefetch delay did not set");
  pl=1;#2;
  if(delayed !== 0) $fatal(1,"prefetch delay did not asynchronously clear");

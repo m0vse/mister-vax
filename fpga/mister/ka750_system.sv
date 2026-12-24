@@ -256,7 +256,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire sync_aclo_h,spfi_l;
     ka750_power_fail power_fail(.host_clk(host_clk),.m_clk_l(m_clk_l),.reset(reset),
         .dc_low(dc_low),.mseq_init_l(mseq_init_l),.received_aclo_h(rd_control[7]),
-        .rtut_dinh_l(ubi_rtut_dinh_l),.sync_aclo_h(sync_aclo_h),.spfi_l(spfi_l));
+        .rtut_dinh_l(ubi_rtut_dinh_l),.rtut_dinh_request_h(mic_utrap_l && (!rsbc_l || !rtut_l)),
+        .sync_aclo_h(sync_aclo_h),.spfi_l(spfi_l));
     ka750_psl psl_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.cs_wctrl_h(control_word[30:25]),
         .wbus_h(resolved_wbus),.wbus_out_h(psl_wbus),.proc_init_l(proc_init_l),

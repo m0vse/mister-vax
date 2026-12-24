@@ -83,6 +83,9 @@ wire _seq_pref_clear_h;
     `endif
 `endif
 
-`FF_RESET_P(b_clk_l, _seq_pref_clear_h, prefetch_h, prefetch_del_h)
+// Keep the experimental FPGA request-spacing qualification ahead of
+// the prefetch delay as well as ADD REG ENA. A newly asserted prefetch
+// must not reclassify an outstanding write completion as an XB fill.
+`FF_RESET_P(b_clk_l, _seq_pref_clear_h, (prefetch_h & status_valid_l), prefetch_del_h)
 `JKFF_P(b_clk_l, _seq_add_j_h, reset_add_ena_h, add_reg_ena_h)
 `JKFF_P(b_clk_l, _seq_inval_j_h, snapshot_cmi_l, inval_check_h)

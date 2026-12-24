@@ -26,6 +26,9 @@ module mister_rom_console_tb;
                           dut.machine.mic.ADP.ADD1.pc_q_h,dut.machine.mic.ADP.ADD0.pc_q_h};
     string boot_tape_path;
     reg [7:0] boot_tape[0:262143];
+    reg [31:0] expected_boot_rom[0:511];
+    reg require_rom_copy=0,copy_checked=0,copy_verified=0;
+    integer copy_word,copy_errors,rom_offset;
     always @(negedge clk) begin
         if(dut.reset || dut.boot_reset || dut.test_reset) previous_tx=dut.console_tx_toggle;
         else if(previous_tx!=dut.console_tx_toggle) begin
@@ -50,6 +53,25 @@ module mister_rom_console_tb;
             if(probe_pc>=32'h00f20400 && probe_pc<32'h00f20800 && !bootstrap_seen) begin
                 bootstrap_seen=1;
                 $display("BOOT PROM ENTRY: PC=%h M=%0d",probe_pc,probe_cycles);
+            end
+            // The final copy write can still be retiring at 0855. Verify
+            // DDR after the first instruction fetch from the relocated PROM.
+            if(bootstrap_seen && dut.machine.dpm_fetch && probe_pc>=32'hfa00 &&
+               probe_pc<32'hfe00 && !copy_checked) begin
+                copy_errors=0;
+                rom_offset=dut.hps_io.controls[18] ? 256 : 0;
+                for(copy_word=0;copy_word<128;copy_word=copy_word+1)
+                    if(ddr.memory[32'h1f40+copy_word] !==
+                      {expected_boot_rom[rom_offset+2*copy_word+1],expected_boot_rom[rom_offset+2*copy_word]}) begin
+                        copy_errors=copy_errors+1;
+                        if(copy_errors<=8)
+                            $display("BOOT COPY WRONG byte=%h DDR=%h expected=%h%h",32'hfa00+copy_word*8,
+                                ddr.memory[32'h1f40+copy_word],expected_boot_rom[rom_offset+2*copy_word+1],
+                                expected_boot_rom[rom_offset+2*copy_word]);
+                    end
+                copy_checked=1;copy_verified=copy_errors==0;
+                if(copy_verified) $display("BOOT COPY VERIFIED: all 1024 preserved ROM bytes in CMI RAM");
+                else $display("BOOT COPY MISMATCH: %0d doublewords",copy_errors);
             end
             if(bootstrap_seen && boot_detail)
                 $display("BOOT PROM TRACE M=%0d CS=%h PC=%h IR=%h FETCH=%b WB=%h MB=%h WCTRL=%h BUS=%h",
@@ -123,6 +145,29 @@ module mister_rom_console_tb;
           dut.machine.mic.UTR.func_latch_ena_h,dut.machine.mic.UTR.add_reg_ena_l,dut.machine.mic.UTR.add_reg_ena_del_h,
           dut.machine.mic.UTR.exam_tb_err_h,dut.machine.mic.tb_tag_perr_h,dut.machine.mic.tb_data_perr_h,
           dut.machine.mic.UTR._per_q_h,dut.machine.mic_utrap_l);
+    always @(posedge clk) if(bootstrap_seen && boot_detail && probe_pc<32'h00f20480 && probe_pc>=32'h00f20400) begin
+        if(dut.machine.memory_control.request && dut.machine.memory_control.ready)
+            $display("BOOT ROM READ CS=%h PC=%h ADDR=%h DATA=%h",dut.cs,probe_pc,
+                {dut.machine.memory_control.word_address,2'b00},dut.machine.memory_control.read_data);
+        if(dut.machine.cpu_ram_request && dut.machine.cpu_ram_ready && dut.machine.cpu_ram_write)
+            $display("BOOT RAM WRITE CS=%h PC=%h ADDR=%h DATA=%h BE=%b",dut.cs,probe_pc,
+                {dut.machine.cpu_ram_address,2'b00},dut.machine.cpu_ram_data,dut.machine.cpu_ram_be);
+    end
+    always @(dut.b_clock) if(bootstrap_seen && boot_detail && probe_pc<32'h00f20430 && probe_pc>=32'h00f20400)
+        $display("BOOT COPY XB CS=%h PC=%h B=%b P1=%b PAD=%h SEL=%b LD=%b%b REQ=%b FILL=%b RESET=%b%b PRE=%b PREDEL=%b PRECYC=%b STATUS=%b AREG=%b CYC=%b CLKSEL=%b XSTALL=%b DBSEL=%b WBUS=%h",
+          dut.cs,probe_pc,dut.b_clock,dut.machine.mic.PRK.phase_1_h,dut.machine.mic.pad_h,
+          dut.machine.mic.PRK.xb_sel_h,dut.machine.mic.PRK.xb0_ldd_h,dut.machine.mic.PRK.xb1_ldd_h,
+          dut.machine.mic.PRK.xb_req_h,dut.machine.mic.PRK.fill_xb_req_h,dut.machine.mic.PRK.reset_xb0_ldd_h,dut.machine.mic.PRK.reset_xb1_ldd_h,
+          dut.machine.mic.PRK.prefetch_h,dut.machine.mic.PRK.prefetch_del_h,dut.machine.mic.PRK.prefetch_cyc_h,dut.machine.mic.PRK.status_val_h,
+          dut.machine.mic.PRK.add_reg_ena_h,dut.machine.mic.PRK.cyc_in_prog_h,dut.machine.mic.clk_sel_h,dut.machine.mic.PRK.xb_stall_h,
+          dut.machine.mic._adk_dbus_sel_h,dut.wbus);
+    always @(dut.m_clock) if(bootstrap_seen && boot_detail && dut.machine.dpm.instruction_h==8'hda)
+        $display("BOOT USTK CS=%h M=%b P1=%b PTR=%h A=%h IN=%h LO=%h HI=%h JS=%b DEC=%b SEL=%b NEXT=%h",
+          dut.cs,dut.m_clock,dut.machine.dpm_phase1,dut.machine.dpm.msid_instance.MSQ.ustkptr_h,
+          dut.machine.dpm.msid_instance.ustk_addr_h,dut.machine.dpm.msid_instance._cs_addr_h,
+          dut.machine.dpm.msid_instance.ustk_q_h,dut.machine.dpm.msid_instance._cs_addr_ustk_h,
+          dut.machine.dpm.msid_instance.MSQ._jsr_h,dut.machine.dpm.msid_instance.MSQ.dec_ret_h,
+          dut.machine.dpm.msid_instance.MSQ.am_ret_h,dut.machine.dpm.msid_instance.MSQ.next_h);
     function contains(input string needle);
         integer i;
         begin
@@ -202,6 +247,8 @@ module mister_rom_console_tb;
         boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         boot_detail=$test$plusargs("VAX_BOOT_TRACE");
         checkpoint_only=$test$plusargs("VAX_BOOT_CHECKPOINT");
+        require_rom_copy=$test$plusargs("VAX_BOOT_REQUIRE_COPY");
+        if(boot_probe) $readmemh("rom/ka750_boot.hex",expected_boot_rom);
         if($value$plusargs("VAX_BOOT_BUDGET=%d",boot_host_budget)) begin end
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
         if(boot_probe) mount_boot_tape;
@@ -215,10 +262,12 @@ module mister_rom_console_tb;
         if(boot_probe) begin
             transcript="";probe_active=1;
             key("B");key(13);
-            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen);pixels=pixels+4096)
+            for(pixels=0;pixels<boot_host_budget && !contains(">>>") && !contains("BOOT58") && !(checkpoint_only && checkpoint_seen && (!require_rom_copy || copy_checked));pixels=pixels+4096)
                 repeat(4096) @(negedge clk);
             if(checkpoint_only && !checkpoint_seen)
                 $fatal(1,"Original ROM did not complete the XB and TB group parity comparisons: %s",transcript);
+            if(require_rom_copy && !copy_verified)
+                $fatal(1,"Original ROM did not copy the complete MS750 bootstrap into RAM");
             $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
                 probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
             $finish;
