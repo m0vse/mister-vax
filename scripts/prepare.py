@@ -344,8 +344,12 @@ def repair_prk_prefetch(text):
     # Match the FPGA request-spacing qualification in cycseq.vh when
     # latching an address for a new memory request. Otherwise a retiring
     # prefetch can lock the next PC even while ADD REG ENA is inhibited.
+    # DC624 pp.279-280, DC609 p.20. On the sampled FPGA clock a PA
+    # operation sourcing ADD can first assert J at the very edge where
+    # K retires it. Suppress that late acquisition, preserving release
+    # of an existing hold and the independent UTRAP and MEM REQ terms.
     return replace_once(text,'((pa_bus_req_h & prefetch_l) | mem_req_h );',
-                        '((pa_bus_req_h & prefetch_l) | (mem_req_h & status_valid_l) );')
+                        '((pa_bus_req_h & prefetch_l & ~m_clk_en_h) | (mem_req_h & status_valid_l) );')
 
 
 def repair_ccs_rom_select(text):

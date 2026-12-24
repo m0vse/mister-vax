@@ -127,3 +127,34 @@ The full 06B runner retains its 31 address patterns, 124 original comparisons,
 request-guard counterexample. `reports/diagnostics/prefetch/` now also contains
 `protocol.csv`, per-fault protocol CSVs and a decoded overlap witness in JSON.
 No baseline SRAM or expected diagnostic value is supplied by the observer.
+
+## Address latch at PA request completion
+
+The ROM console sequence below runs MTPR R7,TBIS followed by HALT.
+The second HALT at the invalidated address makes an erroneous change
+of control flow observable without relying on uninitialised RAM.
+
+```text
+D/P 2000 003A57DA
+D/P 6000 0
+D/G 7 6000
+D/G E 1F000
+S 2000
+```
+
+The old sampled design and physical 18829f3 both stopped at 6001.
+The CPU should halt at 2004. In the RTL, microaddress 0E94 sources VA
+and writes TB. Phase one leaves LATCH MA clear. At the final falling
+B CLK L both J and K asserted, acquiring a hold on 6000. At 0E78 the
+address multiplexer selected PC correctly, but the held output fed
+6000 back to PC instead of 2003.
+
+[DC624 pp.279–280](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-PRK-DC624.pdf)
+describes the J/K logic and M-clock release.
+[DC609 p.20](https://pbx.sh/files/comet/EK-GA750-RM-001/EK-GA750-RM-001-ADD-DC609.pdf)
+describes when the MA latch reopens. The sampled model qualifies
+the PA acquisition term with M CLK ENABLE low. This is a timing
+adaptation inferred from the trace. The printed J equation does
+not show that extra qualification. MEM REQ and UTRAP remain independent.
+The PRK unit test checks acquire, release and trap priority. The ROM
+console test checks the resulting instruction stream.

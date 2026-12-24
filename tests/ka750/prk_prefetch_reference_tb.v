@@ -88,6 +88,18 @@ module prk_prefetch_reference_tb;
         force dut.cyc_in_prog_h=1;
         clk=0;#1;clk=1;#1;
         if(dut.mmux_sel_s1_h!==0)$fatal(1,"Busy cycle allowed TB DATA to select MMUX");
+        // A PA request can acquire the MA latch before retirement.
+        // At retirement the hold must release, including when the
+        // preceding phase sourced VA directly and never set the hold.
+        force dut.prefetch_h=0;force dut.mem_req_h=0;force dut.pa_bus_req_h=1;
+        force dut.ma_sel_s1_h=1;force dut.ma_sel_s0_h=1;
+        force dut.phase_1_h=0;force dut.latched_utrap_h=0;
+        force dut.m_clk_en_h=0;#1;
+        if(dut._lma_j_h!==1)$fatal(1,"PA request could not acquire MA");
+        force dut.m_clk_en_h=1;#1;
+        if({dut._lma_j_h,dut._lma_k_h}!==2'b01)$fatal(1,"Retiring PA request reacquired MA");
+        force dut.utrap_h=1;#1;
+        if(dut._lma_j_h!==1)$fatal(1,"PA retirement suppressed trap");
         $display("PASS PRK prefetch request, XB selection and MA selection"); $finish;
     end
 endmodule

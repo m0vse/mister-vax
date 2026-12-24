@@ -686,6 +686,14 @@ module mister_rom_console_tb #(
         command("S 1000","00001006  06");
         command("E/G 0","00000000      89ABCDEF");
         command("E/G 8","00000008      0000EBA2");
+        // MTPR R7,TBIS followed by HALT. The PC must advance past
+        // the HALT, even when another HALT sits at the invalidated VA.
+        command("D/P 2000 003A57DA",">>>");
+        command("D/P 6000 0",">>>");
+        command("D/G 7 6000",">>>");
+        command("D/G E 1F000",">>>");
+        command("S 2000","00002004  06");
+        $display("PASS TBIS preserves the instruction stream");
         // A P0 instruction crosses into mapped execution after MTPR
         // #1,MAPEN. The first fetch must refill the TB before checking
         // protection. P0BR + 4*3F6 = 8021B89C, whose system PTE is at
