@@ -12,7 +12,7 @@ module ka750_operand(
     output reg [3:0] offset
 );
     wire first = but_code == 4 || but_code == 5;
-    wire increment = but_code == 6;
+    wire increment = but_code == 6 || (but_code == 1 && count < 2);
     wire load = increment || but_code == 7;
     wire [7:0] specifier = first ? stream[15:8] : load ? stream[7:0] : osr;
     wire pc_reg = specifier[3:0] == 15;

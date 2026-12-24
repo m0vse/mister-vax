@@ -90,13 +90,17 @@ module ka750_flow(
                 else if (op == 6'h22)
                     va <= va + 32'd4;
                 if (driven && word[77:76] != 3) begin
-                    if (word[49] || dr_shift) d <= wbus;
-                    if (shift_q && !word[48] &&
-                        (word[62:60] == 4 || word[62:60] == 1))
-                        q <= {q[30:0],1'b1};
-                    else if (shift_q && !word[48] && word[62:60] == 3)
-                        q <= {q[30:0],q[31]};
-                    else if (!shift_q && word[48]) q <= wbus;
+                    if (word[57:48] == 10'h047 || word[57:48] == 10'h0c7)
+                        q <= mbus;
+                    else begin
+                        if (word[49] || dr_shift) d <= wbus;
+                        if (shift_q && !word[48] &&
+                            (word[62:60] == 4 || word[62:60] == 1))
+                            q <= {q[30:0],1'b1};
+                        else if (shift_q && !word[48] && word[62:60] == 3)
+                            q <= {q[30:0],q[31]};
+                        else if (!shift_q && word[48]) q <= wbus;
+                    end
                     if (word[63:58] == 6'h2f) position <= wbus[4:0];
                 end
                 case (word[75:71])

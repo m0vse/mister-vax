@@ -260,6 +260,19 @@ def start_program(u):
         0x81a: u(1, but=3),
         0x832: u(0x722),
         0x722: u(0, but=4),
+        # OS.RED sources, then MOVL to register and next IRD1.
+        0x100: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
+        0x103: u(1, 0x2f, msrc=18, spw=3, rot=22, alp=0x125, size=3, but=1),
+        0x102: u(0x48e, msrc=23, data=(0x36 << 3) | 4, alp=0x25, size=3),
+        0x48e: u(1, 0x23, msrc=18, spw=3, alp=0xc7, size=3, but=1),
+        0x0f1: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 2, size=3,
+                 rot=22, alp=0x124, bus=0x1a, but=4),
+        # OS.MOD Rn, CNT0 with no new operand, then CCOP1.
+        0x110: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
+        0x243: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,
+                 rot=0x39, alp=0x100, bus=0x1a, but=4),
+        0x265: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,
+                 rot=0x39, alp=0x110, bus=0x1a, but=4),
         # One-byte NOP and privileged HALT, both entered after IRD1.
         0x3c0: imm(2, 1, 0x24, msrc=26, alp=0x100),
         2: u(0, but=4),

@@ -206,6 +206,15 @@ opcodes uses MS.NOP and MS.HALT (CMT098 pp.506–507). Both take two
 bytes in IRD1. MS.NOP backs up PC by one, while MS.HALT prepares the
 PC for console entry. Unknown opcodes stall and assert unsupported.
 
+The next program at 204 executes MOVL R5,R6, MOVL #42,R7 (decimal),
+MOVL #9234ABCD,R8 (hex) and HALT. The bench checks all three results,
+the negative flag in the saved PSL and the serial E/G 8 response. At
+214 the next program runs INCL R6, DECL R7 and HALT. The IRDx entries
+for these two unary operations inhibit the specifier load, preserving
+the register number. These tests use register destinations R0–R14 and
+the normal native dispatch table without FPD or FPA. They do not yet
+cover memory destinations, PC destinations or integer overflow traps.
+
 The physical test connects the CPU memory port through ka750_ddram to
 a simulated 2 MiB external DDR3 slave. It checks the last aligned
 longword, holds off commands and delays the read response. The bridge
@@ -237,9 +246,10 @@ The transmitter uses 8N1 with a configurable clock divisor. Ready stays
 low until the stop bit completes. The receiver supplies a one-byte
 valid/take interface. The test uses eight clocks per bit for speed.
 
-CI uses synthetic operations. The local run uses 493 rows from PDF pages
+CI uses synthetic operations. The local run uses 501 rows from PDF pages
 134–135, 137–138, 145–147, 152–156, 159–161, 164–171, 178–180, 182–183,
-188–190, 194–200, 202, 457, 506–507, 872–874, 923, 925, 930, 1134–1165.
+188–190, 194–200, 202, 210, 216, 218, 457, 506–507, 872–874, 923, 925, 930,
+1091–1092, 1102 and 1134–1165.
 The ambiguous glyphs at 09F6 and 0A2B were interpreted as ERRCOD
 (MSRC B) and the one at 088E as WX_S using the source operations.
 At 08C1 the printed destination is 0FE7. This differs from the local

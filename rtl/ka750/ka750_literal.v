@@ -79,7 +79,12 @@ module ka750_literal(
     always @* begin
         driven = 0;
         wbus = 0;
-        if (mr_sub) begin
+        // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
+        if (format_code == 0 && word[57:48] == 10'h047) begin
+            driven = 1; wbus = rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h0c7) begin
+            driven = 1; wbus = q;
+        end else if (mr_sub) begin
             driven = 1; wbus = mbus - rbus - carry_in;
         end else if (format_code == 0 && word[57:50] == 8'h07 && word[62:60] == 3) begin
             driven = 1; wbus = {mr_sum[30:0],mr_sum[31]};

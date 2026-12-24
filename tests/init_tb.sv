@@ -36,9 +36,25 @@ module init_tb;
     integer delay_count=0, transfers=0, instructions=0, inits=0;
     always @(posedge clk) begin
         if (processor_init) inits <= inits+1;
+        if (commit && address == 'h310 && instructions==7 && wbus !== 'h041f0008)
+            $fatal(1,"MOVL negative NZVC in saved PSL %h",wbus);
+        if (commit && engine.but_code==1 && ir=='hd0 &&
+            (engine.ird_count !== 0 || engine.dsize !== 2 || !engine.available))
+            $fatal(1,"MOVL destination decode %h",pc);
         if (commit && engine.but_code == 4) begin
-            if (pc !== 'h200+instructions || engine.stream[7:0] !== (instructions==0 ? 1 : 0))
-                $fatal(1,"IRD1 instruction %d PC %h stream %h",instructions,pc,engine.stream);
+            case (instructions)
+                0: check_fetch('h200,1);
+                1: check_fetch('h201,0);
+                2: check_fetch('h202,0);
+                3: check_fetch('h204,'hd0);
+                4: check_fetch('h207,'hd0);
+                5: check_fetch('h20a,'hd0);
+                6: check_fetch('h211,0);
+                7: check_fetch('h214,'hd6);
+                8: check_fetch('h216,'hd7);
+                9: check_fetch('h218,0);
+                default: $fatal(1,"unexpected IRD1");
+            endcase
             instructions <= instructions+1;
         end
     end
@@ -46,6 +62,10 @@ module init_tb;
     wire [31:0] memory_read_data;
     wire [7:0] lanes, burst;
     wire [28:0] location;
+    task check_fetch(input [31:0] expected_pc, input [7:0] opcode);
+        if (pc !== expected_pc || engine.stream[7:0] !== opcode)
+            $fatal(1,"IRD1 instruction %d PC %h stream %h",instructions,pc,engine.stream);
+    endtask
     wire [63:0] payload;
     wire busy = delay_count < 3;
     wire response = delay_count == 6;
@@ -64,20 +84,19 @@ module init_tb;
                 wr !== memory_write || burst !== 1 || delay_count>3)
                 $fatal(1,"DDR command %h",location);
             if (wr && !busy) begin
-                if (transfers==2 && lanes==8'h0f && location==29'h6000040)
-                    ram[64][31:0] <= payload[31:0];
-                else if (lanes !== 8'hf0 || location !== 29'h603ffff)
+                if (lanes !== (memory_address[2] ? 8'hf0 : 8'h0f))
                     $fatal(1,"DDR deposit lane %h at %h",lanes,location);
-                else ram[location[17:0]][63:32] <= payload[63:32];
+                if (memory_address[2]) ram[location[17:0]][63:32] <= payload[63:32];
+                else ram[location[17:0]][31:0] <= payload[31:0];
             end
         end
         if (memory_request) begin
             if (prefetch) begin
                 if (memory_write !== 0 || memory_address[1:0] !== 0) $fatal(1,"bad prefetch");
             end else begin
-                if (transfers>2 || commit !== 0 || memory_write !== (transfers!=1) ||
-                    memory_address !== (transfers==2 ? 32'h200 : 32'h001ffffc) ||
-                    (memory_write && memory_write_data !== (transfers==2 ? 32'd1 : 32'hdeadbeef)))
+                if (transfers>8 || commit !== 0 || memory_write !== (transfers!=1) ||
+                    memory_address !== (transfers>=2 ? 32'h200+4*(transfers-2) : 32'h001ffffc) ||
+                    (transfers==0 && memory_write_data !== 32'hdeadbeef))
                     $fatal(1,"bad transfer %h data %h",memory_address,memory_write_data);
                 if (memory_ready) transfers <= transfers+1;
             end
@@ -93,7 +112,7 @@ module init_tb;
         .data(rx_data), .valid(rx_valid), .*);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
         .memscr(32'b0), .memory_fault(1'b0), .caer(4'b0), .caer_write(), .force_parity(), .memory_lanes(),
-        .ird_address(11'b0), .ird_count(), .*);
+        .ird_count(), .*);
 
     reg seed=0, probe=0;
     reg [31:0] test_address=0;
@@ -112,7 +131,13 @@ module init_tb;
         "      G      00000005      1234ABCD",8'h0d,8'h0a,">>>D/P 1FFFFC DEADBEEF",8'h0d,8'h0a,">>>E/P 1FFFFC",8'h0d,8'h0a,
         "      P      001FFFFC      DEADBEEF",8'h0d,8'h0a,">>>D/P 200 1",8'h0d,8'h0a,
         ">>>S 200",8'h0d,8'h0a,8'h0d,8'h0a,"00000202  06",8'h0d,8'h0a,
-        ">>>C",8'h0d,8'h0a,8'h0d,8'h0a,"00000203  06",8'h0d,8'h0a,">>>"};
+        ">>>C",8'h0d,8'h0a,8'h0d,8'h0a,"00000203  06",8'h0d,8'h0a,
+        ">>>D/P 204 D05655D0",8'h0d,8'h0a,">>>D/P 208 8FD0572A",8'h0d,8'h0a,
+        ">>>D/P 20C 9234ABCD",8'h0d,8'h0a,">>>D/P 210 58",8'h0d,8'h0a,
+        ">>>S 204",8'h0d,8'h0a,8'h0d,8'h0a,"00000212  06",8'h0d,8'h0a,
+        ">>>E/G 8",8'h0d,8'h0a,"      G      00000008      9234ABCD",8'h0d,8'h0a,
+        ">>>D/P 214 57D756D6",8'h0d,8'h0a,">>>D/P 218 0",8'h0d,8'h0a,
+        ">>>S 214",8'h0d,8'h0a,8'h0d,8'h0a,"00000219  06",8'h0d,8'h0a,">>>"};
     localparam NBYTES = $bits(EXPECTED)/8;
     integer count=0, sample=0;
     reg [7:0] decoded;
@@ -321,6 +346,25 @@ module init_tb;
         command("C",21);
         if (instructions!=3 || pc !== 'h203 || inits!=2) $fatal(1,"CONTINUE result %h",pc);
         $display("PASS serial START and CONTINUE, DDR3 NOP/HALT/HALT, PCs 202 and 203");
+        // MOVL R5,R6 / MOVL #42,R7 / MOVL #9234ABCD,R8 / HALT.
+        command("D/P 204 D05655D0",5);
+        command("D/P 208 8FD0572A",5);
+        command("D/P 20C 9234ABCD",5);
+        command("D/P 210 58",5);
+        command("S 204",21);
+        if (instructions!=7 || pc !== 'h212 || inits!=3 || transfers!=7 ||
+            engine.scratch[30] !== 'h1234abcd || engine.scratch[31] !== 42 ||
+            engine.scratch[32] !== 'h9234abcd)
+            $fatal(1,"MOVL %h %h %h",engine.scratch[30],engine.scratch[31],engine.scratch[32]);
+        command("E/G 8",42);
+        $display("PASS native MOVL register, short literal and immediate through DDR3");
+        command("D/P 214 57D756D6",5);
+        command("D/P 218 0",5);
+        command("S 214",21);
+        if (instructions!=10 || pc !== 'h219 || inits!=4 || transfers!=9 ||
+            engine.scratch[30] !== 'h1234abce || engine.scratch[31] !== 41)
+            $fatal(1,"INC/DEC %h %h",engine.scratch[30],engine.scratch[31]);
+        $display("PASS INCL R6 and DECL R7 preserve the register selector");
         if (count !== NBYTES) $fatal(1,"serial transcript incomplete");
         reset=1; tick(); reset=0;
         advance=1;

@@ -23,7 +23,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire panel_halt, panel_locked, aclo,
     output reg [3:0] memscar,
     output reg cache_disabled, cache_write_only,
-    input wire [10:0] ird_address,
     output wire [2:0] ird_count,
     output wire [31:0] pc,
     output wire prefetch,
@@ -48,16 +47,30 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] stream;
     wire available;
     wire decode = but_code == 4 || but_code == 5;
-    // CMT098 pp.506–507. HALT and NOP have no specifier,
-    // but IRD1 takes both bytes. Their microroutines adjust PC.
+    // CMT098 pp.253, 506–507 and 1091. Native IRD1 takes two
+    // bytes even for HALT and NOP. Their microroutines adjust PC.
+    // IRDx with a MOVL register destination consumes one specifier.
+    // INC/DEC CNT0 inhibits OSR load (CMT098 pp.250–251).
     wire native = but_code == 4;
+    wire irdx = but_code == 1 && ird_count < 2;
     wire unsupported_memory;
-    wire recognized = stream[7:0] == 0 || stream[7:0] == 1;
-    wire [10:0] dispatch = native ? (stream[7:0] == 0 ? 11'h310 : 11'h3c0) : ird_address;
-    assign unsupported = unsupported_memory || (native && available && !recognized);
-    wire operand = but_code == 6 || but_code == 7;
-    wire stream_op = ms == 5'h17 || decode || operand;
     wire [3:0] mode_offset;
+    wire unary = ir == 8'hd6 || ir == 8'hd7;
+    wire first_reg = mode_offset == 0 && stream[11:8] != 15;
+    wire mov_source = first_reg ||
+                      mode_offset == 2 || mode_offset == 3;
+    wire mov_dest = stream[7:4] == 5 && stream[3:0] != 15;
+    wire recognized = native ? (stream[7:0] == 0 || stream[7:0] == 1 ||
+                               (stream[7:0] == 8'hd0 && mov_source) ||
+                               (stream[7:1] == 7'h6b && first_reg)) :
+                      irdx ? ird_count == 0 && (unary || (ir == 8'hd0 && mov_dest)) : 1'b1;
+    wire [10:0] dispatch = irdx ? (unary ? (ir[0] ? 11'h265 : 11'h243) : 11'h0f1) :
+                           stream[7:1] == 7'h6b ? 11'h110 :
+                           stream[7:0] == 0 ? 11'h310 :
+                           stream[7:0] == 1 ? 11'h3c0 : {7'h10,mode_offset};
+    assign unsupported = unsupported_memory || (available && !recognized);
+    wire operand = but_code == 6 || but_code == 7 || (irdx && !unary);
+    wire stream_op = ms == 5'h17 || decode || operand;
     wire [1:0] operand_size;
     wire size_known;
     wire [1:0] dsize = word[41:40] == 3 && size_known ? operand_size : word[41:40];
@@ -123,7 +136,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
     assign trap = run && inhibit;
-    wire execute_enable = run && (!native || recognized) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
+    wire execute_enable = run && recognized && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
@@ -154,7 +167,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .permit(run && !mme && !inhibit && !data_request && (!word[24] || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
-    ka750_operand operands(.clk(clk), .reset(reset), .commit(commit),
+    // IRDx entries without a load leave the operand latches alone.
+    ka750_operand operands(.clk(clk), .reset(reset), .commit(commit && (!irdx || !unary)),
         .but_code(but_code), .stream(stream[15:0]), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
     wire retire;
@@ -184,7 +198,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [3:0] rnum;
     reg [31:0] mdr;
     wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} :
-                        rs == 6'h33 ? {2'b01,rnum} :
+                        (rs == 6'h33 || rs == 6'h31) ? {2'b01,rnum} :
                         rs == 6'h32 ? {2'b10,rnum} : rs;
     wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 6'd0;
     wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 6'd0;
@@ -204,10 +218,26 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
         if (commit && driven && word[70:69] == 3)
             scratch[m_index] <= wbus;
-        else if (commit && driven && word[70:69] == 2)
+        else if (commit && driven && (word[70:69] == 2 ||
+                 (word[70:69] == 1 && dsize == 2 && rs == 6'h31 && osr[7:4] == 5)))
             scratch[r_index] <= wbus;
     end
     wire [31:0] console_data, status_data;
+    reg [3:0] nzvc;
+    always @(posedge clk) begin
+        if (reset) nzvc <= 0;
+        else if (commit && driven) begin
+            if (word[30:25] == 0) nzvc <= wbus[3:0];
+            // MOVL uses CCOP2. C is preserved, V is cleared.
+            else if (word[77:76] == 0 && word[32:31] == 2 && ir == 8'hd0 &&
+                     word[70:69] == 1 && rs == 6'h31)
+                nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
+            else if (word[77:76] == 0 && word[32:31] == 1 && unary &&
+                     word[70:69] == 1 && rs == 6'h31)
+                nzvc <= {wbus[31],~|wbus,mbus == (ir[0] ? 32'h80000000 : 32'h7fffffff),
+                         ir[0] ? ~|mbus : &mbus};
+        end
+    end
     ka750_console #(.BIT_CLOCKS(BIT_CLOCKS)) console(
         .clk(clk), .reset(reset), .crar(crar),
         .read_enable(commit && word[30:25] == 6'h1e), .write_enable(console_write),
@@ -258,7 +288,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],dsize,word[39:0]};
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word),
-        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data(status_data),
+        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:4],nzvc}),
         .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
         .driven(driven), .va(va), .d(d), .step_count(step_count), .flag1(flag1),
