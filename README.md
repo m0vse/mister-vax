@@ -16,6 +16,7 @@ inference. A Cyclone V fit and hardware test will require a board top.
 | DC628 request and priority logic | EK-GA750-RM-001 pp.383, 391–398, UTR Table 2 | All 22 priority positions and every pair, direct bus and instruction buffer inputs |
 | Translation buffer | EK-KA750-TD-002 §2.5.4.1, figures 2-49 through 2-52 | Two groups of 256 entries, validity, parity, aliases, multiple hits and modified-bit traps |
 | CCS and microsequencer | EK-KA750-TD-002 §§2.3.1–2.3.5 and CMT098 DEFIN.MIC | 6K × 80 PROM, parity, nested calls, modulo-64 returns, IRD selection, service vectors and external addressing |
+| Literal register and selected ALP paths | CMT098 DEFIN.MIC, MACRO.MIC and INIT.MIC pp.147–148 | Inverted long literal, rotated short literals, R.S OR and XOR with zero, gated WBUS writes |
 | DC630 register slice | EK-GA750-RM-001 pp.150–153, CMT098 INIT.MIC pp.147–148 | WBUS register operations, startup values and return checks |
 
 The control store accepts a logical 80-bit hex word per address. The
@@ -53,3 +54,23 @@ to the applicable manual, drawing or measurement.
 [DEC microcode credits and snapshot verification](firmware/cmt098/NOTICE.md)
 document a local reference copy. No firmware submodule or network access
 is required by the design. The component tests use synthetic inputs.
+
+### Checking a local scan
+
+Use `make init INIT_ROWS=/path/to/init.rows` for a manually transcribed
+subset of the DEC listing. Prefix each U row with its PDF page number.
+See `python3 tests/control_image.py --init` for the input format. Each row
+has an address, five four-digit groups and a final nibble. The leading
+padding nibble must be zero for this base-store reader. Both parity
+groups are checked. Sparse addresses remain undefined in simulation.
+
+The test enters 0879, checks the PSL write, follows the call to 087A
+and returns to 0869, then follows 0BEE to the boundary at 0848. It
+separately enters 086A, checks ASTLVL and follows the return to 086B.
+It does not run the intervening cache initialization, execute PROCESS
+INIT or implement every side effect. CI uses synthetic words.
+
+`python3 tools/cmt098.py --survey scan.txt` reports candidate rows in
+page-prefixed OCR text. Even a unique match with good parity can contain
+a wrong address or multiple wrong bits. Compare the row with the printed
+page before adding it to a local image.

@@ -4,7 +4,20 @@ build/control.hex: tests/control_image.py
 	mkdir -p build
 	python3 $< > $@
 
-test: build/control.hex
+INIT_ROWS ?= build/synthetic.rows
+build/synthetic.rows: tests/control_image.py
+	mkdir -p build
+	python3 $< --init > $@
+
+.PHONY: init
+init: $(INIT_ROWS)
+	mkdir -p build
+	python3 tools/cmt098.py "$<" > build/init.hex
+	iverilog -g2012 -s init_tb -o build/init rtl/ka750/*.v tests/init_tb.sv
+	vvp build/init
+
+test: build/control.hex init
+	python3 -B -m unittest discover -s tests
 	mkdir -p build
 	iverilog -g2012 -s traps_tb -o build/traps rtl/ka750/ka750_traps.v tests/traps_tb.sv
 	vvp build/traps
@@ -16,6 +29,7 @@ test: build/control.hex
 	vvp build/control
 
 lint:
+	verilator --lint-only --top-module ka750_literal rtl/ka750/ka750_literal.v
 	verilator --lint-only --top-module ka750_control rtl/ka750/ka750_control.v
 	verilator --lint-only --top-module ka750_trap_requests rtl/ka750/ka750_traps.v
 	verilator --lint-only --top-module ka750_trap_priority rtl/ka750/ka750_traps.v
@@ -24,7 +38,7 @@ lint:
 
 .PHONY: synth
 synth: build/control.hex
-	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store; do \
+	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
