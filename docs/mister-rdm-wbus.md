@@ -844,3 +844,19 @@ probes native CCOP1 carry. These additional selects are inferred from the
 listing where DC610 leaves the opcode and micro-order pair unspecified.
 The normal MOV CCOP2 still retains the previous carry. Four-state tests
 vary the ALU inputs independently and check the selected bits for X.
+
+### ECKAB 098 on the physical MiSTer
+
+The owner reported that the 51f4526 image completed 01–97 in one DI,
+including 20 after 1F and 8F. Both DI and DI TE:91 FF stopped at 98
+subtest 01, comparison 0078, iteration 09 with expected C=0 and actual
+C=1. The original monitor trace at CS 180C selects compatibility CCOP1,
+IR B3 (BITB), byte size, WBUS 00000100, PSW 0110 and old NZVC 0000.
+A four-state simulation of this vector returned X on the uncorrected
+carry path. The two-state monitor simulation had returned zero.
+
+DC610 Table 6 p.105 specifies sized sign and zero, cleared overflow and
+preserved carry for BIT, BIC, BIS, their byte forms and XOR. The chip
+regression checks B3 and varies incoming C separately from ALUC L
+across the logical instructions. This decoder retains incoming carry
+even when it differs from the ALU output.

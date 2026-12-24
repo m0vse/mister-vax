@@ -197,6 +197,21 @@ module ccc_integer_tb;
             opcode=8'h06;tick;
             if(dut.cc_h[0]!==~carry_l)$fatal(1,"Control positive carry");
         end
+        // DC610 Table 6 p.105. ECKAB 098 iteration 09 executes BITB
+        // with IR B3 and incoming C clear. Exercise all source fields and
+        // both C values with ALUC L independent of saved C.
+        ctl=10;sign=0;data=0;tick;
+        ctl=12;opcode=8'hb3;size=0;carry_l=0;overflow=1;z=4'b1101;tick;
+        if(dut.cc_h[0]!==0)$fatal(1,"ECKAB 098 iteration 09 carry=%b",dut.cc_h[0]);
+        for(op=0;op<256;op=op+1)
+        if((op & 127)>=48 && (op & 127)<96 || (op & 254)==120)
+        for(n=0;n<16;n=n+1)begin
+            ctl=10;sign=0;data={7'b0,n[0]};tick;
+            ctl=12;opcode=op;size=opcode[7] ? 0 : 1;
+            carry_l=n[1];sign=n[2];z={4{n[3]}};overflow=1;tick;
+            if(dut.cc_h!=={sign,n[3],1'b0,n[0]})
+                $fatal(1,"Compatibility logical IR=%h old C=%b got %b",opcode,n[0],dut.cc_h);
+        end
         release dut.comp_h;
         $display("PASS: 3456 DEC CCC integer flag vectors, all data sizes; unknown unsupported operation");$finish;
     end

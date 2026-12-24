@@ -166,7 +166,13 @@ end else begin
     endcase
     // DC610 Table 6 p.104. PDP-11 byte and word forms share IR[6:0].
     casez (ir_h[6:0])
-        7'b001????: cc_op1_h={dz_psw_h[3:2],1'b0,cc_h[0]}; // MOV
+        // DC610 Table 6 pp.104–105. MOV and logical operations
+        // retain C and clear V. ECKAB 098 vector 09 selects BITB (B3).
+        7'b001????,                         // MOV, MOVB
+        7'b011????,7'b100????,7'b101????:   // BIT, BIC, BIS (word or byte)
+            cc_op1_h={dz_psw_h[3:2],1'b0,cc_h[0]};
+        7'b111100?: if (!ir_h[7])          // XOR 074Rdd
+            cc_op1_h={dz_psw_h[3:2],1'b0,cc_h[0]};
         // Inferred N path from ECKAB 090, lines 391–399 and 502–510.
         // IR 20 uses signed correction. IR 22 and 24 select plain sign
         // even on overflow. DC610 p.91 leaves unlisted operations undefined.
