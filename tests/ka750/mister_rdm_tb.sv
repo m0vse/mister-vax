@@ -18,6 +18,8 @@ endmodule
 `include "mister_ddram_model.sv"
 `include "tristate_startup_tb.sv"
 module mister_rdm_tb;
+reg serial_in=1;
+wire serial_out;
 tristate_startup_probe startup_probe();
 reg clk=0,rst=1;always #20 clk=~clk;
 wire [45:0] hps;
@@ -28,13 +30,29 @@ emu dut(
 `else
 emu #(.RDM_TAPE_CHARACTER_CYCLES(2048),.RDM_TAPE_TURNAROUND_CYCLES(32768)) dut(
 `endif
- .CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),
+ .CLK_50M(clk),.RESET(rst),.HPS_BUS(hps),.UART_RXD(serial_in),.UART_TXD(serial_out),
  .DDRAM_CLK(ddr_clk),.DDRAM_BUSY(ddr_busy),.DDRAM_RD(ddr_rd),.DDRAM_WE(ddr_we),
  .DDRAM_ADDR(ddr_address),.DDRAM_BURSTCNT(ddr_burst),.DDRAM_BE(ddr_be),
  .DDRAM_DIN(ddr_din),.DDRAM_DOUT(ddr_dout),.DDRAM_DOUT_READY(ddr_valid));
 mister_ddram_model ddr(.clk(ddr_clk),.reset(rst),.address(ddr_address),.burst_count(ddr_burst),
  .be(ddr_be),.rd(ddr_rd),.we(ddr_we),.din(ddr_din),.busy(ddr_busy),.dout(ddr_dout),.dout_ready(ddr_valid));
 string transcript="";
+// Sample the HPS wire independently, including start and stop bits.
+initial forever begin : serial_monitor
+ reg [7:0] received,expected_byte;
+ @(negedge serial_out);
+ expected_byte=dut.active_data;
+ repeat(108) @(negedge clk);
+ if(serial_out!==0)$fatal(1,"Serial start bit");
+ for(integer bit_no=0;bit_no<8;bit_no=bit_no+1)begin
+  repeat(217)@(negedge clk);
+  received[bit_no]=serial_out;
+ end
+ repeat(217)@(negedge clk);
+ if(!dut.terminal_reset && (serial_out!==1 || received!==expected_byte))
+    $fatal(1,"Serial framing/data mismatch %h vs %h",received,expected_byte);
+ $display("SERIAL TX %02h",received);
+end
 reg previous_tx=0,entered=0;
 reg [39:0] terminal_tail=0;
 reg rdm_prompt_seen=0,mic_prompt_seen=0;
@@ -241,13 +259,27 @@ end
 task keycode(input [7:0] scan,input pressed);
  begin dut.hps_io.keyboard={~dut.hps_io.keyboard[10],pressed,1'b0,scan};repeat(32)@(negedge clk);end
 endtask
+task automatic serial_byte(input [7:0] value);
+ begin
+  serial_in=0;repeat(217)@(negedge clk);
+  for(integer b=0;b<8;b=b+1)begin serial_in=value[b];repeat(217)@(negedge clk);end
+  serial_in=1;repeat(217)@(negedge clk);
+ end
+endtask
 task control_d;
- begin keycode(8'h14,1);keycode(8'h23,1);keycode(8'h23,0);keycode(8'h14,0);end
+ if($test$plusargs("SERIAL_CONSOLE"))serial_byte(4);
+ else begin keycode(8'h14,1);keycode(8'h23,1);keycode(8'h23,0);keycode(8'h14,0);end
 endtask
 // Pace interactive commands like a 19200-baud terminal, allowing the ROM's
 // line-input service to finish arming after printing its prompt.
 task terminal_key(input [7:0] scan);
- begin keycode(scan,1);keycode(scan,0);repeat(13021)@(negedge clk);end
+ begin
+  if($test$plusargs("SERIAL_CONSOLE")) begin
+   keycode(scan,0);
+   serial_byte(dut.terminal.ascii_key);
+  end else begin keycode(scan,1);keycode(scan,0);end
+  repeat(13021)@(negedge clk);
+ end
 endtask
 // Hexadecimal arguments are sent through the same PS/2 keys as an operator.
 task hex_digit(input [3:0] digit);
@@ -373,7 +405,8 @@ initial begin
   end
   terminal_key(8'h2c); // T
   terminal_key(8'h24); // E
-  keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0); // :
+  if($test$plusargs("SERIAL_CONSOLE"))serial_byte(8'h3a);
+  else begin keycode(8'h12,1);keycode(8'h4c,1);keycode(8'h4c,0);keycode(8'h12,0);end // :
   repeat(13021)@(negedge clk);
   hex_number(cmd_start);
   terminal_key(8'h29);
@@ -384,6 +417,10 @@ initial begin
  $display("WBUS monitor result: %s",transcript);$fflush();
  diagnostic_active=0;
  if(range_mode)begin
+  if($test$plusargs("SERIAL_CONSOLE"))begin
+   wait(dut.remote_tx_ready);
+   if(dut.remote.error)$fatal(1,"Remote UART framing or overrun error");
+  end
   $display("MIC RANGE %03x %03x TERMINATED",native_start,native_end);$finish;
  end
  if(no_manual_wh)begin $display("PASS original monitor fault run completed");$finish;end

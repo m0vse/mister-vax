@@ -10,6 +10,7 @@ module terminal_tb;
     wire [7:0] rx;
     mister_terminal dut(.clk(clk),.pixel_clk(pixel_clk),.reset(reset),.active(active),.starting(1'b0),.failed(1'b0),.columns_132(wide),.rdm_active(1'b0),.tape_fault(1'b0),.cartridge_present(1'b0),
         .ps2_key(key),.tx_data(tx),.tx_toggle(tt),.rx_toggle(rt),
+        .serial_valid(1'b0),.serial_data(8'd0),.serial_ready(),
         .tx_ready(ready),.rx_valid(valid),.rx_data(rx),.input_overrun(overrun),
         .x(11'd100),.y(10'd300),.rgb());
     task tick;begin @(negedge clk);end endtask

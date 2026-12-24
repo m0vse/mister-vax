@@ -336,13 +336,24 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
         .file_loaded(video_file_loaded),.file_bytes(video_file_bytes),.checks(video_checks),
         .expected(video_expected),.received(video_received),.mask(video_mask),.rgb(console_rgb));
     wire [23:0] terminal_rgb;
-    mister_terminal terminal(.clk(clk_sys),.reset(reset | boot_reset | test_reset | status[15] | status[16] | cartridge_downloading),
+    wire terminal_reset=reset | boot_reset | test_reset | status[15] | status[16] | cartridge_downloading;
+    wire [7:0] remote_data;
+    wire remote_valid,remote_ready,remote_tx_ready,paper_ready;
+    wire [7:0] active_data=rdm_active ? rdm_tx_data : console_tx_data;
+    wire active_toggle=rdm_active ? rdm_tx_toggle : console_tx_toggle;
+    assign console_tx_ready=paper_ready && remote_tx_ready;
+    mister_remote_uart remote(.clk(clk_sys),.reset(terminal_reset || !(console_active || rdm_active)),
+        .rxd(UART_RXD),.txd(UART_TXD),.tx_data(active_data),.tx_toggle(active_toggle),
+        .tx_ready(remote_tx_ready),.rx_valid(remote_valid),.rx_data(remote_data),
+        .rx_ready(remote_ready),.error());
+    mister_terminal terminal(.clk(clk_sys),.reset(terminal_reset),
         .pixel_clk(clk_video),
         .columns_132(status[17]),
         .rdm_active(rdm_active),.cartridge_present(cartridge_present),.tape_fault(rdm_tape_error || rdm_fault),
         .active(console_active || rdm_active),.starting(boot_busy),.failed(boot_failed),.ps2_key(ps2_key),
-        .tx_data(rdm_active ? rdm_tx_data : console_tx_data),.tx_toggle(rdm_active ? rdm_tx_toggle : console_tx_toggle),.rx_toggle(rdm_active ? rdm_rx_toggle : console_rx_toggle),
-        .tx_ready(console_tx_ready),.rx_valid(console_rx_valid),.rx_data(console_rx_data),
+        .tx_data(active_data),.tx_toggle(active_toggle),.rx_toggle(rdm_active ? rdm_rx_toggle : console_rx_toggle),
+        .serial_valid(remote_valid),.serial_data(remote_data),.serial_ready(remote_ready),
+        .tx_ready(paper_ready),.rx_valid(console_rx_valid),.rx_data(console_rx_data),
         .input_overrun(),.x(x),.y(y),.rgb(terminal_rgb));
     reg [3:0] hs_pipe,vs_pipe,de_pipe,panel_pipe;
     reg [23:0] panel_rgb1,console_rgb1,console_rgb2;
@@ -367,7 +378,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     assign LED_DISK=0, LED_POWER={1'b1,!stopped}, BUTTONS=0;
     assign ADC_BUS='z;
     assign USER_OUT='1;
-    assign UART_TXD=1, UART_RTS=0, UART_DTR=0;
+    assign UART_RTS=0, UART_DTR=0;
     assign {SD_SCK,SD_MOSI,SD_CS}='z;
     assign {SDRAM_DQ,SDRAM_A,SDRAM_BA,SDRAM_CLK,SDRAM_CKE,SDRAM_DQML,
             SDRAM_DQMH,SDRAM_nWE,SDRAM_nCAS,SDRAM_nRAS,SDRAM_nCS}='z;

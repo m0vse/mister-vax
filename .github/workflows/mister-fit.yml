@@ -176,6 +176,9 @@ jobs:
       - name: Original ECKAF RDM board diagnostics
         if: matrix.suite == 'rdm'
         run: python scripts/run_native_dpm.py 1 24 --rdm-board --cycle-limit 900000000
+      - name: Check UART command input and byte-for-byte paper console output
+        if: matrix.suite == 'rdm'
+        run: python scripts/run_native_dpm.py 90 94 --serial-console --reuse
       - name: Required original MIC DPM diagnostics
         if: startsWith(matrix.suite, 'native-dpm-')
         env:

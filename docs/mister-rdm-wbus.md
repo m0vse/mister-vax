@@ -775,3 +775,8 @@ and `DI TE:AB CE`. The latter reports FPA absent, boot device A, HALT,
 microcode revision 5F and hardware revision FF. The DC610 callout
 above these commands belongs to an earlier run. The capture does not
 identify the RBF revision or show the RDM test range.
+
+The follow-up MiSTer run confirmed DPM 090–092. Test 020 still reported
+009A in subtest 02. Test 08F reported 0078 in subtest 01 with expected
+00000008, received 00000000 and iteration 00000004. The last failure
+matches the native monitor trace at CCOP2, IR 41, word result zero.

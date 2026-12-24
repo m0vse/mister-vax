@@ -113,7 +113,7 @@ def session_results(log, spans, mic_board=False, rdm_board=False):
 
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
-             initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=()):
+             initialize_cpu=False, cycle_limit=500000000, rdm_board=False, before=(), serial_console=False):
     inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
@@ -141,6 +141,8 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
         tape_mem = folder/'mic-board-tape.mem'
         tape_mem.write_text(''.join(f'{b:02x}\n' for b in tape))
         command.append('+MIC_BOARD_TAPE='+str(tape_mem))
+    if serial_console:
+        command.append('+SERIAL_CONSOLE')
     if trace or (start==1 and not rdm_board):
         command.append('+MIC_TRACE')
     with log_path.open('w') as log:
@@ -156,6 +158,11 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     transcript = bytes(int(byte, 16) for byte in re.findall(r'^TERM ([0-9a-fA-F]{2})$', log, re.M))
     (folder/'terminal.txt').write_bytes(transcript)
     tokens, quiet = monitor_result(transcript, start, end, mic_board, rdm_board)
+    if serial_console:
+        serial = bytes.fromhex(''.join(re.findall(r'^SERIAL TX ([0-9a-fA-F]{2})$', log, re.M)))
+        (folder/'serial.txt').write_bytes(serial)
+        if not serial or serial != transcript:
+            raise ValueError('HPS UART output differs from paper console transcript')
     check_pcs = start==1 and not (mic_board or rdm_board)
     spans = [(t,t) for t in before] + [(start,end)]*repeat_count
     attempts = []
@@ -219,6 +226,7 @@ def main():
                         help='Run one hexadecimal test first in the same monitor session (repeatable)')
     parser.add_argument('--repeat', type=int, default=1, help='Repeat a bounded diagnostic command in one monitor session')
     parser.add_argument('--real-tape-timing', action='store_true', help='Use the physical MiSTer TU58 timing parameters')
+    parser.add_argument('--serial-console', action='store_true', help='Drive monitor commands over the HPS UART and check serial output')
     parser.add_argument('--ddr-seed', type=int, help='Seed deterministic DDR wait-state and response-latency variation')
     parser.add_argument('--initialize-cpu', action='store_true',
                         help='Run original CPU ROM initialization before entering the RDM')
@@ -290,7 +298,7 @@ def main():
     with ThreadPoolExecutor(max_workers=min(args.jobs,len(spans))) as pool:
         pending = [pool.submit(run_span,exe,start,end,folder/f'{start:03x}-{end:03x}',
                                args.trace,args.timeout,args.mic_board,args.phase_offset,args.repeat,args.real_tape_timing,
-                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before) for start,end in spans]
+                               args.ddr_seed,args.initialize_cpu,args.cycle_limit,args.rdm_board,args.before,args.serial_console) for start,end in spans]
         results = [future.result() for future in pending]
     if not all(results):
         raise SystemExit(1)

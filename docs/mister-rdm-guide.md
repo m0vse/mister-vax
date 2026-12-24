@@ -6,6 +6,38 @@ it has not yet been tested on a physical MiSTer.
 
 ## Install and reach MIC>
 
+### Remote use
+
+Install `Scripts/vax750-ssh.sh` once. Each start or mount selects the most
+recently modified nonempty `_Computer/VAX750_*.rbf` or `_Computer/VAX750.rbf`.
+The last filename in alphabetical order wins a timestamp tie. Run
+`bash vax750-ssh.sh core` to check the selection without restarting.
+For a network share, wait until CIFS has mounted before launching.
+On the MiSTer over SSH, run these commands from a login with a terminal
+(`ssh -tt -p 2222 root@MISTER_IP`).
+
+```sh
+cd /media/fat/Scripts
+bash vax750-ssh.sh list
+bash vax750-ssh.sh start BE-S029O-DE.TAP
+# Wait for the cartridge label before pressing Ctrl+D.
+bash vax750-ssh.sh console
+```
+
+The FPGA uses ttyS1 at 115200 8N1. Leave the UART free of MIDI and modem
+services. Type Ctrl+D in picocom, wait for `RDM>`, then type `TE/C` and
+press Enter. Exit with Ctrl+A then Ctrl+X. Reconnecting preserves CPU
+state. The paper display and keyboard work at the same time.
+
+Use `bash vax750-ssh.sh start` for an empty drive or
+`bash vax750-ssh.sh mount BE-S030M-DE.TAP` to load the MIC cartridge.
+Both commands reload the core and discard the current session. The
+launcher uses MiSTer's MGL file download slot F2. Extra raw 262144-byte
+TU58 images go under `games/VAX750/Cartridges` with simple filenames
+containing letters, digits, dots, underscores or hyphens.
+
+### Local use
+
 1. Extract the ZIP and copy `_Computer` and `games` to the root of your MiSTer SD card.
 2. Launch `@RBF@`. In F12 → **Load TU58 cartridge**, select `BE-S029O-DE.TAP`
    from the supplied diagnostic cartridges. Its label appears inside the TU58 slot.

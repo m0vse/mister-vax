@@ -174,6 +174,7 @@ def payloads(fit,diagnostics,run,allow_feature_build=False):
         guide=guide.replace('## Reset and diagnostics',
             (ROOT/'docs/mister-program-test.md').read_text()+'\n## Reset and diagnostics',1)
     if rdm_console:
+        files['Scripts/vax750-ssh.sh']=(ROOT/'scripts/vax750-ssh.sh').read_bytes()
         files['VAX-CONSOLE-AND-SMOKE-TESTS.md']=guide.encode()
         guide=(ROOT/'docs/mister-rdm-guide.md').read_text().replace('@REVISION@',inputs['source_revision']).replace('@CI_URL@',run['html_url']).replace('@RBF@',rbf)
     native_guide=('Verified additional native diagnostic spans: '+', '.join(native_commands)+'. '

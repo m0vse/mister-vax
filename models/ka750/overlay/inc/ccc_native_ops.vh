@@ -118,7 +118,12 @@ end else begin
         // IR 20 uses signed correction. IR 22 and 24 select plain sign
         // even on overflow. DC610 p.91 leaves unlisted operations undefined.
         7'b010????: begin
-            cc_op2_h={dz_psw_h[3]^(dz_psw_h[1] & ~|ir_h[2:1]),dz_psw_h[2:0]};
+            cc_op2_h=dz_psw_h;
+            if (~|ir_h[2:1])
+                cc_op2_h[3]=dz_psw_h[3]^dz_psw_h[1];
+            // ECKAB 094 vectors 1, 5 and 7 distinguish the full zero
+            // result from the selected low byte in the compare group.
+            cc_op2_h[2]=&wmuxz_h;
         end
         7'h00: cc_op2_h[3]=dz_psw_h[3]; // Compatibility branch group
         7'h0a,7'h0b: begin

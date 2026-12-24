@@ -94,6 +94,13 @@ module ccc_integer_tb;
         force dut.comp_h=1'b1;
         opcode=8'h04;tick;
         if(dut.cc_h[2]!==1)$fatal(1,"ECKAB 094 control byte zero");
+        // Keep the byte lanes fixed across the two compare address modes.
+        opcode=8'h20;tick;
+        if(dut.cc_h[2]!==0)$fatal(1,"ECKAB 094 compare zero vector 5");
+        opcode=8'h26;tick;
+        if(dut.cc_h[2]!==0)$fatal(1,"ECKAB 094 compare zero vector 7");
+        size=2;z=4'hf;opcode=8'h22;tick;
+        if(dut.cc_h[2]!==1)$fatal(1,"ECKAB 094 long zero");
         split_sign=1;ctl=12;
         for(n=0;n<4;n=n+1) begin
             opcode=n==0 ? 6 : 0;

@@ -8,6 +8,9 @@ module mister_terminal(
     input tx_toggle,rx_toggle,
     output tx_ready,rx_valid,
     output [7:0] rx_data,
+    input wire serial_valid,
+    input wire [7:0] serial_data,
+    output wire serial_ready,
     output reg input_overrun=0,
     input [10:0] x,input [9:0] y,
     output [23:0] rgb
@@ -62,6 +65,10 @@ module mister_terminal(
     assign rx_valid=active && rp!=wp;
     assign rx_data=fifo[rp[5:0]];
     assign tx_ready=active && state==1 && (columns_132 || cx<80);
+    // A key event has only one clock. The UART holds a received byte until
+    // accepted, so local key presses can use the shared write port first.
+    wire full=wp=={~rp[6],rp[5:0]};
+    assign serial_ready=active && !reset && !full && key_seen==ps2_key[10];
     always @(posedge clk) begin
         key_seen<=ps2_key[10];
         if(reset || !active) begin
@@ -76,12 +83,15 @@ module mister_terminal(
                 if(ps2_key[7:0]==8'h14) control<=ps2_key[9];
                 else if(ps2_key[7:0]==8'h12 || ps2_key[7:0]==8'h59) shift<=ps2_key[9];
                 else if(ps2_key[9] && !ps2_key[8] && ascii_key!=0) begin
-                    if(wp=={~rp[6],rp[5:0]}) input_overrun<=1;
+                    if(full) input_overrun<=1;
                     else begin
                         fifo[wp[5:0]]<=control ? (ascii_key & 8'h1f) : ascii_key;
                         wp<=wp+1'b1;
                     end
                 end
+            end else if(serial_valid && serial_ready) begin
+                fifo[wp[5:0]]<=serial_data;
+                wp<=wp+1'b1;
             end
         end
     end

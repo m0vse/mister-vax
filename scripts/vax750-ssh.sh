@@ -1,0 +1,69 @@
+#!/bin/bash
+# MiSTer Linux. Call over ssh -tt for an interactive console.
+set -eu
+root=${VAX_ROOT:-/media/fat}
+fifo=${VAX_FIFO:-/dev/MiSTer_cmd}
+port=${VAX_PORT:-/dev/ttyS1}
+rbf=${VAX_RBF:-}
+games=$root/games/VAX750/Cartridges
+die() { echo "$*" >&2; exit 1; }
+core() {
+    local candidate
+    if [[ -z $rbf ]]; then
+        shopt -s nocaseglob nullglob
+        for candidate in "$root"/_Computer/VAX750{,_*}.rbf; do
+            [[ -f $candidate && -s $candidate ]] || continue
+            if [[ -z $rbf || $candidate -nt $root/$rbf ||
+                  ( ! $root/$rbf -nt $candidate && ${candidate##*/} > ${rbf##*/} ) ]]; then
+                rbf=_Computer/${candidate##*/}
+            fi
+        done
+        [[ -n $rbf ]] || die "No VAX750 RBF under $root/_Computer. Check the CIFS mount."
+    fi
+    [[ $rbf =~ ^_Computer/[a-zA-Z0-9_.-]+\.[rR][bB][fF]$ && -s "$root/$rbf" ]] || die "Missing core $root/$rbf"
+    echo "Selected $rbf" >&2
+}
+load() {
+    [[ -p $fifo ]] || die "MiSTer command FIFO unavailable"
+    timeout 5 bash -c 'printf "load_core %s\n" "$1" > "$2"' sh "$1" "$fifo" || die "MiSTer did not accept the load command"
+}
+case ${1:-help} in
+    core) core ;;
+    list) find "$games" -type f \( -iname '*.tap' -o -iname '*.bin' \) | sort ;;
+    start|mount)
+        core
+        if [[ $# == 1 && $1 == start ]]; then
+            load "$root/$rbf"
+            exit
+        fi
+        [[ $# == 2 && $2 =~ ^[[:alnum:]_.-]+$ ]] || die "Specify a single cartridge filename"
+        name=$2
+        case ${name,,} in *.tap|*.bin) ;; *) die "Expected a TU58 .tap or .bin" ;; esac
+        matches=()
+        for d in "$games" "$games/console" "$games/diagnostics"; do
+            if [[ -f $d/$name ]]; then matches+=("$d/$name"); fi
+        done
+        [[ ${#matches[@]} == 1 ]] || die "Cartridge missing or ambiguous: $name"
+        image=${matches[0]}
+        [[ $(stat -c %s "$image") == 262144 ]] || die "Expected a 256 KiB TU58 cartridge"
+        # Main resolves the RBF from the SD root. An absolute tape path
+        # avoids prepending the core games directory a second time.
+        # The games directory may be backed by a read-only archive.
+        launcher=$root/Scripts/VAX750-Remote.mgl
+        tmp=$(mktemp "$launcher.XXXXXX")
+        trap 'rm -f "$tmp"' EXIT
+        printf '<mistergamedescription>\n<rbf>%s</rbf>\n<file delay="2" type="f" index="2" path="%s"/>\n</mistergamedescription>\n' \
+            "${rbf%.*}" "$image" > "$tmp"
+        mv -f "$tmp" "$launcher"
+        load "$launcher"
+        ;;
+    console)
+        [[ -t 0 && -t 1 ]] || die "Use ssh -tt for the interactive console"
+        [[ -c $port ]] || die "Missing FPGA UART $port"
+        if fuser "$port" >/dev/null 2>&1; then die "UART is busy. Close the other session first."; fi
+        echo "115200 8N1. Exit with Ctrl-A then Ctrl-X."
+        exec picocom --baud 115200 --flow n --parity n --databits 8 "$port"
+        ;;
+    *) echo "Usage: $0 core | list | start [tape.TAP] | mount tape.TAP | console"
+       echo "Starting or mounting reloads the core and resets the VAX." ;;
+esac
