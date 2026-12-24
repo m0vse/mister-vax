@@ -86,6 +86,19 @@ if (!comp_h) begin
         8'h10,8'h11,8'h1b: cc_op1_h[3]=cc_h[3];
         default: begin end
     endcase
+    // ECKAB 093, lines 1153–1179. The floating sign/exponent occupies
+    // the low word. The string and queue paths test the full result.
+    case (ir_h)
+        8'h08,8'h09,8'h0e,8'h00,8'h78: cc_op2_h[2]=&wmuxz_h;
+        8'h44,8'h45,8'h46,8'h47,
+        8'h4c,8'h4d,8'h4e,8'h64,
+        8'h65,8'h66,8'h67,8'h6c,8'h6d,8'h6e: cc_op2_h[2]=&wmuxz_h[1:0];
+        8'h40,8'h41,8'h42,8'h43,8'h60,8'h61,8'h62,8'h63,
+        8'he8,8'he9,8'h86,8'h87,8'ha6,8'ha7,8'hc6,8'hc7,
+        8'h0a,8'h0c,8'h76,8'h96,8'h97,8'hb6,8'hb7,8'hd6,8'hd7:
+            cc_op2_h[2]=dz_psw_h[2];
+        default: begin end
+    endcase
     // DC610 pp.91–92: hardware FPA supplies Z and V for floating ops.
     if (!fpa_present_l && fpa_op_h) begin
         cc_op1_h[2:1]={~fpa_z_l,~fpa_v_l};
@@ -95,13 +108,18 @@ end else begin
     // ECKAB 092, lines 888–891 and 955–958: the compatibility CCOP1
     // sign input also operates outside the MOV/CLR/TST opcode classes.
     cc_op1_h[3]=dz_psw_h[3];
+    // ECKAB 094 exercises compatibility CCOP2 with byte, word and long
+    // results in the control instruction group.
+    cc_op2_h[2]=dz_psw_h[2];
     // DC610 Table 6 p.104. PDP-11 byte and word forms share IR[6:0].
     casez (ir_h[6:0])
         7'b001????: cc_op1_h={dz_psw_h[3:2],1'b0,cc_h[0]}; // MOV
         // Inferred N path from ECKAB 090, lines 391–399 and 502–510.
         // IR 20 uses signed correction. IR 22 and 24 select plain sign
         // even on overflow. DC610 p.91 leaves unlisted operations undefined.
-        7'b010????: cc_op2_h={dz_psw_h[3]^(dz_psw_h[1] & ~|ir_h[2:1]),dz_psw_h[2:0]};
+        7'b010????: begin
+            cc_op2_h={dz_psw_h[3]^(dz_psw_h[1] & ~|ir_h[2:1]),dz_psw_h[2:0]};
+        end
         7'h00: cc_op2_h[3]=dz_psw_h[3]; // Compatibility branch group
         7'h0a,7'h0b: begin
             cc_op1_h={dz_psw_h[3:2],2'b00}; // CLR, TST

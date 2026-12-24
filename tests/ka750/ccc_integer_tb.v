@@ -75,7 +75,25 @@ module ccc_integer_tb;
         split_sign=1;word_sign=0;data=8'h80;opcode=8'h4f;size=0;tick;
         if(dut.cc_h[3]!==0)$fatal(1,"ACBF selected byte sign");
         split_sign=0;
+        // ECKAB 093, vectors 05, 0B and 0D. The same low zero lanes
+        // distinguish floating word, integer byte and full result.
+        ctl=14;size=1;z=4'b0011;opcode=8'h4e;tick;
+        if(dut.cc_h[2]!==1)$fatal(1,"Floating exponent word zero");
+        opcode=8'h08;tick;
+        if(dut.cc_h[2]!==0)$fatal(1,"String longword zero");
+        opcode=8'h96;size=0;z=4'b0001;tick;
+        if(dut.cc_h[2]!==1)$fatal(1,"Byte increment zero");
+        opcode=8'he8;tick;
+        if(dut.cc_h[2]!==1)$fatal(1,"Bit branch byte zero");
+        opcode=8'h86;tick;
+        if(dut.cc_h[2]!==1)$fatal(1,"Divide byte zero");
+        opcode=8'h40;tick;
+        if(dut.cc_h[2]!==1)$fatal(1,"Floating add CCOP2 narrow zero");
+        opcode=8'h44;tick;
+        if(dut.cc_h[2]!==0)$fatal(1,"Floating multiply low word nonzero");
         force dut.comp_h=1'b1;
+        opcode=8'h04;tick;
+        if(dut.cc_h[2]!==1)$fatal(1,"ECKAB 094 control byte zero");
         split_sign=1;ctl=12;
         for(n=0;n<4;n=n+1) begin
             opcode=n==0 ? 6 : 0;
