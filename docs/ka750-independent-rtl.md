@@ -13,6 +13,8 @@ The gate-array reference manual, CPU technical description and revision-matched
 field maintenance prints describe the required logic. Record the drawing,
 manual section or independently measured behaviour supporting each new module.
 Implement the replacement from those specifications with newly authored HDL.
+The [local reference library](ka750-reference-library.md) preserves these
+documents, diagnostic listings and component datasheets for future development.
 
 The recovered original DEC control-store dump is a distinct artifact from
 Comet-RTL. Its existing [ROM manifest](../firmware/ka750-rom.json) identifies

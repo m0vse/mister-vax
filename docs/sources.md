@@ -1,5 +1,8 @@
 # Original hardware source index
 
+The [local KA750 reference library](ka750-reference-library.md) records the
+archived copies and their verified checksums.
+
 Source: [Peter Bosch’s VAX-11/750 resources](https://pbx.sh/v750resources/), inspected 2026-12-21. These links have been indexed; the linked scans have not yet been reviewed in full.
 
 - [CMT098.MCX - Microcode revision 098 listing (microfiche scan)](https://pbx.sh/files/comet/0187_CMT098_MCX.pdf)
