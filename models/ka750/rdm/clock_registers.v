@@ -18,6 +18,7 @@ module rdm_clock_registers(
     output micro_addr_inh_l,
     output [13:0] address_drive,
     output [7:0] dcs_control,
+    output reg [13:0] trace_write_address,
     output parity_scan_halt,
     output reg match_clock_stop,
     output reg trap_clock_stop
@@ -35,13 +36,16 @@ module rdm_clock_registers(
     reg scan_sample_valid,scan_stopped,previous_scan_m;
     wire parity_scan=dcscr[7:3]==5'b11111;
     wire scan_running=parity_scan && dc_low && rdctrl[3] && !scan_stopped;
-    assign parity_scan_halt=parity_scan && scan_stopped;
+    wire counter_mode=dcscr[7] && dcscr[3];
+    wire counter_running=counter_mode && !scan_stopped && (!parity_scan || scan_running);
+    assign parity_scan_halt=scan_stopped &&
+        (parity_scan || (counter_mode && dcscr[4] && rdctrl[3]));
     assign dcs_control = dcscr;
     assign clk_ctrl_h = scan_running ? 2'b11 : ~dcscr[6:5]; // DPM17: 00 HALT, 11 RUN
     assign dc_low = rdctrl[6];
     assign rd_control = rdctrl;
     assign micro_addr_inh_l = ~dcscr[7];
-    assign address_drive = parity_scan ? scan_address :
+    assign address_drive = counter_mode ? scan_address :
         dcscr[7] ? {match_hi[5:0],match_lo} : 14'h3fff;
     assign read_valid = address == 16'hf806 || address == 16'hf822 || address == 16'hf823 || address == 16'hf824 || address == 16'hf825;
     assign write_valid = address == 16'hf802 || address == 16'hf81e ||
@@ -57,17 +61,21 @@ module rdm_clock_registers(
             16'hf823: read_data = {2'b0,cs_trap[13:8]};
         endcase
     end
-    // ECKAA DCSCR/RDCTRL and ECKAB 0DC (fiche 7 B5/C5): PARCHK
-    // sequences CSAMR with MICRO ADDRESS INHIBIT and DC LOW asserted.
+    // ECKAF 014/015 use CSAMR as a counter with PAR CHK and uADDR INH.
     // DPM parity describes the word latched on the preceding M edge.
-    // Advance the address on the detecting edge before holding CSBUF.
+    // Advance on the detecting edge before holding CSBUF.
     always @(posedge host_clk) begin
         previous_scan_m<=m_clk_l;
-        if(reset || !parity_scan) begin
+        if(reset || !counter_mode) begin
             scan_address<={match_hi[5:0],match_lo};
             scan_sample_valid<=0;
             scan_stopped<=0;
-        end else if(scan_running && m_clk_l && !previous_scan_m) begin
+        end else if(write && (address==16'hf804 || address==16'hf805)) begin
+            if(address==16'hf804) scan_address[7:0]<=write_data;
+            else scan_address[13:8]<=write_data[5:0];
+            scan_sample_valid<=0;
+            scan_stopped<=0;
+        end else if(counter_running && m_clk_l && !previous_scan_m) begin
             scan_address<=scan_address+1'b1;
             scan_sample_valid<=1;
             if(scan_sample_valid && cs_parity_error) scan_stopped<=1;
@@ -124,9 +132,11 @@ module rdm_clock_registers(
     always @(posedge m_clk_l or posedge reset) begin
         if (reset) begin
             cs_trap <= 0;
+            trace_write_address <= 0;
             trap_visibility_toggle <= 0;
         end
         else if (!trap_clock_stop && !match_clock_stop) begin
+            if(dcscr[2]) trace_write_address<=cs_trap;
             if (micro_match || (trap_enabled && (!microtrap_l || address_trap)) || dcscr[2] || cf_trace_enable)
                 cs_trap <= cs_address;
             // ECKAC reads VBUS after a trap burst without issuing BUS_LOAD.

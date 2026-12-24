@@ -88,6 +88,7 @@ def pcs_absent_probe(log):
 def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_board=False,
              phase_offset=0, repeat_count=1, real_tape_timing=False, ddr_seed=None,
              initialize_cpu=False, cycle_limit=500000000, rdm_board=False):
+    inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder/'execution.log'
     (folder/'execution.json').write_text('{"status":"incomplete"}\n')
@@ -147,7 +148,6 @@ def run_span(executable, start, end, folder, trace=False, timeout=3600, mic_boar
     pcs_probe = pcs_absent_probe(log) if check_pcs else None
     passed = ((pcs_probe is None or pcs_probe['passed']) and firmware_verified and returncode == 0 and 'MIC RANGE' in log
               and quiet and (not initialize_cpu or 'MIC CPU INITIALIZED' in log))
-    inputs = json.loads((ROOT/'reports/mister/inputs.json').read_text())
     report = {'status': 'passed' if passed else 'failed',
               'source_revision': inputs['source_revision'],
               'generated_source_sha256': inputs['generated_source_sha256'],

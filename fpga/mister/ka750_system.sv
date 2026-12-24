@@ -88,6 +88,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] holding;
     wire [5:0] execute_pointer;
     wire [7:0] dcs_control;
+    wire [13:0] trace_write_address;
     wire [7:0] maintenance_control;
     wire [79:0] physical_word, mapped_word;
     // Neither CCS nor DCS drives a word in the unpopulated PCS range.
@@ -107,8 +108,9 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire wd_read_valid;
     wire read_valid, write_valid, clock_stopped, dc_low;
     wire [1:0] requested_clk_ctrl;
-    wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop || match_clock_stop) ? 2'b00 : requested_clk_ctrl;
     wire parity_scan_halt;
+    wire [1:0] clk_ctrl_h = (cf_stop_clock || trap_clock_stop || match_clock_stop || parity_scan_halt) ?
+        2'b00 : requested_clk_ctrl;
     reg cpu_osc_enabled=1;
     // DC LOW holds the SAC halt latch reset during a parity scan. Apply
     // PAR STOP outside the SAC, after the oscillator pulse has ended.
@@ -326,6 +328,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     rdm_control_store dcs(.host_clk(host_clk),.reset(reset),.write(write),
         .address(address),.write_data(write_data),.cs_address(cs_address),.m_clk_l(m_clk_l),.sequential_execution(1'b1),
         .trace_enable(dcs_control[2]),.strobe_inhibit(maintenance_control[1]),.write_valid(store_write_valid),
+        .trace_write_address(trace_write_address),
         .physical_word(physical_word),.control_file(control_file),.read_pointer(execute_pointer),
         .host_control_file(host_control_file));
     rdm_control_store_pins pins(physical_word,mapped_word);
@@ -358,7 +361,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .m_clk_l(m_clk_l), .cf_trace_enable(cf_trace_enable), .microtrap_l(mic_utrap_l),.cf_vbus_load(cf_vbus_load), .cs_address(cs_address), .vbus_parallel(visibility),
         .cs_parity_error(cs_par_error),.clk_ctrl_h(requested_clk_ctrl), .dc_low(dc_low), .rd_control(rd_control),
         .clock_stopped(clock_stopped), .micro_addr_inh_l(micro_addr_inh_l),
-        .address_drive(rdm_address_drive), .dcs_control(dcs_control),
+        .address_drive(rdm_address_drive), .dcs_control(dcs_control),.trace_write_address(trace_write_address),
         .parity_scan_halt(parity_scan_halt),.match_clock_stop(match_clock_stop),.trap_clock_stop(trap_clock_stop));
     assign write_valid = rd_write_valid | wd_write_valid | store_write_valid | cmi_rdm_write_valid;
     ka750_mic mic(

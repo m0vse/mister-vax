@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1, mic-march-1b, mic-march-1c]
+        suite: [integration, rom-console, rdm, native-dpm-0, native-dpm-1, native-dpm-2, native-mic-0, native-mic-1, mic-march-1b, mic-march-1c, mic-march-1d]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -183,11 +183,14 @@ jobs:
           python scripts/run_native_dpm.py d 11 --rdm-board --reuse
           python scripts/run_native_dpm.py 12 12 --rdm-board --reuse
           python scripts/run_native_dpm.py 13 13 --rdm-board --reuse
+          python scripts/run_native_dpm.py 14 15 --rdm-board --reuse
           python scripts/run_native_dpm.py 16 17 --rdm-board --reuse
           python scripts/run_native_dpm.py 18 19 --rdm-board --reuse
           python scripts/run_native_dpm.py 1a 1e --rdm-board --reuse
+          python scripts/run_native_dpm.py 1f 1f --rdm-board --reuse
           python scripts/run_native_dpm.py 20 20 --rdm-board --reuse
           python scripts/run_native_dpm.py 21 21 --rdm-board --reuse
+          python scripts/run_native_dpm.py 22 22 --rdm-board --reuse
           python scripts/run_native_dpm.py 23 24 --rdm-board --reuse
       - name: Required original MIC DPM diagnostics
         if: startsWith(matrix.suite, 'native-dpm-')

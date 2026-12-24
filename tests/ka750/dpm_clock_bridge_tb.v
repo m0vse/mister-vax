@@ -216,7 +216,7 @@ module dpm_clock_bridge_tb;
     wire [13:0] dcs_read_address=mic_mode && !micro_addr_inh_l ? {cs_address[13:6],dcs.pointer} : cs_address;
     rdm_control_store dcs(.host_clk(host_clk),.reset(reset),.write(write),.m_clk_l(m_clk_l),.sequential_execution(1'b0),
         .address(address),.write_data(write_data),.cs_address(dcs_read_address),
-        .trace_enable(dcs_control[2]),.strobe_inhibit(1'b0),.write_valid(store_write_valid),
+        .trace_enable(dcs_control[2]),.strobe_inhibit(1'b0),.trace_write_address(14'b0),.write_valid(store_write_valid),
         .physical_word(physical_word),.control_file(control_file),.read_pointer());
     rdm_control_store_pins pins(physical_word,mapped_word);
     rdm_microcycle_control execution(

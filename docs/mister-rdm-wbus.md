@@ -601,8 +601,8 @@ tests 03F–041 run as separate monitor commands in CI.
 The MIC-board cartridge also completes every test from 021 to 039 in the
 native bench. CI requires those spans in addition to 001–01A and 01E–020.
 
-The native MIC suite also runs the cache data and tag memory march tests
-01B and 01C on separate runners and runs 040–045 as individual commands. The
+The native MIC suite also runs the cache data, tag and valid-bit march tests
+01B–01D on separate runners and runs 040–045 as individual commands. The
 CPU-initialized suite checks 063–066, including the unaligned read and
 write data paths. Test 078 checks an RDM write and readback through the
 main memory interface.
@@ -682,3 +682,10 @@ non-DCS address forced directly from CSAMR.
 ECKAF 016 verifies TRPOFF readback from MAIN32 through STATUS.
 ECKAF 017 verifies that STBINH holds the control-file latch while
 the maintenance address changes. Test 021 checks clock detection.
+
+ECKAF 022 verifies that a trace clock writes the preceding CSTRP
+address to the first two DCS bytes and advances the DCS address.
+ECKAF 014–015 exercise the CSAMR counter and the address captured on a
+parity error. ECKAF 01F verifies that PAR STP halts the clock and that
+the same parity error leaves the clock running with PAR STP cleared.
+The CI ranges cover all 36 ECKAF tests from 001 through 024.

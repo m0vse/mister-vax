@@ -7,6 +7,7 @@ module rdm_control_store(
     input [13:0] cs_address,
     input m_clk_l, sequential_execution,
     input trace_enable, strobe_inhibit,
+    input [13:0] trace_write_address,
     output write_valid,
     output [79:0] physical_word,
     output [7:0] control_file,
@@ -51,7 +52,14 @@ module rdm_control_store(
                 if(lane==10) begin lane<=0;pointer<=pointer+1'b1;end
                 else lane<=lane+1'b1;
             end
-        end else if(sequential_execution && selected && m_clk_l && !previous_m)
-            pointer<=!control_file[1] ? 6'b0 : pointer+1'b1;
+        end else if(sequential_execution && m_clk_l && !previous_m) begin
+            if(trace_enable) begin
+                // ECKAF 022 writes the preceding CSTRP to CF and BADD1.
+                store[pointer][87:80]<=trace_write_address[7:0];
+                store[pointer][7:0]<={2'b0,trace_write_address[13:8]};
+                pointer<=pointer+1'b1;
+            end else if(selected)
+                pointer<=!control_file[1] ? 6'b0 : pointer+1'b1;
+        end
     end
 endmodule
