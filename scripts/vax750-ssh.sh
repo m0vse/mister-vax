@@ -131,7 +131,10 @@ new_target() {
     path=$targets/$2
     [[ ! -e $path && ! -L $path ]] || die "Target already exists"
     # Allocate through a new descriptor with noclobber. Never truncate a pack.
-    (set -C; dd if=/dev/zero bs=512 count="$blocks" >"$path") || die "Could not create $path"
+    (set -C
+     { dd if=/dev/zero bs=1048576 count=$((blocks/2048)) &&
+       dd if=/dev/zero bs=512 count=$((blocks%2048))
+     } >"$path") || die "Could not create $path"
     [[ $(wc -c <"$path") -eq $((512*blocks)) ]] || die "Short target $path"
     echo "$path"
 }

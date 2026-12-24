@@ -40,3 +40,16 @@ Tests 81–88 announced the start and finish of both arrays. Test 92
 reported `WCS NOT INSTALLED`, as expected for this configuration. The
 monitor printed `END OF PASS 01` and returned to `MIC>` with no errors.
 This verifies the absence indication. An installed WCS remains untested.
+
+## Two-megabyte configuration and live media, 24 December 2026
+
+On 497024a one uninterrupted DI on each cartridge reached END OF PASS 01.
+Tape 1 skipped the eleven optional FP750 checks. Tape 2 detected L0011,
+eight 256 KB boards, and completed arrays 0 and 1. With 8 MB test 81
+reported 0116 at 000AC094 on loop 2, matching the RTL simulation.
+
+On 5d97d33 the SSH launcher started with an empty live drive. After
+depositing 12345678 into R0, inserting BE-S029O-DE.TAP preserved R0.
+TE/C and DI TE:3 3 produced DPM 03. MIC remained responsive during
+eject and insertion of BE-S030M-DE.TAP. Ctrl-D followed by TE/C and
+DI TE:7C 7C then reported MIC L0011 with eight 256 KB boards.
