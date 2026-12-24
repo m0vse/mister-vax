@@ -39,3 +39,9 @@ different implementation. This branch makes no clean-room claim. Its
 source and tests are intended to stand on the published descriptions and
 reproducible hardware observations. Keep future contributions traceable
 to the applicable manual, drawing or measurement.
+
+## Firmware
+
+[DEC microcode credits and snapshot verification](firmware/cmt098/NOTICE.md)
+document a local reference copy. No firmware submodule or network access
+is required by the design. The component tests use synthetic inputs.
