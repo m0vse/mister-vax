@@ -132,14 +132,11 @@ python3 scripts/probe_native_boot.py --checkpoint --fast-tape --budget 190000000
   --vms-kit /path/to/VAXVMS047A.dsk
 ```
 
-On SMB shares the client can report a writable image even when the server
-rejects MiSTer's read/write open. The launcher first tries that open
-without writing. For protected sources that fail this check it copies to `/media/fat/.vax750-cache/<SHA256>/`. It verifies
-their contents before loading. This uses local storage once per snapshot.
-A source change selects a new snapshot. With the core unloaded, old copies
-can be removed safely. Set `VAX_MEDIA_CACHE=on` to force caching on another
-filesystem or `VAX_MEDIA_CACHE=off` to open the files directly. F12 bypasses
-the launcher and therefore also bypasses the cache.
+The launcher opens media directly under `games/VAX750`. Keep TU58 files in
+`Cartridges` and disk images in `Disks`. MiSTer Main needs read/write access
+to mounted images even with the emulated drive set to Protect. If the open
+fails, check the share permissions. Live TU58 swaps use a two-bank transfer
+file in `games/VAX750/.live` so Main can keep S0 open across a swap.
 
 ### Set panel switches when launching
 

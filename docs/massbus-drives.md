@@ -6,11 +6,9 @@ and **Drive 1** switches in F12.
 
 ## Keep the installation kit separate
 
-The launcher reads protected sources from `games/VAX750/Disks`. Create
-stores new local packs in `/media/fat/VAX750/Disks`. A full pack for
-`--target` or `--db0 permit` may also live in the shared Disks directory.
-The name must be unique across both directories. A pack survives reboots and
-is never written into the cartridge or SMB cache. Make a backup with the
+The launcher uses `games/VAX750/Disks` for installation kits and writable
+packs on both drives. The `disks` command lists images and `targets` lists
+full-size packs. Writes go directly to the selected file. Make a backup with the
 core unloaded before giving a guest write access. Creating a pack refuses
 to overwrite an existing file.
 
@@ -25,7 +23,7 @@ bash vax750-ssh.sh console
 
 This mounts the distribution volume and a blank disk. VMS installation
 has not completed. See the [BOOT58 commands and SYSBOOT checkpoints](rh750-boot.md).
-To put a local pack on unit 0 with writes enabled use
+To put a pack on unit 0 with writes enabled use
 `bash vax750-ssh.sh disk VMS-RP06.dsk --db0 permit`.
 Use F12 to change a switch without reloading the VAX.
 
