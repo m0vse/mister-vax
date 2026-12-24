@@ -312,9 +312,21 @@ The failure reproduces exactly in a single native monitor session running
 register number of F. Test 020 writes entries 7 and 0, then READ RBS
 loads entry 1 into RNUM. DC616 p.306 specifies that the stack retains its
 contents and that the three-bit pointer advances on PUSH and READ RBS.
+DC616 p.304 section 2.3.13 limits SPA output to WBUS bits 3:0.
+The DPM combines outputs by wired AND, so the SPA contribution to bits
+31:4 is all ones even while driving RNUM. The uninterrupted trace shows
+MSRC 1C driving FFFFFFF1 (size 1 from entry 4F) and the following MSRC 16
+driving FFFFFFFF (register F). Any zero in bits 31:4 would have to come
+from another bus driver.
 The ECKAA initialization routine (listing p.161) forces DC LOW and fetches
 CS location zero; it does not issue a stack-clear operation. The user
 confirmed on MiSTer that test 020 passes on its own and fails after 01F.
+The ECKAB listing on p.161 distinguishes the two final read loops.
+Subtest 8 sets an eight-iteration loop at line 5133. Subtest 9 clears
+RBSP at lines 5145–5147 and sets a seven-iteration loop at line 5148.
+An eighth read at the end of subtest 9 would wrap the pointer to zero
+and invalidate the handoff reproducer.
+
 CI retains separate bounded runs for 01F and 020. A chip regression checks
 the retained stack contents and RNUM readback across pointer wrap.
 
@@ -754,3 +766,12 @@ and MOV. MP01024 DPM19 E31 decodes the latched DSIZE bits, which both
 go low for byte operands. The BUT selector now receives the active-low
 byte indication from the instruction's saved size. ECKAB fiche 6 N14
 expects only the word operation at an odd VA to branch.
+
+### Physical MiSTer check, 24 December 2026
+
+The operator reported the RDM tests passed. The BE-S029O-DE capture
+at 08:33 shows ECKAA V08.05 returning to MIC after both `DI TE:9C 9E`
+and `DI TE:AB CE`. The latter reports FPA absent, boot device A, HALT,
+microcode revision 5F and hardware revision FF. The DC610 callout
+above these commands belongs to an earlier run. The capture does not
+identify the RBF revision or show the RDM test range.

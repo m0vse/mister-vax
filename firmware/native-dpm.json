@@ -23,6 +23,7 @@
     {"start": "075", "end": "07C"},
     {"start": "07D", "end": "081"},
     {"start": "082", "end": "08E"},
+    {"start": "090", "end": "090"},
     {"start": "099", "end": "09A"},
     {"start": "09B", "end": "09B"},
     {"start": "09C", "end": "09C"},

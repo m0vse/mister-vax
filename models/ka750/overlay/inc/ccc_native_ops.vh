@@ -76,4 +76,19 @@ if (!comp_h) begin
         cc_op1_h[2:1]={~fpa_z_l,~fpa_v_l};
         cc_op2_h[2:1]={~fpa_z_l,~fpa_v_l};
     end
+end else begin
+    // DC610 Table 6 p.104. PDP-11 byte and word forms share IR[6:0].
+    casez (ir_h[6:0])
+        7'b001????: cc_op1_h={dz_psw_h[3:2],1'b0,cc_h[0]}; // MOV
+        // Inferred N path from ECKAB 090, lines 391–399 and 502–510.
+        // IR 20 uses signed correction. IR 22 and 24 select plain sign
+        // even on overflow. DC610 p.91 leaves unlisted operations undefined.
+        7'b010????: cc_op2_h={dz_psw_h[3]^(dz_psw_h[1] & ~|ir_h[2:1]),dz_psw_h[2:0]};
+        7'h00: cc_op2_h[3]=dz_psw_h[3]; // Compatibility branch group
+        7'h0a,7'h0b: begin
+            cc_op1_h={dz_psw_h[3:2],2'b00}; // CLR, TST
+            cc_op2_h=dz_psw_h; // COM, NEG
+        end
+        default: begin end
+    endcase
 end

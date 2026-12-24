@@ -107,10 +107,18 @@ always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
   dut.machine.cs_address,dut.machine.control_file,dut.machine.execution.active_cf,
   dut.machine.execute_pointer,b_edges,m_edges,dut.machine.mic_utrap_l,dut.machine.dpm.msid_instance.latch_utrap_l,dut.machine.mic_vector);
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
- $display("MIC SPA CS=%04h RSP=%h RNUM=%h ENTRY=%02h STATUS=%h RSPA=%h MSRC=%h PHASE=%b",
+ $display("MIC SPA CS=%04h RSP=%h RNUM=%h ENTRY=%02h STATUS=%h RSPA=%h MSRC=%h PHASE=%b IFETCH=%b CLEAR=%b INC=%b WB_RBSP=%b WBUS=%08h",
   dut.machine.cs_address,dut.machine.dpm.SPA.rbsp_h,dut.machine.dpm.SPA.rnum_h,
   dut.machine.dpm.SPA.rbs_q_h,dut.machine.dpm.spa_st_h,dut.machine.dpm.SPA.rspa_h,
-  dut.machine.dpm.msrc_h,dut.machine.dpm.dp_phase_h);
+  dut.machine.dpm.msrc_h,dut.machine.dpm.dp_phase_h,
+  dut.machine.dpm.SPA.ifetch_h,dut.machine.dpm.SPA.dec_zerorbsp_h,
+  dut.machine.dpm.SPA.dec_inc_rbsp_h,dut.machine.dpm.SPA.dec_ldrbsp_h,
+  dut.machine.resolved_wbus);
+always @(posedge dut.m_clock)if(range_mode && diagnostic_active && dut.machine.dpm.msrc_h==5'h16)
+ $display("MIC WBUS RNUM CS=%04h SPA=%08h ALU=%08h BUT=%08h CCC=%08h RDM=%08h MIC=%08h EXTERNAL=%08h",
+  dut.machine.cs_address,dut.machine.dpm._spa_wbus_h,dut.machine.dpm._alu_wbus_h,
+  dut.machine.dpm._but_wbus_h,dut.machine.dpm._ccc_wbus_h,dut.machine.rdm_wbus_drive,
+  dut.machine.mic_wbus_drive,dut.machine.external_wbus);
 always @(posedge dut.m_clock)if(range_mode && diagnostic_active)
  $display("MIC RTEMP CS=%04h T0=%h%h T1=%h%h RBUS=%08h WBUS=%08h",
   dut.machine.cs_address,dut.machine.dpm.spad_r.tmp_0_h.stor[0],dut.machine.dpm.spad_r.tmp_0_l.stor[0],

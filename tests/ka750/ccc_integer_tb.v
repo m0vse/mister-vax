@@ -56,6 +56,32 @@ module ccc_integer_tb;
         end
         opcode=8'hff;ctl=12;tick;ctl=3;#2;
         if(!$isunknown(out[3:0]))$fatal(1,"Unsupported operation silently invented flags");
+        force dut.comp_h=1'b1;
+        for(sz=0;sz<2;sz=sz+1) for(group=0;group<6;group=group+1)
+        for(n=0;n<32;n=n+1) begin
+            size=sz;{negative,zero,ov,borrow,old_c}=n[4:0];
+            sign=0;data={7'b0,old_c};ctl=10;tick;
+            sign=negative;z={4{zero}};overflow=ov;carry_l=borrow;
+            opcode=sz ? 0 : 8'h80;
+            case(group)
+                0:begin opcode=opcode|8'h10;ctl=12;expected={negative,zero,1'b0,old_c};end // MOV
+                1:begin opcode=opcode|8'h0a;ctl=12;expected={negative,zero,2'b00};end // CLR
+                2:begin opcode=opcode|8'h0b;ctl=12;expected={negative,zero,2'b00};end // TST
+                3:begin opcode=opcode|8'h20;ctl=14;expected={negative^ov,zero,ov,borrow};end // CMP
+                4:begin opcode=opcode|8'h0a;ctl=14;expected={negative,zero,ov,borrow};end // COM
+                5:begin opcode=opcode|8'h0b;ctl=14;expected={negative,zero,ov,borrow};end // NEG
+            endcase
+            tick;ctl=3;#2;
+            if(out[3:0]!==expected)$fatal(1,"Compatibility IR=%h got=%h expected=%h",opcode,out,expected);
+        end
+        // ECKAB 090 vectors 4 and 7 discriminate the overflow term.
+        size=0;ctl=14;overflow=1;sign=0;opcode=8'h22;tick;
+        if(dut.cc_h[3]!==0)$fatal(1,"Compatibility sign on positive result");
+        sign=1;opcode=8'h24;tick;
+        if(dut.cc_h[3]!==1)$fatal(1,"Compatibility sign on negative result");
+        size=2;opcode=8'h80;tick;
+        if(dut.cc_h[3]!==1)$fatal(1,"Compatibility long sign");
+        release dut.comp_h;
         $display("PASS: 3456 DEC CCC integer flag vectors, all data sizes; unknown unsupported operation");$finish;
     end
 endmodule
