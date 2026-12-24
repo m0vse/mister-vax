@@ -99,6 +99,21 @@ if (!comp_h) begin
             cc_op2_h[2]=dz_psw_h[2];
         default: begin end
     endcase
+    // DC610 p.91 leaves unused CCOP2 combinations unspecified. ECKAB
+    // 08F (pp.761–764) exercises the shared N inputs separately from ZVC.
+    // Use the normal sized sign on the integer ALU and field paths.
+    case (ir_h)
+        8'h80,8'h81,8'ha0,8'ha1,8'hc0,8'hc1,8'hd8,8'h0c,8'h10,
+        8'h0b,8'h3f,8'h78,8'h96,8'h98: cc_op2_h[3]=dz_psw_h[3];
+        // Floating sign is bit 15 even for byte and longword operations.
+        8'h4c,8'h4d,8'h4e,8'h6c,8'h6d,8'h6e,8'h53,8'h73,8'h74:
+            cc_op2_h[3]=wbus_15_h;
+        // Vectors 2,4,8,F,10,15,17,1B isolate the low-word zero and
+        // active-low carry inputs of the compare path (DC610 p.95).
+        8'h41,8'h61: cc_op2_h[3]=(&wmuxz_h[1:0]) & dz_psw_h[0];
+        8'h11,8'h0e,8'h5c,8'he4,8'he5,8'hf7,8'h76: cc_op2_h[3]=cc_h[3];
+        default: begin end
+    endcase
     // DC610 pp.91–92: hardware FPA supplies Z and V for floating ops.
     if (!fpa_present_l && fpa_op_h) begin
         cc_op1_h[2:1]={~fpa_z_l,~fpa_v_l};

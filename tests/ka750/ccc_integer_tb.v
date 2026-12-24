@@ -66,6 +66,20 @@ module ccc_integer_tb;
             sign=n[1];overflow=n[0];tick;
             if(dut.cc_h[3]!==sign)$fatal(1,"MOV CCOP1 sign IR=%h",opcode);
         end
+        // ECKAB 08F, vectors 02/04/08/15/17/1B: CCOP2 examines the low
+        // word and the active-low carry input independently of SIZE.
+        opcode=8'h41;ctl=14;size=0;z=4'b1110;carry_l=1;tick;
+        if(dut.cc_h[3]!==0)$fatal(1,"CCOP2 nonzero low byte");
+        size=1;z=4'hf;tick;
+        if(dut.cc_h[3]!==1)$fatal(1,"CCOP2 zero word");
+        z=4'b1100;sign=1;tick;
+        if(dut.cc_h[3]!==0)$fatal(1,"CCOP2 negative nonzero word");
+        z=4'b1011;carry_l=0;tick;
+        if(dut.cc_h[3]!==0)$fatal(1,"CCOP2 carry out");
+        size=2;z=4'b0111;carry_l=1;tick;
+        if(dut.cc_h[3]!==1)$fatal(1,"CCOP2 upper longword sign");
+        size=0;z=4'b1110;tick;
+        if(dut.cc_h[3]!==0)$fatal(1,"CCOP2 byte sign");
         // ECKAB 091 iterations 06 and 0B have identical word signs.
         // Only the latter overflows. Iteration 21 selects floating sign.
         opcode=8'hee;size=1;sign=0;overflow=0;ctl=12;tick;
