@@ -660,3 +660,9 @@ at F827 bits 6 and 7. Test 005 confirms that CLEAR CONTROL FILE
 clears the F803 latch and that selecting the RAM address reloads it.
 CI also covers test 012, 018–019, and 023–024 for WD/WH, the clock
 stop and WBUS strobes, and RDM CMI data and status.
+
+The active high-NEXT source supplies parity through the DPM20 Q4
+input. When the RDM supplies the DCS word, the parity contribution
+comes from its latched high-NEXT bits. ECKAB 064–065 and ECKAF 020
+now complete after previously taking a control-store parity trap
+on odd-parity high addresses.

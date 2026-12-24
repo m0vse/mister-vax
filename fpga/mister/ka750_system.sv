@@ -98,6 +98,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     reg [8:0] ubi_bus_fpa;
     wire ubi_busf_par = ~^ubi_bus_fpa;
     reg [7:0] high_next;
+    reg dcs_high_next_active=0;
     wire [7:0] read_data, rd_control;
     wire [7:0] wd_read_data;
     wire wd_read_valid;
@@ -139,7 +140,7 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     // DH first; UBI follows MIC which follows the DPM in the daisy chain.
     wire [39:0] visibility;
     assign visibility[7:0] = {console_halt_l,1'b0,ubi_int_pending_l,ubi_busf_par,
-                              ubi_rtut_dinh_l,ccs_hnext_par,force_cache_pe_l,force_tb_pe_l};
+                              ubi_rtut_dinh_l,hnext_par,force_cache_pe_l,force_tb_pe_l};
     assign visibility[15:8] = {proc_init_l,mic_mbus15,mic_utrap_l,mic_dest_inh_l,
                                micro_vector[0],micro_vector[1],micro_vector[2],micro_vector[3]};
     assign visibility[23:16] = {2'b00,mic_write_error_l,mic_corrected_data_l,mic_ub_request,
@@ -149,10 +150,11 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     assign visibility[39:32] = {mseq_init_l,dpm_mcs,dpm_size[1],dpm_size[0],
                                 timer_int_l,dpm_dst,dpm_isize[1],dpm_isize[0]};
     // UBI03 E2/E4 latch BUS/FPA on M CLOCK and use EVEN output of 74S280.
-    // CCS high-NEXT parity is a separate, latched external board contribution.
+    // High-NEXT parity follows the board which supplied the latched word.
     always @(posedge m_clk_l) begin
         ubi_bus_fpa <= control_word[24:16];
         high_next <= control_word[13:6];
+        dcs_high_next_active <= cs_address[13:11]==3'b011 && !dcs_control[2];
     end
     // UBI03 E17/E29 capture MISC, BUT and LIT on M CLK L. E66 qualifies
     // return-with-destination-inhibit, and E130 retains the interrupt inhibit
@@ -290,7 +292,8 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
         .corrected_data_l(mic_corrected_data_l),.timer_int_l(CONSOLE ? timer_int_l : 1'b1),
         .serial_int_l(CONSOLE ? serial_int_l : 1'b1),.bus_request_h(ubi_device_br_h | {CONSOLE && !tape_int_l,3'b0}),
         .int_pending_l(int_pending_l),.vector_out_h(int_vector));
-    wire hnext_par = ccs_hnext_par;
+    // DPM20 Q4 inverts the active-low high-NEXT parity contribution.
+    wire hnext_par = ccs_hnext_par & ~(dcs_high_next_active && (^high_next));
     always @(posedge b_clk_l or posedge dc_low or posedge reset) begin
         if(reset || dc_low) front_parity <= 0;
         else if(dcs_control[3]) front_parity <= front_parity | cs_par_error;
