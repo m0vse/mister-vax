@@ -328,3 +328,34 @@ clock control bits. Reads after clock stop retain the usual latency.
 The original monitor completes ECKAC 00D–014 and ECKAB 06A, 071–072
 with this change. CI requires these ranges and checks the delayed read
 against changing live bus values.
+
+The M9313 UET now drives NPR transfers through the UI750 direct data path
+(EK-UI750-TD-001 §3.3.2, Appendix A). The MAP selects a physical page;
+DATI, DATO and DATOB use the addressed CMI byte lanes, including byte
+offset and longword/page boundary wraps. The DMA and CPU memory requests
+retain ownership through completion of the shared DDR port. The original
+console successfully initiates UET writes and reads and examines the
+resulting RAM contents. Buffered data paths, DATIP locking, parity and
+full interrupt-grant sequencing are still outstanding.
+
+The MS750 controller now exposes CSR0–2 and both preserved four-ROM
+bootstrap sets at F20400–F207FF (EK-MS750-TD-001 §2.3, §3.19,
+Table 3-7). The ROM bytes are pinned to the SIMH repository commit
+45ccc78448bc4195609c96311d74da34876caa9d; independent PROM dump verification
+remains pending. Original console examines verify the CMI ROM mapping,
+boot-set selection and configured-memory result. ECC diagnostic data
+and check-bit storage remain to be implemented.
+
+DC617 pp.293–295 and MP01024 DPM14/DPM17 define the priority and
+active-low control-store address outputs of the SAC service-vector
+logic. Correcting that logic allows native ECKAB tests 073 and 074 to
+complete. The module regression exercises all 64 combinations of the
+six pending requests. ECKAB 082–08E also complete with the expanded
+CMI implementation.
+
+`python3 scripts/probe_native_boot.py` mounts the preserved console tape
+and enters B through the original VAX console. The first boot attempt
+reaches microverification and reports %O with PC EF (failure code F1,
+first execution-buffer comparison). The trace identifies an incorrect
+cache write address during the second pattern; no TU58 block has yet
+been requested by the native VAX bootstrap.

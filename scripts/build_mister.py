@@ -214,6 +214,8 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
         path.write_text(text.replace(old,f'always @ ( posedge sac_reset_h or posedge {clock} )'))
     # All ROM references in the original boards are project-relative.
     shutil.copytree(rtl/'rom',PROJECT/'rom')
+    from tools.microcode.bootrom import install as install_boot_roms
+    boot_roms=install_boot_roms(PROJECT,fetch)
     for path in (ROOT/'fpga/mister').glob('*.sv'):
         shutil.copy2(path,PROJECT/path.name)
     shutil.copy2(ROOT/'fpga/mister/vax750.sdc',PROJECT/'vax750.sdc')
@@ -267,10 +269,12 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
     for name in ('console','timer','psl'):
         dest=PROJECT/'ubi'/f'{name}.v';dest.parent.mkdir(exist_ok=True)
         shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
-    dest=PROJECT/'ubi'/'ubi_registers.sv'
-    shutil.copy2(ROOT/'models/ka750/ubi'/dest.name,dest);sources.append(dest)
-    dest=PROJECT/'ram_slave.sv'
-    shutil.copy2(ROOT/'models/ka750/cmi/ram_slave.sv',dest);sources.append(dest)
+    for name in ('ubi_registers.sv','ubi_dma.sv'):
+        dest=PROJECT/'ubi'/name
+        shutil.copy2(ROOT/'models/ka750/ubi'/name,dest);sources.append(dest)
+    for name in ('ram_slave.sv','ram_arbiter.sv','ms750_control.sv'):
+        dest=PROJECT/name
+        shutil.copy2(ROOT/'models/ka750/cmi'/name,dest);sources.append(dest)
     from tools.microcode.rdm_cpu import prepare as prepare_rdm_cpu
     from scripts.inspect_rdm_rom import run as inspect_rdm
     inspect_rdm(fetch)
@@ -330,7 +334,7 @@ def prepare_project(fetch=False,clocked_memory=False,clocked_state=False,report=
             for name in ('vax750.sdc','files.qip','vax750.qsf','timing.tcl','diagnostics/cpu-tests.hex','diagnostics/font.hex','diagnostics/font-hd.hex','diagnostics/console-boot.hex',
                          'rtl/pll.v','rtl/pll/pll_0002.v','sys/hps_io.sv','sys/osd.v','sys/sys_top.v','panel/front-panel.mem','panel/pointers.mem','panel/label-regions.vh')+
                 ('sys/ascal.vhd','rdm/RDM.mem','rdm/cartridge.mem','rdm/cartridge_labels.vh','rdm/cartridge_crc.vh')+tuple('rom/'+p.name for p in sorted((PROJECT/'rom').glob('*.hex')))},
-        'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'experimental':config['experimental'],
+        'cartridge_catalog':catalog,'rdm_cpu':rdm_cpu,'rdm_cartridge':media,'framework':SPEC,'rom':rom,'boot_roms':boot_roms,'experimental':config['experimental'],
         'instruction_decode_proms':json.loads((PROJECT/'rom/native-irdx-recovery.json').read_text()),
         'framework_video_adaptation':video_adaptation,
         'clocked_memory_mapping':memory_mapping,

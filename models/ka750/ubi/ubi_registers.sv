@@ -1,7 +1,7 @@
 // L0004 UBI, EK-UI750-TD-001 Figures 2-4/2-5/2-8/2-9 and Appendix A.
 // CMI-facing MAP, BDP CSR and M9313 UET register state. The NPR/BR
 // outputs are device requests; the UBI arbitration/DMA path consumes them.
-module ka750_ubi_registers(
+module ka750_ubi_registers #(parameter DMA_ENABLED=0)(
     input clk,reset,io_init,
     input request,write_enable,
     input [21:0] word_address,
@@ -14,7 +14,14 @@ module ka750_ubi_registers(
     output npr_request_h,
     output [17:0] unibus_address,
     output [15:0] unibus_data,
-    output [1:0] unibus_command
+    output [1:0] unibus_command,
+    output dma_request,dma_write,
+    output [21:0] dma_word_address,
+    output [31:0] dma_write_data,
+    output [3:0] dma_byte_enable,
+    input dma_ready,
+    input [31:0] dma_read_data,
+    input [1:0] dma_response_status
 );
     wire [23:0] physical_address={word_address,2'b00};
     wire map_selected=physical_address>=24'hf30800 && physical_address<=24'hf30ffc;
@@ -33,6 +40,12 @@ module ka750_ubi_registers(
     reg [8:0] map_write_index=0;
     reg [31:0] register_read_data=0;
     wire map_access=request && !seen_request && map_selected && !reset && !io_init;
+    wire dma_map_request,dma_done,dma_timeout;
+    wire [8:0] dma_map_index;
+    wire [15:0] dma_received_data;
+    reg dma_map_pending=0;
+    wire dma_map_access=dma_map_request && !request && !map_write_pending &&
+                        !dma_map_pending && !ready && !reset && !io_init;
     assign read_data=map_read_selected ? {map_read_data[18],5'b0,map_read_data[17],
         2'b0,map_read_data[16:15],6'b0,map_read_data[14:0]} : register_read_data;
 
@@ -40,10 +53,13 @@ module ka750_ubi_registers(
     // read port; a partial write merges the old bits on the next host cycle.
     // Writing array slices in the bus handler prevents Quartus RAM inference.
     always @(posedge clk) begin
-        if(map_access) map_read_data<=address_map[map_index];
+        if(map_access || dma_map_access)
+            map_read_data<=address_map[map_access ? map_index : dma_map_index];
         if(map_write_pending && !reset && !io_init)
             address_map[map_write_index]<= (map_read_data & ~map_write_mask) |
                                           (map_write_data & map_write_mask);
+        if(reset || io_init) dma_map_pending<=0;
+        else dma_map_pending<=dma_map_access;
     end
     reg [2:0] bdp_nxm=0,bdp_uce=0;
     reg [15:0] uet_address=0,uet_data=0;
@@ -53,6 +69,24 @@ module ka750_ubi_registers(
     assign unibus_address={uet_control[4:3],uet_address};
     assign unibus_data=uet_data;
     assign unibus_command=uet_control[2:1];
+    wire uet_control_write=request && !seen_request && uet_cr_prom && write_enable && |byte_enable[1:0];
+    wire uet_init=uet_control_write && byte_enable[1] && write_data[15];
+    generate if(DMA_ENABLED) begin: direct_data_path
+        ka750_ubi_dma dma(.clk(clk),.reset(reset || io_init || uet_init),
+            .start(npr_request_h && !uet_control_write),.ub_address(unibus_address),
+            .ub_data(unibus_data),.ub_command(unibus_command),
+            .map_request(dma_map_request),.map_index(dma_map_index),
+            .map_ready(dma_map_pending),.map_data(map_read_data),
+            .ram_request(dma_request),.ram_write(dma_write),.ram_word_address(dma_word_address),
+            .ram_write_data(dma_write_data),.ram_byte_enable(dma_byte_enable),
+            .ram_ready(dma_ready),.ram_read_data(dma_read_data),.ram_response_status(dma_response_status),
+            .done(dma_done),.timeout(dma_timeout),.received_data(dma_received_data));
+    end else begin: no_dma
+        assign dma_map_request=0;assign dma_map_index=0;
+        assign dma_request=0;assign dma_write=0;assign dma_word_address=0;
+        assign dma_write_data=0;assign dma_byte_enable=0;
+        assign dma_done=0;assign dma_timeout=0;assign dma_received_data=0;
+    end endgenerate
 
     always @(posedge clk) begin
         ready<=0;
@@ -62,6 +96,13 @@ module ka750_ubi_registers(
             bdp_nxm<=0;bdp_uce<=0;
             uet_address<=0;uet_data<=0;uet_control<=0;
         end else begin
+            if(dma_done) begin
+                uet_control[6]<=dma_timeout;
+                if(!dma_timeout && !dma_write) begin
+                    uet_data<=dma_received_data;
+                    uet_control[7]<=0; // parity generation/checking pending
+                end
+            end
             if(map_write_pending) begin
                 map_write_pending<=0;ready<=1;
             end

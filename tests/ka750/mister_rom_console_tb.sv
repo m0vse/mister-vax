@@ -20,6 +20,10 @@ module mister_rom_console_tb;
     reg previous_tx=0;
     integer characters=0,rom_cycles=0;
     reg saw_init=0,saw_console=0;
+    reg boot_probe=0,probe_active=0;
+    integer probe_cycles=0;
+    string boot_tape_path;
+    reg [7:0] boot_tape[0:262143];
     always @(negedge clk) begin
         if(dut.reset || dut.boot_reset || dut.test_reset) previous_tx=dut.console_tx_toggle;
         else if(previous_tx!=dut.console_tx_toggle) begin
@@ -33,7 +37,45 @@ module mister_rom_console_tb;
         if(dut.cs==14'h879) saw_init=1;
         if(dut.cs==14'h884) saw_console=1;
         if(dut.cs<14'h1800) rom_cycles=rom_cycles+1;
+        if(probe_active) begin
+            probe_cycles=probe_cycles+1;
+            if(probe_cycles<20000 || probe_cycles%4096==0)
+                $display("BOOT TRACE M=%0d CS=%04h PC=%h MK=%b TRAP=%b READS=%0d WBUS=%h MBUS=%h MAD=%h CACHE=%h HIT=%b XBS=%b",
+                  probe_cycles,dut.cs,{dut.machine.mic.ADP.ADD3.pc_q_h,dut.machine.mic.ADP.ADD2.pc_q_h,
+                  dut.machine.mic.ADP.ADD1.pc_q_h,dut.machine.mic.ADP.ADD0.pc_q_h},
+                  dut.machine.mic_stall,dut.machine.mic_utrap_l,dut.rdm_tape_reads,
+                  dut.wbus,dut.mbus,dut.machine.mic.mad_h,dut.machine.mic.cache_h,
+                  dut.machine.mic.ca_hit_h,dut.machine.mic.xb_select_h);
+        end
     end
+    always @(posedge dut.b_clock) if(probe_active &&
+        ((dut.cs>=14'h17b0 && dut.cs<=14'h17bf) || (dut.cs>=14'h170c && dut.cs<=14'h1717) ||
+         dut.cs==14'h17dd || dut.cs==14'h03ef))
+        $display("BOOT XB CS=%h XB0=%h XB1=%h SEL=%b PC=%b LDD=%b%b CLK=%b DBSEL=%b CACHE=%h WBUS=%h MBUS=%h RBUS=%h MSRC=%h RSRC=%h PRE=%b VAL=%b LOADPC=%b RESET=%b%b XBSD=%b PAD=%h",
+          dut.cs,{dut.machine.mic.MDP.MDR7.xb0_h,dut.machine.mic.MDP.MDR6.xb0_h,
+          dut.machine.mic.MDP.MDR5.xb0_h,dut.machine.mic.MDP.MDR4.xb0_h,
+          dut.machine.mic.MDP.MDR3.xb0_h,dut.machine.mic.MDP.MDR2.xb0_h,
+          dut.machine.mic.MDP.MDR1.xb0_h,dut.machine.mic.MDP.MDR0.xb0_h},
+          {dut.machine.mic.MDP.MDR7.xb1_h,dut.machine.mic.MDP.MDR6.xb1_h,
+          dut.machine.mic.MDP.MDR5.xb1_h,dut.machine.mic.MDP.MDR4.xb1_h,
+          dut.machine.mic.MDP.MDR3.xb1_h,dut.machine.mic.MDP.MDR2.xb1_h,
+          dut.machine.mic.MDP.MDR1.xb1_h,dut.machine.mic.MDP.MDR0.xb1_h},
+          dut.machine.mic.xb_select_h,dut.machine.mic.xb_pc_h,
+          dut.machine.mic.PRK.xb0_ldd_h,dut.machine.mic.PRK.xb1_ldd_h,
+          dut.machine.mic.clk_sel_h,dut.machine.mic._adk_dbus_sel_h,dut.machine.mic.cache_h,dut.wbus,dut.mbus,
+          dut.machine.dpm._spad_rbus_l,dut.machine.dpm.msrc_h,dut.machine.dpm.rsrc_h,
+          dut.machine.mic.PRK.prefetch_cyc_h,dut.machine.mic.PRK.status_val_h,
+          dut.machine.mic.PRK.load_pc_h,dut.machine.mic.PRK.reset_xb0_ldd_h,
+          dut.machine.mic.PRK.reset_xb1_ldd_h,dut.machine.mic.PRK.xb_sel_del_h,dut.machine.mic.pad_h);
+    always @(posedge dut.b_clock) if(probe_active &&
+        (dut.cs==14'h170c || dut.cs==14'h170d || dut.cs==14'h170e ||
+         dut.cs==14'h17dd || dut.cs==14'h17ba))
+        $display("BOOT MA CS=%h VA=%h MA=%h PAD=%h SEL=%b LMA=%b LMAD=%b AREG=%b ADKAREG=%b PRE=%b CYCLE=%b BUS=%h STALL=%b",
+          dut.cs,{dut.machine.mic.ADP.ADD3.va_h,dut.machine.mic.ADP.ADD2.va_h,
+          dut.machine.mic.ADP.ADD1.va_h,dut.machine.mic.ADP.ADD0.va_h},dut.machine.mic.mad_h,dut.machine.mic.pad_h,
+          dut.machine.mic.ma_select_h,dut.machine.mic.latch_ma_l,dut.machine.mic.PRK.latch_ma_del_h,
+          dut.machine.mic.PRK.add_reg_ena_h,dut.machine.mic.ADK.add_reg_ena_h,
+          dut.machine.mic.PRK.prefetch_h,dut.machine.mic.PRK.cyc_in_prog_h,dut.machine.mic.latched_bus_h,dut.machine.mic_stall);
     function contains(input string needle);
         integer i;
         begin
@@ -73,26 +115,46 @@ module mister_rom_console_tb;
             repeat(32) @(negedge clk);
         end
     endtask
+    task mount_boot_tape;
+        integer n;
+        begin
+            $readmemh(boot_tape_path,boot_tape);
+            dut.hps_io.index=2;dut.hps_io.downloading=1;@(negedge clk);
+            for(n=0;n<262144;n=n+1) begin
+                while(dut.hps_io.ioctl_wait) @(negedge clk);
+                dut.hps_io.address=n;dut.hps_io.data=boot_tape[n];dut.hps_io.wr=1;@(negedge clk);
+                dut.hps_io.wr=0;@(negedge clk);
+            end
+            while(dut.hps_io.ioctl_wait) @(negedge clk);
+            dut.hps_io.downloading=0;
+            repeat(16)@(negedge clk);
+            if(!dut.cartridge_present || dut.cartridge_bad) $fatal(1,"Boot cartridge mount failed");
+        end
+    endtask
     task command(input string text,input string response);
         integer i;
-        reg [31:0] before_transactions,before_ubi_transactions;
+        reg [31:0] before_transactions,before_ubi_transactions,before_control_transactions;
         begin
             before_transactions=dut.machine.memory.slave.transactions;
             before_ubi_transactions=dut.machine.unibus_registers.slave.transactions;
+            before_control_transactions=dut.machine.memory_control.slave.transactions;
             transcript="";
             for(i=0;i<text.len();i=i+1) key(text[i]);
             key(13);expect_text(">>>");
             if(!contains(response)) $fatal(1,"Wrong original console response: %s",transcript);
             if(text.len()>3 && text.substr(1,2)=="/P" &&
-               dut.machine.memory.slave.transactions+ dut.machine.unibus_registers.slave.transactions!=
-                   before_transactions+before_ubi_transactions+(text=="E/P/L 200000" ? 0 : 1))
+               dut.machine.memory.slave.transactions+dut.machine.unibus_registers.slave.transactions+
+                   dut.machine.memory_control.slave.transactions!=
+                   before_transactions+before_ubi_transactions+before_control_transactions+(text=="E/P/L 200000" ? 0 : 1))
                 $fatal(1,"Console command did not complete exactly one real CMI transaction");
             $display("ROM command %s -> %s",text,transcript);$fflush();
         end
     endtask
     integer f,pixels;
     initial begin
+        boot_probe=$value$plusargs("VAX_BOOT_TAPE=%s",boot_tape_path);
         repeat(8) @(negedge clk);rst=0;repeat(1100) @(negedge clk);
+        if(boot_probe) mount_boot_tape;
         dut.hps_io.controls[11]=1;repeat(8) @(negedge clk);dut.hps_io.controls[11]=0;
         expect_text(">>>");
         if(!contains("00000000  03")) $fatal(1,"Maintenance console entry did not initialize PC: %s",transcript);
@@ -100,6 +162,15 @@ module mister_rom_console_tb;
         if(dut.boot_failed || !saw_init || !saw_console || rom_cycles<2979)
             $fatal(1,"Original IN.INIT/console path not executed");
         $display("ROM startup: %s",transcript);$fflush();
+        if(boot_probe) begin
+            transcript="";probe_active=1;
+            key("B");key(13);
+            for(pixels=0;pixels<50000000 && !contains(">>>") && !contains("BOOT58");pixels=pixels+4096)
+                repeat(4096) @(negedge clk);
+            $display("NATIVE BOOT PROBE %0d M clocks, CS=%h TU58 reads=%0d transcript=%s",
+                probe_cycles,dut.cs,dut.rdm_tape_reads,transcript);
+            $finish;
+        end
         command("D/G 0 12345678",">>>");
         command("E/G 0","00000000      12345678");
         command("D/G 1 89ABCDEF",">>>");
@@ -123,6 +194,28 @@ module mister_rom_console_tb;
         command("D/P/L F30FFC 800000AA",">>>");
         command("E/P/L F30FFC","00F30FFC      800000AA");
         command("E/P/L F30800","00F30800      82601234");
+        // Exercise the M9313 as a bus master through original console I/O
+        // cycles. Its DMA writes main memory through the shared RAM arbiter.
+        command("D/P/L F30800 80000002",">>>");
+        command("D/P/L 400 11223344",">>>");
+        command("D/P/L FFF460 A55A0002",">>>");
+        command("D/P/W FFF464 5",">>>");
+        command("D/P/W FFF464 0",">>>");
+        command("D/P/L 4400 0",">>>");
+        command("E/P/L 400","00000400      A55A3344");
+        command("D/P/L FFF460 00000002",">>>");
+        command("D/P/W FFF464 1",">>>");
+        command("D/P/W FFF464 0",">>>");
+        command("E/P/L FFF460","00FFF460      A55A0002");
+        // Read the real MS750 control register and preserved bootstrap ROMs.
+        command("E/P/L F20008","00F20008      0000FFFF");
+        command("E/P/L F20400","00F20400      8FC34444");
+        command("E/P/L F20500","00F20500      8FC34442");
+        command("E/P/L F20600","00F20600      8FC34455");
+        command("E/P/L F20700","00F20700      9A004353");
+        dut.hps_io.controls[18]=1;repeat(8)@(negedge clk);
+        command("E/P/L F20400","00F20400      8FC04444");
+        dut.hps_io.controls[18]=0;repeat(8)@(negedge clk);
         command("D/P/L 1000 56788FD0",">>>");
         command("D/P/L 1004 00501234",">>>");
         command("D/P/L 1008 000050D6",">>>");

@@ -4,6 +4,7 @@
 module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     input reference_osc, host_clk, reset, write,
     input [23:0] ram_bytes,
+    input memory_power_reset,boot_rom_early,
     output ram_request,ram_write,
     output [21:0] ram_word_address,
     output [31:0] ram_write_data,
@@ -40,10 +41,15 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
     wire [31:0] cmi_local_data;
     wire [1:0] cmi_local_status;
     wire cmi_local_dbbz_l, cmi_local_hold_l;
-    wire [31:0] cmi_mic_data,cmi_memory_data,cmi_ubi_data;
-    wire [1:0] cmi_mic_status,cmi_memory_status,cmi_ubi_status;
-    wire cmi_mic_dbbz_l,cmi_memory_dbbz_l,cmi_ubi_dbbz_l;
+    wire [31:0] cmi_mic_data,cmi_memory_data,cmi_ubi_data,cmi_control_data;
+    wire [1:0] cmi_mic_status,cmi_memory_status,cmi_ubi_status,cmi_control_status;
+    wire cmi_mic_dbbz_l,cmi_memory_dbbz_l,cmi_ubi_dbbz_l,cmi_control_dbbz_l;
     wire [3:0] ubi_device_br_h;
+    wire cpu_ram_request,cpu_ram_write,cpu_ram_ready;
+    wire dma_ram_request,dma_ram_write,dma_ram_ready;
+    wire [21:0] cpu_ram_address,dma_ram_address;
+    wire [31:0] cpu_ram_data,dma_ram_data;
+    wire [3:0] cpu_ram_be,dma_ram_be;
     wire [15:8] dpm_xbuf;
     wire mic_msrc_xb,mic_utrap_l,mic_stall,mic_dest_inh_l,mic_mbus15;
     wire [3:0] mic_vector;
@@ -149,22 +155,57 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             ubi_interrupt_inh_h<=(ubi_interrupt_inh_h | mic_interrupt_inh) & ~dpm_fetch;
         end
     end
-    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_ubi_data;
-    assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_ubi_status;
-    assign cmi_local_dbbz_l=cmi_mic_dbbz_l & cmi_memory_dbbz_l & cmi_ubi_dbbz_l;
+    assign cmi_local_data=cmi_mic_data & cmi_memory_data & cmi_ubi_data & cmi_control_data;
+    assign cmi_local_status=cmi_mic_status & cmi_memory_status & cmi_ubi_status & cmi_control_status;
+    assign cmi_local_dbbz_l=cmi_mic_dbbz_l & cmi_memory_dbbz_l & cmi_ubi_dbbz_l & cmi_control_dbbz_l;
     generate if(MAIN_RAM) begin: memory
         ka750_cmi_ram slave(.clk(host_clk),.reset(!mseq_init_l),.b_clk_l(b_clk_l),
             .ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),.master_dbbz_l(cmi_mic_dbbz_l),
             .data_out_h(cmi_memory_data),.status_out_l(cmi_memory_status),.dbbz_out_l(cmi_memory_dbbz_l),
-            .request(ram_request),.write_enable(ram_write),.word_address(ram_word_address),
-            .write_data(ram_write_data),.byte_enable(ram_byte_enable),.ready(ram_ready),
+            .request(cpu_ram_request),.write_enable(cpu_ram_write),.word_address(cpu_ram_address),
+            .write_data(cpu_ram_data),.byte_enable(cpu_ram_be),.ready(cpu_ram_ready),
             .read_data(ram_read_data),.response_status(ram_response_status),.transactions());
+        ka750_ram_arbiter arbitration(.clk(host_clk),.reset(reset),
+            .cpu_request(cpu_ram_request),.cpu_write(cpu_ram_write),.cpu_address(cpu_ram_address),
+            .cpu_data(cpu_ram_data),.cpu_be(cpu_ram_be),.cpu_ready(cpu_ram_ready),
+            .dma_request(dma_ram_request),.dma_write(dma_ram_write),.dma_address(dma_ram_address),
+            .dma_data(dma_ram_data),.dma_be(dma_ram_be),.dma_ready(dma_ram_ready),
+            .ram_request(ram_request),.ram_write(ram_write),.ram_address(ram_word_address),
+            .ram_data(ram_write_data),.ram_be(ram_byte_enable),.ram_ready(ram_ready));
     end else begin: no_memory
         assign cmi_memory_data=32'hffffffff;
         assign cmi_memory_status=2'b11;
         assign cmi_memory_dbbz_l=1;
         assign ram_request=0;assign ram_write=0;assign ram_word_address=0;
         assign ram_write_data=0;assign ram_byte_enable=0;
+        assign cpu_ram_request=0;assign cpu_ram_write=0;assign cpu_ram_address=0;
+        assign cpu_ram_data=0;assign cpu_ram_be=0;assign cpu_ram_ready=0;
+        assign dma_ram_ready=0;
+    end endgenerate
+    generate if(MAIN_RAM) begin: memory_control
+        wire request,write_enable,ready;
+        wire [21:0] word_address;
+        wire [31:0] write_data,read_data;
+        wire [3:0] byte_enable;
+        wire [1:0] response_status;
+        ka750_cmi_ram #(.MEMORY_CONTROL(1)) slave(.clk(host_clk),.reset(!mseq_init_l),
+            .b_clk_l(b_clk_l),.ram_bytes(ram_bytes),.cmi_data_h(cmi_local_data),
+            .master_dbbz_l(cmi_mic_dbbz_l),.data_out_h(cmi_control_data),
+            .status_out_l(cmi_control_status),.dbbz_out_l(cmi_control_dbbz_l),
+            .request(request),.write_enable(write_enable),.word_address(word_address),
+            .write_data(write_data),.byte_enable(byte_enable),.ready(ready),.read_data(read_data),
+            .response_status(response_status),.transactions());
+        ka750_ms750_control controller(.clk(host_clk),.reset(!mseq_init_l),
+            .power_reset(PANEL_INPUTS ? memory_power_reset : reset),
+            .early_rom(PANEL_INPUTS ? boot_rom_early : 1'b0),.ram_bytes(ram_bytes),
+            .full_memory_write(ram_request && ram_ready && ram_write && (&ram_byte_enable) && ram_response_status==2'b11),
+            .request(request),.write_enable(write_enable),.word_address(word_address),
+            .write_data(write_data),.byte_enable(byte_enable),.ready(ready),
+            .read_data(read_data),.response_status(response_status));
+    end else begin: no_memory_control
+        assign cmi_control_data=32'hffffffff;
+        assign cmi_control_status=2'b11;
+        assign cmi_control_dbbz_l=1'b1;
     end endgenerate
     generate if(CONSOLE) begin: unibus_registers
         wire request,write_enable,ready;
@@ -179,16 +220,21 @@ module ka750_system #(parameter PANEL_INPUTS=0, CONSOLE=0, MAIN_RAM=0)(
             .dbbz_out_l(cmi_ubi_dbbz_l),.request(request),.write_enable(write_enable),
             .word_address(word_address),.write_data(write_data),.byte_enable(byte_enable),.ready(ready),
             .read_data(read_data),.response_status(response_status),.transactions());
-        ka750_ubi_registers registers(.clk(host_clk),.reset(!mseq_init_l),.io_init(io_init),
+        ka750_ubi_registers #(.DMA_ENABLED(MAIN_RAM)) registers(.clk(host_clk),.reset(!mseq_init_l),.io_init(io_init),
             .request(request),.write_enable(write_enable),.word_address(word_address),
             .write_data(write_data),.byte_enable(byte_enable),.ready(ready),.read_data(read_data),
             .response_status(response_status),.br_request_h(ubi_device_br_h),.npr_request_h(),
-            .unibus_address(),.unibus_data(),.unibus_command());
+            .unibus_address(),.unibus_data(),.unibus_command(),
+            .dma_request(dma_ram_request),.dma_write(dma_ram_write),.dma_word_address(dma_ram_address),
+            .dma_write_data(dma_ram_data),.dma_byte_enable(dma_ram_be),.dma_ready(dma_ram_ready),
+            .dma_read_data(ram_read_data),.dma_response_status(ram_response_status));
     end else begin: no_unibus_registers
         assign cmi_ubi_data=32'hffffffff;
         assign cmi_ubi_status=2'b11;
         assign cmi_ubi_dbbz_l=1'b1;
         assign ubi_device_br_h=0;
+        assign dma_ram_request=0;assign dma_ram_write=0;assign dma_ram_address=0;
+        assign dma_ram_data=0;assign dma_ram_be=0;
     end endgenerate
     ka750_console console_device(.reset(!mseq_init_l),.m_clk_l(m_clk_l),.b_clk_l(b_clk_l),
         .d_clk_enable_h(dpm_d_en),.instr_fetch_h(dpm_fetch),

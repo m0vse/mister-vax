@@ -1,0 +1,16 @@
+{
+  "repository": "https://github.com/simh/simh",
+  "commit": "45ccc78448bc4195609c96311d74da34876caa9d",
+  "bytes_per_set": 1024,
+  "images": {
+    "later": {
+      "filename": "ka750_new.bin",
+      "sha256": "96826df422d9f8232db6ef8dba7b8c1ce2c782c1280a623957199c6b2dc73ba0"
+    },
+    "early": {
+      "filename": "ka750_old.bin",
+      "sha256": "962d71d94f1c08d81d16bafac467a3ac7bee2870d12d80edf41af8514182a145"
+    }
+  },
+  "scope": "Preserved SIMH four-ROM bootstrap images; exact source bytes and MS750 CMI address layout, independent physical PROM verification pending."
+}

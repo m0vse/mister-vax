@@ -19,7 +19,15 @@ class CmiRamTest(unittest.TestCase):
         self.simulate('cmi_ram_tb',['models/ka750/cmi/ram_slave.sv','fpga/mister/ram_size.sv'])
 
     def test_unibus_cmi_registers(self):
-        self.simulate('ubi_registers_tb',['models/ka750/cmi/ram_slave.sv','models/ka750/ubi/ubi_registers.sv'])
+        self.simulate('ubi_registers_tb',['models/ka750/cmi/ram_slave.sv',
+            'models/ka750/ubi/ubi_registers.sv','models/ka750/ubi/ubi_dma.sv'])
+
+    def test_unibus_direct_dma_and_memory_arbitration(self):
+        self.simulate('ubi_dma_tb',['models/ka750/cmi/ram_arbiter.sv',
+            'models/ka750/ubi/ubi_registers.sv','models/ka750/ubi/ubi_dma.sv'])
+
+    def test_memory_controller_csrs_and_boot_roms(self):
+        self.simulate('ms750_control_tb',['models/ka750/cmi/ms750_control.sv'])
 
     def test_ddram_protocol_and_byte_lanes(self):
         self.simulate('cmi_ddram_tb',['fpga/mister/cmi_ddram.sv','fpga/mister/ram_size.sv'])

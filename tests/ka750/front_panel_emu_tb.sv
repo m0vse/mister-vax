@@ -12,9 +12,13 @@ module hps_io #(parameter CONF_STR="")(
 );
     reg [127:0] controls=0;
     reg [10:0] keyboard=0;
+    reg downloading=0,wr=0;
+    reg [15:0] index=0;
+    reg [26:0] address=0;
+    reg [7:0] data=0;
     assign ps2_key=keyboard;
-    assign status=controls,buttons=0,ioctl_download=0,ioctl_wr=0;
-    assign ioctl_index=0,ioctl_addr=0,ioctl_dout=0;
+    assign status=controls,buttons=0,ioctl_download=downloading,ioctl_wr=wr;
+    assign ioctl_index=index,ioctl_addr=address,ioctl_dout=data;
 endmodule
 module front_panel_emu_tb;
     reg clk=0,rst=1;

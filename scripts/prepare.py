@@ -84,6 +84,31 @@ def repair_sac_ird_counter(text):
     return replace_once(text,old,new)
 
 
+def repair_sac_service_vectors(text):
+    # DC617 pp.293–295, Tables 5/6: prioritize arithmetic, FP, timer,
+    # console halt, external interrupt and trace in that order. The three
+    # CS ADDR pins are active-low, wired alongside MSQ (MP01024 DPM14/17).
+    text=replace_once(text,'~int_pend_l & (|trap_bus_h[5:2] | trap_bus_h[0])',
+                      '~int_pend_l & ~|trap_bus_h[5:2]')
+    start=text.index('    /* Trap priority encoder */')
+    end=text.index('    assign do_service_l',start)
+    return text[:start]+'''    /* Trap priority encoder: DC617 Table 6. */
+    always_comb begin
+        if (trap_bus_h[5]) tvec_h = 3'h1;
+        else if (trap_bus_h[4]) tvec_h = 3'h2;
+        else if (trap_bus_h[3]) tvec_h = 3'h4;
+        else if (trap_bus_h[2]) tvec_h = 3'h6;
+        else if (trap_bus_h[1]) tvec_h = 3'h0;
+        else if (trap_bus_h[0]) tvec_h = 3'h5;
+        else tvec_h = 3'h0;
+    end
+    assign cs_addr_oe_l = ~(but_svc_ff_h & trap_pend_h & addr_inh_l & ~cs_par_err_h);
+    assign cs_addr_oe_h = ~cs_addr_oe_l;
+    assign cs_addr_l = cs_addr_oe_h ? ~tvec_h : 3'b111;
+
+'''+text[end:]
+
+
 def repair_dpm_parity(text):
     # DPM20 Q4 (2N2369) inverts CS HNEXT PAR H before E12 input D3.
     original = 'par_h[1], cs_hnext_par_h, ubi_busf_par_h'
@@ -572,6 +597,10 @@ def prepare(model):
         if path.name == 'msid.v':
             text=replace_once(text,'output [3:0] cc_ctrl_h,','output [3:0] cc_ctrl_h,\n    output [7:0] ir_h,')
             text=replace_once(text,'wire [7:0] ir_h;', '')
+            text=replace_once(text,'_cs_addr_but_l   & _cs_addr_ird_l;',
+                              '_cs_addr_but_l   & _cs_addr_ird_l & _cs_addr_sac_l;')
+            text=replace_once(text,"assign _cs_addr_sac_l[5:4] = 2'b11;",
+                              "assign _cs_addr_sac_l[5:3] = 3'b111;")
         if path.name == 'msq.v':
             # DC621 p.254 Table2 and CMT098 CHARTS: microtrap 20-2F, service 10-17,
             # interrupts 38-3F. UBI/MIC/SAC supply the low vector bits.
@@ -769,6 +798,7 @@ def prepare(model):
         if path.name == 'sac.v':
             text = repair_sac_clock_control(text)
             text = repair_sac_ird_counter(text)
+            text = repair_sac_service_vectors(text)
         if '/mic/' in path.as_posix() or path.name in ['ccs.v', 'sac.v']:
             text = hoist_declarations(text)
         path.write_text(text)

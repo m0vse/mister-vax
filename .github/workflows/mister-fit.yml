@@ -32,7 +32,7 @@ jobs:
             downloads/rdm/
             downloads/rdm-cpu/
             downloads/cartridges/
-          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'firmware/ka750-boot-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
           restore-keys: mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/fetch_cartridges.py --fetch --seed-primary
@@ -112,7 +112,7 @@ jobs:
             downloads/rdm/
             downloads/rdm-cpu/
             downloads/cartridges/
-          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'firmware/ka750-boot-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
           restore-keys: mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/fetch_cartridges.py --fetch --seed-primary
@@ -211,7 +211,7 @@ jobs:
             downloads/rdm/
             downloads/rdm-cpu/
             downloads/cartridges/
-          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
+          key: mister-inputs-${{ hashFiles('firmware/ka750-rom.json', 'firmware/ka750-boot-rom.json', 'fpga/mister/framework.json', 'firmware/media.json', 'firmware/rdm-rom.json', 'firmware/rdm-cpu.json', 'firmware/cartridges.json', 'firmware/cartridge-bundle.json') }}
           restore-keys: mister-inputs-
       - run: python scripts/inspect_rom.py --fetch
       - run: python scripts/fetch_cartridges.py --fetch --seed-primary

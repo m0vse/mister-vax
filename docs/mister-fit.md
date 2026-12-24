@@ -294,3 +294,6 @@ analysis because the byte-slice write pattern prevented RAM inference.
 The next revision uses a synchronous 512×19 memory and a read-modify-write
 cycle for partial writes. All 512 entries and all four writable byte lanes
 are exercised by the CMI regression, including persistence across I/O init.
+Quartus inferred an `altsyncram` for the map in 231c8c5. The fit used 21,259
+ALMs (51%), recovering 5,344 ALMs, and 231 M10Ks (one additional block).
+Setup slack was +0.520 ns and hold slack was +0.190 ns.

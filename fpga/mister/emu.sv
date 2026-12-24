@@ -21,6 +21,7 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     localparam CONF_STR={"VAX750;;F1,RDM,Load register writes;",
         "F2,TAPBIN,Load TU58 cartridge;R[15],Start RDM console;R[16],Eject TU58 cartridge;",
         "O[3:2],Boot device,A,B,C,D;",
+        "O[18],Bootstrap ROMs,Later,Early;",
         "O[5:4],Power-on action,Halt,Boot,Restart-Boot,Restart-Halt;",
         "O[8:6],Key switch,Local,Secure,Remote,Remote-Secure,Off;",
         "O[14:12],RAM,2 MB,128 KB,256 KB,512 KB,1 MB,4 MB,8 MB,14 MB;",
@@ -248,7 +249,8 @@ module emu #(parameter RDM_TAPE_CHARACTER_CYCLES=13021,RDM_TAPE_TURNAROUND_CYCLE
     reg [4:0] usec_divider=0;
     always @(posedge clk_sys) usec_divider<=usec_divider==24 ? 0 : usec_divider+1'b1;
     ka750_system #(.PANEL_INPUTS(1),.CONSOLE(1),.MAIN_RAM(1)) machine(
-        .ram_bytes(ram_bytes),.ram_request(ram_request),.ram_write(ram_write),
+        .ram_bytes(ram_bytes),.memory_power_reset(asynchronous_reset | ram_reconfigure),.boot_rom_early(status[18]),
+        .ram_request(ram_request),.ram_write(ram_write),
         .ram_word_address(ram_word_address),.ram_write_data(ram_write_data),
         .ram_byte_enable(ram_byte_enable),.ram_ready(ram_ready),.ram_read_data(ram_read_data),
         .ram_response_status(ram_response_status),
