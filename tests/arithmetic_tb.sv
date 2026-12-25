@@ -1025,6 +1025,31 @@ module arithmetic_tb;
                 $fatal(1,"indexed MOVQ store %b base %h PC %h R10 %h flags %h",store,base,pc,cpu.scratch[34],cpu.nzvc);
         end
     endtask
+    task quad_immediate(input [63:0] value, input bit mem);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; loads=0; stores=0;
+            // OS.QRED-IMMEDIATE takes the low longword first.
+            ram[0]='h44440000; ram[1]={value[15:0],16'h8f7d};
+            ram[2]=value[47:16]; ram[3]={8'b0,mem ? 8'h64 : 8'h52,value[63:48]};
+            ram[4]=0;
+            {ram[7],ram[6]}=~value;
+            {cpu.scratch[27],cpu.scratch[26]}=~value;
+            cpu.scratch[28]=24;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"MOVQ immediate at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==17 || loads!==0 || stores!==(mem ? 2 : 0) ||
+               cpu.nzvc!=={value[63],~|value,2'b01} ||
+               {ram[7],ram[6]}!==(mem ? value : ~value) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==(mem ? ~value : value))
+                $fatal(1,"MOVQ immediate %h PC %h CC %h R3:R2 %h %h data %h %h",
+                       value,pc,cpu.nzvc,cpu.scratch[27],cpu.scratch[26],ram[7],ram[6]);
+        end
+    endtask
     task quad_extra(input bit clear, input bit stack_dest);
         integer n;
         begin
@@ -3223,6 +3248,13 @@ module arithmetic_tb;
             inline_bit_branch(i[7:0],1);
         end
         $display("PASS inline bit branch with byte base in instruction stream");
+        for(i=0;i<2;i=i+1) begin
+            quad_immediate(0,i);
+            quad_immediate(1,i);
+            quad_immediate(64'h8000000000000000,i);
+            quad_immediate(64'h0123456789abcdef,i);
+        end
+        $display("PASS MOVQ immediate to register pair and memory");
         deferred_widen();
         $display("PASS MOVZWL through autoincrement deferred SP");
         indexed_widen('h3c,'h8081); indexed_widen('h9a,'h81);

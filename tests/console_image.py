@@ -381,6 +381,9 @@ def start_program(u):
         0x1cf: u(0, 0x2e, alp=0x380, size=3, data=(54<<3)|1, bus=24, but=4),
         # OS.QRED register pair. Save the low half before advancing RNUM.
         # OS.QRED literal, CMT098 pp.1116,1118.
+        # OS.QRED-IMMEDIATE pp.1116–1117.
+        0x172: u(0x4e1, msrc=23, spw=2, rot=22, alp=0x124, size=3, data=12),
+        0x4e1: u(0x48e, msrc=23, alp=0x25, size=3, data=0x1b4),
         0x173: u(0x4e2, 0x2f, msrc=18, spw=3, rot=22, alp=0x125, size=3),
         0x4e2: u(0x4e8, msrc=18, spw=2, rot=22, alp=0x124, size=3, data=8),
         # OS.QRED indexed, OS.BOA-QUAD and shared exits pp.1095,1100–1101,1117.

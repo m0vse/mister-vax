@@ -713,6 +713,15 @@ destination LBN 267B3 (hexadecimal). These LBNs are specific to the
 image above. The regression ends at this checkpoint, before BACKUP
 completes its full copy and verification.
 
+A separate local Verilator run used an accelerated idle timer and
+let the same command finish. Stand-alone BACKUP V4.6 printed
+`%BACKUP-I-PROCDONE` and prompted for another operation. The source
+SHA-256 was unchanged. This records the utility's result. There was no
+independent comparison of the entire destination. The run started
+before the DETERMINE ACCESS PATHS change and still returned MSCP status
+0801 for that request. The bounded test above remains the repeatable
+normal-clock check.
+
 ### Restoring the VMS 4.6 base system
 
 The same distribution image contains an image save set named
