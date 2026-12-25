@@ -714,6 +714,14 @@ through an indexed stack pointer in P0 code at 0D17 and 0D30
 (OS.WRT1/2 pp.1097–1099,1113). Speculative mapped prefetch, writes
 across pages, P1 write coverage and VM exception recovery remain open.
 
+VFIELD.MIC pp.440,443–445 rotates the field sign bit to bit 31
+and loads the position latch with the negated width for the final
+arithmetic right shift. The disk test checks that EXTV #9,#22,R2,R3
+produces FFFFFF6F at 80007253, then checks the indexed source and
+result of INSV at 800058B6. CI covers both signs, zero, a single bit
+and fields spanning two registers or memory words. Zero-width and
+32-bit field handling remain open.
+
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading
 zeros and the zero-divisor return to the decimal trap entry. See

@@ -92,6 +92,10 @@ module ka750_literal(
             6'h20: shifter = word[57:48]==10'h110 ? {27'b0,position} : field_pair[end_index +: 32];
             6'h22: shifter = {26'b0,field_length};
             6'h23: shifter = field_pair[left_index +: 32];
+            // VFIELD.MIC pp.443–445. Rotate the field sign bit
+            // into bit 31 before the arithmetic shift by -size.
+            6'h26: shifter = rr[{1'b0,field_end} +: 32];
+            6'h25: shifter = mm[{1'b0,field_end} +: 32];
             6'h24: shifter = field_pair[{1'b0,field_end} +: 32];
             6'h21: shifter = mm[left_index +: 32];
             6'h2a: shifter = $signed(mbus) >>> (6'd32-{1'b0,position});
@@ -153,6 +157,9 @@ module ka750_literal(
             driven = 1; wbus = d;
         end else if (format_code==0 && word[57:48]==10'h057) begin
             driven = 1; wbus = 0;
+        end else if (format_code==0 && word[57:48]==10'h230) begin
+            // VF.VSUB.REG5 (p.445) loads PL with zero minus D.
+            driven = 1; wbus = rbus - d - carry_in;
         end else if (format_code==0 && word[57:48]==10'h330) begin
             driven = 1; wbus = -d;
         end else if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h0d) begin

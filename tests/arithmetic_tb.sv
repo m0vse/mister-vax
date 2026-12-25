@@ -905,6 +905,31 @@ module arithmetic_tb;
                 $fatal(1,"CLRL @12(AP) PC %h data %h",pc,ram[4]);
         end
     endtask
+    task signed_extract(input bit mem, input integer pos,width,input [63:0] bits);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={mem ? 8'h62 : 8'h52,width[7:0],pos[7:0],8'hee};
+            ram[2]='h54; ram[3]=0;
+            {ram[5],ram[4]}=bits;
+            cpu.scratch[26]=mem ? 16 : bits[31:0]; cpu.scratch[27]=bits[63:32];
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
+                    $fatal(1,"EXTV at %h",address);
+                tick();
+            end
+            expected=bits>>pos;
+            expected=$signed(expected << (32-width)) >>> (32-width);
+            if(address!=='h310 || pc!==11 || cpu.scratch[28]!==expected ||
+               cpu.nzvc!=={expected[31],expected==0,2'b01} || stores!=0 ||
+               loads!==(mem ? (pos+width>32 ? 2 : 1) : 0))
+                $fatal(1,"EXTV mem=%b pos=%d width=%d result %h expected %h flags %h",
+                       mem,pos,width,cpu.scratch[28],expected,cpu.nzvc);
+        end
+    endtask
     task crossing_field(input bit decrement);
         integer n;
         begin
@@ -981,6 +1006,24 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==10 || cpu.nzvc!==flags || ram[4]!==expected ||
                cpu.scratch[28]!==16+bytes || loads!=0 || stores!=1)
                 $fatal(1,"op %h PC %h data %h expected %h R4 %h flags %h",op,pc,ram[4],expected,cpu.scratch[28],cpu.nzvc);
+        end
+    endtask
+    task indexed_insert;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // INSV (R3)[R1],#9,#22,R0. OS.RED scales the index by four.
+            ram[0]='h44440000; ram[1]='h096341f0; ram[2]='h5016;
+            ram[3]=0; ram[4]='h00234567;
+            cpu.scratch[24]='h80000155; cpu.scratch[25]=2; cpu.scratch[27]=8;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=11;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"indexed INSV at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || loads!=1 || stores!=0 || cpu.nzvc!==11 ||
+               cpu.scratch[24]!=='hc68acf55)
+                $fatal(1,"indexed INSV PC %h R0 %h flags %h",pc,cpu.scratch[24],cpu.nzvc);
         end
     endtask
     task insert_bits(input [7:0] pos,size, input bit reg_dest=0);
@@ -1964,7 +2007,8 @@ module arithmetic_tb;
             insert_bits(i,1,1); insert_bits(i,7,1); insert_bits(i,32-i,1); insert_bits(i,32,1);
             insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
         end
-        $display("PASS INSV register and memory fields, including crossing writes and preserved flags");
+        indexed_insert();
+        $display("PASS INSV indexed source, register and memory fields, including crossing writes and preserved flags");
         move_quad(1,8,64'h45678901_abcdef00);
         move_quad(0,9,64'h80000000_ffffffff);
         move_quad(1,9,64'h01234567_89abcdef);
@@ -1988,6 +2032,15 @@ module arithmetic_tb;
         quad_extra(1,0); quad_extra(1,1); quad_extra(0,0);
         indexed_push(); deferred_bit();
         $display("PASS CVTBL/BW/WL signs, indexed PUSHAB and deferred BBS");
+        for(i=0;i<2;i=i+1) begin
+            signed_extract(i[0],9,22,64'h40000200);
+            signed_extract(i[0],9,22,64'h3ffffe00);
+            signed_extract(i[0],9,22,0);
+            signed_extract(i[0],31,1,64'h80000000);
+            signed_extract(i[0],28,20,64'h1234fedcba987654);
+            signed_extract(i[0],28,20,64'hfedc123456789abc);
+        end
+        $display("PASS EXTV signed single and double longword fields in registers and memory");
         deferred_add(); deferred_clear(); crossing_field(0); crossing_field(1);
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);

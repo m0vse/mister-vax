@@ -1426,6 +1426,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                        dut.cpu.scratch[38]!=='h80000e94)
                                         $fatal(1,"VMS ROTL store %h at %h",wbus,dut.cpu.va);
                                     $display("PASS VMS P0 indexed MOVB and ROTL stores through @(SP)+");
+                                    while(!(dut.cpu.commit && address=='h230 && pc=='h80007253)) tick();
+                                    if(wbus!=='hffffff6f)
+                                        $fatal(1,"VMS EXTV #9,#22,R2,R3 result %h",wbus);
+                                    while(!(dut.cpu.commit && address=='h40e && pc=='h800058b3)) tick();
+                                    if(wbus!=='h801ef420)
+                                        $fatal(1,"VMS indexed INSV source %h",wbus);
+                                    while(!(dut.cpu.commit && address=='h282 && pc=='h800058b6)) tick();
+                                    if(wbus!=='hc41 || dut.cpu.scratch[24]!=='hc3e)
+                                        $fatal(1,"VMS indexed INSV %h R0 %h",wbus,dut.cpu.scratch[24]);
+                                    $display("PASS VMS signed EXTV and indexed INSV following P0 stores");
                                 end
                             end
                         end
