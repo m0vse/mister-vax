@@ -130,6 +130,41 @@ def init_rows():
     }
     assert not float_literals.keys() & program.keys()
     program.update(float_literals)
+    # CMT098 pp.951,953,964. FD with no WCS enters IE.FAULT via SCBB+10.
+    fd_fault = {
+        0x3c0: u(0x7eb, op=47, alp=0x364, size=3),
+        0x7eb: u(0x7fe, op=36, msrc=26, alp=0x100, size=3, rot=48, lit=1, data=1),
+        0x7fe: u(0x7ff, alp=0x364, size=3, but=7),
+        0x7ff: u(0x3c4, op=47, alp=0x364, size=3),
+        0x3c4: u(0x3c2, msrc=18, rot=22, alp=0x125, size=3, but=39),
+        0x3c3: u(0x3b0, alp=0x364, size=3),
+        0x3b0: u(0xf64, msrc=14, rot=48, lit=1, data=16, alp=0x112, size=3, misc=10),
+        0xf64: u(0xf5a, msrc=30, spw=2, alp=0x364, size=3, but=46, push=1),
+        0xf66: u(0xecd, op=37, alp=0x210, size=3, data=432, push=1, misc=3),
+    }
+    assert not fd_fault.keys() & program.keys()
+    program.update(fd_fault)
+    # IANDE.MIC pp.966–969. Native interrupt stack and invalid PSL paths.
+    returns = {
+        0x3b8: u(0xfe4, op=37, alp=0x3e4, rot=22, data=240, size=3),
+        0xfe4: u(0xfaf, op=37, bus=16, msrc=21, alp=0x3d0, rot=28, spw=2, data=240, size=2),
+        0xfaf: u(0xfb4, bus=16, alp=0x124, rot=22, msrc=18, spw=2, size=2, data=64),
+        0xfb4: u(0xfbc, msrc=21, alp=0x3d0, rot=28, spw=2, data=240, size=2),
+        0xfbc: u(0xfbd, lit=3, data=0x3020ff00 ^ 0xffffffff),
+        0xfbd: u(0xf7a, alp=32, msrc=18, data=424, size=3, but=40),
+        0xf7a: u(0xff8, alp=0x364, size=3, misc=3),
+        0xf7b: u(0xf89, alp=0x124, rot=22, msrc=18, size=3, but=27),
+        0xf89: u(0xf68, op=55, bus=9, alp=0x124, rot=22, msrc=18, size=3, but=30),
+        0xf68: u(0xf18, op=16, spw=3, alp=0x3e4, rot=22, msrc=9, data=240, size=3, but=30),
+        0xf6a: u(0xff8, alp=0x364, size=3, misc=3),
+        0xf1c: u(0xf86, alp=0x124, rot=22, msrc=9, spw=2, size=3, data=288, but=47),
+        0xf86: u(0xfde, op=0, alp=36, msrc=18, data=432, size=3),
+        0xfde: u(0xfdf, op=36, alp=0x3e4, rot=22, data=64, size=3),
+        0xfdf: u(0xfe8, op=16, alp=0x364, but=30),
+        0xfec: u(0x3f9, alp=0x364, size=3, but=4),
+    }
+    assert not returns.keys() & program.keys()
+    program.update(returns)
     program.update(insert_program(u))
     program.update(move_string_program(u))
     program.update(ipr_program(u))

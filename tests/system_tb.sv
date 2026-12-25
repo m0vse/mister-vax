@@ -150,13 +150,13 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             endcase
             sa_writes<=sa_writes+1;
         end
-        if(opcode_pc=='h54de && wr && !busy) begin
+        if(!controller_scan_done && opcode_pc=='h54de && wr && !busy) begin
             if(location[20:0]!==('h2000+(zero_words>>1)) || payload!==0 ||
                lanes!==(zero_words[0] ? 8'hf0 : 8'h0f))
                 $fatal(1,"CLRQ word %d addr %h data %h",zero_words,location,payload);
             zero_words<=zero_words+1;
         end
-        if(opcode_pc=='h54e0 && rd && !busy && !dut.cpu.prefetch) begin
+        if(!controller_scan_done && opcode_pc=='h54e0 && rd && !busy && !dut.cpu.prefetch) begin
             if(dut.memory_address!==('h10000+4*checked_words) ||
                ram[location[17:0]][32*checked_words[0]+:32]!==0)
                 $fatal(1,"CMPL word %d addr %h",checked_words,dut.memory_address);
@@ -929,6 +929,33 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                         if(dut.cpu.scratch[24]!=='h4000 || dut.cpu.nzvc[3:1]!==0)
                             $fatal(1,"MOVF R0 %h",dut.cpu.scratch[24]);
                         $display("PASS SYSBOOT MOVD and MOVF short literals");
+                        // No WCS. SYSBOOT catches the reserved opcode and advances
+                        // the saved PC by R7 before returning to the next probe.
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h54d8)) tick();
+                        if(dut.cpu.scratch[38]!=='h45cc || ram['h45cc>>3][63:32]!=='h54c6 ||
+                           dut.cpu.scratch[31]!==4)
+                            $fatal(1,"FD handler SP %h frame %h R7 %h",dut.cpu.scratch[38],
+                                   ram['h45cc>>3],dut.cpu.scratch[31]);
+                        $display("PASS SYSBOOT FD50 fault at 54C6 through SCB to 54D8");
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h54ca)) tick();
+                        if(dut.cpu.scratch[38]!=='h45d4) $fatal(1,"MOVG return SP");
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h54d8)) tick();
+                        if(dut.cpu.scratch[38]!=='h45cc || ram['h45cc>>3][63:32]!=='h54d0)
+                            $fatal(1,"MOVH fault frame %h",ram['h45cc>>3]);
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h54d4)) tick();
+                        if(dut.cpu.scratch[38]!=='h45d4) $fatal(1,"MOVH return SP");
+                        $display("PASS SYSBOOT both missing WCS probes and REI");
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h5588)) tick();
+                        begin : check_movab
+                            reg [31:0] index, base;
+                            index=dut.cpu.scratch[24]; base=dut.cpu.scratch[25];
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h558c)) tick();
+                            if(dut.cpu.scratch[24]!==base-1+index || dut.cpu.scratch[25]!==base-1)
+                                $fatal(1,"MOVAB base %h index %h",base,index);
+                        end
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h6c8a)) tick();
+                        if(dut.cpu.scratch[38]!=='h45fc) $fatal(1,"deferred ADDL3 SP");
+                        $display("PASS SYSBOOT indexed MOVAB and deferred ADDL3 through 6C8A");
                     end
                 end
             end

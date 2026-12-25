@@ -238,8 +238,86 @@ module decimal_tb;
                 $fatal(1,"op %h literal %h R2 %h R3 %h",opcode,value,cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
+    task fd_without_wcs(input [7:0] second);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]={16'h5000,second,8'hfd};
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='hecd;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"FD %h at %h",second,address);
+                tick();
+            end
+            if(address!=='hecd || pc!==6 || cpu.pcback!==6 || cpu.q!==second ||
+               cpu.va!==cpu.scbb+16)
+                $fatal(1,"FD %h PC %h backup %h Q %h vector %h",second,pc,cpu.pcback,cpu.q,cpu.va);
+        end
+    endtask
+    task return_frame(input [31:0] saved, input [13:0] stop);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]=2;
+            ram[96]=64; ram[97]=saved;
+            cpu.scratch[38]=384;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=1;
+            cpu.status.ipl=30;
+            for(n=0;n<100 && address!==stop;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"REI at %h",address);
+                tick();
+            end
+            if(address!==stop || cpu.scratch[38]!==392 ||
+               (stop=='h310 && (pc!==66 || cpu.nzvc!==saved[3:0] || cpu.ipl!==saved[20:16])))
+                $fatal(1,"REI saved PSL %h PC %h SP %h exit %h",saved,pc,cpu.scratch[38],address);
+        end
+    endtask
+    task deferred_add;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]='h9e5150c1;
+            cpu.scratch[24]=23; cpu.scratch[25]=19; cpu.scratch[38]=384;
+            ram[96]=128;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"ADDL3 at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || cpu.scratch[38]!==388 || ram[96]!==128 || ram[32]!==42)
+                $fatal(1,"ADDL3 SP %h result %h",cpu.scratch[38],ram[32]);
+        end
+    endtask
+    task indexed_decrement;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]='h5071409e;
+            cpu.scratch[24]=7; cpu.scratch[25]=64;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"MOVAB at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || cpu.scratch[24]!==70 || cpu.scratch[25]!==63)
+                $fatal(1,"MOVAB R0 %h R1 %h",cpu.scratch[24],cpu.scratch[25]);
+        end
+    endtask
     integer j,k;
     initial begin
+        return_frame('h041c0005,'h310);
+        return_frame('h041f0005,'hf6a);
+        return_frame('h041c0105,'hf7a);
+        indexed_decrement();
+        deferred_add();
+        $display("PASS interrupt stack REI, illegal IPL and MBZ rejection, indexed MOVAB, deferred ADDL3");
+        for(j=0;j<256;j=j+1) fd_without_wcs(j);
+        $display("PASS all FD second bytes enter reserved instruction fault without WCS");
         for(j=0;j<64;j=j+1) begin
             floating_literal('h50,j);
             floating_literal('h70,j);

@@ -313,6 +313,7 @@ def start_program(u):
         **{src: u(dst, bus=0x10, msrc=18, alp=0x125, rot=22, size=2)
            for src,dst in ((0x496,0x49a),(0x4dd,0x4dc))},
         0x49a: u(0x10e, 0x25, msrc=18, size=3, data=0x36 << 3, alp=0x24),
+        0x14b: u(0x4db, 0x25, spw=3, rot=22, alp=0x3e4, size=3, data=51<<3),
         0x4dc: u(1, 0x25, msrc=18, size=3, data=0x36 << 3, alp=0x24, but=1),
         0x108: u(0x10e, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
         # OS.RED index and OS.BOA, CMT098 pp.1092,1094–1095.
@@ -323,6 +324,7 @@ def start_program(u):
         0x42e: u(1, 0x25, msrc=18, rot=23, size=3, alp=0x110, but=1),
         0x10d: u(0x400, msrc=18, spw=3, data=51<<3, alp=0x47, but=7, push=1),
         0x405: u(0x4bc, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
+        0x404: u(0x40e, 0x23, msrc=20, rot=28, alp=0x3c0, spw=2, data=51<<3, size=3),
         0x406: u(0x40e, 0x23, msrc=23, rot=32, alp=0x150, data=51<<3),
         0x407: u(0x40e, 0x23, msrc=23, size=2, alp=0x24, data=(54<<3)|4),
         0x408: u(0x40e, 0x23, rot=22, alp=0x3e4, data=51<<3),
@@ -617,7 +619,7 @@ def start_program(u):
         **{0x78+i: u(0x723, 0x2f) for i in range(8)},
         0x723: u(0x722, 0x2c, msrc=18, data=0x36 << 3, alp=0x164, rot=0x20, size=3),
         # One-byte NOP and privileged HALT, both entered after IRD1.
-        0x3c0: imm(2, 1, 0x24, msrc=26, alp=0x100),
+        0x300: imm(2, 1, 0x24, msrc=26, alp=0x100),
         2: u(0, but=4),
         0x310: u(0xc97, 4, msrc=1, spw=3),
         0xc97: imm(0xcb8, 3, msrc=1, rot=0x32, alp=0x120, but=0x28),

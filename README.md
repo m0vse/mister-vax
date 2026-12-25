@@ -486,7 +486,18 @@ short literal zero to floating 0.5 (4000 in the first word) at 54B4
 and 54BD. CI checks all 64 short literals for each instruction
 with register destinations. This exercises the CPU shifter only.
 FP750 arithmetic and other addressing modes remain outstanding.
-The next unsupported dispatch is the FD prefix at 54C6 (MOVG).
+CMT098's location index (pp.1401–1402) places MS.NOP at 0300
+(line 20914, p.506) and the FD entry at 03C0 (line 39205, p.964).
+Older local scans with NOP at 03C0 must be corrected before adding FD.
+
+Without WCS, FD dispatches to the reserved instruction handler
+(SCBB+10). The disk test checks that SYSBOOT catches MOVG and
+MOVH at 54C6 and 54D0 and returns from both via REI with SP restored.
+Include pp.915, 951, 953, 964 and 966–969. CI covers all 256 second
+bytes through fault entry, interrupt-stack REI and invalid PSL checks.
+Other return modes and interrupt restart are unverified. Include
+pp.1094 and 1111 for indexed MOVAB and deferred ADDL3 through 6C8A.
+The extended disk trace next stops at DIVL3 at 5FF4.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

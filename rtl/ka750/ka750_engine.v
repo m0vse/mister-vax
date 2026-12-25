@@ -194,7 +194,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire three_memory = arithmetic && ir[0] && ird_count==1 && !register_operand;
     wire save_sum = arithmetic && ir[0] && !bit_modify && but_code==6'h18 && word[70:69]==1;
     wire arithmetic_load = (divide || multiply) && ird_count==1 ? 1'b1 : second_source ? mov_source : memory_result ||
-                           (ir[0] && (write1_mode || (mode_offset==1 && mov_dest))) ||
+                           // OS.WRT1-READ.INC.4 (CMT098 p.1111) fetches the
+                           // deferred address and increments the base by four.
+                           (ir[0] && (write1_mode || (mode_offset==1 && mov_dest) ||
+                                      (ir==8'hc1 && mode_offset==11 && stream[3:0]!=15))) ||
                            (modify ? (mode_offset==1 || mode_offset==10 || (mode_offset>=4 && mode_offset<=8)) && mov_dest :
                                      register_operand);
     // MOVZ consumes the destination via LOD INC BRA at 01DE.
@@ -223,6 +226,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? (((stream[7:0]==8'h50 || stream[7:0]==8'h70) && mode_offset==3) ||
                                (stream[7:0]==8'h7d && ((mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
+                               stream[7:0]==8'h02 || stream[7:0]==8'hfd ||
                                (address_op && (address_mode || mode_offset==13)) ||
                                (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
@@ -250,9 +254,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (second_source ? mov_source : write1_mode)) ||
                              ((move || negate) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
+                      // CMT098 p.964. FD re-reads the second opcode into OSR.
+                      but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without
                       // advancing the operand count (CMT098 pp.1092–1095).
-                      but_code==7 && (divp || crc || editpc || matchc || string_three || string_five || move || negate || test_op || arithmetic || locc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call) ? mode_offset>=5 && mode_offset<=10 &&
+                      but_code==7 && (divp || crc || editpc || matchc || string_three || string_five || move || negate || test_op || arithmetic || locc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
                       multiply && but_code==6 ? write1_mode :
                       // CMT098 pp.242-244. Only the short-count paths are recovered.
@@ -343,6 +349,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               negate ? (mov_finish ? 11'h1cf : mode_offset==0 ? 11'h1d0 : {7'h15,mode_offset}) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
+                           stream[7:0]==8'h02 ? 11'h3b8 :
+                           stream[7:0]==8'hfd ? 11'h3c0 :
                            stream[7:0]==8'h70 ? {7'h18,mode_offset} :
                            stream[7:0]==8'h50 ? {7'h16,mode_offset} :
                            stream[7:0]==8'h7d ? {7'h17,mode_offset} :
@@ -358,7 +366,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0] == 4 ? 11'h2b8 :
                            stream[7:0] == 5 ? 11'h2a0 :
                            stream[7:0] == 0 ? 11'h310 :
-                           stream[7:0] == 1 ? 11'h3c0 : {7'h10,mode_offset};
+                           stream[7:0] == 1 ? 11'h300 : {7'h10,mode_offset};
     wire operand = but_code == 6 || but_code == 7 || destination_load;
     wire stream_op = ms == 5'h17 || decode || operand;
     wire [1:0] operand_size;
@@ -569,10 +577,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 pp.79,510–511,873. On a physical probe PA asserts
     // UVCTR bits 3,1,0 (EK-KA750-TD-002 p.2-135). Bit 2 is masked
     // by the branch base at TBCK. Mapped probes require access checks.
-    wire [1:0] rbs_status;
+    wire [1:0] rbs_status, rei_check;
     wire rbs_output = word[77:76]!=3 && (ms==5'h1c || ms==5'h1e);
     assign branch_mask = but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
                          select_ipr ? {12'b0,current_mode} :
+                         // IANDE.MIC p.967. DC630 validates the proposed PSL.
+                         but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
                          mode_vector ? {11'b0,interrupt_stack,current_mode} :
                          but_code == 6'h0f ? {13'b0,fpd} :
                          but_code == 6'h1e && probe && !mme ? 14'hf :
@@ -867,5 +877,5 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .cold_reset(reset), .commit(commit && driven),
         .operation(word[30:25]), .bus(wbus), .ipl(ipl), .software_level(software_level),
         .ast_level(ast_level), .interrupt_stack(interrupt_stack),
-        .value(status_data), .mask(), .mode(current_mode), .prior_mode(), .rei());
+        .value(status_data), .mask(), .mode(current_mode), .prior_mode(), .rei(rei_check));
 endmodule
