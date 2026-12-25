@@ -112,6 +112,9 @@ module ka750_flow #(
             6'h11: branch_mask[0] = noint;
             6'h13: branch_mask[0] = flag3;
             6'h0e: branch_mask[0] = |wbus[1:0];
+            // DEFIN.MIC note 03. Branch on the old byte count.
+            // No interrupt/timer request in the standalone engine.
+            6'h0d: branch_mask[2:0] = step_count>=4 ? 3'd4 : step_count[2:0];
             6'h0c: branch_mask[0] = step_count == 1;
             6'h12: branch_mask[2] = flag2;
             6'h17: branch_mask[1] = flag1;
@@ -284,6 +287,8 @@ module ka750_flow #(
                 endcase
                 if (driven && op == 8)
                     step_count <= wbus[4:0];
+                else if (but_code == 6'h0d)
+                    step_count <= step_count - 5'd4;
                 else if (but_code == 6'h0c || word[75:71] == 5'h13)
                     step_count <= step_count - 1'b1;
                 else if (word[75:73] == 3'b101)

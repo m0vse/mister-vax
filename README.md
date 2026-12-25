@@ -460,7 +460,11 @@ through its two PC-relative operands, result registers and flags.
 At 5480 the bench checks the six DIVP operands and restart state
 before the divisor read (DECIMAL.MIC pp.649–650, 681–682, 956). The separate
 decimal bench checks word lengths 0–31 and reserved-operand faults
-for each of the three length fields. Packed division itself and
+for each of the three length fields. It also checks the step counter's
+branch before subtracting four (DEFIN.MIC note 03) and a one-byte
+divisor read at each alignment. The synthetic fixture assembles 13C0
+from RNUM_D_ZLIT0 and SET FLAG0 because the scan on p.791 is faint.
+Packed division itself and
 mapped probes remain open. This is
 early SYSBOOT execution. VMS startup and installation remain open.
 Addresses and block numbers are hex. Without

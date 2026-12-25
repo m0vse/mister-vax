@@ -39,4 +39,11 @@ def decimal_program(u):
         0x1091: u(0xf70, push=1, spw=2, msrc=4, rot=14, alp=0x370, but=43, size=1, data=160),
         0xf72: u(0x3fff, but=2, alp=0x364, bus=23),
         0x1090: u(0x13c0, 0x25, push=1, rot=2, alp=0x210, size=3, data=136),
+        # pp.791–793. Divisor starts at TEMP0, with flag 0 set.
+        0x13c0: u(0x13c1, misc=8, msrc=29, lit=1, rot=48, alp=0x372, size=3),
+        0x13c1: u(0x1080, 0x25, msrc=27, lit=1, rot=48, alp=0x100, but=13, size=3, data=4),
+        0x1080: u(0x116a, 0x25, msrc=27, lit=1, rot=48, alp=0x110, size=3, data=3),
+        0x116a: u(0x13c2, alp=0x364, bus=16),
+        0x13c2: u(0x13c3, 0x23, msrc=18, alp=0x164, data=432),
+        0x13c3: u(0x108a, 7, spw=2, msrc=18, rot=14, alp=0x370, but=32, data=387),
     }
