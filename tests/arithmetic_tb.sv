@@ -33,7 +33,8 @@ module arithmetic_tb;
     always @(posedge clk) begin
         if(memory_ready && memory_write) begin
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
-            if(memory_address!==(cpu.ir==8'h7d ? 24 : cpu.ir==8'hc0 && cpu.osr==8'hbc ? 20 : 16)+
+            if(memory_address!==(cpu.ir==8'h7d ? 24 : (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
+                (cpu.unary && cpu.osr==8'hff) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
                 if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
@@ -391,6 +392,74 @@ module arithmetic_tb;
                        opcode,index,step,limit,pc,cpu.scratch[27],cpu.nzvc);
         end
     endtask
+    task indexed_counter(input [7:0] op, input [31:0] limit, old_count);
+        integer n;
+        reg [31:0] result;
+        reg taken;
+        begin
+            // Both PC-relative operands use R2. A stale Q or index
+            // changes either the store address or the branch outcome.
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={24'h03cf42,op};
+            ram[2]='h03cf4200; ram[3]='h100;
+            ram[4]=limit; ram[5]=old_count; cpu.scratch[26]=1;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"memory AOB at %h",address);
+                tick();
+            end
+            result=old_count+1;
+            taken=$signed(result)<$signed(limit) || (op[0] && result==limit);
+            if(address!=='h310 || pc!==(taken ? 17 : 16) || loads!==2 || stores!==1 ||
+               ram[4]!==limit || ram[5]!==result || cpu.scratch[26]!==1 ||
+               cpu.nzvc!=={result[31],result==0,old_count==32'h7fffffff,1'b1})
+                $fatal(1,"memory AOB PC %h index %h Q %h flags %h",pc,ram[5],cpu.q,cpu.nzvc);
+        end
+    endtask
+    task indexed_unary(input [7:0] op);
+        integer n;
+        begin
+            // INCW/DECW @5(PC)[R0]. Read a pointer at 16, then
+            // modify the low half at 20 and preserve the high half.
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={24'h05ff40,op};
+            ram[2]=0; ram[3]=0; ram[4]=16; ram[5]='hdead0001;
+            cpu.scratch[24]=2;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"indexed INC/DEC at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==13 || loads!==2 || stores!==1 ||
+               ram[4]!==16 || ram[5]!==(op[0] ? 'hdead0000 : 'hdead0002) ||
+               cpu.scratch[24]!==2 || cpu.nzvc!==(op[0] ? 4 : 0))
+                $fatal(1,"indexed %h PC %h data %h flags %h",op,pc,ram[5],cpu.nzvc);
+        end
+    endtask
+    task indexed_limit(input [7:0] op, input [31:0] limit, input taken);
+        integer n;
+        begin
+            // AOBxxx 3(PC)[R2],R1,+2. PC after displacement is 9.
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={24'h03cf42,op};
+            ram[2]='h025100; ram[3]=0; ram[4]=limit;
+            cpu.scratch[25]=3; cpu.scratch[26]=1;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"indexed AOB at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(taken ? 15 : 13) || loads!==1 || stores!==0 ||
+               cpu.scratch[25]!==4 || cpu.scratch[26]!==1 || cpu.nzvc!==1)
+                $fatal(1,"indexed AOB %h PC %h index %h",op,pc,cpu.scratch[25]);
+        end
+    endtask
     task add_branch(input [7:0] op, input [31:0] index,limit);
         integer n;
         reg [31:0] result;
@@ -481,6 +550,54 @@ module arithmetic_tb;
                 $fatal(1,"indexed %h %h PC %h R3 %h word %h CC %h",opcode,spec,pc,cpu.scratch[27],ram[4],cpu.nzvc);
         end
     endtask
+    // BISL3 R0,R1,@disp(PC) or @disp(R3). Fetch the pointer at
+    // address 16 before overwriting it. Check the adjacent word too.
+    task deferred_bis(input [7:0] spec);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={spec,8'h51,8'h50,8'hc9};
+            ram[2]=spec==8'hff ? 4 : 32'hfffffff8;
+            ram[3]=0; ram[4]=16; ram[5]='hdeadbeef;
+            cpu.scratch[24]='hf0000080; cpu.scratch[25]='h08010401;
+            cpu.scratch[27]=24;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"deferred BISL3 %h at %h",spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==14 || stores!==1 || loads!==1 ||
+               ram[4]!=='hf8010481 || ram[5]!=='hdeadbeef ||
+               cpu.scratch[27]!==24 || cpu.nzvc!==9)
+                $fatal(1,"deferred BISL3 %h PC %h data %h CC %h",spec,pc,ram[4],cpu.nzvc);
+        end
+    endtask
+    // CLRW @7(PC)[R0]. The negative scaled index brings the
+    // destination back to the pointer. Preserve its upper halfword.
+    task indexed_clear(input indexed_mode);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]=indexed_mode ? 32'h07df40b4 : 32'h0006ffd4; ram[2]=0; ram[3]=0;
+            ram[4]=indexed_mode ? 'h10010 : 16; ram[5]='hdeadbeef;
+            cpu.scratch[24]='hffff8000;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=9;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"indexed CLRW at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(indexed_mode ? 11 : 12) || stores!==1 || loads!==1 ||
+               ram[4]!==(indexed_mode ? 'h10000 : 0) || ram[5]!=='hdeadbeef ||
+               cpu.scratch[24]!=='hffff8000 || cpu.nzvc!==5)
+                $fatal(1,"indexed CLRW PC %h data %h CC %h",pc,ram[4],cpu.nzvc);
+            $display("PASS deferred CLR indexed=%b",indexed_mode);
+        end
+    endtask
     task indexed_cases;
         integer i;
         reg [7:0] opcode;
@@ -497,6 +614,11 @@ module arithmetic_tb;
                 indexed_write(opcode,8'h93);
                 indexed_write(opcode,8'hb3);
             end
+            indexed_clear(1);
+            indexed_clear(0);
+            deferred_bis(8'hff);
+            deferred_bis(8'hf3);
+            $display("PASS deferred BISL3 with PC and general register displacements");
             $display("PASS indexed BIS3 byte, word, longword with nine base modes");
         end
     endtask
@@ -706,17 +828,24 @@ module arithmetic_tb;
                 $fatal(1,"EXTZV PC %h R3 %h data %h flags %h",pc,cpu.scratch[27],ram[4],cpu.nzvc);
         end
     endtask
-    task subtract_branch(input [7:0] op, input [31:0] index, input bit memory_dest);
+    task subtract_branch(input [7:0] op, input [31:0] index, input [1:0] mode);
+        reg memory_dest;
         integer n;
         reg [31:0] result;
         reg taken;
         begin
+            memory_dest=mode!=0;
             reset=1; tick(); reset=0;
             ram[0]='h44440000;
             ram[1]={16'h0002,memory_dest ? 8'h62 : 8'h52,op};
             ram[2]=0; ram[3]=0; ram[4]=index;
+            if(mode==2) begin
+                // SOBxxx 3(PC)[R2],+2
+                ram[1]={24'h03cf42,op};
+                ram[2]='h200;
+            end
             stores=0; loads=0;
-            cpu.scratch[26]=memory_dest ? 16 : index;
+            cpu.scratch[26]=mode==2 ? 1 : memory_dest ? 16 : index;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=1;
             n=0;
@@ -726,8 +855,8 @@ module arithmetic_tb;
             end
             result=index-1;
             taken=op[0] ? $signed(result)>0 : $signed(result)>=0;
-            if(address!=='h310 || pc!==(taken ? 11 : 9) ||
-               cpu.scratch[26]!==(memory_dest ? 16 : result) ||
+            if(address!=='h310 || pc!==((taken ? 11 : 9)+(mode==2 ? 3 : 0)) ||
+               cpu.scratch[26]!==(mode==2 ? 1 : memory_dest ? 16 : result) ||
                ram[4]!==(memory_dest ? result : index) || stores!=memory_dest || loads!=memory_dest ||
                cpu.nzvc!=={result[31],result==0,index==32'h80000000,1'b1})
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
@@ -1250,6 +1379,30 @@ module arithmetic_tb;
                        address,clears,cpu.cache_disabled,{cpu.bus_error,cpu.tb_error});
         end
     endtask
+    task invalidate_single;
+        integer row;
+        reg [39:0] line0,line1;
+        begin
+            line0={1'b0,16'h801d,23'h700000};
+            line1={1'b1,16'h801c,23'h700000};
+            for(row=0;row<256;row=row+1) begin
+                cpu.translations.bank[0].ram[row]=line0;
+                cpu.translations.bank[1].ram[row]=line1;
+            end
+            // The first target is in group 1. Its process-space alias
+            // and the other group at the same index must survive.
+            cache_ipr('h3a,'h801c8aff);
+            cache_ipr('h3a,'h001d8a00);
+            for(row=0;row<256;row=row+1) begin
+                if((row=='h45 ? cpu.translations.bank[0].ram[row][38]!==0 :
+                                cpu.translations.bank[0].ram[row]!==line0) ||
+                   (row=='hc5 ? cpu.translations.bank[1].ram[row][38]!==0 :
+                                cpu.translations.bank[1].ram[row]!==line1))
+                    $fatal(1,"TBIS wrong entry in row %h",row);
+            end
+            $display("PASS TBIS in both groups with matching process and system indices");
+        end
+    endtask
     task invalidate_all;
         integer row;
         begin
@@ -1481,6 +1634,16 @@ module arithmetic_tb;
             add_branch(8'hf2+i,0,-1);
             add_branch(8'hf2+i,'h7fffffff,0);
         end
+        indexed_counter(8'hf2,4,3);
+        indexed_counter(8'hf3,4,3);
+        indexed_counter(8'hf2,0,32'h7fffffff);
+        indexed_counter(8'hf3,0,32'hffffffff);
+        indexed_unary(8'hb6);
+        indexed_unary(8'hb7);
+        indexed_limit(8'hf2,4,0);
+        indexed_limit(8'hf2,5,1);
+        indexed_limit(8'hf3,4,1);
+        $display("PASS AOBLSS/LEQ with PC-relative indexed limits");
         $display("PASS AOBLSS/LEQ and crossing EXTZV to autoincrement memory");
         jmp_stack(); jsb_return();
         $display("PASS JSB (R2) and RSB through the stack");
@@ -1526,6 +1689,7 @@ module arithmetic_tb;
         $display("PASS MNEG, ROTL and indexed deferred TSTL/MOVL");
         physical_vector();
         rollback();
+        invalidate_single();
         invalidate_all();
         write_page(8,'h80002000,'h80002000);
         write_page(9,'h043fffff,'h003fffff);
@@ -1558,6 +1722,7 @@ module arithmetic_tb;
             for(j=0;j<6;j=j+1) begin
                 subtract_branch(8'hf4+i,values[j],0);
                 subtract_branch(8'hf4+i,values[j],1);
+                subtract_branch(8'hf4+i,values[j],2);
             end
         $display("PASS SOBGEQ and SOBGTR signed branch, wrap and preserved carry");
         for(i=0;i<4;i=i+1)

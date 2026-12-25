@@ -525,6 +525,16 @@ banner, including padding. The disk named VAXVMS047A.dsk reports
 `VAX/VMS Version V4.6  6-Jul-1987 17:00` at this stage. The banner
 alone does not identify the installed update level or prove a full boot.
 
+After the banner the local disk bench checks the BISL3 write to
+801EF314, MTPR TBIS for 801C8A00, indexed CLRW, the first link and
+AOBLSS count in the memory scan, then CLRL and a second TBIS on a
+resident translation. It follows SOBGTR and INCW through 80025DFC.
+MPRCHM.MIC pp.862,872 load VA from Q, write zero through the normal
+TB port and flush XB. The CI test seeds both groups and checks all
+512 entries after invalidating two addresses with the same index.
+The next MOVAL needs the operand stream across a 512-byte boundary
+at 80025DFF. The MSRC XB miss handler at 0022 remains open.
+
 On POPR the initial SP+59 probe hits an inaccessible page.
 CMT098 pp.512–515,986,1009 count the actual register mask, then probe
 SP+2 for a single register. The check verifies that address, R1 and SP.
@@ -832,7 +842,7 @@ stream buffer fetches the source. Interrupt restart is still untested.
 
 The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every signed byte count
 (CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords
-(pp.440–443), register AOBLSS and AOBLEQ (pp.470–471), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
+(pp.440–443), register and memory AOBLSS and AOBLEQ (pp.470–471), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
 CMPZV and EXTZV share the zero-extension path on pp.440–445.
 CMPZV tests compare nine-bit fields in registers and memory, including
 fields crossing into the next register or longword. Both instructions
@@ -849,7 +859,10 @@ short literal argument count, PC-relative destination and R2–R11 saved
 (CMT098 pp.488–497). RET restores the register mask, AP, FP and PC,
 then discards the count and three arguments (pp.498–503). POPR follows pp.512–514. A separate test covers
 sparse masks, bit 15, explicit SP restoration and preserved NZVC.
-SOBGEQ and SOBGTR support register indexes (pp.472–473).
+SOBGEQ and SOBGTR support register, register-deferred and indexed
+memory counters (pp.472–473). The indexed tests use OS.MOD pp.1102–1103
+and shared base address calculation on pp.1094–1095. INCW and DECW
+also test a deferred base and preservation of the adjoining halfword.
 The packet routines also use TST and narrow clears (pp.208, 214).
 
 CMT098 scan pp.208, 210, 212, 466 and 1105–1106 cover CMP, MOVA,

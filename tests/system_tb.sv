@@ -217,7 +217,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(disk_file!=0 ? 48000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -1087,6 +1087,38 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                 if(count!=BANNER_END) $fatal(1,"incomplete banner %d",count-BANNER_START);
                                 $display("PASS VAX/VMS Version V4.6  6-Jul-1987 17:00 on TXDB");
                                 $display("PASS mapped POPR guard page and return through 80025182");
+                                while(!(dut.cpu.commit && address=='he93)) tick();
+                                if(dut.cpu.va!=='h801c8a00 || !dut.cpu.tb_write || wbus!==0 ||
+                                   ram['h1ffb14>>3][63:32]!==32'hb000001f)
+                                    $fatal(1,"BISL3/TBIS VA %h data %h",dut.cpu.va,ram['h1ffb14>>3]);
+                                while(!(dut.cpu.commit && pc=='h80006a44 && address=='h221)) tick();
+                                if(dut.cpu.va!=='h80115782 || wbus!==0)
+                                    $fatal(1,"indexed CLRW VA %h data %h",dut.cpu.va,wbus);
+                                // Check the clear before the next iteration links
+                                // the previous entry to the newly processed page.
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80006a44)) tick();
+                                if(ram['h19e382>>3][31:16]!==0)
+                                    $fatal(1,"CLRW %h",ram['h19e382>>3]);
+                                while(!(dut.cpu.commit && pc=='h80006a69 && address=='h75e)) tick();
+                                if(dut.cpu.va!=='h80001eec || dut.cpu.q!=='h40000000 ||
+                                   wbus!==2 || ram['h19e382>>3][31:16]!==16'hc6e)
+                                    $fatal(1,"AOBLSS CLR %h VA %h limit %h updated index %h",ram['h19e382>>3],dut.cpu.va,dut.cpu.q,wbus);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h800251a0)) tick();
+                                $display("PASS deferred BISL3, TBIS, indexed CLRW and memory AOBLSS return");
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h800251b3)) tick();
+                                while(!(dut.cpu.commit && address=='he93)) tick();
+                                if(dut.cpu.va!=='h801c8a00 || !dut.cpu.tb_write ||
+                                   dut.cpu.hits==0 || dut.cpu.update!==dut.cpu.hits ||
+                                   ram['h1ffb14>>3][63:32]!==0)
+                                    $fatal(1,"CLRL or TBIS at %h hits %b",dut.cpu.va,dut.cpu.hits);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000690e)) tick();
+                                while(!(dut.cpu.commit && pc=='h80006914 && address=='h766)) tick();
+                                if(dut.cpu.va!=='h80001eec || wbus!=='hc6e)
+                                    $fatal(1,"SOBGTR VA %h result %h",dut.cpu.va,wbus);
+                                while(!(dut.cpu.commit && pc=='h80025dfc && address=='h243)) tick();
+                                if(dut.cpu.va!=='h80113e2e || wbus!==1 || dut.cpu.memory_lanes!==4'b1100)
+                                    $fatal(1,"INCW VA %h result %h",dut.cpu.va,wbus);
+                                $display("PASS memory scan, CLRL, TBIS, indexed SOBGTR and INCW through 80025DFC");
                             end
                         end
                     end

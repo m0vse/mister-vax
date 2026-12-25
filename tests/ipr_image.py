@@ -10,6 +10,7 @@ def ipr_program(u):
         0x145: u(1, 0x20, msrc=23, size=3, rot=0x20, data=0x36 << 3, alp=0x164, but=1),
         0x146: u(1, 0x25, msrc=23, size=3, rot=0x20, data=0x33 << 3, alp=0x150, but=1),
         0x147: u(1, 0x25, msrc=23, size=2, data=(0x36 << 3) | 4, alp=0x24, but=1),
+        0x149: u(0x4da, 0x20, msrc=23, spw=3, rot=32, alp=0x164, size=3, data=54<<3),
         0x14a: u(0x4da, 0x25, msrc=23, spw=3, rot=32, alp=0x150, size=3, data=51<<3),
         0x4da: u(0x4dc, size=2, bus=16),
         0x148: u(1, 0x25, data=0x33 << 3, alp=0x3e4, rot=0x16, but=1),
@@ -44,6 +45,9 @@ def ipr_program(u):
         0x17df: u(0xe4d, 7, msrc=12, rot=22, alp=0x124, but=27),
         # TBIA calls the shared invalidate loop for process and
         # system addresses and reloads PC (MPRCHM.MIC pp.862,872).
+        # MPRCHM.MIC pp.862,872. VA from Q, TB from ZERO, flush XB.
+        0xdfa: u(0xe93, 0x25, bus=23, alp=0x3a4, data=54<<3, size=3),
+        0xe93: u(0xe94, 0x28, msrc=27, rot=22, alp=0x3e4, data=54<<3, size=3),
         0xdf9: u(0xe48, 0x25, lit=1, misc=1, rot=48, alp=0x372, size=3),
         0xe48: u(0xe54, 0x28, push=1, lit=1, rot=54, msrc=27, alp=0x310, data=4, size=3),
         0xe49: u(0xe4c, 0x25, push=1, lit=1, misc=1, rot=50, alp=0x372, data=128, size=3, but=11),
