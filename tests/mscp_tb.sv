@@ -1,6 +1,10 @@
 // Word DMA fixture. All descriptors and packet addresses are UNIBUS bytes.
 module mscp_tb;
     reg clk=0, reset=1, running=0, poll=0, mount=0, ack=0, wr=0;
+    reg readonly=1;
+    wire protected_media, stage_ready, stage, flush, send;
+    wire [15:0] stage_data;
+    wire [7:0] out_byte;
     reg [63:0] size=0;
     wire [17:0] ring_base='h100;
     reg [2:0] command_log=1, response_log=1;
@@ -18,13 +22,14 @@ module mscp_tb;
     integer cycles=0, sectors=0, slot=0, i;
     reg [17:0] bad_address=1;
     wire fault=request && address==bad_address;
-    wire done=request && !fault && cycles%3==2;
+    reg stall=0;
+    wire done=request && !stall && !fault && cycles%3==2;
     ka750_mscp server(.data(ram[address[17:1]]), .*);
     ka750_disk disk(.data(disk_byte), .*);
     always @(posedge clk) begin
         cycles<=cycles+1;
         if(done && writing) ram[address[17:1]]<=payload;
-        if(cycles>30000) $fatal(1,"MSCP timeout at %h state %h err %h",address,server.state,error);
+        if(cycles>90000) $fatal(1,"MSCP timeout at %h state %h err %h",address,server.state,error);
     end
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
@@ -45,8 +50,123 @@ module mscp_tb;
             ack=0; wr=0; tick();
         end
     endtask
+    // A disposable four-sector image. Do not accept a path to user media.
+    integer image, writes, corrupt, tear;
+    reg [7:0] block_data[0:511];
+    reg file_mode=0;
+    reg [15:0] write_modifier=0, buffer_high=0;
+    task storage(input bit sending);
+        integer pos, length, saved;
+        begin
+            saved=sector;
+            repeat(4) begin
+                if(sector!==saved || send!==sending || rd===sending || !ram['h81+slot*2][15])
+                    $fatal(1,"unstable sector request, LBA %h",sector);
+                tick();
+            end
+            if(saved>=4 || $fseek(image,512*saved,0)!=0) $fatal(1,"seek %h",saved);
+            if(!sending && $fread(block_data,image)!=512) $fatal(1,"image read");
+            ack=1; addr=0; tick();
+            length=tear==1 ? 511 : 512;
+            for(pos=0;pos<length;pos=pos+1) begin
+                addr=pos;
+                if(!sending) begin
+                    disk_byte=block_data[pos] ^ ((pos==0 && corrupt>0) ? 1 : 0);
+                    wr=1; tick(); wr=0;
+                end else begin
+                    tick();
+                    if(^out_byte===1'bx) $fatal(1,"unknown disk byte at %d",pos);
+                    block_data[pos]=out_byte;
+                end
+                if(pos==8 && tear==2) begin
+                    mount=1; readonly=1; tick(); mount=0;
+                    if(send || rd) $fatal(1,"stale request during remount");
+                end
+                if(pos%17==0) tick();
+                if(tear==0 && (sector!==saved || !ram['h81+slot*2][15] || send || rd))
+                    $fatal(1,"early response or bad ACK handshake");
+            end
+            if(sending && tear==0) begin
+                // hps_io increments the address after sampling byte 511.
+                addr=512; tick();
+                for(pos=0;pos<512;pos=pos+1) $fwrite(image,"%c",block_data[pos]);
+                $fflush(image);
+                writes=writes+1;
+            end
+            if(!sending) begin
+                sectors=sectors+1;
+                if(corrupt>0) corrupt=corrupt-1;
+            end
+            ack=0; tick();
+        end
+    endtask
+    task check_write(input integer bytes,start,expected,accepted,issued);
+        begin
+            writes=0;
+            command(34,expected,bytes,start,0);
+            if(writes!=issued || (expected[4:0]!=1 && {ram['h187],ram['h186]}!==accepted))
+                $fatal(1,"WRITE %d LBA %d status %h bytes %h sectors %d",bytes,start,expected,ram['h186],writes);
+        end
+    endtask
+    task writable_image;
+        integer p;
+        begin
+            file_mode=1; tear=0; corrupt=0;
+            image=$fopen("build/mscp-scratch.img","w+b");
+            if(!image) $fatal(1,"open scratch image");
+            for(p=0;p<2048;p=p+1) $fwrite(image,"%c",8'ha5);
+            $fflush(image);
+            readonly=0; mount=1; tick(); mount=0;
+            readonly=1; // img_readonly is only valid on the mount pulse.
+            check_write(512,1,4,0,0);
+            command(9,0,0,0,0);
+            if(ram['h187]!==0) $fatal(1,"ONLINE reported protected writable media");
+            unit_status(0,0,0);
+            check_write(0,1,0,0,0);
+            check_write(514,3,'hc01,0,0);
+            check_write(512,4,'h1c01,0,0);
+            check_write(511,1,'h49,0,0);
+            write_modifier='h1000;
+            check_write(512,1,'ha01,0,0);
+            write_modifier=0;
+            buffer_high='h0100;
+            for(p=0;p<512;p=p+1) ram['h200+p]=16'hf080^p;
+            check_write(514,1,0,514,2);
+            // Reopen the file and read all four sectors through MSCP.
+            $fclose(image);
+            image=$fopen("build/mscp-scratch.img","r+b");
+            if(!image) $fatal(1,"reopen scratch image");
+            command(33,0,2048,0,0);
+            for(p=0;p<1024;p=p+1) begin
+                if(ram['h200+p] !== (p<256 || p>=768 ? 16'ha5a5 :
+                        p<513 ? (16'hf080^(p-256)) : 0))
+                    $fatal(1,"scratch word %d got %h",p,ram['h200+p]);
+            end
+            // Fault in the second DMA sector, then fail a short HPS fetch.
+            bad_address='h608;
+            check_write(1024,1,'h69,512,1);
+            bad_address=1;
+            tear=1; check_write(512,1,11,0,0); tear=0;
+            write_modifier='h4000;
+            corrupt=1; check_write(514,1,0,514,3);
+            if(sectors!=3) $fatal(1,"missing compare pass");
+            corrupt=2; check_write(512,3,7,0,2);
+            write_modifier='h4100;
+            corrupt=1; check_write(512,3,7,0,1);
+            write_modifier=0;
+            tear=3; check_write(512,1,'h23,0,0);
+            if(tear!=0) $fatal(1,"missed stalled DMA");
+            command(9,0,0,0,0);
+            check_write(512,1,0,512,1);
+            tear=2; check_write(512,1,'h23,0,0); tear=0;
+            command(9,0,0,0,0);
+            check_write(512,1,'h2006,0,0);
+            $fclose(image);
+            file_mode=0; buffer_high=0;
+            $display("PASS MSCP image WRITE, reopen, partial tail, compare retry, faults and remount");
+        end
+    endtask
     reg [15:0] gus_unit=0, gus_modifier=0;
-    reg [15:0] buffer_high=0;
     task command(input [15:0] op, expected, input integer bytes, start, input bit short_sector);
         integer cmd,rsp;
         begin
@@ -55,7 +175,7 @@ module mscp_tb;
             ram[rsp]='h300; ram[rsp+1]='h8000;
             ram['hfe]=48; ram['hff]=0;
             ram['h100]='hface; ram['h101]='h7654; ram['h102]=0;
-            ram['h104]=op; ram['h105]=0;
+            ram['h104]=op; ram['h105]=op==34 ? write_modifier : 0;
             if(op==3) begin
                 ram['hfe]=12;
                 ram['h102]=gus_unit;
@@ -69,7 +189,20 @@ module mscp_tb;
             poll=1; tick(); poll=0;
             while(ram[rsp+1][15]) begin
                 if(error) $fatal(1,"port %h",error);
-                if(rd) supply(short_sector ? 511 : 512);
+                if(tear==3 && request && address=='h408) begin
+                    stall=1; tick();
+                    mount=1; readonly=0; tick(); mount=0;
+                    repeat(5) begin
+                        if(!request || address!='h408 || writing || stage || send)
+                            $fatal(1,"abandoned DMA during remount");
+                        tick();
+                    end
+                    stall=0;
+                    tear=0;
+                end
+                if(file_mode && (rd || send)) storage(send);
+                else if(send) $fatal(1,"unexpected image write");
+                else if(rd) supply(short_sector ? 511 : 512);
                 if(writing && address=='h2fc && ram[cmd+1]!=='h4000)
                     $fatal(1,"response before command release");
                 tick();
@@ -94,7 +227,7 @@ module mscp_tb;
                 if(ram['h17e]!==48 || ram['h190]!==reply || ram['h197]!==0)
                     $fatal(1,"GUS length, shadow unit or RCT");
                 if(expected==0 || expected==4) begin
-                    if(ram['h18d]!=='h020d || ram['h18a]!==1 || ram['h187]!=='h2000 ||
+                    if(ram['h18d]!=='h020d || ram['h18a]!==1 || ram['h187]!==(file_mode ? 0 : 'h2000) ||
                        {ram['h18f],ram['h18e]}!==32'h25644036 || ram['h192]!==17 ||
                        ram['h193]!==15 || ram['h194]!==1)
                         $fatal(1,"GUS identity or geometry");
@@ -217,6 +350,7 @@ module mscp_tb;
                 $fatal(1,"word %d got %h",i,ram['h200+i]);
         buffer_high=0;
         $display("PASS UNIBUS buffer descriptor channel byte and reserved bits");
+        writable_image();
         bad_address='h10a+slot*4;
         poll=1; tick(); poll=0;
         while(!error) tick();

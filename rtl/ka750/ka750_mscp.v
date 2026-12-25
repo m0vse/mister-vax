@@ -1,6 +1,6 @@
 // MSCP disk server. AA-L621A-TK §§4.1–4.2,7 and
-// AA-L619A-TK §§4.16,5.6,6.13,6.16,6.19, appendices A–C.
-// One outstanding command, read-only unit zero. All offsets are bytes.
+// AA-L619A-TK §§4.16,5.6,6.13,6.16,6.18–6.19, appendices A–C.
+// One outstanding command, unit zero. All offsets are bytes.
 module ka750_mscp(
     input wire clk, running, poll, irq_enable, irq_ack,
     output reg ring_irq,
@@ -11,32 +11,44 @@ module ka750_mscp(
     output reg [15:0] payload,
     input wire done, fault,
     input wire [15:0] data,
-    input wire present, ready, failed,
+    input wire present, ready, failed, protected_media, stage_ready,
     input wire [31:0] blocks,
     input wire [15:0] word_data,
-    output wire fetch,
+    output wire fetch, flush, stage,
+    output wire [15:0] stage_data,
     output reg [31:0] lba,
     output wire [7:0] index,
     output reg [10:0] error
 );
     localparam IDLE=0, CMD_HI=1, CMD_LO=2, FETCH=3, RELEASE=4,
                RSP_HI=5, RSP_LO=6, SEND=7, RETURN_RSP=8, FAILED=9, SECTOR=10, TRANSFER=11, NEXT_WORD=12,
-               CHECK_PREV=13, INDICATE=14;
-    reg [3:0] state;
+               CHECK_PREV=13, INDICATE=14, FLUSH=15, VERIFY=16;
+    reg [4:0] state;
     reg [6:0] ci, ri;
     reg [15:0] desc_high;
     reg [17:0] packet;
     reg [5:0] offset;
     reg [15:0] length, unit_number, opcode, version, flags, modifier;
     reg [31:0] reference;
-    reg first, repoll, available;
+    reg first, repoll, available, word_pending;
     reg [31:0] byte_count, transferred, buffer_address;
     reg [15:0] status;
     wire read_op = opcode==33;
-    wire disk_op = read_op || opcode==34;
+    wire write_op = opcode==34;
+    wire disk_op = read_op || write_op;
+    reg comparing, retried;
+    reg [31:0] committed;
+    // MSCP §5.5 permits block granularity on a failed transfer.
+    // Keep unacknowledged and unverified bytes out of the end packet.
+    wire [31:0] reported = write_op ? committed : transferred;
+    wire filling = write_op && !comparing;
+    wire compare_failed = comparing && data!=word_data;
     wire last_word = transferred+2==byte_count;
     assign index = transferred[8:1];
-    assign fetch = running && state==SECTOR;
+    assign fetch = running && available && state==SECTOR;
+    assign flush = running && available && state==FLUSH;
+    assign stage = present && available && state==TRANSFER && filling && done && request && !fault;
+    assign stage_data = data;
     reg [15:0] host_timeout;
     wire [17:0] cmd_slot = ring_base + (18'd4<<response_log) + {9'b0,ci,2'b0};
     wire [17:0] rsp_slot = ring_base + {9'b0,ri,2'b0};
@@ -60,7 +72,10 @@ module ka750_mscp(
                          scc && version!=0 ? 16'h0c01 :
                          scc && |(flags & 16'hff0e) ? 16'h0e01 :
                          scc ? 0 : unit_reply!=0 ? 3 : !present ? 16'h23 :
-                         online ? 0 : !available ? 4 : gus ? 0 : !read_op ? 16'h2006 :
+                         online ? 0 : !available ? 4 : gus ? 0 :
+                         write_op && protected_media ? 16'h2006 :
+                         // Force Error needs persistent per-sector metadata.
+                         write_op && |(modifier & ~16'hc300) ? 16'h0a01 :
                          buffer_address[0] ? 16'h29 : byte_count[0] ? 16'h49 :
                          // UNIBUS Port Description §5 (scan p.25). The top
                          // byte selects an adapter channel. DMA is uncached,
@@ -68,14 +83,17 @@ module ka750_mscp(
                          |buffer_address[23:18] ? 16'h69 :
                          lba>=blocks ? 16'h1c01 :
                          {9'b0,byte_count} > {blocks-lba,9'b0} ? 16'h0c01 : 0;
-    wire [3:0] after_command = read_op && check_status==0 && byte_count!=0 ? SECTOR : RSP_HI;
-    wire [3:0] resume_poll = response_event ? CMD_HI : after_command;
+    wire [4:0] after_command = disk_op && check_status==0 && byte_count!=0 ?
+                               (read_op ? SECTOR : TRANSFER) : RSP_HI;
+    wire [4:0] resume_poll = response_event ? CMD_HI : after_command;
     wire notify = desc_high[14] && irq_enable;
     wire invalid = status[4:0]==1;
     wire [5:0] end_length = invalid ? 12 : gus ? 48 : online ? 44 : disk_op ? 32 : 28;
     wire identify = (online || gus) && (status==0 || status==4);
-    assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD;
-    assign writing = state==RELEASE || state==SEND || state==RETURN_RSP || state==TRANSFER || state==INDICATE;
+    assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD &&
+                     state!=FLUSH && state!=VERIFY &&
+                     (state!=TRANSFER || word_pending || (present && available && (!filling || stage_ready)));
+    assign writing = state==RELEASE || state==SEND || state==RETURN_RSP || (state==TRANSFER && read_op) || state==INDICATE;
     always @* begin
         case(state)
             CHECK_PREV: address=previous_high;
@@ -101,10 +119,10 @@ module ka750_mscp(
             8: payload=unit_reply;
             12: payload=invalid ? 16'h80 : 16'h80|opcode;
             14: payload=status;
-            16: if(disk_op) payload=transferred[15:0];
+            16: if(disk_op) payload=reported[15:0];
             18: if(scc) payload=flags & 16'h00f0;
-                else if(disk_op) payload=transferred[31:16];
-                else if(identify) payload=16'h2000;
+                else if(disk_op) payload=reported[31:16];
+                else if(identify && protected_media) payload=16'h2000;
             20: if(scc) payload=60;
             24: if(scc || identify) payload=1; // local serial
             30: if(scc) payload=16'h0102; // mass storage class, UDA50
@@ -122,6 +140,9 @@ module ka750_mscp(
         endcase
     end
     always @(posedge clk) begin
+        // The UI750 can be waiting on DDR when a cartridge is changed.
+        // Keep that word on the bus until it retires, discarding its result.
+        word_pending<=running && state==TRANSFER && request && !done && !fault;
         if(!running || irq_ack) ring_irq<=0;
         if(!running || !present) available<=0;
         if(!running) begin
@@ -132,6 +153,10 @@ module ka750_mscp(
             first<=1;
             repoll<=0;
             host_timeout<=60;
+        end else if((state==TRANSFER || state==VERIFY || state==FLUSH ||
+                     state==NEXT_WORD || state==SECTOR) && (!available || !present)) begin
+            status<=16'h23;
+            if(!word_pending || done || fault) state<=RSP_HI;
         end else if(fault && state==TRANSFER) begin
             status<=16'h69;
             state<=RSP_HI;
@@ -140,17 +165,25 @@ module ka750_mscp(
             error<=state==FETCH ? 1 : state==SEND ? 2 : writing ? 7 : 6;
         end else begin
             if(poll) repoll<=1;
-            if(state==SECTOR) begin
-                if(failed || !available) begin
-                    status<=present ? 16'd11 : 16'h23;
+            if(state==NEXT_WORD) state<=TRANSFER;
+            // Drop FLUSH for a clock before asking the adapter to read back.
+            if(state==VERIFY) state<=SECTOR;
+            if(state==SECTOR || state==FLUSH) begin
+                if(failed) begin
+                    status<=11;
                     state<=RSP_HI;
-                end else if(ready) state<=TRANSFER;
-            end
-            if(state==NEXT_WORD) begin
-                if(!available || !present) begin
-                    status<=16'h23;
-                    state<=RSP_HI;
-                end else state<=TRANSFER;
+                end else if(ready) begin
+                    if(state==SECTOR) state<=TRANSFER;
+                    else if(modifier[14]) begin
+                        comparing<=1;
+                        transferred<=committed;
+                        state<=VERIFY;
+                    end else begin
+                        committed<=transferred;
+                        if(transferred==byte_count) state<=RSP_HI;
+                        else begin lba<=lba+1'b1; state<=NEXT_WORD; end
+                    end
+                end
             end
             if(state==IDLE && (poll || repoll)) begin
                 state<=CMD_HI;
@@ -165,6 +198,9 @@ module ka750_mscp(
                     packet<={desc_high[1:0],data};
                     offset<=0;
                     transferred<=0;
+                    committed<=0;
+                    comparing<=0;
+                    retried<=0;
                     unit_number<=0;
                     reference<=0;
                     opcode<=0;
@@ -208,12 +244,34 @@ module ka750_mscp(
                     state<=!notify ? after_command : command_log==0 ? INDICATE : CHECK_PREV;
                 end
                 TRANSFER: begin
-                    transferred<=transferred+2;
-                    if(last_word) state<=RSP_HI;
-                    else if(index==255) begin
-                        lba<=lba+1'b1;
-                        state<=SECTOR;
-                    end else state<=NEXT_WORD;
+                    if(compare_failed) begin
+                        // Re-fetch the source and retry this sector once
+                        // unless Suppress Error Recovery was requested.
+                        if(retried || modifier[8]) begin
+                            status<=7;
+                            state<=RSP_HI;
+                        end else begin
+                            comparing<=0;
+                            retried<=1;
+                            transferred<=committed;
+                            state<=NEXT_WORD;
+                        end
+                    end else begin
+                        transferred<=transferred+2;
+                        if(filling && (last_word || index==255)) state<=FLUSH;
+                        else if(last_word || index==255) begin
+                            if(comparing) begin
+                                committed<=transferred+2;
+                                comparing<=0;
+                                retried<=0;
+                            end
+                            if(last_word) state<=RSP_HI;
+                            else begin
+                                lba<=lba+1'b1;
+                                state<=read_op ? SECTOR : NEXT_WORD;
+                            end
+                        end else state<=NEXT_WORD;
+                    end
                 end
                 RSP_HI: if(data[15]) begin
                     desc_high<=data;

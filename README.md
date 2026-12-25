@@ -538,12 +538,12 @@ buffering remain open.
 The server fetches ring descriptors and packets through the
 UI750. It returns the command slot after packet fetch and the response
 slot after writing the end message. It supports one outstanding
-operation, SCC, GET UNIT STATUS, ONLINE and aligned READ on DU0.
+operation, SCC, GET UNIT STATUS, ONLINE, aligned READ and aligned WRITE on DU0.
 GET UNIT STATUS distinguishes unknown units, absent media, available
 and online media. Next Unit wraps to DU0. The flat image reports
 17 sectors per track, 15 tracks per group, one group per cylinder
-and no replacement tables. WRITE returns hardware
-write protection. Ring and packet access failures set SA. A data-buffer
+and no replacement tables. Read-only mounts report hardware write
+protection and reject WRITE with status 2006. Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
 The UNIBUS buffer descriptor uses bits 17–0 for DMA, reserves bits
 23–18 and selects the adapter channel in bits 31–24 (UNIBUS Port
@@ -562,7 +562,7 @@ failure and acknowledgement concurrent with a new interrupt. See
 §§4.1.1–2, 4.2.3 and the step 1 vector field on scan p.37.
 
 See [DEC MSCP Basic Disk Functions](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L619A-TK_MSCP_BasicDiscFnsV1.2_Apr82.pdf#page=111)
-§§4.16–4.17, 5.6, 6.12, 6.13, 6.16, 6.19 and appendices A–C.
+§§4.16–4.17, 5.3–5.6, 6.12, 6.13, 6.16, 6.18–6.19 and appendices A–C.
 
 The disk port uses a separate byte-wide image interface. A mount pulse
 latches the raw image capacity in 512-byte sectors. DU0 identifies as
@@ -571,8 +571,20 @@ an RD54 (model 13, media 25644036, as in
 This is a protocol model. The RD54 profile with the UDA50 port is a
 simulation choice. Controller serial 1, a 60-second reported timeout
 and two initial credits are implementation choices. Host timeout
-enforcement, attention messages, media writes and physical MiSTer
-image wiring are pending.
+enforcement, attention messages and physical MiSTer image wiring are pending.
+
+The adapter samples `disk_readonly` at mount. For writes it gathers
+host words via UI750 DMA and offers the sector on `disk_send` and
+`disk_out` for MiSTer's sd_wr and sd_buff_din. Short final writes
+zero-fill the tail following [SIMH's RQ convention](https://github.com/simh/simh/blob/master/PDP11/pdp11_rq.c#L2292-L2299).
+A failed write counts only acknowledged sectors, requiring successful
+readback when Compare is set. Compare re-fetches the host data and
+retries once on mismatch unless Suppress Error Recovery is set.
+Force Error requires metadata unavailable in a flat image and is
+rejected. An acknowledgement cannot establish filesystem durability.
+Changing media interrupts a transfer and can leave partial writes.
+CI tests a disposable four-sector image. The local VMS boot fixture
+always opens its source image read-only.
 
 The optional local `make dd-file` argument `DISK=/path/to/VAXVMS047A.dsk`
 uses the 311200-sector VMS image with SHA-256

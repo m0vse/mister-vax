@@ -82,6 +82,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
+        .disk_readonly(1'b1), .disk_send(), .disk_out(),
         .disk_mount(!reset && cycles==3), .disk_size(disk_size),
         .disk_rd(disk_rd), .disk_sector(disk_sector), .disk_ack(disk_ack), .disk_wr(disk_ack),
         .disk_addr(disk_pos[13:0]), .disk_data(disk_bytes[disk_pos[8:0]]),
