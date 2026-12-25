@@ -10,12 +10,35 @@ module ka750_console #(parameter integer BIT_CLOCKS=434) (
     input wire rx_valid,
     input wire [7:0] rx_data,
     output wire rx_take,
-    output wire tx, tx_ready
+    output wire tx, tx_ready, interrupt_req
 );
     localparam WIDTH = BIT_CLOCKS > 1 ? $clog2(BIT_CLOCKS) : 1;
     reg [WIDTH-1:0] timer;
     reg [3:0] remaining;
     reg [9:0] frame;
+    // MPRCHM.MIC pp.861,869 and IANDE.MIC pp.939-940.
+    // RX stays pending until the character is taken. TX has a
+    // separate latch cleared by CONREGS bit 5 with CRAR=3.
+    reg rx_ie, tx_ie, tx_pending;
+    assign interrupt_req = (rx_ie && rx_valid) || (tx_ie && tx_pending);
+    always @(posedge clk) begin
+        if (reset) begin
+            rx_ie <= 0;
+            tx_ie <= 0;
+            tx_pending <= 0;
+        end else begin
+            if (remaining==1 && timer==0) tx_pending <= 1;
+            if (write_enable) case (crar)
+                0: if (tx_ready) tx_pending <= 0;
+                1: begin
+                    tx_ie <= write_data[22];
+                    if (!tx_ie && write_data[22] && tx_ready) tx_pending <= 1;
+                end
+                2: rx_ie <= write_data[22];
+                3: if (write_data[21]) tx_pending <= 0;
+            endcase
+        end
+    end
     assign tx = frame[0];
     assign tx_ready = remaining == 0;
     assign rx_take = read_enable && crar == 0 && rx_valid;
@@ -24,8 +47,8 @@ module ka750_console #(parameter integer BIT_CLOCKS=434) (
         read_data = 0;
         case (crar)
             0: read_data[23:16] = rx_data;
-            1: read_data[23] = tx_ready;
-            2: read_data[23] = rx_valid;
+            1: read_data[23:22] = {tx_ready,tx_ie};
+            2: read_data[23:22] = {rx_valid,rx_ie};
             default: ;
         endcase
     end

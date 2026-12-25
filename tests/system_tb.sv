@@ -130,11 +130,25 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer machine_checks=0, map_writes=0, vms_map=0;
     reg found_ubi=0, vms_ubi=0;
     reg [31:0] adapter_record=0;
+    reg vms_ip_poll=0, old_ring_fault=0;
     integer ub_probes=0, init_beats=0, sa_writes=0;
     wire [17:0] expected_ub = init_beats==0 ? 18'h3dd84 : 18'h3dd80+2*(init_beats-1);
     wire [31:0] expected_cmi = 32'h800+{23'b0,expected_ub[8:2],2'b00};
     always @(posedge clk) if(!reset && LOAD_PCS) begin
-        if(dut.dma_fault) $fatal(1,"UDA initialization DMA fault");
+        // VMS has cleared the UI750 MAP since VMB's last transfer.
+        // TSTW on the IP register initiates a real command-ring poll.
+        if(dut.poll && dut.cpu.mme) begin
+            if(vms_ip_poll || opcode_pc!=='h801428c6 || dut.memory_address!=='hfff468 ||
+               dut.memory_write || dut.memory_lanes!==3 || vms_map!=496)
+                $fatal(1,"unexpected mapped IP poll at %h MAP count %d",opcode_pc,vms_map);
+            vms_ip_poll<=1;
+        end
+        if(dut.dma_fault) begin
+            if(!vms_ip_poll || old_ring_fault || !dut.running || !dut.packet_dma ||
+               dut.uda_write || dut.uda_address!=='h3dd8a || !dut.translated || dut.mapped || dut.dma_owner)
+                $fatal(1,"unexpected DMA fault PC %h UB %h",pc,dut.uda_address);
+            old_ring_fault<=1;
+        end
         if(dut.dma_done && !dut.running) begin
             if(init_beats>=7 || dut.uda_address!==expected_ub || dut.dma_address!==expected_cmi ||
                dut.dma_lanes!==(expected_ub[1] ? 12 : 3) ||
@@ -1265,6 +1279,23 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                         $fatal(1,"EDIV remainder or NZVC");
                                     while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000a060)) tick();
                                     $display("PASS VMS EDIV unit number and execution to MTPR SIRR");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000a063)) tick();
+                                    if(dut.cpu.ipl!==31 || dut.cpu.software_level!==8 || dut.cpu.scratch[15]!=='h100)
+                                        $fatal(1,"VMS masked software interrupt");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h8014291a)) tick();
+                                    if(!dut.cpu.console.rx_ie || !dut.cpu.console.tx_ie || !dut.cpu.console_irq ||
+                                       dut.cpu.ipl!==31 || dut.cpu.software_level!==8)
+                                        $fatal(1,"VMS console interrupt setup");
+                                    $display("PASS VMS IPL 31 masks SIRR 8 and console interrupt requests");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h80142880)) tick();
+                                    if(dut.cpu.stream[7:0]!=='he1 || dut.cpu.stream[23:16]!=='h9f)
+                                        $fatal(1,"VMS BBC absolute");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h80142888)) tick();
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h80142b58)) tick();
+                                    if(!old_ring_fault || dut.running || dut.uda_data[31:16]!==16'h8006)
+                                        $fatal(1,"old ring fault or SA %h",dut.uda_data);
+                                    $display("PASS VMS absolute BBC and IP poll after MAP clear, SA 8006");
+                                    $display("VMS PC %h op %h R0 %h",pc,dut.cpu.stream,dut.cpu.scratch[24]);
                                 end
                             end
                         end

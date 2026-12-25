@@ -240,15 +240,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (mdr==12 && q[1:0]==0 && q[31:24]==0) ||
                       (mdr==13 && q[31:22]==0);
     wire ipr_supported = current_mode == 0 &&
-                         (mfpr ? ((mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
+                         (mfpr ? ((mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h15 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
                           mtpr && (page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
-                                   mdr == 32'h12 || mdr == 32'h18 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
-                                   ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
+                                   mdr == 32'h12 || mdr == 32'h14 || (mdr == 32'h15 && q[31:16]==0 && !q[0]) ||
+                                   mdr == 32'h18 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
+                                   ((mdr == 32'h20 || mdr == 32'h22) && (q==0 || q==64)) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
     wire update_bit = |ir[2:1];
-    wire bit_base = register_operand || mode_offset==5 || mode_offset==9 ||
+    wire bit_base = register_operand || mode_offset==7 || mode_offset==5 || mode_offset==9 ||
                     ((mode_offset==6 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15);
     wire invalid_bit = bit_branch && osr[7:4]==5 && but_code == 6'h28 && ms == 18 && |mdr[31:5];
     // OS.ADD is implemented for relative, displacement and deferred
@@ -446,9 +447,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg but_service;
     wire active_cycle = advance && !reset && !external_enable && present;
     wire timer_vector = active_cycle && but_service && timer_service && !parity_error;
-    wire run = active_cycle && !timer_vector;
+    // KA750 TD pp.2-58,2-60, GA750 p.161 and IANDE.MIC p.909.
+    // INT asserts UVECT 0 with DO SRVC for a software request.
+    // The higher-priority interval timer overflow trap uses 0014.
+    wire console_irq;
+    wire int_check = active_cycle && but_service && !timer_service && !parity_error;
+    wire console_vector = int_check && console_irq && ipl < 5'h14;
+    wire software_vector = int_check && !console_vector && software_level > ipl;
+    wire int_vector = software_vector || console_vector;
+    wire service_vector = timer_vector || int_vector;
+    wire run = active_cycle && !service_vector;
     always @(posedge clk) begin
-        if(reset || external_enable || timer_vector || trap) but_service <= 0;
+        if(reset || external_enable || service_vector || trap) but_service <= 0;
         else if(advance) but_service <= commit && native;
     end
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
@@ -515,7 +525,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 pp.440–443. Widths zero and 32 need separate paths.
     wire missing_field_path = (zero_field || insert_field) && !aligned_read && but_code == 6'h37 &&
                               (flow_mask[0] || (flow_mask[1] && !find_set && !insert_field));
-    assign unsupported = !timer_vector && (missing_field_path ||
+    assign unsupported = !service_vector && (missing_field_path ||
                          (unsupported_memory && !needs_split) || ((available || !stream_op) && !recognized));
     wire mapped = mme && !read_physical && !write_physical && (pte_read || bus_op == 5'h10 || bus_op == 5'h18);
     // Share the synchronous TB lookup. In mapped mode request only
@@ -993,7 +1003,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(reset), .crar(crar),
         .read_enable(commit && word[30:25] == 6'h1e), .write_enable(console_write),
         .write_data(wbus), .read_data(console_data), .rx_valid(rx_valid),
-        .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(tx_ready));
+        .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(tx_ready), .interrupt_req(console_irq));
 
     // BUS/PRINIT includes IOINIT. Preserve the separately programmed
     // address registers until a LOADCRAR or LOADTRAR microorder.
@@ -1029,10 +1039,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
-        .clk(clk), .reset(reset), .advance(commit || trap || timer_vector || (external_enable && advance)),
+        .clk(clk), .reset(reset), .advance(commit || trap || service_vector || (external_enable && advance)),
         .external_enable(external_enable), .external_address(external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(dispatch),
-        .ird_count(ird_count), .enable_uvect(trap), .do_service(timer_vector), .vector_bits(timer_vector ? 4'h4 : vector_bits),
+        .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
+        .vector_bits(console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the

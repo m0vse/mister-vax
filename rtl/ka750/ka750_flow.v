@@ -166,7 +166,9 @@ module ka750_flow #(
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[57:48]==10'h3c7) branch_mask[0] = alus[0];
+            6'h2d: if (word[57:48]==10'h100 && word[63:58]==6'h2c)
+                branch_mask[1:0] = signed_sub_cc;
+            else if (word[57:48]==10'h3c7) branch_mask[0] = alus[0];
             else if (word[57:48]==10'h124 && flag2) branch_mask[1:0] = {alus[1],wbus[31]};
             else if (divfast || word[57:48]==10'h26a) branch_mask[1] = alus[1];
             else if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};

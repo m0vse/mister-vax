@@ -1,6 +1,7 @@
 // Enter BO.CHECK_ROM with the DD header at offset 2. End each isolated
 // instruction with HALT and inspect architectural state before console entry.
 module arithmetic_tb;
+    reg rx_valid=0;
     reg clk=0, reset=1, external_enable=0;
     reg [13:0] external_address;
     wire [13:0] address;
@@ -14,7 +15,7 @@ module arithmetic_tb;
     ka750_engine #(.IMAGE("build/init.hex")) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
-        .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
+        .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(rx_valid), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
         .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(ram[memory_address[4:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
@@ -1171,6 +1172,22 @@ module arithmetic_tb;
                 $fatal(1,"indexed PUSHAB PC %h data %h",pc,ram[4]);
         end
     endtask
+    task absolute_bit(input bit value);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // BBC #16,@#16,+1. Both possible successors are HALTs.
+            ram[0]='h44440000; ram[1]='h109f10e1; ram[2]='h01000000; ram[3]=0;
+            ram[4]=value ? 'h10000 : 0;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || !cpu.present) $fatal(1,"absolute BBC at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(value ? 14 : 15) || loads!=1 || stores!=0)
+                $fatal(1,"absolute BBC PC %h",pc);
+        end
+    endtask
     task deferred_bit;
         integer n;
         begin
@@ -1592,6 +1609,97 @@ module arithmetic_tb;
             cpu.scratch[40+number]=0;
         end
     endtask
+    task console_status;
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            // Mask delivery, enable both sources and read back their CSRs.
+            ram[0]='h44440000; ram[1]='hda1214da; ram[2]='h52da2052;
+            ram[3]='h5320db22; ram[4]='h005422db; ram[5]=0;
+            cpu.scratch[26]='h40; cpu.scratch[27]='1; cpu.scratch[28]='1;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<250 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"console status at %h",address);
+                tick();
+            end
+            if(address!=='h310 || cpu.scratch[27]!=='h40 || cpu.scratch[28]!=='hc0 || !cpu.console_irq)
+                $fatal(1,"RXCS %h TXCS %h",cpu.scratch[27],cpu.scratch[28]);
+        end
+    endtask
+    task console_service(input bit receive_char);
+        integer n,services;
+        begin
+            reset=1; tick(); reset=0; services=0;
+            // MTPR #20,IPL / MTPR R2,RXCS / MTPR R2,TXCS /
+            // MTPR #0,IPL / INCL R1. Both sources use IPL 20.
+            ram[0]='h44440000; ram[1]='hda1214da; ram[2]='h52da2052;
+            ram[3]='h1200da22; ram[4]='h51d6; ram[5]=0;
+            cpu.scratch[14]='h200; cpu.scratch[26]='h40; cpu.scratch[25]=9;
+            rx_valid=receive_char;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<250 && address!=='heee;n=n+1) begin
+                if(cpu.console_vector) begin
+                    services=services+1;
+                    if(cpu.ipl!==0 || cpu.ir!=='hd6 || commit)
+                        $fatal(1,"console interrupt priority or retirement");
+                end
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"console interrupt at %h",address);
+                tick();
+            end
+            if(address!=='heee || services!=1 || cpu.va!==(receive_char ? 'h2f8 : 'h2fc) ||
+               cpu.scratch[8]!=='h140000 || cpu.scratch[25]!==9 ||
+               cpu.console_irq!==receive_char || cpu.rx_take || !cpu.tx_ready)
+                $fatal(1,"console vector %h VA %h IPL %h pending %b",address,
+                       cpu.va,cpu.scratch[8],cpu.console_irq);
+            cpu.scratch[14]=0; rx_valid=0;
+        end
+    endtask
+    task software_service;
+        integer n,services;
+        begin
+            reset=1; tick(); reset=0; services=0;
+            // MTPR #8,IPL / MTPR R2,SISR / MTPR #7,IPL / INCL R1
+            ram[0]='h44440000; ram[1]='hda1208da;
+            ram[2]='h07da1552; ram[3]='h0051d612; ram[4]=0;
+            cpu.scratch[14]='h200; cpu.scratch[26]='h108; cpu.scratch[25]=9;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<250 && address!=='heee;n=n+1) begin
+                if(cpu.software_vector) begin
+                    services=services+1;
+                    if(cpu.ipl!==7 || cpu.software_level!==8 || cpu.ir!=='hd6 || commit)
+                        $fatal(1,"software interrupt priority or retirement");
+                end
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"software interrupt at %h",address);
+                tick();
+            end
+            if(address!=='heee || services!=1 || cpu.va!=='h2a0 || cpu.scratch[8]!=='h80000 ||
+               cpu.scratch[15]!==8 || cpu.software_level!==3 || cpu.scratch[25]!==9)
+                $fatal(1,"software vector %h VA %h IPL %h pending %h priority %h",address,
+                       cpu.va,cpu.scratch[8],cpu.scratch[15],cpu.software_level);
+            cpu.scratch[14]=0; cpu.scratch[15]=0;
+        end
+    endtask
+    task software_request(input [15:0] pending, input [31:0] request, input [4:0] priority_level);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            // Mask interrupts, replace SISR, submit SIRR, then MFPR SISR,R1.
+            ram[0]='h44440000; ram[1]='hda121fda;
+            ram[2]='h52da1553; ram[3]='h5115db14; ram[4]=0;
+            cpu.scratch[27]=pending; cpu.scratch[26]=request; cpu.scratch[25]='1;
+            expected=pending | (request[3:0]==0 ? 0 : 32'b1<<request[3:0]);
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<250 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"software IPR at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==18 || cpu.ipl!==31 || cpu.software_level!==priority_level ||
+               cpu.scratch[25]!==expected || cpu.scratch[15]!==expected)
+                $fatal(1,"SISR %h SIRR %h got %h priority %h R1 %h PC %h",pending,request,
+                       cpu.scratch[15],cpu.software_level,cpu.scratch[25],pc);
+        end
+    endtask
     task round_trip_ipl(input [4:0] level);
         integer n;
         begin
@@ -1719,6 +1827,18 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        software_request(0,5,5);
+        software_request('h804,2,11);
+        software_request('h804,7,11);
+        software_request('h804,11,11);
+        software_request('h804,'hffff000f,15);
+        software_request(0,0,0);
+        software_service();
+        console_service(0);
+        console_service(1);
+        console_status();
+        absolute_bit(0); absolute_bit(1);
+        $display("PASS SISR/SIRR priority, software and console IPL masking, SCB vector addresses and CSR readback");
         extended_divide(123,10);
         extended_divide(0,10);
         extended_divide(-123,10);

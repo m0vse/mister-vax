@@ -588,8 +588,30 @@ both stores of MOVQ #1,-(SP). At 8000D467 EDIV divides the quadword
 at 801C83C4 by ten, writes the quotient over the low longword and
 returns the remainder in R3. The unit number is zero. The regression
 checks the write address, divisor, result, flags and fall-through.
-Execution reaches MTPR R4,SIRR at 8000A060, where software interrupt
-requests still need implementation.
+At 8000A060 VMS issues MTPR R4,SIRR with R4=8. IPL 31 masks
+the request. The disk regression verifies SISR=0100 and priority 8,
+then checks that both console interrupt enables are set at 8014291A.
+
+SIRR updates SISR and the highest pending level through MPRCHM.MIC
+pp.860,865–866. CI tests replacement, new higher and lower levels,
+duplicates, zero and MFPR SISR. KA750 TD pp.2-58,2-60 and GA750 p.161
+describe BUT service and priority. At an instruction boundary the CPU
+inhibits the first microinstruction if an eligible request wins. The
+software vector at 0038 calculates SCBB+80+4*level and removes only
+the winning bit. The console vector at 0039 gives RX priority and
+acknowledges TX via CRAR 3 (IANDE.MIC pp.909–910,918–919,939–940).
+CI follows each path to 0EEE. The common interrupt frame and transfer
+to the handler remain open.
+
+VMS subsequently uses absolute BBC (OS.VADD, p.1108) at 80142880.
+The TSTW at 801428C6 reads the UDA IP register after VMS has cleared
+all 496 UI750 MAP entries. The controller still has VMB's ring base.
+The disk test checks one rejected descriptor read at UNIBUS 3DD8A,
+no RAM ownership and SA=8006. DEC specifies IP polling and ring read
+failure in the [UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=24)
+(scan pp.23–24,29). This verifies the model's response to the probe.
+Controller recovery remains unverified. The next unsupported operation
+is MTPR R0,TXDB with R0=0F03 at 80142B58.
 
 The TOK component follows GA750 pp.343–346 and KA750 TD fig.2-111.
 Only the low 16 bits of the two counts reside on TOK. MPRCHM.MIC
@@ -956,8 +978,8 @@ register selection and output paths on pp.855–856, 858–861,
 867–869, 871 and 873. CI uses a shorter synthetic dispatch. Kernel writes
 to TXDB (data only), CSTS, CSTD, IPL and SCBB are enabled. SCBB writes
 clear the low nine bits (pp.860, 864). RXCS and TXCS
-accept the interrupt-disable write of zero. Console interrupts remain
-unimplemented. Other IPR writes, console
+accept 00 and 40 hex to disable or enable interrupts. MFPR reads
+back the enable and ready bits. Other IPR writes, console
 functions and privilege faults stop as unsupported pending trap handling.
 
 BIS2/3 and BIC2/3 (CMT098 pp.220–221 and 247) have register and memory tests

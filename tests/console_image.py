@@ -658,6 +658,8 @@ def start_program(u):
         0x49f: u(0x3f9, spw=3, msrc=18, rot=32, alp=0x1b4, size=3, data=2, but=4),
         0x40f: u(0x3f9, spw=3, rot=22, alp=0x1e4, size=1, data=2, but=4),
         0x0e5: u(0x140, msrc=18, size=3, rot=32, alp=0x165, data=54<<3, but=6),
+        # OS.VADD absolute, CMT098 p.1108. XB consumes a longword.
+        0x137: u(0x4d5, msrc=23, spw=3, rot=32, size=2, alp=0x150, data=(54<<3)|4),
         0x136: u(0x4d5, msrc=23, spw=3, rot=32, alp=0x150, data=51<<3),
         0x138: u(3, 0x23, spw=3, rot=22, alp=0x3e4, data=51<<3, but=1),
         0x4d5: u(3, 0x23, rot=22, alp=0x3e4, but=1),
