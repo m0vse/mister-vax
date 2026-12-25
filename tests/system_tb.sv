@@ -216,7 +216,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(LOAD_PCS ? 40000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -833,6 +833,24 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                         $fatal(1,"SYSBOOT entry");
                     while(!(dut.cpu.native && dut.cpu.commit && pc=='h4843)) tick();
                     $display("PASS VMB entered SYSBOOT.EXE at 4600 and executed through PC 4843");
+                    disk_block('h26005,'h11c00,512);
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='hda81)) tick();
+                    disk_block('h114,'h11c00,512);
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h66ba)) tick();
+                    $display("PASS SYSBOOT read SYS.EXE header and first block, executed deferred ADDL2 and MOVQ");
+                    disk_block(1,'h11e00,512);
+                    disk_block('h25ff6,'h11e00,512);
+                    repeat(2) begin
+                        disk_block('h25ff9,'h11c00,512);
+                        disk_block('h25fce,'h11c00,512);
+                    end
+                    disk_block('h25ff7,'h11c00,512);
+                    disk_block('h26003,'h11c00,512);
+                    disk_block('hba,'h11c00,15*512);
+                    disk_block(6,'h11c00,512);
+                    disk_block(6,'h11c00,512);
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h5430)) tick();
+                    $display("PASS SYSBOOT read VAXVMSSYS.PAR and reached PC 5430");
                 end
             end
             $finish;

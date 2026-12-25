@@ -19,6 +19,41 @@ def string_program(u):
         0xa62: copy(0xad1, 10, 4, size=3, but=27),
         0xad1: u(0xb53, spw=2, misc=1, msrc=10, alp=0x10, size=3, data=128),
         0xad3: u(0xac8, misc=1, alp=0x202, size=3, data=32),
+        # CHAR.MIC pp.585–589. Compare the excess of the first or
+        # second source to TEMP5. Both paths use 4-byte chunks and
+        # back up PC to locate a differing byte.
+        0xa88: u(0xb37, lit=1, msrc=6, spw=3, rot=54, alp=0x370, data=2, push=1),
+        0xa8a: u(0xb2e, 0x24, msrc=27, alp=0x24, data=54<<3),
+        0xb2e: u(0xb33, spw=2, rot=22, alp=0x332, data=128),
+        0xb33: u(0xb99, lit=1, msrc=6, spw=3, rot=54, alp=0x370, data=4),
+        0xa8b: u(0xaaa, misc=28, spw=3, data=144, size=2, rot=10, alp=0x370, push=1),
+        0xa8c: u(0xb54, spw=3, msrc=2, data=136, rot=22, alp=0x3e4),
+        0xad5: u(0x147c, msrc=26, rot=22, alp=0x124, but=14),
+        0xad6: copy(3,26,17,but=2),
+        0xb60: copy(3,26,17,but=2),
+        0xb98: u(3, spw=2, msrc=26, data=136, rot=57, alp=0x110, but=2),
+        0xb9a: u(0xac8, spw=2, rot=22, alp=0x370, data=128),
+        0xae6: u(0xb9a, spw=2, msrc=26, data=152, rot=57, alp=0x110),
+        0xae2: copy(0xb9a,26,19), 0xb66: copy(0xb9a,26,19),
+        0x173b: u(0, spw=2, rot=57, alp=0x312, data=128, but=2),
+        **{a: u(0xb98, alp=0x3e6, data=54<<3) for a in (0xada,0x173a)},
+        **{a: u(t, lit=1, rot=48, alp=0x300, data=4, but=27, misc=m)
+           for a,t,m in ((0xb37,0xad5,16),(0xb99,0xae1,1))},
+        **{a: u(t, msrc=23, data=45, alp=0x140, but=45)
+           for a,t in ((0xad7,0xada),(0xadf,0xada),(0x147d,0x173a))},
+        **{a: u(0xae6, msrc=23, data=45, alp=0x170, but=45) for a in (0xae3,0xaeb)},
+        **{a: u(t, msrc=23, data=45, size=2, alp=fn, but=40)
+           for a,t,fn in ((0x147c,0xb5e,0),(0xb62,0xb5e,0),
+                          (0xae1,0xb64,0x30),(0xb68,0xb64,0x30))},
+        **{a: u(t, spw=2, rot=57, alp=0x312, data=128, but=41)
+           for a,t in ((0xadb,0xad6),(0xae7,0xae2))},
+        **{a: u(t, 0x24, msrc=26, lit=1, rot=48, data=4, alp=0x100)
+           for a,t in ((0xb5e,0xad7),(0xb64,0xae3))},
+        **{a: u(t, spw=2, rot=28, alp=0x302, size=2, data=128, but=41)
+           for a,t in ((0xb5f,0xb60),(0xb65,0xb66))},
+        **{a: u(t, rot=28, alp=0x3c0, size=2, data=128, but=27)
+           for a,t in ((0xb61,0xadd),(0xb67,0xae9))},
+        0xadd: u(0xb62), 0xae9: u(0xb68),
         # LOCC, CHAR.MIC pp.552,554,594. Borrow the instruction stream
         # for byte reads, holding the return PC in Q until the exit.
         0x3b5: u(0x100, spw=2, msrc=18, data=40, rot=22, alp=0x1e4, but=6),

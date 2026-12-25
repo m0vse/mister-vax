@@ -33,7 +33,7 @@ module arithmetic_tb;
     always @(posedge clk) begin
         if(memory_ready && memory_write) begin
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
-            if(memory_address!==(cpu.ir==8'h7d ? 24 : 16)+
+            if(memory_address!==(cpu.ir==8'h7d ? 24 : cpu.ir==8'hc0 && cpu.osr==8'hbc ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
                 if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
@@ -84,6 +84,24 @@ module arithmetic_tb;
     endtask
     // R2 is the source. Use both R3 and a PC-relative destination,
     // with unrelated high bytes to expose accidental longword updates.
+    task deferred_add;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]='h0cbc08c0; // ADDL2 #8,@12(AP)
+            ram[2]=0; ram[3]=0; ram[4]=20; ram[5]='hfffffff8;
+            cpu.scratch[36]=4;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=0;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported || !cpu.present) $fatal(1,"deferred ADDL2 at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || loads!=2 || stores!=1 || ram[4]!==20 ||
+               ram[5]!==0 || cpu.scratch[36]!==4 || cpu.nzvc!==5)
+                $fatal(1,"deferred ADDL2 result %h NZVC %h",ram[5],cpu.nzvc);
+        end
+    endtask
     task sized(input [7:0] op, input bit memory_dest, input integer offset,
                input [31:0] lhs,rhs);
         integer n,bits;
@@ -100,6 +118,8 @@ module arithmetic_tb;
             spec=memory_dest ? 8'haf : 8'h53;
             ram[0]='h44440000;
             ram[1]={memory_dest ? 8'd8+offset[7:0] : 8'b0,spec,8'h52,op};
+            if(op[4:1]==11)
+                ram[1]={8'd0,memory_dest ? 8'd9+offset[7:0] : 8'b0,spec,op};
             ram[2]=0; ram[3]=0; {ram[5],ram[4]}=original;
             cpu.scratch[26]=rhs; cpu.scratch[27]=original[31:0];
             enter('h81e); tick(); enter('h817);
@@ -118,6 +138,7 @@ module arithmetic_tb;
             if(op[4:0]==12) wide=(lhs^rhs)&mask[31:0];
             if(op[4:0]==10) wide=(lhs & ~rhs)&mask[31:0];
             if(op[4:0]==8) wide=(lhs|rhs)&mask[31:0];
+            if(op[4:1]==11) wide=op[0] ? {1'b0,lhs&mask[31:0]}-1 : {1'b0,lhs&mask[31:0]}+1;
             if(op==8'hd8) wide=wide+1'b1;
             expected=(original & ~(mask<<(8*offset))) | ((wide[31:0]&mask)<<(8*offset));
             flags={wide[bits-1],(wide[31:0]&mask)==0,
@@ -127,7 +148,9 @@ module arithmetic_tb;
             if(op[4:0]==6)
                 flags[1:0]={lhs==(-32'd1<<(bits-1)) && rhs==32'hffffffff,1'b0};
             if(op[4:1]==4 || op[4:1]==5 || op[4:1]==6) flags[1:0]=0;
-            if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
+            if(op[4:1]==11) flags[1:0]={
+                (lhs&mask)==((32'd1<<(bits-1))-(op[0] ? 0 : 1)),wide[bits]};
+            if(address!=='h310 || pc!==((memory_dest ? 10 : 9)-(op[4:1]==11)) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
                read_traps!=(offset+bits/8>4) || write_traps!=read_traps ||
                {ram[5],ram[4]}!==(memory_dest ? expected : original) ||
                cpu.scratch[27]!==(memory_dest ? original[31:0] : expected[31:0]) || cpu.nzvc!==flags)
@@ -415,7 +438,7 @@ module arithmetic_tb;
                 $fatal(1,"quad clear %b stack %b PC %h flags %h",clear,stack_dest,pc,cpu.nzvc);
         end
     endtask
-    task move_quad(input bit memory_dest, input [2:0] source_mode, input [63:0] data);
+    task move_quad(input bit memory_dest, input [3:0] source_mode, input [63:0] data);
         integer n;
         reg [63:0] result;
         begin
@@ -428,6 +451,11 @@ module arithmetic_tb;
                 ram[1]='h08bc547d; ram[2]=0;
                 cpu.scratch[36]=8;
                 {cpu.scratch[29],cpu.scratch[28]}=data;
+            end
+            if(source_mode==8) begin
+                // MOVQ R4,(R7)+
+                ram[1]='h0087547d; ram[2]=0;
+                {cpu.scratch[29],cpu.scratch[28]}=data; cpu.scratch[31]=24;
             end
             if(source_mode==6) begin
                 // MOVQ -8(R11),(R5)
@@ -474,10 +502,11 @@ module arithmetic_tb;
                 tick();
             end
             result=memory_dest ? {ram[7],ram[6]} : {cpu.scratch[27],cpu.scratch[26]};
-            if(address!=='h310 || pc!==(10+memory_dest-source_mode[0]-(source_mode==4 || source_mode==6)) ||
+            if(address!=='h310 || pc!==(source_mode==8 ? 9 : 10+memory_dest-source_mode[0]-(source_mode==4 || source_mode==6)) ||
                cpu.nzvc!=={data[63],~|data,2'b01} || result!==data ||
-               stores!=(memory_dest ? 2 : 0) || loads!=(source_mode==1 ? 0 : source_mode==4 ? 1 : 2) ||
+               stores!=(memory_dest ? 2 : 0) || loads!=((source_mode==1 || source_mode==8) ? 0 : source_mode==4 ? 1 : 2) ||
                {ram[5],ram[4]}!==(source_mode==4 ? {data[63:32],32'd24} : data) ||
+               (source_mode==8 && cpu.scratch[31]!==32) ||
                (source_mode==7 && cpu.scratch[38]!==24) ||
                (source_mode==5 && cpu.scratch[24]!==16) ||
                (source_mode==3 && cpu.scratch[24]!==24) ||
@@ -1202,6 +1231,10 @@ module arithmetic_tb;
                 unary_or_rotate(8'h9c,j,32'h87654321);
                 unary_or_rotate(8'h9c,j,32'h400);
             end
+            sized(8'h96+(i<<5),j,0,-1,0);
+            sized(8'h97+(i<<5),j,0,0,0);
+            sized(8'h96+(i<<5),j,0,(32'd1<<((8<<i)-1))-1,0);
+            sized(8'h97+(i<<5),j,0,32'd1<<((8<<i)-1),0);
             bit_three(8'h8d+(i<<5),j);
             sized(8'h8c+(i<<5),j,0,'h80808081,1);
             sized(8'h8c+(i<<5),j,0,'h80808081,'h80808081);
@@ -1287,6 +1320,7 @@ module arithmetic_tb;
             insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
         end
         $display("PASS INSV register and memory fields, including crossing writes and preserved flags");
+        move_quad(1,8,64'h45678901_abcdef00);
         move_quad(1,6,64'h80808080_12345678);
         move_quad(1,4,64'h33331111_abcd1234);
         move_quad(1,7,64'h11335577_aabbccdd);
@@ -1304,7 +1338,7 @@ module arithmetic_tb;
         quad_extra(1,0); quad_extra(1,1); quad_extra(0,0);
         indexed_push(); deferred_bit();
         $display("PASS CVTBL/BW/WL signs, indexed PUSHAB and deferred BBS");
-        deferred_clear(); crossing_field(0); crossing_field(1);
+        deferred_add(); deferred_clear(); crossing_field(0); crossing_field(1);
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);
             add_branch(8'hf2+i,-1,4);

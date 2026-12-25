@@ -1,4 +1,4 @@
-// CHAR.MIC pp.545–594. Run CMPC3, MOVC3 and LOCC through the normal
+// CHAR.MIC pp.545–594. Run CMPC3/5, MOVC3/5 and LOCC through the normal
 // instruction fetch and CMI port with delayed memory responses.
 module string_tb;
     reg clk=0, reset=1, external_enable=0;
@@ -52,9 +52,9 @@ module string_tb;
                 cpu.scratch[33]=32; cpu.scratch[34]=len+extra;
             end
             src=65; dst=256+offset;
-            for(i=0;i<=len;i=i+1) begin
-                ram[(src+i)>>2][8*((src+i)%4)+:8]=i==matched ? lhs : 8'h41+i;
-                ram[(dst+i)>>2][8*((dst+i)%4)+:8]=i==matched ? rhs : 8'h41+i;
+            for(i=0;i<=len+((extra>0)?extra:0);i=i+1) begin
+                ram[(src+i)>>2][8*((src+i)%4)+:8]=i==matched ? lhs : i>=len+extra ? 32 : 8'h41+i;
+                ram[(dst+i)>>2][8*((dst+i)%4)+:8]=i==matched ? rhs : i>=len ? 32 : 8'h41+i;
             end
             cpu.scratch[30]=len; cpu.scratch[31]=src; cpu.scratch[32]=dst;
             enter('h81e); tick(); enter('h817);
@@ -65,10 +65,10 @@ module string_tb;
                     $fatal(1,"CMPC at %h PC %h",address,pc);
                 tick();
             end
-            flags=matched==len ? 4'h4 : {$signed(lhs)<$signed(rhs),2'b00,lhs<rhs};
+            flags=matched==(extra>0 ? len+extra : len) ? 4'h4 : {$signed(lhs)<$signed(rhs),2'b00,lhs<rhs};
             if(!saw_fpd || address!=='h310 || pc!==(five ? 12 : 10) || cpu.nzvc!==flags || cpu.fpd!==0 ||
-               cpu.scratch[24]!==len-matched || cpu.scratch[26]!==len+extra-matched ||
-               cpu.scratch[25]!==src+matched || cpu.scratch[27]!==dst+matched)
+               cpu.scratch[24]!==(len>matched ? len-matched : 0) || cpu.scratch[26]!==(len+extra>matched ? len+extra-matched : 0) ||
+               cpu.scratch[25]!==src+(matched>len ? len : matched) || cpu.scratch[27]!==dst+(matched>len+extra ? len+extra : matched))
                 $fatal(1,"len %d offset %d matched %d uPC %h PC %h NZVC %h want %h R0..3 %h %h %h %h",
                        len,offset,matched,address,pc,cpu.nzvc,flags,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
         end
@@ -166,7 +166,7 @@ module string_tb;
                 tick();
             end
             if(address!=='h310 || pc!==10 || cpu.nzvc!==(matched==len ? 4 : 0) || cpu.fpd!==0 ||
-               cpu.scratch[24]!==len-matched || cpu.scratch[25]!==src+matched || cpu.scratch[26]!=='h55aa)
+               cpu.scratch[24]!==(len>matched ? len-matched : 0) || cpu.scratch[25]!==src+(matched>len ? len : matched) || cpu.scratch[26]!=='h55aa)
                 $fatal(1,"LOCC len %d offset %d matched %d PC %h NZVC %h R0 %h R1 %h",
                        len,offset,matched,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25]);
         end
@@ -177,6 +177,14 @@ module string_tb;
             locate(0,i,0); locate(12,i,0); locate(12,i,11); locate(12,i,12);
         end
         $display("PASS LOCC empty, first, last and absent with high-bit bytes");
+        // Pad the shorter string with spaces. Exercise the byte tail,
+        // whole longwords and the byte retry after a longword mismatch.
+        for(i=1;i<20;i=i+1) check(i,0,i,0,0,1,-i);
+        for(i=1;i<20;i=i+1) check(0,0,i,0,0,1,i);
+        for(i=0;i<10;i=i+1) begin
+            check(12,0,i,8'hff,32,1,-12);
+            check(0,0,i,32,8'hff,1,12);
+        end
         check(0,0,0,0,1,0,0);
         check(0,0,0,0,1,1,0);
         for(i=0;i<4;i=i+1) begin

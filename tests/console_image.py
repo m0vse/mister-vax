@@ -384,6 +384,10 @@ def start_program(u):
         0x115: u(0x4c9, 0x20, msrc=23, rot=0x20, data=0x36 << 3, alp=0x164, size=3),
         0x116: u(0x4c9, 0x25, msrc=23, rot=0x20, data=0x33 << 3, alp=0x150, size=3),
         0x117: u(0x4c9, 0x25, msrc=23, size=2, data=(0x36 << 3) | 4, alp=0x24),
+        # OS.MOD p.1103. Save the source before fetching the pointer.
+        0x11a: u(0x4ca, 0x25, msrc=23, rot=32, data=51<<3, alp=0x150, size=3, spw=3),
+        0x4ca: u(0x4cb, msrc=18, rot=22, alp=0x125, size=2, bus=16),
+        0x4cb: u(0x11e, 0x25, msrc=18, alp=0x24, size=3, data=54<<3),
         0x11e: u(1, bus=0x14, size=3, but=1),
         0x4c8: u(1, spw=2, rot=0x1c, data=0x33 << 3, alp=0x3d0, size=3, bus=0x14, but=1),
         0x4c9: u(1, msrc=18, rot=0x16, alp=0x125, size=3, bus=0x14, but=1),

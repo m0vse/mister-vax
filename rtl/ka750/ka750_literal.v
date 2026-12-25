@@ -145,6 +145,9 @@ module ka750_literal(
             driven = shift_valid; wbus = ~mbus & shifter;
         end else if (format_code == 0 && word[57:48] == 10'h118) begin
             driven = 1; wbus = (mbus + shifter) >> 1;
+        end else if (format_code == 0 && word[57:48] == 10'h332) begin
+            // CHAR.MIC p.585. The second source has residual bytes.
+            driven = 1; wbus = -d;
         end else if (format_code == 0 && word[57:48] == 10'h170) begin
             driven = 1; wbus = rbus - xm;
         end else if (format_code == 0 && (word[57:48] == 10'h034 || word[57:48] == 10'h0b4)) begin
