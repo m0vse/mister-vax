@@ -78,7 +78,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire arithmetic_load = second_source ? mov_source : register_operand;
-    wire recognized = native ? (conditional || stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
+    wire recognized = native ? (conditional || stream[7:0] == 8'h10 || stream[7:0] == 8'h30 ||
+                               stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'hbb || stream[7:0] == 8'hd0 || stream[7:2] == 6'b110000) && mov_source) ||
                                (stream[7:1] == 7'h6b && first_reg)) :
                       irdx ? ((pushr || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
@@ -90,6 +91,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
                            conditional ? {8'h0b,mode_offset[2:0]} :
+                           stream[7:0] == 8'h10 ? {8'h3f,mode_offset[2:0]} :
+                           stream[7:0] == 8'h30 ? {8'h43,mode_offset[2:0]} :
                            stream[7:0] == 8'h11 ? {8'h0f,mode_offset[2:0]} :
                            stream[7:1] == 7'h6b ? 11'h110 :
                            stream[7:0] == 0 ? 11'h310 :

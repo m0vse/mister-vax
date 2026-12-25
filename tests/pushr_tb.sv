@@ -20,10 +20,16 @@ module pushr_tb;
         .unsupported(unsupported), .wbus(wbus));
     integer index, sp;
     reg [15:0] mask;
+    reg [31:0] return_pc;
+    integer saves;
     always @(posedge clk) begin
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) delay_count<=delay_count+1'b1;
-        if(memory_ready && memory_write) begin
+        if(memory_ready && memory_write && return_pc!=0) begin
+            if(memory_address!=='hf9fc || memory_write_data!==return_pc)
+                $fatal(1,"return PC %h at %h",memory_write_data,memory_address);
+            saves=saves+1;
+        end else if(memory_ready && memory_write) begin
             while(index>=0 && !mask[index]) index=index-1;
             sp=sp-4;
             if(index<0 || memory_address!==sp ||
@@ -42,7 +48,7 @@ module pushr_tb;
         integer n,i;
         begin
             reset=1; tick(); reset=0;
-            mask=bits; index=14; sp='hfa00;
+            return_pc=0; mask=bits; index=14; sp='hfa00;
             ram[0]='h44440000;
             ram[1]={spec==8'h8f ? bits : 16'b0,spec,8'hbb};
             ram[2]=0; ram[3]=0;
@@ -64,10 +70,35 @@ module pushr_tb;
                 $fatal(1,"mask %h SP %h NZVC %h PC %h at %h",bits,cpu.scratch[38],cpu.nzvc,pc,address);
         end
     endtask
+    task branch(input [7:0] op, input [15:0] displacement, input [31:0] target);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            saves=0;
+            return_pc=op==8'h10 ? 6 : 7;
+            ram[0]='h44440000;
+            ram[1]={8'h00,displacement,op};
+            for(n=2;n<8;n=n+1) ram[n]=0;
+            cpu.scratch[38]='hfa00;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'h9;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if (parity_error!==0 || unsupported===1) $fatal(1,"BSB at %h",address);
+                tick(); n=n+1;
+            end
+            if (address!=='h310 || pc!==target+2 || cpu.nzvc!==9 ||
+                cpu.scratch[38]!=='hf9fc || saves!=1)
+                $fatal(1,"BSB %h %h PC %h saves %d",op,displacement,pc,saves);
+        end
+    endtask
     initial begin
         check('h3f,'h3f); check(0,0); check('h106,'h8f); check('h4000,'h8f);
         check('h7fff,'h8f); check('h8000,'h8f); check('h2284,'h50);
         $display("PASS PUSHR masks, write order, saved SP and NZVC");
+        branch('h10,6,12); branch('h10,'hfa,0);
+        branch('h30,9,16); branch('h30,'hfff9,0);
+        $display("PASS BSBB and BSBW forward and backward branches and return PCs");
         $finish;
     end
 endmodule

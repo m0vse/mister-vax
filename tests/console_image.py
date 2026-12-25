@@ -341,6 +341,13 @@ def start_program(u):
                  rot=0x39, alp=0x110, bus=0x1a, but=4),
         # Branch entries repeat across the specifier offset bits.
         **{0x58+i: u(0x722, 0x2f, but=0x2d) for i in range(8)},
+        # CMT098 pp.476-478. Save the PC after consuming all displacement bytes.
+        **{0x1f8+i: u(0x76e, 0x2f, msrc=26, spw=2, alp=0x124, rot=0x16) for i in range(8)},
+        **{0x218+i: u(0x770, 0x2f, msrc=23, spw=2, alp=0x1e4, rot=0x16, data=4) for i in range(8)},
+        0x770: u(0x771, 0x23, msrc=18, alp=0x124, rot=0xa, size=2),
+        0x771: u(0x76e, msrc=26, spw=2, alp=0x124, rot=0x16),
+        0x76e: u(0x76f, 0x25, data=30 << 3, size=2, spw=2, alp=0x3c0, rot=0x1c),
+        0x76f: u(0x723, 0x2e, bus=0x18, size=2, alp=0x124, rot=0x16),
         **{0x78+i: u(0x723, 0x2f) for i in range(8)},
         0x723: u(0x722, 0x2c, msrc=18, data=0x36 << 3, alp=0x164, rot=0x20, size=3),
         # One-byte NOP and privileged HALT, both entered after IRD1.
