@@ -744,6 +744,35 @@ module decimal_tb;
                     $fatal(1,"REI stack %d changed to %h",slot,cpu.scratch[40+slot]);
         end
     endtask
+    // IANDE.MIC pp.968–969. Finish an REI from kernel mode with a
+    // cold translation buffer on the first outer-mode fetch.
+    task automatic return_miss(input [1:0] mode);
+        integer j;
+        begin
+            reset=1; tick(); reset=0;
+            for(j=0;j<128;j=j+1) ram[j]=0;
+            ram[0]='h44440000; ram[1]=2;
+            ram[96]='h7ff97e72; ram[97]={6'b0,mode,mode,22'b0};
+            cpu.scratch[38]=384; cpu.scratch[40+mode]='h7ffed24a;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=0; cpu.status.ipl=0;
+            cpu.status.mode=0; cpu.status.ast_level=4;
+            for(j=0;j<100 && address!=='hfde;j=j+1) tick();
+            if(address!=='hfde) $fatal(1,"REI PC load at %h",address);
+            // The short bench reads the exception frame physically.
+            // Enable translation before PC changes to the return address.
+            for(j=0;j<256;j=j+1) begin
+                cpu.translations.bank[0].ram[j]=40'h8000700000;
+                cpu.translations.bank[1].ram[j]=40'h8000700000;
+            end
+            cpu.mme=1;
+            for(j=0;j<100 && !cpu.trap;j=j+1) tick();
+            if(cpu.trap!==1 || cpu.fetch_result!==1 || cpu.vector_bits!==9 || cpu.current_mode!==mode ||
+               pc!=='h7ff97e72 || cpu.scratch[38]!=='h7ffed24a || cpu.scratch[40]!==392)
+                $fatal(1,"REI fetch trap at %h PC %h mode %h SP %h KSP %h",address,pc,
+                       cpu.current_mode,cpu.scratch[38],cpu.scratch[40]);
+        end
+    endtask
     task deferred_add;
         begin
             reset=1; tick(); reset=0;
@@ -1516,6 +1545,8 @@ module decimal_tb;
         interval_interrupt();
         interrupt_mode(1); interrupt_mode(2); interrupt_mode(3);
         $display("PASS nonkernel software interrupts preserve each process SP and return through REI");
+        return_miss(1); return_miss(2); return_miss(3);
+        $display("PASS REI executive, supervisor and user SP before target translation miss");
         return_mode(0,2,1); return_mode(0,3,1);
         return_mode(0,1); return_mode(1,2); return_mode(2,3); return_mode(3,3);
         $display("PASS REI kernel, executive, supervisor and user stack selection");
