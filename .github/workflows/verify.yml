@@ -21,5 +21,5 @@ jobs:
           ref: d6324f239f43d3b357ddcd82326e10533e32af6e
           path: build/template
           persist-credentials: false
-      - run: sudo apt-get -o Acquire::Retries=2 update && sudo apt-get install -y verilator
+      - run: sudo apt-get -o Acquire::Retries=2 update && sudo apt-get install -y iverilog verilator
       - run: make mister-test
