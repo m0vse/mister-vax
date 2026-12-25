@@ -116,9 +116,11 @@ module ka750_literal(
             driven = 1; wbus = -rbus;
         end else if (format_code == 0 && word[57:48] == 10'h1e0 && rotate==6'h39) begin
             driven = 1; wbus = sx;
-        end else if (format_code == 0 && word[57:48] == 10'h132 && rotate==6'h16) begin
+        end else if (format_code == 0 && word[57:50] == 8'h4c && rotate==6'h16) begin
             // CHAR.MIC p.568 converts a negative length difference to a fill count.
             driven = 1; wbus = -mbus;
+        end else if (format_code == 0 && word[57:48]==10'h380 && source==6'h36) begin
+            driven = 1; wbus = -q;
         end else if (format_code == 0 && word[57:48] == 10'h200) begin
             driven = 1; wbus = d - rbus;
         end else if (format_code == 0 && word[57:48] == 10'h210) begin

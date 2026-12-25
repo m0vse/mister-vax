@@ -316,6 +316,11 @@ def start_program(u):
         0x4dc: u(1, 0x25, msrc=18, size=3, data=0x36 << 3, alp=0x24, but=1),
         0x108: u(0x10e, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
         # OS.RED index and OS.BOA, CMT098 pp.1092,1094–1095.
+        # OS.WRT2 saves the source in Q across the deferred pointer read.
+        0x15d: u(0x420, msrc=18, spw=3, data=51<<3, alp=0x47, but=7),
+        0x429: u(0x4c5, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
+        0x4c5: u(0x42e, size=2, bus=16),
+        0x42e: u(1, 0x25, msrc=18, rot=23, size=3, alp=0x110, but=1),
         0x10d: u(0x400, msrc=18, spw=3, data=51<<3, alp=0x47, but=7, push=1),
         0x405: u(0x4bc, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
         0x406: u(0x40e, 0x23, msrc=23, rot=32, alp=0x150, data=51<<3),
@@ -335,6 +340,8 @@ def start_program(u):
         0x151: u(0x4d3, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
         0x4d3: u(1, spw=2, msrc=21, rot=28, alp=0x3d0, size=3, data=0x33 << 3, but=1),
         0x494: u(1, bus=0x10, msrc=18, spw=3, alp=0x125, rot=22, size=3, but=1),
+        0x1d0: u(0, msrc=18, spw=1, rot=22, alp=0x130, size=3, data=(51<<3)|1, but=4),
+        0x1cf: u(0, 0x2e, alp=0x380, size=3, data=(54<<3)|1, bus=24, but=4),
         # OS.QRED register pair. Save the low half before advancing RNUM.
         0x170: u(0x4df, spw=3, msrc=1, data=51<<3, rot=22, alp=0x3e4),
         0x4df: u(1, 0x23, spw=3, msrc=18, data=63<<3, alp=0x47, but=1),
@@ -390,6 +397,7 @@ def start_program(u):
         0x206: u(0x42f, 0x25, msrc=20, spw=2, size=2, rot=28, alp=0x3c0, data=30 << 3),
         0x42f: u(0, 0x2e, msrc=18, size=2, rot=22, alp=0x124, data=2, bus=0x18, but=4),
         0x125: u(0x4d0, 0x20, msrc=23, spw=3, rot=32, alp=0x164, size=3, data=0x36 << 3),
+        0x127: u(0x4d1, msrc=23, spw=3, size=2, alp=0x150, data=(54<<3)|4),
         0x126: u(0x4d1, msrc=23, spw=3, rot=32, alp=0x150, size=3, data=0x33 << 3),
         # OS.ADD-READ.INC.4, including JMP @(SP)+ in block zero.
         0x12b: u(0x4d4, 0x25, msrc=18, spw=3, size=3, data=51<<3, alp=0x47),
@@ -544,6 +552,9 @@ def start_program(u):
         0x136: u(0x4d5, msrc=23, spw=3, rot=32, alp=0x150, data=51<<3),
         0x138: u(3, 0x23, spw=3, rot=22, alp=0x3e4, data=51<<3, but=1),
         0x4d5: u(3, 0x23, rot=22, alp=0x3e4, but=1),
+        0x00f: u(0x4a2, rot=0x2f, alp=0x3a4, data=54<<3),
+        0x4a2: u(0x140, msrc=18, spw=2, rot=0x21, alp=0x370, data=10, size=3, push=1, but=24),
+        0x4a3: u(0, 0x2e, msrc=1, rot=22, alp=0x124, size=3, bus=24, but=4),
         0x211: u(0x44e, rot=0x2f, alp=0x3a4, data=0x36 << 3),
         0x44e: u(0, msrc=18, spw=2, rot=0x21, alp=0x370, data=0x33 << 3, size=3, but=4),
         0x110: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),

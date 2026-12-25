@@ -95,6 +95,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     end
     reg saw_sid_patch=0;
     integer cleared=0;
+    reg [2:0] csr_seen=0;
+    always @(posedge clk) if(!reset && dut.memory_request && dut.csr_selected) begin
+        if(rd || wr || dut.memory_fault) $fatal(1,"CSR escaped to RAM");
+        case(dut.memory_address)
+            'hf20000: if(!dut.memory_write && dut.memory_read_data===0) csr_seen[0]<=1;
+            'hf20004: if(dut.memory_write && dut.memory_write_data==='h10000000) csr_seen[1]<=1;
+            'hf20008: if(!dut.memory_write && dut.memory_read_data==='hffff) csr_seen[2]<=1;
+        endcase
+    end
     always @(posedge clk) if(!reset && wr && !busy && dut.cpu.pcback=='h3c97 && dut.cpu.ir=='h2c) begin
         if(location[20:0]!==cleared>>3 || lanes!==(cleared[2] ? 8'hf0 : 8'h0f))
             $fatal(1,"MOVC5 DDR3 offset %h location %h lanes %h",cleared,location,lanes);
@@ -605,6 +614,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     if(ram[(28+4*i)>>3][32*((i+1)%2)+:32]!==dut.cpu.scratch[24+i])
                         $fatal(1,"VMB parameter block R%d",i);
                 $display("PASS VMB MOVC5 512 bytes and MOVQ R0-R3");
+                while(!(pc=='h54a9 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(csr_seen!==7 || dut.cpu.scratch[27]!==4096 || dut.controller.control!=='h10000000 ||
+                   ram['h54>>3][63:32]!=='hffffffff || ram['h5c>>3][63:32]!=='hffffffff)
+                    $fatal(1,"VMB CSR %b pages %h CSR1 %h neg %h %h",csr_seen,dut.cpu.scratch[27],
+                           dut.controller.control,ram['h54>>3][63:32],ram['h5c>>3][63:32]);
+                $display("PASS VMB MS750 controller scan and corrected error reporting enable");
             end
             $finish;
         end

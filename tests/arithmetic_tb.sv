@@ -457,6 +457,67 @@ module arithmetic_tb;
                 $fatal(1,"INSV pos %d size %d PC %h got %h expected %h flags %h",pos,size,pc,{ram[5],ram[4]},expected,cpu.nzvc);
         end
     endtask
+    task indexed_deferred(input bit store);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // MOVL R4,@6(PC)[R0] or TSTL @7(PC)[R0].
+            // The store replaces its own pointer, after reading it.
+            ram[0]='h44440000;
+            ram[1]=store ? 'hdf4054d0 : 'h07df40d5;
+            ram[2]=store ? 6 : 0; ram[3]=0;
+            ram[4]=store ? 12 : 16; ram[5]='h80000000;
+            cpu.scratch[24]=1; cpu.scratch[28]='h81234567;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || cpu.present!==1)
+                    $fatal(1,"indexed deferred at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11+store || cpu.nzvc!==(store ? 9 : 8) ||
+               ram[4]!==(store ? 32'h81234567 : 16) || cpu.scratch[24]!==1 ||
+               stores!=store || loads!=2-store)
+                $fatal(1,"indexed store %b PC %h cc %h pointer %h",store,pc,cpu.nzvc,ram[4]);
+        end
+    endtask
+    task negate_or_rotate(input [7:0] op, input bit mem, input [31:0] value);
+        integer n, width;
+        reg [31:0] mask, result, expected;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            if(op==8'h9c) begin
+                ram[1]={mem ? 8'ha3 : 8'h54,8'h52,8'd21,op};
+                ram[2]=mem ? 4 : 0;
+                result={value[10:0],value[31:11]};
+                flags={result[31],~|result,2'b01};
+                expected=result;
+            end else begin
+                ram[1]={mem ? 8'd4 : 8'd0,mem ? 8'ha3 : 8'h54,8'h52,op};
+                ram[2]=0;
+                width=8<<op[6:5];
+                mask=32'hffffffff>>(32-width);
+                result=-value & mask;
+                expected=(32'h76543210 & ~mask) | result;
+                flags={result[width-1],~|result,result==(32'd1<<(width-1)),|result};
+            end
+            ram[3]=0; ram[4]='h76543210;
+            cpu.scratch[26]=value; cpu.scratch[27]=12; cpu.scratch[28]=ram[4];
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || cpu.present!==1)
+                    $fatal(1,"MNEG/ROTL at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(9+mem+(op==8'h9c)) || cpu.nzvc!==flags ||
+               (mem ? ram[4] : cpu.scratch[28])!==expected || loads!=0 || stores!=mem)
+                $fatal(1,"op %h mem %b src %h got %h cc %h want %h cc %h",
+                       op,mem,value,mem ? ram[4] : cpu.scratch[28],cpu.nzvc,expected,flags);
+        end
+    endtask
     task bit_three(input [7:0] op, input bit memory_dest);
         integer n;
         reg [31:0] mask, expected;
@@ -772,6 +833,15 @@ module arithmetic_tb;
     reg [31:0] values[0:5];
     initial begin
         for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
+            negate_or_rotate(8'h8e+(i<<5),j,0);
+            negate_or_rotate(8'h8e+(i<<5),j,1);
+            negate_or_rotate(8'h8e+(i<<5),j,32'hffffffff);
+            negate_or_rotate(8'h8e+(i<<5),j,32'd1<<((8<<i)-1));
+            if(i==0) begin
+                negate_or_rotate(8'h9c,j,0);
+                negate_or_rotate(8'h9c,j,32'h87654321);
+                negate_or_rotate(8'h9c,j,32'h400);
+            end
             bit_three(8'h8b+(i<<5),j);
             sized(8'h8a+(i<<5),j,0,'h80808081,1);
             sized(8'h8a+(i<<5),j,0,1,1);
@@ -883,6 +953,9 @@ module arithmetic_tb;
         $display("PASS register and memory bit branches, set/clear, signed bit positions, both outcomes and preserved flags");
         for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
         address_op('h9e,'haf,3);
+        indexed_deferred(0);
+        indexed_deferred(1);
+        $display("PASS MNEG, ROTL and indexed deferred TSTL/MOVL");
         read_sid();
         address_op('h3e,'h62,'h80000008);
         address_op('hde,'ha2,'h80000004);

@@ -115,12 +115,21 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
         .selected(pcs_selected), .ready(pcs_ready), .read_data(pcs_data),
         .lookup(patch_lookup), .slices(patch_slices), .patched(patch_redirect));
-    assign memory_ready = pcs_selected ? pcs_ready : ram_ready;
-    assign memory_read_data = pcs_selected ? pcs_data : ram_data;
-    assign memory_fault = !pcs_selected && ram_fault;
+    wire csr_selected;
+    wire [31:0] csr_data;
+    wire ram_request = memory_request && !pcs_selected && !csr_selected;
+    ka750_ms750 controller(
+        .clk(clk), .reset(reset), .io_init(io_init), .installed_bytes(installed_bytes),
+        .request(memory_request), .writing(memory_write), .address(memory_address),
+        .write_data(memory_write_data), .lanes(memory_lanes),
+        .ram_write_done(ram_request && memory_write && ram_ready && !ram_fault),
+        .selected(csr_selected), .read_data(csr_data));
+    assign memory_ready = pcs_selected ? pcs_ready : csr_selected ? memory_request : ram_ready;
+    assign memory_read_data = pcs_selected ? pcs_data : csr_selected ? csr_data : ram_data;
+    assign memory_fault = !pcs_selected && !csr_selected && ram_fault;
     ka750_main_memory memory(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
-        .installed_bytes(installed_bytes), .request(memory_request && !pcs_selected), .writing(memory_write),
+        .installed_bytes(installed_bytes), .request(ram_request), .writing(memory_write),
         .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
         .ready(ram_ready), .read_data(ram_data), .fault(ram_fault),
         .clear_cache(clear_cache), .clear_address(va[23:0]), .cache_disabled(cache_disabled),

@@ -275,6 +275,14 @@ A board wrapper must reserve a 16 MiB-aligned DDR window, connect the
 clock and reset, and handle address faults. No board image uses this
 bridge yet.
 
+The MS750 controller at F20000–F2000B uses the L0011 map from
+EK-MS750-TD-001 §§3.6 and 3.19 and tables 3-3, 3-4, 3-6 and 3-7.
+CSR2 reports contiguous boards from slot 11 up to 2 MiB. The cold bit
+clears on the first completed full RAM longword write. CSR1 stores the
+documented fields. The DDR path models error-free memory, so CSR0
+stays clear. ECC generation, fault injection, interrupts, battery backup
+and larger controller maps are outstanding.
+
 The separate bridge test exercises 2 and 14 MiB limits. Neither
 configuration allocates the VAX memory array in FPGA block RAM.
 The port implements physical BUS 10, 14 and 18 hex for byte, word and
@@ -522,8 +530,15 @@ VMB then clears its parameter block at address zero. The bench checks
 128 consecutive DDR3 longword writes, each byte of the cleared block
 and the subsequent saves of R0–R3 at offsets 1C through 2B.
 
-MOVQ supports register pairs, PC-relative and displacement-deferred sources with PC-relative or register-pair
-or register-relative destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
+VMB also uses MNEG, ROTL to memory, indexed deferred TSTL/MOVL,
+absolute MOVAB and autoincrement CLRB. See INTLOG.MIC pp.210,213
+and OSR.MIC pp.1092–1099,1105,1110–1113. The cartridge bench checks
+both negative parameter defaults and follows the controller scan through
+54A9. It requires 4096 pages of RAM, CSR0 and CSR2 reads and CSR1 bit 28
+set by VMB, with no DDR traffic for those registers.
+
+MOVQ supports register pairs, PC-relative and displacement-deferred
+sources with PC-relative, register-pair or register-relative destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
 longword reads, both halves of the destination and combined NZVC flags.
 
 CMT098 pp.215 and 217 describe ADD3 and SUB3 with a memory destination.
