@@ -104,6 +104,7 @@ module ka750_literal(
             6'h24: shifter = field_pair[{1'b0,field_end} +: 32];
             6'h21: shifter = mm[left_index +: 32];
             6'h2a: shifter = $signed(mbus) >>> (6'd32-{1'b0,position});
+            6'h28: shifter = rbus << position;
             6'h29: shifter = mbus << position;
             // PUSH/POP doubles PL via ALPCTL. SISR compares and
             // copies the original position (MPRCHM.MIC pp.865-866).

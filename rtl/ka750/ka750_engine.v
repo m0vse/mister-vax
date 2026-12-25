@@ -171,8 +171,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire acbd = ir==8'h6f;
     wire dadd = ir[7:2]==6'h18;
     wire dmul = ir[7:1]==7'h32;
-    wire double_math = acbd || dadd || dmul;
-    wire decode_double_math = stream[7:0]==8'h6f || stream[7:2]==6'h18 || stream[7:1]==7'h32;
+    wire ddiv = ir[7:1]==7'h33;
+    wire double_math = acbd || dadd || dmul || ddiv;
+    wire decode_double_math = stream[7:0]==8'h6f || stream[7:3]==5'h0c;
     wire cmpd = ir==8'h71;
     // FLOAT.MIC pp.292–294,429–430. SUBF flips the first sign before
     // fetching operand two and uses a separate zero/reserved check.
@@ -506,6 +507,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               acbd ? (ird_count==0 ? 11'h359 : 11'h0a0) :
                               // FLOAT.MIC pp.332,334. MULD2 modifies operand two,
                               // MULD3 reads it and stores via OS.WRT1.
+                              // FLOAT.MIC pp.344,346. DIVD shares the MULD unpack path.
+                              ddiv ? (ird_count==1 ? 11'h0e8 : ir[0] ? 11'h0d8 : 11'h0d4) :
                               dmul ? (ird_count==1 ? 11'h0c0 : ir[0] ? 11'h0c8 : 11'h0b8) :
                               dadd ? (ird_count==1 ? 11'h0a2 :
                                       ir[1] ? (ir[0] ? 11'h357 : 11'h356) :
@@ -1327,7 +1330,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // FLOAT.MIC pp.262–264. CCOP2 uses the first word and preserves C.
             else if (cvtfd && word[32:31]==1 && rs==6'h31)
                 nzvc <= {wbus[15],~|wbus,2'b00};
-            else if ((dadd || dmul || fmath || cvtlf || exact_float || cvtdf) && word[32:31]==1 && rs==6'h31)
+            else if ((dadd || dmul || ddiv || fmath || cvtlf || exact_float || cvtdf) && word[32:31]==1 && rs==6'h31)
                 nzvc <= {wbus[15],~|wbus[14:7],2'b00};
             // MNEGF/D use CCOP1 on the first longword and clear C.
             else if (float_move && ir[1] && word[32:31]==1 && rs==6'h31)

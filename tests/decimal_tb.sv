@@ -1475,11 +1475,13 @@ module decimal_tb;
             end
         end
     endtask
-    // FLOAT.MIC pp.317–342. Each vector exercises both forms and destinations.
-    task double_case(input [7:0] op, input [63:0] a,b,result,input bit mem);
+    // FLOAT.MIC pp.317–349. Each vector exercises both forms and destinations.
+    task double_case(input [7:0] op, input [63:0] a,b,result,input bit mem,input [13:0] stop_at='h310);
+        bit success;
+        integer steps;
         integer writes;
         begin
-            reset=1; tick(); reset=0; writes=0;
+            reset=1; tick(); reset=0; writes=0; steps=0; success=stop_at=='h310;
             ram[0]='h44440000;
             ram[1]={op[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mem ? 16'h6462 : 16'h5452,op};
             ram[2]=0; ram[3]=0;
@@ -1488,7 +1490,8 @@ module decimal_tb;
             {cpu.scratch[29],cpu.scratch[28]}=mem ? 72 : b;
             {cpu.scratch[31],cpu.scratch[30]}=mem ? 80 : 64'hffffffffffffffff;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf;
-            for(n=0;n<350 && address!=='h310;n=n+1) begin
+            for(n=0;n<350 && address!==stop_at;n=n+1) begin
+                if(commit && (address=='h6aa || address=='h6ac)) steps=steps+1;
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
                     $fatal(1,"D arithmetic at %h",address);
                 if(memory_ready && memory_write) begin
@@ -1498,13 +1501,15 @@ module decimal_tb;
                 end
                 tick();
             end
-            if(address!=='h310 || pc!==(op[0]?10:9) || writes!==(mem?2:0) ||
+            if(op[2:1]==3 && success && steps!==((|b[14:7]) ? 58 : 0))
+                $fatal(1,"DIVD quotient steps %0d",steps);
+            if(address!==stop_at || (success && pc!==(op[0]?10:9)) || writes!==(mem && success ? 2:0) ||
                {cpu.scratch[27],cpu.scratch[26]}!==(mem ? 64 : a) ||
-               {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 72 : op[0]?b:result) ||
-               {cpu.scratch[31],cpu.scratch[30]}!==(mem ? 80 : op[0]?result:64'hffffffffffffffff) ||
-               {ram[17],ram[16]}!==a || {ram[19],ram[18]}!==(mem && !op[0]?result:b) ||
-               {ram[21],ram[20]}!==(mem && op[0]?result:64'hffffffffffffffff) ||
-               cpu.nzvc!=={result[15],~|result,2'b00})
+               {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 72 : op[0] || !success ? b : result) ||
+               {cpu.scratch[31],cpu.scratch[30]}!==(mem ? 80 : op[0] && success ? result : 64'hffffffffffffffff) ||
+               {ram[17],ram[16]}!==a || {ram[19],ram[18]}!==(mem && !op[0] && success ? result : b) ||
+               {ram[21],ram[20]}!==(mem && op[0] && success ? result : 64'hffffffffffffffff) ||
+               (success && cpu.nzvc!=={result[15],~|result,2'b00}))
                 $fatal(1,"D %h expected %h destinations %h %h flags %h PC %h",op,result,
                        mem ? {ram[19],ram[18]} : {cpu.scratch[29],cpu.scratch[28]},
                        mem ? {ram[21],ram[20]} : {cpu.scratch[31],cpu.scratch[30]},cpu.nzvc,pc);
@@ -1540,6 +1545,26 @@ module decimal_tb;
                                    {1'b0,product[110:55]}+product[54];
             dmul_pair(pack_d(sa,129,a),pack_d(sb,129,b),
                       pack_d(sa^sb,129+product[111]+rounded[56],rounded[54:0]));
+        end
+    endtask
+
+    task ddiv_pair(input [63:0] divisor,dividend,result,input [13:0] stop_at='h310);
+        for(integer op='h66;op<='h67;op=op+1) begin
+            double_case(op,divisor,dividend,result,0,stop_at);
+            double_case(op,divisor,dividend,result,1,stop_at);
+        end
+    endtask
+
+    // Normalize the ratio to [1,2) and retain one extra bit for rounding.
+    task ddiv_fraction(input [54:0] a,b,input bit sa,sb);
+        reg [112:0] numerator;
+        reg [56:0] quotient,rounded;
+        begin
+            numerator={1'b1,b,57'b0} >> (b>=a);
+            quotient=numerator/{1'b1,a};
+            rounded={1'b0,quotient[56:1]}+quotient[0];
+            ddiv_pair(pack_d(sa,129,a),pack_d(sb,129,b),
+                      pack_d(sa^sb,128+(b>=a)+rounded[56],rounded[54:0]));
         end
     endtask
 
@@ -1580,6 +1605,21 @@ module decimal_tb;
 
 
     initial begin
+        ddiv_pair('h4080,0,0);
+        ddiv_pair('h4100,'h4140,'h40c0);
+        ddiv_pair('hc080,'h0080,'h8080);
+        ddiv_pair('h4080,'h7f80,'h7f80);
+        ddiv_fraction(0,0,0,0);
+        ddiv_fraction(1,1,1,1);
+        ddiv_fraction(0,'1,1,0);
+        ddiv_fraction('1,0,0,1);
+        for(integer j=1;j<=32;j=j+1)
+            ddiv_fraction(55'h3985c7a034e03*j,55'h6623a7201ba75*j,j[0],j[1]);
+        ddiv_pair(0,'h4080,0,'hffc);
+        ddiv_pair(0,0,0,'hffc);
+        ddiv_pair('h8000,'h4080,0,'hff8);
+        ddiv_pair('h4080,'h8000,0,'hff8);
+        $display("PASS DIVD2/3 160 rounded quotients and 16 fault cases");
         dmul_pair(0,'hc080,0);
         dmul_pair('h4080,0,0);
         dmul_pair('h4100,'h4140,'h41c0);

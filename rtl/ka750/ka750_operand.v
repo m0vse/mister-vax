@@ -77,7 +77,7 @@ module ka750_operand(
             8'h48,8'h49,8'h4a,8'h4b,8'h68,8'h69,8'h6a,8'h6b:
                 sizes[3:0] = {opcode[1] ? L : opcode[1:0],opcode[5] ? Q : L};
             8'h4f,8'h40,8'h41,8'h42,8'h43,8'h44,8'h45,8'h46,8'h47: sizes[5:0] = {L,L,L};
-            8'h60,8'h61,8'h62,8'h63,8'h64,8'h65,8'h6f: sizes[5:0] = {Q,Q,Q};
+            8'h60,8'h61,8'h62,8'h63,8'h64,8'h65,8'h66,8'h67,8'h6f: sizes[5:0] = {Q,Q,Q};
             8'h53: sizes[1:0] = L;
             8'h73: sizes[1:0] = Q;
             8'h4c, 8'h4d, 8'h6c, 8'h6d, 8'h6e:

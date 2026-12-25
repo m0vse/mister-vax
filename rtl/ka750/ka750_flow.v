@@ -53,6 +53,14 @@ module ka750_flow #(
     // into Q[0]. Each MULFAST cycle after setup performs two B clocks.
     // D holds the upper product, ALKC the last bit shifted into Q.
     wire fast = word[77:76]==0 && (word[57:48]==10'h279 || word[57:48]==10'h269);
+    // FLOAT.MIC pp.347–349. The low half is shifted into TEMP6.
+    // Save both its carry/borrow and shifted-out bit for DIVDA/DIVDS.
+    wire div_low = word[77:76]==0 && (word[57:48]==10'h00c || word[57:48]==10'h01c);
+    wire div_high = word[77:76]==0 && (word[57:48]==10'h26f || word[57:48]==10'h27f);
+    reg low_sign, alkc;
+    wire [32:0] half_result = {1'b0,div_high ? d : mbus} +
+                              {1'b0,word[52] ? rbus : ~rbus} +
+                              {32'b0,(div_high && alkc) ^ !word[52]};
     // EK-KA750-TD-002 pp.272–275, INTLOG.MIC pp.237–239.
     // Setup takes one subtract and shifts in the first dividend bit.
     // Each following pair of B clocks shifts two quotient bits into Q.
@@ -74,7 +82,6 @@ module ka750_flow #(
     // KA750 TD p.268. The first multiply cycle clears D and ALKC.
     // MULF preloads STEPC separately, before the first MULFAST.
     reg [1:0] mul_size;
-    reg alkc;
     wire [31:0] magnitude = word[52] ? rbus : -rbus;
     wire [32:0] first = {1'b0,d} + (q[0] ? {1'b0,magnitude} : 0);
     wire [32:0] last = {1'b0,first[32:1]} + (q[1] ? {1'b0,magnitude} : 0);
@@ -103,9 +110,11 @@ module ka750_flow #(
         .carry_in(carry_in), .result(decimal_result), .carry_out(decimal_carry));
     wire read_flags = op==6'h1c && word[77:76]!=3;
     wire revision = op == 6'h11;
-    assign driven = op == 6'h0c || decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h3a || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign driven = div_low || div_high || op == 6'h0c || decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h3a || op == 6'h1e || op == 6'h32 || alu_driven;
     // MS.COUNT.ONES reads STEPC onto WBUS, CMT098 p.515.
     assign wbus = op == 6'h0c ? {27'b0,step_count} :
+                  div_low ? {half_result[30:0],1'b0} :
+                  div_high ? {half_result[30:0],low_sign} :
                   decimal_op ? decimal_result :
                   read_flags ? {status_data[31:30],2'b0,status_data[27],21'b0,
                                 stack_flag,noint,flag3,flag2,flag1,flag0} :
@@ -246,6 +255,7 @@ module ka750_flow #(
             div_negative <= 0;
             pl_high <= 0;
             arithmetic_loop <= 0;
+            low_sign <= 0;
             mul_size <= 0;
             alkc <= 0;
             second <= 0;
@@ -329,7 +339,14 @@ module ka750_flow #(
                 else if (word[77:76]==0 && (op==6'h2e || op==6'h22) && word[57:48]==10'h080)
                     alkc <= mbus < q;
                 if (!read_aluf) arithmetic_loop <= fast || divfast;
-                if (divfast) begin
+                if (div_low) begin
+                    alkc <= half_result[32] ^ !word[52];
+                    low_sign <= half_result[31];
+                end else if (div_high) begin
+                    d <= wbus;
+                    q <= {q[30:0],~half_result[31]};
+                    alus <= {half_result[31],1'b0};
+                end else if (divfast) begin
                     if (div_setup) alus[1] <= rem1[32];
                     else if (but_code==2) alus[1] <= rem2[32];
                     div_negative <= div_setup ? rem1[31] : rem2[31];
