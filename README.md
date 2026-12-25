@@ -460,9 +460,11 @@ through its two PC-relative operands, result registers and flags.
 At 5480 the bench checks the six DIVP operands and restart state
 before the divisor read (DECIMAL.MIC pp.649–650, 681–682, 956).
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
-control words from pp.787, 791–799 and 813. This checks the packed
+control words from pp.682–695, 787, 791–799 and 813. This checks the packed
 3C byte at 54F8, the normalized magnitude in RTEMP8–11 and one
-significant digit in R2 on return to 1093. The local extended run
+significant digit in R2 on return to 1093. The next check covers
+the dividend read at 54F7, the 16-byte stack workspace at 45C4
+and quotient setup at 130F. The local extended run
 uses one reconstructed word at 13C0 from RNUM_D_ZLIT0 and SET FLAG0
 because that line of the p.791 scan is faint.
 

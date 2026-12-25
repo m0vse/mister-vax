@@ -52,6 +52,8 @@ module decimal_tb;
             for(i=16;i<=20;i=i+1) ram[i]='habababab;
             magnitude=0;
             for(i=0;i<digits;i=i+1) magnitude[4*i+:4]=1+(i+2)%9;
+            ram[24]='h3c;
+            for(i=115;i<=120;i=i+1) ram[i]='hdeadcafe;
             encoded={magnitude[123:0],sign};
             if(!fault) for(i=0;i<=a/2;i=i+1) begin
                 pos=64+offset+a/2-i;
@@ -100,6 +102,20 @@ module decimal_tb;
                     if(address!=='h1093 || observed!==magnitude || cpu.scratch[26]!==digits ||
                        cpu.flow.alus[1]!==((sign==11)||(sign==13)))
                         $fatal(1,"len %d result %h expected %h R2 %h at %h",a,observed,magnitude,cpu.scratch[26],address);
+                    if(a==1 && b==1 && c==1) begin
+                        for(n=0;n<250 && address!=='h130f;n=n+1) begin
+                            if($test$plusargs("trace") && commit)
+                                $display("%h pc %h w %h va %h d %h q %h tmp %h %h %h %h",address,pc,cpu.wbus,cpu.va,cpu.d,cpu.q,cpu.scratch[0],cpu.scratch[1],cpu.scratch[2],cpu.scratch[3]);
+                            if(unsupported || !cpu.present || parity_error) $fatal(1,"stack at %h",address);
+                            tick();
+                        end
+                        if(address!=='h130f || pc!==97 || cpu.scratch[38]!==464 || ram[119]!=='h03000000 ||
+                           {ram[116],ram[117],ram[118]}!==96'b0 ||
+                           ram[115]!=='hdeadcafe || ram[120]!=='hdeadcafe ||
+                           cpu.scratch[1]!=='h3c || cpu.scratch[2]!==!(sign==11 || sign==13) ||
+                           cpu.va!==128 || cpu.scratch[4]!==0 || !cpu.flow.flag3 || !cpu.flow.flag2)
+                            $fatal(1,"stack at %h pc %h sp %h stack %h",address,pc,cpu.scratch[38],ram[119]);
+                    end
                 end else begin
                     if(address!=='h1094 || cpu.fpd!==0 || cpu.nzvc[1]!==1 || cpu.q!==6)
                         $fatal(1,"zero divisor at %h FPD %b NZVC %h",address,cpu.fpd,cpu.nzvc);
@@ -111,6 +127,8 @@ module decimal_tb;
     endtask
     integer j,k;
     initial begin
+        setup(1,1,1,0,1,12);
+        setup(1,1,1,0,1,13);
         for(j=1;j<32;j=j+1)
             for(k=0;k<4;k=k+1) setup(j,31-j,(j*7)%32,k,j,10+(j+k)%6);
         for(j=0;j<32;j=j+1) setup(31,1,1,j%4,j,13);
@@ -118,7 +136,7 @@ module decimal_tb;
         for(j=32;j<65536;j=j*2) begin
             setup(j,1,1,0,1,12); setup(1,j,1,0,1,12); setup(1,1,j,0,1,12);
         end
-        $display("PASS DIVP specifiers, length faults, packed divisor normalization and zero exit");
+        $display("PASS DIVP specifiers, length faults, packed divisor normalization zero exit and dividend stack");
         $finish;
     end
 endmodule

@@ -883,6 +883,13 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                            dut.cpu.scratch[26]!==1 || dut.cpu.flow.alus!==0)
                             $fatal(1,"DIVP packed divisor %h count %h",dut.cpu.scratch[16],dut.cpu.scratch[26]);
                         $display("PASS SYSBOOT DIVP normalized divisor from 54F8");
+                        while(address!=='h130f) tick();
+                        if(pc!=='h54f8 || dut.cpu.va!=='h54f9 || dut.cpu.scratch[38]!=='h45c4 ||
+                           dut.cpu.scratch[1]!=='h3c || dut.cpu.scratch[2]!==1 || dut.cpu.scratch[4]!==0 ||
+                           ram['h45c4>>3][63:32]!==0 || ram['h45c8>>3]!==0 ||
+                           ram['h45d0>>3][31:0]!=='h03000000)
+                            $fatal(1,"DIVP stack PC %h VA %h SP %h",pc,dut.cpu.va,dut.cpu.scratch[38]);
+                        $display("PASS SYSBOOT DIVP dividend workspace and quotient setup");
                     end
                 end
             end

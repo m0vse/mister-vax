@@ -139,6 +139,10 @@ module ka750_flow #(
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
             6'h2d: if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};
+            else if (word[57:48]==10'h3e4 && word[32:25]==8'h02)
+                branch_mask[1:0] = {wbus[top_bit],equal_result};
+            else if (word[57:48]==10'h010 && word[41:40]==2)
+                branch_mask[1:0] = {wbus[31] ^ ((mbus[31]==rbus[31]) && (mbus[31]!=wbus[31])),~|wbus};
             else if (word[57:48]==10'h170)
                 branch_mask[0] = equal_result;
             else if (word[57:48]==10'h124)
@@ -147,7 +151,7 @@ module ka750_flow #(
                 branch_mask[1:0] = signed_sub_cc;
             else if (word[57:48]==10'h157)
                 branch_mask[0] = alus[0];
-            else if (word[32:25]==8'h86)
+            else if (word[32:25]==8'h86 || word[32:25]==8'hc2)
                 branch_mask[1:0] = alus;
             else if (word[57:48]==10'h3a4 && op==2)
                 branch_mask[1] = wbus[top_bit];
@@ -166,6 +170,7 @@ module ka750_flow #(
             // DEFIN.MIC INT-TIMSERV selects {!INT,TIMSERV}.
             // The standalone engine has no pending interrupt or timer inputs.
             6'h2b: branch_mask[1:0] = 2'b10;
+            6'h25: branch_mask[0] = status_data[0];
             6'h29: branch_mask[0] = driven && wbus != 0;
             6'h28: branch_mask[0] = driven && wbus == 0;
             default: ;
@@ -276,6 +281,8 @@ module ka750_flow #(
                 // Both IRD1 decodes clear all six microprogram flags.
                 if (but_code == 4 || but_code == 5)
                     {stack_flag,noint,flag3,flag2,flag1,flag0} <= 6'b0;
+                else if (op==6'h18 && driven && word[77:76]!=3)
+                    {stack_flag,noint,flag3,flag2,flag1,flag0} <= wbus[5:0];
                 else case (word[75:71])
                     5'h00: flag0 <= 0;
                     5'h08: flag0 <= 1;

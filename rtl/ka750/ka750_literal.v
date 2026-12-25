@@ -66,6 +66,7 @@ module ka750_literal(
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};
             6'h12: shifter = {mbus[31:16],16'b0};
+            6'h14: shifter = {mbus[31:24],24'b0};
             6'h13: shifter = {mbus[31:8],8'b0};
             // EK-KA750-TD-002 Fig. 2-101. BCDSWP reverses the
             // four bytes while preserving digit order within each byte.
@@ -123,9 +124,10 @@ module ka750_literal(
             driven = 1; wbus = -rbus;
         end else if (format_code == 0 && word[57:48] == 10'h1e0 && rotate==6'h39) begin
             driven = 1; wbus = sx;
-        end else if (format_code == 0 && word[57:50] == 8'h4c && rotate==6'h16) begin
-            // CHAR.MIC p.568 converts a negative length difference to a fill count.
-            driven = 1; wbus = -mbus;
+        end else if (format_code == 0 && word[57:50] == 8'h4c && (rotate==6'h16 || rotate==6'h17)) begin
+            // CHAR.MIC p.568 uses zero. DECIMAL.MIC p.694 doubles
+            // the quotient byte count before subtracting the digit count.
+            driven = 1; wbus = shifter - mbus;
         end else if (format_code == 0 && word[57:48]==10'h280) begin
             driven = 1; wbus = d - q;
         end else if (rq_sub || qr_sub) begin
@@ -148,6 +150,8 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:48] == 10'h13c) begin
             // INTLOG.MIC p.210 selects all ones on the shifter for MCOM.
             driven = shift_valid; wbus = ~mbus & shifter;
+        end else if (format_code == 0 && word[57:48] == 10'h318) begin
+            driven = shift_valid; wbus = (d + shifter) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h118) begin
             driven = 1; wbus = (mbus + shifter) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h332) begin
