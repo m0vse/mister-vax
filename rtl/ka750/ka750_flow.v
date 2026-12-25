@@ -60,8 +60,11 @@ module ka750_flow #(
     wire divfast = word[77:76]==0 && (word[57:48]==10'h26c || word[57:48]==10'h27c);
     wire div_setup = word[32:25]==8'h86 && but_code==6'h12;
     reg div_negative;
+    // INTLOG.MIC pp.233-239. PL=63/32 marks positive/negative
+    // dividends. Overflow and divide by zero replace PL with 1/0.
+    reg pl_high;
     wire [32:0] divisor = {word[52],rbus};
-    wire [32:0] rem1 = {div_negative,d} +
+    wire [32:0] rem1 = {!div_setup && div_negative,d} +
                        ((!div_setup && div_negative) ^ word[52] ? divisor : -divisor);
     wire [32:0] rem2 = {rem1[31:0],q[top_bit]} +
                        (rem1[32] ^ word[52] ? divisor : -divisor);
@@ -76,7 +79,7 @@ module ka750_flow #(
     // IL.EMUL2 / IL.EMUL3, CMT098 p.226. ALKC transfers the
     // carry or borrow from the low half to the signed high half.
     wire add_alkc = word[77:76]==0 && word[63:58]==1 &&
-                    (word[57:48]==10'h210 || word[57:48]==10'h230);
+                    (word[57:48]==10'h210 || word[57:48]==10'h230 || word[57:48]==10'h232);
     wire [31:0] high_addend = word[39:34]==6'h36 ? 0 : rbus;
     wire [31:0] high_result = word[53] ? high_addend - d - {31'b0,alkc} :
                                          high_addend + d + {31'b0,alkc};
@@ -149,7 +152,9 @@ module ka750_flow #(
             6'h36: if (word[57:48]==10'h39c)
                 branch_mask[1:0] = equal_result ? 2 : 0;
             else branch_mask[1:0] = {alus[0],{1'b0,position}+field_length>32};
-            6'h37: if (word[63:58]==6'h39)
+            6'h37: if (word[63:58]==6'h28 && word[57:48]==10'h047)
+                branch_mask[1:0] = {position==0,pl_high};
+            else if (word[63:58]==6'h39)
                 branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
             else if (word[63:58]==6'h18)
                 // DEFIN.MIC SRKSTA during BCDSWP examines S<3:0>.
@@ -161,7 +166,10 @@ module ka750_flow #(
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};
+            6'h2d: if (word[57:48]==10'h3c7) branch_mask[0] = alus[0];
+            else if (word[57:48]==10'h124 && flag2) branch_mask[1:0] = {alus[1],wbus[31]};
+            else if (divfast || word[57:48]==10'h26a) branch_mask[1] = alus[1];
+            else if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};
             else if (word[57:48]==10'h3e4 && word[32:25]==8'h02)
                 branch_mask[1:0] = {wbus[top_bit],equal_result};
             else if (word[57:48]==10'h010 && word[41:40]==2)
@@ -211,6 +219,7 @@ module ka750_flow #(
     always @(posedge clk) begin
         if (reset) begin
             div_negative <= 0;
+            pl_high <= 0;
             mul_size <= 0;
             alkc <= 0;
             second <= 0;
@@ -253,12 +262,16 @@ module ka750_flow #(
                 if (word[77:76] == 1 && word[63:58] == 6'h3d)
                     field_length <= word[36:31];
                 // OLIT0.PL_LIT loads position even when ALP output is disabled.
-                if (word[77:76] == 1 && word[63:58] == 6'h3b)
+                if (word[77:76] == 1 && word[63:58] == 6'h3b) begin
                     position <= word[35:31];
+                    pl_high <= word[36];
+                end
                 // CS.M3 chooses the copy direction with two unsigned
                 // subtractions. WB_ALUF returns the borrow on WBUS<30>.
                 if (decimal_op)
                     alkc <= decimal_carry;
+                else if (word[77:76]==1 && word[57:48]==10'h081)
+                    alkc <= mbus < q;
                 else if (word[77:76]==0 && word[57:48]==0)
                     alkc <= mbus < rbus;
                 else if (word[77:76]==0 && word[57:48]==10'h030)
@@ -270,8 +283,11 @@ module ka750_flow #(
                         alkc <= mbus < q;
                 end
                 if (divfast) begin
+                    if (div_setup) alus[1] <= rem1[32];
+                    else if (but_code==2) alus[1] <= rem2[32];
                     div_negative <= div_setup ? rem1[31] : rem2[31];
-                    d <= div_setup ? {rem1[30:0],q[top_bit]} :
+                    d <= but_code==2 ? rem2[31:0] :
+                         div_setup ? {rem1[30:0],q[top_bit]} :
                                      {rem2[30:0],q[top_bit-1'b1]};
                     q <= top_bit==7 ? {24'b0,div_shift[7:0]} :
                          top_bit==15 ? {16'b0,div_shift[15:0]} : div_shift;
@@ -289,9 +305,17 @@ module ka750_flow #(
                     q <= mul_size==0 ? {24'b0,incoming,q[7:2]} :
                          mul_size==1 ? {16'b0,incoming,q[15:2]} : {incoming,q[31:2]};
                 end else if (driven && word[77:76] != 3) begin
+                    // EDIV reads the low dividend from TEMP1 while
+                    // zeroing TEMP0. On exceptions recover it and clear D.
+                    if (word[77:76]==0 && word[57:48]==10'h3c7)
+                        q <= rbus;
+                    else if (word[77:76]==0 && word[57:48]==10'h057) begin
+                        q <= mbus;
+                        d <= 0;
+                    end
                     // CMT098 p.513, Q_SEXT.M with an independent
                     // literal on WBUS for the step counter.
-                    if (word[77:76] == 0 && word[57:48] == 10'h1c7 && word[41:40]==2)
+                    else if (word[77:76] == 0 && word[57:48] == 10'h1c7 && word[41:40]==2)
                         q <= mbus; // DECIMAL.MIC p.798, Q_PCBACK alongside R0.RR.24
                     else if (word[77:76] == 1 && word[57:48] == 10'h1c7)
                         q <= word[41:40] == 0 ? {{24{mbus[7]}},mbus[7:0]} :

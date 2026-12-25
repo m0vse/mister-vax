@@ -1255,6 +1255,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                         $fatal(1,"MOVQ literal high word or stack adjustment");
                                     while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000d464)) tick();
                                     $display("PASS literal MOVQ stack push and execution through 8000D464");
+                                    // EDIV #10,(R7),(R7),R3. The unit number is zero.
+                                    while(!(dut.cpu.commit && pc=='h8000d46c && address=='h465)) tick();
+                                    if(dut.cpu.va!=='h801c83c4 || dut.cpu.scratch[31]!==dut.cpu.va ||
+                                       dut.cpu.scratch[3]!==10 || wbus!==0)
+                                        $fatal(1,"EDIV divisor or quotient writeback");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000d46e)) tick();
+                                    if(dut.cpu.scratch[27]!==0 || dut.cpu.nzvc!==4)
+                                        $fatal(1,"EDIV remainder or NZVC");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000a060)) tick();
+                                    $display("PASS VMS EDIV unit number and execution to MTPR SIRR");
                                 end
                             end
                         end

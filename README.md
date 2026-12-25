@@ -584,8 +584,12 @@ IRDX (INTLOG.MIC pp.231–232). The disk bench checks the quotient
 at 80002C54. During adapter discovery VMS reads F30000, clears
 496 MAP entries and links a UI750 record at 80000ED0. The bench
 checks that R7 points to that record at 801417F4. It then checks
-both stores of MOVQ #1,-(SP) and follows execution through 8000D464.
-The next unsupported instruction is EDIV at 8000D467 (CMT098 p.251).
+both stores of MOVQ #1,-(SP). At 8000D467 EDIV divides the quadword
+at 801C83C4 by ten, writes the quotient over the low longword and
+returns the remainder in R3. The unit number is zero. The regression
+checks the write address, divisor, result, flags and fall-through.
+Execution reaches MTPR R4,SIRR at 8000A060, where software interrupt
+requests still need implementation.
 
 The TOK component follows GA750 pp.343–346 and KA750 TD fig.2-111.
 Only the low 16 bits of the two counts reside on TOK. MPRCHM.MIC
@@ -839,8 +843,11 @@ FFF468 before MTPR IORESET at 481B.
 DIV2 and DIV3 (byte, word and longword) use nonrestoring division with two iterations
 per DIVFAST loop cycle (EK-KA750-TD-002 pp.272–275, CMT098 pp.231–232,
 237–239,250). The tests check signed truncation, overflow, memory
-destinations and the branch to IE.INT.DBZ. The divide-by-zero handler
-and EDIV remain open. MOVZBW shares the zero-extension sequence
+destinations and the branch to IE.INT.DBZ. EDIV uses OS.QRED and
+the shared DIVFAST loop (CMT098 pp.233–239,251). CI covers a register
+pair or register-deferred dividend, register or register-deferred
+quotient and register remainder. The memory remainder probe and
+divide-by-zero handler remain open. MOVZBW shares the zero-extension sequence
 on pp.210 and 253.
 
 Public CI also exercises

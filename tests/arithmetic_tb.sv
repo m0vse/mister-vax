@@ -1685,7 +1685,59 @@ module arithmetic_tb;
     endtask
     integer i,j,k;
     reg [31:0] values[0:5];
+    task extended_divide(input signed [63:0] dividend, input signed [31:0] divisor,
+                         input bit registers=0);
+        reg signed [63:0] quotient;
+        reg [31:0] expected, remainder, actual;
+        reg overflow;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={registers ? 16'h5450 : 16'h6767,divisor==10 ? 8'h0a : 8'h52,8'h7b};
+            ram[2]='h53; ram[3]=0;
+            {ram[5],ram[4]}=dividend;
+            cpu.scratch[31]=16; cpu.scratch[27]=32'hbad;
+            cpu.scratch[26]=divisor; {cpu.scratch[25],cpu.scratch[24]}=dividend;
+            cpu.scratch[28]='hbad;
+            quotient=divisor==0 ? 0 : dividend/divisor;
+            overflow=quotient!=$signed(quotient[31:0]);
+            expected=divisor==0 || overflow ? dividend[31:0] : quotient[31:0];
+            remainder=divisor==0 || overflow ? 0 : dividend%divisor;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<140 && address!=='h310 && address!=='hfb8;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"EDIV uPC %h PC %h",address,pc);
+                tick();
+            end
+            actual=registers ? cpu.scratch[28] : ram[4];
+            if(address!==(divisor==0 ? 'hfb8 : 'h310) || actual!==expected ||
+               cpu.scratch[27]!==remainder || stores!=(registers ? 0 : 1) || loads!=(registers ? 0 : 2) ||
+               ram[5]!==dividend[63:32] ||
+               (divisor!=0 && cpu.nzvc!=={expected[31],~|expected,overflow,1'b0}))
+                $fatal(1,"EDIV %d / %d got %h rem %h nzvc %h want %h rem %h",dividend,divisor,actual,cpu.scratch[27],cpu.nzvc,expected,remainder);
+        end
+    endtask
     initial begin
+        extended_divide(123,10);
+        extended_divide(0,10);
+        extended_divide(-123,10);
+        extended_divide(123,-10);
+        extended_divide(-123,-10,1);
+        extended_divide(64'h123456789,10,1);
+        extended_divide(-64'h100000000,2);
+        extended_divide(64'h100000000,2);
+        extended_divide(64'h100000000,1);
+        extended_divide(123,0);
+        extended_divide(1,-2);
+        extended_divide(64'hffffffff,-1);
+        extended_divide(-64'h123456789,32'h80000000);
+        extended_divide(64'h3fffffffffffffff,32'h7fffffff);
+        extended_divide(64'h8000000000000000,-1);
+        extended_divide(64'h7fffffff,1);
+        extended_divide(-64'h80000001,1);
+        extended_divide(64'h100000002,3);
+        $display("PASS EDIV signed quadwords, in-place quotient, register pair, overflow and DBZ entry");
         for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
             unary_or_rotate(8'h92+(i<<5),j,32'h12345678);
             unary_or_rotate(8'h92+(i<<5),j,32'hffffffff);

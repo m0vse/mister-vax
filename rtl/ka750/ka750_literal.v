@@ -128,7 +128,23 @@ module ka750_literal(
         wbus = 0;
         // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
         // VF.FFS isolates the least set bit with (-field) AND field.
-        if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h0d) begin
+        if (format_code==0 && word[57:48]==10'h371 && rotate==6'h39) begin
+            driven = 1; wbus = 32'hffffffff;
+        end else if (format_code==1 && rotate==6'h3b && (word[57:48]==10'h120 || word[57:48]==10'h364) && word[39:31]==511) begin
+            driven = 1; wbus = mbus;
+        end else if (format_code==0 && word[57:48]==10'h364 && word[68:64]==22) begin
+            driven = 1; wbus = mbus;
+        end else if (format_code==0 && word[57:48]==10'h3c7) begin
+            driven = 1; wbus = 0;
+        end else if (format_code==0 && word[57:48]==10'h381) begin
+            driven = 1; wbus = -q;
+        end else if (format_code==0 && word[57:48]==10'h26a) begin
+            driven = 1; wbus = d;
+        end else if (format_code==0 && word[57:48]==10'h057) begin
+            driven = 1; wbus = 0;
+        end else if (format_code==0 && word[57:48]==10'h330) begin
+            driven = 1; wbus = -d;
+        end else if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h0d) begin
             driven = 1; wbus = shifter - rbus;
         end else if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h16) begin
             driven = 1; wbus = -rbus;
