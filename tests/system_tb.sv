@@ -1295,7 +1295,19 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(!old_ring_fault || dut.running || dut.uda_data[31:16]!==16'h8006)
                                         $fatal(1,"old ring fault or SA %h",dut.uda_data);
                                     $display("PASS VMS absolute BBC and IP poll after MAP clear, SA 8006");
-                                    $display("VMS PC %h op %h R0 %h",pc,dut.cpu.stream,dut.cpu.scratch[24]);
+                                    if(dut.cpu.scratch[24]!=='hf03) $fatal(1,"TXDB function 3");
+                                    while(!(dut.cpu.commit && address=='he32 && pc=='h80142b5b)) tick();
+                                    while(!(dut.cpu.commit && address=='he8c && pc=='h80142b5b)) tick();
+                                    if(!dut.cpu.tu58_write || dut.cpu.trar!==3 || wbus!==0)
+                                        $fatal(1,"TXDB cold-start clear");
+                                    while(!(dut.cpu.commit && address=='hd00 && pc=='h80025dad)) tick();
+                                    if(dut.cpu.va!=='h801c83fc || wbus!=='h041f0004 || dut.tape.cold)
+                                        $fatal(1,"MOVPSL stack write or cold bit");
+                                    $display("PASS VMS TXDB ID 0F functions 3 and 4 and MOVPSL stack write");
+                                    while(!(dut.cpu.commit && address=='he68 && pc=='h8000a71b)) tick();
+                                    if(dut.cpu.scratch[45]!=='h001a5640 || dut.cpu.scratch[28]!=='h80002748)
+                                        $fatal(1,"VMS PCBB %h R4 %h",dut.cpu.scratch[45],dut.cpu.scratch[28]);
+                                    $display("PASS VMS MTPR 18(R4),PCBB selected physical PCB 001A5640");
                                 end
                             end
                         end

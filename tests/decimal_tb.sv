@@ -309,7 +309,57 @@ module decimal_tb;
         end
     endtask
     integer j,k;
+    task interrupt_return;
+        integer entries;
+        begin
+            reset=1; tick(); reset=0; entries=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            // Mask level 8, set requests 8 and 3, then lower IPL to 7.
+            // Vector A0 selects interrupt stack, handler at 40 is REI.
+            ram[0]='h44440000; ram[1]='hda1208da;
+            ram[2]='h07da1552; ram[3]='h0051d612; ram[40]=65; ram[16]=2;
+            cpu.scratch[38]=384; cpu.scratch[14]=0;
+            cpu.scratch[26]='h108; cpu.scratch[25]=9;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=1;
+            for(n=0;n<250 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"interrupt entry at %h",address);
+                if(cpu.native && commit && pc==64) begin
+                    entries=entries+1;
+                    if(cpu.ipl!==8 || cpu.scratch[38]!==376 || !cpu.interrupt_stack ||
+                       cpu.scratch[25]!==9 || ram[94]!==13 || ram[95]!=='h04070000)
+                        $fatal(1,"interrupt frame %h %h IPL %h",ram[94],ram[95],cpu.ipl);
+                end
+                tick();
+            end
+            if(entries!=1 || address!=='h310 || pc!==17 || cpu.scratch[25]!==10 ||
+               cpu.ipl!==7 || cpu.software_level!==3 || cpu.scratch[15]!==8 ||
+               cpu.scratch[38]!==384 || !cpu.interrupt_stack)
+                $fatal(1,"interrupt return %h PC %h R1 %h",address,pc,cpu.scratch[25]);
+            cpu.scratch[15]=0;
+        end
+    endtask
+    task read_psl(input [7:0] dest);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]={16'b0,dest,8'hdc};
+            cpu.scratch[38]=384; cpu.scratch[25]=380;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=1; cpu.status.ipl=21; cpu.nzvc=9;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"MOVPSL at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==8 || cpu.nzvc!==9 || cpu.scratch[38]!==(dest=='h7e ? 380 : 384) ||
+               (dest=='h51 ? cpu.scratch[25] : ram[95])!=='h04150009)
+                $fatal(1,"MOVPSL %h PC %h R1 %h RAM %h",dest,pc,cpu.scratch[25],ram[95]);
+        end
+    endtask
     initial begin
+        interrupt_return();
+        read_psl('h51); read_psl('h61); read_psl('h7e);
+        $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
         return_frame('h041c0005,'h310);
         return_frame('h041f0005,'hf6a);
         return_frame('h041c0105,'hf7a);

@@ -65,7 +65,9 @@ module txdb_tb;
     endtask
     integer tape_writes;
     always @(posedge clk) if(!reset && cpu.tu58_write) begin
-        if(cpu.trar!==0 || wbus[23:16]!==8'h5a)
+        if(cpu.ir=='hda && cpu.scratch[34]=='hf04) begin
+            if(cpu.trar!==3 || wbus!==0) $fatal(1,"cold-start clear");
+        end else if(cpu.trar!==0 || wbus[23:16]!==8'h5a)
             $fatal(1,"TU58 select %h word %h",cpu.trar,wbus);
         tape_writes=tape_writes+1;
     end
@@ -146,6 +148,24 @@ module txdb_tb;
         execute('h5a5a3c,0,'hffffffff,'hffff,9,0);
         execute('h80008f3c,'h5a,0,'h8000,11,0);
         $display("PASS MOVZBL, MOVZWL, kernel MTPR TXDB data and NZVC");
+        execute('h235ada,0,'hf00,'hf00,9,0);
+        execute('h235ada,0,'hf01,'hf01,9,0);
+        execute('h235ada,0,'hf03,'hf03,9,0);
+        check_ipr('h23,'hf02,0,0);
+        tape_writes=0;
+        execute('h235ada,0,'hf04,'hf04,9,0);
+        if(tape_writes!=1) $fatal(1,"cold-start register write count");
+        check_ipr('h23,'hf04,1,0);
+        check_ipr('h23,'hf05,0,0);
+        check_ipr('h23,'hf03,1,0);
+        $display("PASS TXDB ID 0F functions 0,1,3 with no serial output");
+        cpu.scratch[45]=0;
+        execute('h105ada,0,'h123404,'h123404,9,0);
+        if(cpu.scratch[45]!=='h123404) $fatal(1,"PCBB write");
+        execute('h5a10db,0,0,'h123404,9,0);
+        check_ipr('h10,'h123406,0,0);
+        check_ipr('h10,'h123404,1,0);
+        $display("PASS PCBB write, read, alignment and privilege");
         setup_loader();
         check_ipr('h11,'h201,0,0);
         check_ipr('h11,'h40000000,0,0);

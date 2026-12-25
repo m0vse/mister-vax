@@ -600,8 +600,11 @@ inhibits the first microinstruction if an eligible request wins. The
 software vector at 0038 calculates SCBB+80+4*level and removes only
 the winning bit. The console vector at 0039 gives RX priority and
 acknowledges TX via CRAR 3 (IANDE.MIC pp.909–910,918–919,939–940).
-CI follows each path to 0EEE. The common interrupt frame and transfer
-to the handler remain open.
+CI follows each path to 0EEE. For a software interrupt taken on
+the interrupt stack, it also checks the physical vector fetch, saved
+PC and PSL, handler entry at IPL 8, REI and a single execution of
+the interrupted INCL. The lower level 3 request stays pending.
+Stack switching and full device interrupt delivery remain open.
 
 VMS subsequently uses absolute BBC (OS.VADD, p.1108) at 80142880.
 The TSTW at 801428C6 reads the UDA IP register after VMS has cleared
@@ -610,8 +613,17 @@ The disk test checks one rejected descriptor read at UNIBUS 3DD8A,
 no RAM ownership and SA=8006. DEC specifies IP polling and ring read
 failure in the [UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=24)
 (scan pp.23–24,29). This verifies the model's response to the probe.
-Controller recovery remains unverified. The next unsupported operation
-is MTPR R0,TXDB with R0=0F03 at 80142B58.
+Controller recovery remains unverified.
+
+At 80142B58 VMS writes 0F03 and later 0F04 to TXDB. MPRCHM.MIC
+pp.861,869–870 treats the former as a no-op. The latter writes zero
+to TU58 register 3 to clear cold start. Neither prints a character.
+The disk test checks the cold bit and the MOVPSL stack write of
+041F0004 at 801C83FC (MISQUE.MIC p.516). VMS then loads the process
+control block base register from 18(R4) at 8000A717. The test checks
+PCBB=001A5640. LDPCTX at 8000A71B is the next instruction.
+CI checks PCBB alignment, kernel-only access and readback
+(MPRCHM.MIC pp.860,864,876).
 
 The TOK component follows GA750 pp.343–346 and KA750 TD fig.2-111.
 Only the low 16 bits of the two counts reside on TOK. MPRCHM.MIC
@@ -976,7 +988,8 @@ short literals, immediates and memory via OS.RED. The physical destination path 
 registers and selected aligned longword modes. MTPR uses the processor
 register selection and output paths on pp.855–856, 858–861,
 867–869, 871 and 873. CI uses a shorter synthetic dispatch. Kernel writes
-to TXDB (data only), CSTS, CSTD, IPL and SCBB are enabled. SCBB writes
+to TXDB (data and ID 0F functions 0, 1, 3 and 4), CSTS, CSTD,
+IPL, PCBB, SIRR, SISR and SCBB are enabled. SCBB writes
 clear the low nine bits (pp.860, 864). RXCS and TXCS
 accept 00 and 40 hex to disable or enable interrupts. MFPR reads
 back the enable and ready bits. Other IPR writes, console
