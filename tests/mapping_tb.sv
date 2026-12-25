@@ -31,11 +31,13 @@ module mapping_tb;
     integer fault_walks;
     reg [31:0] fault_va;
     reg [31:0] fault_vector, fault_code;
+    bit pt_length, pt_denied, pt_fault;
     wire dirty_system_page=$test$plusargs("modified_spte");
     always @* case(memory_address)
         0: data='h44440000;
         4: data='hff3801da;
         8: data='hffffffff;
+        'h102c: data=pt_denied ? 0 : 'h18000020;
         'h1008: data=dirty_system_page ? 'h9c000020 : 'h98000020; // SPTE for P0BR = 80000400
         'h4000: data='h90000030; // P0 page zero
         // JMP @#80000A01, then MOVL (R0),R1 in a system frame.
@@ -107,25 +109,31 @@ module mapping_tb;
         second_fault=second_length || $test$plusargs("second_invalid");
         read_fault=second_fault || $test$plusargs("read_fault");
         modify_fault=$test$plusargs("modify_fault");
+        pt_length=$test$plusargs("pt_length");
+        pt_denied=$test$plusargs("pt_denied");
+        pt_fault=pt_length || pt_denied || $test$plusargs("pt_invalid");
         fault_va=$test$plusargs("reserved_va") ? 32'hfffffff0 : 32'h208;
         // The process stack grows down. Reject the page just below P1LR.
         if($test$plusargs("p1_length")) fault_va='h7ffefe10;
         length_fault=$test$plusargs("length_fault") || $test$plusargs("reserved_va") || $test$plusargs("p1_length");
-        invalid_page=length_fault || $test$plusargs("invalid_pte") || read_fault || modify_fault;
-        fault_code={29'd0,!read_fault,1'b0,length_fault};
-        fault_vector=length_fault ? 'h220 : 'h224;
-        fault_walks=length_fault ? 19 : modify_fault ? 21 : 20;
+        // P0BR + 4*(90008 >> 9) = 80001600. System VPN 11
+        // is outside SLR 11 and inside SLR 12.
+        if(pt_fault) fault_va='h90008;
+        invalid_page=pt_fault || length_fault || $test$plusargs("invalid_pte") || read_fault || modify_fault;
+        fault_code={29'd0,!read_fault,pt_fault,length_fault || pt_length};
+        fault_vector=(length_fault || pt_denied || pt_length) ? 'h220 : 'h224;
+        fault_walks=(length_fault || pt_length) ? 19 : modify_fault && !pt_denied ? 21 : 20;
         {expected_trap[0],expected_trap[1],expected_trap[2],expected_trap[3],
          expected_trap[4],expected_trap[5],expected_trap[6],expected_trap[7]}=32'h99abab15;
         expected_trap[8]=9; expected_trap[9]=2;
         expected_trap[12]=11;
-        expected_read[19]='h4004; expected_read[20]='h1008;
+        expected_read[19]=pt_fault ? 'h102c : 'h4004; expected_read[20]='h1008;
         expected_write[6]={4'hf,32'h4004,32'h940000d0};
         expected_write[7]={4'hf,32'h1a008,32'h12345678};
         if(read_fault || modify_fault) expected_trap[12]=10;
         if(invalid_page) begin
             // IE.READ.TNV sends modify reads back through MM.WRITE.TBMISS.
-            if(modify_fault && !length_fault) expected_read[20]='h4004;
+            if(modify_fault && fault_walks==21) expected_read[20]=expected_read[19];
             expected_read[fault_walks]=fault_vector;
             expected_write[6]={4'hf,32'he1fc,32'h0};
             expected_write[7]={4'hf,32'he1f8,32'h80001207};
@@ -276,9 +284,9 @@ module mapping_tb;
         cpu.scratch[27]='h80000628; cpu.scratch[28]=2;
         cpu.scratch[26]='h80000804;
         cpu.scratch[24]='h80000624;
-        cpu.scratch[48]='h80000400; cpu.scratch[49]=length_fault ? 1 : 2; cpu.scratch[33]=fault_va;
+        cpu.scratch[48]='h80000400; cpu.scratch[49]=pt_fault ? 'h481 : length_fault ? 1 : 2; cpu.scratch[33]=fault_va;
         cpu.scratch[51]='h1fff80;
-        cpu.scratch[52]='h1000; cpu.scratch[53]=xb_length ? 9 : second_length ? 10 : 11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
+        cpu.scratch[52]='h1000; cpu.scratch[53]=(pt_fault && !pt_length) ? 12 : xb_length ? 9 : second_length ? 10 : 11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
         cpu.scratch[14]='h200; cpu.scratch[12]=0;
         enter('h81e); tick(); enter('h817);
         for(n=0;n<850 && address!=='h310;n=n+1) begin

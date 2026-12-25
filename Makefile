@@ -36,6 +36,15 @@ init: $(INIT_ROWS)
 	vvp build/mapping
 	vvp build/mapping +modified_spte
 	vvp build/mapping +invalid_pte
+	vvp build/mapping +pt_invalid
+	vvp build/mapping +pt_invalid +read_fault
+	vvp build/mapping +pt_invalid +modify_fault
+	vvp build/mapping +pt_denied
+	vvp build/mapping +pt_denied +read_fault
+	vvp build/mapping +pt_denied +modify_fault
+	vvp build/mapping +pt_length
+	vvp build/mapping +pt_length +read_fault
+	vvp build/mapping +pt_length +modify_fault
 	vvp build/mapping +xb_invalid
 	vvp build/mapping +xb_length
 	vvp build/mapping +fetch_invalid

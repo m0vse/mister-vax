@@ -172,6 +172,7 @@ def mapping_program(u):
         0x15e0: save(0x15d8, 27, 39, push=1, but=27),
         # MM.MIC p.987. Include write intent in the access violation.
         0x15e4: u(0x15c4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x124, size=3, data=4),
+        0x15e5: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x124, size=3, data=4),
         # MM.MIC pp.988–989,991–992. Write a process PTE via a
         # modified system page, or reconstruct its physical address
         # when the system PTE itself is clean.
@@ -224,6 +225,11 @@ def mapping_program(u):
         0x178f: restore(0x1790, 14),
         0x1790: mid(0x1791, msrc=18, rot=17, alp=0x370, spw=2, data=14<<3),
         0x1791: check(0x169c, 23),
+        # MM.MIC p.1000. The system PTE covering the process page
+        # table can fail the SLR, kernel read access or validity check.
+        0x1609: u(0x4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=3, but=2),
+        0x169c: u(0x4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=2, but=2),
+        0x169d: u(0x5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=2, but=2),
         0x169f: restore(0x167f, 14, 0x28, msrc=27, bus=31),
         0x167f: mid(0x178b, 0x25, lit=1, msrc=27, rot=48, alp=0x138, data=3, bus=31),
         0x178b: mid(0x178c, bus=2, alp=0x364),
