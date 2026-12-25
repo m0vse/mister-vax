@@ -2560,6 +2560,9 @@ module arithmetic_tb;
             cpu.scratch[24]=16;
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
             cpu.tbgdr=3; cpu.cache_disabled=1; cpu.tb_error=1; cpu.bus_error=1;
+            if(ipr=='h17) begin
+                cpu.tbgpr=10; cpu.vector_written=1; cpu.nxm=1; cpu.saved_mode=4;
+            end
             for(n=0;n<80 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported!==0 || !cpu.present)
                     $fatal(1,"MFPR store at %h",address);
@@ -3080,6 +3083,7 @@ module arithmetic_tb;
         store_processor_register('h25,1);
         store_processor_register('h26,12);
         store_processor_register('h27,0);
+        store_processor_register('h17,'h41a08);
         cache_ipr('h3f,0);
         cache_ipr('h3f,32'h80000000);
         cache_ipr('h37,0);

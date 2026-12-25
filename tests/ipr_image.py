@@ -282,6 +282,18 @@ def ipr_program(u):
         0xe28: u(0xffe, alp=0x364, size=3, but=0x30),
         0xffe: u(0xda6, lit=1, msrc=2, spw=3, rot=0x30, alp=0x370, size=3, data=1),
         0xfff: u(0xda6, lit=1, msrc=2, spw=3, rot=0x30, alp=0x370, size=3),
+        # MPRCHM.MIC pp.877,879. Assemble CMIERR in six nibbles.
+        0xe17: u(0xda0, lit=1, msrc=2, spw=3, rot=0x30, alp=0x370, size=3),
+        0xda0: u(0xe9a, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=14, push=1),
+        0xda1: u(0xe9a, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=1, push=1),
+        0xda2: u(0xe9a, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=2, push=1),
+        0xda3: u(0xe9a, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=13, push=1),
+        0xda4: u(0xe9a, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=12, push=1),
+        0xda5: u(0xe9a, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=9, push=1),
+        0xe9a: u(0xe9b, 0x32, msrc=1, spw=3, alp=0x364, size=3),
+        0xe9b: u(0xe9c, msrc=1, spw=3, rot=14, alp=0x370, size=2),
+        0xe9c: u(0xe9d, msrc=2, spw=3, rot=8, alp=0x370, size=3, data=16),
+        0xe9d: u(0x1, msrc=1, spw=2, rot=15, alp=0x3e4, size=3, data=16, but=2),
         0xda6: u(0xe59, msrc=12, rot=22, alp=0x124, size=3, but=27),
         0x39b: u(0xe00, 0x27, msrc=1, rot=0x16, alp=0x124, but=8),
         **{base+i: u(dest, op, lit=1, rot=0x34, alp=0x370, data=sel)
