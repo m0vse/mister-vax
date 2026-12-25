@@ -662,7 +662,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         // SET V is a control strobe and does not drive WBUS.
-        else if (commit && (((ashl || ashq || multiply || divide) && native) || mtpr) &&
+        else if (commit && (((ashl || ashq || multiply || divide) && native) || mtpr ||
+                            (divp && word[32:25]==8'h47)) &&
                  word[30:25]==6'h07) nzvc[1] <= 1;
         else if (commit && driven) begin
             if (word[30:25] == 0 || word[30:25] == 1 || word[30:25] == 5) nzvc <= wbus[3:0];

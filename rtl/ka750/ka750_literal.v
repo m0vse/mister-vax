@@ -67,6 +67,9 @@ module ka750_literal(
             6'h0f: shifter = {28'b0,mbus[3:0]};
             6'h12: shifter = {mbus[31:16],16'b0};
             6'h13: shifter = {mbus[31:8],8'b0};
+            // EK-KA750-TD-002 Fig. 2-101. BCDSWP reverses the
+            // four bytes while preserving digit order within each byte.
+            6'h18: shifter = {mbus[7:0],mbus[15:8],mbus[23:16],mbus[31:24]};
             6'h16: shifter = 0;
             6'h17: shifter = rbus << word[41:40]; // ASL.SIZ
             6'h1c: shifter = 32'd1 << word[41:40];
@@ -129,7 +132,7 @@ module ka750_literal(
             driven = 1; wbus = lhs - rhs - carry_in;
         end else if (format_code == 0 && (word[57:48] == 10'h200 || (word[57:48] == 10'h202 && source != 6'h36))) begin
             driven = 1; wbus = d - rbus;
-        end else if (format_code == 0 && word[57:48] == 10'h210) begin
+        end else if (format_code == 0 && (word[57:48] == 10'h210 || word[57:48] == 10'h212)) begin
             driven = 1; wbus = dr_sum;
         end else if (format_code == 0 && word[57:48] == 10'h171) begin
             driven = 1; wbus = rbus - sx;
@@ -165,6 +168,8 @@ module ka750_literal(
             driven = 1; wbus = mr_sum >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h020) begin
             driven = 1; wbus = mbus & rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h190) begin
+            driven = 1; wbus = xm + q;
         end else if (format_code == 0 && word[57:48] == 10'h0a0) begin
             driven = 1; wbus = mbus & q;
         end else if (format_code == 0 && word[57:48] == 10'h03c) begin

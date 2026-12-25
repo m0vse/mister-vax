@@ -458,15 +458,20 @@ MTPR R0,TBCK at 5430 sets V in physical mode (MPRCHM.MIC pp.862,
 873 and EK-KA750-TD-002 p.2-135), then checks the MATCHC at 5471
 through its two PC-relative operands, result registers and flags.
 At 5480 the bench checks the six DIVP operands and restart state
-before the divisor read (DECIMAL.MIC pp.649–650, 681–682, 956). The separate
-decimal bench checks word lengths 0–31 and reserved-operand faults
-for each of the three length fields. It also checks the step counter's
-branch before subtracting four (DEFIN.MIC note 03) and a one-byte
-divisor read at each alignment. The synthetic fixture assembles 13C0
-from RNUM_D_ZLIT0 and SET FLAG0 because the scan on p.791 is faint.
-Packed division itself and
-mapped probes remain open. This is
-early SYSBOOT execution. VMS startup and installation remain open.
+before the divisor read (DECIMAL.MIC pp.649–650, 681–682, 956).
+Add `DIVISOR=1` to the mounted `dd-file` run with the additional
+control words from pp.787, 791–799 and 813. This checks the packed
+3C byte at 54F8, the normalized magnitude in RTEMP8–11 and one
+significant digit in R2 on return to 1093. The local extended run
+uses one reconstructed word at 13C0 from RNUM_D_ZLIT0 and SET FLAG0
+because that line of the p.791 scan is faint.
+
+The CI decimal bench checks all three length fields, every alignment,
+the six packed sign codes, shifting across longword boundaries, leading
+zeros and the zero-divisor return to the decimal trap entry. See
+EK-KA750-TD-002 Figs. 2-101 and 2-115 for BCDSWP and ALUS_DSDZ.
+Quotient generation, mapped probes, VMS startup and installation
+remain open.
 Addresses and block numbers are hex. Without
 DISK it checks the no-volume ONLINE status. The image stays local.
 Public CI uses generated sector data, independent of DEC media.

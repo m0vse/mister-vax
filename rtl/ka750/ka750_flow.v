@@ -200,7 +200,11 @@ module ka750_flow #(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
-                if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0 || word[57:48]==10'h3a4))
+                // EK-KA750-TD-002 Fig. 2-115, ALUS_DSDZ. The low
+                // nibble encodes the sign and is excluded from the zero test.
+                if (driven && word[77:76]==0 && word[32:25]==8'h06)
+                    alus <= {wbus[3:0]==4'hb || wbus[3:0]==4'hd, ~|wbus[31:4]};
+                else if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0 || word[57:48]==10'h3a4))
                     alus <= {wbus[31],equal_result};
                 else if (word[32:25]==8'h86)
                     alus <= {left_sign!=right_sign ? right_sign : wbus[top_bit],equal_result};
@@ -247,7 +251,9 @@ module ka750_flow #(
                 end else if (driven && word[77:76] != 3) begin
                     // CMT098 p.513, Q_SEXT.M with an independent
                     // literal on WBUS for the step counter.
-                    if (word[77:76] == 1 && word[57:48] == 10'h1c7)
+                    if (word[77:76] == 0 && word[57:48] == 10'h1c7 && word[41:40]==2)
+                        q <= mbus; // DECIMAL.MIC p.798, Q_PCBACK alongside R0.RR.24
+                    else if (word[77:76] == 1 && word[57:48] == 10'h1c7)
                         q <= word[41:40] == 0 ? {{24{mbus[7]}},mbus[7:0]} :
                              word[41:40] == 1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
                     else if (word[57:48] == 10'h047 || word[57:48] == 10'h0c7)

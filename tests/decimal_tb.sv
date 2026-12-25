@@ -37,7 +37,9 @@ module decimal_tb;
     endtask
     integer i,n;
     // DECIMAL.MIC pp.649–650,681. Check state before reading the divisor.
-    task setup(input integer a,b,c,offset);
+    task setup(input integer a,b,c,offset,digits,input [3:0] sign);
+        reg [127:0] magnitude, encoded, observed;
+        integer pos;
         reg fault;
         begin
             reset=1; fault=a>31 || b>31 || c>31;
@@ -45,7 +47,16 @@ module decimal_tb;
             for(i=0;i<128;i=i+1) ram[i]=0;
             ram[0]='h44440000;
             ram[1]='h58675627; ram[2]='h006b5a69;
-            ram[16]='habab_abab; ram[16][8*offset+:8]='h3c; ram[24]='h3c;
+            // Store the packed bytes most significant first, surrounded
+            // by nonzero data to catch over-reads and bad lane selection.
+            for(i=16;i<=20;i=i+1) ram[i]='habababab;
+            magnitude=0;
+            for(i=0;i<digits;i=i+1) magnitude[4*i+:4]=1+(i+2)%9;
+            encoded={magnitude[123:0],sign};
+            if(!fault) for(i=0;i<=a/2;i=i+1) begin
+                pos=64+offset+a/2-i;
+                ram[pos/4][8*(pos%4)+:8]=encoded[8*i+:8];
+            end
             cpu.scratch[30]='hffff0000|a; cpu.scratch[31]=64+offset;
             cpu.scratch[32]='hffff0000|b; cpu.scratch[33]=96;
             cpu.scratch[34]='hffff0000|c; cpu.scratch[35]=128; cpu.scratch[38]=480;
@@ -72,26 +83,42 @@ module decimal_tb;
                 end
                 if(address!==(a<8 ? 'h1080+a/2 : 'h1084) || cpu.step_count!==((a/2-4)&31))
                     $fatal(1,"divisor length %d branch %h count %d",a,address,cpu.step_count);
-                if(a==1) begin
-                    cpu.scratch[0]='hdeadbeef;
-                    for(n=0;n<100 && address!=='h108a;n=n+1) begin
-                        if(unsupported || !cpu.present || parity_error) $fatal(1,"read at %h",address);
-                        tick();
-                    end
-                    if(address!=='h108a || cpu.scratch[0]!=='h3c000000)
-                        $fatal(1,"DIVP byte read %h at %h",cpu.scratch[0],address);
+                for(i=0;i<4;i=i+1) cpu.scratch[i]='hdeadbeef;
+                for(n=0;n<300 && address!=='h1093 && address!=='h1094;n=n+1) begin
+                    if($test$plusargs("trace") && commit)
+                        $display("%h w %h va %h tmp %h %h %h %h d %h R2 %h alus %b",address,cpu.wbus,cpu.va,
+                            cpu.scratch[0],cpu.scratch[1],cpu.scratch[2],cpu.scratch[3],cpu.d,cpu.scratch[26],cpu.flow.alus);
+                    if(address=='h13ce && cpu.flow.alus!=={(sign==11 || sign==13),~|magnitude[27:0]})
+                        $fatal(1,"divisor sign %h magnitude %h ALUS %b",sign,magnitude,cpu.flow.alus);
+                    if(unsupported || !cpu.present || parity_error) $fatal(1,"normalize at %h",address);
+                    tick();
+                end
+                if(digits!=0) begin
+                    // RTEMP8..11 hold the shifted divisor in memory order.
+                    for(i=0;i<16;i=i+1)
+                        observed[8*i+:8]=cpu.scratch[16+i/4][8*(3-i%4)+:8];
+                    if(address!=='h1093 || observed!==magnitude || cpu.scratch[26]!==digits ||
+                       cpu.flow.alus[1]!==((sign==11)||(sign==13)))
+                        $fatal(1,"len %d result %h expected %h R2 %h at %h",a,observed,magnitude,cpu.scratch[26],address);
+                end else begin
+                    if(address!=='h1094 || cpu.fpd!==0 || cpu.nzvc[1]!==1 || cpu.q!==6)
+                        $fatal(1,"zero divisor at %h FPD %b NZVC %h",address,cpu.fpd,cpu.nzvc);
+                    tick();
+                    if(address!=='hfb9 || pc!==11) $fatal(1,"DIVP divide by zero PC %h at %h",pc,address);
                 end
             end
         end
     endtask
-    integer j;
+    integer j,k;
     initial begin
-        for(j=0;j<4;j=j+1) setup(1,1,1,j);
-        for(j=0;j<32;j=j+1) setup(j,31-j,(j*7)%32,0);
+        for(j=1;j<32;j=j+1)
+            for(k=0;k<4;k=k+1) setup(j,31-j,(j*7)%32,k,j,10+(j+k)%6);
+        for(j=0;j<32;j=j+1) setup(31,1,1,j%4,j,13);
+        setup(0,1,1,0,0,12);
         for(j=32;j<65536;j=j*2) begin
-            setup(j,1,1,0); setup(1,j,1,0); setup(1,1,j,0);
+            setup(j,1,1,0,1,12); setup(1,j,1,0,1,12); setup(1,1,j,0,1,12);
         end
-        $display("PASS DIVP six specifiers, length faults, restart setup and divisor byte reads");
+        $display("PASS DIVP specifiers, length faults, packed divisor normalization and zero exit");
         $finish;
     end
 endmodule

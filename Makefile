@@ -55,7 +55,7 @@ dd-file: dd-init
 	trap 'rm -rf "$$work"' EXIT; \
 	verilator --binary --timing -j 4 --top-module system_tb --Mdir "$$work" \
 	    -Wno-WIDTH -GFULL_ROM=1 -GLOAD_PCS=1 rtl/ka750/*.v tests/system_tb.sv; \
-	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)")
+	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR)),+divisor))
 
 dd-rom: dd-init
 	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv
