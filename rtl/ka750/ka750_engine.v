@@ -53,7 +53,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [4:0] ms = word[68:64];
     wire [31:0] stream, rbus, mbus;
     wire available;
-    wire decode = but_code == 4 || but_code == 5;
+    reg mme, replace_group;
+    // CMT098 p.479, 0774 combines WRITE and IRD1. The old
+    // instruction must complete its store before a missing opcode
+    // can vector to MM.MIC. Use the plain IRD1 at 0722 (p.457)
+    // for the second cycle, leaving PC and the operand latches alone.
+    wire defer_fetch = mme && but_code == 4 && word[24:20] == 5'h18 && !available;
+    wire decode_cycle = but_code == 4 || but_code == 5;
+    wire decode = decode_cycle && !defer_fetch;
     // CMT098 pp.253, 506–507 and 1091. Native IRD1 takes two
     // bytes even for HALT and NOP. Their microroutines adjust PC.
     // IRDx with a MOVL register destination consumes one specifier.
@@ -332,7 +339,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                         mode_offset==6 || (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15) ||
                         (native ? first_reg && (!stream[5] || stream[11:8]<14) :
                                   register_operand && (!cmpd || stream[3:0]<14));
-    wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
+    wire recognized = defer_fetch ? 1'b1 : invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
                                ((stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
@@ -576,7 +583,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.QRED-AUTO.INC (CMT098 p.1117) reads one longword
     // while incrementing the source and recording rollback by eight.
     wire [1:0] stream_size = disp ? osr[6:5] - 2'd1 : register_size;
-    wire [2:0] bytes = decode ? 3'd2 : operand || (!word[33] && !disp) ? 3'd1 :
+    wire [2:0] bytes = decode_cycle ? 3'd2 : operand || (!word[33] && !disp) ? 3'd1 :
                        stream_size == 0 ? 3'd1 : stream_size == 1 ? 3'd2 : 3'd4;
     wire [31:0] fetch_address, data_address;
     wire data_request, data_write;
@@ -605,11 +612,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire run = active_cycle && !service_vector;
     always @(posedge clk) begin
         if(reset || external_enable || service_vector || trap) but_service <= 0;
-        else if(advance) but_service <= commit && native;
+        else if(advance) but_service <= commit && native && !defer_fetch;
     end
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
     // a translated data cycle. Keep sampling while the VA is held.
-    reg mme, replace_group;
     reg [3:0] tbgdr, tbgpr;
     // WRITE.NOREG is qualified by the saved destination, even
     // while IRD1 is inspecting the following instruction.
@@ -925,7 +931,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
     // IRDx entries without a load leave the operand latches alone.
-    ka750_operand operands(.clk(clk), .reset(reset), .commit(commit && (!irdx || destination_load)),
+    ka750_operand operands(.clk(clk), .reset(reset), .commit(commit && !defer_fetch && (!irdx || destination_load)),
         .but_code(but_code), .stream(stream[15:0]), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
     wire retire;
@@ -1008,7 +1014,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // address. Implicit stack pushes select SP even when RNUM still
     // contains an earlier operand's specifier.
     wire [3:0] rbs_data, rbs_register;
-    ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit), .fetch(decode),
+    // The completed store retires the old instruction's backup
+    // entries even when the next opcode still needs translation.
+    ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit), .fetch(decode_cycle),
         .clear_pointer(rs==6'h37), .ms(word[77:76]==3 ? 5'b0 : ms),
         .rnum(r_addr[3:0]), .size(register_size), .status(rbs_status), .value(rbs_data),
         .restored_register(rbs_register));
@@ -1320,7 +1328,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(reset), .advance(commit || trap || service_vector || (external_enable && advance)),
         .external_enable(external_enable), .external_address(external_address),
-        .branch_mask(branch_mask), .but_code(but_code), .ird_address(dispatch),
+        .branch_mask(branch_mask), .but_code(but_code), .ird_address(defer_fetch ? 11'h722 : dispatch),
         .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
         .vector_bits(interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : vector_bits),
         .address(address), .word(word), .present(present),
@@ -1353,7 +1361,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:8],psw_controls,nzvc}),
         .tu58_data(tu58_data),
-        .but_code(but_code), .commit(commit), .wbus(flow_wbus), .long_literal(long_literal),
+        .but_code(defer_fetch ? 6'd0 : but_code), .commit(commit), .wbus(flow_wbus), .long_literal(long_literal),
         .driven(flow_driven), .va(va), .d(d), .q(q), .step_count(step_count), .flag1(flag1),
         .branch_mask(flow_mask), .clear_cache(clear_cache), .clear_tb(clear_tb),
         .tb_address(tb_address));

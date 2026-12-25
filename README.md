@@ -327,6 +327,14 @@ p.1092) and counts on both sides of the 32-bit boundary. Indexed
 PUSHL scales a longword index by four. EXTV uses byte indexing via
 OS.VADD (pp.1108–1109), including fields spanning two longwords.
 
+The mapped JSB regression uses an invalid target page. CMT098 p.479
+combines the return address store and IRD1 at 0774. When XB is empty,
+the FPGA completes the store and clears the DC616 backup pointer
+before dispatch through the plain IRD1 at 0722. The test checks
+the saved PC at 80000DFC and four exception words below it. With
+the old ordering the missing target opcode prevented the push, so
+RSB later consumed a caller's data word as a return address.
+
 The REI tests include a user AST pending on a return from kernel
 mode. IANDE.MIC p.967 posts bit 2 of SISR and recomputes the software
 interrupt level on return to user mode. A return to supervisor mode
