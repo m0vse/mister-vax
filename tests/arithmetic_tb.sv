@@ -1181,6 +1181,31 @@ module arithmetic_tb;
                 $fatal(1,"indexed store %b PC %h cc %h pointer %h",store,pc,cpu.nzvc,ram[4]);
         end
     endtask
+    // OS.RED 010D (CMT098 p.1092) saves the count before loading
+    // the indexed longword. R2 + 8 + 4*R1 addresses the data.
+    task rotate_indexed(input [5:0] amount);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={16'ha241,2'b0,amount,8'h9c};
+            ram[2]='h00005308;
+            ram[4]='h81234567;
+            cpu.scratch[25]=1; cpu.scratch[26]=4;
+            expected=(ram[4]<<amount[4:0]) | (ram[4]>>(32-amount[4:0]));
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"indexed ROTL at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || stores!=0 || loads!=1 ||
+               cpu.scratch[25]!==1 || cpu.scratch[26]!==4 || cpu.scratch[27]!==expected ||
+               cpu.nzvc!=={expected[31],3'b001})
+                $fatal(1,"indexed ROTL count %h PC %h got %h expected %h NZVC %h",amount,pc,cpu.scratch[27],expected,cpu.nzvc);
+        end
+    endtask
     task rotate_memory_count(input [7:0] amount);
         integer n;
         begin
@@ -1861,6 +1886,26 @@ module arithmetic_tb;
             cpu.scratch[14]=0; rx_valid=0;
         end
     endtask
+    task ast_register(input [31:0] value);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            // MTPR R1,#ASTLVL / MFPR #ASTLVL,R2 / HALT
+            ram[0]='h44440000; ram[1]='hdb1351da;
+            ram[2]='h00005213; ram[3]=0;
+            cpu.scratch[25]=value; cpu.scratch[26]='hbad;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"ASTLVL value %h at %h",value,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || cpu.ast_level!==value[2:0] ||
+               cpu.scratch[26]!=={29'b0,value[2:0]} || cpu.scratch[25]!==value ||
+               cpu.nzvc!=={1'b0,~|value[2:0],2'b0})
+                $fatal(1,"ASTLVL %h got %h MFPR %h PC %h NZVC %h",value,cpu.ast_level,cpu.scratch[26],pc,cpu.nzvc);
+        end
+    endtask
     task software_service;
         integer n,services;
         begin
@@ -2074,6 +2119,10 @@ module arithmetic_tb;
             change_status(i,'h800f,'h5a);
         end
         $display("PASS BISPSW and BICPSW masks, controls, NZVC and reserved operand entry");
+        rotate_indexed(0); rotate_indexed(1); rotate_indexed(31); rotate_indexed(33);
+        for(i=0;i<=4;i=i+1) ast_register(i);
+        ast_register(32'hfffffff9);
+        $display("PASS MTPR and MFPR ASTLVL levels 0 through 4 and source masking");
         software_request(0,5,5);
         software_request('h804,2,11);
         software_request('h804,7,11);

@@ -243,6 +243,57 @@ module decimal_tb;
                 $fatal(1,"CVTLF %h got %h RAM %h R2 %h PC %h",src,cpu.scratch[25],ram[48],cpu.scratch[26],pc);
         end
     endtask
+    task floating_test(input bit dbl, input [31:0] low, input bit literal=0);
+        reg reserved;
+        reg [3:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={16'b0,literal ? 8'h3f : 8'h52,dbl ? 8'h73 : 8'h53};
+            ram[2]=0;
+            cpu.scratch[26]=low; cpu.scratch[27]='h87654321;
+            reserved=!literal && low[15] && !(|low[14:7]);
+            expected=literal ? 0 : low[15] ? 8 : |low[14:7] ? 0 : 4;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc='hf;
+            for(n=0;n<100 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"float test D %b at %h",dbl,address);
+                tick();
+            end
+            if(address!==(reserved ? 'hff8 : 'h310) || pc!==(reserved ? 6 : 8) ||
+               cpu.nzvc!==(reserved ? 15 : expected) ||
+               cpu.scratch[26]!==low || cpu.scratch[27]!=='h87654321)
+                $fatal(1,"TST D %b %h uPC %h PC %h flags %h expected %h",dbl,low,address,pc,cpu.nzvc,expected);
+        end
+    endtask
+    task floating_register(input [7:0] opcode, input [31:0] low);
+        reg [31:0] expected, high;
+        reg reserved;
+        begin
+            reset=1; tick(); reset=0;
+            // R2 (and R3) to R4 (and R5).
+            ram[0]='h44440000; ram[1]={16'h0054,8'h52,opcode}; ram[2]=0;
+            cpu.scratch[26]=low; cpu.scratch[27]='h89abcdef;
+            cpu.scratch[28]='hbad; cpu.scratch[29]='hbad;
+            reserved=low[15] && !(|low[14:7]);
+            expected=|low[14:7] ? low ^ (opcode[1] ? 32'h8000 : 0) : 0;
+            high=opcode[5] && !reserved ? (expected==0 ? 0 : 32'h89abcdef) : 'hbad;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<100 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"op %h low %h at %h",opcode,low,address);
+                tick();
+            end
+            if(address!==(reserved ? 'hff8 : 'h310) || pc!==(reserved ? 7 : 9) ||
+               cpu.nzvc!==(reserved ? 4'hf : {expected[15],~|expected,1'b0,!opcode[1]}) ||
+               cpu.scratch[26]!==low || cpu.scratch[27]!=='h89abcdef ||
+               cpu.scratch[28]!==(reserved ? 'hbad : expected) || cpu.scratch[29]!==high)
+                $fatal(1,"op %h low %h PC %h flags %h R4 %h R5 %h expected %h %h",
+                       opcode,low,pc,cpu.nzvc,cpu.scratch[28],cpu.scratch[29],expected,high);
+        end
+    endtask
     task floating_literal(input [7:0] opcode, input [5:0] value);
         reg [31:0] expected;
         begin
@@ -252,15 +303,15 @@ module decimal_tb;
             ram[1]={8'b0,8'h52,2'b0,value,opcode};
             cpu.scratch[26]='hffffffff;
             cpu.scratch[27]='h12345678;
-            expected=32'h4000+16*value;
+            expected=(32'h4000+16*value) ^ (opcode[1] ? 32'h8000 : 0);
             enter('h81e); tick(); enter('h817);
             for(n=0;n<100 && address!=='h310;n=n+1) begin
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
                     $fatal(1,"float literal at %h",address);
                 tick();
             end
-            if(address!=='h310 || pc!==9 || cpu.nzvc[3:1]!==0 || cpu.scratch[26]!==expected ||
-               cpu.scratch[27]!==(opcode==8'h70 ? 0 : 32'h12345678))
+            if(address!=='h310 || pc!==9 || cpu.nzvc[3:1]!=={opcode[1],2'b0} || cpu.scratch[26]!==expected ||
+               cpu.scratch[27]!==(opcode[5] ? 0 : 32'h12345678))
                 $fatal(1,"op %h literal %h R2 %h R3 %h",opcode,value,cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
@@ -813,6 +864,23 @@ module decimal_tb;
         probe_range(1,1,2,8,8,0,0,2);
         probe_range(1,2,0,9,4,1,0,1);
         $display("PASS PROBER/PROBEW mode selection, both endpoints and PSL restore");
+        for(j=0;j<4;j=j+1) begin
+            floating_register(8'h50+32*j[1]+2*j[0],0);
+            floating_register(8'h50+32*j[1]+2*j[0],'hffff007f);
+            floating_register(8'h50+32*j[1]+2*j[0],'h12344080);
+            floating_register(8'h50+32*j[1]+2*j[0],'h4321c180);
+            floating_register(8'h50+32*j[1]+2*j[0],'hffff807f);
+        end
+        $display("PASS MOVF/D and MNEGF/D registers, signed operands, dirty zero and reserved operand");
+        for(j=0;j<2;j=j+1) begin
+            floating_test(j,0);
+            floating_test(j,'hffff007f);
+            floating_test(j,'h0080);
+            floating_test(j,'hffffc080);
+            floating_test(j,'h8000);
+            floating_test(j,'h8000,1);
+        end
+        $display("PASS TSTF and TSTD register, literal, dirty zero and reserved operand");
         convert_float(0,0,0);
         convert_float(1,'h4080,0);
         convert_float(-3,'hc140,1);
@@ -880,8 +948,10 @@ module decimal_tb;
         for(j=0;j<64;j=j+1) begin
             floating_literal('h50,j);
             floating_literal('h70,j);
+            floating_literal('h52,j);
+            floating_literal('h72,j);
         end
-        $display("PASS MOVF and MOVD all 64 short literals");
+        $display("PASS MOVF/D and MNEGF/D all 64 short literals");
         for(j=0;j<=17;j=j+1) begin
             crc_stream(j,j%4,0);
             crc_stream(j,j%4,32'hffffffff);

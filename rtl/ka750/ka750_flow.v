@@ -98,7 +98,7 @@ module ka750_flow #(
         .carry_in(carry_in), .result(decimal_result), .carry_out(decimal_carry));
     wire read_flags = op==6'h1c && word[77:76]!=3;
     wire revision = op == 6'h11;
-    assign driven = op == 6'h0c || decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign driven = op == 6'h0c || decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h3a || op == 6'h1e || op == 6'h32 || alu_driven;
     // MS.COUNT.ONES reads STEPC onto WBUS, CMT098 p.515.
     assign wbus = op == 6'h0c ? {27'b0,step_count} :
                   decimal_op ? decimal_result :
@@ -108,6 +108,8 @@ module ka750_flow #(
                   read_aluf ? {alus[0],alkc,30'b0} :
                   add_alkc ? high_result :
                   op == 4 ? status_data :
+                  // DC630 drives ASTLVL on bits 26:24 (MPRCHM p.876).
+                  op == 6'h3a ? status_data & 32'h07000000 :
                   op == 6'h1e ? console_data :
                   op == 6'h1f ? tu58_data :
                   op == 6'h32 ? memscr : alu_bus;

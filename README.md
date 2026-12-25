@@ -230,19 +230,19 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 182 entries. Local tests and the VMS boot together
-observed all 182 dispatch and reach another native dispatch without
+specifier found 186 entries. Local tests and the VMS boot together
+observed all 186 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 66 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 43 are F/D floating-point operations. Extended
+The 62 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 39 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2A–2B 2E 34–37
-40–4D 4F 51–56 5C–5F 60–6F 71–76
+40–4D 4F 51 54–56 5C–5F 60–6F 71 74–76
 F8–F9
 ```
 
@@ -254,6 +254,18 @@ the first clear bit with (field + 1) AND NOT field. For sizes below
 zero result indicates exhaustion. BISPSW and BICPSW (MISQUE p.517)
 check mask bits 15–8 before changing the controls and condition codes.
 The invalid-mask cases stop at the reserved operand entry.
+
+FLOAT.MIC pp.262–267 places MOVF/D, MNEGF/D and TSTF/D in the
+base processor. CI checks register operands, short literals, nonzero
+fractions with zero exponent, sign inversion, reserved operand entry
+and the different carry rules for moves and negates. Floating memory
+operands and the optional FP750 arithmetic path remain open.
+
+The ASTLVL register round-trip covers levels 0–4, source masking,
+MFPR extraction and condition codes (MPRCHM pp.860,865,876,879).
+Levels 5–7 still need the reserved operand path. The arithmetic
+bench also exercises ROTL with an indexed longword source (OS.RED
+p.1092) and counts on both sides of the 32-bit boundary.
 
 The REI tests include a user AST pending on a return from kernel
 mode. IANDE.MIC p.967 posts bit 2 of SISR and recomputes the software
