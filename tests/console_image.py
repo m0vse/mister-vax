@@ -470,6 +470,14 @@ def start_program(u):
         # AOBLSS and AOBLEQ with a register index.
         # Register-index ACB. Hold the word displacement in D through
         # the index update and both signed comparisons.
+        # CONTRL.MIC pp.467–468. Memory-index ACB.
+        0x28f: u(0x110, msrc=1, spw=3, alp=0x2c7, size=3, but=24, push=1),
+        0x290: u(0x75c, msrc=23, rot=0x20, alp=0x166, size=1, data=0x1b4, but=0x22),
+        0x75c: u(0x752, 0x2e, msrc=18, spw=3, alp=0x90, size=3, data=2, bus=24),
+        0x75d: u(0x752, 0x2e, msrc=18, spw=3, alp=0x90, size=3, data=1, bus=24),
+        0x752: u(0x731, alp=0x3a4, size=3, data=0x1b0, but=0x2d),
+        0x731: u(0x751, alp=0x30, size=3, data=8, but=0x2d),
+        0x733: u(0x751, size=3, data=8, but=0x2d),
         0x39f: u(0x28c, msrc=23, rot=32, alp=0x166, data=(54<<3)|4, size=1, but=34),
         0x28c: u(0x754, msrc=18, spw=2, alp=16, data=(51<<3)|2, size=3),
         0x28d: u(0x754, msrc=18, spw=1, alp=16, data=(51<<3)|1, size=3),

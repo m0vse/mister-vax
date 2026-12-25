@@ -1497,6 +1497,13 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.scratch[2]!==0 || dut.cpu.mdr!==2 || wbus!=='hfffffffe)
                                         $fatal(1,"VMS CMPV field %h operand %h result %h",dut.cpu.scratch[2],dut.cpu.mdr,wbus);
                                     $display("PASS VMS CMPV #1,#3,R2,#2 inside the page fault handler");
+                                    while(!(dut.cpu.commit && address=='h75d && pc=='h80006759)) tick();
+                                    if(dut.cpu.va!=='h80115726 || dut.cpu.mdr[15:0]!==5 || wbus[15:0]!==6)
+                                        $fatal(1,"VMS ACBW address %h index %h result %h",dut.cpu.va,dut.cpu.mdr,wbus);
+                                    while(!(dut.cpu.commit && dut.cpu.native)) tick();
+                                    if(pc!=='h80006759 || dut.cpu.nzvc[3:1]!==0)
+                                        $fatal(1,"VMS ACBW PC %h flags %h",pc,dut.cpu.nzvc);
+                                    $display("PASS VMS indexed deferred ACBW updated 80115726 from five to six and fell through");
                                 end
                             end
                         end

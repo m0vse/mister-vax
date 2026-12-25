@@ -189,6 +189,10 @@ module ka750_flow #(
                 branch_mask[0] = equal_result;
             else if (word[57:48]==10'h124)
                 branch_mask[1] = wbus[top_bit];
+            // CONTRL.MIC p.468. Positive-step memory ACB compares
+            // the limit in R against the updated index in M.
+            else if (reverse_sub)
+                branch_mask[1:0] = {left_sign!=right_sign ? left_sign : wbus[top_bit],equal_result};
             else if (word[57:48]==10'h380 || word[57:48]==10'h3b0)
                 branch_mask[1:0] = signed_sub_cc;
             else if (word[57:48]==10'h157 || word[57:48]==10'h3e6)

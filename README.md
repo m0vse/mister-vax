@@ -225,6 +225,27 @@ opcodes uses MS.NOP and MS.HALT (CMT098 pp.506–507). Both take two
 bytes in IRD1. MS.NOP backs up PC by one, while MS.HALT prepares the
 PC for console entry. Unknown opcodes stall and assert unsupported.
 
+### Instruction coverage snapshot
+
+CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
+after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
+Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
+specifier found 171 entries. Local tests and the VMS boot together
+observed all 171 dispatch and reach another native dispatch without
+reset or external entry. The disk run alone observed 152 through
+the ACBW in the page-fault handler. These observations do not establish
+complete addressing-mode, result, fault or restart coverage.
+
+The 77 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 43 are F/D floating-point operations. Extended
+instructions on p.39 are outside this count.
+
+```
+03 08–0A 20–26 2A–2B 2E 34–37 3B
+40–4D 4F 51–56 58 5C–5F 60–6F 71–76
+B8–B9 BD–BF D9 EB F8–F9 FC
+```
+
 The next program at 204 executes MOVL R5,R6, MOVL #42,R7 (decimal),
 MOVL #9234ABCD,R8 (hex) and HALT. The bench checks all three results,
 the negative flag in the saved PSL and the serial E/G 8 response. At
@@ -403,7 +424,11 @@ Write errors, lost errors and ECC status are still open.
 
 The scan uses register-index ACBL. The synthetic tests cover ACBB,
 ACBW and ACBL in both directions and check overflow and preserved
-carry (CONTRL.MIC pp.468–469). VMB calls the DU driver at 080C.
+carry (CONTRL.MIC pp.467–469). Memory ACB tests include register
+deferred and autoincrement ACBL with a negative step, plus indexed
+PC-relative deferred ACBW. The VMS fault handler uses this last form
+at 80006750 to increment the word at 80115726 from 5 to 6.
+VMB calls the DU driver at 080C.
 The driver reads MAPEN (MPRCHM.MIC pp.878,883), maps physical frames
 4 and 5 at F30FB8 and F30FBC, then issues a zero word write to FFF468
 at PC 088E. Its delay loop uses MULL3 and SOBGTR (SP). The arithmetic

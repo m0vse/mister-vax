@@ -37,7 +37,7 @@ module arithmetic_tb;
                payload[7:0]!==ram[4][7:0] || (cpu.ir=='hf7 && payload[15:8]!==ram[4][15:8])))
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
-            if(memory_address!==(cpu.ir==8'h7d ? 24 : (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
+            if(memory_address!==(cpu.ir==8'h7d ? 24 : (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr==8'hff) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
@@ -378,6 +378,62 @@ module arithmetic_tb;
                cpu.scratch[26]!==a || cpu.scratch[27]!==b || ram[4]!==b || cpu.nzvc!==flags)
                 $fatal(1,"CMP %h mem %b %h %h NZVC %h expected %h PC %h",
                        op,memory_rhs,a,b,cpu.nzvc,flags,pc);
+        end
+    endtask
+    task overflow_branch(input bit branch_if_set, overflow);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]={24'h000002,7'h0e,branch_if_set}; ram[2]=0;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc={2'b00,overflow,1'b1};
+            for(n=0;n<50 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"BVC/BVS at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(branch_if_set==overflow ? 10 : 8) ||
+               cpu.nzvc!=={2'b00,overflow,1'b1})
+                $fatal(1,"BVC/BVS PC %h flags %h",pc,cpu.nzvc);
+        end
+    endtask
+    task acb_memory(input bit autoinc, input [31:0] initial_value);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            // ACBL #2,R2,(R1) or (R1)+,+2. A negative step reverses the test.
+            ram[1]={autoinc ? 8'h81 : 8'h61,24'h5202f1};
+            ram[2]=2; ram[3]=0; ram[4]=initial_value;
+            cpu.scratch[25]=16; cpu.scratch[26]=-3;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=0;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"ACBL memory at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(initial_value>=5 ? 14 : 12) ||
+               ram[4]!==initial_value-3 || loads!=1 || stores!=1 ||
+               cpu.nzvc!==(initial_value==3 ? 4 : 0) || cpu.scratch[25]!==(autoinc ? 20 : 16))
+                $fatal(1,"ACBL memory PC %h data %h flags %h pointer %h",pc,ram[4],cpu.nzvc,cpu.scratch[25]);
+        end
+    endtask
+    task acb_indexed(input [15:0] old_index);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            // ACBW #1,#1,@5(PC)[R1],+1. Pointer at 16, word at 20.
+            ram[1]='h4101013d; ram[2]='h010005df; ram[3]=0;
+            ram[4]=18; ram[5]={16'h55aa,old_index};
+            cpu.scratch[25]=1;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"indexed ACBW at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(old_index==1 ? 15 : 16) ||
+               ram[5]!=={16'h55aa,old_index+16'd1} || loads!=2 || stores!=1 ||
+               cpu.nzvc!==(old_index=='h7fff ? 4'hb : 4'h1) || cpu.scratch[25]!==1)
+                $fatal(1,"indexed ACBW PC %h data %h flags %h",pc,ram[5],cpu.nzvc);
         end
     endtask
     task acb_register(input [7:0] opcode, input [31:0] index,step,limit);
@@ -1973,6 +2029,13 @@ module arithmetic_tb;
         widen('h98,0); widen('h98,'h80); widen('h98,'h7f);
         widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
         widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
+        for(i=0;i<4;i=i+1) overflow_branch(i[1],i[0]);
+        $display("PASS BVC and BVS taken and fall-through with preserved flags");
+        acb_memory(0,5);
+        acb_memory(1,3);
+        acb_indexed(0);
+        acb_indexed(1);
+        acb_indexed('h7fff);
         acb_register('hf1,2,3,5);
         acb_register('hf1,2,4,5);
         acb_register('hf1,2,-4,-3);

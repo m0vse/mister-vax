@@ -298,7 +298,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       irdx ? (probe_op && (ird_count==1 || mov_source)) || chmk || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
                              (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || mov_source)) || (movq && (mov_finish || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
-                             divp || crc || editpc || matchc || locc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand)) || (ashq && (ird_count==1 ||
+                             divp || crc || editpc || matchc || locc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
+                                 ((mode_offset==1 || mode_offset==8) && stream[3:0]!=15) ||
+                                 (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
                                  (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)))
                              || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source :
                                      mode_offset==5 || ((mode_offset==0 || mode_offset==6 || mode_offset==8) && stream[3:0]!=15))) ||
@@ -313,6 +315,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              ((move || negate || narrow) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
                       but_code==7 && insert_field ? (mode_offset>=4 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15)) :
+                      but_code==7 && acb ? mode_offset==9 :
                       but_code==7 && indexed_write ? indexed_base :
                       // CMT098 p.964. FD re-reads the second opcode into OSR.
                       but_code==7 && ir==8'hfd ? 1'b1 :
@@ -411,7 +414,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               test_op ? 11'h08e : clrq ? 11'h22a : clear_op ? 11'h221 :
                               convert ? (ird_count == 0 ? (signed_widen ? 11'h0e5 : 11'h1de) : 11'h0ee) :
                               mtpr ? (ird_count == 0 ? {7'h10,mode_offset} : 11'h390) :
-                              acb ? (ird_count==0 ? {7'h10,mode_offset} : 11'h39f) :
+                              acb ? (ird_count==0 ? {7'h10,mode_offset} : register_operand ? 11'h39f : 11'h28f) :
                               aob ? (ird_count==0 && !register_operand ? {7'h11,mode_offset} : 11'h3a1) :
                               sob ? 11'h3a2 : stack_mask ? (ir[0] ? 11'h3a6 : 11'h3a7) : second_source ? {7'h10,mode_offset} :
                               rotl ? (register_operand ? 11'h211 : 11'h00f) :
@@ -952,6 +955,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
             else if (test_op && native)
                 nzvc <= {result_sign,math_z,2'b00};
+            // CONTRL.MIC p.467. OS.MOD reads the memory index into
+            // MDR after saving the step in Q. Preserve C on writeback.
+            else if (acb && word[24:20]==5'h18 && word[57:48]==10'h090)
+                nzvc[3:1] <= {result_sign,math_z,(mdr[sign_bit]==q[sign_bit]) &&
+                             (q[sign_bit]!=result_sign)};
             // CONTRL.MIC p.469. Preserve C while adding the step
             // to the index. The following signed tests only drive CCBR.
             else if (acb && rs==6'h33 && word[57:48]==10'h010)
