@@ -52,6 +52,8 @@ def mapping_program(u):
         0x162f: save(0x176d, 18, 38, 0x22),
         0x176d: mid(0x163e, alp=0x364, bus=31, size=0, but=30),
         0x163e: mid(0x15c0, alp=0x364, but=11),
+        0x1582: restore(0xfb5, 38, 0x23),
+        0x1583: restore(0xfb0, 38, 0x23),
         0x1584: restore(0, 38, 0x23, but=2),
         # MM.PRB.WRITE.LONG and the trailing byte probe on a
         # refill (CMT098 pp.1003–1005,1008).
@@ -186,6 +188,8 @@ def mapping_program(u):
         # MM.MIC p.996. VA<31:30> = 11 takes the ACV return.
         0x15db: u(0x4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, data=1, but=2),
         0x15da: length(0x15c1, 45),
+        # MM.MIC p.997. Outside SLR, report the length violation.
+        0x15c1: u(0x4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, data=1, but=2),
         0x15c3: index(0x1786, 44),
         0x1786: mid(0x1787, 0x34, lit=1, rot=50, alp=0x370),
         0x1787: mid(0x1788, 0x30, rot=22, alp=0x370),
