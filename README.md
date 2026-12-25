@@ -498,8 +498,10 @@ bytes through fault entry, interrupt-stack REI and invalid PSL checks.
 Other return modes and interrupt restart are unverified. Include
 pp.1094 and 1111 for indexed MOVAB and deferred ADDL3 through 6C8A.
 With INTLOG.MIC pp.231–232, the disk test checks DIVL3 R5,R2,R3 at
-5FF4. The trace next stops at BISL3 with an indexed deferred
-destination at 60EF.
+5FF4. With CMT098 pp.1096–1097 and 1111 it also verifies the indexed
+deferred BISL3 at 60EF against the destination in simulated DDR3.
+The arithmetic bench checks indexed BIS3 at three widths across nine
+base specifiers. The next stop is MTPR at 6379.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

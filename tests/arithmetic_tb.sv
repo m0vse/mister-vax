@@ -436,6 +436,70 @@ module arithmetic_tb;
                        op,reg_limit,selector,limit,pc,cpu.nzvc,flags);
         end
     endtask
+    // BIS3 R0,R1,base[R2]. The index must survive a deferred base fetch.
+    // Point all modes at byte 16 so the bus monitor checks every access.
+    task indexed_write(input [7:0] opcode, spec);
+        integer n, width, base, final_base, bytes;
+        reg [31:0] mask;
+        reg deferred;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            width=1<<opcode[6:5];
+            mask=32'hffffffff>>(32-width*8);
+            ram[0]='h44440000;
+            ram[1]={8'h42,8'h51,8'h50,opcode};
+            ram[2]=spec; ram[3]=0;
+            ram[4]=16-2*width;
+            ram[5]='hdeadbeef;
+            bytes=1; deferred=0;
+            base=16-2*width;
+            case(spec)
+                8'h83: final_base=base+width;
+                8'h73: begin final_base=base; base=base+width; end
+                8'h63: final_base=base;
+                8'ha3: begin base=base+3; final_base=base; ram[2][15:8]=-3; bytes=2; end
+                8'haf: begin final_base=base; ram[2][15:8]=base-10; bytes=2; end
+                8'h9f: begin final_base=base; {ram[3][7:0],ram[2][31:8]}=base; bytes=5; end
+                8'h93: begin deferred=1; base=16; final_base=20; end
+                8'hb3: begin deferred=1; base=20; final_base=20; ram[2][15:8]=-4; bytes=2; end
+                8'hff: begin deferred=1; final_base=base; ram[2][31:8]=3; bytes=5; end
+                default: $fatal(1,"invalid indexed test");
+            endcase
+            cpu.scratch[24]='hf0000080; cpu.scratch[25]='h08010401;
+            cpu.scratch[26]=2; cpu.scratch[27]=base;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"indexed %h %h at %h",opcode,spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10+bytes || stores!==1 || loads!==deferred ||
+               ram[4]!==('hf8010481&mask) || ram[5]!=='hdeadbeef ||
+               cpu.scratch[26]!==2 || cpu.scratch[27]!==final_base ||
+               cpu.nzvc!==((width==2) ? 1 : 9))
+                $fatal(1,"indexed %h %h PC %h R3 %h word %h CC %h",opcode,spec,pc,cpu.scratch[27],ram[4],cpu.nzvc);
+        end
+    endtask
+    task indexed_cases;
+        integer i;
+        reg [7:0] opcode;
+        begin
+            for(i=0;i<3;i=i+1) begin
+                opcode=8'h89+(i<<5);
+                indexed_write(opcode,8'hff);
+                indexed_write(opcode,8'h63);
+                indexed_write(opcode,8'h83);
+                indexed_write(opcode,8'h73);
+                indexed_write(opcode,8'ha3);
+                indexed_write(opcode,8'haf);
+                indexed_write(opcode,8'h9f);
+                indexed_write(opcode,8'h93);
+                indexed_write(opcode,8'hb3);
+            end
+            $display("PASS indexed BIS3 byte, word, longword with nine base modes");
+        end
+    endtask
     task packet_writes;
         integer n;
         begin
@@ -1338,6 +1402,7 @@ module arithmetic_tb;
         acb_register('h3d,'h12348000,-1,0);
         acb_register('h3d,0,'hffff,1);
         $display("PASS ACBB/W/L signed limit, step direction, overflow and carry");
+        indexed_cases();
         divide_cases();
         multiply_cases();
         for(i=0;i<2;i=i+1) begin

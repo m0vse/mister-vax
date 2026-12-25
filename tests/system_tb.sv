@@ -971,6 +971,21 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                 $fatal(1,"DIVL3 %h / %h got %h",dividend,divisor,dut.cpu.scratch[27]);
                             $display("PASS SYSBOOT DIVL3 %h / %h = %h",dividend,divisor,dut.cpu.scratch[27]);
                         end
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h60ef)) tick();
+                        begin : check_indexed
+                            reg [31:0] dest, expected;
+                            tick();
+                            // BISL3 #F0000000,R0,@2058(PC)[R2]
+                            dest=ram['h8154>>3][63:32]+4*dut.cpu.scratch[26];
+                            expected=dut.cpu.scratch[24]|32'hf0000000;
+                            if((^dest)===1'bx || dest>='h200000 || dest[1:0]!=0)
+                                $fatal(1,"BISL3 destination %h",dest);
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h60fc)) tick();
+                            tick();
+                            if(ram[dest>>3][32*dest[2]+:32]!==expected)
+                                $fatal(1,"BISL3 at %h expected %h",dest,expected);
+                            $display("PASS SYSBOOT indexed deferred BISL3 at %h = %h",dest,expected);
+                        end
                     end
                 end
             end

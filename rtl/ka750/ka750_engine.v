@@ -193,10 +193,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                        mode_offset >= 4 && mode_offset <= 8 && mov_dest;
     wire three_memory = arithmetic && ir[0] && ird_count==1 && !register_operand;
     wire save_sum = arithmetic && ir[0] && !bit_modify && but_code==6'h18 && word[70:69]==1;
+    // OS.WRT1 saves the scaled index before LOD BRA replaces OSR.
+    // CMT098 pp.1096–1097,1111. Register, literal and nested indexes
+    // cannot serve as bases. PC immediate has a separate exception path.
+    wire indexed_write = arithmetic && ir[0] && ird_count==2 && osr[7:4]==4;
+    wire indexed_base = mode_offset==1 || (mode_offset>=4 && mode_offset<=11);
     wire arithmetic_load = (divide || multiply) && ird_count==1 ? 1'b1 : second_source ? mov_source : memory_result ||
                            // OS.WRT1-READ.INC.4 (CMT098 p.1111) fetches the
                            // deferred address and increments the base by four.
-                           (ir[0] && (write1_mode || (mode_offset==1 && mov_dest) ||
+                           (ir[0] && (write1_mode || (mode_offset==13 && !multiply && !divide) || (mode_offset==1 && mov_dest) ||
                                       (ir==8'hc1 && mode_offset==11 && stream[3:0]!=15))) ||
                            (modify ? (mode_offset==1 || mode_offset==10 || (mode_offset>=4 && mode_offset<=8)) && mov_dest :
                                      register_operand);
@@ -254,6 +259,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (second_source ? mov_source : write1_mode)) ||
                              ((move || negate) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
+                      but_code==7 && indexed_write ? indexed_base :
                       // CMT098 p.964. FD re-reads the second opcode into OSR.
                       but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without
