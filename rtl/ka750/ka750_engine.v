@@ -224,6 +224,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                       ((mode_offset==9 || mode_offset==10) && !multiply && !divide) ||
                                       (mode_offset==13 && !multiply && !divide) || (mode_offset==1 && mov_dest) ||
                                       (ir==8'hc1 && mode_offset==11 && stream[3:0]!=15))) ||
+                           // OS.MOD 011D (p.1103) consumes the index before the base.
+                           (modify && mode_offset==13 && stream[3:0]!=15) ||
                            (modify ? (mode_offset==1 || mode_offset==10 || (mode_offset>=4 && mode_offset<=8)) && mov_dest :
                                      register_operand);
     // MOVZ consumes the destination via LOD INC BRA at 01DE.
@@ -265,6 +267,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
                                ((stream[7:0]==8'h50 || stream[7:0]==8'h70) && mode_offset==3) ||
                                (stream[7:0]==8'h7d && (mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
+                               (stream[7:0]==8'h06 && current_mode==0) ||
                                stream[7:0]==8'h02 || stream[7:0]==8'hfd ||
                                (address_op && (address_mode || mode_offset==13)) ||
                                (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:1]==7'h79) && mode_offset==13) ||
@@ -410,6 +413,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
                            stream[7:0]==8'hdc ? {7'h14,mode_offset} :
+                           stream[7:0]==8'h06 ? 11'h3a0 :
                            stream[7:0]==8'h02 ? 11'h3b8 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
                            stream[7:0]==8'h70 ? {7'h18,mode_offset} :
@@ -482,7 +486,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // The latter writes on the same microcycle as the next IRD1.
     // IANDE.MIC p.912 reads the physical SCB vector independently
     // of the current mode, translation state and instruction data size.
-    wire read_physical = word[77:76]!=3 && word[24:20]==0;
+    // PRLDSV.MIC p.899. Loading LONLIT leaves the bus field active.
+    // P0BR is read while the P0LR validation mask is latched.
+    wire read_physical = word[24:20]==0;
     wire aligned_read = read_physical || word[24:20] == 5'h11 || word[24:20] == 5'h15;
     // EK-KA750-TD-002 pp.2-135,2-137. WRITE.PHY bypasses
     // translation and writes the unrotated PTE in a full CMI beat.

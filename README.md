@@ -621,7 +621,16 @@ to TU58 register 3 to clear cold start. Neither prints a character.
 The disk test checks the cold bit and the MOVPSL stack write of
 041F0004 at 801C83FC (MISQUE.MIC p.516). VMS then loads the process
 control block base register from 18(R4) at 8000A717. The test checks
-PCBB=001A5640. LDPCTX at 8000A71B is the next instruction.
+PCBB=001A5640. LDPCTX at 8000A71B reads the physical PCB, switches
+from ISP to KSP and pushes the saved PSL and PC at 80000EBC and
+80000EB8. PRLDSV.MIC pp.898–901,905 loads the P0LR validation mask
+in the same cycle as the physical P0BR read. Both operations must
+execute. REI resumes at 8001ECE2 with IPL zero. The pending level 8
+request then vectors through SCBB+A0 to 8000A094 on the interrupt
+stack (IANDE.MIC pp.914–915,968–969). The synthetic test checks both
+stack paths, all 14 restored registers, page registers, AST level,
+reserved P0LR/P1LR bits and the two frame writes.
+
 CI checks PCBB alignment, kernel-only access and readback
 (MPRCHM.MIC pp.860,864,876).
 

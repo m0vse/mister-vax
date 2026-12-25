@@ -1308,6 +1308,23 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.scratch[45]!=='h001a5640 || dut.cpu.scratch[28]!=='h80002748)
                                         $fatal(1,"VMS PCBB %h R4 %h",dut.cpu.scratch[45],dut.cpu.scratch[28]);
                                     $display("PASS VMS MTPR 18(R4),PCBB selected physical PCB 001A5640");
+                                    while(!(dut.cpu.commit && address=='h15c9)) tick();
+                                    if(pc!=='h8000a71c || dut.cpu.va!=='h80000eb8 || wbus!=='h8001ece2 ||
+                                       dut.cpu.interrupt_stack || dut.cpu.scratch[44]!=='h801c8400 ||
+                                       dut.cpu.scratch[48]!=='h8012128c || dut.cpu.scratch[49]!=='h800 ||
+                                       dut.cpu.scratch[50]!=='h7f802000 || dut.cpu.scratch[51]!=='h200000 ||
+                                       dut.cpu.ast_level!==4 || dut.cpu.scratch[28]!=='h80002748)
+                                        $fatal(1,"VMS LDPCTX at %h VA %h saved PC %h",pc,dut.cpu.va,wbus);
+                                    while(!(dut.cpu.commit && address=='h232)) tick();
+                                    if(pc!=='h8001ece2 || wbus!=='h80000ec0 || dut.cpu.ipl!==0)
+                                        $fatal(1,"VMS REI at %h KSP %h",pc,wbus);
+                                    while(!(dut.cpu.commit && address=='hedd)) tick();
+                                    if(wbus!=='h8001ece2 || dut.cpu.va!=='h801c83f8 ||
+                                       dut.cpu.scratch[40]!=='h80000ec0 || !dut.cpu.interrupt_stack ||
+                                       dut.cpu.ipl!==8)
+                                        $fatal(1,"VMS interrupt PC %h stack %h",wbus,dut.cpu.va);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h8000a094)) tick();
+                                    $display("PASS VMS LDPCTX, REI to 8001ECE2 and IPL 8 interrupt at 8000A094");
                                 end
                             end
                         end

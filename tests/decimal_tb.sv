@@ -292,6 +292,25 @@ module decimal_tb;
                 $fatal(1,"ADDL3 SP %h result %h",cpu.scratch[38],ram[32]);
         end
     endtask
+    task indexed_subtract;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            // SUBW2 R3,98(R2)[R5]. Target word is the upper half of longword 41.
+            ram[0]='h44440000; ram[1]='ha24553a2; ram[2]='h62;
+            cpu.scratch[27]=7; cpu.scratch[26]=64; cpu.scratch[29]=2;
+            ram[41]='h0012beef;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"SUBW2 at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || ram[41]!=='h000bbeef || cpu.nzvc!==0 ||
+               cpu.scratch[27]!==7 || cpu.scratch[26]!==64 || cpu.scratch[29]!==2)
+                $fatal(1,"SUBW2 PC %h data %h flags %h",pc,ram[41],cpu.nzvc);
+        end
+    endtask
     task indexed_decrement;
         begin
             reset=1; tick(); reset=0;
@@ -309,7 +328,52 @@ module decimal_tb;
         end
     endtask
     integer j,k;
-    task interrupt_return;
+    task load_context(input from_isp, input [1:0] invalid);
+        integer writes;
+        begin
+            reset=1; tick(); reset=0; writes=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            // LDPCTX, REI. Put distinct values in every PCB slot.
+            ram[0]='h44440000; ram[1]='h206;
+            ram[64]=384; ram[65]=128; ram[66]=144; ram[67]=160;
+            for(i=0;i<14;i=i+1) ram[68+i]=32+i;
+            ram[82]=64; ram[83]=5;
+            ram[84]='h8012128c; ram[85]='h04000800;
+            ram[86]='h7f802000; ram[87]='h200000;
+            if(invalid==1) ram[85][22]=1;
+            if(invalid==2) ram[87][30]=1;
+            cpu.scratch[45]=256; cpu.scratch[38]=from_isp ? 500 : 384;
+            cpu.scratch[44]=480; cpu.scratch[15]=0;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=from_isp; cpu.status.ipl=8;
+            cpu.flow.datapath.long_literal='hffffffff;
+            for(n=0;n<600 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"LDPCTX at %h",address);
+                if(memory_ready && memory_write) begin
+                    if(lanes!==15 || memory_address!==380-4*writes || payload!==(writes==0 ? 5 : 64))
+                        $fatal(1,"LDPCTX write %h to %h",payload,memory_address);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if(invalid!=0) begin
+                if(address!=='hff8 || writes!=0)
+                    $fatal(1,"LDPCTX accepted reserved length bits %d",invalid);
+            end else begin
+                for(i=0;i<14;i=i+1)
+                    if(cpu.scratch[24+i]!==32+i) $fatal(1,"LDPCTX R%0d %h",i,cpu.scratch[24+i]);
+                if(writes!=2 || address!=='h310 || pc!==66 || cpu.nzvc!==5 ||
+                   cpu.ipl!==0 || cpu.interrupt_stack!==0 || cpu.scratch[38]!==384 ||
+                   cpu.scratch[40]!==384 || cpu.scratch[41]!==128 || cpu.scratch[42]!==144 ||
+                   cpu.scratch[43]!==160 || cpu.scratch[44]!==(from_isp ? 500 : 480))
+                    $fatal(1,"LDPCTX/REI stack switch %h PC %h SP %h",address,pc,cpu.scratch[38]);
+                if(cpu.ast_level!==4 || cpu.scratch[48]!==ram[84] || cpu.scratch[49]!=='h800 ||
+                   cpu.scratch[50]!==ram[86] || cpu.scratch[51]!==ram[87])
+                    $fatal(1,"LDPCTX page registers %h %h %h %h AST %h",cpu.scratch[48],cpu.scratch[49],cpu.scratch[50],cpu.scratch[51],cpu.ast_level);
+            end
+        end
+    endtask
+    task interrupt_return(input on_isp);
         integer entries;
         begin
             reset=1; tick(); reset=0; entries=0;
@@ -318,23 +382,23 @@ module decimal_tb;
             // Vector A0 selects interrupt stack, handler at 40 is REI.
             ram[0]='h44440000; ram[1]='hda1208da;
             ram[2]='h07da1552; ram[3]='h0051d612; ram[40]=65; ram[16]=2;
-            cpu.scratch[38]=384; cpu.scratch[14]=0;
+            cpu.scratch[38]=on_isp ? 384 : 320; cpu.scratch[14]=0; cpu.scratch[44]=384;
             cpu.scratch[26]='h108; cpu.scratch[25]=9;
             enter('h81e); tick(); enter('h817);
-            cpu.status.interrupt_stack=1;
+            cpu.status.interrupt_stack=on_isp; cpu.status.ast_level=4;
             for(n=0;n<250 && address!=='h310;n=n+1) begin
                 if(unsupported || parity_error || !cpu.present) $fatal(1,"interrupt entry at %h",address);
                 if(cpu.native && commit && pc==64) begin
                     entries=entries+1;
                     if(cpu.ipl!==8 || cpu.scratch[38]!==376 || !cpu.interrupt_stack ||
-                       cpu.scratch[25]!==9 || ram[94]!==13 || ram[95]!=='h04070000)
+                       cpu.scratch[25]!==9 || ram[94]!==13 || ram[95]!==(on_isp ? 'h04070000 : 'h00070000))
                         $fatal(1,"interrupt frame %h %h IPL %h",ram[94],ram[95],cpu.ipl);
                 end
                 tick();
             end
             if(entries!=1 || address!=='h310 || pc!==17 || cpu.scratch[25]!==10 ||
                cpu.ipl!==7 || cpu.software_level!==3 || cpu.scratch[15]!==8 ||
-               cpu.scratch[38]!==384 || !cpu.interrupt_stack)
+               cpu.scratch[38]!==(on_isp ? 384 : 320) || cpu.interrupt_stack!==on_isp)
                 $fatal(1,"interrupt return %h PC %h R1 %h",address,pc,cpu.scratch[25]);
             cpu.scratch[15]=0;
         end
@@ -357,7 +421,11 @@ module decimal_tb;
         end
     endtask
     initial begin
-        interrupt_return();
+        indexed_subtract();
+        load_context(1,0); load_context(0,0);
+        load_context(1,1); load_context(1,2);
+        interrupt_return(1); interrupt_return(0);
+        $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
         return_frame('h041c0005,'h310);
