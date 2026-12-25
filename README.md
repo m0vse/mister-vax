@@ -881,6 +881,9 @@ read. The read intent survives the page-table walk. MM.MIC pp.982–983,
 CI faults MOVL and ADDL2 on the same missing page, checking the
 second walk on modify, error codes 0 and 4 and the absence of PTE
 or operand writes. A P0 length violation instead stacks codes 1 and 5.
+Reserved VA FFFFFFF0 takes the access violation return without a PTE
+read (MM.MIC pp.984,987,996). CI checks the saved address, fault
+code, vector and suppressed writes for read, write and modify access.
 The local disk test reaches TSTB at VA 7FFDD7E9. A later PUSHAL
 at 8001FBFB faults at 7FFE95FC. SPA §2.4.2.1 (EK-GA750-RM-001 p.310)
 records the RAM-R address on PUSH, so the implicit stack decrement

@@ -78,6 +78,8 @@ def mapping_program(u):
         0x15c5: u(0x1, 0x25, rot=22, alp=0x3e4, size=3, data=0x78, but=2),
         0x15d5: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3),
         0x15f1: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=4),
+        0x15a3: u(0xfb0, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
+        0xfb0: u(0xf5d, msrc=12, rot=22, alp=0x124, size=3, but=27),
         0x15a2: u(0xfb5, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
         0xfb5: u(0xf61, msrc=12, rot=22, alp=0x124, size=3, but=27),
         0xf61: u(0xf50, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=0x24, but=15),
@@ -151,6 +153,8 @@ def mapping_program(u):
         0x15a1: save(0x15e0, 18, 38, push=1, but=11),
         0x15a4: restore(0, 38, 0x23, but=2),
         0x15e0: save(0x15d8, 27, 39, push=1, but=27),
+        # MM.MIC p.987. Include write intent in the access violation.
+        0x15e4: u(0x15c4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x124, size=3, data=4),
         # MM.MIC pp.988–989,991–992. Write a process PTE via a
         # modified system page, or reconstruct its physical address
         # when the system PTE itself is clean.
@@ -179,6 +183,8 @@ def mapping_program(u):
         0x1607: restore(0x1770, 39, bus=23),
         0x15f7: restore(0x1770, 39, bus=23),
         # MM.GET.PTE pp.996–1000. Base PROM path without PCS redirects.
+        # MM.MIC p.996. VA<31:30> = 11 takes the ACV return.
+        0x15db: u(0x4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, data=1, but=2),
         0x15da: length(0x15c1, 45),
         0x15c3: index(0x1786, 44),
         0x1786: mid(0x1787, 0x34, lit=1, rot=50, alp=0x370),

@@ -26,6 +26,7 @@ module mapping_tb;
     reg [31:0] held;
     bit read_fault, modify_fault, invalid_page, length_fault;
     integer fault_walks;
+    reg [31:0] fault_va;
     reg [31:0] fault_vector, fault_code;
     wire dirty_system_page=$test$plusargs("modified_spte");
     always @* case(memory_address)
@@ -86,8 +87,9 @@ module mapping_tb;
     initial begin
         read_fault=$test$plusargs("read_fault");
         modify_fault=$test$plusargs("modify_fault");
-        length_fault=$test$plusargs("length_fault");
-        invalid_page=$test$plusargs("invalid_pte") || read_fault || modify_fault;
+        fault_va=$test$plusargs("reserved_va") ? 32'hfffffff0 : 32'h208;
+        length_fault=$test$plusargs("length_fault") || $test$plusargs("reserved_va");
+        invalid_page=length_fault || $test$plusargs("invalid_pte") || read_fault || modify_fault;
         fault_code={29'd0,!read_fault,1'b0,length_fault};
         fault_vector=length_fault ? 'h220 : 'h224;
         fault_walks=length_fault ? 19 : modify_fault ? 21 : 20;
@@ -105,7 +107,7 @@ module mapping_tb;
             expected_read[fault_walks]=fault_vector;
             expected_write[6]={4'hf,32'he1fc,32'h0};
             expected_write[7]={4'hf,32'he1f8,32'h80001207};
-            expected_write[8]={4'hf,32'he1f4,32'h208};
+            expected_write[8]={4'hf,32'he1f4,fault_va};
             expected_write[9]={4'hf,32'he1f0,fault_code};
         end
         expected_fetch[23]='h14008;
@@ -190,7 +192,7 @@ module mapping_tb;
         cpu.scratch[27]='h80000628; cpu.scratch[28]=2;
         cpu.scratch[26]='h80000804;
         cpu.scratch[24]='h80000624;
-        cpu.scratch[48]='h80000400; cpu.scratch[49]=length_fault ? 1 : 2; cpu.scratch[33]='h208;
+        cpu.scratch[48]='h80000400; cpu.scratch[49]=length_fault ? 1 : 2; cpu.scratch[33]=fault_va;
         cpu.scratch[52]='h1000; cpu.scratch[53]=11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
         cpu.scratch[14]='h200; cpu.scratch[12]=0;
         enter('h81e); tick(); enter('h817);
@@ -199,7 +201,7 @@ module mapping_tb;
             if(commit && (address=='hfa5 || address=='hfa4) && wbus[3]!==read_fault)
                 $fatal(1,"saved intent %h read %b",wbus,read_fault);
             if(invalid_page && address=='hecd) begin
-                if(cpu.va!==fault_vector || cpu.scratch[6]!=='h208 || cpu.scratch[11]!==fault_code ||
+                if(cpu.va!==fault_vector || cpu.scratch[6]!==fault_va || cpu.scratch[11]!==fault_code ||
                    cpu.pcback!=='h80001209 || cpu.mdr!=='h12345678 ||
                    fills!=10 || stores!=6 || walks!=fault_walks || misses!=13)
                     $fatal(1,"fault vector %h VA %h code %h PCBACK %h MDR %h fills %d writes %d walks %d misses %d",cpu.va,cpu.scratch[6],cpu.scratch[11],cpu.pcback,cpu.mdr,fills,stores,walks,misses);

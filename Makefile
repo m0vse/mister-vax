@@ -40,6 +40,9 @@ init: $(INIT_ROWS)
 	vvp build/mapping +modify_fault
 	vvp build/mapping +read_fault +length_fault
 	vvp build/mapping +modify_fault +length_fault
+	vvp build/mapping +reserved_va
+	vvp build/mapping +read_fault +reserved_va
+	vvp build/mapping +modify_fault +reserved_va
 	iverilog -g2012 -s queue_tb $(call coverage,queue_tb.cpu) -o build/queue rtl/ka750/*.v tests/queue_tb.sv
 	vvp build/queue
 	iverilog -g2012 -s interlock_tb $(call coverage,interlock_tb.cpu) -o build/iq rtl/ka750/*.v tests/interlock_tb.sv
