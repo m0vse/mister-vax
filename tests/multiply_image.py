@@ -7,12 +7,24 @@ def multiply_program(u):
                  alp=0x80 if negative else 0xa4, but=4 if done else 0 if negative else 0x2d)
 
     program = {
+        # EMUL uses the same loop and adds the sign-extended third
+        # operand in two carry-linked halves (INTLOG.MIC pp.225–226).
+        4: u(0x100, push=1, spw=3, msrc=4, data=432, alp=0x3a4, but=6),
+        5: u(0x150, 6, push=1, spw=3, msrc=6, data=435, alp=0x3a4, but=6),
+        6: u(0x44d, spw=3, msrc=1, data=432, alp=0x3a4, size=2, but=45),
+        **{a: u(0x440, spw=2, data=16, rot=r, alp=0x370) for a,r in ((0x44d,22),(0x44f,57))},
+        0x440: u(0x30, 6, push=1, msrc=4, size=2, data=433, alp=0x25, but=33),
+        **{0x443+i: u(0x4a8+2*i, 0x2e, spw=2, msrc=1, size=3, data=393,
+                       alp=0x80 if i else 0x90, but=36, bus=26) for i in range(2)},
+        **{0x4a8+2*i: u(0x4a9+2*i, 0x22, msrc=1, alp=0x80 if i else 0x90) for i in range(2)},
+        **{0x4a9+2*i: u(0x466, spw=2, data=18, rot=1, alp=0x230 if i else 0x210) for i in range(2)},
+        0x466: u(0, 0x2e, spw=2, msrc=2, size=2, data=61<<3, rot=22, alp=0x124, bus=26, but=4),
         0x297: u(0x41, 6, size=3, spw=2, msrc=18, data=6*8+3, rot=57, alp=0x1e0),
         0x41: u(0x30, 6, size=3, spw=3, msrc=4, data=54*8+1, alp=0x3a4, but=45, push=True),
         0x44: store(0x445),
         0x445: u(0x3f9, size=3, data=54*8+2, alp=0x224, but=4),
         # Negation is legal for exactly one product with the sign bit set.
-        0x45: u(0x452, size=3, rot=1, alp=0x210, but=40),
+        0x45: u(0x452, size=3, data=54<<3, rot=1, alp=0x210, but=40),
         0x452: u(0x450, size=3, data=54*8, alp=0x224, but=41),
         0x450: u(0x451, size=3, data=54*8, alp=0x39c, but=54),
         0x451: store(0x447, negative=True),
@@ -23,8 +35,8 @@ def multiply_program(u):
                                 misc=8 if signs in (1, 2) else 16, msrc=4,
                                 data=54*8, rot=32, alp=0x171 if signs & 1 else 0x165, but=49)
     for setup, loop, finish, operation in ((0x48, 0x46, 0x4c, 0x279), (0x54, 0x6c, 0x72, 0x269)):
-        for size in range(3):
-            program[setup+size] = u(loop, misc=20+size, alp=operation, data=6*8)
+        for size in range(4):
+            program[setup+size] = u(loop, misc=20+min(size, 2), alp=operation, data=6*8)
         program[loop] = u(loop, but=12, alp=operation, data=6*8)
         program[loop+1] = u(finish, but=16, alp=operation, data=6*8)
         for sign in range(2):

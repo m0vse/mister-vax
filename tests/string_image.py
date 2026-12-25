@@ -1,4 +1,4 @@
-"""Synthetic CHAR.MIC paths for the no-interrupt CMPC3 test."""
+"""Synthetic CHAR.MIC paths for the no-interrupt CMPC3 and LOCC tests."""
 
 
 def string_program(u):
@@ -10,6 +10,22 @@ def string_program(u):
                  rot=28 if size else 57, alp=0x3d0 if size else 0x3c0, **kw)
 
     return {
+        # LOCC, CHAR.MIC pp.552,554,594. Borrow the instruction stream
+        # for byte reads, holding the return PC in Q until the exit.
+        0x3b5: u(0x100, spw=2, msrc=18, data=40, rot=22, alp=0x1e4, but=6),
+        0x30a: u(0x120, push=1, msrc=18, size=1, data=54<<3, alp=0x166, but=6),
+        0x30b: u(0xae4, misc=29, msrc=26, rot=22, alp=0x125),
+        0xae4: copy(0xa9a, 18, 17, 0x24, push=1),
+        0xa9a: u(0xaa0, spw=3, msrc=5, size=2, rot=14, alp=0x124),
+        0xaa0: u(1, spw=3, msrc=5, size=1, rot=14, alp=0x124, but=2),
+        0xae5: u(0xa46, spw=3, msrc=12, lit=1, rot=48, alp=0x370, data=6, but=25),
+        0xa46: u(0xaf6, spw=2, size=1, rot=22, alp=0x300, data=129, but=40),
+        **{a: u(0xafa, msrc=23, data=44, alp=0x140, but=45) for a in (0xaf6, 0xb74)},
+        0xafa: u(0xb72, spw=2, size=1, rot=57, alp=0x3d2, data=129, but=41),
+        0xafb: u(0xaf5, 0x24, spw=2, msrc=26, data=136, rot=57, alp=0x110, but=25),
+        0xb72: copy(0xaf5, 26, 17, misc=28, but=25),
+        0xb73: u(0xb74, but=44),
+        0xaf7: u(2, 0x24, misc=28, alp=0x3a4, data=54<<3),
         # Save length and both addresses, then use PC as the source pointer.
         0x3ae: u(0x120, spw=2, msrc=18, data=8, size=1, alp=0x1e6, rot=22, but=6),
         0x302: copy(0x120, 18, 2, push=1, but=6),

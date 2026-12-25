@@ -160,8 +160,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam PCS_TEXT={"@",CRLF,"Patch Control Store is Present",CRLF,
                          CRLF,"Done loading Patch bits and PCS",CRLF};
     localparam PCS_BYTES=$bits(PCS_TEXT)/8;
-    localparam SCRIPT_TEXT={CRLF,"!",CRLF};
-    localparam SCRIPT_BYTES=$bits(SCRIPT_TEXT)/8;
+    // CON03 block 272 through the LOAD line. Each echoed line has
+    // an extra CR/LF prefix. Compare every byte with the local tape.
+    localparam SCRIPT_BYTES=473;
+    reg [7:0] script_echo[0:SCRIPT_BYTES-1];
+    integer script_len;
     integer flag_writes=0, slice_writes=0;
     always @(posedge clk) if(!reset && dut.pcs.accept) begin
         if(rd || wr) $fatal(1,"DDR transfer on PCS access");
@@ -187,7 +190,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             if(LOAD_PCS && count>=N && count<N+PCS_BYTES) begin
                 if(data!==PCS_TEXT[(N+PCS_BYTES-1-count)*8+:8] || (count==N && sectors!=43)) $fatal(1,"PCSLOD TXDB %h",data);
             end else if(LOAD_PCS && count>=N+PCS_BYTES && count<N+PCS_BYTES+SCRIPT_BYTES) begin
-                if(sectors!=BLOCKS || data!==SCRIPT_TEXT[(N+PCS_BYTES+SCRIPT_BYTES-1-count)*8+:8])
+                if(sectors!=BLOCKS || data!==script_echo[count-N-PCS_BYTES])
                     $fatal(1,"DUABOO.CMD echo %h sectors %d",data,sectors);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
@@ -297,6 +300,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                             $fseek(fd,272*512,0)!=0 ||
                             $fread(sector_byte,fd,(BLOCKS-1)*512,512)!=512))
                 $fatal(1,"missing DUABOO.CMD");
+            if(LOAD_PCS) begin
+                script_len=0;
+                for(i=0;i<445;i=i+1) begin
+                    if(i==0 || sector_byte[(BLOCKS-1)*512+i-1]==10) begin
+                        script_echo[script_len]=13; script_echo[script_len+1]=10;
+                        script_len=script_len+2;
+                    end
+                    script_echo[script_len]=sector_byte[(BLOCKS-1)*512+i];
+                    script_len=script_len+1;
+                end
+                if(script_len!=SCRIPT_BYTES) $fatal(1,"unexpected CON03 script length");
+            end
             $fclose(fd);
         end else if(LOAD_PCS) $fatal(1,"CON03 tape required");
         else for(i=0;i<1024;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
@@ -532,9 +547,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"INSV at C1B8 changed adjacent bits");
                 while(!(pc=='hc131 && dut.cpu.native && dut.cpu.commit)) tick();
                 if(sectors!=BLOCKS || sector_index!=BLOCKS*512 || sent!=10+14*BLOCKS ||
-                   replies!=2+542*BLOCKS || count!=N+PCS_BYTES+SCRIPT_BYTES)
+                   replies!=2+542*BLOCKS || count!=N+PCS_BYTES+5)
                     $fatal(1,"script read sectors %d TX %d RX %d serial %d",sectors,sent,replies,count);
                 $display("PASS ADDW3, INSV, TU58 directory reread and DUABOO.CMD block 272 comment");
+                while(!(pc=='hd22c && dut.cpu.native && dut.cpu.commit)) tick();
+                while(!(pc=='hc309 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(count!=N+PCS_BYTES+SCRIPT_BYTES || ram['hf580>>3]!==64'h00ffe000_00000011 ||
+                   ram['hf588>>3][31:0]!=='h3f468 || ram['hf590>>3]!==0 ||
+                   ram['hf5b8>>3][31:0]!=='h200)
+                    $fatal(1,"DUABOO serial %d saved registers %h %h %h %h",count,
+                           ram['hf580>>3],ram['hf588>>3],ram['hf590>>3],ram['hf5b8>>3]);
+                $display("PASS DUABOO.CMD LOCC, EMUL, register deposits and LOAD VMB.EXE command echo");
             end
             $finish;
         end

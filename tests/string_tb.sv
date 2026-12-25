@@ -60,8 +60,37 @@ module string_tb;
                        len,offset,matched,address,pc,cpu.nzvc,flags,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
+    task locate(input integer len,offset,matched);
+        integer n,i,src;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h6756553a; // LOCC R5,R6,(R7)
+            src=64+offset;
+            for(i=0;i<=len;i=i+1)
+                ram[(src+i)>>2][8*((src+i)%4)+:8]=i==matched ? 8'h80 : 8'hff;
+            cpu.scratch[29]='hdeadbe80; cpu.scratch[30]='hbbbb0000 | len; cpu.scratch[31]=src;
+            cpu.scratch[26]='h55aa;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<2500 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"LOCC at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || cpu.nzvc!==(matched==len ? 4 : 0) || cpu.fpd!==0 ||
+               cpu.scratch[24]!==len-matched || cpu.scratch[25]!==src+matched || cpu.scratch[26]!=='h55aa)
+                $fatal(1,"LOCC len %d offset %d matched %d PC %h NZVC %h R0 %h R1 %h",
+                       len,offset,matched,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25]);
+        end
+    endtask
     integer i;
     initial begin
+        for(i=0;i<4;i=i+1) begin
+            locate(0,i,0); locate(12,i,0); locate(12,i,11); locate(12,i,12);
+        end
+        $display("PASS LOCC empty, first, last and absent with high-bit bytes");
         check(0,0,0,0,1);
         for(i=0;i<4;i=i+1) begin
             check(1,i,0,1,2);

@@ -57,12 +57,18 @@ module ka750_flow(
     wire [32:0] first = {1'b0,d} + (q[0] ? {1'b0,magnitude} : 0);
     wire [32:0] last = {1'b0,first[32:1]} + (q[1] ? {1'b0,magnitude} : 0);
     wire [1:0] incoming = {last[0],first[0]};
-    wire add_alkc = word[77:76]==0 && word[57:48]==10'h210 && word[63:58]==1;
+    // IL.EMUL2 / IL.EMUL3, CMT098 p.226. ALKC transfers the
+    // carry or borrow from the low half to the signed high half.
+    wire add_alkc = word[77:76]==0 && word[63:58]==1 &&
+                    (word[57:48]==10'h210 || word[57:48]==10'h230);
+    wire [31:0] high_addend = word[39:34]==6'h36 ? 0 : rbus;
+    wire [31:0] high_result = word[53] ? high_addend - d - {31'b0,alkc} :
+                                         high_addend + d + {31'b0,alkc};
     wire [31:0] alu_bus;
     wire alu_driven;
     wire [1:0] signed_sub_cc;
     assign driven = add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
-    assign wbus = add_alkc ? d + {31'b0,alkc} :
+    assign wbus = add_alkc ? high_result :
                   op == 4 ? status_data :
                   op == 6'h1e ? console_data :
                   op == 6'h1f ? tu58_data :
@@ -92,7 +98,8 @@ module ka750_flow(
             // CMT098 p.240. ASHL dispatches on the signed low byte.
             // CMT098 pp.443–445. The preceding signed ALU test
             // qualifies the position independently of a crossing field.
-            6'h21: branch_mask[1:0] = alus;
+            6'h21: branch_mask[1:0] = word[57:48]==10'h025 ?
+                    {alus[1],wbus[31]} : alus;
             6'h36: if (word[57:48]==10'h39c)
                 branch_mask[1:0] = equal_result ? 2 : 0;
             else branch_mask[1:0] = {alus[0],{1'b0,position}+field_length>32};
@@ -103,7 +110,9 @@ module ka750_flow(
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[57:48]==10'h3a4)
+            6'h2d: if (word[57:48]==10'h3a4 && op==2)
+                branch_mask[1] = wbus[31];
+            else if (word[57:48]==10'h3a4)
                 branch_mask[1:0] = {alus[1],wbus[top_bit]};
             else if (word[57:48]==10'h0a4)
                 branch_mask[1] = wbus[top_bit];
@@ -148,7 +157,7 @@ module ka750_flow(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
-                if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0))
+                if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0 || word[57:48]==10'h3a4))
                     alus <= {wbus[31],equal_result};
                 else if (word[32:25]==8'h86)
                     alus <= {left_sign!=right_sign ? right_sign : wbus[top_bit],equal_result};
@@ -161,6 +170,12 @@ module ka750_flow(
                 // OLIT0.PL_LIT loads position even when ALP output is disabled.
                 if (word[77:76] == 1 && word[63:58] == 6'h3b)
                     position <= word[35:31];
+                if (word[77:76]==0 && (op==6'h2e || op==6'h22)) begin
+                    if (word[57:48]==10'h090)
+                        alkc <= mbus[31]==q[31] ? q[31] : !wbus[31];
+                    else if (word[57:48]==10'h080)
+                        alkc <= mbus < q;
+                end
                 if (fast && word[75:73]==3'b101) begin
                     d <= 0;
                     mul_size <= word[72:71];
