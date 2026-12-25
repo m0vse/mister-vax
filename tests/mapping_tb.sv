@@ -24,7 +24,7 @@ module mapping_tb;
     // After MAPEN the byte there must come from a different frame.
     integer stores, n, walks, fills, fetches, misses;
     reg [31:0] held;
-    bit fetch_movw, fetch_movreg, fetch_move;
+    bit fetch_movw, fetch_movreg, fetch_move, fetch_cmp;
     bit push_flags, fetch_bsbw, fetch_jsb, fetch_call, xb_invalid, xb_length, fetch_fault, fetch_denied;
     bit second_fault, second_length, pop_fault, pop_invalid, rewound;
     bit read_fault, modify_fault, invalid_page, length_fault;
@@ -53,13 +53,15 @@ module mapping_tb;
         'h800c: data='h65d000b3; // MOVL (R5),(R6), then HALT
         // MOVL #1,R2 then PUSHL R1 at the very end of the XB word.
         'h8010: data=pop_fault ? 'h1706ba66 : push_flags ? 'hd002ba66 : fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
-        'h8014: data=push_flags ? 'h51dd5201 : fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
+        'h8014: data=fetch_cmp ? 'h0011fc9f : push_flags ? 'h51dd5201 : fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
         'h8018: data=push_flags ? 0 : 'hffffff80;
         // MOVL #12345678,R2 with the immediate split at 80001200.
         'h1020: data=fetch_denied ? 'h80000090 : fetch_fault ? 'h10000090 : 'h90000090;
         'h1024: data=xb_invalid ? 'h100000a0 : 'h900000a0;
         // End MOVW R1,(R2) or MOVW R1,R8 exactly at the page boundary.
-        'h121fc: data=fetch_movw ? 'h6251b000 : fetch_movreg ? 'h5851b000 : 'h788fd000;
+        // CMPB #59,R8 then a two-byte branch straddling the page.
+        // The branch must restart at 11FF with the compare's Z set.
+        'h121fc: data=fetch_cmp ? 'h12583b91 : fetch_movw ? 'h6251b000 : fetch_movreg ? 'h5851b000 : 'h788fd000;
         'h14000: data='h52123456;
         // MOVL (R7),R8 at 80001204. Only its first byte belongs to
         // the instruction page. A nested miss must not lose that byte.
@@ -95,6 +97,7 @@ module mapping_tb;
         pop_invalid=$test$plusargs("pop_invalid");
         pop_fault=pop_invalid || $test$plusargs("pop_denied");
         push_flags=$test$plusargs("push_flags");
+        fetch_cmp=$test$plusargs("fetch_cmp");
         fetch_movw=$test$plusargs("fetch_movw");
         fetch_movreg=$test$plusargs("fetch_movreg");
         fetch_move=fetch_movw || fetch_movreg;
@@ -104,7 +107,7 @@ module mapping_tb;
         fetch_denied=$test$plusargs("fetch_denied");
         fetch_fault=fetch_call || fetch_denied || $test$plusargs("fetch_invalid");
         xb_length=$test$plusargs("xb_length");
-        xb_invalid=fetch_move || xb_length || $test$plusargs("xb_invalid");
+        xb_invalid=fetch_cmp || fetch_move || xb_length || $test$plusargs("xb_invalid");
         second_length=$test$plusargs("second_length");
         second_fault=second_length || $test$plusargs("second_invalid");
         read_fault=second_fault || $test$plusargs("read_fault");
@@ -173,6 +176,11 @@ module mapping_tb;
             expected_write[7]={4'hf,32'he1f8,32'h800011fd};
             expected_write[8]={4'hf,32'he1f4,fault_va};
             expected_write[9]={4'hf,32'he1f0,fault_code};
+        end
+        if(fetch_cmp) begin
+            expected_trap[9]=9;
+            expected_write[6]={4'hf,32'he1fc,32'h4};
+            expected_write[7]={4'hf,32'he1f8,32'h800011ff};
         end
         if(fetch_move) begin
             // INTLOG.MIC p.210. The following opcode is missing. Save
@@ -279,6 +287,7 @@ module mapping_tb;
             cpu.translations.bank[0].ram[n]=40'h8000700000;
             cpu.translations.bank[1].ram[n]=40'h8000700000;
         end
+        if(fetch_cmp) cpu.scratch[32]='h3b;
         if(fetch_movreg) cpu.scratch[32]='hface1234;
         cpu.scratch[29]='h80000631; cpu.scratch[30]='h80000805;
         cpu.scratch[27]='h80000628; cpu.scratch[28]=2;
@@ -295,8 +304,8 @@ module mapping_tb;
                 $fatal(1,"saved intent %h read %b",wbus,read_fault);
             if((fetch_fault || xb_invalid) && address=='hecd) begin
                 if(cpu.va!==fault_vector || cpu.scratch[6]!==fault_va || cpu.scratch[11]!==fault_code ||
-                   cpu.pcback!==(fetch_move ? 'h80001202 : 'h800011ff) ||
-                   (!fetch_fault && cpu.mdr!==(fetch_move ? 'h100000a0 : 'h800011fd)) ||
+                   cpu.pcback!==(fetch_cmp ? 'h80001201 : fetch_move ? 'h80001202 : 'h800011ff) ||
+                   (!fetch_fault && cpu.mdr!==(fetch_move || fetch_cmp ? 'h100000a0 : 'h800011fd)) ||
                    fills!=(fetch_fault ? 7 : 8) || stores!=((fetch_call || fetch_movw) ? 7 : 6) || walks!=fault_walks || misses!=(fetch_fault ? 9 : 10))
                     $fatal(1,"XB %h VA %h code %h PCBACK %h MDR %h fills %d writes %d walks %d misses %d",cpu.va,cpu.scratch[6],cpu.scratch[11],cpu.pcback,cpu.mdr,fills,stores,walks,misses);
             end
@@ -307,7 +316,8 @@ module mapping_tb;
                     $fatal(1,"XB fault frame SP %h vector %h writes %d",cpu.scratch[38],cpu.scratch[5],stores);
                 if(fetch_movreg && cpu.scratch[32]!=='hfacecafe)
                     $fatal(1,"MOVW lost register destination %h",cpu.scratch[32]);
-                if(fetch_move) $display("PASS MOVW memory=%b before next-page opcode fault",fetch_movw);
+                if(fetch_cmp) $display("PASS CMPB flags saved before split BNEQ fetch fault");
+                else if(fetch_move) $display("PASS MOVW memory=%b before next-page opcode fault",fetch_movw);
                 else if(fetch_call) $display("PASS subroutine return PC preserved across the target fetch fault frame");
                 else $display("PASS XB fault at %h, MOVL restart PC and frame for vector %h",fault_va,fault_vector);
                 $finish;

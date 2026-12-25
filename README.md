@@ -404,6 +404,13 @@ the saved PC at 80000DFC and four exception words below it. With
 the old ordering the missing target opcode prevented the push, so
 RSB later consumed a caller's data word as a return address.
 
+The mapped CMPB regression reproduces a split instruction fetch in
+DCL. CMPB #59,R8 compares equal at 800011FC. BNEQ starts at 800011FF
+and its displacement lies on an invalid page. INTLOG.MIC p.208
+combines CCOP1 with IRD1 at 006E. The compare must finish before
+the fetch fault saves PSL with Z set and the PC pointing to BNEQ.
+Otherwise DCL rejects the semicolon in OPERATOR.LOG;* after REI.
+
 The mapped MOVW cases end at the last byte before an invalid
 instruction page. INTLOG.MIC p.210 combines WRITE.NOTREG with IRD1
 at 00EE and 00F1. The tests check the memory lanes or the retained

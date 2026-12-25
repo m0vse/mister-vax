@@ -64,8 +64,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // INTLOG.MIC p.210, 00EE has WRITE.NOTREG and IRD1 together.
     // Both the register and memory form must retire before an XB
     // fault can save the following PC as the restart address.
+    // INTLOG.MIC p.208 combines CCOP1/CCOP2 with IRD1. Finish
+    // the previous condition-code or register update before taking
+    // an XB fault. Plain 0722 has no WCTRL or CC strobe (02).
     wire defer_fetch = mme && but_code == 4 && !available &&
-                       (word[24:20] == 5'h18 || word[24:20] == 5'h1a || restore_sp);
+                       ((word[32:25]!=8'h02 && word[24:20]==7) ||
+                        word[24:20] == 5'h18 || word[24:20] == 5'h1a || restore_sp);
     wire decode_cycle = but_code == 4 || but_code == 5;
     wire decode = decode_cycle && !defer_fetch;
     // CMT098 pp.253, 506–507 and 1091. Native IRD1 takes two
