@@ -1504,6 +1504,37 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(pc!=='h80006759 || dut.cpu.nzvc[3:1]!==0)
                                         $fatal(1,"VMS ACBW PC %h flags %h",pc,dut.cpu.nzvc);
                                     $display("PASS VMS indexed deferred ACBW updated 80115726 from five to six and fell through");
+                                    while(!(dut.cpu.commit && address=='h39d && pc=='h800066d4)) tick();
+                                    if(dut.cpu.va!=='h801c8bfc || dut.cpu.mdr!==0)
+                                        $fatal(1,"VMS indexed BLBS VA %h MDR %h",dut.cpu.va,dut.cpu.mdr);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h80020d3d)) tick();
+                                    while(!(dut.cpu.commit && address=='h16a5)) tick();
+                                    if(pc!=='h80020db3 || dut.cpu.va!=='h7ffe6604 || dut.cpu.mdr!=='h7ffeffb8)
+                                        $fatal(1,"VMS INSQUE probe PC %h VA %h MDR %h",pc,dut.cpu.va,dut.cpu.mdr);
+                                    while(!(dut.cpu.commit && address=='hed9)) tick();
+                                    if(wbus!=='h80020daf) $fatal(1,"INSQUE restart %h",wbus);
+                                    while(!(dut.cpu.commit && address=='hcc6 && pc=='h80020db3)) tick();
+                                    $display("PASS VMS indexed BLBS and restart of CVTBL and INSQUE after page faults");
+                                    while(!(dut.cpu.commit && address=='ha7c)) tick();
+                                    if(!dut.cpu.fpd || dut.cpu.va!=='h7ffd6e00 || wbus!=='h800206a8)
+                                        $fatal(1,"MOVC5 fault VA %h source %h",dut.cpu.va,wbus);
+                                    while(!(dut.cpu.commit && address=='hf22)) tick();
+                                    if(wbus!=='h08020009 || dut.cpu.fpd)
+                                        $fatal(1,"MOVC5 stacked PSL %h handler FPD %b",wbus,dut.cpu.fpd);
+                                    while(!(dut.cpu.commit && address=='h328)) tick();
+                                    if(!dut.cpu.fpd || pc!=='h80020f9e || dut.cpu.scratch[24]!=='h800206a8 ||
+                                       dut.cpu.scratch[26]!=='h0800fff0 || dut.cpu.scratch[28]!=='h04f00182)
+                                        $fatal(1,"MOVC5 packed R0 %h R2 %h R4 %h",dut.cpu.scratch[24],
+                                               dut.cpu.scratch[26],dut.cpu.scratch[28]);
+                                    while(!(dut.cpu.commit && address=='ha78)) tick();
+                                    if(dut.cpu.va!=='h7ffd6e00 || wbus!=='h04040404 ||
+                                       dut.cpu.scratch[10]!=='hfffffff0)
+                                        $fatal(1,"MOVC5 retry VA %h data %h difference %h",
+                                               dut.cpu.va,wbus,dut.cpu.scratch[10]);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h80020fa6)) tick();
+                                    if(dut.cpu.fpd || dut.cpu.scratch[27]!=='h7ffd7300)
+                                        $fatal(1,"MOVC5 exit FPD %b destination %h",dut.cpu.fpd,dut.cpu.scratch[27]);
+                                    $display("PASS VMS MOVC5 FPD frame, REI and retry of page-crossing string copy");
                                 end
                             end
                         end

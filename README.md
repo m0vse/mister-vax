@@ -673,6 +673,24 @@ to check all four stack writes, including PSL, and verifies that the
 invalid mapping causes neither a dirty-bit update nor a data write.
 This covers a same-mode kernel fault with an empty rollback stack.
 
+The handler tests a longword with BLBS (R5)[R1] (CONTRL.MIC p.466,
+OS.RED pp.1092–1095). The disk run then retries CVTBL. INSQUE at
+80020DAF faults while probing the new entry at 7FFE6604. MM.MIC
+pp.1003,1008 restores the predecessor in MDR before taking the fault.
+The queue bench checks the saved VA, PC and error code and rejects
+any write before this fault. VMS services it and retries the insertion.
+
+A later MOVC5 at 80020F9C crosses a missing destination page while
+copying aligned longwords. IANDE.MIC pp.959–962 returns to the write
+microinstruction plus four. CHAR.MIC pp.566,601–605,622–623 backs up
+the source PC, packs the remaining count and flags in R4 and the
+length difference in R2, then resumes through the FPD dispatch after
+REI. The disk regression checks saved PSL 08020009 and the retry at
+7FFD6E00. The string bench injects the fault return, resets the CPU,
+clears temporary storage and restores R0–R5. It changes a previously
+copied source word to check for replay. Backward and unaligned fault
+restarts and other string instructions still need verification.
+
 The VMS interrupt path executes indexed SUBW2 at 8000D21F. It returns
 to kernel mode before CVTLF R7,R7 at 8001ED04. The CPU uses OS.RED,
 OS.WRT2 and FP.CVTLF (CMT098 pp.275–277,290,427). The rotator aligns

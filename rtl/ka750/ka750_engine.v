@@ -283,7 +283,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:0]==8'h02 || stream[7:0]==8'hfd ||
                                (address_op && (address_mode || mode_offset==13)) ||
-                               (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79) && mode_offset==13) ||
+                               (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:0] == 8'hdb ||
@@ -321,7 +321,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without
                       // advancing the operand count (CMT098 pp.1092–1095).
-                      but_code==7 && (unary || sob || aob || divp || crc || editpc || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
+                      but_code==7 && (low_branch || unary || sob || aob || divp || crc || editpc || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
                       probe_op && but_code==6 ? address_mode :
                       divide && ir[0] && but_code==6 ? (ird_count==0 ? mov_source : write1_mode) :
@@ -436,6 +436,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               negate ? (mov_finish ? 11'h1cf : mode_offset==0 ? 11'h1d0 : {7'h15,mode_offset}) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
+                           // CHAR.MIC pp.604,623. Resume the packed move.
+                           fpd && (stream[7:0]==8'h28 || stream[7:0]==8'h2c) ? 11'h328 :
                            stream[7:0]==8'hdc ? {7'h14,mode_offset} :
                            stream[7:0]==8'h06 ? 11'h3a0 :
                            stream[7:0]==8'h07 ? 11'h3a8 :
@@ -860,6 +862,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if(commit) begin
             // IANDE.MIC subtracts two from PCBACK for the restart PC.
             if(native) pcback <= pc + 32'd2;
+            // PSL_WB restores first-part-done on REI and clears it
+            // when loading the handler PSL (IANDE.MIC pp.915,969).
+            if(driven && word[30:25]==0) fpd <= wbus[27];
             if(word[77:76]!=3 && word[75:71]==5'h1d) fpd <= 1;
             if(word[77:76]!=3 && word[75:71]==5'h1c) fpd <= 0;
         end
@@ -892,6 +897,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && driven && !((rs==6'h31 || rs==6'h3d) && osr[7:4]!=5) &&
                  (word[70:69] == 2 ||
                  (word[70:69]==1 && word[30:25]==6'h1c && rs<48) ||
+                 // CHAR.MIC pp.602,622. Pack the low word of the
+                 // length difference in R2 and sign-extend via TEMP2.
+                 (word[70:69]==1 && fpd && dsize==1 && (rs==18 || rs==2) && ms==10) ||
                  (word[70:69]==1 && rs==18 && crc && dsize==2) ||
                  (word[70:69]==1 && rs==6'h2e) ||
                  (word[70:69]==1 && rs==2 && mfpr) ||

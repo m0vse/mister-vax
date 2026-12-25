@@ -23,7 +23,7 @@ module queue_tb;
     // MTPR #1,MAPEN followed at PC 7 by INSQUE (R0),(R1) and HALT.
     // Entry, predecessor and successor occupy separate system pages.
     localparam ENTRY=32'h80000400, PRED=32'h80000600;
-    reg removing=0, memory_dest;
+    reg removing=0, memory_dest, missing_entry=0;
     reg [31:0] succ, prior_node;
     integer reads, stores, probes;
     reg [63:0] expected[0:4];
@@ -35,7 +35,7 @@ module queue_tb;
         8: data='hffffffff;
         'h6004: data='h0effffff;
         'h6008: data='h00006160;
-        'h1008: data='hb0000040;
+        'h1008: data=missing_entry ? 'h30000040 : 'hb0000040;
         'ha000: data=succ;
         default: data='hx;
     endcase
@@ -51,6 +51,7 @@ module queue_tb;
         end
         if(!reset && memory_ready && !cpu.prefetch) begin
             if(memory_write) begin
+                if(missing_entry) $fatal(1,"INSQUE wrote %h before TNV",memory_address);
                 if(stores>=5 || lanes!==15 || {memory_address,payload}!==expected[stores])
                     $fatal(1,"write %d at %h data %h",stores,memory_address,payload);
                 if(removing && probes!=1+memory_dest) $fatal(1,"early link write");
@@ -90,6 +91,7 @@ module queue_tb;
             cpu.translations.bank[0].ram['h84]=line('h60,deny ? 3 : 2);
             cpu.translations.bank[0].ram['h81]=line('h70,2);
             cpu.scratch[52]='h1000; cpu.scratch[53]=5;
+            cpu.scratch[14]='h200;
             cpu.scratch[24]=ENTRY; cpu.scratch[25]=PRED;
             expected[0]={32'h1008,32'hb4000040}; // M bit, before modifying links
             expected[1]={32'h8000,succ};
@@ -97,18 +99,25 @@ module queue_tb;
             expected[3]={succ==PRED ? 32'ha004 : succ<PRED ? 32'he004 : 32'hc004,ENTRY};
             expected[4]={32'ha000,ENTRY};
             enter('h81e); tick(); enter('h817);
-            for(n=0;n<250 && address!=='h310 && address!=='h16a6;n=n+1) begin
+            for(n=0;n<250 && address!=='h310 && address!=='h16a6 && address!=='hecd;n=n+1) begin
                 if($test$plusargs("trace")) $display("%h %h va %h m %h w %h",address,pc,cpu.va,cpu.mdr,wbus);
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
                     $fatal(1,"INSQUE stopped %h PC %h",address,pc);
                 tick();
             end
-            if(reads!=2 || probes!=3 || stores!=(deny ? 1 : 5))
-                $fatal(1,"INSQUE reads %d probes %d writes %d",reads,probes,stores);
-            if(deny) begin
-                if(address!=='h16a6) $fatal(1,"expected write access failure");
-            end else if(address!=='h310 || cpu.depth!==0 || cpu.nzvc!==flags || pc!==12)
-                $fatal(1,"INSQUE PC %h depth %d NZVC %h",pc,cpu.depth,cpu.nzvc);
+            if(missing_entry) begin
+                if(address!=='hecd || cpu.va!=='h224 || cpu.scratch[6]!==ENTRY+4 ||
+                   cpu.scratch[11]!==4 || cpu.mdr!==PRED || cpu.pcback!==9 || stores!=0 || reads!=1 || probes!=1)
+                    $fatal(1,"INSQUE TNV at %h vector %h fault %h code %h PCBACK %h",address,
+                           cpu.va,cpu.scratch[6],cpu.scratch[11],cpu.pcback);
+            end else begin
+                if(reads!=2 || probes!=3 || stores!=(deny ? 1 : 5))
+                    $fatal(1,"INSQUE reads %d probes %d writes %d",reads,probes,stores);
+                if(deny) begin
+                    if(address!=='h16a6) $fatal(1,"expected write access failure");
+                end else if(address!=='h310 || cpu.depth!==0 || cpu.nzvc!==flags || pc!==12)
+                    $fatal(1,"INSQUE PC %h depth %d NZVC %h",pc,cpu.depth,cpu.nzvc);
+            end
         end
     endtask
     task remove_node(input [31:0] successor, predecessor, input mem, input [3:0] flags);
@@ -134,6 +143,10 @@ module queue_tb;
         end
     endtask
     initial begin
+        missing_entry=1;
+        insert_node(PRED,0,4);
+        missing_entry=0;
+        $display("PASS INSQUE write probe TNV before any link or PTE write");
         insert_node(PRED,0,4);
         insert_node('h80000800,0,0);
         insert_node('h80000200,0,9);

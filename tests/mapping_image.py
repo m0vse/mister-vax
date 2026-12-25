@@ -59,6 +59,11 @@ def mapping_program(u):
         0xc9c: save(0x1618, 27, 15, push=1),
         0x16a4: save(0x1618, 27, 15, push=1),
         0x1618: save(0x15e0, 18, 38, push=1),
+        # MM.MIC pp.1003,1005,1008. Restore MDR on write-probe
+        # TNV before taking the fault with the original VA.
+        0x1619: restore(1, 38, 0x23, but=2),
+        0x16a5: mid(0xf61, alp=0x364),
+        0x16bd: mid(0xf61, alp=0x364),
         0x161b: restore(3, 38, 0x23, but=2),
         0x16a7: mid(0x163c, spw=2, msrc=27, rot=57, alp=0x110, data=15<<3),
         0x163c: mid(0x179a, 0x25, spw=2, rot=28, alp=0x3d0, data=15<<3, size=2, push=1),

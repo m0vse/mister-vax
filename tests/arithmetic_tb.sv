@@ -1498,14 +1498,19 @@ module arithmetic_tb;
                 $fatal(1,"BB %h pos %d value %b PC %h flags %h loads %d",op,pos,value,pc,cpu.nzvc,loads);
         end
     endtask
-    task branch_low(input [7:0] op, input bit low);
+    task branch_low(input [7:0] op, input bit low, indexed_base);
         integer n;
         begin
             reset=1; tick(); reset=0;
             ram[0]='h44440000;
-            ram[1]={16'h0002,8'h52,op};
+            // CONTRL.MIC p.466 and OS.RED pp.1092,1094. Indexed
+            // longword 4(R2) must come from address 16 before testing bit 0.
+            stores=0; loads=0;
+            ram[1]=indexed_base ? {24'h026241,op} : {16'h0002,8'h52,op};
             ram[2]=0; ram[3]=0;
-            cpu.scratch[26]={31'h7fffffff,low};
+            cpu.scratch[25]=1;
+            cpu.scratch[26]=indexed_base ? 12 : {31'h7fffffff,low};
+            ram[4]={31'h7fffffff,low};
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=4'ha;
             n=0;
@@ -1513,7 +1518,8 @@ module arithmetic_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"BLB at %h",address);
                 tick(); n=n+1;
             end
-            if(address!=='h310 || pc!==(op[0]!=low ? 11 : 9) || cpu.nzvc!==4'ha)
+            if(address!=='h310 || pc!==((op[0]!=low ? 11 : 9)+(indexed_base ? 1 : 0)) ||
+               stores!=0 || loads!=(indexed_base ? 1 : 0) || cpu.nzvc!==4'ha)
                 $fatal(1,"BLB %h low %b PC %h flags %h",op,low,pc,cpu.nzvc);
         end
     endtask
@@ -2164,7 +2170,7 @@ module arithmetic_tb;
             memory_bit(8'he0+i/2,-1,i[0]);
         end
         $display("PASS register and memory bit branches, set/clear, signed bit positions, both outcomes and preserved flags");
-        for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
+        for(i=0;i<8;i=i+1) branch_low(8'he8+i[1],i[0],i[2]);
         address_op('h9e,'haf,3);
         indexed_deferred(0);
         indexed_deferred(1);
