@@ -246,6 +246,16 @@ instructions on p.39 are outside this count.
 F8–F9
 ```
 
+The time-of-year clock (TODR, IPR 1B) follows MP01024 L0004 sheets
+UBI 1 and 2. E39 routes WBUS 16 to counter select 1 and WBUS 17
+to select 0. Thus selectors 0–3 return bytes 3, 1, 2, 0, differing
+from the table on EK-KA750-TD-002 p.2-252. The MFPR sequence in
+CMT098 pp.877 and 880–882 reconstructs the elapsed count and adds
+the initial time written by MTPR (pp.860 and 868). Tests cover
+an unset clock, a tick between samples, six failed attempts and wrap.
+The clock retains state through CPU reset while the FPGA remains
+configured. Reloading the FPGA loses the time.
+
 The arithmetic bench checks SBWC (INTLOG p.218) with both values of
 the incoming borrow and with register, aligned and split destinations.
 FFC (VIELD pp.438–439) shares the FFS extraction path and isolates

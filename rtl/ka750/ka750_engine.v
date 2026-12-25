@@ -265,9 +265,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (mdr==12 && q[1:0]==0 && q[31:24]==0) ||
                       (mdr==13 && q[31:22]==0);
     wire ipr_supported = current_mode == 0 &&
-                         (mfpr ? (mdr<=4 || mdr==19 || (mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h15 || mdr == 32'h10 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
+                         (mfpr ? (mdr==27 || mdr<=4 || mdr==19 || (mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h15 || mdr == 32'h10 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
-                          mtpr && (mdr<=4 || (mdr==19 && q[2:0]<=4) || page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
+                          mtpr && (mdr==27 || mdr<=4 || (mdr==19 && q[2:0]<=4) || page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
                                    mdr == 32'h12 || mdr == 32'h14 || (mdr == 32'h15 && q[31:16]==0 && !q[0]) ||
                                    mdr == 32'h18 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && (q==0 || q==64)) ||
@@ -987,7 +987,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  (word[70:69]==1 && fpd && dsize==1 && (rs==18 || rs==2) && ms==10) ||
                  (word[70:69]==1 && rs==18 && crc && dsize==2) ||
                  (word[70:69]==1 && rs==6'h2e) ||
-                 (word[70:69]==1 && rs==2 && mfpr) ||
+                 (word[70:69]==1 && (rs==2 || rs==5) && mfpr) ||
                  (word[70:69]==1 && rs==1 && (bit_modify || ashq || ediv || movq || movd || float_test || save_sum)) ||
                  (word[70:69] == 1 && (dsize == 2 || adawi || unary || acb || arithmetic || negate || move || narrow || convert || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
             scratch[r_index] <= word[70:69] == 2 ? wbus :
@@ -1247,8 +1247,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .wctrl(word[30:25]), .wbus(wbus), .data(timer_data), .drive(timer_drive),
         .service(timer_service), .interrupt_req(timer_irq));
     wire read_grant_ipl = word[30:25]==6'h33 && granting;
-    assign wbus = read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
-    assign driven = read_grant_ipl || timer_drive || rbs_output || flow_driven;
+    wire toy_drive;
+    wire [31:0] toy_data;
+    ka750_toy toy(.clk(clk), .usec(usec), .commit(commit && !reset),
+        .wctrl(word[30:25]), .wbus(wbus), .drive(toy_drive), .data(toy_data));
+    assign wbus = toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
+    assign driven = toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:8],psw_controls,nzvc}),

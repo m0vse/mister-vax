@@ -1945,6 +1945,34 @@ module arithmetic_tb;
                     $fatal(1,"stack IPR %h IS %b saved slot %d = %h",ipr,on_isp,slot,cpu.scratch[40+slot]);
         end
     endtask
+    task time_of_year(input [31:0] base,delta,input bit cold,input integer changes);
+        integer n,reads;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='hdb1b52da;
+            ram[2]='h0000531b; ram[3]=0;
+            if(cold) ram[1]='h00531bdb;
+            cpu.scratch[26]=base; cpu.scratch[27]='hbad;
+            reads=0;
+            expected=cold || changes>=6 ? 0 : base+delta+changes;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<1000 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"TODR at %h",address);
+                if(address=='h398 && commit) cpu.toy.elapsed=delta;
+                if(address=='hea6 && commit) begin
+                    // Tick between the two samples of the counter.
+                    if(reads%8==4 && reads/8<changes) cpu.toy.elapsed=cpu.toy.elapsed+1;
+                    reads=reads+1;
+                end
+                tick();
+            end
+            if(reads!=(changes>=6 ? 48 : 8*(1+changes)) || address!=='h310 || pc!==(cold ? 9 : 12) || cpu.scratch[27]!==expected ||
+               cpu.nzvc!=={expected[31],~|expected,2'b00})
+                $fatal(1,"TODR reads %d %h + %h got %h expected %h PC %h flags %h",reads,base,delta,cpu.scratch[27],expected,pc,cpu.nzvc);
+        end
+    endtask
     task ast_register(input [31:0] value);
         integer n;
         begin
@@ -2180,6 +2208,13 @@ module arithmetic_tb;
         $display("PASS BISPSW and BICPSW masks, controls, NZVC and reserved operand entry");
         signed_extract(1,0,3,5,1);
         signed_extract(1,28,9,64'h0b_40000000,1);
+        time_of_year(0,32'h12345678,1,0);
+        time_of_year(32'h12345678,0,0,0);
+        time_of_year(32'h76543210,32'h12345678,0,0);
+        time_of_year(32'hfffffffe,2,0,0);
+        time_of_year(32'h12345678,32'hffff,0,1);
+        time_of_year(32'h12345678,32'hffff,0,6);
+        $display("PASS MFPR/MTPR TODR unset, base time, elapsed bytes and wrap");
         indexed_push_long();
         rotate_indexed(0); rotate_indexed(1); rotate_indexed(31); rotate_indexed(33);
         for(i=0;i<=4;i=i+1) begin
