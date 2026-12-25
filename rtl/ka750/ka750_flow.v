@@ -53,6 +53,20 @@ module ka750_flow #(
     // into Q[0]. Each MULFAST cycle after setup performs two B clocks.
     // D holds the upper product, ALKC the last bit shifted into Q.
     wire fast = word[77:76]==0 && (word[57:48]==10'h279 || word[57:48]==10'h269);
+    // EK-KA750-TD-002 pp.272–275, INTLOG.MIC pp.237–239.
+    // Setup takes one subtract and shifts in the first dividend bit.
+    // Each following pair of B clocks shifts two quotient bits into Q.
+    // Keep the shifted-out sign separately for the next add/subtract.
+    wire divfast = word[77:76]==0 && (word[57:48]==10'h26c || word[57:48]==10'h27c);
+    wire div_setup = word[32:25]==8'h86 && but_code==6'h12;
+    reg div_negative;
+    wire [32:0] divisor = {word[52],rbus};
+    wire [32:0] rem1 = {div_negative,d} +
+                       ((!div_setup && div_negative) ^ word[52] ? divisor : -divisor);
+    wire [32:0] rem2 = {rem1[31:0],q[top_bit]} +
+                       (rem1[32] ^ word[52] ? divisor : -divisor);
+    wire [31:0] div_shift = div_setup ? {q[30:0],~rem1[32]} :
+                                        {q[29:0],~rem1[32],~rem2[32]};
     reg [1:0] mul_size;
     reg alkc;
     wire [31:0] magnitude = word[52] ? rbus : -rbus;
@@ -106,7 +120,8 @@ module ka750_flow #(
             // CMT098 p.240. ASHL dispatches on the signed low byte.
             // CMT098 pp.443–445. The preceding signed ALU test
             // qualifies the position independently of a crossing field.
-            6'h21: branch_mask[1:0] = word[57:48]==10'h025 ?
+            6'h21: branch_mask[1:0] = word[57:48]==10'h3a4 ? {alus[1],q[top_bit]} :
+                    word[57:48]==10'h025 ?
                     {alus[1],wbus[31]} : alus;
             6'h36: if (word[57:48]==10'h39c)
                 branch_mask[1:0] = equal_result ? 2 : 0;
@@ -118,10 +133,12 @@ module ka750_flow #(
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[32:25]==8'h86)
+            6'h2d: if (word[57:48]==10'h157)
+                branch_mask[0] = alus[0];
+            else if (word[32:25]==8'h86)
                 branch_mask[1:0] = alus;
             else if (word[57:48]==10'h3a4 && op==2)
-                branch_mask[1] = wbus[31];
+                branch_mask[1] = wbus[top_bit];
             else if (word[57:48]==10'h3a4)
                 branch_mask[1:0] = {alus[1],wbus[top_bit]};
             else if (word[57:48]==10'h0a4)
@@ -142,6 +159,7 @@ module ka750_flow #(
 
     always @(posedge clk) begin
         if (reset) begin
+            div_negative <= 0;
             mul_size <= 0;
             alkc <= 0;
             second <= 0;
@@ -192,7 +210,17 @@ module ka750_flow #(
                     else if (word[57:48]==10'h080)
                         alkc <= mbus < q;
                 end
-                if (fast && word[75:73]==3'b101) begin
+                if (divfast) begin
+                    div_negative <= div_setup ? rem1[31] : rem2[31];
+                    d <= div_setup ? {rem1[30:0],q[top_bit]} :
+                                     {rem2[30:0],q[top_bit-1'b1]};
+                    q <= top_bit==7 ? {24'b0,div_shift[7:0]} :
+                         top_bit==15 ? {16'b0,div_shift[15:0]} : div_shift;
+                end else if (word[77:76]==0 && word[57:48]==10'h157) begin
+                    d <= wbus;
+                    q <= word[41:40]==0 ? {{24{mbus[7]}},mbus[7:0]} :
+                         word[41:40]==1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
+                end else if (fast && word[75:73]==3'b101) begin
                     d <= 0;
                     mul_size <= word[72:71];
                     alkc <= 0;

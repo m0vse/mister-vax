@@ -134,7 +134,7 @@ module ka750_literal(
             driven = 1; wbus = rbus & ~q;
         end else if (format_code == 0 && word[57:48] == 10'h39c) begin
             driven = 1; wbus = rq_sum << 1;
-        end else if (format_code == 0 && word[57:48] == 10'h047) begin
+        end else if (format_code == 0 && (word[57:48] == 10'h047 || word[57:48] == 10'h157)) begin
             driven = 1; wbus = rbus;
         end else if ((format_code == 0 && word[57:48] == 10'h0c7) ||
                      (format_code <= 1 && word[57:48] == 10'h2c7)) begin
@@ -159,7 +159,7 @@ module ka750_literal(
             driven = 1; wbus = mbus & ~q;
         end else if (format_code == 0 && word[57:48] == 10'h0a4) begin
             driven = 1; wbus = mbus | q;
-        end else if (format_code == 0 && word[57:48] == 10'h080) begin
+        end else if (format_code <= 1 && word[57:49] == 9'h040) begin
             driven = 1; wbus = mbus - q - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h010) begin
             driven = 1; wbus = mr_sum;

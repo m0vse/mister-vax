@@ -111,6 +111,7 @@ module arithmetic_tb;
             end
             wide=op[1] ? {1'b0,lhs&mask[31:0]}-{1'b0,rhs&mask[31:0]} : {1'b0,lhs&mask[31:0]}+{1'b0,rhs&mask[31:0]};
             product=$signed(lhs)*$signed(rhs);
+            if(op[4:0]==6) wide=$signed(lhs)/$signed(rhs);
             if(op[4:0]==4) wide=product[32:0];
             if(op[4:0]==10) wide=(lhs & ~rhs)&mask[31:0];
             if(op[4:0]==8) wide=(lhs|rhs)&mask[31:0];
@@ -120,6 +121,8 @@ module arithmetic_tb;
                    (lhs[bits-1]^wide[bits-1]) && (lhs[bits-1]^rhs[bits-1]^!op[1]),wide[bits]};
             if(op[4:0]==4)
                 flags[1:0]={product < -(64'sd1<<(bits-1)) || product >= (64'sd1<<(bits-1)),1'b0};
+            if(op[4:0]==6)
+                flags[1:0]={lhs==(-32'd1<<(bits-1)) && rhs==32'hffffffff,1'b0};
             if(op[4:1]==4 || op[4:1]==5) flags[1:0]=0;
             if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
                read_traps!=(offset+bits/8>4) || write_traps!=read_traps ||
@@ -155,6 +158,51 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==11 || result!==product || loads!=0 ||
                stores!==(memory_dest ? 2 : 0) || cpu.nzvc!=={product[63],~|product,2'b0})
                 $fatal(1,"EMUL %h * %h + %h PC %h got %h want %h NZVC %h",x,y,z,pc,result,product,cpu.nzvc);
+        end
+    endtask
+    task divide_zero(input [7:0] opcode);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={16'h0053,8'h52,opcode}; ram[2]=0;
+            cpu.scratch[26]=0; cpu.scratch[27]='h12345678;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<50 && address!=='hfb8;n=n+1) begin
+                if(unsupported || parity_error) $fatal(1,"DIV zero at %h",address);
+                tick();
+            end
+            // Stop at IE.INT.DBZ. The exception code is a separate path.
+            if(address!=='hfb8 || cpu.scratch[27]!=='h12345678 || stores!=0)
+                $fatal(1,"DIV zero op %h uPC %h R3 %h",opcode,address,cpu.scratch[27]);
+        end
+    endtask
+    task divide_cases;
+        reg [7:0] opcode;
+        reg signed [31:0] minimum;
+        integer i;
+        begin
+            for(i=0;i<3;i=i+1) begin
+                opcode=8'h86+(i<<5);
+                minimum=-(1<<((8<<i)-1));
+                divide_zero(opcode);
+                sized(opcode,0,0,13,3);
+                sized(opcode,0,0,minimum+1,-1);
+                sized(opcode,0,0,-minimum-1,7);
+                sized(opcode,0,0,-minimum-1,minimum);
+                sized(opcode,0,0,minimum,-minimum-1);
+                sized(opcode,0,0,-13,3);
+                sized(opcode,0,0,13,-3);
+                sized(opcode,0,0,-13,-3);
+                sized(opcode,0,0,minimum,1);
+                sized(opcode,0,0,minimum,-1);
+                sized(opcode,0,0,minimum,minimum);
+                sized(opcode,0,0,minimum+1,minimum);
+                sized(opcode,0,0,minimum,-3);
+                sized(opcode,0,0,0,minimum);
+                sized(opcode,1,0,-13,3);
+                sized(opcode,1,3,minimum,-1);
+            end
+            $display("PASS DIVB2/DIVW2/DIVL2 signed quotients, overflow, memory and NZVC");
         end
     endtask
     task multiply_cases;
@@ -279,7 +327,7 @@ module arithmetic_tb;
                 $fatal(1,"quad clear %b stack %b PC %h flags %h",clear,stack_dest,pc,cpu.nzvc);
         end
     endtask
-    task move_quad(input bit memory_dest,register_src, input [63:0] data);
+    task move_quad(input bit memory_dest, input [1:0] source_mode, input [63:0] data);
         integer n;
         reg [63:0] result;
         begin
@@ -288,7 +336,18 @@ module arithmetic_tb;
             ram[0]='h44440000;
             ram[1]={memory_dest ? 8'haf : 8'h52,8'd9,8'haf,8'h7d};
             ram[2]=memory_dest ? 15 : 0; ram[3]=0;
-            if(register_src) begin
+            if(source_mode==3) begin
+                // MOVQ (R0)+,R2 or (R0)+,16(PC)
+                ram[1]=memory_dest ? 32'h10af807d : 32'h0052807d;
+                ram[2]=0;
+                cpu.scratch[24]=16;
+            end
+            if(source_mode==2) begin
+                // MOVQ -8(R11),R2 or -8(R11),15(PC)
+                ram[1][23:8]=16'hf8ab;
+                cpu.scratch[35]=24;
+            end
+            if(source_mode==1) begin
                 // MOVQ R4,-8(R6) or MOVQ R4,R2
                 ram[1]=memory_dest ? 32'hf8a6547d : 32'h0052547d;
                 ram[2]=0;
@@ -306,10 +365,11 @@ module arithmetic_tb;
                 tick();
             end
             result=memory_dest ? {ram[7],ram[6]} : {cpu.scratch[27],cpu.scratch[26]};
-            if(address!=='h310 || pc!==(10+memory_dest-register_src) ||
+            if(address!=='h310 || pc!==(10+memory_dest-source_mode[0]) ||
                cpu.nzvc!=={data[63],~|data,2'b01} || result!==data ||
-               stores!=(memory_dest ? 2 : 0) || loads!=(register_src ? 0 : 2) || {ram[5],ram[4]}!==data ||
-               (register_src && {cpu.scratch[29],cpu.scratch[28]}!==data))
+               stores!=(memory_dest ? 2 : 0) || loads!=(source_mode==1 ? 0 : 2) || {ram[5],ram[4]}!==data ||
+               (source_mode==3 && cpu.scratch[24]!==24) ||
+               (source_mode==1 && {cpu.scratch[29],cpu.scratch[28]}!==data))
                 $fatal(1,"MOVQ mem %b PC %h got %h expected %h flags %h",memory_dest,pc,result,data,cpu.nzvc);
         end
     endtask
@@ -675,7 +735,7 @@ module arithmetic_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"ASHL at %h",address);
                 tick(); n=n+1;
             end
-            if(address!=='h310 || pc!==(memory_dest ? 11 : 10) || cpu.nzvc!==flags ||
+            if(address!=='h310 || pc!==(memory_dest ? 11 : 10) || cpu.nzvc!==flags || cpu.scratch[35]!==12 ||
                (memory_dest ? ram[4] : cpu.scratch[27])!==wide[31:0] || loads!=0 || stores!=memory_dest)
                 $fatal(1,"ASHL %d %h PC %h R3 %h expected %h NZVC %b expected %b at %h",
                        amount,value,pc,cpu.scratch[27],wide[31:0],cpu.nzvc,flags,address);
@@ -930,6 +990,8 @@ module arithmetic_tb;
         end
         $display("PASS BITB/W/L register and memory, carry preserved");
         for(i=0;i<2;i=i+1) begin
+            move_quad(i[0],3,64'h12345678_87654321);
+            move_quad(i[0],2,64'h87654321_fedcba98);
             move_quad(i[0],1,0);
             move_quad(i[0],1,64'h80000000_11223344);
             move_quad(i[0],1,64'h00000000_00000001);
@@ -957,6 +1019,7 @@ module arithmetic_tb;
         widen('h98,0); widen('h98,'h80); widen('h98,'h7f);
         widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
         widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
+        divide_cases();
         multiply_cases();
         for(i=0;i<2;i=i+1) begin
             extended_product(i,16,1,1);
@@ -1004,6 +1067,7 @@ module arithmetic_tb;
         $display("PASS ASHL all 256 signed byte counts with NZVC");
         directory_op('h00000331,12,'hdeadbeef,4'hb);
         directory_op('h00fffa31,3,'hdeadbeef,4'hb);
+        directory_op('h0053629b,9,'hdead00fe,1);
         directory_op('h0053629a,9,'hfe,1);
         directory_op('h5302a23c,10,'hffcd,1);
         directory_op('h00006217,18,'hdeadbeef,4'hb);

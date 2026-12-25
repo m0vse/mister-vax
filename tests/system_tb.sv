@@ -662,6 +662,22 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                    dut.cpu.scratch[28]!=='hf40000)
                     $fatal(1,"VMB scan checks %d R4 %h",machine_checks,dut.cpu.scratch[28]);
                 $display("PASS VMB recovery through 15 machine checks and controller scan");
+                // ASHL #9,R0,44(R11) must preserve the RPB base. A
+                // clobbered R11 sends the later indexed JSB into garbage.
+                while(!(pc=='h3e99 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[35]!==0 || ram['h44>>3][63:32]!==512)
+                    $fatal(1,"VMB ASHL base %h bytes %h",dut.cpu.scratch[35],ram['h44>>3][63:32]);
+                while(!(pc=='h3a01 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[35]!==0 || ram['h34>>3][63:32]!=='h5ac ||
+                   ram['h85fc>>3][63:32]!=='h40b2 || dut.cpu.bus_error)
+                    $fatal(1,"VMB device vector %h return %h",ram['h34>>3],ram['h85fc>>3]);
+                while(!(pc=='h481b && dut.cpu.native && dut.cpu.commit)) tick();
+                if(ram['h5c>>3][63:32]!=='hf30000 || ram['h54>>3][63:32]!=='hfff468 ||
+                   ram['h20>>3][31:0]!==8 || ram['ha0>>3][23:8]!==16'h28 ||
+                   dut.cpu.scratch[24]!=='hf30000 || dut.cpu.bus_error)
+                    $fatal(1,"VMB UBA %h CSR %h slot %h type %h R0 %h",ram['h5c>>3],
+                           ram['h54>>3],ram['h20>>3],ram['ha0>>3],dut.cpu.scratch[24]);
+                $display("PASS VMB device vector, DIVL2 slot 8 and UBA setup before I/O reset");
             end
             $finish;
         end

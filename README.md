@@ -554,15 +554,25 @@ DC616 replays six register backup entries in insertion order after the
 pointer is cleared (EK-KA750-TD-002 §2.6.4.5). Public tests exercise
 mixed autoincrement and autodecrement rollback, physical vector reads
 with mapping enabled and all byte shift counts for ASHL to a
-byte-displacement destination (CMT098 pp.240,1110–1111). An extended
-cartridge trace reaches DIVL2 R1,R0 at 3EB3, still unsupported.
+byte-displacement destination (CMT098 pp.240,1110–1111). DEFIN.MIC inhibits DST.R writes for memory
+destinations. The cartridge bench checks that ASHL at 3DCF leaves
+R11 pointing at the restart parameter block, that the indexed JSB
+reaches 3A01 and that VMB selects slot 8, adapter F30000 and CSR
+FFF468 before MTPR IORESET at 481B.
+
+DIVB2, DIVW2 and DIVL2 use nonrestoring division with two iterations
+per DIVFAST loop cycle (EK-KA750-TD-002 pp.272–275, CMT098 pp.231–232,
+237–239,250). The tests check signed truncation, overflow, memory
+destinations and the branch to IE.INT.DBZ. The divide-by-zero handler,
+DIV3 and EDIV remain open. MOVZBW shares the zero-extension sequence
+on pp.210 and 253.
 
 Public CI also exercises
 CADR disable and enable, all 1024 invalidations in order and selective
 clears of the bus and translation error bits without the cartridge.
 
 MOVQ supports register pairs, PC-relative and displacement-deferred
-sources with PC-relative, register-pair or register-relative destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
+sources, register displacement and autoincrement by eight, with PC-relative, register-pair or register-relative destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
 longword reads, both halves of the destination and combined NZVC flags.
 
 CMT098 pp.215 and 217 describe ADD3 and SUB3 with a memory destination.
