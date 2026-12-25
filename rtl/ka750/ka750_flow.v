@@ -83,9 +83,11 @@ module ka750_flow #(
     // carry or borrow from the low half to the signed high half.
     wire add_alkc = word[77:76]==0 && word[63:58]==1 &&
                     (word[57:48]==10'h210 || word[57:48]==10'h230 || word[57:48]==10'h232);
-    wire [31:0] high_addend = word[39:34]==6'h36 ? 0 : rbus;
-    wire [31:0] high_result = word[53] ? high_addend - d - {31'b0,alkc} :
-                                         high_addend + d + {31'b0,alkc};
+    // FLOAT.MIC pp.306,309,329. R[ZERO] overrides the scratchpad
+    // read for carry and borrow generation as well as for the sum.
+    wire [31:0] alu_r = word[39:34]==6'h36 ? 0 : rbus;
+    wire [31:0] high_result = word[53] ? alu_r - d - {31'b0,alkc} :
+                                         alu_r + d + {31'b0,alkc};
     wire [31:0] alu_bus;
     wire alu_driven;
     wire [1:0] signed_sub_cc;
@@ -302,11 +304,15 @@ module ka750_flow #(
                 // FLOAT.MIC p.284 doubles the discarded fraction.
                 // The following MDR addition consumes the carry as the round bit.
                 else if (word[77:76]==0 && word[57:48]==10'h010)
-                    alkc <= mbus[31]==rbus[31] ? mbus[31] : !wbus[31];
+                    alkc <= mbus[31]==alu_r[31] ? mbus[31] : !wbus[31];
                 else if (word[77:76]==0 && word[57:48]==0)
                     alkc <= mbus < rbus;
+                // FP.ADDDRTN negates the low half using zero minus M.
+                // A nonzero low half borrows from the upper subtraction.
+                else if (word[77:76]==0 && word[57:48]==10'h130 && word[63:58]==6'h16)
+                    alkc <= |wbus;
                 else if (word[77:76]==0 && word[57:48]==10'h030)
-                    alkc <= rbus < mbus;
+                    alkc <= alu_r < mbus;
                 else if (word[77:76]==0 && (op==6'h2e || op==6'h22)) begin
                     if (word[57:48]==10'h090)
                         alkc <= mbus[31]==q[31] ? q[31] : !wbus[31];

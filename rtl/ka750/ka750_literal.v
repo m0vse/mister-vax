@@ -115,7 +115,8 @@ module ka750_literal(
 
     // CMT098 p.214, ADWC. ROTSRK/PSLC selects the old carry on
     // both the write and the following flag-setting cycle.
-    wire plus_one = (rotate==1 && word[57:48]==10'h010 && alkc) ||
+    // FLOAT.MIC pp.309,329. ROTSRK/ALKC also chains R-M borrow.
+    wire plus_one = (rotate==1 && (word[57:48]==10'h010 || word[57:48]==10'h030) && alkc) ||
                     word[59:58] == 2 || (rotate == 3 && psl_c);
     wire [31:0] carry_in = {31'b0,plus_one};
     // CMT098 p.59 CCBR SIGND. Comparing the operands also accounts for

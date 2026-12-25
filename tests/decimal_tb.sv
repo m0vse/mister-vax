@@ -1475,7 +1475,68 @@ module decimal_tb;
             end
         end
     endtask
+    // FLOAT.MIC pp.317–330. Each vector exercises both forms and destinations.
+    task dadd_case(input [7:0] op, input [63:0] a,b,result,input bit mem);
+        integer writes;
+        begin
+            reset=1; tick(); reset=0; writes=0;
+            ram[0]='h44440000;
+            ram[1]={op[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mem ? 16'h6462 : 16'h5452,op};
+            ram[2]=0; ram[3]=0;
+            {ram[17],ram[16]}=a; {ram[19],ram[18]}=b; {ram[21],ram[20]}='1;
+            {cpu.scratch[27],cpu.scratch[26]}=mem ? 64 : a;
+            {cpu.scratch[29],cpu.scratch[28]}=mem ? 72 : b;
+            {cpu.scratch[31],cpu.scratch[30]}=mem ? 80 : 64'hffffffffffffffff;
+            enter('h81e); tick(); enter('h817); cpu.nzvc='hf;
+            for(n=0;n<350 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"D add/sub at %h",address);
+                if(memory_ready && memory_write) begin
+                    if(!mem || memory_address!==(op[0]?80:72)+4*writes || lanes!==15)
+                        $fatal(1,"D add/sub write at %h to %h",address,memory_address);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if(address!=='h310 || pc!==(op[0]?10:9) || writes!==(mem?2:0) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==(mem ? 64 : a) ||
+               {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 72 : op[0]?b:result) ||
+               {cpu.scratch[31],cpu.scratch[30]}!==(mem ? 80 : op[0]?result:64'hffffffffffffffff) ||
+               {ram[17],ram[16]}!==a || {ram[19],ram[18]}!==(mem && !op[0]?result:b) ||
+               {ram[21],ram[20]}!==(mem && op[0]?result:64'hffffffffffffffff) ||
+               cpu.nzvc!=={result[15],~|result,2'b00})
+                $fatal(1,"D %h expected %h destinations %h %h flags %h PC %h",op,result,
+                       mem ? {ram[19],ram[18]} : {cpu.scratch[29],cpu.scratch[28]},
+                       mem ? {ram[21],ram[20]} : {cpu.scratch[31],cpu.scratch[30]},cpu.nzvc,pc);
+        end
+    endtask
+
+    task dadd_pair(input [63:0] a,b,sum,difference);
+        for(integer op='h60;op<='h63;op=op+1) begin
+            dadd_case(op,a,b,op[1]?difference:sum,1);
+            dadd_case(op,a,b,op[1]?difference:sum,0);
+        end
+    endtask
+
     initial begin
+        dadd_pair(64'h0000000000004080,64'h0000000000004080,64'h0000000000004100,64'h0000000000000000);
+        dadd_pair(64'h0000000000004080,64'h0000000000004100,64'h0000000000004140,64'h0000000000004080);
+        dadd_pair(64'h0000000000004100,64'h0000000000004080,64'h0000000000004140,64'h000000000000c080);
+        dadd_pair(64'h0001000000004080,64'h0001000000004080,64'h0001000000004100,64'h0000000000000000);
+        dadd_pair(64'h0001000000004080,64'h0000000000004080,64'h0001000000004100,64'h000000000000a500);
+        dadd_pair(64'h0000000000004080,64'h0000000000002500,64'h0001000000004080,64'hfffeffffffffc07f);
+        dadd_pair(64'h0000000000002500,64'h0000000000004080,64'h0001000000004080,64'hfffeffffffff407f);
+        dadd_pair(64'h0000000000004080,64'h0000000000000000,64'h0000000000004080,64'h000000000000c080);
+        dadd_pair(64'h0000000000000000,64'h0000000000004080,64'h0000000000004080,64'h0000000000004080);
+        dadd_pair(64'h000000000000c080,64'h000000000000c080,64'h000000000000c100,64'h0000000000000000);
+        dadd_pair(64'h0000000000004080,64'h000000000000c080,64'h0000000000000000,64'h000000000000c100);
+        dadd_pair(64'h000000000000c080,64'h0000000000004080,64'h0000000000000000,64'h0000000000004100);
+        dadd_pair(64'hcd15075b00004080,64'h74914c8700004100,64'h5b1c503500004140,64'h1c0d91b300004080);
+        dadd_pair(64'h0000000000004080,64'h0000000000003080,64'h0000008000004080,64'h0000ff00ffffc07f);
+        dadd_pair(64'h0000000000004500,64'h0000000000002500,64'h0000000000004500,64'h000000000000c500);
+        dadd_pair(64'h0000000000002500,64'h0000000000004500,64'h0000000000004500,64'h0000000000004500);
+        dadd_pair(64'hc34ff8b17616e13d,64'h2cfbca563513e155,64'hf82561835595e1c9,64'h4d608d23f7e6dfbd);
+        $display("PASS ADDD2/3 and SUBD2/3, 136 register and memory cases");
         for(integer op='h85;op<='hc5;op=op+32)
             for(integer spec='hbc;spec<='hfc;spec=spec+32) begin
                 muldiv_deferred(op,spec); muldiv_deferred(op,spec+3);

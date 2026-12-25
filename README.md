@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 221 entries. For every accepted opcode, `make test`
+specifier found 225 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -259,13 +259,13 @@ MOVP (DECIMAL.MIC pp.628–630) has six three-digit memory cases covering
 preferred and alternate signs, negative zero normalization, carry preservation,
 R0–R3 and neighboring bytes. Other lengths and fault restart remain unverified.
 
-The 27 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 13 are F/D floating-point operations. Extended
+The 23 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 9 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–09 20–26 35–37
-54–55 60–67 6F 74–75
+54–55 64–67 6F 74–75
 F8–F9
 ```
 
@@ -275,6 +275,13 @@ wraparound, register, literal and autoincrement sources, and both
 register and memory results. Out-of-range cases check the completed
 write before trap entry and the arithmetic handler's code 7, saved PC
 and PSL on the kernel stack.
+
+ADDD2, ADDD3, SUBD2 and SUBD3 (FLOAT.MIC pp.305–330 and OSR.MIC
+pp.1122–1123) share the D-floating arithmetic path. The 136 directed
+cases check both halves of register and memory results, condition codes,
+operand preservation and the two longword writes. They cover cancellation,
+rounding, exponent differences and borrow propagation. Floating exceptions,
+restart and other destination modes still need separate tests.
 
 ACBF (FLOAT.MIC pp.367–370) uses the F-floating adder and Q/D signed
 comparison. The decimal bench covers positive and negative steps,
@@ -782,9 +789,12 @@ headers and reaches OPCOM. The UART reports operator _OPA0: initializing
 `DUA0:[SYS0.][SYSMGR]OPERATOR.LOG;1`. This local run uses a private
 disk copy and the recovered control words with supplemental CRC restart
 logic. The public CI tests exercise the relevant instruction paths
-independently of VMS. A separate copy of the volume booted in SIMH's
-750 model reached OPCOM and the installation date prompt, using a
-different bootstrap and clock.
+independently of VMS. With idle time accelerated, entering the date and
+selecting DUA1: mounted the read-only VAXVMS047A distribution and
+reached both cluster setup questions. Two earlier DCL warnings about
+directory syntax and parameter delimiters remain unresolved. With a
+different bootstrap and clock, SIMH's 750 model reached the first
+cluster question on a separate copy without those warnings.
 Installation and startup through a login prompt remain unverified. The restore is
 separate from the bounded, normal-clock `VMS_COPY` regression above.
 
