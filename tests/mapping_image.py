@@ -66,6 +66,32 @@ def mapping_program(u):
         0x16bf: mid(1, alp=0x364, but=2),
         0x163d: mid(0x1793, spw=2, rot=28, alp=0x3c0, data=15<<3, size=2),
         0x1793: mid(1, 0x25, rot=57, alp=0x3c0, data=15<<3, but=2),
+        # MM.MIC pp.984,986,988 and IANDE.MIC pp.946,962–963.
+        # Return a write TNV, restore the VA and MDR, and roll back
+        # before entering the common exception path at SCBB + 0x24.
+        0x1601: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=4),
+        0x15c5: u(0x1, 0x25, rot=22, alp=0x3e4, size=3, data=0x78, but=2),
+        0x15d5: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3),
+        0x15f1: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=4),
+        0x15a2: u(0xfb5, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
+        0xfb5: u(0xf61, msrc=12, rot=22, alp=0x124, size=3, but=27),
+        0xf61: u(0xf50, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=0x24, but=15),
+        0xf50: u(0xf5a, msrc=30, spw=2, alp=0x364, size=3, but=0x2e, push=1),
+        0xf52: u(0xfad, msrc=6, spw=3, rot=22, alp=0x3e4, size=3, data=0x138, push=1, misc=2),
+        0xf53: u(0xf48, 0x25, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0),
+        0xfad: u(0xecd, 0x25, alp=0x210, size=3, data=0x1b0, misc=3),
+        # Same-mode kernel exception and two TNV parameters (pp.912–915,946).
+        # Move MS.DEC.SP to 12ff to avoid the PUSHR fixture.
+        0xecd: u(0xee8, 0x4, msrc=8, spw=3, alp=0x364, size=3, but=26, misc=18),
+        0xee8: u(0xed6, lit=1, msrc=8, spw=3, rot=0x3a, alp=0x120, size=3, data=4, misc=0),
+        0xed6: u(0xeda, lit=1, msrc=8, spw=3, rot=0x34, alp=0x124, size=3, data=0xc0, misc=13),
+        0xeda: u(0xeea, 0x3, alp=0x364, size=3),
+        0xef0: u(0xedb, 0x10, msrc=9, spw=3, rot=22, alp=0x3e4, size=3, data=0xf0, but=30, misc=9),
+        0xf53: u(0xf48, 0x25, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0),
+        0xf48: u(0x12ff, 0x2e, msrc=6, rot=22, alp=0x124, size=2, push=1, bus=24),
+        0xf49: u(0xef4, 0x2e, msrc=11, rot=22, alp=0x124, size=2, but=16, bus=24),
+        0xedb: u(0xf28, 0x10, msrc=10, spw=3, rot=22, alp=0x3e4, size=3, data=0x100, but=30),
+        0x12ff: u(0x1, 0x25, msrc=20, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0, but=2),
         # POPR stack probe miss (CMT098 pp.513 and 1009).
         0xcbc: save(0x1628, 27, 15, push=1),
         0x1628: save(0x15c0, 18, 38, push=1),

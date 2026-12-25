@@ -31,6 +31,7 @@ init: $(INIT_ROWS)
 	iverilog -g2012 -s mapping_tb -o build/mapping rtl/ka750/*.v tests/mapping_tb.sv
 	vvp build/mapping
 	vvp build/mapping +modified_spte
+	vvp build/mapping +invalid_pte
 	iverilog -g2012 -s queue_tb -o build/queue rtl/ka750/*.v tests/queue_tb.sv
 	vvp build/queue
 	iverilog -g2012 -s tok_tb -o build/tok rtl/ka750/ka750_tok.v tests/tok_tb.sv

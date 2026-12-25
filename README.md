@@ -636,8 +636,17 @@ and switches to the interrupt stack (PRLDSV.MIC pp.902–905). The
 synthetic tests cover kernel and interrupt stack entry and the IPL
 floor of 1. The local disk regression checks the saved frame, the
 change to PCB 00188678 and the return through LDPCTX and REI to
-8000B06C. The next unimplemented path in this run is the invalid
-process PTE handler at microaddress 1601 (CMT098 p.988).
+8000B06C.
+
+The new process attempts CVTBL #4,(R5) at 80020D3D. Its destination
+7FFE6000 has PTE 68000000 at 801D10C0. MM.MIC pp.984,986,988
+returns translation not valid (TNV) with write bit 2 set. IANDE.MIC
+pp.912–917,946,958,962–963 rolls back and vectors via SCBB+24 hex.
+The disk test checks the restart PC, fault address and error code on
+the kernel stack and entry at 80005CAC. Public CI uses a mapped MOVL
+to check all four stack writes, including PSL, and verifies that the
+invalid mapping causes neither a dirty-bit update nor a data write.
+This covers a same-mode kernel fault with an empty rollback stack.
 
 The VMS interrupt path executes indexed SUBW2 at 8000D21F. It returns
 to kernel mode before CVTLF R7,R7 at 8001ED04. The CPU uses OS.RED,
@@ -1042,8 +1051,9 @@ The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every sign
 (CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords
 (pp.440–443), register and memory AOBLSS and AOBLEQ (pp.470–471), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
 CMPZV and EXTZV share the zero-extension path on pp.440–445.
-CMPZV tests compare nine-bit fields in registers and memory, including
-fields crossing into the next register or longword. Both instructions
+CMPV uses the signed extraction path before the common comparison
+(pp.441,445). Tests compare nine-bit fields in registers and memory,
+including fields crossing into the next register or longword. These instructions
 still need the separate zero-width and full-width paths. CASEB/W/L tests
 cover register and literal limits, table lookup, default dispatch and
 condition codes (pp.474–475).

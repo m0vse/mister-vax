@@ -640,6 +640,9 @@ def start_program(u):
         0x764: u(0, msrc=1, data=25, size=3, alp=0x30, but=4),
         0x765: u(0, msrc=3, data=(51<<3)|1, size=3, alp=0, but=4),
         # CMPZV shares the field extractor, then reads a comparison operand.
+        # CMT098 p.441. CMPV sign extends the extracted field before the common compare.
+        0x26f: u(0x17e8, msrc=18, rot=0x2d, alp=0x166, size=3, data=0x1b0, but=0x37, push=1, misc=10),
+        0x270: u(0x250, msrc=2, spw=3, rot=3, alp=0x370, size=3),
         0x24f: u(0x17e8, msrc=18, misc=9, rot=0x2d, alp=0x166, data=54<<3, but=0x37, push=1, size=3),
         0x250: u(0, msrc=18, data=(2<<3)|1, size=3, alp=0x30, but=4),
         0x229: u(0x244, 6, msrc=18, rot=9, alp=0x118, data=11, but=0x14, size=2),
@@ -665,6 +668,7 @@ def start_program(u):
         0x244: u(0x248, msrc=2, spw=3, rot=6, alp=0x47, size=3, data=0x1fb, but=0x36),
         0x24a: u(0x3, msrc=2, spw=3, rot=0x26, alp=0x370, size=3, data=0x198, but=18),
         0x24b: u(0x3, msrc=2, spw=3, rot=0x24, alp=0x370, size=3, data=0x198, but=18),
+        0x007: u(0x100, rot=0x2f, alp=0x230, size=3, data=0x1b0, but=6),
         0x003: u(0x140, rot=0x2f, alp=0x230, size=3, data=0x1b0, but=6),
         0x234: u(0x17e2, 0x22, alp=0x364, size=3, but=0x37, bus=17),
         0x17e2: u(0x3, msrc=18, spw=2, rot=0x25, alp=0x370, data=16, but=18),

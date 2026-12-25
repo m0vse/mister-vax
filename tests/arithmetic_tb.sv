@@ -865,28 +865,29 @@ module arithmetic_tb;
                        memory_base,pos,size,pc,cpu.scratch[28],expected,cpu.nzvc);
         end
     endtask
-    task compare_field(input bit memory_base, input [7:0] pos, input [31:0] rhs);
+    task compare_field(input bit sign_extend, input bit memory_base, input [7:0] pos, input [31:0] rhs);
         integer n;
         reg [31:0] field;
         reg [3:0] flags;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]={memory_base ? 8'h62 : 8'h52,8'd9,pos,8'hed};
+            ram[1]={memory_base ? 8'h62 : 8'h52,8'd9,pos,sign_extend ? 8'hec : 8'hed};
             ram[2]='h54; ram[3]=0;
             ram[4]='hfedcba98; ram[5]='h76543210;
             cpu.scratch[26]=memory_base ? 16 : ram[4];
             cpu.scratch[27]=ram[5]; cpu.scratch[28]=rhs;
             field=({ram[5],ram[4]}>>pos)&511;
+            if(sign_extend) field[31:9]={23{field[8]}};
             flags={$signed(field)<$signed(rhs),field==rhs,1'b0,field<rhs};
             enter('h81e); tick(); enter('h817);
             for(n=0;n<150 && address!=='h310;n=n+1) begin
-                if(parity_error!==0 || unsupported===1) $fatal(1,"CMPZV at %h",address);
+                if(parity_error!==0 || unsupported===1) $fatal(1,"field compare at %h",address);
                 tick();
             end
             if(address!=='h310 || pc!==11 || cpu.nzvc!==flags || stores!=0 ||
                loads!=(memory_base ? (pos>23 ? 2 : 1) : 0) || cpu.scratch[2]!==field)
-                $fatal(1,"CMPZV mem %b pos %d PC %h value %h expected %h flags %h expected %h",
+                $fatal(1,"field compare mem %b pos %d PC %h value %h expected %h flags %h expected %h",
                        memory_base,pos,pc,cpu.scratch[2],field,cpu.nzvc,flags);
         end
     endtask
@@ -1953,11 +1954,15 @@ module arithmetic_tb;
             find_first(i[0],12,7,'h7000f);
             find_first(i[0],28,9,64'h12_00000001);
             find_first(i[0],28,9,64'h20_00000001);
-            compare_field(i[0],0,'h98);
-            compare_field(i[0],12,'hffffffff);
-            compare_field(i[0],28,'h101);
+            compare_field(0,i[0],0,'h98);
+            compare_field(0,i[0],12,'hffffffff);
+            compare_field(0,i[0],28,'h101);
+            compare_field(1,i[0],0,'h98);
+            compare_field(1,i[0],12,0);
+            compare_field(1,i[0],28,'hffffff0f);
+            compare_field(1,i[0],29,'h7fffffff);
         end
-        $display("PASS CLRQ, MOVQ, FFS and CMPZV register and memory, crossing fields and signed/unsigned flags");
+        $display("PASS CLRQ, MOVQ, FFS, CMPV and CMPZV register and memory, crossing fields and signed/unsigned flags");
         for(i=0;i<6;i=i+1) begin
             case_branch(8'h8f+(i/2)*32,i[0],9,4,4,1);
             case_branch(8'h8f+(i/2)*32,i[0],9,5,9,1);

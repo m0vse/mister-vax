@@ -1473,6 +1473,30 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.scratch[38]!=='h7ffe7e00 || dut.cpu.ipl!==2)
                                         $fatal(1,"VMS next REI SP %h IPL %h",dut.cpu.scratch[38],dut.cpu.ipl);
                                     $display("PASS VMS SVPCTX PCB 001A5640, LDPCTX PCB 00188678 and REI to 8000B06C");
+                                    while(!(dut.cpu.commit && address=='h1601)) tick();
+                                    if(pc!=='h80020d40 || dut.cpu.va!=='h801d10c0 || dut.cpu.mdr!=='h68000000)
+                                        $fatal(1,"VMS TNV PC %h PTE %h data %h",pc,dut.cpu.va,dut.cpu.mdr);
+                                    while(!(dut.cpu.commit && address=='hecd)) tick();
+                                    if(dut.cpu.va!=='h1fb624 || dut.cpu.scratch[6]!=='h7ffe6000 ||
+                                       dut.cpu.scratch[11]!==4 || dut.cpu.pcback!=='h80020d3f)
+                                        $fatal(1,"VMS TNV vector %h VA %h",dut.cpu.va,dut.cpu.scratch[6]);
+                                    while(!(dut.cpu.commit && address=='hed9)) tick();
+                                    if(wbus!=='h80020d3d || dut.cpu.va!=='h7ffe7df8)
+                                        $fatal(1,"VMS TNV restart PC %h",wbus);
+                                    while(!(dut.cpu.commit && address=='hf48)) tick();
+                                    if(wbus!=='h7ffe6000 || dut.cpu.va!=='h7ffe7df4)
+                                        $fatal(1,"VMS TNV fault VA %h",wbus);
+                                    while(!(dut.cpu.commit && address=='hf49)) tick();
+                                    if(wbus!==4 || dut.cpu.va!=='h7ffe7df0)
+                                        $fatal(1,"VMS TNV code %h",wbus);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h80005cac)) tick();
+                                    if(dut.cpu.scratch[38]!=='h7ffe7df0 || dut.cpu.ipl!==2)
+                                        $fatal(1,"VMS TNV SP %h IPL %h",dut.cpu.scratch[38],dut.cpu.ipl);
+                                    $display("PASS VMS write TNV on 7FFE6000 with restart PC 80020D3D entered handler 80005CAC");
+                                    while(!(dut.cpu.commit && address=='h250 && pc=='h800066a0)) tick();
+                                    if(dut.cpu.scratch[2]!==0 || dut.cpu.mdr!==2 || wbus!=='hfffffffe)
+                                        $fatal(1,"VMS CMPV field %h operand %h result %h",dut.cpu.scratch[2],dut.cpu.mdr,wbus);
+                                    $display("PASS VMS CMPV #1,#3,R2,#2 inside the page fault handler");
                                 end
                             end
                         end

@@ -23,6 +23,7 @@ module mapping_tb;
     // After MAPEN the byte there must come from a different frame.
     integer stores, n, walks, fills, fetches, misses;
     reg [31:0] held;
+    wire invalid_page=$test$plusargs("invalid_pte");
     wire dirty_system_page=$test$plusargs("modified_spte");
     always @* case(memory_address)
         0: data='h44440000;
@@ -54,12 +55,14 @@ module mapping_tb;
         // MOVL R8,(R9) stores the assembled value through P0.
         'h14004: data='hd05867d0;
         'h14008: data='h00006958;
-        'h4004: data='h900000d0;
+        'h4004: data=invalid_page ? 'h68000000 : 'h900000d0;
         'h1a008: data=0;
         'h141fc: data='h78aaaaaa;
         'h1028: data='h900000c0;
         'h18000: data='hbb123456;
         'h101c: data=0;
+        'h224: data='h80000a00;
+        'he1f0,'he1f4,'he1f8: data=0;
         'he1fc: data='hdeadcafe;
         'ha030: data='h66554433;
         'ha034: data='haa998877;
@@ -74,7 +77,7 @@ module mapping_tb;
         default: data='hx;
     endcase
     reg [31:0] expected_read[0:20], expected_fetch[0:23];
-    reg [67:0] expected_write[0:7];
+    reg [67:0] expected_write[0:9];
     reg [3:0] expected_trap[0:12];
     initial begin
         {expected_trap[0],expected_trap[1],expected_trap[2],expected_trap[3],
@@ -84,6 +87,13 @@ module mapping_tb;
         expected_read[19]='h4004; expected_read[20]='h1008;
         expected_write[6]={4'hf,32'h4004,32'h940000d0};
         expected_write[7]={4'hf,32'h1a008,32'h12345678};
+        if($test$plusargs("invalid_pte")) begin
+            expected_read[20]='h224;
+            expected_write[6]={4'hf,32'he1fc,32'h0};
+            expected_write[7]={4'hf,32'he1f8,32'h80001207};
+            expected_write[8]={4'hf,32'he1f4,32'h208};
+            expected_write[9]={4'hf,32'he1f0,32'h4};
+        end
         expected_fetch[23]='h14008;
         expected_trap[10]=1; expected_trap[11]=10;
         expected_read[16]='h141fc; expected_read[17]='h1028; expected_read[18]='h18000;
@@ -168,14 +178,28 @@ module mapping_tb;
         cpu.scratch[24]='h80000624;
         cpu.scratch[48]='h80000400; cpu.scratch[49]=2; cpu.scratch[33]='h208;
         cpu.scratch[52]='h1000; cpu.scratch[53]=11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
+        cpu.scratch[14]='h200; cpu.scratch[12]=0;
         enter('h81e); tick(); enter('h817);
         for(n=0;n<850 && address!=='h310;n=n+1) begin
             if($test$plusargs("trace")) $display("%h pc %h va %h wb %h tb %b hit %b m %b",address,pc,cpu.va,wbus,cpu.tb_ready,cpu.hits,cpu.mme);
+            if(invalid_page && address=='hecd) begin
+                if(cpu.va!=='h224 || cpu.scratch[6]!=='h208 || cpu.scratch[11]!==4 ||
+                   cpu.pcback!=='h80001209 || cpu.mdr!=='h12345678 ||
+                   fills!=10 || stores!=6 || walks!=20 || misses!=13)
+                    $fatal(1,"TNV vector %h VA %h code %h PCBACK %h MDR %h fills %d writes %d walks %d misses %d",cpu.va,cpu.scratch[6],cpu.scratch[11],cpu.pcback,cpu.mdr,fills,stores,walks,misses);
+            end
+            if(invalid_page && address=='hef4) begin
+                if(stores!=10 || walks!=21 || cpu.scratch[38]!=='h80000df0 ||
+                   cpu.scratch[5]!=='h80000a00 || fills!=10 || misses!=13)
+                    $fatal(1,"fault frame %h vector %h writes %d",cpu.scratch[38],cpu.scratch[5],stores);
+                $display("PASS mapped write TNV preserved fault parameters and suppressed PTE and data writes");
+                $finish;
+            end
             if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
                 $fatal(1,"mapping stopped at %h PC %h",address,pc);
             tick();
         end
-        if(address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||
+        if(invalid_page || address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||
            stores!=8 || walks!=(dirty_system_page ? 20 : 21) || fetches!=24 || cpu.scratch[32]!=='h12345678 || cpu.scratch[26]!=='h12345678 || cpu.depth!==0 || cpu.scratch[25]!=='hdeadcafe || cpu.scratch[38]!=='h80000e00)
             $fatal(1,"map %h PC %h miss %d fills %d walk %d fetch %d depth %d MDR %h",
                    address,pc,misses,fills,walks,fetches,cpu.depth,cpu.mdr);
