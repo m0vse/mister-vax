@@ -75,6 +75,8 @@ transport:
 test: control_banks init transport
 	iverilog -g2012 -s uda_tb -o build/uda rtl/ka750/*.v tests/uda_tb.sv
 	vvp build/uda
+	iverilog -g2012 -s ubi_ddram_tb -o build/ubi_ddram rtl/ka750/*.v tests/ubi_ddram_tb.sv
+	vvp build/ubi_ddram
 	iverilog -g2012 -s ubi_map_tb -o build/ubi_map rtl/ka750/ka750_ubi_map.v tests/ubi_map_tb.sv
 	vvp build/ubi_map
 	iverilog -g2012 -s ms750_tb -o build/ms750 rtl/ka750/ka750_ms750.v tests/ms750_tb.sv
