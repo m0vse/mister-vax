@@ -475,6 +475,11 @@ def start_program(u):
         # computed result while OS.WRT1 resolves the effective address.
         0x27f: u(0x3f9, msrc=18, spw=1, size=3, data=(51<<3)|2, alp=0x24, but=4),
         0x28b: u(0x3f9, 0x2e, msrc=18, spw=1, size=3, data=(49<<3)|2, alp=0xa4, bus=26, but=4),
+        # Save an arithmetic result while OS.WRT1 resolves its address.
+        0x4f: u(0x140, msrc=18, spw=1, data=9, size=3, alp=0x90, but=24, push=1),
+        0x6f: u(0x140, msrc=18, spw=1, data=10, size=3, alp=0x80, but=24, push=1),
+        **{a: u(0, 0x2e, msrc=1, size=3, rot=22, alp=0x124, bus=24, but=4)
+           for a in (0x50, 0x70)},
         0xaf: u(0x140, msrc=18, spw=2, size=3, data=10, alp=0xa4, but=0x18, push=1),
         0xb0: u(0x3f9, 0x2e, msrc=1, size=3, rot=22, alp=0x124, bus=24, but=4),
         0x28e: u(0x3f9, msrc=18, spw=1, size=3, data=(51<<3)|2, alp=0x3c, but=4),

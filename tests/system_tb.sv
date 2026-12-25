@@ -14,7 +14,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     // before loading the 22 blocks of PCS750.BIN. Keep the expected LBAs independent
     // of the guest's directory parser.
     localparam PATCH_BLOCKS=69;
-    localparam BLOCKS=LOAD_PCS ? PATCH_BLOCKS+24 : 2;
+    localparam BOOT_BLOCKS=PATCH_BLOCKS+24;
+    localparam BLOCKS=LOAD_PCS ? BOOT_BLOCKS+5 : 2;
     localparam RESTART_TX=5+14*PATCH_BLOCKS;
     localparam RESTART_RX=1+542*PATCH_BLOCKS;
     localparam DIR_BYTES=LOAD_PCS ? 2048 : 1024;
@@ -23,7 +24,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                              sectors<43 ? 174+sectors-4 :
                              sectors<47 ? 6+sectors-43 :
                              sectors<69 ? 152+sectors-47 :
-                             sectors==69 ? 0 : 10+sectors-70;
+                             sectors==69 ? 0 : sectors<BOOT_BLOCKS ? 10+sectors-70 :
+                             sectors<BLOCKS-1 ? 6+sectors-BOOT_BLOCKS : 272;
     string tape_path;
     always @(posedge clk) begin
         if(sd_rd && !sd_ack) begin
@@ -158,6 +160,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam PCS_TEXT={"@",CRLF,"Patch Control Store is Present",CRLF,
                          CRLF,"Done loading Patch bits and PCS",CRLF};
     localparam PCS_BYTES=$bits(PCS_TEXT)/8;
+    localparam SCRIPT_TEXT={CRLF,"!",CRLF};
+    localparam SCRIPT_BYTES=$bits(SCRIPT_TEXT)/8;
     integer flag_writes=0, slice_writes=0;
     always @(posedge clk) if(!reset && dut.pcs.accept) begin
         if(rd || wr) $fatal(1,"DDR transfer on PCS access");
@@ -182,6 +186,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         if(valid) begin
             if(LOAD_PCS && count>=N && count<N+PCS_BYTES) begin
                 if(data!==PCS_TEXT[(N+PCS_BYTES-1-count)*8+:8] || (count==N && sectors!=43)) $fatal(1,"PCSLOD TXDB %h",data);
+            end else if(LOAD_PCS && count>=N+PCS_BYTES && count<N+PCS_BYTES+SCRIPT_BYTES) begin
+                if(sectors!=BLOCKS || data!==SCRIPT_TEXT[(N+PCS_BYTES+SCRIPT_BYTES-1-count)*8+:8])
+                    $fatal(1,"DUABOO.CMD echo %h sectors %d",data,sectors);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
@@ -248,6 +255,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     reg [31:0] multiplier;
     integer first_set;
     reg [63:0] quad_source;
+    reg [31:0] field_before;
     reg [79:0] expected_row;
     integer byte_base;
     task check_patch;
@@ -284,6 +292,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             if(LOAD_PCS && ($fseek(fd,0,0)!=0 || $fread(sector_byte,fd,69*512,512)!=512 ||
                             $fseek(fd,10*512,0)!=0 || $fread(sector_byte,fd,70*512,11776)!=11776))
                 $fatal(1,"missing CON03 bootstrap");
+            if(LOAD_PCS && ($fseek(fd,6*512,0)!=0 ||
+                            $fread(sector_byte,fd,BOOT_BLOCKS*512,2048)!=2048 ||
+                            $fseek(fd,272*512,0)!=0 ||
+                            $fread(sector_byte,fd,(BLOCKS-1)*512,512)!=512))
+                $fatal(1,"missing DUABOO.CMD");
             $fclose(fd);
         end else if(LOAD_PCS) $fatal(1,"CON03 tape required");
         else for(i=0;i<1024;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
@@ -429,8 +442,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 while(count<N+PCS_BYTES) tick();
                 check_patch();
                 while(!(pc=='hc000 && dut.cpu.native && dut.cpu.commit)) tick();
-                if(sectors!=BLOCKS || sector_index!=BLOCKS*512 || break_ticks!=2 ||
-                   sent!=10+14*BLOCKS || replies!=2+542*BLOCKS || dut.cpu.scratch[38]!=='h200)
+                if(sectors!=BOOT_BLOCKS || sector_index!=BOOT_BLOCKS*512 || break_ticks!=2 ||
+                   sent!=10+14*BOOT_BLOCKS || replies!=2+542*BOOT_BLOCKS || dut.cpu.scratch[38]!=='h200)
                     $fatal(1,"boot handoff SP %h sectors %d breaks %d sent %d replies %d",
                            dut.cpu.scratch[38],sectors,break_ticks,sent,replies);
                 for(i=0;i<11776;i=i+1)
@@ -511,6 +524,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"CLRQ stack at %h",dut.cpu.scratch[38]);
                 while(!(pc=='hd905 && dut.cpu.native && dut.cpu.commit)) tick();
                 $display("PASS bootstrap CLRQ -(SP) and MOVQ @4(AP),R5");
+                while(!(pc=='hd999 && dut.cpu.native && dut.cpu.commit)) tick();
+                while(!(pc=='hc1b8 && dut.cpu.native && dut.cpu.commit)) tick();
+                field_before=ram['hc9d8>>3][31:0];
+                while(!(pc=='hc1bf && dut.cpu.native && dut.cpu.commit)) tick();
+                if(ram['hc9d8>>3][31:0] !== (field_before & 32'hffffff80))
+                    $fatal(1,"INSV at C1B8 changed adjacent bits");
+                while(!(pc=='hc131 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(sectors!=BLOCKS || sector_index!=BLOCKS*512 || sent!=10+14*BLOCKS ||
+                   replies!=2+542*BLOCKS || count!=N+PCS_BYTES+SCRIPT_BYTES)
+                    $fatal(1,"script read sectors %d TX %d RX %d serial %d",sectors,sent,replies,count);
+                $display("PASS ADDW3, INSV, TU58 directory reread and DUABOO.CMD block 272 comment");
             end
             $finish;
         end

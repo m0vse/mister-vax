@@ -38,6 +38,10 @@ module ka750_literal(
     wire [63:0] field_pair = {mbus,scratch_r};
     wire [63:0] mm = {mbus, mbus};
     wire [4:0] shift = {word[41:40] + 2'd1, 3'b0};
+    // DEFIN.MIC RR.MR.S, RR.MR.PS and RL.RM.PS. Rotate the
+    // concatenated pair to splice the field into one or two longwords.
+    wire [4:0] field_end = position + field_length[4:0];
+    wire [5:0] end_index = 6'd32 - {1'b0,field_end};
     wire [5:0] left_index = 6'd32 - {1'b0,position};
     wire [31:0] extract_mask = ~(32'hffffffff << field_length);
     reg [31:0] shifter;
@@ -53,6 +57,8 @@ module ka750_literal(
             6'h00: shifter = field_pair[{1'b0,position} +: 32] & extract_mask;
             6'h01: shifter = mm[{1'b0,position} +: 32] & extract_mask;
             6'h02: shifter = rr[{1'b0,position} +: 32] & extract_mask;
+            6'h05: shifter = mm[{1'b0,position} +: 32];
+            6'h07: shifter = field_pair[{1'b0,field_length[4:0]} +: 32];
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
             6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
@@ -63,8 +69,10 @@ module ka750_literal(
             6'h17: shifter = rbus << word[41:40]; // ASL.SIZ
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h1d: shifter = $signed(mbus) >>> 3;
-            6'h20: shifter = {27'b0,position};
+            6'h20: shifter = word[57:48]==10'h110 ? {27'b0,position} : field_pair[end_index +: 32];
             6'h22: shifter = {26'b0,field_length};
+            6'h23: shifter = field_pair[left_index +: 32];
+            6'h24: shifter = field_pair[{1'b0,field_end} +: 32];
             6'h21: shifter = mm[left_index +: 32];
             6'h2a: shifter = $signed(mbus) >>> (6'd32-{1'b0,position});
             6'h29: shifter = mbus << position;

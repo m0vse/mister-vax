@@ -9,7 +9,7 @@ control_banks: build/control.hex
 	python3 tools/split_store.py $<
 
 INIT_ROWS ?= build/synthetic.rows
-build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py tests/string_image.py tests/multiply_image.py tests/ipr_image.py
+build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py tests/string_image.py tests/multiply_image.py tests/insert_image.py tests/ipr_image.py
 	mkdir -p build
 	python3 -B $< --init > $@
 

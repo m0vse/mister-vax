@@ -500,8 +500,12 @@ indexed CALLG at E795 to C2EF. The next CALLG reaches C282,
 where FFS selects a bit from C9D8. The test checks that BBCC clears it
 before CASEB reaches C813. The following MOVQ copies eight bytes
 from CA1C to C9F8. CALLS and BRW then reach C6FA. The regression checks CLRQ on
-the stack and reaches D905 after MOVQ @4(AP),R5. A longer local run
-stops on the destination of ADDW3 at D999.
+the stack and reaches D905 after MOVQ @4(AP),R5. ADDW3 at D999 stores
+through (R4)+. The bootstrap rereads directory blocks 6–9, opens
+DUABOO.CMD at TU58 block 272 and clears the low seven bits at C9D8
+with INSV. The test verifies the first comment echo on the serial line
+and the byte counts for all 98 reads. A longer local run stops on
+LOCC at C133 while parsing that line.
 This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
@@ -510,6 +514,13 @@ contents nor the bootstrap are included in the CI fixture.
 MOVQ supports PC-relative and displacement-deferred sources with PC-relative or register-pair
 destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
 longword reads, both halves of the destination and combined NZVC flags.
+
+CMT098 pp.215 and 217 describe ADD3 and SUB3 with a memory destination.
+The tests check sized autoincrement, overflow and carry. INSV uses the
+rotator sequences on pp.448–450 for nonempty fields in physical memory.
+The tests cover all 32 starting positions, checking adjacent bits, the
+number of aligned reads and writes, and preservation of NZVC. Register
+destinations and zero-width inserts are still unsupported.
 
 The arithmetic bench covers FFS (CMT098 pp.438–439 and 442–443)
 for nonempty register and memory fields through 32 bits, including

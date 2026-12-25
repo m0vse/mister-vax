@@ -372,6 +372,55 @@ module arithmetic_tb;
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
         end
     endtask
+    task arithmetic_three(input [7:0] op, input [31:0] lhs,rhs, input [3:0] flags);
+        integer n,bytes;
+        reg [31:0] mask,expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={8'h84,8'h50,8'h51,op};
+            ram[2]=0; ram[3]=0; ram[4]='ha55ac33c;
+            cpu.scratch[24]=lhs; cpu.scratch[25]=rhs; cpu.scratch[28]=16;
+            bytes=1<<op[6:5];
+            mask=32'hffffffff>>(32-bytes*8);
+            expected=(ram[4]&~mask) | ((op[1] ? lhs-rhs : lhs+rhs)&mask);
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=~flags;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"arithmetic3 at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || cpu.nzvc!==flags || ram[4]!==expected ||
+               cpu.scratch[28]!==16+bytes || loads!=0 || stores!=1)
+                $fatal(1,"op %h PC %h data %h expected %h R4 %h flags %h",op,pc,ram[4],expected,cpu.scratch[28],cpu.nzvc);
+        end
+    endtask
+    task insert_bits(input [7:0] pos,size);
+        integer n,refs;
+        reg [63:0] mask,expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={size,pos,8'h50,8'hf0};
+            ram[2]='h62; ram[3]=0;
+            {ram[5],ram[4]}=64'h76543210_fedcba98;
+            cpu.scratch[24]='h6c3f87a5; cpu.scratch[26]=16;
+            mask=((64'd1<<size)-1)<<pos;
+            expected=({ram[5],ram[4]}&~mask) | ((64'h6c3f87a5<<pos)&mask);
+            refs=pos+size>32 ? 2 : 1;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hb;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if($test$plusargs("ins") && commit)
+                    $display("%h pc %h mdr %h q %h wb %h va %h",address,pc,cpu.mdr,cpu.q,wbus,cpu.va);
+                if(parity_error!==0 || unsupported===1) $fatal(1,"INSV at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || cpu.nzvc!==4'hb || loads!=refs || stores!=refs ||
+               {ram[5],ram[4]}!==expected)
+                $fatal(1,"INSV pos %d size %d PC %h got %h expected %h flags %h",pos,size,pc,{ram[5],ram[4]},expected,cpu.nzvc);
+        end
+    endtask
     task bit_three(input [7:0] op, input bit memory_dest);
         integer n;
         reg [31:0] mask, expected;
@@ -708,6 +757,17 @@ module arithmetic_tb;
         widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
         widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
         multiply_cases();
+        for(i=0;i<3;i=i+1) begin
+            arithmetic_three(8'h81+(i<<5),-1,1,5);
+            arithmetic_three(8'h81+(i<<5),(1<<((8<<i)-1))-1,1,10);
+            arithmetic_three(8'h83+(i<<5),0,1,9);
+            arithmetic_three(8'h83+(i<<5),1<<((8<<i)-1),1,2);
+        end
+        $display("PASS ADD3/SUB3 byte, word and longword autoincrement destinations and NZVC");
+        for(i=0;i<32;i=i+1) begin
+            insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
+        end
+        $display("PASS INSV memory fields, including crossing writes and preserved flags");
         quad_extra(1,0); quad_extra(1,1); quad_extra(0,0);
         indexed_push(); deferred_bit();
         $display("PASS CVTBL/BW/WL signs, indexed PUSHAB and deferred BBS");

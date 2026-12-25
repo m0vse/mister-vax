@@ -100,7 +100,7 @@ module ka750_flow(
                 branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
             else if (word[63:58]==6'h2d)
                 branch_mask[1:0] = wbus>32 ? 3 : wbus==32 ? 2 : wbus==0 ? 1 : 0;
-            else if (word[24:20]==5'h11)
+            else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
             6'h2d: if (word[57:48]==10'h3a4)
