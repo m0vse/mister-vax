@@ -56,6 +56,7 @@ module ka750_operand(
             8'h00: sizes = {L,W,Q,L,W,B};
             8'h0b: sizes[7:0]={B,W,L,B};
             8'h27: sizes={B,W,B,W,B,W};
+            8'h34: sizes[5:0]={B,B,W};
             8'h38: sizes[7:0]={B,B,B,W};
             8'h2a,8'h2b: sizes[7:0]={B,B,B,W};
             8'h39: sizes[7:0]={B,W,B,W};

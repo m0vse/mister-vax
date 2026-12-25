@@ -154,6 +154,9 @@ module ka750_literal(
         if (format_code==0 && word[57:48]==10'h05c) begin
             // FLOAT.MIC p.282, (MB Q).RL.1
             driven = 1; wbus = {mbus[30:0],q[31]};
+        end else if (format_code==0 && ((word[57:48]==10'h129 && rotate==6'h39) || (word[57:48]==10'h11a && rotate==6'h16))) begin
+            // DECIMAL.MIC p.629, STEPC_Q_M[TEMP8].SR.1 and D_M[TEMP8].SR.1
+            driven = 1; wbus = mbus >> 1;
         end else if (format_code==0 && word[57:48]==10'h0d7) begin
             driven = 1; wbus = q;
         end else if (format_code==0 && word[57:48]==10'h371 && rotate==6'h39) begin

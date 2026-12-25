@@ -1232,7 +1232,35 @@ module decimal_tb;
                 $fatal(1,"probe exit %h count %d NZVC %h prior %h",address,probes,cpu.nzvc,cpu.status.prior_mode);
         end
     endtask
+    task automatic movp_case(input [15:0] src, expected, input [3:0] flags,
+                             input carry);
+    begin
+        reset=1;tick();reset=0;
+        ram[0]='h44440000; ram[1]='h67660334; ram[2]=0; ram[3]=0;
+        ram[31]=32'h76543210;ram[33]=32'h12345678;
+        ram[16]={16'hffff,src};ram[32]='ha5a5a5a5;
+        cpu.scratch[30]=64;cpu.scratch[31]=128;
+        enter('h81e);tick();enter('h817);cpu.nzvc={3'b111,carry};
+        for(n=0;n<200 && address!=='h310;n=n+1) begin
+            if(unsupported || !cpu.present || parity_error) $fatal(1,"MOVP at %h",address);
+            tick();
+        end
+        if(ram[31]!==32'h76543210 || ram[33]!==32'h12345678 ||
+           address!=='h310 || ram[32]!=={16'ha5a5,expected} || cpu.nzvc!==flags ||
+           ram[16]!=={16'hffff,src} || cpu.scratch[24]!==0 || cpu.scratch[25]!==64 ||
+           cpu.scratch[26]!==0 || cpu.scratch[27]!==128)
+            $fatal(1,"MOVP %h result %h NZVC %h R0..3 %h %h %h %h",src,ram[32],cpu.nzvc,
+                   cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+    end
+    endtask
+
     initial begin
+        movp_case('h3d12,'h3d12,9,1);
+        movp_case('h3c12,'h3c12,0,0);
+        movp_case('h0c00,'h0c00,5,1);
+        movp_case('h0d00,'h0c00,4,0);
+        movp_case('h3f12,'h3c12,1,1);
+        movp_case('h3b12,'h3d12,8,0);
         acbf_case('h4140,'h4080,'h4080,'h4100,1);
         acbf_case('h4140,'h4080,'h4080,'h4100,1,0,1,0,16'hfff6);
         acbf_case('h4080,'h4080,'h4080,'h4100,0);
