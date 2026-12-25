@@ -233,7 +233,7 @@ module ka750_literal(
                 8'h79: begin driven = 1; wbus = (word[63] ? sx : xm) | shifter; end
                 8'h7d: begin driven = 1; wbus = (word[63] ? sx : xm) ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
-                8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
+                8'hd9, 8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hd8: begin driven = 1; wbus = ~shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end
                 8'hc9: begin driven = 1; wbus = d | shifter; end

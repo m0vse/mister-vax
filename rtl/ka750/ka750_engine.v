@@ -174,7 +174,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // retired. Other registers, TXDB functions and privilege traps are open.
     wire select_ipr = but_code == 6'h1e && word[30:25] == 6'h10;
     wire ipr_supported = current_mode == 0 &&
-                         (mfpr ? (mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
+                         (mfpr ? (mdr == 32'h3e || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
                           mtpr && ((mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
                                    mdr == 32'h12 ||
@@ -557,6 +557,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && driven && !(((extzv || quad) && rs==6'h31 ||
                  (quad && rs==6'h3d)) && osr[7:4]!=5) &&
                  (word[70:69] == 2 ||
+                 (word[70:69]==1 && rs==2 && mfpr) ||
                  (word[70:69]==1 && rs==1 && (bit_modify || movq || save_sum)) ||
                  (word[70:69] == 1 && (dsize == 2 || arithmetic || move || convert || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
             scratch[r_index] <= word[70:69] == 2 ? wbus :

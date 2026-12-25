@@ -2,7 +2,9 @@
 // CMT098 DEFIN.MIC, INIT.MIC pp.147-149 and MPRCHM.MIC MP.INVALIDATE.TB.
 // A double-entry clear is serialized over the single TB write port.
 // Hold the sequencer and all other registers until the second write.
-module ka750_flow(
+module ka750_flow #(
+    parameter [7:0] HW_REV = 8'hff
+) (
     input wire clk, reset, execute,
     input wire [79:0] word,
     input wire [31:0] pc_after_stream, mbus, rbus, console_data, memscr, status_data, tu58_data,
@@ -68,8 +70,12 @@ module ka750_flow(
     wire alu_driven;
     wire [1:0] signed_sub_cc;
     wire read_aluf = word[77:76]==0 && word[57:48]==10'h37c;
-    assign driven = read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
-    assign wbus = read_aluf ? {alus[0],alkc,30'b0} :
+    // CMT098 pp.878,884. REVLEVEL drives the revision straps on
+    // WBUS while the literal shifter loads the processor type into D.
+    wire revision = op == 6'h11;
+    assign driven = revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign wbus = revision ? {8'b0,HW_REV,16'b0} :
+                  read_aluf ? {alus[0],alkc,30'b0} :
                   add_alkc ? high_result :
                   op == 4 ? status_data :
                   op == 6'h1e ? console_data :
@@ -206,7 +212,7 @@ module ka750_flow(
                     else if (word[57:48] == 10'h2c7)
                         q <= d;
                     else begin
-                        if (word[49] || dr_shift) d <= wbus;
+                        if (word[49] || dr_shift) d <= revision ? alu_bus : wbus;
                         if (shift_q && !word[48] &&
                             (word[62:60] == 4 || word[62:60] == 1))
                             q <= {q[30:0],1'b1};

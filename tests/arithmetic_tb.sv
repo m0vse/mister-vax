@@ -720,6 +720,25 @@ module arithmetic_tb;
                 $fatal(1,"BLB %h low %b PC %h flags %h",op,low,pc,cpu.nzvc);
         end
     endtask
+    task read_sid;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]='h00583edb; // MFPR #62,R8 followed by HALT
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[32]=0;
+            enter('h81e); tick(); enter('h817);
+            n=0;
+            while(address!=='h310 && n<80) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"MFPR SID at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==9 || stores!=0 || loads!=0 || cpu.scratch[32]!==32'h02005eff)
+                $fatal(1,"MFPR SID PC %h R8 %h",pc,cpu.scratch[32]);
+            $display("PASS unpatched MFPR SID");
+        end
+    endtask
     task address_op(input [7:0] op, spec, input [31:0] expected);
         integer n;
         begin
@@ -853,6 +872,7 @@ module arithmetic_tb;
         $display("PASS register and memory bit branches, set/clear, signed bit positions, both outcomes and preserved flags");
         for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
         address_op('h9e,'haf,3);
+        read_sid();
         address_op('h3e,'h62,'h80000008);
         address_op('hde,'ha2,'h80000004);
         $display("PASS BLBS/BLBC both outcomes and MOVA effective addresses without operand reads");

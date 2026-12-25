@@ -93,6 +93,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             replies<=replies+1;
         end
     end
+    reg saw_sid_patch=0;
     reg refetched=0;
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
@@ -580,7 +581,14 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $display("PASS DUABOO START 200 and all 29184 VMB bytes with MSCP registers");
                 while(!(pc=='h3c14 && dut.cpu.native && dut.cpu.commit)) tick();
                 if(dut.cpu.scratch[31]!=='h7400) $fatal(1,"VMB vector table base %h",dut.cpu.scratch[31]);
-                $display("PASS VMB.EXE execution through SCBB setup");
+                while(!(pc=='h3c1a && dut.cpu.native && dut.cpu.commit)) begin
+                    if(address=='h2bf6 && dut.cpu.commit) saw_sid_patch=1;
+                    tick();
+                end
+                tick(); // IRD commits the preceding register write on this edge.
+                if(!saw_sid_patch || dut.cpu.scbb!=='h7400 || dut.cpu.scratch[32]!==32'h020063ff)
+                    $fatal(1,"VMB patch %b SCBB %h SID %h",saw_sid_patch,dut.cpu.scbb,dut.cpu.scratch[32]);
+                $display("PASS VMB.EXE SCBB setup and CON03 patch 2BF6 for MFPR SID");
             end
             $finish;
         end

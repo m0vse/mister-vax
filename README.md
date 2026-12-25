@@ -507,10 +507,14 @@ with INSV. The test verifies the UDA/MSCP boot parameters in the
 register save area at F580 and again after the console executes START 200.
 It checks all 159 reads, 513 bytes of serial echo and every byte of
 VMB.EXE (57 blocks starting at 215, 29,184 bytes loaded at 0200).
-The original program runs to the SCBB setup at 3C14. A longer probe
-stops at MFPR SID at 3C17.
-This path has not yet exercised a real patch
-redirect or reached the BOOT58 prompt.
+VMB sets SCBB to 7400 and reads SID at 3C17. The test requires a
+committed PCS redirect to 2BF6 and R8 = 020063FF. CMT098 pp.856–857,
+878 and 884 describe IPR selection and the independent D and WBUS
+loads. The PROM supplies revision 94, the printed patch specifies 98,
+and the patch loaded from CON03 supplies 99. HW_REV defaults to FF
+as a strap assumption. The synthetic arithmetic test checks unpatched
+MFPR SID without cartridge data. This automatic path bypasses the
+interactive BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
