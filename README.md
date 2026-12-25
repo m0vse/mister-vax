@@ -1378,9 +1378,14 @@ The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every sign
 CMPZV and EXTZV share the zero-extension path on pp.440–445.
 CMPV uses the signed extraction path before the common comparison
 (pp.441,445). Tests compare nine-bit fields in registers and memory,
-including fields crossing into the next register or longword. These instructions
-still need the separate zero-width and full-width paths. CASEB/W/L tests
-cover register and literal limits, table lookup, default dispatch and
+including fields crossing into the next register or longword. Tests also
+cover CMPV and CMPZV with byte, word and longword displacements in both
+PC-relative and register-relative deferred modes. OS.VADD entries 139
+and 13A use 4D6 to read the pointer before fetching the field (p.1109).
+OS.MOD entries 119 and 11A likewise use 4CA to read a longword
+pointer before the sized modify cycle (p.1103). Byte, word and
+longword INC/DEC tests include the @4(AP) mode used by BACKUP.
+CASEB/W/L tests cover register and literal limits, table lookup, default dispatch and
 condition codes (pp.474–475).
 
 EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations

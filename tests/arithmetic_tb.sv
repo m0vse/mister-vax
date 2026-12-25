@@ -39,7 +39,7 @@ module arithmetic_tb;
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.ir==8'h7d ? 24 : (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
-                (cpu.unary && cpu.osr==8'hff) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
+                (cpu.unary && cpu.osr[7] && cpu.osr[4] && cpu.osr[6:5]!=0) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
                 if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
@@ -539,6 +539,30 @@ module arithmetic_tb;
                ram[4]!==limit || ram[5]!==result || cpu.scratch[26]!==1 ||
                cpu.nzvc!=={result[31],result==0,old_count==32'h7fffffff,1'b1})
                 $fatal(1,"memory AOB PC %h index %h Q %h flags %h",pc,ram[5],cpu.q,cpu.nzvc);
+        end
+    endtask
+    // OS.MOD 119/11A. Exercise @4(AP) from BACKUP and the equivalent
+    // PC-relative form. The pointer is always longword sized.
+    task deferred_unary(input [7:0] op, input bit relative);
+        integer n;
+        reg [31:0] mask, expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={8'b0,relative ? 8'd9 : 8'd4,relative ? 8'hbf : 8'hbc,op};
+            ram[2]=0; ram[3]=0; ram[4]=20; ram[5]='h1234ffff;
+            cpu.scratch[36]=12;
+            mask=op[6:5]==0 ? 'hff : op[6:5]==1 ? 'hffff : 'hffffffff;
+            expected=(ram[5]&~mask) | ((ram[5]+(op[0] ? -1 : 1))&mask);
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"deferred INC/DEC at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || loads!==2 || stores!==1 ||
+               ram[4]!==20 || ram[5]!==expected || cpu.scratch[36]!==12 ||
+               cpu.nzvc!==(op[6:5]==2 ? 0 : op[0] ? 8 : 5))
+                $fatal(1,"deferred %h PC %h data %h flags %h",op,pc,ram[5],cpu.nzvc);
         end
     endtask
     task indexed_unary(input [7:0] op);
@@ -1105,6 +1129,36 @@ module arithmetic_tb;
                loads!=(memory_base && width!=0 ? (pos+width>32 ? 2 : 1) : 0) || cpu.scratch[2]!==field)
                 $fatal(1,"field compare mem %b pos %d PC %h value %h expected %h flags %h expected %h",
                        memory_base,pos,pc,cpu.scratch[2],field,cpu.nzvc,flags);
+        end
+    endtask
+    // OS.VADD 139/13A -> 4D6. Fetch a longword pointer, then a
+    // field straddling two longwords. Include a negative displacement.
+    task deferred_field(input bit relative, signed_field, input integer bytes);
+        integer n;
+        reg [7:0] spec;
+        reg [31:0] displacement;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            spec=(bytes==1 ? 8'hb0 : bytes==2 ? 8'hd0 : 8'hf0) |
+                 (relative ? 8'h0f : 8'h02);
+            ram[0]='h44440000;
+            ram[1]={spec,8'd8,8'd28,signed_field ? 8'hec : 8'hed};
+            displacement=relative ? 16-(8+bytes) : -4;
+            ram[2]=bytes==1 ? {16'b0,8'h54,displacement[7:0]} :
+                   bytes==2 ? {8'b0,8'h54,displacement[15:0]} : displacement;
+            ram[3]=bytes==4 ? 'h54 : 0;
+            ram[4]=20; ram[5]='hf0000000; ram[6]='h8;
+            cpu.scratch[26]=20; cpu.scratch[28]='h8f;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"OS.VADD %h at %h",spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11+bytes || stores!=0 || loads!=3 ||
+               cpu.scratch[26]!==20 || cpu.scratch[2]!==(signed_field ? 'hffffff8f : 'h8f) ||
+               cpu.nzvc!==(signed_field ? 8 : 4))
+                $fatal(1,"deferred field %h PC %h loads %d field %h NZVC %h",
+                       spec,pc,loads,cpu.scratch[2],cpu.nzvc);
         end
     endtask
     task deferred_clear;
@@ -2730,6 +2784,15 @@ module arithmetic_tb;
             signed_extract(i[0],28,20,64'hfedc123456789abc);
         end
         $display("PASS EXTV signed single and double longword fields in registers and memory");
+        for(i=0;i<4;i=i+1) begin
+            deferred_unary('h96+i[1],i[0]);
+            deferred_unary('hb6+i[1],i[0]);
+            deferred_unary('hd6+i[1],i[0]);
+            deferred_field(i[0],i[1],1);
+            deferred_field(i[0],i[1],2);
+            deferred_field(i[0],i[1],4);
+        end
+        $display("PASS CMPV/CMPZV PC and GPR displacement deferred, byte through longword");
         deferred_add(); deferred_clear(); crossing_field(0,0); crossing_field(1,0); crossing_field(0,1);
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);

@@ -329,7 +329,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || (mode_offset==10 && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
                                 (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
-                                (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
+                                (mode_offset>=4 && mode_offset<=10 && mov_dest))) ||
                                (stream[7:1]==7'h7a && (mode_offset==13 || write1_mode))) :
                       irdx ? (float_integer && (ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
                                        (mode_offset==8 && stream[3:0]!=15))) ||
@@ -342,7 +342,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
                                  (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)))
                              || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source || mode_offset==13 :
-                                     mode_offset==5 || ((mode_offset==0 || mode_offset==6 || mode_offset==8 || mode_offset==13) && stream[3:0]!=15))) ||
+                                     // OS.VADD entries 139 and 13A (CMT098 p.1109) load a
+                                     // longword pointer for PC and GPR displacement deferred.
+                                     mode_offset==5 || mode_offset==9 || mode_offset==10 ||
+                                     ((mode_offset==0 || mode_offset==6 || mode_offset==8 || mode_offset==13) && stream[3:0]!=15))) ||
                              ((remove_interlocked || remque) && (ird_count==1 || mov_dest || mode_offset==13)) ||
                              ((procedure_call || insert_interlocked || insque) && (ird_count==1 || address_mode || mode_offset==13)) || pushl || low_branch || test_op ||
                              (compare && (ird_count==1 || mov_source || mode_offset==13)) ||
