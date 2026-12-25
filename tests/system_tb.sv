@@ -133,6 +133,36 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     reg vms_ip_poll=0, old_ring_fault=0;
     integer ub_probes=0, init_beats=0, sa_writes=0;
     integer br5_grants=0, br5_vectors=0;
+    integer responses=0, read_words=0;
+    wire extended_run = $test$plusargs("vms_read");
+    wire driver_active = extended_run && sa_writes==8 && dut.running;
+    always @(posedge clk) if(!reset && driver_active && dut.dma_done) begin
+        if(dut.server.state==dut.server.TRANSFER) begin
+            if(responses!=5 || read_words>=256 || disk_sector!=='h26001 ||
+               dut.uda_address!==18'hd0+2*read_words || !dut.uda_write ||
+               dut.packet_data!=={disk_bytes[2*read_words+1],disk_bytes[2*read_words]})
+                $fatal(1,"VMS READ word %d UB %h data %h",read_words,dut.uda_address,dut.packet_data);
+            read_words<=read_words+1;
+        end
+        if(dut.server.state==dut.server.RETURN_RSP) begin
+            if(dut.server.status!==(responses==2 ? 4 : 0))
+                $fatal(1,"VMS response %d status %h",responses,dut.server.status);
+            case(responses)
+                0,1: if(dut.server.opcode!==4) $fatal(1,"expected SCC");
+                2: if(dut.server.opcode!==3 || dut.server.modifier!==1 ||
+                      dut.server.unit_number!==1 || dut.server.unit_reply!==0)
+                       $fatal(1,"expected Next Unit wrap");
+                3: if(dut.server.opcode!==9 || dut.server.unit_number!==0) $fatal(1,"expected ONLINE");
+                4: if(dut.server.opcode!==3 || dut.server.unit_number!==0 ||
+                      dut.server.modifier!==0) $fatal(1,"expected unit status");
+                5: if(dut.server.opcode!==33 || dut.server.buffer_address!=='h010000d0 ||
+                      dut.server.transferred!==512 || read_words!=256)
+                       $fatal(1,"VMS READ %h count %d",dut.server.buffer_address,dut.server.transferred);
+                default: $fatal(1,"unexpected response");
+            endcase
+            responses<=responses+1;
+        end
+    end
     // VMB uses one descriptor per ring. The VMS driver selects 16.
     wire vms_ring = init_beats>=7;
     wire [17:0] beat = vms_ring ? init_beats[17:0]-18'd7 : init_beats[17:0];
@@ -144,7 +174,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if(!reset && LOAD_PCS) begin
         // VMS has cleared the UI750 MAP since VMB's last transfer.
         // TSTW on the IP register initiates a real command-ring poll.
-        if(dut.poll && dut.cpu.mme) begin
+        if(dut.poll && dut.cpu.mme && !driver_active) begin
             if(vms_ip_poll || opcode_pc!=='h801428c6 || dut.memory_address!=='hfff468 ||
                dut.memory_write || dut.memory_lanes!==3 || vms_map!=496)
                 $fatal(1,"unexpected mapped IP poll at %h MAP count %d",opcode_pc,vms_map);
@@ -157,8 +187,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             old_ring_fault<=1;
         end
         if(dut.br5_grant) begin
-            if(!dut.init_irq || dut.uda_vector!=='h1fc || sa_writes!=5+br5_grants ||
-               dut.cpu.ipl>='h15 || br5_grants>=3)
+            if(dut.uda_vector!=='h1fc || dut.cpu.ipl>='h15 ||
+               (driver_active ? !dut.ring_irq :
+                (!dut.init_irq || sa_writes!=5+br5_grants || br5_grants>=3)))
                 $fatal(1,"VMS BR5 grant %d SA writes %d",br5_grants,sa_writes);
             br5_grants<=br5_grants+1;
         end
@@ -268,7 +299,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(disk_file!=0 ? 105000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(extended_run ? 600000000 : disk_file!=0 ? 105000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -1658,6 +1689,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                        ram['h1a5e00>>3][47:0]!==48'h000340000003)
                                         $fatal(1,"VMS MOVQ high %h memory %h",wbus,ram['h1a5e00>>3]);
                                     $display("PASS VMS MOVQ across 80002DFE, write probe and PTE modified before stores");
+                                    if(extended_run) begin
+                                        while(responses<6) tick();
+                                        if(br5_vectors<=3) $fatal(1,"missing MSCP ring interrupt");
+                                        $display("PASS VMS SCC, Next Unit, ONLINE, GET UNIT STATUS and channel 1 READ LBN 26001");
+                                    end
                                 end
                             end
                         end

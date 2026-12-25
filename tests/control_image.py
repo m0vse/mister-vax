@@ -158,6 +158,8 @@ def init_rows():
         0xf7a: u(0xff8, alp=0x364, size=3, misc=3),
         0xf7b: u(0xf89, alp=0x124, rot=22, msrc=18, size=3, but=27),
         0xf89: u(0xf68, op=55, bus=9, alp=0x124, rot=22, msrc=18, size=3, but=30),
+        0xf69: u(0xf40, lit=1, msrc=15, spw=3, rot=0x30, alp=0x124, size=3, data=4, push=1),
+        0xf79: u(0xf68, 0x3c, msrc=5, rot=14, alp=0x370, size=1),
         0xf68: u(0xf18, op=16, spw=3, alp=0x3e4, rot=22, msrc=9, data=240, size=3, but=30),
         0xf6a: u(0xff8, alp=0x364, size=3, misc=3),
         0xf1c: u(0xf86, alp=0x124, rot=22, msrc=9, spw=2, size=3, data=288, but=47),

@@ -255,6 +255,11 @@ zero result indicates exhaustion. BISPSW and BICPSW (MISQUE p.517)
 check mask bits 15–8 before changing the controls and condition codes.
 The invalid-mask cases stop at the reserved operand entry.
 
+The REI tests include a user AST pending on a return from kernel
+mode. IANDE.MIC p.967 posts bit 2 of SISR and recomputes the software
+interrupt level on return to user mode. A return to supervisor mode
+with the same AST level leaves SISR clear.
+
 The next program at 204 executes MOVL R5,R6, MOVL #42,R7 (decimal),
 MOVL #9234ABCD,R8 (hex) and HALT. The bench checks all three results,
 the negative flag in the saved PSL and the serial E/G 8 response. At
@@ -486,6 +491,10 @@ and online media. Next Unit wraps to DU0. The flat image reports
 and no replacement tables. WRITE returns hardware
 write protection. Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
+The UNIBUS buffer descriptor uses bits 17–0 for DMA, reserves bits
+23–18 and selects the adapter channel in bits 31–24 (UNIBUS Port
+Description §5, scan pp.25–26). The current paths have no retained
+data requiring a host purge.
 
 A nonzero vector enables normal interrupts independently of the
 initialization IE bit. For an F-marked descriptor the port checks
@@ -532,6 +541,13 @@ MTPR R0,TBCK at 5430 sets V in physical mode (MPRCHM.MIC pp.862,
 through its two PC-relative operands, result registers and flags.
 At 5480 the bench checks the six DIVP operands and restart state
 before the divisor read (DECIMAL.MIC pp.649–650, 681–682, 956).
+For the longer local driver regression set `VMS_READ=1` on the same
+mounted run. This includes the DIVISOR checks and retains the normal
+timer rate. It allows 600 million cycles for VMS to configure the
+controller, find DU0, bring it online and read LBN 26001 hex through
+channel 1. It compares all 256 DMA words with the mounted sector.
+The public packet tests use synthetic data. No VMS image is in CI.
+
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
 3C byte at 54F8, the normalized magnitude in RTEMP8–11 and one

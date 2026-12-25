@@ -46,6 +46,7 @@ module mscp_tb;
         end
     endtask
     reg [15:0] gus_unit=0, gus_modifier=0;
+    reg [15:0] buffer_high=0;
     task command(input [15:0] op, expected, input integer bytes, start, input bit short_sector);
         integer cmd,rsp;
         begin
@@ -61,7 +62,7 @@ module mscp_tb;
                 ram['h105]=gus_modifier;
             end
             ram['h106]=bytes; ram['h107]=0;
-            ram['h108]='h400; ram['h109]=0;
+            ram['h108]='h400; ram['h109]=buffer_high;
             ram['h10e]=start; ram['h10f]=0;
             ram['h186]='hbad;
             sectors=0;
@@ -204,12 +205,18 @@ module mscp_tb;
         command(33,'h69,512,1,0);
         if(ram['h186]!==8) $fatal(1,"partial byte count");
         bad_address=1;
+        buffer_high='h0104;
+        command(33,'h69,512,1,0);
+        if(sectors!=0 || ram['h186]!==0) $fatal(1,"reserved address bit accepted");
+        buffer_high='h0100; // adapter channel 1, UNIBUS address 400 hex
         ram['h301]='hf00d;
         command(33,0,514,1,0);
         if(sectors!=2 || ram['h186]!==514 || ram['h301]!=='hf00d) $fatal(1,"overrun");
         for(i=0;i<257;i=i+1)
             if(ram['h200+i]!=={pattern(1+i/256,(2*i)%512+1),pattern(1+i/256,(2*i)%512)})
                 $fatal(1,"word %d got %h",i,ram['h200+i]);
+        buffer_high=0;
+        $display("PASS UNIBUS buffer descriptor channel byte and reserved bits");
         bad_address='h10a+slot*4;
         poll=1; tick(); poll=0;
         while(!error) tick();

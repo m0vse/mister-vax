@@ -62,7 +62,10 @@ module ka750_mscp(
                          scc ? 0 : unit_reply!=0 ? 3 : !present ? 16'h23 :
                          online ? 0 : !available ? 4 : gus ? 0 : !read_op ? 16'h2006 :
                          buffer_address[0] ? 16'h29 : byte_count[0] ? 16'h49 :
-                         |buffer_address[31:18] ? 16'h69 :
+                         // UNIBUS Port Description §5 (scan p.25). The top
+                         // byte selects an adapter channel. DMA is uncached,
+                         // so no purge is required for repeated access.
+                         |buffer_address[23:18] ? 16'h69 :
                          lba>=blocks ? 16'h1c01 :
                          {9'b0,byte_count} > {blocks-lba,9'b0} ? 16'h0c01 : 0;
     wire [3:0] after_command = read_op && check_status==0 && byte_count!=0 ? SECTOR : RSP_HI;

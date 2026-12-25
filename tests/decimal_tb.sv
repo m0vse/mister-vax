@@ -329,7 +329,7 @@ module decimal_tb;
     endtask
     // IANDE.MIC pp.968–969. Save the outgoing mode's SP after popping
     // the frame and select the target stack from the new PSL.
-    task return_mode(input [1:0] from_mode, input [1:0] to_mode);
+    task return_mode(input [1:0] from_mode, input [1:0] to_mode, input bit pending=0);
         integer slot;
         begin
             reset=1; tick(); reset=0;
@@ -342,7 +342,8 @@ module decimal_tb;
             cpu.status.interrupt_stack=0;
             cpu.status.ipl=0;
             cpu.status.mode=from_mode;
-            cpu.status.ast_level=4;
+            cpu.status.ast_level=pending ? 3 : 4;
+            cpu.scratch[15]=0;
             for(n=0;n<100 && address!=='h310;n=n+1) begin
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
                     $fatal(1,"REI %d to %d at %h",from_mode,to_mode,address);
@@ -351,6 +352,9 @@ module decimal_tb;
             if(address!=='h310 || pc!==66 || cpu.status.mode!==to_mode ||
                cpu.scratch[38]!==(from_mode==to_mode ? 392 : 128+32*to_mode))
                 $fatal(1,"REI %d to %d PC %h SP %h exit %h",from_mode,to_mode,pc,cpu.scratch[38],address);
+            if(cpu.scratch[15]!==((pending && to_mode==3) ? 4 : 0) ||
+               cpu.software_level!==((pending && to_mode==3) ? 2 : 0))
+                $fatal(1,"REI AST SISR %h software level %d",cpu.scratch[15],cpu.software_level);
             for(slot=0;slot<4;slot=slot+1)
                 if(cpu.scratch[40+slot]!==(slot==from_mode ? 392 : 128+32*slot))
                     $fatal(1,"REI stack %d changed to %h",slot,cpu.scratch[40+slot]);
@@ -857,6 +861,7 @@ module decimal_tb;
         interval_interrupt();
         interrupt_mode(1); interrupt_mode(2); interrupt_mode(3);
         $display("PASS nonkernel software interrupts preserve each process SP and return through REI");
+        return_mode(0,2,1); return_mode(0,3,1);
         return_mode(0,1); return_mode(1,2); return_mode(2,3); return_mode(3,3);
         $display("PASS REI kernel, executive, supervisor and user stack selection");
         return_frame('h041c0005,'h310);
