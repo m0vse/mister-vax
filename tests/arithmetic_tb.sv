@@ -653,14 +653,15 @@ module arithmetic_tb;
                 $fatal(1,"PUSHA %h PC %h SP %h data %h flags %h",op,pc,cpu.scratch[38],ram[4],cpu.nzvc);
         end
     endtask
-    task shift_long(input signed [7:0] amount, input signed [31:0] value);
+    task shift_long(input bit memory_dest, input signed [7:0] amount, input signed [31:0] value);
         integer n;
         reg signed [63:0] wide;
         reg [3:0] flags;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]='h53525178; ram[2]=0; ram[3]=0;
+            ram[1]=memory_dest ? 'hab525178 : 'h53525178; ram[2]=memory_dest ? 4 : 0; ram[3]=0;
+            cpu.scratch[35]=12; ram[4]='hdeadbeef;
             cpu.scratch[25]={24'had1234,amount}; cpu.scratch[26]=value;
             cpu.scratch[27]='hdeadbeef;
             enter('h81e); tick(); enter('h817);
@@ -674,8 +675,8 @@ module arithmetic_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"ASHL at %h",address);
                 tick(); n=n+1;
             end
-            if(address!=='h310 || pc!==10 || cpu.nzvc!==flags ||
-               cpu.scratch[27]!==wide[31:0] || loads!=0 || stores!=0)
+            if(address!=='h310 || pc!==(memory_dest ? 11 : 10) || cpu.nzvc!==flags ||
+               (memory_dest ? ram[4] : cpu.scratch[27])!==wide[31:0] || loads!=0 || stores!=memory_dest)
                 $fatal(1,"ASHL %d %h PC %h R3 %h expected %h NZVC %b expected %b at %h",
                        amount,value,pc,cpu.scratch[27],wide[31:0],cpu.nzvc,flags,address);
         end
@@ -787,6 +788,50 @@ module arithmetic_tb;
             end
             if(address!=='h310 || pc!==(op[0]!=low ? 11 : 9) || cpu.nzvc!==4'ha)
                 $fatal(1,"BLB %h low %b PC %h flags %h",op,low,pc,cpu.nzvc);
+        end
+    endtask
+    task physical_vector;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            cpu.flow.va=19;
+            cpu.mme=1;
+            ram[4]='h800054c1;
+            enter('heea);
+            for(n=0;n<30 && address!=='heec;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || cpu.present!==1)
+                    $fatal(1,"READ.PHY at %h",address);
+                tick();
+            end
+            if(address!=='heec || cpu.mdr!==ram[4] || loads!=1 || stores!=0 || cpu.va!==19)
+                $fatal(1,"READ.PHY at %h MDR %h VA %h",address,cpu.mdr,cpu.va);
+            $display("PASS physical SCB vector read with mapping enabled");
+        end
+    endtask
+    task rollback;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // Stop between OS microinstructions as a fault would. Save
+            // R2+4 then R3-1, and run IE.RBS.RBACK to its return.
+            cpu.scratch[26]=100; cpu.scratch[27]=77;
+            cpu.rnum=2; cpu.operands.count=2; cpu.operands.size=2; cpu.operands.size_known=1;
+            enter('h4d3); tick();
+            cpu.rnum=3; cpu.operands.size=0;
+            enter('h144); tick();
+            if(cpu.scratch[26]!==104 || cpu.scratch[27]!==76)
+                $fatal(1,"backup setup %h %h",cpu.scratch[26],cpu.scratch[27]);
+            enter('hed0);
+            for(n=0;n<12 && address!=='hf75;n=n+1) begin
+                if(!commit || parity_error!==0 || unsupported===1)
+                    $fatal(1,"RBS at %h",address);
+                tick();
+            end
+            if(address!=='hf75 || cpu.scratch[26]!==100 || cpu.scratch[27]!==77 ||
+               cpu.rnum!==3 || cpu.step_count!==0)
+                $fatal(1,"rollback %h R2 %h R3 %h RNUM %h count %h",address,
+                       cpu.scratch[26],cpu.scratch[27],cpu.rnum,cpu.step_count);
+            $display("PASS RBS replay of longword increment and byte decrement");
         end
     endtask
     task cache_ipr(input [7:0] ipr,input [31:0] value);
@@ -952,8 +997,9 @@ module arithmetic_tb;
         push_address('h9f); push_address('h3f); push_address('hdf);
         $display("PASS PUSHAB/W/L PC-relative address and longword stack write");
         for(i=-128;i<=127;i=i+1) begin
-            shift_long(i,0); shift_long(i,1); shift_long(i,-1);
-            shift_long(i,'h81234567); shift_long(i,'h40000000);
+            shift_long(1,i,'h81234567);
+            shift_long(0,i,0); shift_long(0,i,1); shift_long(0,i,-1);
+            shift_long(0,i,'h81234567); shift_long(0,i,'h40000000);
         end
         $display("PASS ASHL all 256 signed byte counts with NZVC");
         directory_op('h00000331,12,'hdeadbeef,4'hb);
@@ -984,6 +1030,8 @@ module arithmetic_tb;
         indexed_deferred(0);
         indexed_deferred(1);
         $display("PASS MNEG, ROTL and indexed deferred TSTL/MOVL");
+        physical_vector();
+        rollback();
         read_sid();
         cache_ipr('h25,'1);
         cache_ipr('h25,0);

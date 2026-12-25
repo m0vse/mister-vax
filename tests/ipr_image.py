@@ -6,7 +6,7 @@ def ipr_program(u):
     rows = {
         0x1de: u(0x140, msrc=18, size=3, alp=0x165, data=0x36 << 3, but=6),
         0x140: u(1, but=1),
-        0x144: u(1, 0x25, spw=2, size=3, rot=0x1c, data=0x33 << 3, alp=0x3c0, but=1),
+        0x144: u(1, 0x25, msrc=20, spw=2, size=3, rot=0x1c, data=0x33 << 3, alp=0x3c0, but=1),
         0x145: u(1, 0x20, msrc=23, size=3, rot=0x20, data=0x36 << 3, alp=0x164, but=1),
         0x146: u(1, 0x25, msrc=23, size=3, rot=0x20, data=0x33 << 3, alp=0x150, but=1),
         0x147: u(1, 0x25, msrc=23, size=2, data=(0x36 << 3) | 4, alp=0x24, but=1),
@@ -29,6 +29,16 @@ def ipr_program(u):
         0x393: u(0xd9d, msrc=1, spw=3, data=0x36 << 3, alp=0x3a4),
         0xd9d: u(0xdc0, msrc=18, alp=0x124, rot=0x16, but=8),
         # CMT098 pp.860–861 and 876. IPL, RXCS/TXCS and SCBB.
+        0xeea: u(0xeec, 7, bus=0, alp=0x364),
+        0xeec: u(0xef0, spw=2, msrc=18, rot=22, alp=0x124, data=5<<3, but=9),
+        # IE.RBS.RBACK. Save the depth and rewind for FIFO replay.
+        0xed0: u(0xf5a, msrc=30, spw=2, alp=0x364, but=46, push=1),
+        0xf5a: u(0xf74, 8, data=55<<3, rot=15, alp=0x370),
+        0xf74: u(0xf04, msrc=28, spw=3, alp=0x364, but=46),
+        0xf04: u(0xf74, spw=2, data=51<<3, rot=15, alp=0x3d0, but=12),
+        0xf06: u(0xf74, spw=2, data=51<<3, rot=15, alp=0x3c0, but=12),
+        0xf75: u(2, but=2),
+        0xf5b: u(2, but=2),
         # CADR and MCESR use MEMSCAR selectors 6 and 8.
         0xde5: u(0xe40, rot=2, alp=0x380, data=54<<3, but=10),
         0xe41: u(0x87b, lit=1, rot=55, alp=0x372, data=64, push=1),

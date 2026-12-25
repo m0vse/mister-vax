@@ -64,6 +64,7 @@ module ka750_literal(
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};
+            6'h12: shifter = {mbus[31:16],16'b0};
             6'h13: shifter = {mbus[31:8],8'b0};
             6'h16: shifter = 0;
             6'h17: shifter = rbus << word[41:40]; // ASL.SIZ
@@ -152,6 +153,8 @@ module ka750_literal(
             driven = 1; wbus = mbus & q;
         end else if (format_code == 0 && word[57:48] == 10'h03c) begin
             driven = 1; wbus = ~mbus & rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h038) begin
+            driven = 1; wbus = mbus & ~rbus;
         end else if (format_code == 0 && word[57:48] == 10'h0b8) begin
             driven = 1; wbus = mbus & ~q;
         end else if (format_code == 0 && word[57:48] == 10'h0a4) begin

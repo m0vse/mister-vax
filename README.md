@@ -541,8 +541,23 @@ VMB disables cache hits with MTPR CADR and clears MCESR using the
 paths in MPRCHM.MIC pp.861,869–871. The cartridge regression checks
 each of 507,904 longword clears and subsequent reads from 010000
 through 1FFFFF. The next controller probe at F22000 faults and takes
-the loaded PCS bus-error path via 2B4B to 2B6D (FANDLE.MIC pp.925–929).
-Recovery from the machine check remains open. Public CI exercises
+the loaded PCS bus-error path via 2B4B to 2B6D (IANDE.MIC pp.925–929).
+The CPU reads the physical vector at 7404, builds the machine-check
+frame in external memory and enters VMB at 54C0. The bench checks the
+frame length, code, failing address, PC values, MCESR and PSL for each
+of 15 absent slots through F3E000. It requires VMB to restore SP and
+clear the error before returning from the scan. Some memory status
+fields still read zero. This covers the interrupt-stack path used by
+VMB (CMT098 pp.915–917,932–934), not general exception handling.
+
+DC616 replays six register backup entries in insertion order after the
+pointer is cleared (EK-KA750-TD-002 §2.6.4.5). Public tests exercise
+mixed autoincrement and autodecrement rollback, physical vector reads
+with mapping enabled and all byte shift counts for ASHL to a
+byte-displacement destination (CMT098 pp.240,1110–1111). An extended
+cartridge trace reaches DIVL2 R1,R0 at 3EB3, still unsupported.
+
+Public CI also exercises
 CADR disable and enable, all 1024 invalidations in order and selective
 clears of the bus and translation error bits without the cartridge.
 

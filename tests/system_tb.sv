@@ -97,14 +97,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     // remainder with CLRQ and CMPL (R0)+,(R0)+ before probing slot 1.
     integer zero_words=0, checked_words=0;
     reg absent_controller=0;
+    wire [31:0] opcode_pc = dut.cpu.pcback - 32'd2;
+    integer machine_checks=0;
     always @(posedge clk) if(!reset && LOAD_PCS) begin
-        if(dut.cpu.pcback=='h54de && wr && !busy) begin
+        if(opcode_pc=='h54de && wr && !busy) begin
             if(location[20:0]!==('h2000+(zero_words>>1)) || payload!==0 ||
                lanes!==(zero_words[0] ? 8'hf0 : 8'h0f))
                 $fatal(1,"CLRQ word %d addr %h data %h",zero_words,location,payload);
             zero_words<=zero_words+1;
         end
-        if(dut.cpu.pcback=='h54e0 && rd && !busy && !dut.cpu.prefetch) begin
+        if(opcode_pc=='h54e0 && rd && !busy && !dut.cpu.prefetch) begin
             if(dut.memory_address!==('h10000+4*checked_words) ||
                ram[location[17:0]][32*checked_words[0]+:32]!==0)
                 $fatal(1,"CMPL word %d addr %h",checked_words,dut.memory_address);
@@ -112,6 +114,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         end
         if(dut.memory_request && dut.memory_address=='hf22000 && dut.memory_fault)
             absent_controller<=1;
+        // Slot zero also reaches this handler by a normal branch.
+        if(absent_controller && pc=='h54c0 && dut.cpu.native && dut.cpu.commit) begin
+            if(dut.cpu.scratch[38]!=='h85bc || !dut.cpu.bus_error ||
+               ram['h85bc>>3][63:32]!==40 || ram['h85c0>>3][31:0]!==2 ||
+               ram['h85c4>>3][63:32]!==('hf22000+machine_checks*'h2000) ||
+               ram['h85c8>>3][31:0]!=='h5424 || ram['h85e4>>3][63:32]!==8 ||
+               ram['h85e8>>3]!=={machine_checks==0 ? 32'h041e0000 : 32'h041f0000,32'h5421})
+                $fatal(1,"VMB machine check frame for slot %d",machine_checks+1);
+            machine_checks<=machine_checks+1;
+        end
     end
     reg saw_sid_patch=0;
     integer cleared=0;
@@ -124,7 +136,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             'hf20008: if(!dut.memory_write && dut.memory_read_data==='hffff) csr_seen[2]<=1;
         endcase
     end
-    always @(posedge clk) if(!reset && wr && !busy && dut.cpu.pcback=='h3c97 && dut.cpu.ir=='h2c) begin
+    always @(posedge clk) if(!reset && wr && !busy && opcode_pc=='h3c97 && dut.cpu.ir=='h2c) begin
         if(location[20:0]!==cleared>>3 || lanes!==(cleared[2] ? 8'hf0 : 8'h0f))
             $fatal(1,"MOVC5 DDR3 offset %h location %h lanes %h",cleared,location,lanes);
         cleared<=cleared+4;
@@ -645,6 +657,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                    zero_words!=507904 || checked_words!=507904 || !dut.cpu.cache_disabled)
                     $fatal(1,"VMB zero %d check %d VA %h absent %b",zero_words,checked_words,dut.cpu.va,absent_controller);
                 $display("PASS VMB 507904 longword writes and reads, F22000 bus error and PCS handler");
+                while(!(pc=='h54da && dut.cpu.native && dut.cpu.commit)) tick();
+                if(machine_checks!=15 || dut.cpu.bus_error || dut.cpu.scratch[38]!=='h85f0 ||
+                   dut.cpu.scratch[28]!=='hf40000)
+                    $fatal(1,"VMB scan checks %d R4 %h",machine_checks,dut.cpu.scratch[28]);
+                $display("PASS VMB recovery through 15 machine checks and controller scan");
             end
             $finish;
         end

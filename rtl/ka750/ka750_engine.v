@@ -177,7 +177,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // MTPR uses two OS.RED cycles followed by a no-load dispatch.
     // Check the complete IPR number and source after both reads have
     // retired. Other registers, TXDB functions and privilege traps are open.
-    wire select_ipr = but_code == 6'h1e && word[30:25] == 6'h10;
+    wire mode_vector = but_code == 6'h1e && word[30:25] == 6'h10;
+    wire select_ipr = mode_vector && (mfpr || mtpr) && ms==18;
     wire ipr_supported = current_mode == 0 &&
                          (mfpr ? (mdr == 32'h3e || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
@@ -225,7 +226,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // advancing the operand count (CMT098 pp.1092–1095).
                       but_code==7 && (move || negate || test_op || arithmetic || locc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call) ? mode_offset>=5 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
-                      ashl && but_code == 6 ? register_operand :
+                      ashl && but_code == 6 ? write1_mode :
                       emul && but_code==6 ? (ird_count==1 ? mov_source :
                           (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || mode_offset==8) :
                       locc && but_code==6 ? (ird_count==0 ? mov_source : address_mode || mode_offset==13) :
@@ -330,7 +331,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // needs the original VA byte offset (EK-KA750-TD-002 scan p.195).
     // READ.LONG.MOD and WRITE.LONG also use that aligned address.
     // The latter writes on the same microcycle as the next IRD1.
-    wire aligned_read = word[24:20] == 5'h11 || word[24:20] == 5'h15;
+    // IANDE.MIC p.912 reads the physical SCB vector independently
+    // of the current mode, translation state and instruction data size.
+    wire read_physical = word[77:76]!=3 && word[24:20]==0;
+    wire aligned_read = read_physical || word[24:20] == 5'h11 || word[24:20] == 5'h15;
     wire aligned_write = word[24:20] == 5'h19;
     wire aligned_access = aligned_read || aligned_write;
     wire read_modify = word[24:20] == 5'h14;
@@ -366,9 +370,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 pp.440–443. Widths zero and 32 need separate paths.
     wire missing_field_path = (zero_field || insert_field) && !aligned_read && but_code == 6'h37 &&
                               (flow_mask[0] || (flow_mask[1] && !find_set && !insert_field));
-    assign unsupported = missing_field_path || (aligned_access && mme) ||
+    assign unsupported = missing_field_path || (aligned_access && !read_physical && mme) ||
                          (unsupported_memory && !needs_split) || ((probe || read_modify) && mme) || ((available || !stream_op) && !recognized);
-    wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
+    wire mapped = mme && !read_physical && (bus_op == 5'h10 || bus_op == 5'h18);
     wire tb_ready, modified, trap;
     wire [1:0] hits, tag_fault;
     wire [2:0] data_fault;
@@ -439,7 +443,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             end
         end
     end
-    wire execute_enable = run && recognized && !((probe || read_modify || aligned_access) && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
+    wire execute_enable = run && recognized && !((probe || read_modify || (aligned_access && !read_physical)) && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
@@ -496,7 +500,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
     // CMT098 scan pp.79,510-511. BUT/UVCTR=1E. Physical PRB.WR
     // asserts all four probe bits. Mapped probes require access checks.
-    assign branch_mask = select_ipr ? {12'b0,current_mode} :
+    wire [1:0] rbs_status;
+    wire rbs_output = word[77:76]!=3 && (ms==5'h1c || ms==5'h1e);
+    assign branch_mask = but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
+                         select_ipr ? {12'b0,current_mode} :
+                         mode_vector ? {11'b0,interrupt_stack,current_mode} :
                          but_code == 6'h0f ? {13'b0,fpd} :
                          but_code == 6'h1e && probe && !mme ? 14'hf :
                          but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
@@ -527,6 +535,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     initial for (slot=0;slot<56;slot=slot+1) scratch[slot]=32'b0;
     wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
     reg [3:0] rnum;
+    wire [3:0] rbs_data, rbs_register;
+    ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit), .fetch(decode),
+        .clear_pointer(rs==6'h37), .ms(word[77:76]==3 ? 5'b0 : ms),
+        .rnum(rnum), .size(dsize), .status(rbs_status), .value(rbs_data),
+        .restored_register(rbs_register));
     wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} :
                         (rs == 6'h33 || rs == 6'h31) ? {2'b01,rnum} :
                         (rs == 6'h3f || (quad && rs==6'h3d)) ? {2'b01,rnum+4'd1} :
@@ -539,7 +552,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if(reset) begin pcback <= 0; fpd <= 0; end
         else if(commit) begin
-            if(native) pcback <= pc;
+            // IANDE.MIC subtracts two from PCBACK for the restart PC.
+            if(native) pcback <= pc + 32'd2;
             if(word[77:76]!=3 && word[75:71]==5'h1d) fpd <= 1;
             if(word[77:76]!=3 && word[75:71]==5'h1c) fpd <= 0;
         end
@@ -560,6 +574,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (commit && decode) rnum <= stream[11:8];
+        else if (commit && rbs_output && ms==5'h1c) rnum <= rbs_register;
         else if (commit && operand) rnum <= stream[3:0];
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
         if (commit && driven && word[70:69] == 3)
@@ -733,12 +748,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // Resolve IDEP only in the datapath. Long literals repurpose the
     // size bits as data, and control store parity covers the raw word.
     wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],stream_size,word[39:0]};
+    wire [31:0] flow_wbus;
+    wire flow_driven;
+    assign wbus = rbs_output ? {28'b0,rbs_data} : flow_wbus;
+    assign driven = rbs_output || flow_driven;
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:4],nzvc}),
         .tu58_data(tu58_data),
-        .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
-        .driven(driven), .va(va), .d(d), .q(q), .step_count(step_count), .flag1(flag1),
+        .but_code(but_code), .commit(commit), .wbus(flow_wbus), .long_literal(long_literal),
+        .driven(flow_driven), .va(va), .d(d), .q(q), .step_count(step_count), .flag1(flag1),
         .branch_mask(flow_mask), .clear_cache(clear_cache), .clear_tb(clear_tb),
         .tb_address(tb_address));
     ka750_status status(
