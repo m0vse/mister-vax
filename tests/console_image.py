@@ -307,9 +307,9 @@ def start_program(u):
         **{base+10: u(dst, 0x25, msrc=23, spw=3, rot=32, alp=0x150, size=3, data=0x33 << 3)
            for base,dst in ((0x100,0x496),(0x150,0x4dd))},
         **{base+11: u(dst, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3)
-           for base,dst in ((0x100,0x48a),(0x150,0x4db))},
+           for base,dst in ((0x100,0x4ba),(0x150,0x4db))},
         **{src: u(dst, bus=0x10, spw=2, msrc=21, rot=28, alp=0x3d0, size=2, data=0x33 << 3)
-           for src,dst in ((0x48a,0x49a),(0x4db,0x4dc))},
+           for src,dst in ((0x4ba,0x49a),(0x4db,0x4dc))},
         **{src: u(dst, bus=0x10, msrc=18, alp=0x125, rot=22, size=2)
            for src,dst in ((0x496,0x49a),(0x4dd,0x4dc))},
         0x49a: u(0x10e, 0x25, msrc=18, size=3, data=0x36 << 3, alp=0x24),
@@ -340,6 +340,8 @@ def start_program(u):
         0x151: u(0x4d3, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
         0x4d3: u(1, spw=2, msrc=21, rot=28, alp=0x3d0, size=3, data=0x33 << 3, but=1),
         0x494: u(1, bus=0x10, msrc=18, spw=3, alp=0x125, rot=22, size=3, but=1),
+        0x1bf: u(0, msrc=18, spw=1, rot=57, alp=0x13c, size=3, data=(51<<3)|2, but=4),
+        0x1af: u(0, 0x2e, rot=2, alp=0x380, size=3, data=(54<<3)|2, bus=24, but=4),
         0x1d0: u(0, msrc=18, spw=1, rot=22, alp=0x130, size=3, data=(51<<3)|1, but=4),
         0x1cf: u(0, 0x2e, alp=0x380, size=3, data=(54<<3)|1, bus=24, but=4),
         # OS.QRED register pair. Save the low half before advancing RNUM.
@@ -488,6 +490,18 @@ def start_program(u):
         # branching on the signed count and checking discarded sign bits.
         0x92: u(0x140, msrc=18, spw=2, rot=0x2f, alp=0xc7, data=3<<3, but=6, push=1),
         0x93: u(0x43e, 0x27, msrc=2, spw=3, lit=1, rot=0x3d, alp=0x2c7, data=32, but=0x19),
+        # INTLOG.MIC pp.240–244. ASHQ counts -31 through +31.
+        0x43f: u(0x480, msrc=3, rot=0x39, alp=0x120, but=55),
+        0x480: u(0x47f, 46, misc=12, msrc=2, rot=35, alp=0x372, size=3, data=9, bus=26),
+        0x47f: u(0x484, 34, spw=2, rot=22, alp=0x324, size=3, data=49<<3),
+        0x484: u(0, 46, spw=2, msrc=2, rot=42, alp=0x370, size=2, data=61*8+2, bus=26, but=4),
+        0x482: u(0x489, 46, misc=12, spw=2, msrc=1, rot=41, alp=0x370, size=3,
+                 data=49*8+1, bus=26, but=55),
+        0x489: u(0x48d, 34, msrc=2, rot=35, alp=0x371, data=8, but=27),
+        0x48b: u(0x1e5, 35, msrc=2, rot=22, alp=0x125),
+        **{a: u(0x498, msrc=2, rot=42, alp=op, but=41) for a,op in ((0x48d,0x370),(0x48f,0x360))},
+        **{a: u(dst, 46, spw=2, alp=0x2c7, size=2, data=61*8+2, bus=26, but=but)
+           for a,dst,but in ((0x498,0,4),(0x499,0x447,0))},
         0x43e: u(0x478, msrc=3, rot=0x39, alp=0x120, but=0x37),
         0x478: u(0x3f9, 0x2e, msrc=2, spw=2, rot=0x2a, alp=0x370, data=(49<<3)|1, bus=26, size=3, but=4),
         0x479: u(0x478, lit=1, rot=0x3b, data=33, alp=0x364),

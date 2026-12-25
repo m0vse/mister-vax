@@ -140,6 +140,9 @@ module ka750_literal(
         end else if ((format_code == 0 && word[57:48] == 10'h0c7) ||
                      (format_code <= 1 && word[57:48] == 10'h2c7)) begin
             driven = 1; wbus = q;
+        end else if (format_code == 0 && word[57:48] == 10'h13c) begin
+            // INTLOG.MIC p.210 selects all ones on the shifter for MCOM.
+            driven = shift_valid; wbus = ~mbus & shifter;
         end else if (format_code == 0 && word[57:48] == 10'h118) begin
             driven = 1; wbus = (mbus + shifter) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h170) begin

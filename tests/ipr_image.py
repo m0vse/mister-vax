@@ -10,6 +10,8 @@ def ipr_program(u):
         0x145: u(1, 0x20, msrc=23, size=3, rot=0x20, data=0x36 << 3, alp=0x164, but=1),
         0x146: u(1, 0x25, msrc=23, size=3, rot=0x20, data=0x33 << 3, alp=0x150, but=1),
         0x147: u(1, 0x25, msrc=23, size=2, data=(0x36 << 3) | 4, alp=0x24, but=1),
+        0x14a: u(0x4da, 0x25, msrc=23, spw=3, rot=32, alp=0x150, size=3, data=51<<3),
+        0x4da: u(0x4dc, size=2, bus=16),
         0x148: u(1, 0x25, data=0x33 << 3, alp=0x3e4, rot=0x16, but=1),
         0x221: u(0, 0x2e, data=(0x31 << 3) | 2, spw=1, size=3, alp=0x370,
                  rot=0x16, bus=0x1a, but=4),

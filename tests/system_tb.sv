@@ -333,16 +333,22 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $fatal(1,"MSCP response %h for %h",ram['h9c8>>3],code);
         end
     endtask
-    task disk_block(input [31:0] expected_lba_disk);
-        integer b;
+    task disk_block(input [31:0] expected_lba_disk, input integer destination, bytes);
+        integer b, prior_reads;
+        reg [7:0] expected_bytes[0:1023];
         begin
+            prior_reads=disk_reads;
             end_packet('ha1,0);
-            if(disk_sector!==expected_lba_disk || ram['h9d0>>3][31:0]!==512)
+            if($fseek(disk_file,expected_lba_disk*512,0)!=0 ||
+               $fread(expected_bytes,disk_file,0,bytes)!=bytes)
+                $fatal(1,"VMB expected disk bytes");
+            if(disk_reads-prior_reads!=bytes/512 || disk_sector!==expected_lba_disk+bytes/512-1 ||
+               ram['h9d0>>3][31:0]!==bytes)
                 $fatal(1,"VMB disk read %h count %h",disk_sector,ram['h9d0>>3]);
-            for(b=0;b<512;b=b+1)
-                if(ram[('h50018+b)>>3][8*(b%8)+:8]!==disk_bytes[b])
+            for(b=0;b<bytes;b=b+1)
+                if(ram[(destination+b)>>3][8*((destination+b)%8)+:8]!==expected_bytes[b])
                     $fatal(1,"VMB disk %h mismatch at byte %d",disk_sector,b);
-            $display("PASS VMB READ LBN %h, all 512 bytes at 50018",disk_sector);
+            $display("PASS VMB READ LBN %h, all %0d bytes at %h",expected_lba_disk,bytes,destination);
         end
     endtask
     task tick;
@@ -810,8 +816,10 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $display("PASS VMB SET CONTROLLER CHARACTERISTICS and ONLINE");
                 if(disk_file) begin
                     if(ram['h9e8>>3][31:0]!==disk_size/512) $fatal(1,"ONLINE capacity");
-                    disk_block(1);
-                    disk_block('h25ff6);
+                    disk_block(1,'h50018,512);
+                    disk_block('h25ff6,'h50018,512);
+                    disk_block('h25ff9,'h8600,512);
+                    disk_block('h25fce,'h503ec,1024);
                 end
             end
             $finish;
