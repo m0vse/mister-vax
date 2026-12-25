@@ -1111,13 +1111,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && driven && word[30:26]==0) psw_controls <= wbus[7:4];
     end
 
+    // CMT098 pp.212,457. A plain IRD1 has neither an ALU result
+    // nor a condition-code operation. The previous store has
+    // already recorded its flags, even if XB needed another cycle.
+    wire dispatch_only = native && word[57:48]==10'h364 && word[30:25]==6'h02 &&
+                         word[24:20]==7 && word[32:31]==0;
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         // SET V is a control strobe and does not drive WBUS.
         else if (commit && (((ashl || ashq || multiply || divide || ediv || float_integer) && native) || mtpr || ir==8'h2f ||
                             (divp && word[32:25]==8'h47)) &&
                  word[30:25]==6'h07) nzvc[1] <= 1;
-        else if (commit && driven) begin
+        else if (commit && driven && !dispatch_only) begin
             if (word[30:25] == 0 || word[30:25] == 1 || word[30:25] == 5) nzvc <= wbus[3:0];
             // CMT098 CHARTS.MIC p.50 note 2 and FLOAT.MIC p.269.
             // Low word holds sign and exponent. When that word ties,

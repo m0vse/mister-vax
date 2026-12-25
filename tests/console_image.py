@@ -287,7 +287,7 @@ def start_program(u):
         0x831: imm(0x81a, 0, msrc=12, spw=3, push=1),
         0x81a: u(1, but=3),
         0x832: u(0x722),
-        0x722: u(0, but=4),
+        0x722: u(0x3f9, alp=0x364, size=3, but=4),
         # OS.RED sources, then MOVL to register and next IRD1.
         # Register destinations for ADDL2/3 and SUBL2/3.
         0x237: u(0, msrc=18, spw=1, size=3, data=(0x33 << 3) | 1, alp=0x10, but=4),

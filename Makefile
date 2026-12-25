@@ -41,6 +41,7 @@ init: $(INIT_ROWS)
 	vvp build/mapping +fetch_invalid
 	vvp build/mapping +fetch_jsb
 	vvp build/mapping +fetch_bsbw
+	vvp build/mapping +push_flags
 	vvp build/mapping +fetch_denied
 	vvp build/mapping +read_fault
 	vvp build/mapping +modify_fault

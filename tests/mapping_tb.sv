@@ -24,7 +24,7 @@ module mapping_tb;
     // After MAPEN the byte there must come from a different frame.
     integer stores, n, walks, fills, fetches, misses;
     reg [31:0] held;
-    bit fetch_bsbw, fetch_jsb, fetch_call, xb_invalid, xb_length, fetch_fault, fetch_denied;
+    bit push_flags, fetch_bsbw, fetch_jsb, fetch_call, xb_invalid, xb_length, fetch_fault, fetch_denied;
     bit read_fault, modify_fault, invalid_page, length_fault;
     integer fault_walks;
     reg [31:0] fault_va;
@@ -47,9 +47,10 @@ module mapping_tb;
         // to byte 1 of the longword, even though the CMI beat is aligned.
         'h8008: data='h44050351;
         'h800c: data='h65d000b3; // MOVL (R5),(R6), then HALT
-        'h8010: data=fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
-        'h8014: data=fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
-        'h8018: data='hffffff80;
+        // MOVL #1,R2 then PUSHL R1 at the very end of the XB word.
+        'h8010: data=push_flags ? 'hd002ba66 : fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
+        'h8014: data=push_flags ? 'h51dd5201 : fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
+        'h8018: data=push_flags ? 0 : 'hffffff80;
         // MOVL #12345678,R2 with the immediate split at 80001200.
         'h1020: data=fetch_denied ? 'h80000090 : fetch_fault ? 'h10000090 : 'h90000090;
         'h1024: data=xb_invalid ? 'h100000a0 : 'h900000a0;
@@ -86,6 +87,7 @@ module mapping_tb;
     reg [67:0] expected_write[0:10];
     reg [3:0] expected_trap[0:12];
     initial begin
+        push_flags=$test$plusargs("push_flags");
         fetch_jsb=$test$plusargs("fetch_jsb");
         fetch_bsbw=$test$plusargs("fetch_bsbw");
         fetch_call=fetch_jsb || fetch_bsbw;
@@ -163,6 +165,7 @@ module mapping_tb;
             expected_write[9]={4'hf,32'he1f0,fault_va};
             expected_write[10]={4'hf,32'he1ec,fault_code};
         end
+        if(push_flags) expected_write[6]={4'hf,32'he1fc,32'hdeadcafe};
         expected_fetch[0]='h6004; expected_fetch[1]='h6008; expected_fetch[2]='h600c;
         expected_fetch[3]='h8000; expected_fetch[4]='h8000;
         expected_fetch[5]='h8004; expected_fetch[6]='h8008;
@@ -264,6 +267,12 @@ module mapping_tb;
             if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
                 $fatal(1,"mapping stopped at %h PC %h",address,pc);
             tick();
+        end
+        if(push_flags) begin
+            if(address!=='h310 || pc!=='h80000a1a || stores!=7 || cpu.scratch[38]!=='h80000dfc || cpu.nzvc[3:1]!==3'b100)
+                $fatal(1,"PUSHL deferred PC %h SP %h flags %h",pc,cpu.scratch[38],cpu.nzvc);
+            $display("PASS mapped PUSHL flags survive deferred IRD1");
+            $finish;
         end
         if(fetch_fault || xb_invalid || invalid_page || address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||
            stores!=8 || walks!=(dirty_system_page ? 20 : 21) || fetches!=24 || cpu.scratch[32]!=='h12345678 || cpu.scratch[26]!=='h12345678 || cpu.depth!==0 || cpu.scratch[25]!=='hdeadcafe || cpu.scratch[38]!=='h80000e00)
