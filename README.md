@@ -721,6 +721,13 @@ CALLG at 80009407 then loads AP 7FFE9690 from the original argument
 list. Using the specifier register instead shifted the arguments by
 four bytes and provoked an access violation comparing through a null AP.
 
+The interval interrupt through physical 001FB6C0 enters 8000A0C8 at
+IPL 18. Before SVPCTX the SKPC at 801441AB skips two zero bytes and
+leaves R0 zero, R1 at 801BBB3C and Z set. The idle process executes
+BRB -2 at 80008B1F. The next interval interrupt enters the clock
+handler again. VMS acknowledges ICCS and the scheduler restores the
+idle process from PCB 001A53A0. This milestone precedes a login prompt.
+
 The VMS interrupt path executes indexed SUBW2 at 8000D21F. It returns
 to kernel mode before CVTLF R7,R7 at 8001ED04. The CPU uses OS.RED,
 OS.WRT2 and FP.CVTLF (CMT098 pp.275–277,290,427). The rotator aligns
@@ -991,9 +998,12 @@ The base manual (KA750 TD pp.111,115,126) describes a 13-bit stack
 and a six-bit offset with no carry into bit six. To model PCS retries,
 the RTL saves a separate bank bit per stack entry. The exact board
 storage for this bit has not been verified. In the disk regression
-a mapped BBSSI at 80005AEF takes a translation miss in PCS 2B33.
-Returning to CCS 0B33 instead runs a string routine. The test checks
-the retry at 2B33, lock and unlock of 8000276C, and the following BBCC.
+the timer handler leaves the translation resident for the BBSSI at
+80005AEF. The test checks the lock and unlock of 8000276C and the
+following BBCC. A later BBSSI on 80002BB0 takes a translation miss
+with PC 8000AE05. The test checks that the refill returns to PCS
+2B33, then verifies the locked read and full-word writeback. Returning
+to CCS 0B33 would run a string routine.
 
 After PCSLOD returns, the ROM reinitializes TU58 and reads block zero.
 The local CON03 test verifies all 11,776 bytes of blocks 10–32 and the

@@ -1436,14 +1436,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(wbus!=='hc41 || dut.cpu.scratch[24]!=='hc3e)
                                         $fatal(1,"VMS indexed INSV %h R0 %h",wbus,dut.cpu.scratch[24]);
                                     $display("PASS VMS signed EXTV and indexed INSV following P0 stores");
-                                    // The PCS version of BBSSI takes a read miss on
-                                    // bit 12. Return +0 must resume 2B33, not 0B33.
-                                    while(!(dut.cpu.trap && address=='h2b33 && pc=='h80005af4)) tick();
-                                    if(dut.cpu.vector_bits!==10 || dut.cpu.va!=='h8000276c)
-                                        $fatal(1,"VMS patched read trap at %h",dut.cpu.va);
-                                    while(!(dut.cpu.commit && address=='h1594)) tick();
-                                    tick();
-                                    if(address!=='h2b33) $fatal(1,"VMS resumed at %h",address);
+                                    // The clock handler leaves the BBSSI translation resident.
+                                    while(!(dut.cpu.commit && address=='h3b)) tick();
+                                    if(wbus!=='h1fb6c0 || dut.cpu.ipl!==8)
+                                        $fatal(1,"VMS interval vector %h IPL %h",wbus,dut.cpu.ipl);
+                                    while(!(dut.cpu.commit && dut.cpu.native)) tick();
+                                    if(pc!=='h8000a0c8 || dut.cpu.ipl!=='h18 || !dut.cpu.interrupt_stack)
+                                        $fatal(1,"VMS interval handler PC %h IPL %h",pc,dut.cpu.ipl);
+                                    while(!(address=='h2b33 && pc=='h80005af4)) tick();
+                                    if(dut.cpu.va!=='h8000276c || dut.cpu.trap)
+                                        $fatal(1,"VMS BBSSI translation %h",dut.cpu.va);
                                     while(!(dut.memory_read_lock && dut.memory_ready)) tick();
                                     if(address!=='h2b33 || dut.memory_read_data!=='h01041011)
                                         $fatal(1,"VMS patched read retry %h data %h",address,dut.memory_read_data);
@@ -1454,9 +1456,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     while(!(dut.cpu.commit && address=='h72d && pc=='h80005afa)) tick();
                                     if(dut.cpu.va!=='h80002204 || wbus!==0)
                                         $fatal(1,"VMS following BBCC data %h",wbus);
-                                    $display("PASS VMS BBSSI TB miss returned to PCS 2B33, lock released and BBCC completed");
+                                    $display("PASS VMS interval interrupt, BBSSI lock release and BBCC");
                                     // SVPCTX saves the stack frame's PC and PSL,
                                     // not the PC where the scheduler issued SVPCTX.
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h801441ab)) tick();
+                                    if(dut.cpu.stream[31:0]!=='ha102003b || dut.cpu.scratch[25]!=='h801bbae0)
+                                        $fatal(1,"VMS SKPC operands %h",dut.cpu.stream[31:0]);
+                                    tick();
+                                    while(!(dut.cpu.commit && dut.cpu.native)) tick();
+                                    if(pc!=='h801441b0 || dut.cpu.scratch[24]!==0 || dut.cpu.scratch[25]!=='h801bbb3c ||
+                                       dut.cpu.nzvc!==4 || dut.cpu.fpd)
+                                        $fatal(1,"VMS SKPC PC %h R0 %h R1 %h",pc,dut.cpu.scratch[24],dut.cpu.scratch[25]);
+                                    $display("PASS VMS SKPC exhausted both zero bytes before SVPCTX");
                                     while(!(dut.cpu.commit && address=='h1765 && pc=='h8000b6a2)) tick();
                                     if(dut.cpu.scratch[45]!=='h1a5640 || dut.cpu.scratch[40]!=='h80000ec0 ||
                                        dut.cpu.scratch[38]!=='h801c8400 || !dut.cpu.interrupt_stack ||
@@ -1535,6 +1546,20 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.fpd || dut.cpu.scratch[27]!=='h7ffd7300)
                                         $fatal(1,"MOVC5 exit FPD %b destination %h",dut.cpu.fpd,dut.cpu.scratch[27]);
                                     $display("PASS VMS MOVC5 FPD frame, REI and retry of page-crossing string copy");
+                                    // Return +0 must resume PCS 2B33, not CCS 0B33.
+                                    while(!(dut.cpu.trap && address=='h2b33 && pc=='h8000ae05)) tick();
+                                    if(dut.cpu.vector_bits!==10 || dut.cpu.va!=='h80002bb0)
+                                        $fatal(1,"VMS patched read trap at %h",dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='h1594)) tick();
+                                    tick();
+                                    if(address!=='h2b33) $fatal(1,"VMS resumed at %h",address);
+                                    while(!(dut.memory_read_lock && dut.memory_ready)) tick();
+                                    if(address!=='h2b33 || dut.cpu.va!=='h80002bb0)
+                                        $fatal(1,"VMS patched read retry at %h",dut.cpu.va);
+                                    while(!(dut.memory_write_unlock && dut.memory_ready)) tick();
+                                    if(address!=='h72e || dut.memory_write_data!=='h1ffff || dut.memory_lanes!==15)
+                                        $fatal(1,"VMS retried lock release %h",dut.memory_write_data);
+                                    $display("PASS VMS BBSSI translation miss returned to PCS 2B33");
                                     while(!(dut.cpu.commit && address=='hc5d && pc=='h8002141e)) tick();
                                     if(dut.cpu.va!=='h7ffe7e18 || wbus!=='hfc)
                                         $fatal(1,"RET maximum probe %h mask %h",dut.cpu.va,wbus);
@@ -1573,6 +1598,26 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.scratch[36]!=='h7ffe9690 || dut.cpu.scratch[37]!=='h7ffe7db0)
                                         $fatal(1,"CALLG AP %h FP %h",dut.cpu.scratch[36],dut.cpu.scratch[37]);
                                     $display("PASS VMS TSTB translation fault, PUSHAL rollback, REI and CALLG argument list");
+                                    // Follow the idle process through a real clock wakeup,
+                                    // ICCS acknowledgement, scheduling and return to BRB -2.
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h80008b1f)) tick();
+                                    if(dut.cpu.stream[15:0]!=='hfe11 || dut.cpu.ipl!==0)
+                                        $fatal(1,"VMS idle instruction %h IPL %h",dut.cpu.stream[15:0],dut.cpu.ipl);
+                                    while(!(dut.cpu.commit && address=='h3b)) tick();
+                                    if(wbus!=='h1fb6c0 || !dut.cpu.timer_irq || dut.cpu.ipl!==0)
+                                        $fatal(1,"VMS idle wakeup vector %h",wbus);
+                                    while(!(dut.cpu.commit && dut.cpu.native)) tick();
+                                    if(pc!=='h8000a0c8 || dut.cpu.ipl!=='h18 || !dut.cpu.interrupt_stack)
+                                        $fatal(1,"VMS clock entry from idle %h",pc);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h8000a0cf)) tick();
+                                    if(dut.cpu.timer_irq) $fatal(1,"VMS ICCS interrupt still pending");
+                                    while(!(dut.cpu.commit && address=='h15c9 && pc=='h8000a71c)) tick();
+                                    if(wbus!=='h80008b1f || dut.cpu.scratch[45]!=='h1a53a0)
+                                        $fatal(1,"VMS idle PCB %h PC %h",dut.cpu.scratch[45],wbus);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h80008b1f)) tick();
+                                    if(dut.cpu.ipl!==0 || dut.cpu.interrupt_stack || dut.cpu.scratch[38]!=='h80000c40)
+                                        $fatal(1,"VMS idle resume SP %h",dut.cpu.scratch[38]);
+                                    $display("PASS VMS idle wakeup, clock acknowledgement and scheduler return to 80008B1F");
                                 end
                             end
                         end
