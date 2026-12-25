@@ -46,10 +46,14 @@ module emu (
         .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));
     assign wr[0]=0;
     assign din[0]=0;
-    assign din[2]=din[1];
+    wire [7:0] disk_byte;
+    wire [31:0] disk_lba;
+    assign din[1]=disk_byte;
+    assign din[2]=disk_byte;
     assign count[1]=0;
     assign count[2]=0;
-    assign lba[2]=lba[1];
+    assign lba[1]=disk_lba;
+    assign lba[2]=disk_lba;
 
     localparam [7:0] BASE=8'h30;
     wire ready,copy_write,ram_read,ram_write;
@@ -75,7 +79,7 @@ module emu (
         .boot_device(~status[2:1]),.panel_locked(status[3]),.rx(UART_RXD),.tx(tx),
         .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
         .disk_mount(mount[2:1]),.disk_readonly(readonly),.disk_size(size),
-        .disk_rd(rd[2:1]),.disk_send(wr[2:1]),.disk_out(din[1]),.disk_sector(lba[1]),
+        .disk_rd(rd[2:1]),.disk_send(wr[2:1]),.disk_out(disk_byte),.disk_sector(disk_lba),
         .disk_ack(ack[2:1]),.disk_wr(buff_wr),.disk_addr(addr),.disk_data(dout),
         .img_mounted(mount[0]),.img_size(size),.sd_ack(ack[0]),.sd_buff_wr(buff_wr),
         .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(lba[0]),.sd_blk_cnt(count[0]),

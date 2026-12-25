@@ -32,7 +32,9 @@ the script. Missing control words receive invalid parity. For VMS tests
 include the reconstructed CRC restart rows from
 `python3 -B tests/control_image.py --crc-restart`. The optional
 `+dd` check executes the bootstrap through the first TU58 directory
-request. The output file is `output_files/VAX750.rbf` inside the generated
+request. Add `+tape=/absolute/path/to/CON03.TAP` alongside `+dd` to
+serve all 159 sector requests at the board clock ratios and compare the
+VMB memory image against the cartridge. The output file is `output_files/VAX750.rbf` inside the generated
 directory. Treat it as containing firmware.
 
 ## Console check

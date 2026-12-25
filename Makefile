@@ -215,5 +215,6 @@ mister-test: build/synthetic.rows
 	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708))' > build/board-test/dd.hex
 	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
 	verilator --binary --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
-	cp "$$obj/Vmister_tb" build/board-test/run-board
+	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
+	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
 	cd build/board-test && ./run-board

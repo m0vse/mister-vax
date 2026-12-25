@@ -21,7 +21,44 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
     input wire [7:0] sd_buff_din[3],
     output wire [13:0] sd_buff_addr
 );
-    assign {buttons,sd_ack,sd_buff_wr,sd_buff_dout,sd_buff_addr}='0;
+    assign buttons=0;
+    reg [7:0] tape[0:262143];
+    integer sectors=0;
+    reg [8:0] block_no,offset=0;
+    reg sending=0;
+    string path;
+    integer fd;
+    bit loaded=0;
+    initial if($value$plusargs("tape=%s",path)) begin
+        fd=$fopen(path,"rb");
+        if(!fd || $fread(tape,fd)!=262144 || $fgetc(fd)!=-1) $fatal(1,"CON03 image size");
+        $fclose(fd);
+        loaded=1;
+    end
+    assign sd_ack={2'b0,sending};
+    assign sd_buff_wr=sending;
+    assign sd_buff_dout=tape[{block_no,offset}];
+    assign sd_buff_addr={5'b0,offset};
+    // CON03 directory, PCSLOD, PCS750, BOOT58, DUABOO.CMD and VMB.
+    wire [31:0] expected_lba=sectors<4 ? 6+sectors :
+        sectors<43 ? 174+sectors-4 : sectors<47 ? 6+sectors-43 :
+        sectors<69 ? 152+sectors-47 : sectors==69 ? 0 :
+        sectors<93 ? 10+sectors-70 : sectors<97 ? 6+sectors-93 :
+        sectors==97 ? 272 : sectors<102 ? 6+sectors-98 : 215+sectors-102;
+    always @(posedge clk_sys) if(loaded) begin
+        if(sending) begin
+            offset<=offset+1'd1;
+            if(&offset) sending<=0;
+        end else if(sd_rd[0]) begin
+            if(sd_lba[0]!==expected_lba || sd_blk_cnt[0]!==0 || sectors>=159)
+                $fatal(1,"CON03 request %d LBA %d expected %d",sectors,sd_lba[0],expected_lba);
+            block_no<=sd_lba[0][8:0];
+            sending<=1;
+            sectors<=sectors+1;
+            if(sectors==0 || sectors==43 || sectors==69 || sectors==97 || sectors==102)
+                $display("CON03 sector %d LBA %d",sectors,sd_lba[0]);
+        end
+    end
 endmodule
 module mister_tb;
     reg clk=0,reset=1,rx=1;
@@ -50,7 +87,7 @@ module mister_tb;
     reg [100:0] previous;
     always @(posedge clk) begin
         cycle<=cycle+1;
-        if(cycle>10000000) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>(dut.hps_io.loaded ? 550000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -68,7 +105,8 @@ module mister_tb;
         end
         if(dut.ready && beats!=128) $fatal(1,"early DDR handoff");
         if(dut.terminal.valid) begin
-            if(n>=N) begin
+            if(n>=N+B && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
+            else if(n>=N) begin
                 if(n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8])
                     $fatal(1,"DD serial byte %d got %h",n,dut.terminal.raw);
             end else if(dut.terminal.raw!==TEXT[8*(N-1-n)+:8])
@@ -136,6 +174,18 @@ module mister_tb;
             if(dut.rd!==1 || dut.lba[0]!==6 || dut.count[0]!==0 || dut.wr!==0 || n!=N+B)
                 $fatal(1,"DD directory request %b LBA %d serial %d",dut.rd,dut.lba[0],n);
             $display("PASS DD bootstrap requested TU58 directory block 6 at board serial rates");
+            if(dut.hps_io.loaded) begin
+                wait(dut.hps_io.sectors==159);
+                while(!(dut.machine.pc=='h200 && dut.machine.cpu.native && dut.machine.cpu.commit))
+                    @(negedge clk);
+                if(!dut.machine.pcs.enabled || dut.machine.cpu.scratch[24]!=='h11 ||
+                   dut.machine.cpu.scratch[25]!=='hffe000 || dut.machine.cpu.scratch[38]!=='h200)
+                    $fatal(1,"CON03 PCS or VMB arguments");
+                for(integer i=0;i<57*512;i=i+1)
+                    if(ram[('h200+i)>>3][8*(i%8)+:8]!==dut.hps_io.tape[215*512+i])
+                        $fatal(1,"VMB byte %d",i);
+                $display("PASS CON03 through PCS, DUABOO.CMD and VMB entry at board clock ratios");
+            end
         end
         $finish;
     end
