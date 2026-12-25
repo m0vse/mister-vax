@@ -169,6 +169,9 @@ module ka750_flow #(
             else if (word[57:48]==10'h3f0 && word[63:58]==6'h0d)
                 branch_mask[1:0] = {wbus[31],~|wbus};
             // MPRCHM.MIC p.867 checks the complemented high half of NICR.
+            else if (word[57:48]==10'h3c0 && word[41:40]==1)
+                // IANDE.MIC p.955. SPICR is biased by one.
+                branch_mask[0] = equal_result;
             else if (word[57:48]==10'h360 && word[41:40]==1)
                 branch_mask[0] = equal_result;
             else if (word[57:48]==10'h170)

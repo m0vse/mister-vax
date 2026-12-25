@@ -217,7 +217,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(disk_file!=0 ? 48000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(disk_file!=0 ? 55000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -1200,6 +1200,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                 $display("PASS indexed BICL3 and CVTLW through 801418A1");
                                 begin : start_timer
                                     reg [15:0] old_spicr;
+                                    integer loops, services, elapsed, measured;
                                     while(!(dut.cpu.commit && address=='he04 && pc=='h801418a4)) tick();
                                     old_spicr=wbus[15:0];
                                     while(!(dut.cpu.commit && address=='he78)) tick();
@@ -1207,7 +1208,28 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                        dut.cpu.timer.inir!==0 || dut.cpu.timer.tvp!==0)
                                         $fatal(1,"MTPR NICR did not preserve SPICR");
                                     while(!(dut.cpu.native && dut.cpu.commit && pc=='h801418ab)) tick();
-                                    $display("PASS VMS initialized NICR and reached ICCS at 801418AB");
+                                    loops=0; services=0;
+                                    while(!(dut.cpu.commit && pc=='h801418ae && address=='he03)) tick();
+                                    if(wbus!=='h110000) $fatal(1,"ICCS transfer/run %h",wbus);
+                                    elapsed=cycles;
+                                    while(!(dut.cpu.commit && pc=='h801418b3 && address=='he1a)) begin
+                                        if(dut.cpu.timer_vector) services=services+1;
+                                        if(dut.cpu.commit && pc=='h801418b1 && address=='h766) loops=loops+1;
+                                        tick();
+                                    end
+                                    elapsed=cycles-elapsed;
+                                    measured=wbus[15:0];
+                                    if(loops!=20000 || services!=1 || dut.cpu.scratch[54]!==1 ||
+                                       wbus[31:16]!==1 || measured<elapsed/50-1 || measured>elapsed/50+1)
+                                        $fatal(1,"calibration loops %d services %d clocks %d timer %h",loops,services,elapsed,wbus);
+                                    while(!(dut.cpu.commit && pc=='h801418b4 && address=='hee)) tick();
+                                    if(wbus!==measured) $fatal(1,"ICR read %h",wbus);
+                                    while(!(dut.cpu.commit && pc=='h801418c3 && address=='h51)) tick();
+                                    if(dut.cpu.timer.run || dut.cpu.va!=='h80002c54 || wbus!==60000/measured)
+                                        $fatal(1,"calibration DIVL3 VA %h result %h",dut.cpu.va,wbus);
+                                    $display("PASS VMS ICCS transfer, service, 20000 SOBGTR, ICR %d us and DIVL3",measured);
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h801417f4)) tick();
+                                    $display("PASS VMS execution through 801417F4");
                                 end
                             end
                         end

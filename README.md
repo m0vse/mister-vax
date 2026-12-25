@@ -556,9 +556,21 @@ overflow. The synthetic bench checks signed boundaries and writes
 to registers and memory. Integer overflow trap delivery remains open.
 VMS writes zero to NICR (IPR 19) at 801418A1. The disk bench checks
 the split write and preservation of SPICR before reaching 801418AB,
-where VMS requests ICCS transfer and run (11 hex). The ICCS processor
-register path, timer service at 0014 and UBI interrupt arbitration
-still need integration.
+where VMS requests ICCS transfer and run (11 hex). The CPU takes
+BUT service one microcycle after IRD1, inhibits the first instruction
+cycle and enters 0014. IANDE.MIC pp.954–955 rewinds PC, services
+the transfer and reissues IRD1. SPICR holds the high count plus one.
+MPRCHM.MIC pp.866,877,880 implements ICCS writes and ICCS/ICR reads.
+CI exercises an interrupted INCL, single steps across a low-half
+carry and a full overflow, and reads back both registers. UBI
+interrupt arbitration and mid-instruction service remain open.
+
+The disk regression counts 20,000 SOBGTR iterations and checks the
+elapsed microseconds against the simulated clock. VMS stops the
+timer and divides the inline dividend 60000 by the measured count.
+DIV3 selects the dividend addressing mode on LOD INC BRA after
+IRDX (INTLOG.MIC pp.231–232). The disk bench checks the quotient
+at 80002C54 and follows execution through 801417F4.
 
 The TOK component follows GA750 pp.343–346 and KA750 TD fig.2-111.
 Only the low 16 bits of the two counts reside on TOK. MPRCHM.MIC

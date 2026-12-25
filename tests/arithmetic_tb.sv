@@ -207,7 +207,7 @@ module arithmetic_tb;
         end
     endtask
     task divide_three(input [7:0] opcode, input signed [31:0] dividend, divisor,
-                      input bit to_memory);
+                      input bit to_memory, immediate);
         integer n, bits;
         reg [31:0] mask, quotient, expected;
         reg [3:0] flags;
@@ -223,7 +223,19 @@ module arithmetic_tb;
             ram[0]='h44440000;
             ram[1]={to_memory ? 8'h64 : 8'h53,8'h52,8'h55,opcode};
             ram[2]=0; ram[4]='ha55ac33c;
-            cpu.scratch[26]=dividend; cpu.scratch[27]='ha55ac33c;
+            if(immediate) begin
+                // DIV3 R5,#dividend,R3 or (R4). Keep the register source
+                // different so an incorrect IRDX load cannot go unnoticed.
+                ram[1][23:16]='h8f;
+                ram[1][31:24]=dividend[7:0];
+                ram[3]=0;
+                case(bits)
+                    8: ram[2][7:0]=to_memory ? 8'h64 : 8'h53;
+                    16: ram[2][15:0]={to_memory ? 8'h64 : 8'h53,dividend[15:8]};
+                    32: ram[2]={to_memory ? 8'h64 : 8'h53,dividend[31:8]};
+                endcase
+            end
+            cpu.scratch[26]=immediate ? ~dividend : dividend; cpu.scratch[27]='ha55ac33c;
             cpu.scratch[28]=16; cpu.scratch[29]=divisor;
             enter('h81e); tick(); enter('h817);
             for(n=0;n<120 && address!=='h310 && address!=='hfb8;n=n+1) begin
@@ -231,8 +243,8 @@ module arithmetic_tb;
                     $fatal(1,"DIV3 at %h",address);
                 tick();
             end
-            if(address!==(divisor==0 ? 'hfb8 : 'h310) || pc!==(divisor==0 ? 8 : 10) ||
-               cpu.scratch[26]!==dividend || cpu.scratch[29]!==divisor ||
+            if(address!==(divisor==0 ? 'hfb8 : 'h310) || pc!==((divisor==0 ? 8 : 10)+(immediate ? bits/8 : 0)) ||
+               cpu.scratch[26]!==(immediate ? ~dividend : dividend) || cpu.scratch[29]!==divisor ||
                cpu.scratch[27]!==(to_memory ? 'ha55ac33c : expected) ||
                ram[4]!==(to_memory ? expected : 'ha55ac33c) ||
                (divisor!=0 && cpu.nzvc!==flags))
@@ -249,14 +261,16 @@ module arithmetic_tb;
                 opcode=8'h86+(i<<5);
                 minimum=-(1<<((8<<i)-1));
                 divide_zero(opcode);
-                divide_three(opcode+1,37,3,0);
-                divide_three(opcode+1,-37,3,1);
-                divide_three(opcode+1,37,-3,0);
-                divide_three(opcode+1,-37,-3,1);
-                divide_three(opcode+1,0,1,0);
-                divide_three(opcode+1,minimum,-1,0);
-                divide_three(opcode+1,minimum,1,1);
-                divide_three(opcode+1,47,0,0);
+                divide_three(opcode+1,37,3,0,0);
+                divide_three(opcode+1,37,3,0,1);
+                divide_three(opcode+1,-37,3,1,1);
+                divide_three(opcode+1,-37,3,1,0);
+                divide_three(opcode+1,37,-3,0,0);
+                divide_three(opcode+1,-37,-3,1,0);
+                divide_three(opcode+1,0,1,0,0);
+                divide_three(opcode+1,minimum,-1,0,0);
+                divide_three(opcode+1,minimum,1,1,0);
+                divide_three(opcode+1,47,0,0,0);
                 sized(opcode,0,0,13,3);
                 sized(opcode,0,0,minimum+1,-1);
                 sized(opcode,0,0,-minimum-1,7);
@@ -1423,6 +1437,48 @@ module arithmetic_tb;
             $display("PASS RBS replay of longword increment and byte decrement");
         end
     endtask
+    task interval_transfer(input [31:0] count, input step);
+        integer n, vectors;
+        reg [31:0] expected;
+        reg overflow, carry;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0; vectors=0;
+            // Transfer with the timer stopped. INCL must execute once
+            // across the service vector. Read ICR and ICCS via MFPR.
+            ram[0]='h44440000; ram[1]='hda1952da;
+            ram[2]='h54d61853; ram[3]='hdb551adb; ram[4]='h5618; ram[5]=0;
+            // Optional MTPR R7,ICCS requests a single tick after INCL.
+            if(step) begin
+                ram[3]='hdb1857da; ram[4]='h18db551a; ram[5]='h56;
+            end
+            overflow=step && (&count);
+            carry=step && (&count[15:0]) && !overflow;
+            expected=count+(step && !overflow);
+            cpu.scratch[31]='h60;
+            cpu.scratch[26]=count; cpu.scratch[27]='h50; cpu.scratch[28]=7;
+            cpu.scratch[29]='hdeadbeef; cpu.scratch[30]='hdeadbeef;
+            cpu.scratch[54]='hfedc9876;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<300 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || cpu.present!==1)
+                    $fatal(1,"timer at %h PC %h",address,pc);
+                if(cpu.timer_vector) begin
+                    if(commit || (vectors==0 ? pc!==12 || cpu.scratch[28]!==7 : pc!==17 || cpu.scratch[28]!==8)) $fatal(1,"service inhibit");
+                    vectors=vectors+1;
+                end
+                if($test$plusargs("timer") && (commit || cpu.timer_vector))
+                    $display("TOK %h pc %h wb %h drive %b hi %h tok %h q %h",address,pc,wbus,cpu.driven,cpu.scratch[54],cpu.timer.data,cpu.q);
+                tick();
+            end
+            if(address!=='h310 || pc!==(step ? 23 : 20) || cpu.scratch[29]!==expected ||
+               cpu.scratch[30]!== (overflow ? 'hc0 : 'h40) || vectors!=(carry ? 2 : 1) ||
+               cpu.scratch[28]!==8 || cpu.scratch[54]!=={count[31:16],expected[31:16]+16'd1} ||
+               cpu.timer.iicr!==expected[15:0] || cpu.timer_service || cpu.timer_irq!==overflow ||
+               cpu.timer.vp!==(&expected[31:16]))
+                $fatal(1,"transfer %h at %h PC %h vec %d R4 %h high %h timer %h ICR %h ICCS %h",
+                       count,address,pc,vectors,cpu.scratch[28],cpu.scratch[54],cpu.timer.data,cpu.scratch[29],cpu.scratch[30]);
+        end
+    endtask
     task cache_ipr(input [7:0] ipr,input [31:0] value);
         integer n,clears,resets;
         begin
@@ -1825,6 +1881,13 @@ module arithmetic_tb;
         $display("PASS MTPR and MFPR IPL at all 32 priority levels");
         for(i=8;i<=13;i=i+1) read_base(i);
         round_trip_cadr(1); round_trip_cadr(0);
+        interval_transfer(0,0);
+        interval_transfer('h12345678,0);
+        interval_transfer('hffff1234,0);
+        interval_transfer('h1234ffff,1);
+        interval_transfer('hfffeffff,1);
+        interval_transfer('hffffffff,1);
+        $display("PASS ICCS transfer, carry, overflow, timer reads, BUT service and INCL restart");
         cache_ipr('h19,0);
         cache_ipr('h19,'hffff1234);
         cache_ipr('h19,'h1234ffff);

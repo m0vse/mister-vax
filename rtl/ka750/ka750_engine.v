@@ -209,7 +209,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // cannot serve as bases. PC immediate has a separate exception path.
     wire indexed_write = ((arithmetic && ir[0] && ird_count==2) || clear_op) && osr[7:4]==4;
     wire indexed_base = mode_offset==1 || (mode_offset>=4 && mode_offset<=11);
-    wire arithmetic_load = (divide || multiply) && ird_count==1 ? 1'b1 : second_source ?
+    // DIV3 IRDX selects the entry only. The following LOD INC BRA
+    // validates the dividend against OS.RED, then the destination against OS.WRT1.
+    wire arithmetic_load = (divide && ir[0]) || ((divide || multiply) && ird_count==1) ? 1'b1 : second_source ?
                            // OS.RED 010D saves Q and loads the indexed base
                            // without incrementing CNT (CMT098 p.1092).
                            (mov_source || (mode_offset==13 && !multiply)) : memory_result ||
@@ -237,10 +239,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (mdr==12 && q[1:0]==0 && q[31:24]==0) ||
                       (mdr==13 && q[31:22]==0);
     wire ipr_supported = current_mode == 0 &&
-                         (mfpr ? ((mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h12 || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
+                         (mfpr ? ((mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
                           mtpr && (page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
-                                   mdr == 32'h12 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
+                                   mdr == 32'h12 || mdr == 32'h18 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
@@ -434,7 +436,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire data_request, data_write;
     wire relative_pc = word[30:25] == 6'h2c;
     wire load_pc = commit && driven && (word[30:25] == 6'h24 || relative_pc);
-    wire run = advance && !reset && !external_enable && present;
+    // KA750 TD pp.2-57–60. BUT service inhibits the microinstruction
+    // following IRD1. The timer routine rewinds PCBACK and repeats IRD1.
+    wire timer_drive, timer_service, timer_irq, trap;
+    reg but_service;
+    wire active_cycle = advance && !reset && !external_enable && present;
+    wire timer_vector = active_cycle && but_service && timer_service && !parity_error;
+    wire run = active_cycle && !timer_vector;
+    always @(posedge clk) begin
+        if(reset || external_enable || timer_vector || trap) but_service <= 0;
+        else if(advance) but_service <= commit && native;
+    end
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
     // a translated data cycle. Keep sampling while the VA is held.
     reg mme, replace_group;
@@ -468,7 +480,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [31:0] wdr, first_data;
     reg [1:0] saved_size;
     reg [14:0] split_frame;
-    wire tb_ready, modified, trap;
+    wire tb_ready, modified;
     wire access_data = bus_op == 5'h10 || bus_op == 5'h18;
     wire crosses = dsize == 1 ? va[1:0] == 3 : dsize == 2 && va[1:0] != 0;
     // A mapped reference must resolve its translation and permissions
@@ -499,8 +511,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 pp.440–443. Widths zero and 32 need separate paths.
     wire missing_field_path = (zero_field || insert_field) && !aligned_read && but_code == 6'h37 &&
                               (flow_mask[0] || (flow_mask[1] && !find_set && !insert_field));
-    assign unsupported = missing_field_path ||
-                         (unsupported_memory && !needs_split) || ((available || !stream_op) && !recognized);
+    assign unsupported = !timer_vector && (missing_field_path ||
+                         (unsupported_memory && !needs_split) || ((available || !stream_op) && !recognized));
     wire mapped = mme && !read_physical && !write_physical && (pte_read || bus_op == 5'h10 || bus_op == 5'h18);
     // Share the synchronous TB lookup. In mapped mode request only
     // the XB word needed for the current decode. An issued CMI read
@@ -807,7 +819,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  (word[70:69] == 2 ||
                  (word[70:69]==1 && word[30:25]==6'h1c && rs<48) ||
                  (word[70:69]==1 && rs==18 && crc && dsize==2) ||
-                 (word[70:69]==1 && rs==6'h2e && mtpr) ||
+                 (word[70:69]==1 && rs==6'h2e) ||
                  (word[70:69]==1 && rs==2 && mfpr) ||
                  (word[70:69]==1 && rs==1 && (bit_modify || ashq || movq || save_sum)) ||
                  (word[70:69] == 1 && (dsize == 2 || unary || acb || arithmetic || negate || move || narrow || convert || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
@@ -1011,10 +1023,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
-        .clk(clk), .reset(reset), .advance(commit || trap || (external_enable && advance)),
+        .clk(clk), .reset(reset), .advance(commit || trap || timer_vector || (external_enable && advance)),
         .external_enable(external_enable), .external_address(external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(dispatch),
-        .ird_count(ird_count), .enable_uvect(trap), .do_service(1'b0), .vector_bits(vector_bits),
+        .ird_count(ird_count), .enable_uvect(trap), .do_service(timer_vector), .vector_bits(timer_vector ? 4'h4 : vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
@@ -1031,8 +1043,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset || usec) timer_phase <= 0;
         else timer_phase <= timer_phase + 1'b1;
     wire [31:0] timer_data;
-    wire timer_drive, timer_service, timer_irq;
-    ka750_tok timer(.clk(clk), .reset(reset), .usec(usec), .commit(commit),
+    ka750_tok timer(.clk(clk), .reset(reset || processor_init), .usec(usec), .commit(commit),
         .wctrl(word[30:25]), .wbus(wbus), .data(timer_data), .drive(timer_drive),
         .service(timer_service), .interrupt_req(timer_irq));
     assign wbus = timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
