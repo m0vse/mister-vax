@@ -414,7 +414,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       ashl && but_code == 6 ? mov_dest :
                       ediv && but_code==6 ? (register_operand || (ird_count==1 && mode_offset==8 && stream[3:0]!=15)) :
                       emul && but_code==6 ? (ird_count==1 ? mov_source :
-                          (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || mode_offset==8) :
+                          (register_operand && stream[3:0]<14) || (mov_dest && (mode_offset==1 || mode_offset==4 ||
+                           mode_offset==5 || mode_offset==6 || mode_offset==8))) :
                       crc && but_code==6 ? (ird_count==2 ? address_mode || mode_offset==13 : mov_source) :
                       editpc && but_code==6 ? address_mode || mode_offset==13 :
                       divp && but_code==6 ? (ird_count[0] ? mov_source : address_mode || mode_offset==13) :

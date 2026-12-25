@@ -168,14 +168,18 @@ module arithmetic_tb;
                        op,memory_dest,offset,ram[4],cpu.scratch[27],cpu.nzvc,expected,flags,pc);
         end
     endtask
-    task extended_product(input bit memory_dest, input signed [31:0] x,y,z);
+    task extended_product(input [1:0] dest, input signed [31:0] x,y,z);
         integer n;
         reg signed [63:0] product;
         reg [63:0] result;
+        reg memory_dest;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000; ram[1]='h5251507a;
-            ram[2]=memory_dest ? 'h63 : 'h54; ram[3]=0;
+            memory_dest=dest!=0;
+            ram[2]=dest==3 ? 'h8e : dest==2 ? 'h7e : memory_dest ? 'h63 : 'h54;
+            ram[3]=0;
+            cpu.scratch[38]=dest==2 ? 24 : 16;
             product=$signed(x)*$signed(y);
             product=product+$signed(z);
             {ram[5],ram[4]}=~product;
@@ -191,7 +195,7 @@ module arithmetic_tb;
                 tick();
             end
             result=memory_dest ? {ram[5],ram[4]} : {cpu.scratch[29],cpu.scratch[28]};
-            if(address!=='h310 || pc!==11 || result!==product || loads!=0 ||
+            if(address!=='h310 || pc!==11 || cpu.scratch[38]!==(dest==3 ? 24 : 16) || result!==product || loads!=0 ||
                stores!==(memory_dest ? 2 : 0) || cpu.nzvc!=={product[63],~|product,2'b0})
                 $fatal(1,"EMUL %h * %h + %h PC %h got %h want %h NZVC %h",x,y,z,pc,result,product,cpu.nzvc);
         end
@@ -2954,16 +2958,16 @@ module arithmetic_tb;
         divide_aligned('h8fc60101,'h1a535,'h1a,1);
         divide_cases();
         multiply_cases();
-        for(i=0;i<2;i=i+1) begin
-            extended_product(i,16,1,1);
-            extended_product(i,1,-1,1);
-            extended_product(i,-1,1,0);
-            extended_product(i,1,1,-2);
-            extended_product(i,-1,-1,-1);
-            extended_product(i,'h7fffffff,2,3);
-            extended_product(i,'h80000000,'h80000000,-1);
-            extended_product(i,'h80000000,'h7fffffff,'h80000000);
-            extended_product(i,'h12345678,'h76543210,'hffffffff);
+        for(i=0;i<4;i=i+1) begin
+            extended_product(i[1:0],16,1,1);
+            extended_product(i[1:0],1,-1,1);
+            extended_product(i[1:0],-1,1,0);
+            extended_product(i[1:0],1,1,-2);
+            extended_product(i[1:0],-1,-1,-1);
+            extended_product(i[1:0],'h7fffffff,2,3);
+            extended_product(i[1:0],'h80000000,'h80000000,-1);
+            extended_product(i[1:0],'h80000000,'h7fffffff,'h80000000);
+            extended_product(i[1:0],'h12345678,'h76543210,'hffffffff);
         end
         $display("PASS EMUL register and memory, both signs, carry and borrow");
         for(i=0;i<3;i=i+1) begin
