@@ -231,9 +231,13 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 209 entries. Local tests and the VMS boot together
-observed all 209 dispatch and reach another native dispatch without
-reset or external entry. The disk run alone observed 152 through
+specifier found 209 entries. For every accepted opcode, `make test`
+also requires a dispatch followed by another committed IRD1 without
+reset or external entry. A separate simulation root in
+`tests/native_coverage.sv` combines observations across the synthetic
+test benches. This check needs no VMS image or private ROM. A handler
+dispatch after an exception also qualifies. The disk run alone observed
+152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 

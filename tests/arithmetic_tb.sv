@@ -383,20 +383,41 @@ module arithmetic_tb;
                        op,memory_rhs,a,b,cpu.nzvc,flags,pc);
         end
     endtask
-    task overflow_branch(input bit branch_if_set, overflow);
+    // Exercise both branch paths through the control store as well
+    // as the exhaustive combinational truth table in branch_tb.
+    task condition_branch(input [7:0] op, input [3:0] flags, input bit taken);
         integer n;
         begin
             reset=1; tick(); reset=0;
-            ram[0]='h44440000; ram[1]={24'h000002,7'h0e,branch_if_set}; ram[2]=0;
+            ram[0]='h44440000; ram[1]={24'h000002,op}; ram[2]=0;
             enter('h81e); tick(); enter('h817);
-            cpu.nzvc={2'b00,overflow,1'b1};
+            cpu.nzvc=flags;
             for(n=0;n<50 && address!=='h310;n=n+1) begin
-                if(unsupported || parity_error || !cpu.present) $fatal(1,"BVC/BVS at %h",address);
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"branch %h at %h",op,address);
                 tick();
             end
-            if(address!=='h310 || pc!==(branch_if_set==overflow ? 10 : 8) ||
-               cpu.nzvc!=={2'b00,overflow,1'b1})
-                $fatal(1,"BVC/BVS PC %h flags %h",pc,cpu.nzvc);
+            if(address!=='h310 || pc!==(taken ? 10 : 8) || cpu.nzvc!==flags)
+                $fatal(1,"branch %h PC %h flags %h",op,pc,cpu.nzvc);
+        end
+    endtask
+    task clear_test(input [15:0] value);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            // CLRB R0 followed by TSTW R1. IRD1 also commits CLRB.
+            ram[0]='h44440000; ram[1]='h51b55094; ram[2]=0;
+            cpu.scratch[24]='h12345678; cpu.scratch[25]={16'hffff,value};
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<75 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"CLRB/TSTW at %h",address);
+                if(cpu.ir=='hb5 && cpu.nzvc!==5)
+                    $fatal(1,"CLRB flags %h",cpu.nzvc);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || cpu.nzvc!=={value[15],value==0,2'b00} ||
+               cpu.scratch[24]!=='h12345600 || cpu.scratch[25]!=={16'hffff,value})
+                $fatal(1,"CLRB/TSTW PC %h flags %h R0 %h",pc,cpu.nzvc,cpu.scratch[24]);
         end
     endtask
     task acb_memory(input bit autoinc, input [31:0] initial_value);
@@ -2615,8 +2636,14 @@ module arithmetic_tb;
         widen('h98,0); widen('h98,'h80); widen('h98,'h7f);
         widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
         widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
-        for(i=0;i<4;i=i+1) overflow_branch(i[1],i[0]);
-        $display("PASS BVC and BVS taken and fall-through with preserved flags");
+        for(i=0;i<4;i=i+1) begin
+            condition_branch('h14+i[1],{i[0],3'b011},i[1]==i[0]);
+            condition_branch('h1a+i[1],{1'b1,i[0],2'b10},i[1]==i[0]);
+            condition_branch('h1c+i[1],{2'b00,i[0],1'b1},i[1]==i[0]);
+            condition_branch('h1e+i[1],{3'b111,i[0]},i[1]==i[0]);
+        end
+        clear_test(0); clear_test(1); clear_test('h8000);
+        $display("PASS signed and unsigned branches, CLRB and TSTW");
         acb_memory(0,5);
         acb_memory(1,3);
         for(i=0;i<2;i=i+1) begin

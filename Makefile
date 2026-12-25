@@ -13,22 +13,26 @@ build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_
 	mkdir -p build
 	python3 -B $< --init > $@
 
+# A separate simulation root observes IRD1 without adding probes to RTL.
+coverage = -s native_coverage -DCPU_PATH=$(1) tests/native_coverage.sv
+
 .PHONY: init
 init: $(INIT_ROWS)
 	mkdir -p build
+	: > build/native-coverage.hex
 	python3 tools/cmt098.py "$<" > build/init.hex
 	python3 tools/split_store.py build/init.hex
-	iverilog -g2012 -s init_tb -o build/init rtl/ka750/*.v tests/init_tb.sv
+	iverilog -g2012 -s init_tb $(call coverage,init_tb.engine) -o build/init rtl/ka750/*.v tests/init_tb.sv
 	vvp build/init
 	iverilog -g2012 -s init_tb -Pinit_tb.CACHED=1 -o build/init_cached rtl/ka750/*.v tests/init_tb.sv
 	vvp build/init_cached
 	iverilog -g2012 -s power_tb -o build/power rtl/ka750/*.v tests/power_tb.sv
 	vvp build/power
-	iverilog -g2012 -s system_tb -o build/system rtl/ka750/*.v tests/system_tb.sv
+	iverilog -g2012 -s system_tb $(call coverage,system_tb.dut.cpu) -o build/system rtl/ka750/*.v tests/system_tb.sv
 	vvp build/system
-	iverilog -g2012 -s arithmetic_tb -o build/arithmetic rtl/ka750/*.v tests/arithmetic_tb.sv
+	iverilog -g2012 -s arithmetic_tb $(call coverage,arithmetic_tb.cpu) -o build/arithmetic rtl/ka750/*.v tests/arithmetic_tb.sv
 	vvp build/arithmetic
-	iverilog -g2012 -s mapping_tb -o build/mapping rtl/ka750/*.v tests/mapping_tb.sv
+	iverilog -g2012 -s mapping_tb $(call coverage,mapping_tb.cpu) -o build/mapping rtl/ka750/*.v tests/mapping_tb.sv
 	vvp build/mapping
 	vvp build/mapping +modified_spte
 	vvp build/mapping +invalid_pte
@@ -36,21 +40,21 @@ init: $(INIT_ROWS)
 	vvp build/mapping +modify_fault
 	vvp build/mapping +read_fault +length_fault
 	vvp build/mapping +modify_fault +length_fault
-	iverilog -g2012 -s queue_tb -o build/queue rtl/ka750/*.v tests/queue_tb.sv
+	iverilog -g2012 -s queue_tb $(call coverage,queue_tb.cpu) -o build/queue rtl/ka750/*.v tests/queue_tb.sv
 	vvp build/queue
-	iverilog -g2012 -s interlock_tb -o build/iq rtl/ka750/*.v tests/interlock_tb.sv
+	iverilog -g2012 -s interlock_tb $(call coverage,interlock_tb.cpu) -o build/iq rtl/ka750/*.v tests/interlock_tb.sv
 	vvp build/iq
 	iverilog -g2012 -s tok_tb -o build/tok rtl/ka750/ka750_tok.v tests/tok_tb.sv
 	vvp build/tok
 	iverilog -g2012 -s toy_tb -o build/toy rtl/ka750/ka750_toy.v tests/toy_tb.sv
 	vvp build/toy
-	iverilog -g2012 -s pushr_tb -o build/pushr rtl/ka750/*.v tests/pushr_tb.sv
+	iverilog -g2012 -s pushr_tb $(call coverage,pushr_tb.cpu) -o build/pushr rtl/ka750/*.v tests/pushr_tb.sv
 	vvp build/pushr
-	iverilog -g2012 -s string_tb -o build/string rtl/ka750/*.v tests/string_tb.sv
+	iverilog -g2012 -s string_tb $(call coverage,string_tb.cpu) -o build/string rtl/ka750/*.v tests/string_tb.sv
 	vvp build/string
-	iverilog -g2012 -s decimal_tb -o build/decimal rtl/ka750/*.v tests/decimal_tb.sv
+	iverilog -g2012 -s decimal_tb $(call coverage,decimal_tb.cpu) -o build/decimal rtl/ka750/*.v tests/decimal_tb.sv
 	vvp build/decimal
-	iverilog -g2012 -s txdb_tb -o build/txdb rtl/ka750/*.v tests/txdb_tb.sv
+	iverilog -g2012 -s txdb_tb $(call coverage,txdb_tb.cpu) -o build/txdb rtl/ka750/*.v tests/txdb_tb.sv
 	vvp build/txdb
 	python3 -B tests/boot_readback.py
 	python3 tools/split_store.py build/walk.hex
@@ -93,7 +97,7 @@ transport:
 
 test: control_banks init transport
 	iverilog -g2012 -s opcode_tb -o build/opcode rtl/ka750/*.v tests/opcode_tb.sv
-	vvp build/opcode
+	vvp build/opcode +coverage
 	iverilog -g2012 -s bcd_tb -o build/bcd rtl/ka750/ka750_bcd.v tests/bcd_tb.sv
 	vvp build/bcd
 	iverilog -g2012 -s uda_tb -o build/uda rtl/ka750/*.v tests/uda_tb.sv
