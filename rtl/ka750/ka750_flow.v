@@ -125,6 +125,9 @@ module ka750_flow #(
     always @* begin
         branch_mask = 0;
         case (but_code)
+            // MPRCHM.MIC pp.878,883. FPA PRESENT? selects the odd
+            // return when the optional FP750 is absent.
+            6'h30: branch_mask[0] = 1'b1;
             6'h0a: branch_mask[0] = wbus[0];
             6'h09: branch_mask[1:0] = wbus[1:0];
             6'h08: branch_mask[5:0] = wbus[5:0];

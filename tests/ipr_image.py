@@ -278,6 +278,10 @@ def ipr_program(u):
         0x399: u(0xda6, 0x27, alp=0x364, size=3),
         0x391: u(0xdb6, msrc=29, rot=22, alp=0x3e4, size=3, data=8, but=0x2e),
         0x393: u(0xd9d, msrc=1, spw=3, alp=0x3a4, size=3, data=0x1b0),
+        # MFPR ACCS. The two branches return different presence bits.
+        0xe28: u(0xffe, alp=0x364, size=3, but=0x30),
+        0xffe: u(0xda6, lit=1, msrc=2, spw=3, rot=0x30, alp=0x370, size=3, data=1),
+        0xfff: u(0xda6, lit=1, msrc=2, spw=3, rot=0x30, alp=0x370, size=3),
         0xda6: u(0xe59, msrc=12, rot=22, alp=0x124, size=3, but=27),
         0x39b: u(0xe00, 0x27, msrc=1, rot=0x16, alp=0x124, but=8),
         **{base+i: u(dest, op, lit=1, rot=0x34, alp=0x370, data=sel)
