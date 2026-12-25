@@ -542,14 +542,17 @@ buffering remain open.
 The server fetches ring descriptors and packets through the
 UI750. It returns the command slot after packet fetch and the response
 slot after writing the end message. It supports one outstanding
-operation, SCC, GET UNIT STATUS, ONLINE, aligned READ and aligned WRITE on
+operation, SCC, GET UNIT STATUS, AVAILABLE, ONLINE, aligned READ and aligned WRITE on
 DU0 and optional DU1.
 GET UNIT STATUS distinguishes unknown units, absent media, available
 and online media. DU0 is always configured. Mounting an image adds
 DU1 and ejecting it removes DU1. Next Unit returns the lowest known
 unit at or above the requested number, wrapping to DU0. The unit
 serials are 1 and 2. Each drive has independent capacity, protection
-and online state. The flat image reports
+and online state. AVAILABLE releases only the addressed unit and keeps
+its image mounted. Another ONLINE is required for data transfers.
+The model has one class driver and no mechanical spin-down delay.
+The flat image reports
 17 sectors per track, 15 tracks per group, one group per cylinder
 and no replacement tables. Read-only mounts report hardware write
 protection and reject WRITE with status 2006. Ring and packet access failures set SA. A data-buffer
@@ -571,7 +574,7 @@ failure and acknowledgement concurrent with a new interrupt. See
 §§4.1.1–2, 4.2.3 and the step 1 vector field on scan p.37.
 
 See [DEC MSCP Basic Disk Functions](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L619A-TK_MSCP_BasicDiscFnsV1.2_Apr82.pdf#page=111)
-§§4.16–4.17, 5.3–5.6, 6.12, 6.13, 6.16, 6.18–6.19 and appendices A–C.
+§§4.16–4.17, 5.3–5.6, 6.5, 6.12, 6.13, 6.16, 6.18–6.19 and appendices A–C.
 
 The disk port uses a separate byte-wide image interface. A mount pulse
 latches the raw image capacity in 512-byte sectors. Both drives identify as

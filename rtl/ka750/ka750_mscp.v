@@ -64,6 +64,9 @@ module ka750_mscp(
     reg response_event;
     reg [17:0] previous_high;
     wire scc = opcode==4;
+    // AA-L619A-TK §6.5. AVAILABLE releases this unit after prior
+    // transfers complete. The flat-image model has no spindle delay.
+    wire release_unit = opcode==8;
     wire online = opcode==9;
     // AA-L619A-TK §6.12. DU0 is fixed. DU1 exists while mounted. Next Unit
     // wraps to unit zero if no unit at or above the request exists.
@@ -77,13 +80,13 @@ module ka750_mscp(
     reg reply_protected;
     // The subcode of an invalid command names the offending field.
     wire [15:0] check_status = length<12 ? 16'h0001 :
-                         !scc && !online && !gus && !disk_op ? 16'h0801 :
+                         !scc && !online && !release_unit && !gus && !disk_op ? 16'h0801 :
                          ((scc && length<28) || ((online || disk_op) && length<32)) ? 16'h0001 :
-                         (scc && modifier!=0) || (gus && |modifier[15:1]) ? 16'h0a01 :
+                         (scc && modifier!=0) || (gus && |modifier[15:1]) || (release_unit && |modifier[15:2]) ? 16'h0a01 :
                          scc && version!=0 ? 16'h0c01 :
                          scc && |(flags & 16'hff0e) ? 16'h0e01 :
                          scc ? 0 : selected_unit!=0 && !known ? 3 : !present ? 16'h23 :
-                         online ? 0 : !available ? 4 : gus ? 0 :
+                         (online || release_unit) ? 0 : !available ? 4 : gus ? 0 :
                          write_op && protected_media ? 16'h2006 :
                          // Force Error needs persistent per-sector metadata.
                          write_op && |(modifier & ~16'hc300) ? 16'h0a01 :
@@ -99,7 +102,7 @@ module ka750_mscp(
     wire [4:0] resume_poll = response_event ? CMD_HI : after_command;
     wire notify = desc_high[14] && irq_enable;
     wire invalid = status[4:0]==1;
-    wire [5:0] end_length = invalid ? 12 : gus ? 48 : online ? 44 : disk_op ? 32 : 28;
+    wire [5:0] end_length = invalid || release_unit ? 12 : gus ? 48 : online ? 44 : disk_op ? 32 : 28;
     wire identify = (online || gus) && (status==0 || status==4);
     assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD &&
                      state!=FLUSH && state!=VERIFY &&
@@ -251,7 +254,7 @@ module ka750_mscp(
                     unit_reply<=selected_unit;
                     reply_blocks<=blocks;
                     reply_protected<=protected_media;
-                    if(online && check_status==0) online_units[drive]<=1;
+                    if((online || release_unit) && check_status==0) online_units[drive]<=online;
                     ci<=(ci+7'd1)&((7'd1<<command_log)-7'd1);
                     response_event<=0;
                     previous_high<=cmd_slot-18'd2+(ci==0 ? (18'd4<<command_log) : 18'd0);

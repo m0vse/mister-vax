@@ -194,7 +194,7 @@ module mscp_tb;
             $display("PASS MSCP image WRITE, reopen, partial tail, compare retry, faults and remount");
         end
     endtask
-    reg [15:0] gus_unit=0, gus_modifier=0;
+    reg [15:0] gus_unit=0, gus_modifier=0, release_modifier=0;
     task command(input [15:0] op, expected, input integer bytes, start, input bit short_sector);
         integer cmd,rsp;
         begin
@@ -204,6 +204,9 @@ module mscp_tb;
             ram['hfe]=48; ram['hff]=0;
             ram['h100]='hface; ram['h101]='h7654; ram['h102]=target;
             ram['h104]=op; ram['h105]=op==34 ? write_modifier : 0;
+            if(op==8) begin
+                ram['hfe]=12; ram['h105]=release_modifier;
+            end
             if(op==3) begin
                 ram['hfe]=12;
                 ram['h102]=gus_unit;
@@ -383,6 +386,21 @@ module mscp_tb;
         unit_status(1,1,4);
         command(9,0,0,0,0);
         if(ram['h192]!==6 || ram['h18a]!==2) $fatal(1,"DU1 capacity");
+        // MSCP §6.5. AVAILABLE preserves media, requires a new
+        // ONLINE before I/O and is idempotent on an available unit.
+        release_modifier=4; command(8,'ha01,0,0,0);
+        unit_status(1,0,0);
+        release_modifier=0; command(8,0,0,0,0);
+        if(ram['h17e]!==12 || ram['h182]!==1 || ram['h186]!=='hbad)
+            $fatal(1,"AVAILABLE packet length, unit or overrun");
+        unit_status(1,0,4);
+        unit_status(0,0,0);
+        command(33,4,512,1,0);
+        release_modifier=3; command(8,0,0,0,0);
+        release_modifier=0;
+        command(9,0,0,0,0);
+        if(ram['h192]!==6 || ram['h18a]!==2) $fatal(1,"lost DU1 on AVAILABLE");
+        $display("PASS MSCP AVAILABLE releases one unit and preserves the mounted image");
         target=0;
         command(33,'h1c01,512,4,0);
         // Replacing DU1 must not abort an active DU0 sector transfer.
