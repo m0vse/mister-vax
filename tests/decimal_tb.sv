@@ -288,6 +288,29 @@ module decimal_tb;
                 $fatal(1,"FP compare D %b modes %d %d PC %h flags %h",dbl,left_mode,right_mode,pc,cpu.nzvc);
         end
     endtask
+    task widen_float(input [31:0] src,input bit mem);
+        reg [31:0] expected;
+        reg fault;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]=mem ? 'h00645256 : 'h00545256; ram[2]=0;
+            cpu.scratch[26]=src; cpu.scratch[28]=mem ? 64 : 'hbad; cpu.scratch[29]='hfeed;
+            ram[16]='hbad; ram[17]='hfeed;
+            fault=src[15:7]=='h100;
+            expected=|src[14:7] ? src : 0;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<120 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error || (memory_write && (!mem || fault)))
+                    $fatal(1,"CVTFD at %h",address);
+                tick();
+            end
+            if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? 7 : 9) ||
+               cpu.nzvc!==(fault ? 15 : {expected[15],expected==0,2'b00}) || cpu.scratch[26]!==src ||
+               {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 64'hfeed_00000040 : fault ? 64'hfeed_00000bad : {32'b0,expected}) ||
+               {ram[17],ram[16]}!==((mem && !fault) ? {32'b0,expected} : 64'hfeed_00000bad))
+                $fatal(1,"CVTFD %h mem %b flags %h PC %h reg %h %h memory %h %h",src,mem,cpu.nzvc,pc,cpu.scratch[28],cpu.scratch[29],ram[16],ram[17]);
+        end
+    endtask
     task compare_double(input [63:0] a,b,input [3:0] expected,input bit fault=0);
         begin
             reset=1; tick(); reset=0;
@@ -663,7 +686,9 @@ module decimal_tb;
             end
         end
     endtask
-    task change_mode(input [1:0] requested, input [1:0] mode, input [15:0] code);
+    task change_mode(input [1:0] requested, input [1:0] mode, input [15:0] code,input bit refill=0);
+        reg [31:0] stack;
+        integer walks;
         integer writes, probes, slot;
         reg [1:0] target;
         reg [31:0] saved_psl;
@@ -674,17 +699,35 @@ module decimal_tb;
             target=mode<requested ? mode : requested;
             ram[0]='h44440000; ram[1]={code,8'h8f,6'h2f,requested}; ram[16+requested]=128;
             cpu.scratch[14]=0; for(slot=0;slot<4;slot=slot+1) cpu.scratch[40+slot]=256+16*slot;
-            cpu.scratch[40+target]=384;
-            cpu.scratch[38]=mode==target ? 384 : 448;
+            stack=refill ? 'h80000380 : 384;
+            walks=0;
+            cpu.scratch[40+target]=stack;
+            cpu.scratch[38]=mode==target ? stack : 448;
             enter('h81e); tick(); enter('h817);
             cpu.status.mode=mode; cpu.nzvc=9; cpu.psw_controls=14;
             saved_psl={6'b0,mode,16'b0,8'he9};
+            if(refill) begin
+                // Code page remains user accessible. Executive stack is
+                // writable by executive mode only or more privileged.
+                cpu.scratch[52]='h100; cpu.scratch[53]=3;
+                ram[65]='hae000000;
+                cpu.translations.bank[1].ram[129]=40'h8000700000;
+                cpu.translations.bank[1].ram[0]={1'b1,16'b0,3'b111,20'b0};
+                cpu.translations.bank[0].ram[0]={1'b0,16'h8000,2'b11,1'b0,15'b0,4'h4,1'b0};
+                cpu.translations.bank[0].ram[129]=40'h8000700000;
+                cpu.mme=1;
+            end
             for(n=0;n<180 && address!=='h310;n=n+1) begin
                 if(unsupported || parity_error || !cpu.present) $fatal(1,"CHMx at %h",address);
                 if(commit && address=='h179b) begin
-                    if(cpu.va!==(probes==0 ? 383 : 372) || cpu.access_mode!==target || !cpu.need_write)
+                    if(cpu.va!==stack-(probes==0 ? 1 : 12) || cpu.access_mode!==target || !cpu.need_write)
                         $fatal(1,"CHMx probe %h mode %h",cpu.va,cpu.access_mode);
                     probes=probes+1;
+                end
+                if(refill && memory_ready && memory_address=='h104) begin
+                    if(memory_write || cpu.current_mode!==target)
+                        $fatal(1,"CHME stack PTE read in mode %h",cpu.current_mode);
+                    walks=walks+1;
                 end
                 if(memory_ready && memory_write) begin
                     if(memory_address!==380-4*writes || lanes!==15)
@@ -693,8 +736,8 @@ module decimal_tb;
                 end
                 tick();
             end
-            if(probes!=2 || writes!=3 || address!=='h310 || pc!==130 ||
-               cpu.scratch[38]!==372 || cpu.scratch[40+mode]!==(mode==target ? 384 : 448) ||
+            if(walks!=refill || probes!=2 || writes!=3 || address!=='h310 || pc!==130 ||
+               cpu.scratch[38]!==stack-12 || cpu.scratch[40+mode]!==(mode==target ? stack : 448) ||
                cpu.current_mode!==target || cpu.status.prior_mode!==mode || cpu.interrupt_stack ||
                ram[93]!=={{16{code[15]}},code} || ram[94]!==8 || ram[95]!==saved_psl ||
                cpu.nzvc!==0 || cpu.psw_controls!==0)
@@ -996,6 +1039,12 @@ module decimal_tb;
         end
         $display("PASS MOVF/D and MNEGF/D registers, signed operands, dirty zero and reserved operand");
         compare_double('h4080,'h4100,8);
+        for(j=0;j<2;j=j+1) begin
+            widen_float('h12344080,j);
+            widen_float('hffffc000,j);
+            widen_float('hffff007f,j);
+            widen_float('h8000,j);
+        end
         compare_double('h4100,'h4080,0);
         compare_double('hc100,'hc080,8);
         compare_double('hc080,'hc100,0);
@@ -1061,6 +1110,7 @@ module decimal_tb;
         change_mode(3,2,'h7fff);
         change_mode(0,3,'hffff);
         change_mode(1,3,'hffff);
+        change_mode(1,3,'h7ffe,1);
         change_mode(2,3,'hffff);
         change_mode(3,3,'hffff);
         $display("PASS all 16 CHMx mode combinations, stack probes, signed code and saved PC/PSL");

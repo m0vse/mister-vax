@@ -1229,6 +1229,30 @@ module arithmetic_tb;
                 $fatal(1,"INSV pos %d size %d PC %h got %h expected %h flags %h",pos,size,pc,reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]},expected,cpu.nzvc);
         end
     endtask
+    task negate_deferred(input [7:0] op,input integer scale);
+        integer n;
+        reg [31:0] mask,expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // MNEG R5,@(SP)+[R1]. Read a pointer, advance SP by four
+            // and index by the operand width before overwriting the pointer.
+            ram[0]='h44440000; ram[1]={24'h9e4155,op}; ram[2]=0; ram[3]=0;
+            ram[4]=16+scale; cpu.scratch[38]=16;
+            cpu.scratch[25]=-1; cpu.scratch[29]=8;
+            mask=32'hffffffff>>(32-8*scale);
+            expected=(ram[4]&~mask) | (-8 & mask);
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"deferred MNEG %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || ram[4]!==expected || cpu.nzvc!==9 ||
+               cpu.scratch[38]!==20 || cpu.scratch[25]!==32'hffffffff ||
+               cpu.scratch[29]!==8 || stores!=1 || loads!=1)
+                $fatal(1,"MNEG %h PC %h data %h flags %h SP %h",op,pc,ram[4],cpu.nzvc,cpu.scratch[38]);
+        end
+    endtask
     task indexed_deferred(input bit store);
         integer n;
         begin
@@ -1469,6 +1493,95 @@ module arithmetic_tb;
             end
             if(address!=='h310 || pc!==(value ? 14 : 15) || loads!=1 || stores!=0)
                 $fatal(1,"absolute BBC PC %h",pc);
+        end
+    endtask
+    task auto_bit_branch(input [7:0] spec,input bit value);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // BBC #2,(R3)+ or -(R3) or @(R3)+. The deferred pointer
+            // consumes a longword while the direct base consumes a byte.
+            ram[0]='h44440000; ram[1]={8'h02,spec,16'h02e1}; ram[2]=0; ram[3]=0;
+            ram[4]=spec=='h93 ? 20 : value<<2; ram[5]=value<<2;
+            cpu.scratch[27]=spec=='h73 ? 17 : 16;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=9;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"BBC spec %h at %h",spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(value ? 10 : 12) || loads!==(spec=='h93 ? 2 : 1) ||
+               stores!=0 || cpu.nzvc!==9 || cpu.scratch[27]!==(spec=='h93 ? 20 : spec=='h73 ? 16 : 17))
+                $fatal(1,"BBC %h PC %h R3 %h loads %d",spec,pc,cpu.scratch[27],loads);
+        end
+    endtask
+    task indexed_width(input [7:0] op);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // #4,5(PC)[R1],R2,R4. PC=10 and the byte width is at 17.
+            // A nonzero position checks Q across the indexed read.
+            ram[0]='h44440000; ram[1]={24'hcf4104,op};
+            ram[2]='h54520005; ram[3]=0; ram[4]='hff7f05aa;
+            cpu.scratch[25]=2; cpu.scratch[26]='h1b0;
+            expected=op=='hea ? 4 : op=='heb ? 6 : op[0] ? 27 : -5;
+            cpu.scratch[28]=op[2:1]==2 ? expected : 'hbad;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"indexed width %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==14 || loads!=1 || stores!=0 ||
+               cpu.scratch[28]!==expected || cpu.scratch[25]!==2 || cpu.scratch[26]!=='h1b0 ||
+               cpu.nzvc!==(op[2:1]==2 ? 4 : op[2:1]==3 ? (op[0] ? 1 : 9) : 0))
+                $fatal(1,"indexed width %h PC %h result %h expected %h flags %h",op,pc,cpu.scratch[28],expected,cpu.nzvc);
+        end
+    endtask
+    task indexed_position(input [7:0] op,input bit value);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // The bit position is a longword at (R2)[R1]. In contrast,
+            // the indexed bit base below scales in bytes.
+            ram[0]='h44440000; ram[1]={24'h546241,op}; ram[2]=2; ram[3]=0;
+            ram[4]=9; cpu.scratch[25]=1; cpu.scratch[26]=12;
+            cpu.scratch[28]='h55aa0055 | (value<<9);
+            expected=cpu.scratch[28];
+            if(op[2:1]!=0) expected[9]=op[2:1]==1 || op==8'he6;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=9;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"indexed position %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(op[0]!=value ? 13 : 11) || loads!=1 || stores!=0 ||
+               cpu.scratch[28]!==expected || cpu.nzvc!==9 || cpu.scratch[25]!==1 || cpu.scratch[26]!==12)
+                $fatal(1,"indexed position %h PC %h data %h expected %h",op,pc,cpu.scratch[28],expected);
+        end
+    endtask
+    task indexed_bit_branch(input [7:0] op,input bit value);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // BBxxx #9,3(PC)[R3],+2. PC=10, R3=3 gives byte base 16.
+            ram[0]='h44440000; ram[1]={24'hcf4309,op};
+            ram[2]='h020003; ram[3]=0; ram[4]='h55aa0055 | (value<<9);
+            cpu.scratch[27]=3;
+            expected=ram[4];
+            if(op[2:1]!=0) expected[9]=op[2:1]==1 || op==8'he6;
+            enter('h81e); tick(); enter('h817); cpu.nzvc='h9;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"indexed bit %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(op[0]!=value ? 15 : 13) || loads!=1 ||
+               stores!=(op[2:1]!=0) || ram[4]!==expected || cpu.nzvc!==9 || cpu.scratch[27]!==3)
+                $fatal(1,"indexed %h value %b PC %h data %h expected %h CC %h",op,value,pc,ram[4],expected,cpu.nzvc);
         end
     endtask
     task deferred_bit;
@@ -2301,6 +2414,18 @@ module arithmetic_tb;
         console_service(0);
         console_service(1);
         console_status();
+        for(i=0;i<2;i=i+1) begin
+            auto_bit_branch('h73,i[0]);
+            auto_bit_branch('h83,i[0]);
+            auto_bit_branch('h93,i[0]);
+        end
+        for(i='hea;i<='hef;i=i+1) indexed_width(i[7:0]);
+        for(i='he0;i<='he7;i=i+1) begin
+            indexed_position(i[7:0],0);
+            indexed_position(i[7:0],1);
+            indexed_bit_branch(i[7:0],0);
+            indexed_bit_branch(i[7:0],1);
+        end
         absolute_bit(0); absolute_bit(1);
         $display("PASS SISR/SIRR priority, software and console IPL masking, SCB vector addresses and CSR readback");
         extended_divide(64'h100000002,255,0,1);
@@ -2574,6 +2699,9 @@ module arithmetic_tb;
         address_op('h9e,'haf,3);
         indexed_deferred(0);
         indexed_deferred(1);
+        negate_deferred('h8e,1);
+        negate_deferred('hae,2);
+        negate_deferred('hce,4);
         $display("PASS MNEG, ROTL and indexed deferred TSTL/MOVL");
         physical_vector();
         rollback();

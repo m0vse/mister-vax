@@ -230,19 +230,19 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 188 entries. Local tests and the VMS boot together
-observed all 188 dispatch and reach another native dispatch without
+specifier found 189 entries. Local tests and the VMS boot together
+observed all 189 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 60 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 37 are F/D floating-point operations. Extended
+The 59 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 36 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2A–2B 2E 34–37
-40–4D 4F 54–56 5C–5F 60–6F 74–76
+40–4D 4F 54–55 5C–5F 60–6F 74–76
 F8–F9
 ```
 
@@ -272,6 +272,10 @@ the first clear bit with (field + 1) AND NOT field. For sizes below
 zero result indicates exhaustion. BISPSW and BICPSW (MISQUE p.517)
 check mask bits 15–8 before changing the controls and condition codes.
 The invalid-mask cases stop at the reserved operand entry.
+
+CVTFD follows FLOAT.MIC pp.274 and 291. The register and memory
+tests check the low longword, zero extension of the fraction,
+normalization of dirty zeros, condition codes and reserved operands.
 
 CMPF and CMPD use the base CPU sequences on FLOAT.MIC pp.268–272.
 CHARTS.MIC p.50 note 2 specifies the carry test when the first
@@ -861,7 +865,10 @@ load into R0. CHME, CHMS and CHMU use the same word operand.
 The requested mode selects the SCB vector. The more privileged of
 the current and requested modes selects the stack and probes.
 CI checks all 16 combinations, including signed service codes,
-frame order, probe addresses and previous mode. Probe faults and
+frame order, probe addresses and previous mode. A CHME test starts
+in user mode with an executive stack translation missing. MM.MIC
+pp.1006–1008 saves the PSL, refills in executive mode, then restores
+the original PSL before completing the frame. Probe faults and
 interrupt-stack halts remain unverified.
 
 The disk run reaches RET at 8002141C. PCALL.MIC pp.489,498,503 first
@@ -1250,6 +1257,9 @@ Integer overflow traps and three-operand multiplication remain untested.
 CMT098 pp.461–465 and 1108–1109 describe register and memory bit branches. Tests
 exercise BBS, BBC, BBSS, BBCS, BBSC and BBCC with signed positions and
 both outcomes. The aligned physical read and write preserve adjacent bits.
+Indexed positions scale in longwords and indexed bases in bytes.
+CI checks both for E0–E7, byte increments and decrements, deferred
+pointer increments, and indexed byte widths for EA–EF.
 BBSSI and BBCCI use the separate CO.BBI-READ path. The microcode
 aligns VA and issues BUS 13 followed by BUS 1B. Read Lock checks write
 permission and bypasses cache hits. Write Unlock reaches external

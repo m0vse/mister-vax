@@ -116,6 +116,15 @@ def init_rows():
     program.update(crc)
     # FRED and DRED expand short literals. MOVD writes MDR to DST.R+1.
     float_literals = {
+        # FLOAT.MIC pp.274,291. CVTFD with register and memory results.
+        0x01f: u(0x580, msrc=18, rot=16, alp=0x1c7, size=2, but=0x2a, misc=9),
+        0x580: u(0xff8, alp=0x364, size=3),
+        0x581: u(0xac, 0x27, msrc=2, spw=3, alp=0x3a4, size=3, data=0x1b0, but=0x24),
+        0x582: u(0xac, 0x27, spw=2, rot=22, alp=0x370, size=3, data=16, but=0x24),
+        0x583: u(0xac, 0x27, msrc=2, spw=3, alp=0x3a4, size=3, data=0x1b0, but=0x24),
+        0x0ac: u(0x140, spw=2, rot=22, alp=0x370, size=3, data=24, but=24, misc=1),
+        0x0ad: u(0x56f, 0x2e, msrc=2, spw=2, rot=22, alp=0x124, size=3, data=0x189, misc=12, bus=26),
+        0x530: u(0x3f9, 0x2e, msrc=3, spw=2, rot=22, alp=0x124, size=2, data=0x1e8, but=4, bus=26),
         # CMT098 FLOAT.MIC pp.271–272
         0x331: u(0x578, msrc=1, rot=16, alp=0x370, size=3, but=0x2a),
         0x578: u(0xff8, alp=0x364, size=3),
