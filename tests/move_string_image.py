@@ -1,4 +1,4 @@
-"""MOVC3 and MOVC5 control fixture for byte, aligned longword and backward copies."""
+"""Control fixture for MOVC3, MOVC5 and MOVTUC."""
 
 
 def move_string_program(u):
@@ -13,6 +13,33 @@ def move_string_program(u):
                  rot=57 if not size else 28, alp=0x3c0 if not size else 0x3d0, but=but)
 
     return {
+        # MOVTUC. CHAR.MIC pp.546,549,563,568,570,573–575.
+        0x3b2: u(0x120, 0x23, msrc=18, alp=0x164, size=1, data=0x1b0, but=6),
+        0x3b3: u(0xa68, msrc=10, spw=3, alp=0x3a4, size=3, data=0x1b0),
+        0xa68: u(0x100, msrc=18, spw=2, rot=22, alp=0x124, data=16, but=6, push=1),
+        0xa69: u(0x120, msrc=18, spw=2, rot=22, alp=0x1e4, data=0x28, but=6, push=1),
+        0xa6a: u(0x100, msrc=18, spw=2, rot=22, alp=0x124, data=0x38, but=6, push=1, misc=8),
+        0xa6b: u(0xa42, alp=0x364, size=3),
+        0xabc: u(0xa66, 0x24, msrc=23, alp=0x150, data=0x3c, but=25),
+        0xa67: u(0xac2, msrc=23, alp=1, data=0x2c, but=0x2d),
+        0xac2: u(0xb4c, 0x2e, msrc=5, alp=0x90, but=19, bus=24),
+        0xac3: u(0xac5, 0x7, msrc=10, rot=22, alp=0x124, size=3, data=1, but=27),
+        0xac5: u(0xb1c, rot=22, alp=0x3e6, size=3, data=0x80),
+        0xac7: u(0xb4a, msrc=10, alp=0x32, size=3, data=0x80),
+        0xb4a: u(0xaa5, msrc=27, spw=2, rot=22, alp=0x124, size=3, data=0xa8, push=1),
+        0xb4b: u(0xb17, spw=2, rot=22, alp=0x324, size=3, data=0xa0),
+        0xb17: u(0xb1b, msrc=7, spw=2, rot=22, alp=0x124, size=3, data=0x98, misc=28),
+        0xb1c: u(0xb4a, msrc=10, spw=2, alp=16, size=3, data=0x80),
+        0xb4c: u(0xb23, 0x24, spw=2, rot=0x39, alp=0x3c0, size=3, data=0x88),
+        0xb23: u(0xb4e, spw=2, rot=0x39, alp=0x3d2, size=3, data=0x80, but=0x28),
+        0xb4e: u(0xabc, 0x25, spw=2, rot=0x39, alp=0x3c0, size=3, data=0x98, but=11),
+        0xb4f: u(0xb51, 0x25, spw=2, rot=0x39, alp=0x3c0, size=3, data=0x98),
+        0xb51: u(0xb42, 0x25, rot=22, alp=0x3e4, size=3, data=0x98, but=19, misc=8),
+        0xa6f: u(0xac5, msrc=10, rot=22, alp=0x124, size=3, but=27),
+        0xa3f: u(0xa3c, lit=1, msrc=6, spw=3, rot=0x36, alp=0x370, size=3, data=4),
+        0xb3d: u(0xabc, lit=1, msrc=12, spw=3, rot=0x30, alp=0x370, size=3, data=9, but=11),
+        0xb42: u(0xa6e, alp=0x364, size=3, but=25),
+        0xa57: u(0xac5, msrc=10, rot=22, alp=0x124, size=3, but=27),
         # Five specifiers. Keep the shorter length in D and retain
         # the difference in TEMP10 until the common copy loop exits.
         0x3af: u(0x120, 0x23, msrc=18, data=54<<3, size=1, alp=0x164, but=6),

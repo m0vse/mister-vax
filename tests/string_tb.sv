@@ -210,7 +210,54 @@ module string_tb;
         end
     endtask
     integer i;
+    task translate(input integer src_len,dst_len,stop);
+        integer n,i,copied;
+        reg [3:0] flags;
+        reg [7:0] expected;
+        begin
+            reset=1; tick(); reset=0; moving=1;
+            for(i=0;i<128;i=i+1) ram[i]='ha5a5a5a5;
+            // MOVTUC #length,(R6),#18,(R7),#capacity,(R8)
+            ram[0]='h44440000; ram[1]={16'h1266,src_len[7:0],8'h2f};
+            ram[2]={16'h0068,dst_len[7:0],8'h67}; ram[3]=0;
+            cpu.scratch[30]=65; cpu.scratch[31]=240; cpu.scratch[32]=129;
+            for(i=0;i<16;i=i+1) begin
+                ram[(65+i)>>2][8*((65+i)%4)+:8]=255-i;
+                ram[(495-i)>>2][8*((495-i)%4)+:8]=i==stop ? 18 : 128+i;
+            end
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<1500 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
+                    $fatal(1,"MOVTUC at %h PC %h",address,pc);
+                tick();
+            end
+            moving=0;
+            copied=src_len<dst_len ? src_len : dst_len;
+            flags=src_len<dst_len ? 9 : src_len==dst_len ? 4 : 0;
+            if(stop<copied) begin flags[1]=1; copied=stop; end
+            if(address!=='h310 || pc!==13 || cpu.nzvc!==flags || cpu.fpd!==0 ||
+               cpu.scratch[24]!==src_len-copied || cpu.scratch[25]!==65+copied ||
+               cpu.scratch[26]!==0 || cpu.scratch[27]!==240 ||
+               cpu.scratch[28]!==dst_len-copied || cpu.scratch[29]!==129+copied)
+                $fatal(1,"MOVTUC %d/%d escape %d PC %h CC %h R0..5 %h %h %h %h %h %h",
+                       src_len,dst_len,stop,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],
+                       cpu.scratch[26],cpu.scratch[27],cpu.scratch[28],cpu.scratch[29]);
+            for(i=128;i<147;i=i+1) begin
+                expected=i>=129 && i<129+copied ? 128+i-129 : 8'ha5;
+                if(ram[i>>2][8*(i%4)+:8]!==expected) $fatal(1,"MOVTUC byte %d",i);
+            end
+        end
+    endtask
     initial begin
+        translate(0,4,0);
+        translate(4,0,0);
+        translate(15,15,16);
+        translate(13,15,16);
+        translate(15,11,11);
+        translate(15,15,0);
+        translate(15,11,6);
+        translate(11,15,10);
+        $display("PASS MOVTUC byte translation, escape, residual counts, registers and NZVC");
         for(i=0;i<4;i=i+1) begin
             match_strings("","",i);
             match_strings("A","A",i);

@@ -207,7 +207,7 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:48] == 10'h1b4) begin
             // INTLOG.MIC p.209. Compare the sign-extended result with Q.
             driven = 1; wbus = sx ^ q;
-        end else if (format_code == 0 && word[57:48] == 10'h030) begin
+        end else if (format_code == 0 && (word[57:48] == 10'h030 || word[57:48] == 10'h032)) begin
             driven = 1; wbus = rbus - mbus - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h3bc) begin
             driven = 1; wbus = ~rbus & q;

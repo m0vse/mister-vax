@@ -1380,6 +1380,28 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(wbus!=='hfffffff0 || dut.cpu.va!=='h80000e5c)
                                         $fatal(1,"VMS CMPW %h at %h",wbus,dut.cpu.va);
                                     $display("PASS VMS PUSHR stack probe miss and 15-byte length check before MOVTUC");
+                                    begin : translate_name
+                                        integer pos;
+                                        string name;
+                                        name="LNM$DIRECTORIES";
+                                        for(pos=0;pos<15;pos=pos+1) begin
+                                            while(!(dut.cpu.commit && address=='hac2)) tick();
+                                            if(dut.cpu.va!==32'h8011a422+pos || wbus[7:0]!==name[pos])
+                                                $fatal(1,"VMS MOVTUC byte %d at %h data %h",pos,dut.cpu.va,wbus);
+                                            tick();
+                                        end
+                                    end
+                                    while(!(dut.cpu.commit && address=='hb1b && pc=='h8001960c)) tick();
+                                    if(dut.cpu.scratch[24]!==0 || dut.cpu.scratch[28]!==0 ||
+                                       dut.cpu.scratch[29]!=='h8011a431 || dut.cpu.nzvc!==4)
+                                        $fatal(1,"VMS MOVTUC residuals, pointer or flags");
+                                    $display("PASS VMS MOVTUC translated LNM$DIRECTORIES");
+                                    while(!(dut.cpu.commit && address=='h1520 && pc=='h8001948b &&
+                                            dut.cpu.va=='h8001ec03)) tick();
+                                    while(!(dut.cpu.commit && address=='hf1 && pc=='h8001948c)) tick();
+                                    if(dut.cpu.va!=='h8001ebff || wbus!=='h8001e881)
+                                        $fatal(1,"VMS cross-page MOVL at %h data %h",dut.cpu.va,wbus);
+                                    $display("PASS VMS MOVL across pages at 8001EBFF returned 8001E881");
                                 end
                             end
                         end

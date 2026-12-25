@@ -665,6 +665,14 @@ and restart remain unverified. The disk run continues through a
 PUSHR stack translation miss (p.511) to the length check just before
 MOVTUC at 80019600.
 
+At 80019600 the kernel executes MOVTUC on a 15-byte logical name.
+The disk regression checks each translated byte of `LNM$DIRECTORIES`
+and the destination pointer. CHAR.MIC pp.549,573–575,624 uses PC
+for table lookup and restores it after translation. CI also tests
+zero lengths, truncation and translated escape bytes. An escape sets
+V and leaves the matching byte unconsumed in the source. Restart
+during MOVTUC and the separate MOVTC instruction remain untested.
+
 CI checks PCBB alignment, kernel-only access and readback
 (MPRCHM.MIC pp.860,864,876).
 
@@ -690,7 +698,12 @@ Access controls follow EK-GA750-RM-001 ACV table 3 and the probe
 and PTE check vectors in EK-KA750-TD-002 pp.2-135–136. Mapped XB
 requests are issued on demand. A MOVL immediate straddles two
 noncontiguous physical pages in the MSRC XB miss test.
-Speculative mapped prefetch, split data transfers across pages, general P0/P1
+The following MOVL starts at 800013FF. MM.MIC p.975 issues
+READ.NOTRAP, advances VA by four and issues READ.SECOND. The second
+page requires a separate translation. CI checks that a nested PTE
+read preserves the first byte and that both physical reads occur
+exactly once. The VMS disk test reads 8001E881 at 8001EBFF.
+Speculative mapped prefetch, writes across pages, general P0/P1
 writes and virtual memory exception recovery remain open.
 
 The CI decimal bench checks all three length fields, every alignment,
