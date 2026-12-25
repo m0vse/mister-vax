@@ -206,19 +206,19 @@ module string_tb;
             if(fault!=0) begin
                 // CHAR.MIC pp.579–583. Inject the bus exception entry
                 // before or after the XB fetch, following one comparison.
-                consumed=fault[0] ? 4 : 1;
+                consumed=five ? 1 : fault[0] ? 4 : 1;
                 site=fault>2 ? (fault[0] ? 'ha81 : 'ha71) :
                                (fault[0] ? 'ha80 : 'ha7a);
                 for(n=0;n<300 && !((address==site || (fault==4 && (address=='ha72 || address=='ha7b))) &&
-                    pc==src+consumed*(fault>2 ? 1 : 2));n=n+1) tick();
-                if(n==300) $fatal(1,"CMPC3 missed fault site %h",site);
+                    pc==src+consumed+(fault>2 ? 0 : fault[0] ? 4 : 1));n=n+1) tick();
+                if(n==300) $fatal(1,"CMPC missed fault site %h",site);
                 cpu.scratch[12]='h200;
                 enter(address+14'd4);
                 for(n=0;n<80 && address!=='hf52;n=n+1) tick();
                 for(i=0;i<4;i=i+1) saved[i]=cpu.scratch[24+i];
                 if(address!=='hf52 || saved[0]!==len-consumed || saved[1]!==src+consumed ||
-                   saved[2]!=='h02000100 || saved[3]!==dst+consumed)
-                    $fatal(1,"CMPC3 pack %h R0..3 %h %h %h %h",address,saved[0],saved[1],saved[2],saved[3]);
+                   saved[2]!==(five ? 32'h04200102 : 32'h02000100) || saved[3]!==dst+consumed)
+                    $fatal(1,"CMPC pack %h R0..3 %h %h %h %h",address,saved[0],saved[1],saved[2],saved[3]);
                 // Restore only the four architectural registers. REI
                 // resumes at a relocated copy with the FPD bit set.
                 reset=1; tick(); reset=0;
@@ -604,6 +604,10 @@ module string_tb;
             check(3,i,3,0,0,0,0,4);
         end
         $display("PASS CMPC3 byte and longword exceptions on both strings and FPD resume");
+        // CMPC5 resumes a longword read after one byte aligns the second string.
+        check(6,3,6,0,0,1,0,1);
+        check(6,3,4,1,3,1,0,1);
+        $display("PASS CMPC5 FPD restart after one byte, equality and mismatch");
         check(4,0,8,0,0,1,4,0,1);
         check(8,1,8,0,0,1,-4,0,1);
         check(4,0,8,0,0,1,4,0,2);

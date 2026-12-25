@@ -627,7 +627,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            fpd && stream[7:0]==8'h0b ? 11'h278 :
                            // CHAR.MIC pp.615,619–620,623. Resume scan and comparison loops.
                            fpd && stream[7:1]==7'h15 ? 11'h338 :
-                           fpd && stream[7:0]==8'h29 ? 11'h330 :
+                           // CHAR.MIC pp.608–614. CMPC3 and CMPC5 share CS.CMP.UNPACK.
+                           fpd && (stream[7:0]==8'h29 || stream[7:0]==8'h2d) ? 11'h330 :
                            fpd && stream[7:0]==8'h39 ? 11'h348 :
                            // CHAR.MIC pp.616–617. LOCC and SKPC restore the
                            // saved character, length and stream pointer from R0:R1.
