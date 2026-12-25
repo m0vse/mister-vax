@@ -61,7 +61,7 @@ module mscp_tb;
     // A disposable four-sector image. Do not accept a path to user media.
     integer image, writes, corrupt, tear;
     reg [7:0] block_data[0:511];
-    reg file_mode=0, target=0;
+    reg file_mode=0, target=0, tear_second=0;
     wire [1:0] target_mask=target ? 2'b10 : 2'b01;
     reg [15:0] write_modifier=0, buffer_high=0;
     task storage(input bit sending);
@@ -101,6 +101,8 @@ module mscp_tb;
                 for(pos=0;pos<512;pos=pos+1) $fwrite(image,"%c",block_data[pos]);
                 $fflush(image);
                 writes=writes+1;
+                if(writes==1 && tear_second)
+                    tear=1;
             end
             if(!sending) begin
                 sectors=sectors+1;
@@ -117,6 +119,15 @@ module mscp_tb;
                 $fatal(1,"WRITE %d LBA %d status %h bytes %h sectors %d",bytes,start,expected,ram['h186],writes);
         end
     endtask
+    task check_erase(input integer bytes,start,expected,accepted,issued);
+        begin
+            writes=0;
+            command(18,expected,bytes,start,0);
+            if(writes!=issued || sectors!=0 || (expected[4:0]!=1 &&
+                (ram['h17e]!==32 || {ram['h187],ram['h186]}!==accepted)))
+                $fatal(1,"ERASE %d LBA %d status %h bytes %h sectors %d",bytes,start,expected,ram['h186],writes);
+        end
+    endtask
     task writable_image;
         integer p;
         begin
@@ -127,6 +138,7 @@ module mscp_tb;
             $fflush(image);
             readonly=0; mount=target ? 2 : 1; tick(); mount=0;
             readonly=1; // img_readonly is only valid on the mount pulse.
+            check_erase(512,1,4,0,0);
             check_write(512,1,4,0,0);
             command(9,0,0,0,0);
             if(ram['h187]!==0 || ram['h192]!==4 || ram['h182]!==target || ram['h18a]!==target+1) $fatal(1,"ONLINE reported protected writable media");
@@ -188,6 +200,22 @@ module mscp_tb;
                         p<513 ? (16'hf080^(p-256)) : 0))
                     $fatal(1,"scratch word %d got %h",p,ram['h200+p]);
             end
+            // AA-L619A-TK §6.9. Zero two sectors starting on LBN 1.
+            check_erase(0,1,0,0,0);
+            check_erase(513,3,'hc01,0,0);
+            check_erase(512,5,'h1c01,0,0);
+            write_modifier='h4000; check_erase(512,1,'ha01,0,0);
+            write_modifier='h8100; check_erase(513,1,0,513,2);
+            write_modifier=0;
+            command(33,0,2048,0,0);
+            for(p=0;p<1024;p=p+1)
+                if(ram['h200+p] !== (p<256 || p>=768 ? 16'ha5a5 : 0))
+                    $fatal(1,"ERASE changed wrong sector at word %d",p);
+            tear_second=1; check_erase(1024,1,11,512,1); tear=0; tear_second=0;
+            check_erase(1024,1,0,1024,2);
+            check_write(512,4,0,512,0);
+            check_erase(512,4,0,512,0);
+            read_rct(4);
             // Fault in the second DMA sector, then fail a short HPS fetch.
             bad_address='h608;
             check_write(1024,1,'h69,512,1);
@@ -206,7 +234,9 @@ module mscp_tb;
             check_write(512,1,0,512,1);
             tear=2; check_write(512,1,'h23,0,0); tear=0;
             command(9,0,0,0,0);
+            check_erase(512,1,'h2006,0,0);
             check_write(512,1,'h2006,0,0);
+            $display("PASS DU%0d MSCP ERASE without buffer DMA, bounds, tail, RCT and protection",target);
             $fclose(image);
             file_mode=0; buffer_high=0;
             $display("PASS MSCP image WRITE, reopen, partial tail, compare retry, faults and remount");
@@ -221,7 +251,7 @@ module mscp_tb;
             ram[rsp]='h300; ram[rsp+1]='h8000;
             ram['hfe]=48; ram['hff]=0;
             ram['h100]='hface; ram['h101]='h7654; ram['h102]=target;
-            ram['h104]=op; ram['h105]=op==34 ? write_modifier : 0;
+            ram['h104]=op; ram['h105]=(op==34 || op==18) ? write_modifier : 0;
             if(op==11) begin
                 // DAP with the minimum length or a padded VMS packet.
                 ram['hfe]=bytes; ram['h105]=start;
@@ -235,13 +265,16 @@ module mscp_tb;
                 ram['h105]=gus_modifier;
             end
             ram['h106]=bytes; ram['h107]=0;
-            ram['h108]='h400; ram['h109]=buffer_high;
+            ram['h108]=op==18 ? 0 : 'h400; ram['h109]=op==18 ? 0 : buffer_high;
             ram['h10e]=start; ram['h10f]=0;
             ram['h186]='hbad;
             sectors=0;
             poll=1; tick(); poll=0;
             while(ram[rsp+1][15]) begin
                 if(error) $fatal(1,"port %h",error);
+                if(op==18 && request && server.state==server.TRANSFER)
+                    $fatal(1,"ERASE issued host data DMA");
+                if(op==18 && stage && stage_data!==0) $fatal(1,"nonzero ERASE data");
                 if(tear==3 && request && address=='h408) begin
                     stall=1; tick();
                     mount=target ? 2 : 1; readonly=0; tick(); mount=0;

@@ -1,5 +1,5 @@
 // MSCP disk server. AA-L621A-TK §§4.1–4.2,7 and
-// AA-L619A-TK §§4.16,5.6,6.13,6.16,6.18–6.19, appendices A–C.
+// AA-L619A-TK §§4.16,5.6,6.9,6.13,6.16,6.18–6.19, appendices A–C.
 // One outstanding command, DU0 and optional DU1. All offsets are bytes.
 module ka750_mscp(
     input wire clk, running, poll, irq_enable, irq_ack,
@@ -39,7 +39,10 @@ module ka750_mscp(
     reg [31:0] byte_count, transferred, buffer_address;
     reg [15:0] status;
     wire read_op = opcode==33;
-    wire write_op = opcode==34;
+    // AA-L619A-TK §6.9 and Table A-1. ERASE has a count and LBN
+    // but no host buffer. Feed zeros into the same staging path as WRITE.
+    wire erase = opcode==18;
+    wire write_op = opcode==34 || erase;
     wire disk_op = read_op || write_op;
     // AA-L619A-TK §§4.11–4.13, 6.12 and Appendix A. Flat images
     // contain just the host area. Expose one separate RCT control
@@ -59,23 +62,28 @@ module ka750_mscp(
     wire [31:0] reported = write_op ? committed : transferred;
     wire filling = write_op && !comparing;
     wire compare_failed = comparing && data!=sector_word;
-    wire last_word = transferred+2==byte_count;
+    // An odd ERASE count has no UNIBUS alignment restriction. The
+    // image adapter pads the last partial block with zeros as for WRITE.
+    wire [31:0] last_byte = byte_count - 1'b1;
+    wire last_word = transferred[31:1]==last_byte[31:1];
     assign index = transferred[8:1];
     assign fetch = running && available && state==SECTOR;
     assign flush = running && available && state==FLUSH && !rct;
-    wire accept_word = present && available && state==TRANSFER && filling && done && request && !fault;
+    wire erase_word = running && erase && state==TRANSFER && present && available && stage_ready;
+    wire accept_word = erase_word ||
+                       (present && available && state==TRANSFER && filling && done && request && !fault);
     assign stage = accept_word && !rct;
     always @(posedge clk) begin
         control_word <= control_blocks[{drive,active_bank[drive],index}];
         if(accept_word && rct)
-            control_blocks[{drive,~active_bank[drive],index}] <= data;
+            control_blocks[{drive,~active_bank[drive],index}] <= stage_data;
         valid_rct <= valid_rct & media;
         if(running && state==FLUSH && rct && present && available) begin
             active_bank[drive] <= ~active_bank[drive];
             valid_rct[drive] <= 1;
         end
     end
-    assign stage_data = data;
+    assign stage_data = erase ? 0 : data;
     reg [15:0] host_timeout;
     wire [17:0] cmd_slot = ring_base + (18'd4<<response_log) + {9'b0,ci,2'b0};
     wire [17:0] rsp_slot = ring_base + {9'b0,ri,2'b0};
@@ -115,12 +123,12 @@ module ka750_mscp(
                          (online || release_unit || dap) ? 0 : !available ? 4 : gus ? 0 :
                          write_op && protected_media ? 16'h2006 :
                          // Force Error needs persistent per-sector metadata.
-                         write_op && |(modifier & ~16'hc300) ? 16'h0a01 :
-                         buffer_address[0] ? 16'h29 : byte_count[0] ? 16'h49 :
+                         write_op && |(modifier & ~(erase ? 16'h8100 : 16'hc300)) ? 16'h0a01 :
+                         !erase && buffer_address[0] ? 16'h29 : !erase && byte_count[0] ? 16'h49 :
                          // UNIBUS Port Description §5 (scan p.25). The top
                          // byte selects an adapter channel. DMA is uncached,
                          // so no purge is required for repeated access.
-                         |buffer_address[23:18] ? 16'h69 :
+                         !erase && |buffer_address[23:18] ? 16'h69 :
                          rct ? (byte_count>512 || (write_op && byte_count!=512) ? 16'h0c01 : 0) :
                          lba>=blocks ? 16'h1c01 :
                          {9'b0,byte_count} > {blocks-lba,9'b0} ? 16'h0c01 : 0;
@@ -133,7 +141,7 @@ module ka750_mscp(
     wire identify = (online || gus) && (status==0 || status==4);
     assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD &&
                      state!=FLUSH && state!=VERIFY &&
-                     (state!=TRANSFER || word_pending || (present && available && (!filling || stage_ready)));
+                     (state!=TRANSFER || (!erase && (word_pending || (present && available && (!filling || stage_ready)))));
     assign writing = state==RELEASE || state==SEND || state==RETURN_RSP || (state==TRANSFER && read_op) || state==INDICATE;
     always @* begin
         case(state)
@@ -200,7 +208,7 @@ module ka750_mscp(
                      state==NEXT_WORD || state==SECTOR) && (!available || !present)) begin
             status<=16'h23;
             if(!word_pending || done || fault) state<=RSP_HI;
-        end else if(fault && state==TRANSFER) begin
+        end else if(fault && request && state==TRANSFER) begin
             status<=16'h69;
             state<=RSP_HI;
         end else if(fault && request) begin
@@ -232,7 +240,7 @@ module ka750_mscp(
                 state<=CMD_HI;
                 repoll<=0;
             end
-            if(done && request) case(state)
+            if((done && request) || erase_word) case(state)
                 CMD_HI: begin
                     desc_high<=data;
                     state<=data[15] ? CMD_LO : IDLE;
@@ -303,7 +311,7 @@ module ka750_mscp(
                             state<=NEXT_WORD;
                         end
                     end else begin
-                        transferred<=transferred+2;
+                        transferred<=last_word ? byte_count : transferred+2;
                         if(filling && (last_word || index==255)) state<=FLUSH;
                         else if(last_word || index==255) begin
                             if(comparing) begin

@@ -622,7 +622,7 @@ The server fetches ring descriptors and packets through the
 UI750. It returns the command slot after packet fetch and the response
 slot after writing the end message. It supports one outstanding
 operation, SCC, GET UNIT STATUS, AVAILABLE, ONLINE, DETERMINE ACCESS
-PATHS, aligned READ and aligned WRITE on DU0 and optional DU1.
+PATHS, ERASE, aligned READ and aligned WRITE on DU0 and optional DU1.
 For these single-path disks, DETERMINE ACCESS PATHS (AA-L619A-TK
 §6.8, pp.88–89) returns a 12-byte success response for present media.
 It leaves both drives' online states unchanged and sends no attention.
@@ -646,12 +646,18 @@ updates a separate bank per drive only after the entire DMA succeeds.
 Compare reads the stored data back. The RCT survives AVAILABLE and
 ONLINE, but is volatile across media changes and core reloads.
 Persistent RCT updates and software write protection remain unimplemented. Read-only mounts
-report hardware write protection and reject WRITE with status 2006. Ring and packet access failures set SA. A data-buffer
+report hardware write protection and reject WRITE and ERASE with status 2006. Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
 The UNIBUS buffer descriptor uses bits 17–0 for DMA, reserves bits
 23–18 and selects the adapter channel in bits 31–24 (UNIBUS Port
 Description §5, scan pp.25–26). The current paths have no retained
 data requiring a host purge.
+
+ERASE (opcode 12 hex, AA-L619A-TK §6.9) supplies zeros internally
+without issuing host data DMA. VMS uses it while restoring the library
+saveset. Like WRITE, a partial final sector is padded with zeros, and
+a failed flush reports only bytes from earlier acknowledged sectors.
+Force Error still needs persistent per-sector metadata.
 
 A nonzero vector enables normal interrupts independently of the
 initialization IE bit. For an F-marked descriptor the port checks
