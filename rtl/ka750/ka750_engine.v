@@ -548,6 +548,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] dispatch = irdx ? next_operand :
                            // FLOAT.MIC CR.CRC.RES, location index p.1401 line 17602.
                            fpd && stream[7:0]==8'h0b ? 11'h278 :
+                           // CHAR.MIC pp.619–620,623. MATCHC resumes from R0..R3.
+                           fpd && stream[7:0]==8'h39 ? 11'h348 :
                            // CHAR.MIC pp.616–617. LOCC and SKPC restore the
                            // saved character, length and stream pointer from R0:R1.
                            fpd && stream[7:1]==7'h1d ? 11'h340 :

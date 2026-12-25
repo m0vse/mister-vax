@@ -13,6 +13,19 @@ def move_string_program(u):
                  rot=57 if not size else 28, alp=0x3c0 if not size else 0x3d0, but=but)
 
     return {
+        # MATCHC exception return pp.616,619–620,960.
+        0xa8d: u(0xfe2, alp=0x364, size=3),
+        0x348: u(0xb34, rot=22, alp=0x3e4, size=3, data=0x90, but=27),
+        0xb34: u(0xbe5, 0x25, rot=22, alp=0x3e4, size=3, data=0x98),
+        0xbe5: u(0xbe6, 0x24, rot=22, alp=0x3e4, size=3, data=0x88),
+        0xbe6: u(0xbe7, msrc=1, spw=3, rot=22, alp=0x3e4, size=3, data=0x90),
+        0xbe7: u(0xba1, msrc=1, spw=3, rot=22, alp=0x1e4, size=1),
+        0xfc7: u(0xfe2, msrc=8, spw=2, alp=0x20, size=3, data=0x90),
+        0xb35: u(0x340, lit=1, msrc=8, spw=3, rot=0x3a, alp=0x370, size=3, data=0x13f),
+        0xaa9: u(0xbe2, msrc=1, spw=3, rot=22, alp=0x3e4, size=3, data=0x90),
+        0xbe2: u(0xbe3, msrc=1, spw=3, rot=22, alp=0x1e4, size=1),
+        0xbe3: u(0xbe4, 0x25, rot=22, alp=0x3e4, size=3, data=0x98),
+        0xbe4: u(0xa46, spw=2, rot=22, alp=0x1e6, size=1, data=0x80),
         # LOCC/SKPC pack and resume, pp.616–617,622,959.
         0xfc6: u(0xbde, msrc=5, spw=3, rot=14, alp=0x370, size=1),
         0xbde: u(0xb96, lit=1, msrc=5, spw=3, rot=0x34, alp=0x120, size=3, data=0xff),

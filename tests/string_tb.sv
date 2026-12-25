@@ -75,7 +75,8 @@ module string_tb;
     endtask
     // CHAR.MIC p.596. Compare the architecturally visible register
     // results to the first match in the two byte strings.
-    task match_strings(input string pattern, text, input integer offset);
+    task match_strings(input string pattern, text, input integer offset, fault=0);
+        reg [31:0] saved[0:3];
         integer i,j,n,found,used,obj,src;
         begin
             reset=1; tick(); reset=0;
@@ -94,13 +95,35 @@ module string_tb;
             cpu.scratch[30]='hffff0000|pattern.len(); cpu.scratch[31]=obj;
             cpu.scratch[32]='hffff0000|text.len(); cpu.scratch[33]=src;
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            if(fault!=0) begin
+                // CHAR.MIC pp.616–620. Fault reading the first pattern
+                // byte or scanning the source for the first match.
+                for(n=0;n<200 && !(fault==1 ? address=='hb9f :
+                    address=='hb74 && pc==src+4);n=n+1) tick();
+                if(n==200) $fatal(1,"missing MATCHC fault %d",fault);
+                cpu.scratch[12]='h200;
+                enter(fault==1 ? 'hfc7 : 'hfc6);
+                for(n=0;n<80 && address!=='hf52;n=n+1) tick();
+                for(i=0;i<4;i=i+1) saved[i]=cpu.scratch[24+i];
+                if(address!=='hf52 || saved[2]!==((fault==1 ? 'h03000000 : 'h43000000) | pattern.len()) ||
+                   saved[0]!==(fault==1 ? text.len() : ((pattern[0]<<16) | (text.len()-4))) ||
+                   saved[1]!==src+(fault==1 ? 0 : 4) || saved[3]!==obj)
+                    $fatal(1,"MATCHC pack %h R0..3 %h %h %h %h",address,saved[0],saved[1],saved[2],saved[3]);
+                reset=1; tick(); reset=0;
+                ram[8]=ram[1]; ram[9]=ram[2]; ram[10]=0; ram[1]=2;
+                ram[96]=32; ram[97]='h08000004;
+                for(i=0;i<36;i=i+1) cpu.scratch[i]=0;
+                for(i=0;i<4;i=i+1) cpu.scratch[24+i]=saved[i];
+                cpu.scratch[38]=384; cpu.status.ast_level=4;
+                enter('h81e); tick(); enter('h817);
+            end
             for(n=0;n<4000 && address!=='h310;n=n+1) begin
                 if($test$plusargs("match") && commit)
                     $display("%h pc %h w %h q %h d %h va %h r %h %h %h %h",address,pc,cpu.wbus,cpu.q,cpu.d,cpu.va,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
                 if(parity_error!==0 || unsupported===1 || !cpu.present) $fatal(1,"MATCHC at %h",address);
                 tick();
             end
-            if(address!=='h310 || pc!==11 || cpu.fpd!==0 || cpu.nzvc!==(found<0 ? 0 : 4) ||
+            if(address!=='h310 || pc!==(fault==0 ? 11 : 39) || cpu.fpd!==0 || cpu.nzvc!==(found<0 ? 0 : 4) ||
                cpu.scratch[24]!==(found<0 ? pattern.len() : 0) ||
                cpu.scratch[25]!==obj+(found<0 ? 0 : pattern.len()) ||
                cpu.scratch[26]!==text.len()-used || cpu.scratch[27]!==src+used)
@@ -495,6 +518,8 @@ module string_tb;
         translate(11,15,10);
         $display("PASS MOVTUC byte translation, escape, residual counts, registers and NZVC");
         for(i=0;i<4;i=i+1) begin
+            match_strings("XYZ","ABCDXYZQ",i,1);
+            match_strings("XYZ","ABCDXYZQ",i,2);
             match_strings("","",i);
             match_strings("A","A",i);
             match_strings("A","XYZAA",i);
