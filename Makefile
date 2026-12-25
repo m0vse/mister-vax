@@ -75,6 +75,8 @@ transport:
 	vvp build/transport
 
 test: control_banks init transport
+	iverilog -g2012 -s bcd_tb -o build/bcd rtl/ka750/ka750_bcd.v tests/bcd_tb.sv
+	vvp build/bcd
 	iverilog -g2012 -s uda_tb -o build/uda rtl/ka750/*.v tests/uda_tb.sv
 	vvp build/uda
 	iverilog -g2012 -s mscp_tb -o build/mscp rtl/ka750/*.v tests/mscp_tb.sv

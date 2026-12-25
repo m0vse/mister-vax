@@ -890,6 +890,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                            ram['h45d0>>3][31:0]!=='h03000000)
                             $fatal(1,"DIVP stack PC %h VA %h SP %h",pc,dut.cpu.va,dut.cpu.scratch[38]);
                         $display("PASS SYSBOOT DIVP dividend workspace and quotient setup");
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h548d)) tick();
+                        tick();
+                        if(ram['h54f9>>3][15:8]!==8'h1c || dut.cpu.nzvc!==0 || dut.cpu.fpd!==0 ||
+                           dut.cpu.scratch[38]!=='h45d4 || dut.cpu.scratch[24]!==0 ||
+                           dut.cpu.scratch[25]!=='h54f8 || dut.cpu.scratch[26]!==0 ||
+                           dut.cpu.scratch[27]!=='h54f7 || dut.cpu.scratch[28]!==0 ||
+                           dut.cpu.scratch[29]!=='h54f9)
+                            $fatal(1,"DIVP quotient %h CC %h SP %h",ram['h54f9>>3][15:8],dut.cpu.nzvc,dut.cpu.scratch[38]);
+                        $display("PASS SYSBOOT DIVP 3C / 3C = 1C at 54F9 and restored SP");
                     end
                 end
             end

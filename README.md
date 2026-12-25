@@ -460,11 +460,13 @@ through its two PC-relative operands, result registers and flags.
 At 5480 the bench checks the six DIVP operands and restart state
 before the divisor read (DECIMAL.MIC pp.649–650, 681–682, 956).
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
-control words from pp.682–695, 787, 791–799 and 813. This checks the packed
+control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
 3C byte at 54F8, the normalized magnitude in RTEMP8–11 and one
 significant digit in R2 on return to 1093. The next check covers
 the dividend read at 54F7, the 16-byte stack workspace at 45C4
-and quotient setup at 130F. The local extended run
+and quotient setup at 130F. The processor then divides packed 3C
+by 3C. The bench verifies the resulting 1C at 54F9, R0–R5, NZVC,
+FPD and restored SP on dispatch of INCL at 548D. The local extended run
 uses one reconstructed word at 13C0 from RNUM_D_ZLIT0 and SET FLAG0
 because that line of the p.791 scan is faint.
 
@@ -472,8 +474,11 @@ The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading
 zeros and the zero-divisor return to the decimal trap entry. See
 EK-KA750-TD-002 Figs. 2-101 and 2-115 for BCDSWP and ALUS_DSDZ.
-Quotient generation, mapped probes, VMS startup and installation
-remain open.
+The eight-digit decimal adder uses the carry order in section 2.6.5.2.
+CI compares it with integer arithmetic and runs 360 complete signed
+single-digit divisions through the microcode loop, including zero and
+nonzero remainders. General multi-digit quotient generation, mapped
+probes, VMS startup and installation remain open.
 Addresses and block numbers are hex. Without
 DISK it checks the no-volume ONLINE status. The image stays local.
 Public CI uses generated sector data, independent of DEC media.

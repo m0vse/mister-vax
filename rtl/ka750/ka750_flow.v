@@ -86,9 +86,20 @@ module ka750_flow #(
     wire read_aluf = word[77:76]==0 && word[57:48]==10'h37c;
     // CMT098 pp.878,884. REVLEVEL drives the revision straps on
     // WBUS while the literal shifter loads the processor type into D.
+    wire decimal_op = word[77:76]==0 && (word[57:48]==10'h004 || word[57:48]==10'h014);
+    wire decimal_carry;
+    wire [31:0] decimal_result;
+    wire carry_in = word[59:58]==1 ? alkc : word[59:58]==2 ||
+                    (word[59:58]==3 && status_data[0]);
+    ka750_bcd decimal_alu(.a(mbus), .b(rbus), .subtract(!word[52]),
+        .carry_in(carry_in), .result(decimal_result), .carry_out(decimal_carry));
+    wire read_flags = op==6'h1c && word[77:76]!=3;
     wire revision = op == 6'h11;
-    assign driven = revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
-    assign wbus = revision ? {8'b0,HW_REV,16'b0} :
+    assign driven = decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign wbus = decimal_op ? decimal_result :
+                  read_flags ? {status_data[31:30],2'b0,status_data[27],21'b0,
+                                stack_flag,noint,flag3,flag2,flag1,flag0} :
+                  revision ? {8'b0,HW_REV,16'b0} :
                   read_aluf ? {alus[0],alkc,30'b0} :
                   add_alkc ? high_result :
                   op == 4 ? status_data :
@@ -107,6 +118,7 @@ module ka750_flow #(
             6'h0a: branch_mask[0] = wbus[0];
             6'h09: branch_mask[1:0] = wbus[1:0];
             6'h08: branch_mask[5:0] = wbus[5:0];
+            6'h16: branch_mask[2:0] = {flag2,flag1,flag0};
             6'h14: branch_mask[1:0] = {flag1,flag0};
             6'h10: branch_mask[0] = flag0;
             6'h11: branch_mask[0] = noint;
@@ -211,6 +223,8 @@ module ka750_flow #(
                     alus <= {wbus[3:0]==4'hb || wbus[3:0]==4'hd, ~|wbus[31:4]};
                 else if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0 || word[57:48]==10'h3a4))
                     alus <= {wbus[31],equal_result};
+                else if (decimal_op && word[32:25]==8'h86)
+                    alus <= {decimal_carry,~|decimal_result};
                 else if (word[32:25]==8'h86)
                     alus <= {left_sign!=right_sign ? right_sign : wbus[top_bit],equal_result};
                 if (word[77:76]==0 && word[63:58]==6'h2d)
@@ -224,7 +238,9 @@ module ka750_flow #(
                     position <= word[35:31];
                 // CS.M3 chooses the copy direction with two unsigned
                 // subtractions. WB_ALUF returns the borrow on WBUS<30>.
-                if (word[77:76]==0 && word[57:48]==0)
+                if (decimal_op)
+                    alkc <= decimal_carry;
+                else if (word[77:76]==0 && word[57:48]==0)
                     alkc <= mbus < rbus;
                 else if (word[77:76]==0 && word[57:48]==10'h030)
                     alkc <= rbus < mbus;

@@ -37,9 +37,12 @@ module decimal_tb;
     endtask
     integer i,n;
     // DECIMAL.MIC pp.649–650,681. Check state before reading the divisor.
+    integer dividend,divisor;
+    reg [3:0] dividend_sign;
     task setup(input integer a,b,c,offset,digits,input [3:0] sign);
         reg [127:0] magnitude, encoded, observed;
-        integer pos;
+        integer pos, quotient;
+        reg negative;
         reg fault;
         begin
             reset=1; fault=a>31 || b>31 || c>31;
@@ -52,8 +55,10 @@ module decimal_tb;
             for(i=16;i<=20;i=i+1) ram[i]='habababab;
             magnitude=0;
             for(i=0;i<digits;i=i+1) magnitude[4*i+:4]=1+(i+2)%9;
-            ram[24]='h3c;
+            ram[24]=(dividend<<4)|dividend_sign;
+            ram[32]='ha5a5a5a5;
             for(i=115;i<=120;i=i+1) ram[i]='hdeadcafe;
+            if(a==1 && b==1 && c==1) magnitude=divisor;
             encoded={magnitude[123:0],sign};
             if(!fault) for(i=0;i<=a/2;i=i+1) begin
                 pos=64+offset+a/2-i;
@@ -109,12 +114,33 @@ module decimal_tb;
                             if(unsupported || !cpu.present || parity_error) $fatal(1,"stack at %h",address);
                             tick();
                         end
-                        if(address!=='h130f || pc!==97 || cpu.scratch[38]!==464 || ram[119]!=='h03000000 ||
+                        if(address!=='h130f || pc!==97 || cpu.scratch[38]!==464 || ram[119]!==(dividend<<24) ||
                            {ram[116],ram[117],ram[118]}!==96'b0 ||
                            ram[115]!=='hdeadcafe || ram[120]!=='hdeadcafe ||
-                           cpu.scratch[1]!=='h3c || cpu.scratch[2]!==!(sign==11 || sign==13) ||
+                           cpu.scratch[1]!==ram[24] || cpu.scratch[2]!==!(sign==11 || sign==13) ||
                            cpu.va!==128 || cpu.scratch[4]!==0 || !cpu.flow.flag3 || !cpu.flow.flag2)
                             $fatal(1,"stack at %h pc %h sp %h stack %h",address,pc,cpu.scratch[38],ram[119]);
+                        quotient=dividend/divisor;
+                        negative=quotient!=0 && ((sign==11 || sign==13) != (dividend_sign==11 || dividend_sign==13));
+                        for(n=0;n<250 && address!=='h131e;n=n+1) begin
+                            if($test$plusargs("trace") && commit)
+                                $display("ML %h pc %h w %h m8 %h digit %h alu %b carry %b",address,pc,cpu.wbus,cpu.scratch[8],cpu.scratch[0],cpu.flow.alus,cpu.flow.alkc);
+                            if(unsupported || !cpu.present || parity_error) $fatal(1,"loop at %h",address);
+                            tick();
+                        end
+                        if(address!=='h131e || cpu.scratch[0]!==(quotient<<4) || cpu.scratch[8]!==((dividend%divisor)<<24))
+                            $fatal(1,"quotient %h at %h",cpu.scratch[0],address);
+                        for(n=0;n<100 && address!=='h310;n=n+1) begin
+                            if($test$plusargs("trace") && commit)
+                                $display("END %h pc %h w %h nzvc %h ram %h",address,pc,cpu.wbus,cpu.nzvc,ram[32]);
+                            if(unsupported || !cpu.present || parity_error) $fatal(1,"exit at %h",address);
+                            tick();
+                        end
+                        if(address!=='h310 || pc!==13 || cpu.fpd!==0 || cpu.scratch[38]!==480 ||
+                           cpu.scratch[24]!==0 || cpu.scratch[26]!==0 || cpu.scratch[28]!==0 ||
+                           cpu.nzvc!==(negative ? 8 : quotient==0 ? 4 : 0) ||
+                           ram[32]!==('ha5a5a500|(quotient<<4)|(negative ? 13 : 12)))
+                            $fatal(1,"DIVP exit %h PC %h CC %h result %h",address,pc,cpu.nzvc,ram[32]);
                     end
                 end else begin
                     if(address!=='h1094 || cpu.fpd!==0 || cpu.nzvc[1]!==1 || cpu.q!==6)
@@ -127,8 +153,12 @@ module decimal_tb;
     endtask
     integer j,k;
     initial begin
-        setup(1,1,1,0,1,12);
-        setup(1,1,1,0,1,13);
+        for(divisor=1;divisor<=9;divisor=divisor+1)
+            for(dividend=0;dividend<=9;dividend=dividend+1)
+                for(dividend_sign=12;dividend_sign<=13;dividend_sign=dividend_sign+1) begin
+                    setup(1,1,1,0,1,12);
+                    setup(1,1,1,0,1,13);
+                end
         for(j=1;j<32;j=j+1)
             for(k=0;k<4;k=k+1) setup(j,31-j,(j*7)%32,k,j,10+(j+k)%6);
         for(j=0;j<32;j=j+1) setup(31,1,1,j%4,j,13);
@@ -136,7 +166,7 @@ module decimal_tb;
         for(j=32;j<65536;j=j*2) begin
             setup(j,1,1,0,1,12); setup(1,j,1,0,1,12); setup(1,1,j,0,1,12);
         end
-        $display("PASS DIVP specifiers, length faults, packed divisor normalization zero exit and dividend stack");
+        $display("PASS DIVP length checks, normalization, zero exit and 360 signed single-digit divisions");
         $finish;
     end
 endmodule

@@ -641,6 +641,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         // for memory destinations, including longword ASHL results.
         else if (commit && driven && !((rs==6'h31 || rs==6'h3d) && osr[7:4]!=5) &&
                  (word[70:69] == 2 ||
+                 (word[70:69]==1 && word[30:25]==6'h1c && rs<48) ||
                  (word[70:69]==1 && rs==2 && mfpr) ||
                  (word[70:69]==1 && rs==1 && (bit_modify || ashq || movq || save_sum)) ||
                  (word[70:69] == 1 && (dsize == 2 || unary || acb || arithmetic || negate || move || convert || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))

@@ -1,4 +1,4 @@
-"""DIVP operand fetch, validation and restart setup for the sequencer bench."""
+"""DIVP operand processing and single-digit quotient paths for the sequencer bench."""
 
 
 def decimal_program(u):
@@ -31,6 +31,13 @@ def decimal_program(u):
     def test_byte(target, index, mask=0xff):
         return u(target, msrc=16, lit=1, rot=(48,54,52,50)[index], alp=0x120,
                  size=3, data=mask, but=41)
+
+    def pack(target, src, dest, size, **fields):
+        return u(target, spw=2, msrc=src, rot=14, alp=0x3e4, size=size, data=dest*8, **fields)
+
+    def bcd(target, temp, add=False, status=False, **fields):
+        return u(target, 6 if status else 2, spw=3, msrc=temp, rot=int(temp!=8),
+                 alp=0x14 if add else 4, size=2, data=temp*8+2*status, **fields)
 
     return {
         # DECIMAL.MIC pp.649–650. Alternate word lengths and byte addresses.
@@ -176,4 +183,57 @@ def decimal_program(u):
         0x1231: u(0x130d, 0x18, lit=1, rot=48, alp=0x370, size=3, data=12),
         0x130d: u(0x1068, rot=22, alp=0x3e4, size=2, data=32, but=45),
         0x1069: u(0x130f, spw=3, msrc=5, rot=22, alp=0x3e4, size=3, data=48),
+        # pp.698,811,813. Save restart flags and offsets before the
+        # first quotient digit. The step counter bounds repeated subtraction.
+        0x130f: u(0x1310, msrc=27, alp=2, size=3, data=168),
+        0x1310: u(0x1190, spw=2, alp=0x224, size=3, data=160),
+        0x1190: pack(0x13f2, 2, 16, 2, push=1),
+        0x13f2: u(1, 0x1c, spw=1, alp=0x364, data=128, but=2),
+        0x1191: u(0x13e4, spw=3, msrc=26, size=3, data=152, misc=22, push=1),
+        0x13e4: pack(0x13e5, 1, 18, 0),
+        0x13e5: pack(0x13e6, 5, 18, 2),
+        0x13e6: u(0x13e7, spw=2, msrc=4, rot=22, alp=0x1e4, data=24),
+        0x13e7: pack(1, 3, 18, 1, but=2),
+        0x1192: pack(0x1311, 0, 20, 2, misc=19),
+        0x1311: u(0x1234, spw=3, msrc=12, lit=1, rot=48, alp=0x370, misc=19, size=2, data=11, but=44),
+        0x1234: literal(0x1195, 0, misc=19),
+        # pp.699–702. Subtract all four packed words. On borrow,
+        # return through the interrupt check and add the divisor back.
+        0x1195: bcd(0x1314, 8),
+        0x1314: bcd(0xff2, 9),
+        0xff2: bcd(0x7f6, 10, but=12),
+        0x7f6: bcd(0x1236, 11, status=True, but=16),
+        0x1236: literal(0x1237, 0, 15, 0x110),
+        0x1237: u(0x1195, spw=3, rot=2, alp=0x10, size=3, data=435, but=45),
+        0x1197: u(0xf70, push=1, alp=0x364, size=3, but=43),
+        0x1196: bcd(0x1315, 8, add=True),
+        0x1315: bcd(0x1316, 9, add=True),
+        0x1316: bcd(0x1317, 10, add=True),
+        0x1317: bcd(0x1238, 11, add=True, but=16),
+        0x1238: literal(0x1318, 0, 16, 0x100, misc=8),
+        0x1318: u(0x123a, msrc=5, rot=22, alp=0x124, size=3, but=40),
+        0x123b: u(0x1199, msrc=4, rot=48, alp=0x110, lit=1, size=3, data=1, but=27),
+        0x1199: u(0x131e, 6, msrc=1, alp=0x24, misc=0, size=3, data=432),
+        # pp.707–709. Form the sign, store the final byte, restore PC and SP.
+        0x131e: u(0x1246, msrc=0, rot=22, alp=0x124, misc=3, size=3, but=41),
+        0x1246: literal(0x131f, 0, 12),
+        0x1247: u(0x1248, msrc=4, lit=1, rot=48, alp=0x110, size=3, data=1, but=41),
+        0x1249: literal(0x131f, 0, 12, 0x124, misc=2),
+        0x131f: u(0x11ad, alp=0x364, size=3, data=3, but=45),
+        0x11ad: u(0x124a, msrc=2, lit=1, rot=48, alp=0x120, size=3, data=1, but=41),
+        0x11af: u(0x124a, msrc=2, lit=1, rot=48, alp=0x120, size=3, data=1, but=40),
+        0x124a: u(0x1048, alp=0x364, misc=11, size=3, but=22),
+        0x124b: u(0x1320, 0x2e, rot=22, alp=0x124, bus=24),
+        0x1048: u(0x1320, 0x2e, lit=1, rot=48, alp=0x124, data=13, bus=24),
+        0x104c: u(0x1320, 0x2e, rot=22, alp=0x124, misc=3, bus=24),
+        0x1320: u(0x1321, spw=3, msrc=25, rot=10, alp=0x1c7, size=2, data=128),
+        0x1321: u(0x1322, 0x24, alp=0x190),
+        0x1322: u(0x1323, spw=2, rot=22, alp=0x370, size=3, data=160),
+        0x1323: literal(0x1324, 0, 16),
+        0x1324: u(0x1108, spw=2, alp=0x10, size=3, data=240),
+        # Shared ASHP and CVTPL exits, pp.735,776–777.
+        0x1108: u(0x138e, 0x1c, spw=2, alp=0x364, size=3, data=144),
+        0x138e: u(0x138f, 5, rot=22, alp=0x3e4, size=3, data=144),
+        0x138f: u(0x1349, spw=2, rot=22, alp=0x370, misc=28, size=3, data=144),
+        0x1349: u(0x3f9, spw=2, rot=22, alp=0x370, size=3, data=128, but=4),
     }
