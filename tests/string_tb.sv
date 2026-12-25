@@ -39,6 +39,40 @@ module string_tb;
     task enter(input [13:0] entry);
         begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
     endtask
+    // CHAR.MIC pp.590–592. The stopping byte remains in the source.
+    task scan(input bit span, mem_mask, input integer length, input [7:0] mask, input integer used);
+        integer i,n,lookups;
+        begin
+            lookups=0;
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]={24'h686756,span ? 8'h2b : 8'h2a}; // R6,(R7),(R8),R9 or (R9)
+            ram[2]=mem_mask ? 'h69 : 'h59;
+            ram[16]='hff000000; ram[17]='h00030201;
+            ram[127]='h80000000; ram[64]='h01800200;
+            ram[32]=mask;
+            cpu.scratch[30]='hffff0000|length; cpu.scratch[31]=67;
+            cpu.scratch[32]=256; cpu.scratch[33]=mem_mask ? 128 : 'hffffff00|mask;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<500 && address!=='h310;n=n+1) begin
+                if(commit && (address=='haed || address=='haee)) begin
+                    if(cpu.va!==(lookups==0 ? 511 : 256+lookups))
+                        $fatal(1,"scan table lookup %d at %h",lookups,cpu.va);
+                    lookups=lookups+1;
+                end
+                if($test$plusargs("scan") && commit)
+                    $display("%h pc %h w %h d %h va %h r %h %h %h %h",address,pc,cpu.wbus,cpu.d,cpu.va,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+                if(parity_error!==0 || unsupported===1 || !cpu.present) $fatal(1,"SCANC/SPANC at %h",address);
+                tick();
+            end
+            if(lookups!=(used==length ? length : used+1)) $fatal(1,"scan table read count %d",lookups);
+            if(address!=='h310 || pc!==11 || cpu.fpd!==0 || cpu.nzvc!==(used==length ? 4 : 0) ||
+               cpu.scratch[24]!==length-used || cpu.scratch[25]!==67+used ||
+               cpu.scratch[26]!==0 || cpu.scratch[27]!==256)
+                $fatal(1,"scan span=%b mask=%h PC %h NZVC %h R0..3 %h %h %h %h",span,mask,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+        end
+    endtask
     // CHAR.MIC p.596. Compare the architecturally visible register
     // results to the first match in the two byte strings.
     task match_strings(input string pattern, text, input integer offset);
@@ -350,6 +384,15 @@ module string_tb;
             match_strings("AAAAB","AAAAAAB",i);
             match_strings("ABCD","ABCEABCE",i);
         end
+        scan(0,0,0,255,0);
+        scan(1,1,0,255,0);
+        scan(0,0,4,128,0);
+        scan(0,1,4,1,3);
+        scan(0,0,4,0,4);
+        scan(1,1,4,2,0);
+        scan(1,0,4,130,3);
+        scan(1,1,4,255,4);
+        $display("PASS SCANC/SPANC zero, first, last, exhaustion and register/memory masks");
         $display("PASS MATCHC empty strings, mismatches, overlap, register state and NZVC");
         for(i=0;i<4;i=i+1) begin
             for(integer k=0;k<2;k=k+1) begin

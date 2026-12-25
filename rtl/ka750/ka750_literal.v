@@ -206,6 +206,9 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:48] == 10'h332) begin
             // CHAR.MIC p.585. The second source has residual bytes.
             driven = 1; wbus = -d;
+        end else if (format_code == 0 && word[57:48] == 10'h160) begin
+            // CHAR.MIC p.592. Mask the zero-extended table byte.
+            driven = 1; wbus = xm & rbus;
         end else if (format_code == 0 && word[57:48] == 10'h170) begin
             driven = 1; wbus = rbus - xm;
         end else if (format_code == 0 && (word[57:49] == 9'h01a || word[57:48] == 10'h0b4)) begin

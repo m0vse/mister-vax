@@ -230,18 +230,18 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 189 entries. Local tests and the VMS boot together
-observed all 189 dispatch and reach another native dispatch without
+specifier found 191 entries. Local tests and the VMS boot together
+observed all 191 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 59 remaining single-byte opcodes at this checkpoint are listed
+The 57 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 36 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
-08–0A 20–26 2A–2B 2E 34–37
+08–0A 20–26 2E 34–37
 40–4D 4F 54–55 5C–5F 60–6F 74–76
 F8–F9
 ```
@@ -985,7 +985,10 @@ with a register-deferred destination. ASHQ counts outside −31 through
 and the CMPC3 comparison loop (CHAR.MIC pp.546–548, 578, 584–589).
 The recovered paths cover equal lengths, mismatches within the
 common prefix and padding on either side, including byte retries
-after a longword mismatch. MATCHC (CHAR.MIC pp.553–555, 578,
+after a longword mismatch. SCANC and SPANC (CHAR.MIC pp.550–551,
+590–592) use the unsigned source byte to index the table. Tests check
+each table lookup, register and memory masks, first and last stops,
+zero and exhausted lengths, R0–R3, NZVC and FPD. MATCHC (CHAR.MIC pp.553–555, 578,
 594 and 596–600) uses the shared search and comparison loops. Public
 tests exercise empty and unequal lengths, overlapping candidates and
 all four byte alignments without an interrupt. Restart after a fault

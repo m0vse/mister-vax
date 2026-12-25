@@ -13,6 +13,30 @@ def move_string_program(u):
                  rot=57 if not size else 28, alp=0x3c0 if not size else 0x3d0, but=but)
 
     return {
+        # CHAR.MIC pp.550–551,591–592. SCANC and SPANC.
+        0x3b4: u(0x120, msrc=18, alp=0x166, size=1, data=0x1b0, but=6),
+        0x274: u(0x120, msrc=18, spw=2, rot=22, alp=0x124, size=3, data=8, but=6, push=1),
+        0x275: u(0x100, msrc=18, spw=2, rot=22, alp=0x124, size=3, data=16, but=6, push=1),
+        0x276: u(0xac0, msrc=18, spw=2, rot=22, alp=0x1e4, data=0x28),
+        0xac0: u(0xaa2, msrc=26, spw=2, rot=22, alp=0x124, size=3, data=0x90, push=1, misc=29),
+        0xac1: u(0xa74, 0x24, msrc=1, spw=2, rot=22, alp=0x124, size=3, data=0x88),
+        0xa74: u(0xad8, spw=2, rot=22, alp=0x325, size=2, data=0x82, but=0x28),
+        0xad8: u(0xb6b, lit=1, msrc=12, spw=3, rot=0x30, alp=0x370, size=3, data=5, misc=2),
+        0xad9: u(0xb1b, 0x24, rot=22, alp=0x3e4, size=3, data=0x90, misc=28),
+        0xb6a: u(0xb9b, spw=2, rot=0x39, alp=0x3c2, size=2, data=0x82),
+        0xb6b: u(0xaed, 0x25, msrc=23, alp=0x150, data=0x9c, but=11, misc=10),
+        0xaed: u(0xaf2, alp=0x364, but=25, misc=2, bus=16),
+        0xaee: u(0xaf2, alp=0x364, but=25, misc=2, bus=16),
+        0xaef: u(0xf70, alp=0x364, size=3, but=0x2b, push=1),
+        0xaf2: u(0xb6c, spw=2, rot=0x39, alp=0x3d2, size=1, data=0x82, but=0x28),
+        0xaf3: u(0xb70, spw=2, rot=0x39, alp=0x3d2, size=1, data=0x82, but=0x28),
+        0xb6c: u(0xb6a, msrc=18, alp=0x160, data=0x28, but=0x28),
+        0xb6d: u(0xb6e, msrc=18, alp=0x160, data=0x28, but=0x28),
+        0xb6e: u(0xb9b, spw=2, rot=0x39, alp=0x3c2, size=2, data=0x82),
+        0xb6f: u(0xad9, msrc=26, spw=2, rot=22, alp=0x124, size=3, data=0x88),
+        0xb9b: u(0xb6f, 0x24, lit=1, msrc=26, rot=0x30, alp=0x100, size=3, data=1),
+        0xb70: u(0xb6a, msrc=18, alp=0x160, data=0x28, but=0x29),
+        0xb71: u(0xb6e, msrc=18, alp=0x160, data=0x28, but=0x29),
         # CHAR.MIC pp.566,601–605,622 and IANDE.MIC pp.960,962.
         # Aligned forward move packing and restart through R0–R5.
         0xa7c: u(0xfc9, 0x24, lit=1, msrc=26, rot=0x30, alp=0x100, size=3, data=4),
