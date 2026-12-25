@@ -366,6 +366,15 @@ def start_program(u):
         0x4d0: u(0x12e, msrc=18, rot=22, alp=0x125),
         0x4d1: u(1, 0x23, msrc=18, alp=0x47, but=1),
         0x12e: u(1, 0x23, msrc=27, alp=0x24, data=0x36 << 3, but=1),
+        # SOB displacement, decrement and conditional relative branch.
+        0x3a2: u(0x766, msrc=23, rot=0x20, alp=0x165, data=(0x36 << 3) | 4),
+        0x766: u(0x748, 0x2e, msrc=18, spw=1, rot=0x39, alp=0x112, size=3,
+                 data=(0x31 << 3) | 2, bus=0x1a, but=0x35),
+        **{a: u(0x722, 0x2c, alp=0x3a4, data=0x36 << 3) for a in (0x748,0x749,0x74b,0x761)},
+        **{a: u(0x760, lit=1, rot=0x3a, data=0x17f, alp=0x300, but=0x28)
+           for a in (0x74a,0x74c,0x74d)},
+        0x760: u(0, but=4),
+        0x08e: u(0, msrc=18, rot=22, alp=0x124, size=3, data=1, but=4),
         # CMP and BLBS/BLBC (INTLOG and CONTRL).
         0x052: u(0, msrc=18, size=3, data=1, alp=0xb0, but=4),
         0x06e: u(0, msrc=18, size=3, data=(0x33 << 3) | 1, alp=0, but=4),

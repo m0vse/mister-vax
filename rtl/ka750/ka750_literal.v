@@ -57,6 +57,7 @@ module ka750_literal(
             6'h16: shifter = 0;
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h21: shifter = mm[left_index +: 32];
+            6'h29: shifter = mbus << position;
             6'h2c: shifter = {26'b0,position,1'b0};
             6'h39: shifter = 32'hffffffff;
             default: shift_valid = 0;
@@ -127,6 +128,8 @@ module ka750_literal(
                 13: begin driven = 1; wbus = mbus ^ q; end
                 default: ;
             endcase
+        end else if (format_code == 0 && word[57:48] == 10'h0e4) begin
+            driven = 1; wbus = xm | q;
         end else if (format_code == 0 && word[57:50] == 8'h0d) begin
             driven = 1; wbus = mbus ^ rbus;
         end else if (format_code == 0 && word[57:50] == 8'hed) begin

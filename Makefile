@@ -44,7 +44,7 @@ dd-rom: $(INIT_ROWS)
 	python3 tools/cmt098.py "$<" > build/init.hex
 	python3 tools/split_store.py build/init.hex
 	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv
-	vvp build/dd_rom "+rom=$(BOOT_ROM)"
+	vvp build/dd_rom "+rom=$(BOOT_ROM)" $(if $(TAPE),"+tape=$(TAPE)")
 
 .PHONY: transport
 transport:
@@ -60,6 +60,8 @@ transport:
 	vvp build/transport
 
 test: control_banks init transport
+	iverilog -g2012 -s flags_tb -o build/flags rtl/ka750/*.v tests/flags_tb.sv
+	vvp build/flags
 	iverilog -g2012 -s tu58_tb -o build/tu58 rtl/ka750/ka750_tu58.v tests/tu58_tb.sv
 	vvp build/tu58
 	iverilog -g2012 -s branch_tb -o build/branch rtl/ka750/ka750_branch.v tests/branch_tb.sv

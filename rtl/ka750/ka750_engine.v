@@ -44,7 +44,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [13:0] branch_mask, flow_mask;
     wire [5:0] but_code;
     wire [4:0] ms = word[68:64];
-    wire [31:0] stream;
+    wire [31:0] stream, rbus;
     wire available;
     wire decode = but_code == 4 || but_code == 5;
     // CMT098 pp.253, 506–507 and 1091. Native IRD1 takes two
@@ -78,6 +78,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     function automatic is_mova(input [7:0] opcode);
         is_mova = opcode==8'h9e || opcode==8'h3e || opcode==8'hde;
     endfunction
+    wire callg = ir == 8'hfa;
     wire pushl = ir == 8'hdd;
     wire move = is_mova(ir) || ir == 8'h90 || ir == 8'hb0 || ir == 8'hd0;
     wire second_source = (rotl || (arithmetic && ir[0])) && ird_count==0;
@@ -87,11 +88,19 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mtpr = ir == 8'hda;
     wire mfpr = ir == 8'hdb;
     wire bit_branch = ir[7:1] == 7'h70;
-    wire clrl = ir == 8'hd4;
+    function automatic clear_opcode(input [7:0] opcode);
+        clear_opcode = opcode==8'h94 || opcode==8'hb4 || opcode==8'hd4;
+    endfunction
+    function automatic test_opcode(input [7:0] opcode);
+        test_opcode = opcode==8'h95 || opcode==8'hb5 || opcode==8'hd5;
+    endfunction
+    wire clear_op = clear_opcode(ir);
+    wire test_op = test_opcode(ir);
     wire movz = ir == 8'h9a || ir == 8'h3c;
     wire direct_source = mode_offset == 0 ? stream[11:8] != 15 :
                          mode_offset == 2 || mode_offset == 3;
     wire pushr = ir == 8'hbb;
+    wire sob = ir[7:1] == 7'h7a;
     wire unary = ir == 8'hd6 || ir == 8'hd7;
     wire first_reg = mode_offset == 0 && stream[11:8] != 15;
     // OS.RED and OS.WRT2 share the same offset encoding.
@@ -102,7 +111,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_dest = mov_shared;
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
-    wire destination_load = irdx && !pushl && !low_branch && !clrl && !movz && !mfpr && !pushr && !unary && (ird_count == 0 || rotl || (arithmetic && ir[0]));
+    wire destination_load = irdx && !pushl && !low_branch && !clear_op && !movz && !mfpr && !pushr && !sob && !test_op && !unary && (ird_count == 0 || rotl || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire arithmetic_load = second_source ? mov_source : memory_result ||
@@ -121,17 +130,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                        mode_offset >= 4 && mode_offset <= 8 && mov_dest;
     // Register bit bases are only valid for positions 0 through 31.
     wire invalid_bit = bit_branch && but_code == 6'h28 && ms == 18 && |mdr[31:5];
-    wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((is_mova(stream[7:0]) &&
-                               (mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[11:8]!=15))) || conditional || stream[7:0] == 8'h10 || stream[7:0] == 8'h30 ||
+    // OS.ADD is implemented for relative, displacement and deferred
+    // register addresses. CALLG uses the same address modes twice.
+    wire address_mode = mode_offset==5 || mode_offset==6 ||
+                        (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15);
+    wire address_op = stream[7:0]==8'hfa || is_mova(stream[7:0]);
+    wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((address_op && address_mode) ||
+                               conditional || stream[7:0] == 8'h10 || stream[7:0] == 8'h30 ||
                                stream[7:0] == 8'h11 || stream[7:0] == 5 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c || stream[7:1] == 7'h6d ||
                                  stream[7:1] == 7'h70) && direct_source) ||
                                ((stream[7:0] == 8'hbb || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
-                                 stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || is_compare(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
-                               (stream[7:0] == 8'hd4 && write1_mode) || (stream[7:1] == 7'h6b && first_reg)) :
-                      irdx ? pushl || low_branch || (compare && (ird_count==1 || mov_source)) || movz || mfpr || clrl || (bit_branch && register_operand) || (mtpr && (ird_count == 1 || register_operand ||
+                                 stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
+                               (clear_opcode(stream[7:0]) && write1_mode) || ((stream[7:1] == 7'h6b || stream[7:1] == 7'h7a) && first_reg)) :
+                      irdx ? (callg && (ird_count==1 || address_mode)) || pushl || low_branch || test_op || (compare && (ird_count==1 || mov_source)) || movz || mfpr || clear_op || (bit_branch && register_operand) || (mtpr && (ird_count == 1 || register_operand ||
                                        mode_offset == 2 || mode_offset == 3)) ||
-                             ((pushr || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
+                             ((pushr || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (second_source ? mov_source : register_operand)) ||
                              (move && (mov_finish || (destination_load && mov_dest))) :
                       !((movz || mfpr) && but_code == 6) || write1_mode;
@@ -139,28 +153,29 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] math_target = ir == 8'hd8 ? (use_q ? 11'h231 : 11'h22e) :
                                       ir[1] ? (use_q ? 11'h25b : 11'h251) :
                                       (use_q ? 11'h23d : 11'h237);
-    wire [10:0] next_operand = pushl ? 11'h206 :
+    wire [10:0] next_operand = callg ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :
+                              pushl ? 11'h206 :
                               low_branch ? (ir[0] ? 11'h39e : 11'h39d) :
                               compare ? (ird_count==1 ? 11'h052 :
                                          register_operand ? 11'h06e : {7'h10,mode_offset}) :
                               bit_branch ? 11'h397 :
                               mfpr ? (ird_count == 0 ? 11'h398 : 11'h0ee) :
-                              clrl ? 11'h221 :
+                              test_op ? 11'h08e : clear_op ? 11'h221 :
                               movz ? (ird_count == 0 ? 11'h1de : 11'h0ee) :
                               mtpr ? (ird_count == 0 ? {7'h10,mode_offset} : 11'h390) :
-                              pushr ? 11'h3a6 : second_source ? {7'h10,mode_offset} :
+                              sob ? 11'h3a2 : pushr ? 11'h3a6 : second_source ? {7'h10,mode_offset} :
                               rotl ? 11'h211 :
                               modify ? {7'h11,mode_offset} :
                               arithmetic ? math_target : unary ? (ir[0] ? 11'h265 : 11'h243) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
-                           is_mova(stream[7:0]) ? {7'h12,mode_offset} :
+                           address_op ? {7'h12,mode_offset} :
                            conditional ? {8'h0b,mode_offset[2:0]} :
-                           stream[7:0] == 8'hd4 ? {7'h14,mode_offset} :
+                           clear_opcode(stream[7:0]) ? {7'h14,mode_offset} :
                            stream[7:0] == 8'h10 ? {8'h3f,mode_offset[2:0]} :
                            stream[7:0] == 8'h30 ? {8'h43,mode_offset[2:0]} :
                            stream[7:0] == 8'h11 ? {8'h0f,mode_offset[2:0]} :
-                           stream[7:1] == 7'h6b ? 11'h110 :
+                           (stream[7:1] == 7'h6b || stream[7:1] == 7'h7a) ? 11'h110 :
                            stream[7:0] == 5 ? 11'h2a0 :
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h3c0 : {7'h10,mode_offset};
@@ -350,6 +365,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h19 ? {11'b0,ir[2:0]} :
+                         // CMT098 pp.472-473. Compare the signed index
+                         // to one before decrement, then test for wrap.
+                         but_code == 6'h35 && sob ? {11'b0,rbus[31] || rbus==0,rbus==1,!ir[0]} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
                          // FPS2 BOOT<1:0> selects D,C,B,A in ascending order.
                          but_code == 6'h33 ? {12'b0,boot_device} :
@@ -373,7 +391,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 6'd0;
     wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 6'd0;
     wire [31:0] mbus = ms == 5'h12 ? mdr : ms == 5'h17 ? stream : ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
-    wire [31:0] rbus = scratch[r_index];
+    assign rbus = scratch[r_index];
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
@@ -391,7 +409,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if (commit && driven && word[70:69] == 3)
             scratch[m_index] <= wbus;
         else if (commit && driven && (word[70:69] == 2 ||
-                 (word[70:69] == 1 && (dsize == 2 || arithmetic || move) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
+                 (word[70:69] == 1 && (dsize == 2 || arithmetic || move || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
             scratch[r_index] <= word[70:69] == 2 ? wbus :
                                 dsize == 0 ? {rbus[31:8],wbus[7:0]} :
                                 dsize == 1 ? {rbus[31:16],wbus[15:0]} : wbus;
@@ -410,6 +428,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if (reset) nzvc <= 0;
         else if (commit && driven) begin
             if (word[30:25] == 0) nzvc <= wbus[3:0];
+            else if (test_op && native)
+                nzvc <= {result_sign,math_z,2'b00};
+            else if (sob && but_code == 6'h35)
+                nzvc[3:1] <= {wbus[31],~|wbus,rbus==32'h80000000};
             // CMP computes src1 - src2, with the opposite operand
             // order to SUB. N and C report signed and unsigned less-than.
             else if (compare && native) begin
@@ -423,7 +445,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             else if (native && (pushl || (rotl && word[70:69] == 2)))
                 nzvc[3:1] <= {result_sign,math_z,1'b0};
             // MOV uses CCOP2. C is preserved, V is cleared.
-            else if (word[77:76] == 0 && word[32:31] == 2 && (move || movz || mfpr || clrl) &&
+            else if (word[77:76] == 0 && word[32:31] == 2 && (move || movz || mfpr || clear_op) &&
                      word[70:69] == 1 && rs == 6'h31)
                 nzvc[3:1] <= {result_sign,math_z,1'b0};
             else if (word[77:76] == 0 && word[32:31] == 1 && unary &&

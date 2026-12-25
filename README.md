@@ -422,21 +422,31 @@ The ROM polls CSTS, sends 00 00 04 04 10, drains CSRD and polls CSRS
 until the drive returns 10. Both tests check the exact exchange.
 CMPL and BEQL bypass the failure HALT. BLBS selects the return via
 FA5D. The ROM pushes two constants, computes 1EE00 with MOVAB and
-builds a two-argument list at F9D0. CI deposits HALT in place of CALLG
-at FD2A for console examination of R7 (F800), SP (F9D0) and the first saved
-return PC (FA0F at F9E4). Separate BSBB and BSBW tests (CMT098 pp.476–478)
-cover forward and backward displacements and unchanged condition codes.
+builds a two-argument list at F9D0. CALLG enters the subroutine at
+FDEA, which requests 512 bytes from TU58 unit zero, block 6. The bench
+checks the 14 command bytes, the saved frame including return PC FD2F,
+the completion status and every byte stored at 1EE00. CI preloads the
+read routine, substitutes HALT for POPR at FAFC and examines R7 (F800),
+SP (F9A4) and the first saved return PC (FA0F at F9E4). Separate BSBB
+and BSBW tests (CMT098 pp.476–478) cover forward and backward displacements
+and unchanged condition codes.
 
 For the unmodified 1024-byte ROM, run
 `make dd-rom BOOT_ROM=/path/to/ka750_new.bin INIT_ROWS=/path/to/listing.rows`.
+Optionally add `TAPE=/path/to/CON03.TAP` to supply the requested sector
+from a local 256 KiB image. Otherwise the bench generates a test pattern.
 This test preloads the image in simulated DDR3, starts it through the
-serial console and checks the four saved return PCs, register values,
-serial byte, BREAK, checksum stores and R2 (10) on return to the CMPL
-at FA38. It continues through the push of R5 at FD26 and checks DDR3
-when that write retires at FD28. The following push shares its final
-microinstruction with the decode of CALLG, which is still unsupported.
-The automatic BO.BOOT_SUB ROM copy and reading a tape block from VAX
-code are still open.
+serial console and checks the saved PCs, registers, BREAK, checksum
+stores and R2 (10) at FA38. It stops before POPR at FAFC after the ROM
+accepts the status and transfer count. The automatic BO.BOOT_SUB ROM
+copy and returning from the read routine remain open.
+
+EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations
+clear all six status flags. PUSHR and CALLG share the register scan and
+use FLAG3 to choose their exit (CMT098 pp.488–497 and 509–511).
+The tested CALLG path uses an aligned stack and a zero procedure mask.
+SOBGEQ and SOBGTR support register indexes (pp.472–473).
+The packet routines also use TST and narrow clears (pp.208, 214).
 
 CMT098 scan pp.208, 210, 212, 466 and 1105–1106 cover CMP, MOVA,
 PUSHL, BLBS/BLBC and address calculation. Tests exercise signed and

@@ -62,6 +62,7 @@ module ka750_flow(
             6'h10: branch_mask[0] = flag0;
             6'h11: branch_mask[0] = noint;
             6'h13: branch_mask[0] = flag3;
+            6'h0e: branch_mask[0] = |wbus[1:0];
             6'h0c: branch_mask[0] = step_count == 1;
             6'h12: branch_mask[2] = flag2;
             6'h17: branch_mask[1] = flag1;
@@ -126,7 +127,11 @@ module ka750_flow(
                     if (word[63:58] == 6'h2f) position <= wbus[4:0];
                     else if (word[77:76] == 0 && word[63:58] == 6'h27) position <= highest(mbus);
                 end
-                case (word[75:71])
+                // EK-GA750-RM-001 scan p.261, status flag inputs.
+                // Both IRD1 decodes clear all six microprogram flags.
+                if (but_code == 4 || but_code == 5)
+                    {stack_flag,noint,flag3,flag2,flag1,flag0} <= 6'b0;
+                else case (word[75:71])
                     5'h00: flag0 <= 0;
                     5'h08: flag0 <= 1;
                     5'h03: flag3 <= 0;

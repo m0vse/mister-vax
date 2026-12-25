@@ -147,6 +147,30 @@ module arithmetic_tb;
                        op,memory_rhs,a,b,cpu.nzvc,flags,pc);
         end
     endtask
+    task subtract_branch(input [7:0] op, input [31:0] index);
+        integer n;
+        reg [31:0] result;
+        reg taken;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={16'h0002,8'h52,op};
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[26]=index;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            n=0;
+            while(address!=='h310 && n<80) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"SOB at %h",address);
+                tick(); n=n+1;
+            end
+            result=index-1;
+            taken=op[0] ? $signed(result)>0 : $signed(result)>=0;
+            if(address!=='h310 || pc!==(taken ? 11 : 9) || cpu.scratch[26]!==result ||
+               cpu.nzvc!=={result[31],result==0,index==32'h80000000,1'b1})
+                $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
+        end
+    endtask
     task branch_low(input [7:0] op, input bit low);
         integer n;
         begin
@@ -199,6 +223,9 @@ module arithmetic_tb;
         check_op('hc0,'hfa00,256);
         values[0]=0; values[1]=1; values[2]='h7fffffff;
         values[3]='h80000000; values[4]='hffffffff; values[5]='ha5a55a5a;
+        for(i=0;i<2;i=i+1)
+            for(j=0;j<6;j=j+1) subtract_branch(8'hf4+i,values[j]);
+        $display("PASS SOBGEQ and SOBGTR signed branch, wrap and preserved carry");
         for(i=0;i<4;i=i+1)
             for(j=0;j<6;j=j+1)
                 for(k=0;k<6;k=k+1) check_op('hc0+i,values[j],values[k]);
