@@ -375,9 +375,20 @@ The standard adapter decodes F30800–F30FFF as 512 longword registers
 a valid bit, byte offset, two path bits and a 15-bit physical page.
 A standalone test exercises all entries and the extra lookup when an
 offset crosses a page. Mismatched control bits reject that translation.
-Only full longword writes are supported. The UDA50 uses the direct data path for aligned word DMA. CPU requests
-take priority until DMA owns a beat. A stalled beat keeps ownership
-through device reset. Buffered data paths and their purge logic remain open.
+MAP writes require a full longword. CPU requests take priority until
+DMA owns a beat. A stalled beat keeps ownership through device reset.
+
+The UI750 also decodes the CSR window at F30000–F307FF. Bits 4:2
+select CSR1–3 at F30004, F30008 and F3000C. Unused selections
+including F30000 acknowledge reads with zero, an assumption based on
+the ADDC decode and the VMS slot probe (UI750 TD §§2.5.3.1–3,
+figs.2-8 through 2-10). Each path has separate NXM and UCE flags
+with write-one clearing. NXM blocks further DMA on that path.
+Tests check the direct path, all three buffered path selections,
+error recovery, byte enables and purge while DDR is stalled.
+The aligned word model drains every transfer before acknowledgement.
+Purge waits for that drain. Combining multiple writes in the original
+BDP byte buffers and odd-address word transfers remain open.
 
 MTPR IORESET uses the uninterrupted path on CMT098 pp.862 and 871.
 The public arithmetic test checks 400 iterations with two IOINIT cycles
@@ -415,7 +426,7 @@ noncontiguous pages, RAM stalls, bus errors and reset during DMA.
 See [UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=36)
 and [UDA50 User's Guide](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/EK-UDA50-UG-002_UDA50_Users_Guide_Oct82.pdf#page=46).
 The version byte defaults to zero as a placeholder. Interrupt delivery
-and buffered data paths remain open.
+and full BDP buffering remain open.
 
 ### MSCP disk bootstrap
 
@@ -570,7 +581,11 @@ elapsed microseconds against the simulated clock. VMS stops the
 timer and divides the inline dividend 60000 by the measured count.
 DIV3 selects the dividend addressing mode on LOD INC BRA after
 IRDX (INTLOG.MIC pp.231–232). The disk bench checks the quotient
-at 80002C54 and follows execution through 801417F4.
+at 80002C54. During adapter discovery VMS reads F30000, clears
+496 MAP entries and links a UI750 record at 80000ED0. The bench
+checks that R7 points to that record at 801417F4. It then checks
+both stores of MOVQ #1,-(SP) and follows execution through 8000D464.
+The next unsupported instruction is EDIV at 8000D467 (CMT098 p.251).
 
 The TOK component follows GA750 pp.343–346 and KA750 TD fig.2-111.
 Only the low 16 bits of the two counts reside on TOK. MPRCHM.MIC
@@ -806,7 +821,7 @@ the loaded PCS bus-error path via 2B4B to 2B6D (IANDE.MIC pp.925–929).
 The CPU reads the physical vector at 7404, builds the machine-check
 frame in external memory and enters VMB at 54C0. The bench checks the
 frame length, code, failing address, PC values, MCESR and PSL for each
-of 15 absent slots through F3E000. It requires VMB to restore SP and
+of 14 absent slots through F3E000, skipping the UI750 at F30000. It requires VMB to restore SP and
 clear the error before returning from the scan. Some memory status
 fields still read zero. This covers the interrupt-stack path used by
 VMB (CMT098 pp.915–917,932–934), not general exception handling.
@@ -832,7 +847,7 @@ Public CI also exercises
 CADR disable and enable, all 1024 invalidations in order and selective
 clears of the bus and translation error bits without the cartridge.
 
-MOVQ supports register pairs, PC-relative and displacement-deferred
+MOVQ supports short literals, register pairs, PC-relative and displacement-deferred
 sources, register displacement and autoincrement by eight, with PC-relative, register-pair or register-relative destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
 longword reads, both halves of the destination and combined NZVC flags.
 

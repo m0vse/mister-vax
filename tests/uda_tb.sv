@@ -17,7 +17,11 @@ module uda_tb;
     wire owner, write;
     wire [31:0] location, payload;
     wire [3:0] mask;
-    ka750_ubi_dma bridge(.request(dma), .writing(dma_write), .write_data(16'b0),
+    wire [31:0] csr_status;
+    reg csr_write=0, io_init=0;
+    ka750_ubi_dma bridge(.io_init(io_init), .ram_nxm(1'b0), .csr_write(csr_write),
+        .csr_index(3'd2), .csr_lanes(4'h8), .csr_data(32'h20000000), .csr_status(csr_status),
+        .request(dma), .writing(dma_write), .write_data(16'b0),
         .done(dma_done), .fault(dma_fault), .read_data(), .ram_data(32'h55aa1234),
         .address(location), .payload(payload), .lanes(mask), .*);
     task tick;
@@ -87,10 +91,15 @@ module uda_tb;
         put('hfff468,0,3); put('hf30fb8,0,15);
         sa('h8000); sa('hdc08); sa(3); repeat(6) tick();
         status('h8006);
+        // Request path 2 and inject an uncorrectable RAM response.
+        put('hf30fbc,'h8040000c,15);
         put('hfff468,0,3); sa('h8000); sa('hde08); sa(3);
         beat('h3de08,'h1808,0);
         repeat(4) tick(); ram_fault=1; tick(); ram_fault=0;
         status('h8007);
+        if(csr_status!==32'ha0000000) $fatal(1,"missing UCE %h",csr_status);
+        csr_write=1; tick(); csr_write=0;
+        if(csr_status!==0) $fatal(1,"UCE acknowledge");
         put('hfff468,0,3); sa('h8000); sa('hde08); sa(3);
         repeat(4) tick();
         put('hfff468,0,3);

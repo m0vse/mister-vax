@@ -171,12 +171,20 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .fault(map_fault), .read_data(map_data),
         .lookup(lookup), .lookup_ready(lookup_ready), .ub_address(uda_address),
         .response(translated), .valid(mapped), .path(path), .physical(physical));
+    // UI750 TD §§2.5.3.1–3. ADDC also responds to the unused
+    // direct-path CSR at the base of the standard adapter.
+    wire ubi_csr = memory_address[31:12]==20'h00f30 && !memory_address[11];
+    wire [31:0] ubi_status;
     wire port_access = uda_selected && !prefetch;
-    wire ram_request = memory_request && !pcs_selected && !csr_selected && !map_selected && !port_access;
+    wire ram_request = memory_request && !pcs_selected && !csr_selected && !map_selected && !ubi_csr && !port_access;
     wire [31:0] dma_address, dma_payload;
     wire [3:0] dma_lanes;
     wire dma_writing;
     ka750_ubi_dma dma(
+        .io_init(io_init), .ram_nxm(ram_nxm),
+        .csr_write(ubi_csr && memory_request && memory_write),
+        .csr_index(memory_address[4:2]), .csr_data(memory_write_data),
+        .csr_lanes(memory_lanes), .csr_status(ubi_status),
         .clk(clk), .reset(restarting), .request(uda_dma), .writing(uda_write),
         .write_data(running ? packet_data : 16'b0), .done(dma_done), .fault(dma_fault), .read_data(dma_read),
         .lookup(lookup), .lookup_ready(lookup_ready), .response(translated),
@@ -190,9 +198,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .ram_write_done(!dma_owner && ram_request && memory_write && ram_ready && !ram_fault),
         .selected(csr_selected), .read_data(csr_data));
     assign memory_ready = pcs_selected ? pcs_ready : csr_selected ? memory_request :
-                          map_selected ? map_ready : port_access ? uda_ready : !dma_owner && ram_ready;
+                          ubi_csr ? memory_request : map_selected ? map_ready : port_access ? uda_ready : !dma_owner && ram_ready;
     assign memory_read_data = pcs_selected ? pcs_data : csr_selected ? csr_data :
-                              map_selected ? map_data : port_access ? uda_data : ram_data;
+                              ubi_csr ? ubi_status : map_selected ? map_data : port_access ? uda_data : ram_data;
     assign memory_fault = map_selected ? map_fault : ram_request && !dma_owner && ram_fault;
     ka750_main_memory memory(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),

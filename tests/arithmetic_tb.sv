@@ -768,6 +768,10 @@ module arithmetic_tb;
                 cpu.scratch[36]=8;
                 {cpu.scratch[29],cpu.scratch[28]}=data;
             end
+            if(source_mode==10) begin
+                ram[1]={8'b0,memory_dest ? 8'h7e : 8'h52,2'b0,data[5:0],8'h7d};
+                ram[2]=0; cpu.scratch[38]=32;
+            end
             if(source_mode==9) begin
                 // MOVQ @#16,R2 or MOVQ @#16,@#24
                 ram[1]='h00109f7d;
@@ -823,12 +827,12 @@ module arithmetic_tb;
                 tick();
             end
             result=memory_dest ? {ram[7],ram[6]} : {cpu.scratch[27],cpu.scratch[26]};
-            if(address!=='h310 || pc!==(source_mode==9 ? (memory_dest ? 17 : 13) : source_mode==8 ? 9 : 10+memory_dest-source_mode[0]-(source_mode==4 || source_mode==6)) ||
+            if(address!=='h310 || pc!==(source_mode==10 ? 9 : source_mode==9 ? (memory_dest ? 17 : 13) : source_mode==8 ? 9 : 10+memory_dest-source_mode[0]-(source_mode==4 || source_mode==6)) ||
                cpu.nzvc!=={data[63],~|data,2'b01} || result!==data ||
-               stores!=(memory_dest ? 2 : 0) || loads!=((source_mode==1 || source_mode==8) ? 0 : source_mode==4 ? 1 : 2) ||
+               stores!=(memory_dest ? 2 : 0) || loads!=((source_mode==1 || source_mode==8 || source_mode==10) ? 0 : source_mode==4 ? 1 : 2) ||
                {ram[5],ram[4]}!==(source_mode==4 ? {data[63:32],32'd24} : data) ||
                (source_mode==8 && cpu.scratch[31]!==32) ||
-               (source_mode==7 && cpu.scratch[38]!==24) ||
+               ((source_mode==7 || (source_mode==10 && memory_dest)) && cpu.scratch[38]!==24) ||
                (source_mode==5 && cpu.scratch[24]!==16) ||
                (source_mode==3 && cpu.scratch[24]!==24) ||
                (source_mode==1 && {cpu.scratch[29],cpu.scratch[28]}!==data))
@@ -1791,6 +1795,9 @@ module arithmetic_tb;
         move_quad(1,9,64'h01234567_89abcdef);
         move_quad(1,6,64'h80808080_12345678);
         move_quad(1,4,64'h33331111_abcd1234);
+        move_quad(1,10,1);
+        move_quad(0,10,63);
+        move_quad(1,10,0);
         move_quad(1,7,64'h11335577_aabbccdd);
 
         shift_quad(0,32,-1); shift_quad(1,-32,0);

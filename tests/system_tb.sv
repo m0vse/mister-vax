@@ -127,7 +127,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer zero_words=0, checked_words=0;
     reg absent_controller=0, controller_scan_done=0;
     wire [31:0] opcode_pc = dut.cpu.pcback - 32'd2;
-    integer machine_checks=0, map_writes=0;
+    integer machine_checks=0, map_writes=0, vms_map=0;
+    reg found_ubi=0, vms_ubi=0;
+    reg [31:0] adapter_record=0;
     integer ub_probes=0, init_beats=0, sa_writes=0;
     wire [17:0] expected_ub = init_beats==0 ? 18'h3dd84 : 18'h3dd80+2*(init_beats-1);
     wire [31:0] expected_cmi = 32'h800+{23'b0,expected_ub[8:2],2'b00};
@@ -162,7 +164,19 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $fatal(1,"CMPL word %d addr %h",checked_words,dut.memory_address);
             checked_words<=checked_words+1;
         end
-        if(!dut.running && dut.memory_request && dut.map_selected && dut.memory_ready) begin
+        if(dut.memory_request && dut.memory_ready && dut.ubi_csr && dut.memory_address=='hf30000 && !dut.memory_write) begin
+            if(dut.memory_fault || dut.memory_read_data!==0) $fatal(1,"UI750 CSR0 probe");
+            if(pc=='h5423) found_ubi<=1;
+            if(pc=='h801413f8) vms_ubi<=1;
+        end
+        if(pc=='h801415bf && dut.memory_request && dut.map_selected && dut.memory_ready) begin
+            if(!vms_ubi || !dut.memory_write || dut.memory_write_data!==0 ||
+               dut.memory_address!==('hf30800+4*vms_map)) $fatal(1,"VMS MAP %d",vms_map);
+            vms_map<=vms_map+1;
+        end
+        if(dut.cpu.commit && pc=='h80142905 && address=='hee && dut.cpu.va=='h80000ed0)
+            adapter_record<=wbus;
+        if(!dut.running && dut.memory_request && dut.map_selected && dut.memory_ready && !vms_ubi) begin
             // After the clear, the DU driver maps two pages for DMA.
             if(!dut.memory_write || dut.memory_lanes!==15 || rd || wr || dut.memory_fault ||
                (map_writes<496 ? (dut.memory_write_data!==0 ||
@@ -185,12 +199,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         end
         if(dut.memory_request && dut.memory_address=='hf22000 && dut.memory_fault)
             absent_controller<=1;
-        // Slot zero also reaches this handler by a normal branch.
+        // Present slots 0 and 8 reach this handler by a normal branch.
         // SYSBOOT later overlays the VMB handler at 54C0 with INCL R6.
-        if(absent_controller && !controller_scan_done && pc=='h54c0 && dut.cpu.native && dut.cpu.commit) begin
+        if(absent_controller && !controller_scan_done && pc=='h54c0 && dut.cpu.scratch[38]!='h85f0 && dut.cpu.native && dut.cpu.commit) begin
             if(dut.cpu.scratch[38]!=='h85bc || !dut.cpu.bus_error ||
                ram['h85bc>>3][63:32]!==40 || ram['h85c0>>3][31:0]!==2 ||
-               ram['h85c4>>3][63:32]!==('hf22000+machine_checks*'h2000) ||
+               ram['h85c4>>3][63:32]!==('hf22000+(machine_checks+(machine_checks>=7 ? 1 : 0))*'h2000) ||
                ram['h85c8>>3][31:0]!=='h5424 || ram['h85e0>>3]!==64'h00000008_00000008 ||
                ram['h85e8>>3]!=={machine_checks==0 ? 32'h041e0000 : 32'h041f0000,32'h5421})
                 $fatal(1,"VMB machine check frame for slot %d",machine_checks+1);
@@ -769,11 +783,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"VMB zero %d check %d VA %h absent %b",zero_words,checked_words,dut.cpu.va,absent_controller);
                 $display("PASS VMB 507904 longword writes and reads, F22000 bus error and PCS handler");
                 while(!(pc=='h54da && dut.cpu.native && dut.cpu.commit)) tick();
-                if(machine_checks!=15 || dut.cpu.bus_error || dut.cpu.scratch[38]!=='h85f0 ||
+                if(!found_ubi || machine_checks!=14 || dut.cpu.bus_error || dut.cpu.scratch[38]!=='h85f0 ||
                    dut.cpu.scratch[28]!=='hf40000)
                     $fatal(1,"VMB scan checks %d R4 %h",machine_checks,dut.cpu.scratch[28]);
                 controller_scan_done=1;
-                $display("PASS VMB recovery through 15 machine checks and controller scan");
+                $display("PASS VMB found UI750 slot 8 and recovered from 14 absent slots");
                 // ASHL #9,R0,44(R11) must preserve the RPB base. A
                 // clobbered R11 sends the later indexed JSB into garbage.
                 while(!(pc=='h3e99 && dut.cpu.native && dut.cpu.commit)) tick();
@@ -1229,7 +1243,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                         $fatal(1,"calibration DIVL3 VA %h result %h",dut.cpu.va,wbus);
                                     $display("PASS VMS ICCS transfer, service, 20000 SOBGTR, ICR %d us and DIVL3",measured);
                                     while(!(dut.cpu.native && dut.cpu.commit && pc=='h801417f4)) tick();
-                                    $display("PASS VMS execution through 801417F4");
+                                    if(vms_map!=496 || !adapter_record[31] || dut.cpu.scratch[31]!==adapter_record)
+                                        $fatal(1,"UI750 MAP %d record %h R7 %h",vms_map,adapter_record,dut.cpu.scratch[31]);
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000d3c3)) tick();
+                                    $display("PASS VMS registered UI750 and cleared 496 MAP entries");
+                                    while(!(dut.cpu.commit && pc=='h8000d3ca && address=='h1e5)) tick();
+                                    if(dut.cpu.va!=='h801c83cc || wbus!==1)
+                                        $fatal(1,"MOVQ literal low word");
+                                    while(!(dut.cpu.commit && address=='h41f)) tick();
+                                    if(dut.cpu.va!=='h801c83d0 || wbus!==0 || dut.cpu.scratch[38]!=='h801c83cc)
+                                        $fatal(1,"MOVQ literal high word or stack adjustment");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h8000d464)) tick();
+                                    $display("PASS literal MOVQ stack push and execution through 8000D464");
                                 end
                             end
                         end
