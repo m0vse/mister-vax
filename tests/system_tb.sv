@@ -1130,6 +1130,66 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     $fatal(1,"MOVAL destination %h value %h",dut.cpu.va,wbus);
                                 while(!(dut.cpu.native && dut.cpu.commit && pc=='h80025259)) tick();
                                 $display("PASS MOVAL operand across 80025E00 and execution through 80025259");
+                                begin : build_queues
+                                    integer nodes, links;
+                                    reg [31:0] node, pred, succ;
+                                    nodes=0; links=0;
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h80025361)) begin
+                                        if(dut.cpu.commit && dut.cpu.insque) begin
+                                            case(address)
+                                                'h3aa: begin
+                                                    node=wbus;
+                                                    pred=dut.cpu.mdr;
+                                                    links=0;
+                                                end
+                                                'hd01: begin
+                                                    succ=wbus;
+                                                    if(dut.cpu.va!==node || links!=0)
+                                                        $fatal(1,"INSQUE forward link");
+                                                    links=1;
+                                                end
+                                                'hd03: begin
+                                                    if(dut.cpu.va!==node+4 || wbus!==pred || links!=1)
+                                                        $fatal(1,"INSQUE backward link");
+                                                    links=2;
+                                                end
+                                                'hd04: begin
+                                                    if(dut.cpu.va!==(links==2 ? succ+4 : pred) || wbus!==node)
+                                                        $fatal(1,"INSQUE neighbour %d",links);
+                                                    links=links+1;
+                                                end
+                                                'hcc6: begin
+                                                    if(links!=4) $fatal(1,"INSQUE incomplete");
+                                                    nodes=nodes+1;
+                                                end
+                                                default: ;
+                                            endcase
+                                        end
+                                        tick();
+                                    end
+                                    if(nodes!=98) $fatal(1,"INSQUE count %d",nodes);
+                                    $display("PASS 98 INSQUE operations with four ordered link writes each");
+                                end
+                                while(!(dut.cpu.commit && pc=='h80025368 && address=='hee)) tick();
+                                if(dut.cpu.va!=='h80002c10 || wbus!==31 || dut.cpu.ipl!==31)
+                                    $fatal(1,"MFPR IPL VA %h data %h",dut.cpu.va,wbus);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h8002538a)) tick();
+                                if(ram['h1a3f0c>>3][63:32]!=='hffff || ram['h1a3f10>>3][31:0]!==0)
+                                    $fatal(1,"MOVQ absolute copy");
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80141ffb)) tick();
+                                $display("PASS MFPR IPL and absolute MOVQ through 80141FFB");
+                                while(!(dut.cpu.commit && pc=='h80142000 && address=='hee)) tick();
+                                if(dut.cpu.va!=='h801425c8 || wbus!==1) $fatal(1,"MFPR CADR");
+                                while(!(dut.cpu.commit && pc=='h8000a91a && address=='hd06)) tick();
+                                if(dut.cpu.va!=='h80002a58 || wbus!=='h801a16d0) $fatal(1,"REMQUE forward link");
+                                while(!(dut.cpu.commit && address=='hd04)) tick();
+                                if(dut.cpu.va!=='h801a16d4 || wbus!=='h80002a58) $fatal(1,"REMQUE backward link");
+                                while(!(dut.cpu.commit && address=='hd07)) tick();
+                                if(wbus!=='h801a1600) $fatal(1,"REMQUE result");
+                                while(!(dut.cpu.commit && pc=='h80143a5b && address=='h28ce)) tick();
+                                if(dut.cpu.mdr!=='h80143a5b || wbus!=='h80143a5c) $fatal(1,"MOVC5 inline source");
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h8002575b)) tick();
+                                $display("PASS MFPR CADR, REMQUE and patched MOVC5 through 8002575B");
                             end
                         end
                     end

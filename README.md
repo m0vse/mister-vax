@@ -535,8 +535,21 @@ TB port and flush XB. The CI test seeds both groups and checks all
 MOVAL then reads a four-byte displacement starting at 80025DFF.
 MM.MIC pp.981–982,985 probe PC and PC+4, refill the second page
 and retry the operand fetch. The disk bench verifies the saved VA
-and MDR, displacement bytes and MOVAL destination, then stops at
-80025259. The next unimplemented instruction is INSQUE at 80025245.
+and MDR, displacement bytes and MOVAL destination through 80025259.
+
+The boot then executes 98 INSQUE instructions. The disk bench checks
+all 392 ordered link writes and the first REMQUE unlink and result.
+MISQUE.MIC pp.518–521,537 gives the queue entry points and condition
+codes. MM.MIC pp.1003–1005,1008 supplies the longword write probes.
+The synthetic queue test also checks a denied successor before link
+updates, stopping at the access violation path before fault delivery.
+
+The intervening code reads IPL and CADR (MPRCHM.MIC pp.876–882)
+and copies an absolute quadword (p.1116). MOVC5 takes the address of
+an inline byte via OS.ADD (pp.1105–1106). The disk run checks the PCS
+overlay at 28CE loaded from TU58, while CI exercises the base path.
+The last checked PC is 8002575B. Continuing reaches an unsupported
+operand during BICL3 at microaddress 048E with PC 80025761.
 
 On POPR the initial SP+59 probe hits an inaccessible page.
 CMT098 pp.512–515,986,1009 count the actual register mask, then probe

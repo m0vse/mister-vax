@@ -680,6 +680,11 @@ module arithmetic_tb;
                 cpu.scratch[36]=8;
                 {cpu.scratch[29],cpu.scratch[28]}=data;
             end
+            if(source_mode==9) begin
+                // MOVQ @#16,R2 or MOVQ @#16,@#24
+                ram[1]='h00109f7d;
+                ram[2]=memory_dest ? 32'h189f0000 : 32'h00520000;
+            end
             if(source_mode==8) begin
                 // MOVQ R4,(R7)+
                 ram[1]='h0087547d; ram[2]=0;
@@ -730,7 +735,7 @@ module arithmetic_tb;
                 tick();
             end
             result=memory_dest ? {ram[7],ram[6]} : {cpu.scratch[27],cpu.scratch[26]};
-            if(address!=='h310 || pc!==(source_mode==8 ? 9 : 10+memory_dest-source_mode[0]-(source_mode==4 || source_mode==6)) ||
+            if(address!=='h310 || pc!==(source_mode==9 ? (memory_dest ? 17 : 13) : source_mode==8 ? 9 : 10+memory_dest-source_mode[0]-(source_mode==4 || source_mode==6)) ||
                cpu.nzvc!=={data[63],~|data,2'b01} || result!==data ||
                stores!=(memory_dest ? 2 : 0) || loads!=((source_mode==1 || source_mode==8) ? 0 : source_mode==4 ? 1 : 2) ||
                {ram[5],ram[4]}!==(source_mode==4 ? {data[63:32],32'd24} : data) ||
@@ -1449,6 +1454,42 @@ module arithmetic_tb;
             cpu.scratch[40+number]=0;
         end
     endtask
+    task round_trip_ipl(input [4:0] level);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={8'hdb,8'h12,3'b0,level,8'hda}; // MTPR #level,#IPL
+            ram[2]='h5112; ram[3]=0;              // MFPR #IPL,R1
+            cpu.scratch[25]='1;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"IPL at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || cpu.ipl!==level || cpu.scratch[25]!=={27'b0,level})
+                $fatal(1,"IPL expected %d got %d R1 %h PC %h",level,cpu.ipl,cpu.scratch[25],pc);
+        end
+    endtask
+    task round_trip_cadr(input bit disabled);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={8'hdb,8'h25,7'b0,disabled,8'hda};
+            ram[2]='h5125; ram[3]=0;
+            cpu.scratch[25]='1;
+            enter('h81e); tick(); enter('h817);
+            cpu.cache_disabled=!disabled;
+            for(n=0;n<3000 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"CADR at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || cpu.cache_disabled!==disabled ||
+               cpu.scratch[25]!=={31'b0,disabled})
+                $fatal(1,"CADR expected %b R1 %h PC %h",disabled,cpu.scratch[25],pc);
+        end
+    endtask
     task read_mapen;
         integer n;
         begin
@@ -1610,6 +1651,8 @@ module arithmetic_tb;
         end
         $display("PASS INSV register and memory fields, including crossing writes and preserved flags");
         move_quad(1,8,64'h45678901_abcdef00);
+        move_quad(0,9,64'h80000000_ffffffff);
+        move_quad(1,9,64'h01234567_89abcdef);
         move_quad(1,6,64'h80808080_12345678);
         move_quad(1,4,64'h33331111_abcd1234);
         move_quad(1,7,64'h11335577_aabbccdd);
@@ -1698,7 +1741,11 @@ module arithmetic_tb;
         write_page(12,'h00fffffc,'h00fffffc);
         write_page(13,'h003fffff,'h003fffff);
         $display("PASS MTPR page bases and lengths, AST and PME bit removal");
+        for(i=0;i<32;i=i+1) round_trip_ipl(i[4:0]);
+        $display("PASS MTPR and MFPR IPL at all 32 priority levels");
         for(i=8;i<=13;i=i+1) read_base(i);
+        round_trip_cadr(1); round_trip_cadr(0);
+        $display("PASS cache disable and enable read back through MFPR CADR");
         read_mapen();
         read_sid();
         cache_ipr('h3f,0);

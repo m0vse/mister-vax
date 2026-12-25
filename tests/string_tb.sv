@@ -116,6 +116,10 @@ module string_tb;
             for(i=0;i<512;i=i+1) ram[i>>2][8*(i%4)+:8]=i*37+13;
             // MOVC5 R6,(R7),R9,R10,(R8)
             ram[0]='h44440000; ram[1]='h5967562c; ram[2]='h0000685a; ram[3]=0;
+            // PC autoincrement points at the byte embedded at address 7.
+            if(src==7) begin
+                ram[1]='h108f562c; ram[2]='h00685a59;
+            end
             cpu.scratch[30]='hffff0000|src_len; cpu.scratch[31]=src; cpu.scratch[32]=dst;
             cpu.scratch[33]='h123456a5; cpu.scratch[34]='hffff0000|dst_len;
             enter('h81e); tick(); enter('h817);
@@ -128,7 +132,7 @@ module string_tb;
             moving=0;
             copied=src_len<dst_len ? src_len : dst_len;
             flags=src_len<dst_len ? 9 : src_len==dst_len ? 4 : 0;
-            if(address!=='h310 || pc!==12 || cpu.nzvc!==flags || cpu.fpd!==0 ||
+            if(address!=='h310 || pc!==(src==7 ? 13 : 12) || cpu.nzvc!==flags || cpu.fpd!==0 ||
                cpu.scratch[24]!==src_len-copied || cpu.scratch[25]!==src+copied ||
                cpu.scratch[26]!==0 || cpu.scratch[27]!==dst+dst_len ||
                cpu.scratch[28]!==0 || cpu.scratch[29]!==0)
@@ -254,6 +258,8 @@ module string_tb;
             check(12,i,11,7,6,0,0);
             check(12,i,11,7,6,1,0);
         end
+        move_fill(1,5,7,96);
+        move_fill(0,8,7,96);
         for(i=0;i<4;i=i+1) begin
             move_fill(0,32,64,256+i);
             move_fill(0,i,64,256+i);

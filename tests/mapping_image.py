@@ -53,6 +53,17 @@ def mapping_program(u):
         0x176d: mid(0x163e, alp=0x364, bus=31, size=0, but=30),
         0x163e: mid(0x15c0, alp=0x364, but=11),
         0x1584: restore(0, 38, 0x23, but=2),
+        # MM.PRB.WRITE.LONG and the trailing byte probe on a
+        # refill (CMT098 pp.1003–1005,1008).
+        0x16a4: save(0x1618, 27, 15, push=1),
+        0x1618: save(0x15e0, 18, 38, push=1),
+        0x161b: restore(3, 38, 0x23, but=2),
+        0x16a7: mid(0x163c, spw=2, msrc=27, rot=57, alp=0x110, data=15<<3),
+        0x163c: mid(0x179a, 0x25, spw=2, rot=28, alp=0x3d0, data=15<<3, size=2, push=1),
+        0x179a: mid(0x16bc, alp=0x364, bus=29, size=0, but=30),
+        0x16bf: mid(1, alp=0x364, but=2),
+        0x163d: mid(0x1793, spw=2, rot=28, alp=0x3c0, data=15<<3, size=2),
+        0x1793: mid(1, 0x25, rot=57, alp=0x3c0, data=15<<3, but=2),
         # POPR stack probe miss (CMT098 pp.513 and 1009).
         0xcbc: save(0x1628, 27, 15, push=1),
         0x1628: save(0x15c0, 18, 38, push=1),

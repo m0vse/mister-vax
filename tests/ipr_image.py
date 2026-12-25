@@ -18,7 +18,10 @@ def ipr_program(u):
                  rot=0x16, bus=0x1a, but=4),
         # Select the IPR from MDR. Dispatch directly on the six low bits
         # since CI only exercises the implemented kernel I/O registers.
-        0x398: u(0x39b, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
+        # The common MFPR path initializes PL to 24 before dispatch
+        # (MPRCHM.MIC p.856). IPL and console paths overwrite it.
+        0xdeb: u(0x39b, lit=1, rot=59, alp=0x364, data=24, size=3),
+        0x398: u(0xdeb, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
         0x39b: u(0xe00, 0x27, msrc=1, rot=0x16, alp=0x124, but=8),
         **{base+i: u(dest, op, lit=1, rot=0x34, alp=0x370, data=sel)
            for base,dest,op in ((0xe1c,0xeb0,0x13),(0xe20,0xeb1,0x12))
@@ -28,6 +31,8 @@ def ipr_program(u):
         # Index the page table registers through RNUM (MPRCHM.MIC p.856).
         **{0xe00+i: u(0xe58, msrc=29, data=8, rot=22, alp=0x3e4) for i in range(8,14)},
         0xe58: u(0xe59, msrc=2, spw=3, data=50<<3, rot=22, alp=0x3e4),
+        0xe25: u(0xeb3, 0x34, lit=1, rot=50, alp=0x370, data=6, size=3),
+        0xeb3: u(0xe98, 0x32, lit=1, msrc=2, spw=3, rot=61, alp=0x364, data=4, size=3),
         0xe38: u(0xeb4, 0x34, lit=1, rot=50, alp=0x370),
         0xeb4: u(0xe98, 0x32, lit=1, msrc=2, spw=3, rot=61, alp=0x364, data=1),
         0xeb2: u(0xe98, lit=1, rot=0x3b, data=16, alp=0x364),
@@ -110,6 +115,9 @@ def ipr_program(u):
         0xebb: u(0xff6, rot=0xe, alp=0x370, spw=3, msrc=1, size=1),
         0xff6: u(0xff1, lit=1, rot=0x36, data=94, alp=0x324, spw=3, msrc=2),
         0xff1: u(0xe59, data=2<<3, msrc=1, rot=0x16, alp=0x124, spw=1),
+        # MPRCHM.MIC pp.876,878–879. Extract PSL<20:16>.
+        0xe12: u(0xe97, 4, lit=1, msrc=2, spw=3, rot=59, alp=0x364, data=16, size=3),
+        0xe97: u(0xe98, lit=1, rot=61, alp=0x364, data=5, size=3),
         0xe11: u(0xe59, msrc=14, spw=2, data=2<<3, rot=22, alp=0x124),
         0xde3: u(0xe73, msrc=1, rot=0x13, alp=0x370),
         0xe73: u(0xe8a, 0x12, lit=1, rot=0x34, alp=0x370),

@@ -30,6 +30,8 @@ init: $(INIT_ROWS)
 	vvp build/arithmetic
 	iverilog -g2012 -s mapping_tb -o build/mapping rtl/ka750/*.v tests/mapping_tb.sv
 	vvp build/mapping
+	iverilog -g2012 -s queue_tb -o build/queue rtl/ka750/*.v tests/queue_tb.sv
+	vvp build/queue
 	iverilog -g2012 -s pushr_tb -o build/pushr rtl/ka750/*.v tests/pushr_tb.sv
 	vvp build/pushr
 	iverilog -g2012 -s string_tb -o build/string rtl/ka750/*.v tests/string_tb.sv
