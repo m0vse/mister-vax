@@ -71,6 +71,8 @@ transport:
 	vvp build/transport
 
 test: control_banks init transport
+	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v tests/pcs_tb.sv
+	vvp build/pcs
 	iverilog -g2012 -s flags_tb -o build/flags rtl/ka750/*.v tests/flags_tb.sv
 	vvp build/flags
 	iverilog -g2012 -s tu58_tb -o build/tu58 rtl/ka750/ka750_tu58.v tests/tu58_tb.sv
@@ -122,7 +124,7 @@ lint:
 synth:
 	mkdir -p build
 	python3 -B tools/dense_store.py build/dense.hex
-	@set -e; for top in ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
+	@set -e; for top in ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done

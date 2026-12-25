@@ -109,12 +109,13 @@ module arithmetic_tb;
                 tick(); n=n+1;
             end
             wide=op[1] ? {1'b0,lhs&mask[31:0]}-{1'b0,rhs&mask[31:0]} : {1'b0,lhs&mask[31:0]}+{1'b0,rhs&mask[31:0]};
+            if(op[4:0]==10) wide=(lhs & ~rhs)&mask[31:0];
             if(op[4:0]==8) wide=(lhs|rhs)&mask[31:0];
             if(op==8'hd8) wide=wide+1'b1;
             expected=(original & ~(mask<<(8*offset))) | ((wide[31:0]&mask)<<(8*offset));
             flags={wide[bits-1],(wide[31:0]&mask)==0,
                    (lhs[bits-1]^wide[bits-1]) && (lhs[bits-1]^rhs[bits-1]^!op[1]),wide[bits]};
-            if(op[4:0]==8) flags[1:0]=0;
+            if(op[4:1]==4 || op[4:1]==5) flags[1:0]=0;
             if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
                read_traps!=(offset+bits/8>4) || write_traps!=read_traps ||
                {ram[5],ram[4]}!==(memory_dest ? expected : original) ||
@@ -149,6 +150,51 @@ module arithmetic_tb;
                        op,memory_rhs,a,b,cpu.nzvc,flags,pc);
         end
     endtask
+    task add_branch(input [7:0] op, input [31:0] index,limit);
+        integer n;
+        reg [31:0] result;
+        reg taken;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={8'h02,8'h52,8'h51,op};
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[25]=limit; cpu.scratch[26]=index;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"AOB at %h",address);
+                tick(); n=n+1;
+            end
+            result=index+1;
+            taken=$signed(result)<$signed(limit) || (op[0] && result==limit);
+            if(address!=='h310 || pc!==(taken ? 12 : 10) || cpu.scratch[26]!==result ||
+               cpu.nzvc!=={result[31],result==0,index==32'h7fffffff,1'b1})
+                $fatal(1,"AOB %h index %h limit %h PC %h flags %h",op,index,limit,pc,cpu.nzvc);
+        end
+    endtask
+    task crossing_field;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            // EXTZV #28,#20,(R2),(R3)+. Both reads precede the overlapping write.
+            ram[1]='h62141cef; ram[2]='h83; ram[3]=0;
+            ram[4]='hfedcba98; ram[5]='h76543210;
+            cpu.scratch[26]=16; cpu.scratch[27]=16;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=7;
+            n=0;
+            while(address!=='h310 && n<160) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"crossing EXTZV at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==11 || cpu.scratch[27]!==20 || cpu.nzvc!==1 ||
+               loads!=2 || stores!=1 || ram[4]!=='h3210f || ram[5]!=='h76543210)
+                $fatal(1,"EXTZV PC %h R3 %h data %h flags %h",pc,cpu.scratch[27],ram[4],cpu.nzvc);
+        end
+    endtask
     task subtract_branch(input [7:0] op, input [31:0] index);
         integer n;
         reg [31:0] result;
@@ -173,7 +219,7 @@ module arithmetic_tb;
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
         end
     endtask
-    task bis_three(input [7:0] op, input bit memory_dest);
+    task bit_three(input [7:0] op, input bit memory_dest);
         integer n;
         reg [31:0] mask, expected;
         begin
@@ -186,15 +232,15 @@ module arithmetic_tb;
             cpu.nzvc=7;
             n=0;
             while(address!=='h310 && n<100) begin
-                if(parity_error!==0 || unsupported===1) $fatal(1,"BIS3 at %h",address);
+                if(parity_error!==0 || unsupported===1) $fatal(1,"BIS/BIC3 at %h",address);
                 tick(); n=n+1;
             end
             mask=32'hffffffff>>(32-(8<<op[6:5]));
-            expected=(32'h12345678 & ~mask) | (32'h80808081 & mask);
+            expected=(32'h12345678 & ~mask) | ((op[1] ? 32'h80808080 : 32'h80808081) & mask);
             if(address!=='h310 || pc!==(memory_dest ? 11 : 10) || cpu.nzvc!==9 ||
                (memory_dest ? ram[4] : cpu.scratch[28])!==expected ||
                loads!=0 || stores!=memory_dest)
-                $fatal(1,"BIS3 %h PC %h data %h reg %h flags %h",op,pc,ram[4],cpu.scratch[28],cpu.nzvc);
+                $fatal(1,"BIS/BIC3 %h PC %h data %h reg %h flags %h",op,pc,ram[4],cpu.scratch[28],cpu.nzvc);
         end
     endtask
     task jsb_return;
@@ -326,11 +372,22 @@ module arithmetic_tb;
     reg [31:0] values[0:5];
     initial begin
         for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
-            bis_three(8'h89+(i<<5),j);
+            bit_three(8'h8b+(i<<5),j);
+            sized(8'h8a+(i<<5),j,0,'h80808081,1);
+            sized(8'h8a+(i<<5),j,0,1,1);
+            bit_three(8'h89+(i<<5),j);
             sized(8'h88+(i<<5),j,0,'h1,'h80808080);
             sized(8'h88+(i<<5),j,0,0,0);
         end
-        $display("PASS BIS2/3 byte, word and longword register and memory destinations");
+        $display("PASS BIS/BIC2/3 byte, word and longword register and memory destinations");
+        crossing_field();
+        for(i=0;i<2;i=i+1) begin
+            add_branch(8'hf2+i,1,2);
+            add_branch(8'hf2+i,-1,4);
+            add_branch(8'hf2+i,0,-1);
+            add_branch(8'hf2+i,'h7fffffff,0);
+        end
+        $display("PASS AOBLSS/LEQ and crossing EXTZV to autoincrement memory");
         jsb_return();
         $display("PASS JSB (R2) and RSB through the stack");
         push_address('h9f); push_address('h3f); push_address('hdf);

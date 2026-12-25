@@ -103,11 +103,22 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .long_literal(), .step_count(), .ipl(), .software_level(), .ast_level(),
         .interrupt_stack(), .flag1(), .processor_init(), .console_write(), .crar(),
         .clear_tb(), .tb_address());
+    // PCS transfers bypass the cache and its installed-RAM bounds check.
+    wire pcs_selected, pcs_ready, ram_ready, ram_fault;
+    wire [31:0] pcs_data, ram_data;
+    ka750_pcs pcs(
+        .clk(clk), .reset(restarting), .request(memory_request), .writing(memory_write),
+        .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
+        .selected(pcs_selected), .ready(pcs_ready), .read_data(pcs_data),
+        .lookup(address[12:0]), .slices(), .patched());
+    assign memory_ready = pcs_selected ? pcs_ready : ram_ready;
+    assign memory_read_data = pcs_selected ? pcs_data : ram_data;
+    assign memory_fault = !pcs_selected && ram_fault;
     ka750_main_memory memory(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
-        .installed_bytes(installed_bytes), .request(memory_request), .writing(memory_write),
+        .installed_bytes(installed_bytes), .request(memory_request && !pcs_selected), .writing(memory_write),
         .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
-        .ready(memory_ready), .read_data(memory_read_data), .fault(memory_fault),
+        .ready(ram_ready), .read_data(ram_data), .fault(ram_fault),
         .clear_cache(clear_cache), .clear_address(va[23:0]), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .force_parity(force_parity),
         .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),

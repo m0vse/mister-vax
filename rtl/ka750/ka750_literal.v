@@ -33,6 +33,9 @@ module ka750_literal(
         (rotate[5:3] == 3'b110 || rotate == 6'h38 ||
          rotate == 6'h3a || rotate == 6'h3c || rotate == 6'h3e);
     wire [63:0] rr = {rbus,rbus};
+    // VF.VSUB.MEM3, CMT098 p.443. For a crossing field TEMP2
+    // supplies the lower part while MDR holds the following longword.
+    wire [63:0] field_pair = {mbus,scratch_r};
     wire [63:0] mm = {mbus, mbus};
     wire [4:0] shift = {word[41:40] + 2'd1, 3'b0};
     wire [5:0] left_index = 6'd32 - {1'b0,position};
@@ -47,6 +50,7 @@ module ka750_literal(
         else if (short_lit) shifter = rotated;
         else if (format_code != 0) shift_valid = 0;
         else case (rotate)
+            6'h00: shifter = field_pair[{1'b0,position} +: 32] & extract_mask;
             6'h01: shifter = mm[{1'b0,position} +: 32] & extract_mask;
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
             6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
@@ -102,6 +106,10 @@ module ka750_literal(
             driven = 1; wbus = q;
         end else if (format_code == 0 && word[57:48] == 10'h030) begin
             driven = 1; wbus = rbus - mbus - carry_in;
+        end else if (format_code == 0 && word[57:48] == 10'h03c) begin
+            driven = 1; wbus = ~mbus & rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h0b8) begin
+            driven = 1; wbus = mbus & ~q;
         end else if (format_code == 0 && word[57:48] == 10'h0a4) begin
             driven = 1; wbus = mbus | q;
         end else if (format_code == 0 && word[57:48] == 10'h080) begin
@@ -149,6 +157,8 @@ module ka750_literal(
             driven = 1; wbus = d + q + carry_in;
         end else if (format_code == 0 && word[57:50] == 8'had) begin
             driven = 1; wbus = d ^ q;
+        end else if (format_code == 0 && word[57:50] == 8'h89) begin
+            driven = 1; wbus = d | rbus;
         end else if (format_code == 0 && word[57:50] == 8'h8d) begin
             driven = 1; wbus = d ^ rbus;
         end else if (format_code == 0 && word[57:48] == 10'h399 && rotate == 6'h0c) begin
@@ -173,8 +183,6 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:50] == 8'h09) begin
             driven = 1;
             wbus = mbus | rbus;
-        end else if (format_code == 0 && word[57:48] == 10'h164 && !word[63]) begin
-            driven = 1; wbus = xm | rbus;
         end else if (format_code == 0 && word[57:50] == 8'h54 &&
                      word[41:40] == 0 && !word[63]) begin
             driven = 1;

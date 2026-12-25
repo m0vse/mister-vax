@@ -146,6 +146,24 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam N=(FULL_ROM ? $bits(ROM_TRANSCRIPT) : $bits(DEPOSIT_TRANSCRIPT))/8;
     localparam FIRST=$bits(COLD)/8;
     localparam [N*8-1:0] EXPECTED=FULL_ROM ? ROM_TRANSCRIPT : DEPOSIT_TRANSCRIPT;
+    localparam PCS_TEXT={"@",CRLF,"Patch Control Store is Present",CRLF,
+                         CRLF,"Done loading Patch bits and PCS",CRLF};
+    localparam PCS_BYTES=$bits(PCS_TEXT)/8;
+    integer flag_writes=0, slice_writes=0;
+    always @(posedge clk) if(!reset && dut.pcs.accept) begin
+        if(rd || wr) $fatal(1,"DDR transfer on PCS access");
+        if(dut.pcs.store && dut.pcs.select_flag) begin
+            if(dut.memory_address!=='hf00000+4*flag_writes)
+                $fatal(1,"patch flag address %h",dut.memory_address);
+            flag_writes<=flag_writes+1;
+        end
+        if(dut.pcs.store && dut.pcs.select_data) begin
+            // PCSLOD saves slice zero in R6 and writes it last with D20 set.
+            if(dut.memory_address!=='hf08000+4*(slice_writes%4096))
+                $fatal(1,"PCS slice address %h",dut.memory_address);
+            slice_writes<=slice_writes+1;
+        end
+    end
     wire valid, bad, lost;
     wire [7:0] data;
     ka750_receiver #(.BIT_CLOCKS(8)) monitor(.clk(clk),.reset(reset),.rx(tx),
@@ -153,8 +171,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if(!reset) begin
         if ({framing,overrun,bad,lost} !== 0) $fatal(1,"serial framing or overrun");
         if(valid) begin
-            if(LOAD_PCS && count==N) begin
-                if(data!==8'h40 || sectors!=43) $fatal(1,"PCSLOD TXDB %h",data);
+            if(LOAD_PCS && count>=N && count<N+PCS_BYTES) begin
+                if(data!==PCS_TEXT[(N+PCS_BYTES-1-count)*8+:8] || (count==N && sectors!=43)) $fatal(1,"PCSLOD TXDB %h",data);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
@@ -217,7 +235,26 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             $display("PASS both TU58 reads, 1024 bytes, register restoration and RET to FD43");
         end
     endtask
-    integer i,fd;
+    integer i,fd,j;
+    reg [79:0] expected_row;
+    integer byte_base;
+    task check_patch;
+        begin
+            if(!dut.pcs.enabled || dut.pcs.flag_mode || flag_writes!=8192 || slice_writes!=4097)
+                $fatal(1,"PCS enables or counts flags %d slices %d",flag_writes,slice_writes);
+            for(i=0;i<8192;i=i+1)
+                if(dut.pcs.flags[i]!==sector_byte[47*512+i/8][i%8])
+                    $fatal(1,"patch flag %d",i);
+            for(i=0;i<1024;i=i+1) begin
+                byte_base=49*512+10*i;
+                for(j=0;j<10;j=j+1) expected_row[j*8+:8]=sector_byte[byte_base+j];
+                if({dut.pcs.slice3[i],dut.pcs.slice2[i],dut.pcs.slice1[i],dut.pcs.slice0[i]}!==expected_row)
+                    $fatal(1,"PCS row %d expected %h got %h",i,expected_row,
+                           {dut.pcs.slice3[i],dut.pcs.slice2[i],dut.pcs.slice1[i],dut.pcs.slice0[i]});
+            end
+            $display("PASS PCSLOD serial messages, 8192 patch flags and 1024 full patch words");
+        end
+    endtask
     string rom_path;
     reg [7:0] rom_bytes[0:1023];
     initial begin
@@ -374,6 +411,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 if(dut.cpu.scbb!==32'hffffffff || ram[0][55:24]!=='h4dc5)
                     $fatal(1,"PCSLOD machine check vector %h SCBB %h",ram[0][55:24],dut.cpu.scbb);
                 $display("PASS PCSLOD installs machine check vector before probing PCS");
+                while(count<N+PCS_BYTES) tick();
+                check_patch();
             end
             $finish;
         end

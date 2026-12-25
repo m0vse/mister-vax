@@ -366,6 +366,12 @@ def start_program(u):
         0x4d0: u(0x12e, msrc=18, rot=22, alp=0x125),
         0x4d1: u(1, 0x23, msrc=18, alp=0x47, but=1),
         0x12e: u(1, 0x23, msrc=27, alp=0x24, data=0x36 << 3, but=1),
+        # AOBLSS and AOBLEQ with a register index.
+        0x3a1: u(0x75e, msrc=23, rot=32, alp=0x166, data=(54<<3)|4, but=0x24),
+        0x75f: u(0x756, spw=2, data=(51<<3)|2, rot=0x39, alp=0x3c0, size=3),
+        0x756: u(0x740, msrc=18, data=51<<3, size=3, but=0x35),
+        **{a: u(0x722, 0x2c, alp=0x224, data=54<<3) for a in range(0x740,0x743)},
+        **{a: u(0, but=4) for a in range(0x743,0x746)},
         # SOB displacement, decrement and conditional relative branch.
         0x3a2: u(0x766, msrc=23, rot=0x20, alp=0x165, data=(0x36 << 3) | 4),
         0x766: u(0x748, 0x2e, msrc=18, spw=1, rot=0x39, alp=0x112, size=3,
@@ -420,6 +426,10 @@ def start_program(u):
         0x28b: u(0x3f9, 0x2e, msrc=18, spw=1, size=3, data=(49<<3)|2, alp=0xa4, bus=26, but=4),
         0xaf: u(0x140, msrc=18, spw=2, size=3, data=10, alp=0xa4, but=0x18, push=1),
         0xb0: u(0x3f9, 0x2e, msrc=1, size=3, rot=22, alp=0x124, bus=24, but=4),
+        0x28e: u(0x3f9, msrc=18, spw=1, size=3, data=(51<<3)|2, alp=0x3c, but=4),
+        0x291: u(0x3f9, 0x2e, msrc=18, spw=1, size=3, data=(49<<3)|2, alp=0xb8, bus=26, but=4),
+        0xcf: u(0x140, msrc=18, spw=1, size=3, data=10, alp=0xb8, but=0x18, push=1),
+        0xd0: u(0x3f9, 0x2e, msrc=1, size=3, rot=22, alp=0x124, bus=24, but=4),
         # EXTZV memory base, one aligned read, register destination.
         0x20f: u(0x17e8, msrc=18, misc=8, rot=0x2d, alp=0x166, data=54<<3, but=0x37, push=1, size=3),
         0x210: u(0x3f9, 0x2e, msrc=2, spw=2, size=3, data=(49<<3)|2, rot=22, alp=0x124, bus=26, but=4),
@@ -427,6 +437,9 @@ def start_program(u):
         0x228: u(0x130, msrc=1, spw=2, rot=0x1d, alp=0x370, data=4<<3, but=0x18, push=1),
         0x22b: u(0x234, 0x25, msrc=18, rot=0x3f, alp=0x10, data=4<<3, but=0x14),
         0x235: u(0x17ee, 0x22, bus=17, alp=0x364, but=0x37),
+        0x17ef: u(0x384, msrc=18, spw=2, data=2<<3, rot=22, alp=0x124, bus=17),
+        0x384: u(0x140, msrc=18, spw=2, rot=0, alp=0x370, data=2<<3, but=6),
+        0x141: u(0x4d3, 0x25, spw=3, data=51<<3, size=3, rot=22, alp=0x3e4),
         0x17ee: u(0x140, msrc=18, spw=2, rot=1, alp=0x370, data=2<<3, but=6),
         0x136: u(0x4d5, msrc=23, spw=3, rot=32, alp=0x150, data=51<<3),
         0x138: u(3, 0x23, spw=3, rot=22, alp=0x3e4, data=51<<3, but=1),

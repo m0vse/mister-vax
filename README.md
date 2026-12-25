@@ -464,16 +464,26 @@ checks the repeated directory reads and all 11,264 bytes of PCS750.BIN
 (blocks 152–173) loaded at 08EE. At 4CEE it follows the setup of
 IPL, RXCS and TXCS and the SCBB read. It checks that BISL3 stores
 the machine-check vector 4DC5 at address 3 (SCBB is −1 on power-up,
-CMT098 p.146). It stops before the first PCS access at PC 4D04.
+CMT098 p.146). The loader writes AAAAA to F08000 and reads it back.
+The test checks both serial messages, all 8192 flag bits and every
+80-bit row against the original packed file.
+
+The L0008-YA programming interface follows MP01390 PCS05–07 and
+PCS13–18. Full longword accesses bypass main RAM and cache. Writing
+one to F0C000 selects the flag array at F00000. Writing zero restores
+access to the four 20-bit slices per row at F08000. PCSLOD saves the
+first slice until the end, when it also sets bit 20 to enable patches.
+The separate PCS bench uses synthetic patterns across the whole array.
+The lookup output remains in physical programming order and is not yet
+connected to the microsequencer. The file test stops at the loader's
+completion message. It does not verify patched execution or BOOT58.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
 The arithmetic tests cover register ASHL for every signed byte count
-(CMT098 pp.223, 240–241), memory EXTZV within a single physical longword
-(pp.440–443), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
-EXTZV still needs the separate zero-width, full-width and crossing paths.
-The file test does not yet cover programming the patch control store
-or reaching the BOOT58 prompt.
+(CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords
+(pp.440–443), register AOBLSS and AOBLEQ (pp.470–471), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
+EXTZV still needs the separate zero-width and full-width paths.
 
 EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations
 clear all six status flags. PUSHR and CALLG share the register scan and
@@ -501,7 +511,7 @@ accept the interrupt-disable write of zero. Console interrupts remain
 unimplemented. Other IPR writes, console
 functions and privilege faults stop as unsupported pending trap handling.
 
-BIS2 and BIS3 (CMT098 pp.220 and 247) have register and memory tests
+BIS2/3 and BIC2/3 (CMT098 pp.220–221 and 247) have register and memory tests
 for byte, word and longword data. BIS3 preserves the result in TEMP1
 across OS.WRT1 while computing the destination address.
 

@@ -1,0 +1,64 @@
+// L0008-YA programming port. MP01390 sheets PCS05-07, PCS13-18.
+// Positive logic at the CMI boundary. The four 20-bit slices are in
+// physical programming order. This is not the packed CCS word layout.
+module ka750_pcs(
+    input wire clk, reset,
+    input wire request, writing,
+    input wire [31:0] address, write_data,
+    input wire [3:0] lanes,
+    output wire selected,
+    output reg ready,
+    output wire [31:0] read_data,
+    input wire [12:0] lookup,
+    output reg [79:0] slices,
+    output wire patched
+);
+    reg flag_mode, enabled;
+    reg flags [0:8191];
+    reg [19:0] slice0 [0:1023], slice1 [0:1023], slice2 [0:1023], slice3 [0:1023];
+    wire select_mode = address == 32'h00f0c000;
+    wire select_flag = flag_mode && address[31:15] == 17'h001e0;
+    wire select_data = !flag_mode && address[31:14] == 18'h003c2;
+    // Only the aligned, full-width programming transfers are implemented.
+    assign selected = address[1:0]==0 && lanes==4'hf &&
+                      (select_data || (writing && (select_mode || select_flag)));
+    wire accept = request && selected && !ready && !reset;
+    wire store = accept && writing;
+    wire [9:0] row_addr = address[13:4];
+    reg [19:0] reply;
+    assign read_data = {12'b0,reply};
+    reg flag;
+    assign patched = enabled && flag;
+    always @(posedge clk) begin
+        if(reset) begin
+            flag_mode <= 0;
+            enabled <= 0;
+            ready <= 0;
+        end else begin
+            ready <= accept;
+            // E181 captures CMI D0. E181 on PCS07 captures D20 on
+            // writes to the first slice. Reset leaves the RAM intact.
+            if(store && select_mode) flag_mode <= write_data[0];
+            if(store && select_data && address[3:2]==0) enabled <= write_data[20];
+        end
+        if(store && select_flag) flags[address[14:2]] <= write_data[0];
+        if(store && select_data) begin
+            case(address[3:2])
+                0: slice0[row_addr] <= write_data[19:0];
+                1: slice1[row_addr] <= write_data[19:0];
+                2: slice2[row_addr] <= write_data[19:0];
+                3: slice3[row_addr] <= write_data[19:0];
+            endcase
+        end
+        if(accept && !writing) begin
+            case(address[3:2])
+                0: reply <= slice0[row_addr];
+                1: reply <= slice1[row_addr];
+                2: reply <= slice2[row_addr];
+                3: reply <= slice3[row_addr];
+            endcase
+        end
+        flag <= flags[lookup];
+        slices <= {slice3[lookup[9:0]],slice2[lookup[9:0]],slice1[lookup[9:0]],slice0[lookup[9:0]]};
+    end
+endmodule
