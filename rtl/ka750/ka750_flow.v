@@ -230,6 +230,8 @@ module ka750_flow #(
             else if (word[57:48]==10'h124 && flag2) branch_mask[1:0] = {alus[1],wbus[31]};
             else if (divfast || word[57:48]==10'h26a) branch_mask[1] = alus[1];
             else if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};
+            else if ((word[57:48]==10'h3e4 && op==6'h25) || (word[57:48]==10'h129 && op==8))
+                branch_mask[1:0] = alus;
             else if (word[57:48]==10'h3e4 && word[32:25]==8'h02)
                 branch_mask[1:0] = {wbus[top_bit],equal_result};
             // FLOAT.MIC p.276 tests the signed longword in TEMP2
@@ -324,8 +326,16 @@ module ka750_flow #(
                     // Signed and unsigned ordering differ exactly when
                     // the two most significant bits disagree.
                     alus <= signed_sub_cc ^ {(!word[31] && (q[31] ^ d[31])),1'b0};
+                // DECIMAL.MIC pp.769–772. Preserve the signed count
+                // across the nibble/byte shifts until the ALUS branch.
+                else if (word[32:25]==8'hc6 && (word[57:48]==10'h000 || word[57:48]==10'h100))
+                    alus <= {wbus[31],~|wbus};
                 else if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0 || word[57:48]==10'h3a4))
                     alus <= {wbus[31],equal_result};
+                // DECIMAL.MIC p.774. The unrounded path uses
+                // ALUS_UNSGN to indicate no overflow to DS.WRITE.
+                else if (word[32:25]==8'h86 && word[57:48]==10'h340)
+                    alus <= {1'b1,equal_result};
                 else if (decimal_op && word[32:25]==8'h86)
                     // DECIMAL.MIC pp.659–660. Unsigned ALUS high reports
                     // no carry on addition and borrow on subtraction.

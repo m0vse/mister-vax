@@ -1997,7 +1997,42 @@ module decimal_tb;
     endtask
 
 
+    task automatic shift_packed(input [7:0] count, input [7:0] rounding,
+                                input [15:0] source, expected, input [3:0] flags);
+        integer j;
+        begin
+            reset=1; tick(); reset=0;
+            // ASHP R6,#3,(R7),R8,#3,(R9)
+            ram[0]='h44440000; ram[1]='h670356f8; ram[2]='h00690358; ram[3]=0;
+            cpu.scratch[30]={{24{count[7]}},count}; cpu.scratch[31]=128;
+            cpu.scratch[32]=rounding; cpu.scratch[33]=160;
+            ram[39]='hdeadbeef; ram[41]='hfeedface;
+            ram[32]={16'ha5a5,source}; ram[40]='ha5a5a5a5;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(j=0;j<1500 && address!=='h310;j=j+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"ASHP at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==13 || cpu.fpd!==0 || ram[40]!=={16'ha5a5,expected} ||
+               ram[39]!=='hdeadbeef || ram[41]!=='hfeedface || cpu.nzvc!==flags ||
+               cpu.scratch[24]!==0 || cpu.scratch[25]!==128 || cpu.scratch[26]!==0 || cpu.scratch[27]!==160)
+                $fatal(1,"ASHP count %h at %h PC %h result %h NZVC %h",count,address,pc,ram[40],cpu.nzvc);
+        end
+    endtask
     initial begin
+        shift_packed(0,0,16'h3c12,16'h3c12,0);
+        shift_packed(1,0,16'h2c01,16'h0c12,0);
+        shift_packed(2,0,16'h1d00,16'h0d10,8);
+        shift_packed(-1,0,16'h3c12,16'h2c01,0);
+        shift_packed(-1,5,16'h7c12,16'h3c01,0);
+        shift_packed(-2,0,16'h3c12,16'h1c00,0);
+        shift_packed(1,0,16'h3c12,16'h0c23,2);
+        shift_packed(-1,5,16'h9d99,16'h0d10,8);
+        shift_packed(-3,0,16'h3d12,16'h0c00,4);
+        shift_packed(-4,0,16'h3c12,16'h0c00,4);
+        shift_packed(3,0,16'h3c12,16'h0c00,6);
+        shift_packed(0,0,16'h0d00,16'h0c00,4);
+        $display("PASS ASHP signed shifts, rounding, overflow, zero, R0-R3 and destination bounds");
         // Leading sign, either nibble of a pair, zone, last digit,
         // discarded digit and illegal translated sign or digit.
         text_packed_case(3,3,123,12,0,0,"!");
