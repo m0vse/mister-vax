@@ -429,13 +429,13 @@ module decimal_tb;
                 $fatal(1,"CMPD %h %h uPC %h PC %h flags %h expected %h",a,b,address,pc,cpu.nzvc,expected);
         end
     endtask
-    // FLOAT.MIC pp.290–309. R2,R4[,R6] or (R2),(R4)[,(R6)].
-    task float_add(input [7:0] opcode,input [31:0] a,b,result,
+    // FLOAT.MIC pp.290–314. R2,R4[,R6] or (R2),(R4)[,(R6)].
+    task float_math_case(input [7:0] opcode,input [31:0] a,b,result,
                    input bit mem=0,input [13:0] stop_at='h310,input bit fu=0);
         reg [31:0] expected_b,expected_dst;
-        integer writes;
+        integer writes,iterations;
         begin
-            reset=1; tick(); reset=0; writes=0;
+            reset=1; tick(); reset=0; writes=0; iterations=0;
             ram[0]='h44440000;
             ram[1]={opcode[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mem ? 16'h6462 : 16'h5452,opcode};
             ram[2]=0; ram[16]=a; ram[17]=b; ram[18]='hdeadbeef;
@@ -444,6 +444,7 @@ module decimal_tb;
             cpu.scratch[30]=mem ? 72 : 'hdeadbeef;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
             for(n=0;n<200 && address!==stop_at;n=n+1) begin
+                if(commit && address==14'h084) iterations=iterations+1;
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
                     $fatal(1,"F %h at %h",opcode,address);
                 if(memory_ready && memory_write) begin
@@ -453,6 +454,8 @@ module decimal_tb;
                 end
                 tick();
             end
+            if(opcode[2] && stop_at!='hff8 && iterations!==((|a[14:7] && |b[14:7]) ? 14 : 0))
+                $fatal(1,"MULF setup and iteration count %0d",iterations);
             expected_b=opcode[0] || stop_at!='h310 ? b : result;
             expected_dst=opcode[0] && stop_at=='h310 ? result : 'hdeadbeef;
             if(address!==stop_at || writes!=(mem && stop_at=='h310) ||
@@ -1155,26 +1158,43 @@ module decimal_tb;
     initial begin
         for(integer j=0;j<4;j=j+1) begin
             for(integer m=0;m<=1;m=m+1) begin
-                float_add('h40+j,'h4080,'h4080,j[1] ? 0 : 'h4100,m);
-                float_add('h40+j,'h4080,'h4100,j[1] ? 'h4080 : 'h4140,m);
-                float_add('h40+j,'h4100,'h4080,j[1] ? 'hc080 : 'h4140,m);
-                float_add('h40+j,'hc080,'h4080,j[1] ? 'h4100 : 0,m);
-                float_add('h40+j,'h12340020,'hc080,'hc080,m);
-                float_add('h40+j,'h4080,'h12340020,j[1] ? 'hc080 : 'h4080,m);
-                float_add('h40+j,'h8000,'h4080,0,m,'hff8);
-                float_add('h40+j,'h4080,'h8000,0,m,'hff8);
-                float_add('h40+j,j[1] ? 'hffff_ffff : 'hffff_7fff,'hffff_7fff,0,m,'hffb);
-                float_add('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m);
-                float_add('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m,'hffd,1);
+                float_math_case('h40+j,'h4080,'h4080,j[1] ? 0 : 'h4100,m);
+                float_math_case('h40+j,'h4080,'h4100,j[1] ? 'h4080 : 'h4140,m);
+                float_math_case('h40+j,'h4100,'h4080,j[1] ? 'hc080 : 'h4140,m);
+                float_math_case('h40+j,'hc080,'h4080,j[1] ? 'h4100 : 0,m);
+                float_math_case('h40+j,'h12340020,'hc080,'hc080,m);
+                float_math_case('h40+j,'h4080,'h12340020,j[1] ? 'hc080 : 'h4080,m);
+                float_math_case('h40+j,'h8000,'h4080,0,m,'hff8);
+                float_math_case('h40+j,'h4080,'h8000,0,m,'hff8);
+                float_math_case('h40+j,j[1] ? 'hffff_ffff : 'hffff_7fff,'hffff_7fff,0,m,'hffb);
+                float_math_case('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m);
+                float_math_case('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m,'hffd,1);
             end
         end
         // Wide exponent gap, below half an ULP, exact tie, rounding carry.
-        float_add('h40,'h53a36b9d,'h6d5baa4e,'h53a36b9d);
-        float_add('h40,'hffff347f,'h4080,'h4080);
-        float_add('h41,'h3480,'h4080,'h00014080);
-        float_add('h41,'h3480,'hffff40ff,'h4100);
-        float_add('h43,'h4080,'h00014080,'h3500);
+        float_math_case('h40,'h53a36b9d,'h6d5baa4e,'h53a36b9d);
+        float_math_case('h40,'hffff347f,'h4080,'h4080);
+        float_math_case('h41,'h3480,'h4080,'h00014080);
+        float_math_case('h41,'h3480,'hffff40ff,'h4100);
+        float_math_case('h43,'h4080,'h00014080,'h3500);
         $display("PASS ADDF2/3 and SUBF2/3 sign, alignment, rounding, dirty zero and faults");
+        for(integer j=0;j<2;j=j+1) begin
+            for(integer m=0;m<=1;m=m+1) begin
+                float_math_case('h44+j,'h4080,'h4080,'h4080,m);
+                float_math_case('h44+j,'h40c0,'hc100,'hc140,m);
+                float_math_case('h44+j,'hc0c0,'hc100,'h4140,m);
+                float_math_case('h44+j,'h53a36b9d,'h6d5baa4e,'hb903d57d,m);
+                float_math_case('h44+j,'hb581a2e5,'hda231efb,'hfcb18161,m);
+                float_math_case('h44+j,'h0,'h4100,'h0,m);
+                float_math_case('h44+j,'hff2110ff,'h02350011,0,m);
+                float_math_case('h44+j,'h8000,'h0,0,m,'hff8);
+                float_math_case('h44+j,'h0,'h8000,0,m,'hff8);
+                float_math_case('h44+j,'hffff7fff,'h4100,0,m,'hffb);
+                float_math_case('h44+j,'h80,'h4000,0,m);
+                float_math_case('h44+j,'h80,'h4000,0,m,'hffd,1);
+            end
+        end
+        $display("PASS MULF2/3 signed products, rounding, zero, reserved operands and range faults");
         probe_range(0,0,0,2,2,0,1,2);
         probe_range(0,3,0,4,2,1,1,2);
         probe_range(0,0,3,2,4,1,0,1);

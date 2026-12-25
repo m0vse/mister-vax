@@ -352,6 +352,8 @@ module ka750_literal(
                 8'h4d: begin driven = 1; wbus = mbus ^ shifter; end
                 8'hf0: begin driven = 1; wbus = rbus - shifter - carry_in; end
                 8'hf4: begin driven = 1; wbus = rbus + shifter; end
+                // FLOAT.MIC p.312. R[TEMP2] AND zero also clears FLAGS.
+                8'hf8: begin driven = 1; wbus = rbus & shifter; end
                 8'hf9: begin driven = 1; wbus = rbus | shifter; end
                 8'hfd: begin driven = 1; wbus = rbus ^ shifter; end
                 default: ;

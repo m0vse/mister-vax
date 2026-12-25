@@ -70,6 +70,9 @@ module ka750_flow #(
                        (rem1[32] ^ word[52] ? divisor : -divisor);
     wire [31:0] div_shift = div_setup ? {q[30:0],~rem1[32]} :
                                         {q[29:0],~rem1[32],~rem2[32]};
+    // KA750 TD p.268. The first multiply cycle clears D and ALKC.
+    // MULF preloads STEPC separately, before the first MULFAST.
+    reg mul_loop;
     reg [1:0] mul_size;
     reg alkc;
     wire [31:0] magnitude = word[52] ? rbus : -rbus;
@@ -126,6 +129,7 @@ module ka750_flow #(
             6'h09: branch_mask[1:0] = wbus[1:0];
             6'h08: branch_mask[5:0] = wbus[5:0];
             6'h16: branch_mask[2:0] = {flag2,flag1,flag0};
+            6'h15: branch_mask[0] = flag2 ^ flag3;
             6'h14: branch_mask[1:0] = {flag1,flag0};
             6'h10: branch_mask[0] = flag0;
             6'h11: branch_mask[0] = noint;
@@ -235,6 +239,7 @@ module ka750_flow #(
         if (reset) begin
             div_negative <= 0;
             pl_high <= 0;
+            mul_loop <= 0;
             mul_size <= 0;
             alkc <= 0;
             second <= 0;
@@ -304,6 +309,7 @@ module ka750_flow #(
                     else if (word[57:48]==10'h080)
                         alkc <= mbus < q;
                 end
+                if (!read_aluf && !divfast) mul_loop <= fast;
                 if (divfast) begin
                     if (div_setup) alus[1] <= rem1[32];
                     else if (but_code==2) alus[1] <= rem2[32];
@@ -317,9 +323,9 @@ module ka750_flow #(
                     d <= wbus;
                     q <= word[41:40]==0 ? {{24{mbus[7]}},mbus[7:0]} :
                          word[41:40]==1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
-                end else if (fast && word[75:73]==3'b101) begin
+                end else if (fast && !mul_loop) begin
                     d <= 0;
-                    mul_size <= word[72:71];
+                    mul_size <= word[75:73]==3'b101 ? word[72:71] : word[41:40];
                     alkc <= 0;
                 end else if (fast) begin
                     d <= last[32:1];
