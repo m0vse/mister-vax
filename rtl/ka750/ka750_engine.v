@@ -563,10 +563,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // A mapped reference must resolve its translation and permissions
     // before the lower-priority unaligned trap. Crossing a 512-byte
     // page on a write requires a separate probe (MM.MIC p.977).
-    // Only ordinary reads handle page crossings here.
+    // Page-crossing writes issue MM.PB.PROBE before either store.
+    // WRITE.UNLOCK has a separate entry (0026) and is not handled.
     wire page_cross = dsize==1 ? &va[8:0] : dsize==2 && &va[8:2] && |va[1:0];
     wire needs_split = !aligned_access && access_data && crosses && !split_active &&
-                       (!mme || !page_cross || word[24:20]==5'h10);
+                       (!mme || !page_cross || word[24:20]==5'h10 || (bus_op==5'h18 && !write_unlock));
     wire unaligned = needs_split && (!mme || tb_ready) &&
                      recognized && (!stream_op || available);
     // MM.MIC p.975. SET STACK FLAG distinguishes READ.NOTRAP
@@ -586,7 +587,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] assembled = pair[{1'b0,va[1:0],3'b0} +: 32];
     wire [31:0] load_data = !suppress_bus ? memory_write_data :
                             saved_size == 1 ? {16'b0,assembled[15:0]} : assembled;
-    wire [63:0] store_pair = {32'b0,wdr} << {va[1:0],3'b0};
+    // MM.MIC pp.978–980 restores both WDR beats from MM.TEMP4.
+    wire [31:0] split_store = word[30:25]==6'h2a ? rbus : wdr;
+    wire [63:0] store_pair = {32'b0,split_store} << {va[1:0],3'b0};
     wire [7:0] store_mask = (saved_size == 1 ? 8'h03 : 8'h0f) << va[1:0];
     wire [3:0] port_lanes;
     assign memory_lanes = split_ref && data_write ?
@@ -635,7 +638,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     endfunction
     wire fetch_result = fetch_needed && tb_ready;
     wire hit = |hits;
-    wire need_write = !fetch_needed && (bus_op==5'h18 || (probe && !bus_op[1]) || read_modify);
+    wire need_write = !fetch_needed && (bus_op==5'h18 || (translate_second && bus_op==10) || (probe && !bus_op[1]) || read_modify);
     // MM.PRB.WRITE1 (p.1006) checks the target stack in the requested
     // mode before CHMx changes PSL. BUS 1C and 1E take mode from WBUS.
     wire [1:0] access_mode = !fetch_needed && (pte_write || pte_read) ? 2'b0 :
@@ -688,7 +691,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
         .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed && !pte_write),
         .bus_error(mdr_fault && ms == 5'h12 && word[77:76] != 3),
-        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? 3'd1 : 3'd0), .select_xb(ms==5'h17), .xb_active({1'b0,fetch_result}),
+        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? (mme && page_cross && bus_op==5'h18 ? 3'd2 : 3'd1) : 3'd0), .select_xb(ms==5'h17), .xb_active({1'b0,fetch_result}),
         .xb_bad_translation({1'b0,fetch_bad}), .xb_bus_error(2'b0), .xb_unaligned(2'b0),
         .xb_missing({1'b0,fetch_miss}), .xb_denied({1'b0,fetch_denied}), .tb_miss(), .requests(requests));
     ka750_trap_priority priority_logic(.requests(requests), .number(),
@@ -696,11 +699,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // BUT XB trap requests 19..22 are outside the data inhibit group.
     assign trap = run && (inhibit || |requests[22:19]);
     always @(posedge clk) begin
-        if (reset) begin
+        // A denied MM.PB.PROBE leaves via the ACV path without
+        // RETURN AND SUPPRESS. Drop abandoned split state on a new
+        // macroinstruction as well (e.g. a TNV handler entry).
+        if (reset || external_enable || processor_init ||
+            (commit && (native || (split_page && probe && hit && !allowed)))) begin
             split_active <= 0;
             split_page <= 0;
             suppress_bus <= 0;
-        end else if (trap && (vector_bits == 1 || vector_bits == 5)) begin
+        end else if (trap && (vector_bits == 1 || vector_bits == 5 || vector_bits == 7)) begin
             split_active <= 1;
             split_page <= mme && page_cross;
             saved_size <= dsize;
@@ -922,7 +929,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             if(word[77:76]!=3 && word[75:71]==5'h1c) fpd <= 0;
         end
     end
-    assign mbus = ms == 5'h16 && ediv ? {28'b0,rnum} : ms == 5'h12 ? mdr : ms == 5'h17 ? stream :
+    assign mbus = ms == 5'h16 && ediv ? {28'b0,rnum} : ms == 5'h12 ? mdr : ms == 5'h13 ? wdr : ms == 5'h17 ? stream :
                         ms == 5'h19 ? pcback : ms == 5'h1a ? pc :
                         ms == 5'h1b ? va : scratch[m_index];
     assign rbus = scratch[r_index];

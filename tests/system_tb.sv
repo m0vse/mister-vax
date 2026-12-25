@@ -132,8 +132,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     reg [31:0] adapter_record=0;
     reg vms_ip_poll=0, old_ring_fault=0;
     integer ub_probes=0, init_beats=0, sa_writes=0;
-    wire [17:0] expected_ub = init_beats==0 ? 18'h3dd84 : 18'h3dd80+2*(init_beats-1);
-    wire [31:0] expected_cmi = 32'h800+{23'b0,expected_ub[8:2],2'b00};
+    integer br5_grants=0, br5_vectors=0;
+    // VMB uses one descriptor per ring. The VMS driver selects 16.
+    wire vms_ring = init_beats>=7;
+    wire [17:0] beat = vms_ring ? init_beats[17:0]-18'd7 : init_beats[17:0];
+    wire [17:0] expected_ub = (vms_ring ? 18'h3cdd8 : 18'h3dd84) +
+                              (beat==0 ? 18'd0 : 2*beat-18'd6);
+    // The larger ring straddles consecutive UI750 map entries.
+    wire [31:0] expected_cmi = vms_ring ? 32'h1c97d4 + {14'b0,expected_ub[17:2],2'b00} - 32'h3cdd4 :
+                                           32'h800 + {23'b0,expected_ub[8:2],2'b00};
     always @(posedge clk) if(!reset && LOAD_PCS) begin
         // VMS has cleared the UI750 MAP since VMB's last transfer.
         // TSTW on the IP register initiates a real command-ring poll.
@@ -149,10 +156,21 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $fatal(1,"unexpected DMA fault PC %h UB %h",pc,dut.uda_address);
             old_ring_fault<=1;
         end
+        if(dut.br5_grant) begin
+            if(!dut.init_irq || dut.uda_vector!=='h1fc || sa_writes!=5+br5_grants ||
+               dut.cpu.ipl>='h15 || br5_grants>=3)
+                $fatal(1,"VMS BR5 grant %d SA writes %d",br5_grants,sa_writes);
+            br5_grants<=br5_grants+1;
+        end
+        if(dut.cpu.commit && address=='hf93) begin
+            if(br5_vectors>=br5_grants || wbus!=='h1fb9fc || dut.cpu.mdr!=='h3fc)
+                $fatal(1,"VMS SCB vector %h MDR %h",wbus,dut.cpu.mdr);
+            br5_vectors<=br5_vectors+1;
+        end
         if(dut.dma_done && !dut.running) begin
-            if(init_beats>=7 || dut.uda_address!==expected_ub || dut.dma_address!==expected_cmi ||
+            if(init_beats>=74 || (vms_ring && sa_writes!=7) || dut.uda_address!==expected_ub || dut.dma_address!==expected_cmi ||
                dut.dma_lanes!==(expected_ub[1] ? 12 : 3) ||
-               dut.dma_writing!==(init_beats!=0) || dut.dma_payload!==0)
+               dut.dma_writing!==(beat!=0) || dut.dma_payload!==0)
                 $fatal(1,"UDA DMA beat %d UB %h physical %h",init_beats,dut.uda_address,dut.dma_address);
             init_beats<=init_beats+1;
         end
@@ -162,6 +180,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 1: if(dut.memory_write_data[31:16]!==16'hdd84) $fatal(1,"UDA ring low");
                 2: if(dut.memory_write_data[31:16]!==3) $fatal(1,"UDA ring high");
                 3: if(dut.memory_write_data[31:16]!==1) $fatal(1,"UDA GO");
+                4: if(!old_ring_fault || dut.memory_write_data[31:16]!==16'ha4ff) $fatal(1,"VMS UDA configuration");
+                5: if(dut.memory_write_data[31:16]!==16'hcdd8) $fatal(1,"VMS UDA ring low");
+                6: if(dut.memory_write_data[31:16]!==3) $fatal(1,"VMS UDA ring high");
+                7: if(dut.memory_write_data[31:16]!==3 || br5_vectors!=3 || init_beats!=74)
+                       $fatal(1,"VMS UDA GO, vectors %d beats %d",br5_vectors,init_beats);
                 default: $fatal(1,"extra SA write");
             endcase
             sa_writes<=sa_writes+1;
@@ -245,7 +268,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(disk_file!=0 ? 55000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(disk_file!=0 ? 105000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -1618,6 +1641,23 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.ipl!==0 || dut.cpu.interrupt_stack || dut.cpu.scratch[38]!=='h80000c40)
                                         $fatal(1,"VMS idle resume SP %h",dut.cpu.scratch[38]);
                                     $display("PASS VMS idle wakeup, clock acknowledgement and scheduler return to 80008B1F");
+                                    while(!dut.running) tick();
+                                    if(sa_writes!=8 || dut.uda.ring_base!=='h3cdd8)
+                                        $fatal(1,"VMS UDA ring %h SA writes %d",dut.uda.ring_base,sa_writes);
+                                    $display("PASS VMS UDA50 BR5 initialization, three SCB vectors and ring 3CDD8");
+                                    while(!(dut.cpu.trap && address=='h1e5 && pc=='h80149aa0)) tick();
+                                    if(dut.cpu.vector_bits!==7 || dut.cpu.va!=='h80002dfe || wbus!=='h320ff)
+                                        $fatal(1,"VMS MOVQ write trap %h VA %h",dut.cpu.vector_bits,dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='h161c)) tick();
+                                    if(dut.cpu.va!=='h80002e06) $fatal(1,"VMS MOVQ probe %h",dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='h15f3)) tick();
+                                    if(wbus!=='hf4000d2f || dut.cpu.va!=='h1fc25c)
+                                        $fatal(1,"VMS MOVQ PTE %h at %h",wbus,dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='h41f && pc=='h80149aa0)) tick();
+                                    if(dut.cpu.va!=='h80002e02 || wbus!=='h34000 ||
+                                       ram['h1a5e00>>3][47:0]!==48'h000340000003)
+                                        $fatal(1,"VMS MOVQ high %h memory %h",wbus,ram['h1a5e00>>3]);
+                                    $display("PASS VMS MOVQ across 80002DFE, write probe and PTE modified before stores");
                                 end
                             end
                         end

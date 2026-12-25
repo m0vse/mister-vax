@@ -28,7 +28,7 @@ module decimal_tb;
                 if(lanes[lane]) ram[memory_address[9:2]][8*lane+:8]<=payload[8*lane+:8];
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) begin
-            if(memory_address>=1024 || (memory_address>=512 && memory_address!='h3fc)) $fatal(1,"unexpected CMI access %h",memory_address);
+            if(memory_address>=1024 || (memory_address>=520 && memory_address!='h3fc)) $fatal(1,"unexpected CMI access %h",memory_address);
             delay_count<=delay_count+1'b1;
         end
     end
@@ -530,6 +530,48 @@ module decimal_tb;
                     code,pc,cpu.scratch[38],ram[93],ram[94],ram[95],{cpu.psw_controls,cpu.nzvc});
         end
     endtask
+    task page_write(input bit deny, miss);
+        integer beats;
+        reg checked;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<256;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h0060547d; // MOVQ R4,(R0)
+            ram[127]='haaaa5555; ram[128]='h55aa55aa; ram[129]='hbbccddff;
+            cpu.scratch[52]='h180; cpu.scratch[53]=2;
+            ram['h184>>2]='hf0000001; // Second system PTE, M initially clear.
+            cpu.scratch[28]='h12345678; cpu.scratch[29]='h9abcdef0;
+            enter('h81e); tick(); enter('h817);
+            // System VA 800001FE spans frames 0 and 1. Code is in P0.
+            cpu.scratch[24]='h800001fe;
+            cpu.translations.bank[0].ram[0]=40'h4000700005;
+            cpu.translations.bank[0].ram[128]=40'h4000700005;
+            cpu.translations.bank[0].ram[129]=miss ? 40'h8000700000 : deny ? 40'h4000600027 : 40'h4000600025;
+            cpu.translations.bank[1].ram[0]=40'h8000700000;
+            cpu.translations.bank[1].ram[128]=40'h8000700000;
+            cpu.translations.bank[1].ram[129]=40'h8000700000;
+            cpu.mme=1;
+            checked=0; beats=0;
+            for(n=0;n<300 && address!=='h310 && !(deny && address=='h1583);n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"PB write at %h VA %h",address,cpu.va);
+                if(commit && address=='h133d && cpu.va=='h80000206) checked=1;
+                if(memory_ready && memory_write) begin
+                    if(!checked || deny) $fatal(1,"store before successful probe");
+                    if(memory_address=='h184) begin
+                        if(!miss || payload!=='hf4000001 || beats!=0) $fatal(1,"PTE write %h",payload);
+                    end else beats=beats+1;
+                end
+                tick();
+            end
+            if(miss && ram['h184>>2]!=='hf4000001) $fatal(1,"missing page dirty bit");
+            if(!checked || (deny ? (address!=='h1583 || cpu.split_active || beats!=0 || cpu.va!=='h800001fe ||
+                 {ram[129],ram[128],ram[127]}!==96'hbbccddff55aa55aaaaaa5555) :
+                (address!=='h310 || beats!=4 || {ram[129],ram[128],ram[127]}!==96'hbbcc9abcdef0123456785555)))
+                $fatal(1,"PB write %h VA %h beats %d data %h",address,cpu.va,beats,{ram[129],ram[128],ram[127]});
+        end
+    endtask
     task unibus_interrupt;
         integer grants, entries;
         begin
@@ -772,6 +814,10 @@ module decimal_tb;
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
+        page_write(0,0);
+        page_write(1,0);
+        page_write(0,1);
+        $display("PASS MOVQ page boundary write, denied second page leaves both pages unchanged");
         unibus_interrupt();
         interval_interrupt();
         interrupt_mode(1); interrupt_mode(2); interrupt_mode(3);

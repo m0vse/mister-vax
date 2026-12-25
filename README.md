@@ -318,7 +318,11 @@ unaligned vectors 0021 and 0025 (CMT098 pp.975–978). The first and
 second transfers follow BUS 02/06 or 0C/0A. The handler restores VA and
 retries with bus cycles inhibited as specified in EK-KA750-TD-002 table
 2-1. Tests count the transfers and check the surrounding bytes at every
-offset. Mapped crossings, write unlock and fault recovery remain open.
+offset. Mapped page-crossing writes take 0027. MM.PB.PROBE saves WDR
+and probes VA+8 before writing either half (CMT098 pp.718,978–980).
+The MOVQ regression covers a resident translation, a second-page miss
+with PTE dirty-bit update and a denied probe through ACV entry. Full
+fault recovery and cross-page write unlock remain open.
 CMI arbitration and ECC remain open.
 
 The isolated console bench supplies a sample TU58 CSR and checks the
@@ -660,7 +664,12 @@ The disk test checks one rejected descriptor read at UNIBUS 3DD8A,
 no RAM ownership and SA=8006. DEC specifies IP polling and ring read
 failure in the [UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=24)
 (scan pp.23–24,29). This verifies the model's response to the probe.
-Controller recovery remains unverified.
+VMS resets the controller and requests A4FF during initialization.
+The driver receives three BR5 grants through SCBB+3FC, sets up
+16 command and 16 response slots at UNIBUS 3CDD8, and writes GO.
+The disk test checks the initial read and all 66 clear writes via
+the UBI map, then follows MOVQ at 80149AA0 across VA 80002DFE.
+The second page requires a PTE update at physical 001FC25C.
 
 At 80142B58 VMS writes 0F03 and later 0F04 to TXDB. MPRCHM.MIC
 pp.861,869–870 treats the former as a no-op. The latter writes zero
@@ -835,8 +844,8 @@ its physical address and updates it directly, leaving the system PTE
 clean. CI checks both cases with a read-only system page. The disk
 run checks the M-bit write and TB fill, followed by MOVB and ROTL
 through an indexed stack pointer in P0 code at 0D17 and 0D30
-(OS.WRT1/2 pp.1097–1099,1113). Speculative mapped prefetch, writes
-across pages, P1 write coverage and VM exception recovery remain open.
+(OS.WRT1/2 pp.1097–1099,1113). Speculative mapped prefetch,
+P1 write coverage and VM exception recovery remain open.
 
 VFIELD.MIC pp.440,443–445 rotates the field sign bit to bit 31
 and loads the position latch with the negated width for the final
