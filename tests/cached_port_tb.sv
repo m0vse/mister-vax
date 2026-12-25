@@ -62,6 +62,16 @@ module cached_port_tb;
         check(0,0,0); tick(); check(1,0,0); tick(); writing=0; hit(32'hdead5678);
         address[12]=1; writing=1; tick(); check(1,0,0); tick();
         address[12]=0; writing=0; hit(32'hdead5678);
+        cache_write_only=0;
+        // Partial CMI write to a conflicting line must leave the old tag
+        // and all four data bytes untouched, even under backpressure.
+        address[12]=1; writing=1; lanes=4'b0110; write_data='h00cdab00;
+        check(0,0,0); tick(); check(0,1,0); tick();
+        cmi_ready=1; check(1,1,0); tick();
+        cmi_ready=0; writing=0; address[12]=0; hit(32'hdead5678);
+        writing=1; check(0,0,0); tick(); cmi_ready=1; check(1,1,0); tick();
+        writing=0; cmi_ready=0; hit(32'hdecdab78);
+        $display("PASS partial write miss preserves conflicting line, hit merges selected bytes");
         address='h144; clear_address=address; cache_write_only=0;
         check(0,0,0); tick(); check(0,1,0); tick();
         clear_cache=1; check(0,1,0); tick();

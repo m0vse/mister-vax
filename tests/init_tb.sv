@@ -116,7 +116,7 @@ module init_tb #(parameter CACHED=0);
             .DDRAM_RD(rd), .DDRAM_DIN(payload), .DDRAM_BE(lanes), .DDRAM_WE(wr));
     end else begin : direct
         assign caer=0;
-        ka750_ddram main_ram(.clk(clk), .reset(reset), .cpu_reset(1'b0),
+        ka750_ddram main_ram(.lanes(memory_lanes), .clk(clk), .reset(reset), .cpu_reset(1'b0),
             .base_page(8'h30), .installed_bytes(25'h200000),
             .request(memory_request), .writing(memory_write),
             .address(memory_address), .write_data(memory_write_data),

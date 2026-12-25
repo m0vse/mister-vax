@@ -32,9 +32,16 @@ module ka750_cached_port(
     wire [31:0] cached;
     wire active = request && !reset && !clear_cache;
     wire local_write = writing && cache_write_only;
-    wire merge = local_write && !(&lanes);
+    // A partial write does not allocate on a miss. On a hit the
+    // synchronous data output stays stable until the CMI acknowledgement.
+    wire merge = writing && !(&lanes);
+    reg merge_hit;
+    always @(posedge clk) begin
+        if (reset || clear_cache) merge_hit <= 0;
+        else if (!pending) merge_hit <= merge && lookup_ready && hit;
+    end
     wire lookup = active && !pending && ((!writing && !cache_disabled) || merge);
-    wire cache_hit = lookup && lookup_ready && hit;
+    wire cache_hit = !writing && lookup && lookup_ready && hit;
     assign parity_fault = lookup && lookup_ready && (tag_fault || |data_fault);
     // EK-KA750-TD-002 §2.5.6. Preserve errors until a MEMSCR write.
     // Record each completed lookup once even if CMI stalls on a miss.
@@ -53,7 +60,7 @@ module ka750_cached_port(
     wire [31:0] mask = {{8{lanes[3]}},{8{lanes[2]}},{8{lanes[1]}},{8{lanes[0]}}};
     wire [31:0] merged = (write_data & mask) | (cached & ~mask);
     assign cmi_request = !reset && (pending || (active && !parity_fault &&
-        (writing ? !local_write : cache_disabled || (lookup_ready && !hit))));
+        (writing ? (!local_write && (!merge || lookup_ready)) : cache_disabled || (lookup_ready && !hit))));
     assign cmi_write = writing;
     assign cmi_address = address;
     assign cmi_write_data = write_data;
@@ -64,7 +71,7 @@ module ka750_cached_port(
     // The requester holds address/data through acknowledgement. Stop
     // looking up after the first edge so no previous hit can be reused.
     ka750_cache cache(.clk(clk), .lookup(lookup && !lookup_ready),
-        .fill(ready && !clear_cache && (merge ? hit : !cache_hit)), .invalidate(clear_cache),
+        .fill(ready && !clear_cache && (merge ? (pending ? merge_hit : hit) : !cache_hit)), .invalidate(clear_cache),
         .force_parity(force_parity && writing),
         .address(clear_cache ? clear_address : address),
         .data_in(merge ? merged : writing ? write_data : cmi_read_data), .ready(lookup_ready),

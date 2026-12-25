@@ -11,9 +11,10 @@ module ddram_tb #(parameter CACHED=0);
     wire [28:0] DDRAM_ADDR;
     wire [63:0] DDRAM_DIN;
     reg [63:0] DDRAM_DOUT;
+    reg [3:0] lanes=15;
     reg disabled=1;
     generate if (CACHED) begin : cached
-        ka750_main_memory dut(.lanes(4'hf), .clear_cache(1'b0), .clear_address(24'b0),
+        ka750_main_memory dut(.clear_cache(1'b0), .clear_address(24'b0),
             .cache_disabled(disabled), .cache_write_only(1'b0), .force_parity(1'b0),
             .caer_write(1'b0), .caer_in(4'b0), .caer(), .*);
     end else begin : direct
@@ -33,6 +34,7 @@ module ddram_tb #(parameter CACHED=0);
     task write_long(input [31:0] addr, data, input [7:0] mask);
         begin
             request=1; writing=1; address=addr; write_data=data; DDRAM_BUSY=1; tick();
+            if(CACHED && lanes!=15) repeat(2) tick();
             repeat(4) begin
                 if ({DDRAM_RD,DDRAM_WE,ready,fault} !== 4'b0100 ||
                     DDRAM_ADDR !== {base_page,addr[23:3]} || DDRAM_BURSTCNT !== 1 ||
@@ -72,11 +74,18 @@ module ddram_tb #(parameter CACHED=0);
         DDRAM_DOUT_READY=1; #1;
         if (ready !== 1 || read_data !== 'h11112222) $fatal(1,"upper lane response");
         tick(); request=0; DDRAM_DOUT_READY=0;
+        lanes=4'b1100; write_long(4,'habcd0000,'hc0);
+        lanes=4'b0010; write_long(0,'h00005500,'h02);
+        lanes=15;
         if (CACHED) begin
-            disabled=0;
+            disabled=0; address=4;
             request=1; tick();
-            if (ready !== 1 || read_data !== 'h11112222 || DDRAM_RD !== 0)
+            if (ready !== 1 || read_data !== 'habcd2222 || DDRAM_RD !== 0)
                 $fatal(1,"cached upper lane");
+            tick(); request=0; tick();
+            address=0; request=1; tick();
+            if (ready !== 1 || read_data !== 'h33335544 || DDRAM_RD !== 0)
+                $fatal(1,"cached lower lane");
             tick(); request=0; tick();
             // Same low 24 bits as the cached address. Never expose its payload.
             reject('h01000004);

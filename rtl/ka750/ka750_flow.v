@@ -47,7 +47,7 @@ module ka750_flow(
                   op == 6'h32 ? memscr : alu_bus;
 
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
-        .word(word), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .long_literal(long_literal),
+        .word(word), .psl_c(status_data[0]), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .long_literal(long_literal),
         .signed_sub_cc(signed_sub_cc), .wbus(alu_bus), .driven(alu_driven));
 
     // The branch sees the old flag and the decremented step count.

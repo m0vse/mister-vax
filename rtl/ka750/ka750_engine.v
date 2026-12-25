@@ -61,7 +61,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [3:0] mode_offset;
     // INTLOG.MIC tables on scan pp.245 and 255. ADDL3/SUBL3 use
     // OS.RED twice. The second source moves the first from MDR to Q.
-    wire arithmetic = ir[7:2] == 6'b110000;
+    // ADD/SUB byte, word and longword. A memory modify operand
+    // reaches the same MDR +/- Q final operation as a third operand.
+    function automatic integer_math(input [7:0] opcode);
+        integer_math = (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
+    endfunction
+    wire arithmetic = integer_math(ir);
+    wire modify = arithmetic && !ir[0] && ird_count==0 && mode_offset!=0;
+    wire memory_result = arithmetic && !ir[0] && ird_count==1 && osr[7:4]!=5;
     wire second_source = arithmetic && ir[0] && ird_count==0;
     reg [31:0] mdr;
     wire [31:0] console_data, status_data, q;
@@ -85,7 +92,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire destination_load = irdx && !clrl && !movz && !pushr && !unary && (ird_count == 0 || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
-    wire arithmetic_load = second_source ? mov_source : register_operand;
+    wire arithmetic_load = second_source ? mov_source : memory_result ||
+                           (modify ? (mode_offset==1 || (mode_offset>=4 && mode_offset<=8)) && mov_dest :
+                                     register_operand);
     // MOVZ consumes the destination via LOD INC BRA at 01DE.
     // MTPR uses two OS.RED cycles followed by a no-load dispatch.
     // Check the complete IPR number and source after both reads have
@@ -98,19 +107,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire recognized = select_ipr ? ipr_supported : native ? (conditional || stream[7:0] == 8'h10 || stream[7:0] == 8'h30 ||
                                stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9a || stream[7:0] == 8'h3c || stream[7:0] == 8'hda) && direct_source) ||
-                               ((stream[7:0] == 8'hbb || stream[7:0] == 8'hd0 || stream[7:2] == 6'b110000) && mov_source) ||
+                               ((stream[7:0] == 8'hbb || stream[7:0] == 8'hd0 || integer_math(stream[7:0])) && mov_source) ||
                                (stream[7:0] == 8'hd4 && write1_mode) || (stream[7:1] == 7'h6b && first_reg)) :
                       irdx ? movz || clrl || (mtpr && (ird_count == 1 || register_operand ||
                                        mode_offset == 2 || mode_offset == 3)) ||
                              ((pushr || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (ir == 8'hd0 && (mov_finish || (destination_load && mov_dest))) :
                       !(movz && but_code == 6) || write1_mode;
-    wire [10:0] math_target = ir[1] ? (ir[0] ? 11'h25b : 11'h251) :
-                                      (ir[0] ? 11'h23d : 11'h237);
+    wire use_q = ir[0] || memory_result;
+    wire [10:0] math_target = ir == 8'hd8 ? (use_q ? 11'h231 : 11'h22e) :
+                                      ir[1] ? (use_q ? 11'h25b : 11'h251) :
+                                      (use_q ? 11'h23d : 11'h237);
     wire [10:0] next_operand = clrl ? 11'h221 :
                               movz ? (ird_count == 0 ? 11'h1de : 11'h0ee) :
                               mtpr ? (ird_count == 0 ? {7'h10,mode_offset} : 11'h390) :
                               pushr ? 11'h3a6 : second_source ? {7'h10,mode_offset} :
+                              modify ? {7'h11,mode_offset} :
                               arithmetic ? math_target : unary ? (ir[0] ? 11'h265 : 11'h243) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
@@ -144,10 +156,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [3:0] tbgdr, tbgpr;
     // WRITE.NOREG is qualified by the saved destination, even
     // while IRD1 is inspecting the following instruction.
-    wire [4:0] bus_op = word[24:20] == 5'h1a ?
+    // READ.MOD requires write permission. Only physical references
+    // can proceed until translated access checks are implemented.
+    wire read_modify = word[24:20] == 5'h14;
+    wire [4:0] bus_op = read_modify ? 5'h10 : word[24:20] == 5'h1a ?
                         (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
     wire probe_write = bus_op == 5'h1d;
-    assign unsupported = unsupported_memory || (probe_write && mme) || ((available || !stream_op) && !recognized);
+    assign unsupported = unsupported_memory || ((probe_write || read_modify) && mme) || ((available || !stream_op) && !recognized);
     wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
     wire tb_ready, modified, trap;
     wire [1:0] hits, tag_fault;
@@ -200,7 +215,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
     assign trap = run && inhibit;
-    wire execute_enable = run && recognized && !(probe_write && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
+    wire execute_enable = run && recognized && !((probe_write || read_modify) && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
@@ -243,7 +258,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .bus_op(bus_op), .wctrl(word[30:25]), .size(dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
-        .va(mapped ? {8'b0,physical} : va), .wbus(wbus), .cache_write_only(cache_write_only), .lanes(memory_lanes),
+        .va(mapped ? {8'b0,physical} : va), .wbus(wbus), .lanes(memory_lanes),
         .driven(driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
         .unsupported(unsupported_memory), .request(data_request), .writing(data_write),
@@ -299,22 +314,27 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if (commit && driven && word[70:69] == 3)
             scratch[m_index] <= wbus;
         else if (commit && driven && (word[70:69] == 2 ||
-                 (word[70:69] == 1 && dsize == 2 && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
-            scratch[r_index] <= wbus;
+                 (word[70:69] == 1 && (dsize == 2 || arithmetic) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
+            scratch[r_index] <= word[70:69] == 2 ? wbus :
+                                dsize == 0 ? {rbus[31:8],wbus[7:0]} :
+                                dsize == 1 ? {rbus[31:16],wbus[15:0]} : wbus;
     end
     // Subtract sets C on borrow. The result sign and both operand
     // signs determine carry and overflow without a second full adder.
-    wire lhs_sign = ir[0] ? mbus[31] : rbus[31];
-    wire rhs_sign = ir[0] ? q[31] : mbus[31];
-    wire math_v = (lhs_sign ^ wbus[31]) && ((lhs_sign ^ rhs_sign) == ir[1]);
-    wire math_c = ir[1] ? (lhs_sign != rhs_sign ? rhs_sign : wbus[31]) :
-                          (lhs_sign == rhs_sign ? lhs_sign : !wbus[31]);
+    wire [4:0] sign_bit = dsize == 0 ? 5'd7 : dsize == 1 ? 5'd15 : 5'd31;
+    wire lhs_sign = use_q ? mbus[sign_bit] : rbus[sign_bit];
+    wire rhs_sign = use_q ? q[sign_bit] : mbus[sign_bit];
+    wire result_sign = wbus[sign_bit];
+    wire math_z = dsize == 0 ? ~|wbus[7:0] : dsize == 1 ? ~|wbus[15:0] : ~|wbus;
+    wire math_v = (lhs_sign ^ result_sign) && ((lhs_sign ^ rhs_sign) == ir[1]);
+    wire math_c = ir[1] ? (lhs_sign != rhs_sign ? rhs_sign : result_sign) :
+                          (lhs_sign == rhs_sign ? lhs_sign : !result_sign);
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         else if (commit && driven) begin
             if (word[30:25] == 0) nzvc <= wbus[3:0];
-            else if (arithmetic && native && word[70:69]==1 && word[77:76]==0)
-                nzvc <= {wbus[31],~|wbus,math_v,math_c};
+            else if (arithmetic && native && (word[70:69]==1 || ir==8'hd8) && word[77:76]==0)
+                nzvc <= {result_sign,math_z,math_v,math_c};
             else if (mtpr && native && word[32:31] == 2)
                 nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
             // MOVL uses CCOP2. C is preserved, V is cleared.

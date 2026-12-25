@@ -7,6 +7,7 @@ module ka750_ddram(
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
     input wire request, writing,
+    input wire [3:0] lanes,
     input wire [31:0] address, write_data,
     output wire ready, fault,
     output wire [31:0] read_data,
@@ -24,6 +25,7 @@ module ka750_ddram(
     localparam IDLE=2'd0, ISSUE=2'd1, WAIT_DATA=2'd2;
     reg [1:0] state;
     reg discard, upper, write_cmd;
+    reg [3:0] enables;
     reg [28:0] location;
     reg [31:0] payload;
     wire invalid = |address[31:24] || |address[1:0] ||
@@ -33,7 +35,7 @@ module ka750_ddram(
     assign DDRAM_BURSTCNT = 8'd1;
     assign DDRAM_ADDR = location;
     assign DDRAM_DIN = {payload,payload};
-    assign DDRAM_BE = !write_cmd ? 8'hff : upper ? 8'hf0 : 8'h0f;
+    assign DDRAM_BE = !write_cmd ? 8'hff : upper ? {enables,4'b0} : {4'b0,enables};
     assign DDRAM_RD = !reset && state==ISSUE && !write_cmd;
     assign DDRAM_WE = !reset && state==ISSUE && write_cmd;
     wire accepted = state==ISSUE && !DDRAM_BUSY;
@@ -51,6 +53,7 @@ module ka750_ddram(
                 location <= {base_page,address[23:3]};
                 upper <= address[2];
                 payload <= write_data;
+                enables <= lanes;
                 write_cmd <= writing;
                 state <= ISSUE;
             end

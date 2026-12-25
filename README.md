@@ -277,11 +277,12 @@ bridge yet.
 
 The separate bridge test exercises 2 and 14 MiB limits. Neither
 configuration allocates the VAX memory array in FPGA block RAM.
-The port implements BUS 10 and 18 hex for untranslated
-aligned longwords (EK-KA750-TD-002 pp. 2-133 to 2-135). It holds a
-request until acknowledgement and records completion across a CPU
-pause. Local cache-only byte and word stores at offset zero merge
-on a hit and leave a missed line alone. For the forced parity write
+The port implements physical BUS 10, 14 and 18 hex for byte, word and
+longword operands within a single CMI beat (EK-KA750-TD-002 pp. 2-133
+to 2-135 and fig. 2-63). It holds a request until acknowledgement
+and records completion across a CPU pause. Partial writes merge on
+a cache hit and preserve conflicting lines on a miss (§2.5.5). The
+same mask selects bytes in either half of the 64-bit DDR3 beat. For the forced parity write
 with ALPCTL/NOP the model assumes zero for undriven data. The test
 only observes the parity status. Unsupported sizes and alignments stall pending trap integration.
 CMI arbitration and ECC remain open.
@@ -391,11 +392,13 @@ still requires a board test.
 ### DD entry arithmetic
 
 CMT098 scan pp.215, 217, 245 and 255 supply the two- and three-operand
-integer add/subtract flows. ADDL2, ADDL3, SUBL2 and SUBL3 currently
-support register destinations, excluding PC. The arithmetic fixture
+integer add/subtract flows. The byte, word and longword variants support
+register destinations, excluding PC. Two-operand forms also support
+selected memory modify modes (OS.MOD, pp.1102–1103). ADWC uses the
+previous carry for the store and flag update on p.214. The arithmetic fixture
 uses delayed instruction fetches, immediate and register operands and
 checks N, Z, V and C against widened arithmetic in 144 boundary cases.
-Overflow traps and memory destinations are still open.
+Overflow traps and three-operand memory destinations are still open.
 
 The TU58 entries in SIMH's [older KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_old.bin)
 and [newer KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_new.bin)
@@ -403,7 +406,7 @@ start with ADDL2 #256,SP and SUBL3 #512,SP,R7 respectively.
 The serial test deposits short excerpts from the newer image, sets SP to
 FA00 and starts at FA02. The CPU saves R0–R5, calls the common routine
 at FD03 and prints `@` through the console TXDB register. It branches
-back to FA20, pulses TU58 BREAK, clears R2 and calls FA6C. A HALT there
+back to FA20, pulses TU58 BREAK, clears R2 and calls FA6C. The checksum ADDW2 updates the upper word at FA6A. A HALT at FA70
 allows console examination of R7 (F800), SP (F9DC) and the first saved
 return PC (FA0F at F9E4). Separate BSBB and BSBW tests (CMT098 pp.476–478)
 cover forward and backward displacements and unchanged condition codes.
@@ -412,7 +415,7 @@ For the unmodified 1024-byte ROM, run
 `make dd-rom BOOT_ROM=/path/to/ka750_new.bin INIT_ROWS=/path/to/listing.rows`.
 This test preloads the image in simulated DDR3, starts it through the
 serial console and checks the three saved return PCs, register values,
-serial byte and BREAK at entry to FA6C. The automatic BO.BOOT_SUB ROM copy
+serial byte, BREAK and checksum store up to the ADWC reference at FA6A. The automatic BO.BOOT_SUB ROM copy
 and reading a tape block from VAX code are still open.
 
 CMT098 pp.210, 214, 248, 253 and 1110–1111 describe MOVZBL, MOVZWL,

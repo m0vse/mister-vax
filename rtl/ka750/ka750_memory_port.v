@@ -1,13 +1,13 @@
 // EK-KA750-TD-002 2.5, BUS 10/18 and WCTRL 2E.
-// This is the interface before CMI arbitration. Aligned, untranslated
-// longwords only. Hold unsupported references for later trap handling.
+// Align the physical CMI beat. References crossing its boundary
+// require the unaligned read/write microtraps (0021/0025).
 module ka750_memory_port(
     input wire clk, reset, execute,
     input wire [4:0] bus_op,
     input wire [5:0] wctrl,
     input wire [1:0] size,
     input wire [31:0] va, wbus,
-    input wire driven, cache_write_only,
+    input wire driven,
     output wire retire, unsupported,
     output reg request, writing,
     output reg [3:0] lanes,
@@ -19,10 +19,12 @@ module ka750_memory_port(
     wire read_op = bus_op == 5'h10;
     wire write_op = bus_op == 5'h18;
     wire transfer = read_op || write_op;
-    // Sub-longword cache-only writes merge on a hit. The CMI port
-    // still requires full beats. Only offset zero is supported here.
-    wire narrow = write_op && cache_write_only && size < 2;
-    assign unsupported = transfer && ((size != 2 && !narrow) || va[1:0] != 0 ||
+    // EK-KA750-TD-002 fig. 2-63, CMI address bits 31:28.
+    wire [3:0] mask = size == 0 ? 4'b0001 : size == 1 ? 4'b0011 : 4'b1111;
+    wire crosses = size == 1 ? va[1:0] == 3 : size == 2 && va[1:0] != 0;
+    reg [1:0] offset, width_code;
+    wire [31:0] aligned = read_data >> {offset,3'b000};
+    assign unsupported = transfer && (size == 3 || crosses ||
                          (write_op && (wctrl != 6'h2e || !driven)));
     assign retire = execute && (!transfer || complete);
 
@@ -35,7 +37,8 @@ module ka750_memory_port(
             if (ready) begin
                 request <= 0;
                 // Hold the response until retirement in the idle write buffer.
-                if (!writing) write_data <= read_data;
+                if (!writing) write_data <= aligned &
+                    {{16{width_code==2}},{8{width_code!=0}},8'hff};
                 complete <= 1;
             end
         end else if (execute) begin
@@ -43,9 +46,11 @@ module ka750_memory_port(
             else if (transfer && !unsupported) begin
                 request <= 1;
                 writing <= write_op;
-                location <= va;
-                lanes <= size == 0 ? 4'b0001 : size == 1 ? 4'b0011 : 4'b1111;
-                write_data <= wbus;
+                location <= {va[31:2],2'b0};
+                offset <= va[1:0];
+                width_code <= size;
+                lanes <= mask << va[1:0];
+                write_data <= wbus << {va[1:0],3'b000};
             end
         end
     end

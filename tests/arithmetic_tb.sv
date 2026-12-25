@@ -5,6 +5,8 @@ module arithmetic_tb;
     reg [13:0] external_address;
     wire [13:0] address;
     wire [31:0] pc, memory_address, wbus;
+    wire [3:0] lanes;
+    wire [31:0] payload;
     wire memory_request, memory_write, parity_error, unsupported, commit;
     reg [31:0] ram[0:7];
     reg [1:0] delay_count=0;
@@ -16,12 +18,20 @@ module arithmetic_tb;
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
         .memory_fault(1'b0), .memory_read_data(ram[memory_address[4:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
+        .memory_lanes(lanes), .memory_write_data(payload),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
         .unsupported(unsupported), .wbus(wbus));
+    integer stores,lane;
     always @(posedge clk) begin
+        if(memory_ready && memory_write) begin
+            if(memory_address!==16) $fatal(1,"unexpected store %h",memory_address);
+            for(lane=0;lane<4;lane=lane+1)
+                if(lanes[lane]) ram[4][8*lane+:8]<=payload[8*lane+:8];
+            stores<=stores+1;
+        end
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) begin
-            if(memory_write || memory_address>=32) $fatal(1,"access %h",memory_address);
+            if(memory_address>=32) $fatal(1,"access %h",memory_address);
             delay_count<=delay_count+1'b1;
         end
     end
@@ -62,6 +72,46 @@ module arithmetic_tb;
                     op,lhs,rhs,result,flags,cpu.scratch[38],cpu.scratch[31],cpu.nzvc,pc,address);
         end
     endtask
+    // R2 is the source. Use both R3 and a PC-relative destination,
+    // with unrelated high bytes to expose accidental longword updates.
+    task sized(input [7:0] op, input bit memory_dest, input integer offset,
+               input [31:0] lhs,rhs);
+        integer n,bits;
+        reg [31:0] mask,expected,original;
+        reg [32:0] wide;
+        reg [3:0] flags;
+        reg [7:0] spec;
+        begin
+            reset=1; tick(); reset=0; stores=0;
+            bits=8<<op[6:5];
+            mask=32'hffffffff>>(32-bits);
+            original=(32'ha55ac33c & ~(mask<<(8*offset))) | ((lhs & mask)<<(8*offset));
+            spec=memory_dest ? 8'haf : 8'h53;
+            ram[0]='h44440000;
+            ram[1]={memory_dest ? 8'd8+offset[7:0] : 8'b0,spec,8'h52,op};
+            ram[2]=0; ram[3]=0; ram[4]=original;
+            cpu.scratch[26]=rhs; cpu.scratch[27]=original;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=op==8'hd8 ? 1 : 0;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if($test$plusargs("trace") && commit)
+                    $display("%h pc %h mdr %h q %h wb %h",address,pc,cpu.mdr,cpu.q,wbus);
+                if(parity_error!==0 || unsupported===1) $fatal(1,"op %h at %h",op,address);
+                tick(); n=n+1;
+            end
+            wide=op[1] ? {1'b0,lhs&mask}-{1'b0,rhs&mask} : {1'b0,lhs&mask}+{1'b0,rhs&mask};
+            if(op==8'hd8) wide=wide+1'b1;
+            expected=(original & ~(mask<<(8*offset))) | ((wide[31:0]&mask)<<(8*offset));
+            flags={wide[bits-1],(wide[31:0]&mask)==0,
+                   (lhs[bits-1]^wide[bits-1]) && (lhs[bits-1]^rhs[bits-1]^!op[1]),wide[bits]};
+            if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=memory_dest ||
+               ram[4]!==(memory_dest ? expected : original) ||
+               cpu.scratch[27]!==(memory_dest ? original : expected) || cpu.nzvc!==flags)
+                $fatal(1,"op %h memory %b offset %d got %h %h flags %h expected %h %h PC %h",
+                       op,memory_dest,offset,ram[4],cpu.scratch[27],cpu.nzvc,expected,flags,pc);
+        end
+    endtask
     integer i,j,k;
     reg [31:0] values[0:5];
     initial begin
@@ -73,6 +123,22 @@ module arithmetic_tb;
             for(j=0;j<6;j=j+1)
                 for(k=0;k<6;k=k+1) check_op('hc0+i,values[j],values[k]);
         $display("PASS DD boot arithmetic and 144 ADDL2/3 SUBL2/3 NZVC cases");
+        for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
+            sized(8'h80+i*32+j*2,0,0,32'hffffffff,1);
+            for(k=0;k<=4-(1<<i);k=k+1) begin
+                sized(8'h80+i*32+j*2,1,k,32'hffffffff,1);
+                sized(8'h80+i*32+j*2,1,k,0,1);
+                sized(8'h80+i*32+j*2,1,k,(32'h80<<((8<<i)-8))-1,1);
+                sized(8'h80+i*32+j*2,1,k,32'h80<<((8<<i)-8),1);
+            end
+        end
+        for(i=0;i<2;i=i+1) begin
+            sized('hd8,i,0,32'hffffffff,0);
+            sized('hd8,i,0,32'h7fffffff,0);
+            sized('hd8,i,0,32'hffff0000,32'hffff);
+        end
+        $display("PASS ADWC with carry on register and aligned memory destinations");
+        $display("PASS ADD/SUB byte, word and longword register and PC-relative modify with NZVC");
         $finish;
     end
 endmodule

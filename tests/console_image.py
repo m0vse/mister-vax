@@ -334,6 +334,19 @@ def start_program(u):
         **{base+7: u(dst, 0x25, msrc=23, alp=0x24, size=2, data=(0x36 << 3) | 4)
            for base,dst in ((0x100,0x494),(0x150,0x150))},
         # OS.MOD Rn, CNT0 with no new operand, then CCOP1.
+        # OS.MOD saves the source in Q and reads the destination into MDR.
+        **{src: u(dst, 0x25, msrc=18, data=0x33 << 3, alp=0x47, size=3)
+           for src,dst in ((0x111,0x4c8),(0x118,0x11e))},
+        0x114: u(0x4c9, 0x25, spw=2, size=3, rot=0x1c, data=0x33 << 3, alp=0x3c0),
+        0x115: u(0x4c9, 0x20, msrc=23, rot=0x20, data=0x36 << 3, alp=0x164, size=3),
+        0x116: u(0x4c9, 0x25, msrc=23, rot=0x20, data=0x33 << 3, alp=0x150, size=3),
+        0x117: u(0x4c9, 0x25, msrc=23, size=2, data=(0x36 << 3) | 4, alp=0x24),
+        0x11e: u(1, bus=0x14, size=3, but=1),
+        0x4c8: u(1, spw=2, rot=0x1c, data=0x33 << 3, alp=0x3d0, size=3, bus=0x14, but=1),
+        0x4c9: u(1, msrc=18, rot=0x16, alp=0x125, size=3, bus=0x14, but=1),
+        0x22e: u(0, msrc=18, spw=2, size=3, data=0x33 << 3, rot=3, alp=0x10, but=4),
+        0x231: u(0x45f, 0x2e, msrc=18, size=3, rot=3, alp=0x90, bus=0x18, misc=12),
+        0x45f: u(0, msrc=18, size=3, rot=3, alp=0x90, but=4),
         0x110: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
         0x243: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,
                  rot=0x39, alp=0x100, bus=0x1a, but=4),

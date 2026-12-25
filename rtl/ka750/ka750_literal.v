@@ -1,7 +1,7 @@
 // CMT098 DEFIN.MIC LIT, RSRC, ROT, ALPCTL and MUX fields.
 // MACRO.MIC LONLIT_[] complements the operand in the stored word.
 module ka750_literal(
-    input wire clk, reset, commit,
+    input wire clk, reset, commit, psl_c,
     input wire [79:0] word,
     input wire [31:0] mbus, scratch_r, d, q,
     input wire [4:0] position,
@@ -58,7 +58,9 @@ module ka750_literal(
         endcase
     end
 
-    wire plus_one = word[59:58] == 2;
+    // CMT098 p.214, ADWC. ROTSRK/PSLC selects the old carry on
+    // both the write and the following flag-setting cycle.
+    wire plus_one = word[59:58] == 2 || (rotate == 3 && psl_c);
     wire [31:0] carry_in = {31'b0,plus_one};
     // CMT098 p.59 CCBR SIGND. Comparing the operands also accounts for
     // signed overflow in D-S and M-R comparisons.
