@@ -39,6 +39,7 @@ module arithmetic_tb;
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.ir==8'h7d ? 24 :
+                (cpu.three_operand && cpu.osr==8'h9e) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && cpu.osr[6:5]!=0) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
@@ -1954,6 +1955,25 @@ module arithmetic_tb;
                 $fatal(1,"ASHQ %d mem %b %h got %h NZVC %h expected %h %h",amount,mode,value,got,cpu.nzvc,wide[63:0],flags);
         end
     endtask
+    task deferred_three(input [7:0] op, input [31:0] expected);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // OP R1,R2,@(SP)+. The pointer is always a longword.
+            ram[0]='h44440000; ram[1]={24'h9e5251,op}; ram[2]=0; ram[3]=0;
+            ram[4]=20; ram[5]='ha5a5a5a5;
+            cpu.scratch[38]=16; cpu.scratch[25]=3; cpu.scratch[26]=10;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"deferred result %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || ram[4]!==20 || ram[5]!==expected ||
+               cpu.nzvc!==(op[3] ? 1 : 0) || cpu.scratch[38]!==20 || stores!=1 || loads!=1)
+                $fatal(1,"deferred %h PC %h result %h flags %h SP %h",op,pc,ram[5],cpu.nzvc,cpu.scratch[38]);
+        end
+    endtask
     task shift_destination(input [7:0] spec, input [31:0] displacement, endpc, base, after_base, input bit indirect);
         integer n;
         begin
@@ -3019,6 +3039,22 @@ module arithmetic_tb;
             shift_long(0,i,0); shift_long(0,i,1); shift_long(0,i,-1);
             shift_long(0,i,'h81234567); shift_long(0,i,'h40000000);
         end
+        deferred_three('h81,'ha5a5a50d);
+        deferred_three('h83,'ha5a5a507);
+        deferred_three('h89,'ha5a5a50b);
+        deferred_three('h8b,'ha5a5a508);
+        deferred_three('h8d,'ha5a5a509);
+        deferred_three('ha1,'ha5a5000d);
+        deferred_three('ha3,'ha5a50007);
+        deferred_three('ha9,'ha5a5000b);
+        deferred_three('hab,'ha5a50008);
+        deferred_three('had,'ha5a50009);
+        deferred_three('hc1,'h0000000d);
+        deferred_three('hc3,'h00000007);
+        deferred_three('hc9,'h0000000b);
+        deferred_three('hcb,'h00000008);
+        deferred_three('hcd,'h00000009);
+        $display("PASS ADD SUB BIS BIC XOR deferred stack results at all three widths");
         shift_destination('hbc,20,11,-4,-4,1);
         shift_destination('hdc,'hfffc,12,20,20,1);
         shift_destination('hfc,4,14,12,12,1);

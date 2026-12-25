@@ -281,7 +281,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                       // OS.WRT1 deferred displacement (CMT098 p.1111).
                                       ((mode_offset==9 || mode_offset==10) && !multiply && !divide) ||
                                       (mode_offset==13 && !multiply && !divide) || (mode_offset==1 && mov_dest) ||
-                                      (ir==8'hc1 && mode_offset==11 && stream[3:0]!=15))) ||
+                                      (!multiply && !divide && mode_offset==11 && stream[3:0]!=15))) ||
                            // OS.MOD 011D (p.1103) consumes the index before the base.
                            (modify ? modify_mode : register_operand);
     // MOVZ consumes the destination via LOD INC BRA at 01DE.
