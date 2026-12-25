@@ -530,6 +530,36 @@ module decimal_tb;
                     code,pc,cpu.scratch[38],ram[93],ram[94],ram[95],{cpu.psw_controls,cpu.nzvc});
         end
     endtask
+    task add_interlocked(input integer dest, input [15:0] lhs, rhs, input [3:0] expected);
+        integer locks, unlocks;
+        begin
+            reset=1; tick(); reset=0; locks=0; unlocks=0;
+            ram[0]='h44440000;
+            ram[1]={rhs,16'h8f58}; // ADAWI #rhs,R2 or (R2)
+            ram[2]=dest==0 ? 'h52 : 'h62;
+            cpu.scratch[26]=dest==0 ? {16'hdead,lhs} : 64+dest-1;
+            ram[16]=dest==1 ? {16'hdead,lhs} : {lhs,16'hdead};
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<130 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"ADAWI at %h PC %h",address,pc);
+                if(memory_ready && !cpu.prefetch) begin
+                    if(dest==0 || dest==2 || memory_address!==64 || lanes!==(dest==1 ? 3 : 12))
+                        $fatal(1,"ADAWI access %h lanes %h",memory_address,lanes);
+                    if(cpu.memory_read_lock && unlocks==0) locks=locks+1;
+                    else if(cpu.memory_write_unlock && locks==1) unlocks=unlocks+1;
+                    else $fatal(1,"ADAWI lock order");
+                end
+                tick();
+            end
+            if(dest==2 ? (address!=='hff8 || locks!=0 || unlocks!=0) :
+               (address!=='h310 || pc!==11 || cpu.nzvc!==expected ||
+                locks!=(dest!=0) || unlocks!=locks ||
+                (dest==0 ? cpu.scratch[26] : ram[16])!==
+                    (dest==3 ? {lhs+rhs,16'hdead} : {16'hdead,lhs+rhs})))
+                $fatal(1,"ADAWI dest %d PC %h flags %h R2 %h memory %h",dest,pc,cpu.nzvc,cpu.scratch[26],ram[16]);
+        end
+    endtask
     task page_write(input bit deny, miss);
         integer beats;
         reg checked;
@@ -814,6 +844,11 @@ module decimal_tb;
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
+        add_interlocked(0,'h7fff,1,10);
+        add_interlocked(1,'hffff,1,5);
+        add_interlocked(3,'h8000,'hffff,3);
+        add_interlocked(2,1,1,0);
+        $display("PASS ADAWI register, both word lanes, locked update, NZVC and odd address fault entry");
         page_write(0,0);
         page_write(1,0);
         page_write(0,1);

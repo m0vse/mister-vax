@@ -230,19 +230,19 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 177 entries. Local tests and the VMS boot together
-observed all 177 dispatch and reach another native dispatch without
+specifier found 178 entries. Local tests and the VMS boot together
+observed all 178 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 71 remaining single-byte opcodes at this checkpoint are listed
+The 70 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 43 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2A–2B 2E 34–37
-40–4D 4F 51–56 58 5C–5F 60–6F 71–76
+40–4D 4F 51–56 5C–5F 60–6F 71–76
 B8–B9 D9 EB F8–F9
 ```
 
@@ -1133,6 +1133,14 @@ byte alignments, including NZVC, R0, R1 and preservation of R2. EMUL reuses the
 multiply loop with signed high-word correction (INTLOG.MIC pp.225–226).
 The regression checks both halves, NZVC, carry and borrow with register
 and memory destinations.
+
+ADAWI uses INTLOG.MIC pp.216,245 and the OS.WRT2 address path.
+The register form preserves the high word. The memory form checks
+VA bit zero before READ.MOD.LOCK and WRITE.UL. Tests cover both
+halfword positions, signed overflow, carry, zero and odd-address
+reserved-operand entry. The VMS driver adds 00FF to 0001 at 80002D88.
+The EXTZV tests include a displacement destination using OS.WRT1
+(OSR.MIC p.1110) overlapping the first of two source longwords.
 
 The arithmetic bench covers FFS (CMT098 pp.438–439 and 442–443)
 for nonempty register and memory fields through 32 bits, including

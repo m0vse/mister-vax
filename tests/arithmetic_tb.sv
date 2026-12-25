@@ -1028,15 +1028,15 @@ module arithmetic_tb;
                        mem,pos,width,cpu.scratch[28],expected,cpu.nzvc);
         end
     endtask
-    task crossing_field(input bit decrement);
+    task crossing_field(input bit decrement, displacement);
         integer n;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
             // EXTZV #28,#20,(R2),(R3)+. Both reads precede the overlapping write.
-            ram[1]='h62141cef; ram[2]=decrement ? 'h73 : 'h83; ram[3]=0;
+            ram[1]='h62141cef; ram[2]=displacement ? 'h14a3 : decrement ? 'h73 : 'h83; ram[3]=0;
             ram[4]='hfedcba98; ram[5]='h76543210;
-            cpu.scratch[26]=16; cpu.scratch[27]=decrement ? 20 : 16;
+            cpu.scratch[26]=16; cpu.scratch[27]=displacement ? -4 : decrement ? 20 : 16;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=7;
             n=0;
@@ -1044,7 +1044,7 @@ module arithmetic_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"crossing EXTZV at %h",address);
                 tick(); n=n+1;
             end
-            if(address!=='h310 || pc!==11 || cpu.scratch[27]!==(decrement ? 16 : 20) || cpu.nzvc!==1 ||
+            if(address!=='h310 || pc!==(displacement ? 12 : 11) || cpu.scratch[27]!==(displacement ? -4 : decrement ? 16 : 20) || cpu.nzvc!==1 ||
                loads!=2 || stores!=1 || ram[4]!=='h3210f || ram[5]!=='h76543210)
                 $fatal(1,"EXTZV PC %h R3 %h data %h flags %h",pc,cpu.scratch[27],ram[4],cpu.nzvc);
         end
@@ -2211,7 +2211,7 @@ module arithmetic_tb;
             signed_extract(i[0],28,20,64'hfedc123456789abc);
         end
         $display("PASS EXTV signed single and double longword fields in registers and memory");
-        deferred_add(); deferred_clear(); crossing_field(0); crossing_field(1);
+        deferred_add(); deferred_clear(); crossing_field(0,0); crossing_field(1,0); crossing_field(0,1);
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);
             add_branch(8'hf2+i,-1,4);

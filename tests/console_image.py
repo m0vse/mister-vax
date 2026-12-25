@@ -728,6 +728,12 @@ def start_program(u):
         0x211: u(0x44e, rot=0x2f, alp=0x3a4, data=0x36 << 3),
         0x44e: u(0, msrc=18, spw=2, rot=0x21, alp=0x370, data=0x33 << 3, size=3, but=4),
         0x110: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
+        # INTLOG.MIC p.216. ADAWI and its alignment check.
+        0x247: u(0x3f9, msrc=18, spw=1, alp=16, size=3, data=0x19a, but=4),
+        0x24e: u(0x4a6, msrc=27, alp=0x24, data=0x1b0, but=10),
+        0x4a6: u(0x462, alp=0x364, size=3, bus=19),
+        0x4a7: u(0xff8, alp=0x364, size=3),
+        0x462: u(0x3f9, 0x2e, msrc=18, alp=0x90, size=3, data=2, but=4, bus=27),
         0x243: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,
                  rot=0x39, alp=0x100, bus=0x1a, but=4),
         0x265: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,
