@@ -131,6 +131,7 @@ module mscp_tb;
             command(9,0,0,0,0);
             if(ram['h187]!==0 || ram['h192]!==4 || ram['h182]!==target || ram['h18a]!==target+1) $fatal(1,"ONLINE reported protected writable media");
             unit_status(target,0,0);
+            read_rct(4);
             if(target) begin
                 unit_status(0,1,0);
                 unit_status(1,1,0);
@@ -245,6 +246,20 @@ module mscp_tb;
             slot=1-slot;
         end
     endtask
+    task read_rct(input integer capacity);
+        integer w;
+        begin
+            for(w=0;w<=256;w=w+1) ram['h200+w]='ha55a;
+            command(33,0,512,capacity,0);
+            if(sectors!=0 || ram['h186]!==512 || ram['h300]!=='ha55a)
+                $fatal(1,"RCT transfer bounds or unexpected media access");
+            for(w=0;w<256;w=w+1)
+                if(ram['h200+w]!==0) $fatal(1,"RCT word %d",w);
+            command(33,'hc01,514,capacity,0);
+            command(33,'h1c01,512,capacity+1,0);
+            $display("PASS DU%0d RCT at LBN %0d outside the image",target,capacity);
+        end
+    endtask
     task unit_status(input [15:0] unit_number, modifier, expected);
         reg [15:0] reply;
         begin
@@ -255,7 +270,9 @@ module mscp_tb;
             if(ram['h182]!==reply || ram['h198]!=='hbad)
                 $fatal(1,"GUS unit or end overrun");
             if(expected[4:0]!=1) begin
-                if(ram['h17e]!==48 || ram['h190]!==reply || ram['h197]!==0)
+                if(ram['h17e]!==48 || ram['h190]!==reply || ram['h195]!==0 ||
+                   ram['h196]!==((expected==0 || expected==4) ? 1 : 0) ||
+                   ram['h197]!==((expected==0 || expected==4) ? 16'h0100 : 0))
                     $fatal(1,"GUS length, shadow unit or RCT");
                 if(expected==0 || expected==4) begin
                     if(ram['h18d]!=='h020d || ram['h18a]!==reply+1 || ram['h187]!==((file_mode && reply==target) ? 0 : 'h2000) ||
@@ -360,7 +377,7 @@ module mscp_tb;
         unit_status(1,0,3);
         $display("PASS MSCP GET UNIT STATUS, Next Unit wrap, available, online, offline and geometry");
         command(34,'h2006,512,1,0);
-        command(33,'h1c01,512,4,0);
+        read_rct(4);
         command(33,'hc01,1024,3,0);
         command(33,'h49,511,1,0);
         command(33,11,512,1,1);
@@ -386,6 +403,7 @@ module mscp_tb;
         unit_status(1,1,4);
         command(9,0,0,0,0);
         if(ram['h192]!==6 || ram['h18a]!==2) $fatal(1,"DU1 capacity");
+        read_rct(6);
         // MSCP §6.5. AVAILABLE preserves media, requires a new
         // ONLINE before I/O and is idempotent on an available unit.
         release_modifier=4; command(8,'ha01,0,0,0);
@@ -402,7 +420,7 @@ module mscp_tb;
         if(ram['h192]!==6 || ram['h18a]!==2) $fatal(1,"lost DU1 on AVAILABLE");
         $display("PASS MSCP AVAILABLE releases one unit and preserves the mounted image");
         target=0;
-        command(33,'h1c01,512,4,0);
+        read_rct(4);
         // Replacing DU1 must not abort an active DU0 sector transfer.
         size=4*512;
         replace_peer=1;

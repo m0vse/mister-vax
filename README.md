@@ -552,10 +552,16 @@ serials are 1 and 2. Each drive has independent capacity, protection
 and online state. AVAILABLE releases only the addressed unit and keeps
 its image mounted. Another ONLINE is required for data transfers.
 The model has one class driver and no mechanical spin-down delay.
-The flat image reports
-17 sectors per track, 15 tracks per group, one group per cylinder
-and no replacement tables. Read-only mounts report hardware write
-protection and reject WRITE with status 2006. Ring and packet access failures set SA. A data-buffer
+The flat image reports 17 sectors per track, 15 tracks per group
+and one group per cylinder. GET UNIT STATUS also reports a single
+one-block Replacement and Caching Table (RCT) and no replacement
+sectors. MSCP §§4.11–4.13 require a first control block even with
+no bad block replacement. Its LBN equals the ONLINE capacity, so
+the image size and host data are unchanged. READ returns a clean
+control block with no pending replacement or volume write protection.
+The block is synthetic and read-only. Persistent RCT updates and
+software write protection remain unimplemented. Read-only mounts
+report hardware write protection and reject WRITE with status 2006. Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
 The UNIBUS buffer descriptor uses bits 17–0 for DMA, reserves bits
 23–18 and selects the adapter channel in bits 31–24 (UNIBUS Port

@@ -41,6 +41,11 @@ module ka750_mscp(
     wire read_op = opcode==33;
     wire write_op = opcode==34;
     wire disk_op = read_op || write_op;
+    // AA-L619A-TK §§4.11–4.13, 6.12 and Appendix A. Flat images
+    // contain just the host area. Expose one separate RCT control
+    // block with no pending replacement or volume write protection.
+    // Never forward its LBN to the image adapter.
+    wire rct_read = read_op && lba==blocks;
     reg comparing, retried;
     reg [31:0] committed;
     // MSCP §5.5 permits block granularity on a failed transfer.
@@ -95,10 +100,11 @@ module ka750_mscp(
                          // byte selects an adapter channel. DMA is uncached,
                          // so no purge is required for repeated access.
                          |buffer_address[23:18] ? 16'h69 :
+                         rct_read ? (byte_count>512 ? 16'h0c01 : 0) :
                          lba>=blocks ? 16'h1c01 :
                          {9'b0,byte_count} > {blocks-lba,9'b0} ? 16'h0c01 : 0;
     wire [4:0] after_command = disk_op && check_status==0 && byte_count!=0 ?
-                               (read_op ? SECTOR : TRANSFER) : RSP_HI;
+                               (read_op && !rct_read ? SECTOR : TRANSFER) : RSP_HI;
     wire [4:0] resume_poll = response_event ? CMD_HI : after_command;
     wire notify = desc_high[14] && irq_enable;
     wire invalid = status[4:0]==1;
@@ -123,7 +129,7 @@ module ka750_mscp(
         // and drop ownership only after the final packet word.
         payload=0;
         if(state==INDICATE) payload=1;
-        else if(state==TRANSFER) payload=word_data;
+        else if(state==TRANSFER) payload=rct_read ? 0 : word_data;
         else if(state==RELEASE || state==RETURN_RSP) payload={2'b01,desc_high[13:0]};
         else case(offset)
             0: payload={10'b0,end_length};
@@ -146,10 +152,12 @@ module ka750_mscp(
             34: if(identify) payload=16'h2564;
             36: if(gus) payload=unit_reply;
             // GUS returns the RD54 geometry instead of ONLINE's
-            // capacity. The flat image has no replacement tables.
+            // capacity. Offsets include the four-byte port header.
             40: if(identify) payload=gus ? 16'd17 : reply_blocks[15:0];
             42: if(identify) payload=gus ? 16'd15 : reply_blocks[31:16];
             44: if(gus && identify) payload=1;
+            48: if(gus && identify) payload=1; // blocks per RCT copy
+            50: if(gus && identify) payload=16'h0100; // one copy, no RBNs
             default: payload=0;
         endcase
     end
