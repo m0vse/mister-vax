@@ -171,7 +171,7 @@ module string_tb;
             moving=0;
         end
     endtask
-    task restart_move;
+    task restart_move(input bit source_fault);
         integer n,i;
         reg [31:0] packed_regs[0:5];
         begin
@@ -182,13 +182,13 @@ module string_tb;
             cpu.scratch[30]=12; cpu.scratch[31]=64; cpu.scratch[32]=256;
             cpu.scratch[33]='ha5; cpu.scratch[34]=16;
             enter('h81e); tick(); enter('h817);
-            for(n=0;n<200 && !(address=='ha78 && cpu.va==260);n=n+1) tick();
+            for(n=0;n<200 && !(address==(source_fault ? 'ha58 : 'ha78) && cpu.va==260);n=n+1) tick();
             if(n==200 || ram[64]!==ram[16] || ram[65]!==0 || !cpu.fpd)
                 $fatal(1,"MOVC5 pre-fault %h VA %h",address,cpu.va);
-            // Inject the write-fault return before the second store.
+            // Inject the pack return before the second fetch or store.
             // The disk regression also exercises the MMU and vector.
             cpu.scratch[12]='h200;
-            enter('ha7c);
+            enter(source_fault ? 'ha5c : 'ha7c);
             for(n=0;n<70 && address!=='hf52;n=n+1) begin
                 if(!cpu.present || unsupported || parity_error) $fatal(1,"pack at %h",address);
                 tick();
@@ -216,7 +216,7 @@ module string_tb;
                ram[65]!==ram[17] || ram[66]!==ram[18] || ram[67]!=='ha5a5a5a5)
                 $fatal(1,"MOVC5 resume PC %h R1 %h R3 %h CC %h fill %h",pc,cpu.scratch[25],cpu.scratch[27],cpu.nzvc,ram[67]);
             moving=0;
-            $display("PASS MOVC5 packs a faulted write and resumes through REI without replay");
+            $display("PASS MOVC5 resumes through REI without replay, source fault %b",source_fault);
         end
     endtask
     task move_fill(input integer src_len,dst_len,src,dst);
@@ -508,7 +508,8 @@ module string_tb;
             check(12,i,11,7,6,0,0);
             check(12,i,11,7,6,1,0);
         end
-        restart_move();
+        restart_move(0);
+        restart_move(1);
         restart_translate('h2f);
         restart_translate('h2e);
         $display("PASS MOVTUC and MOVTC restart with saved table, source and destination");
