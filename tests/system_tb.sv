@@ -1455,6 +1455,24 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.va!=='h80002204 || wbus!==0)
                                         $fatal(1,"VMS following BBCC data %h",wbus);
                                     $display("PASS VMS BBSSI TB miss returned to PCS 2B33, lock released and BBCC completed");
+                                    // SVPCTX saves the stack frame's PC and PSL,
+                                    // not the PC where the scheduler issued SVPCTX.
+                                    while(!(dut.cpu.commit && address=='h1765 && pc=='h8000b6a2)) tick();
+                                    if(dut.cpu.scratch[45]!=='h1a5640 || dut.cpu.scratch[40]!=='h80000ec0 ||
+                                       dut.cpu.scratch[38]!=='h801c8400 || !dut.cpu.interrupt_stack ||
+                                       ram['h1a5640>>3][31:0]!=='h80000ec0 ||
+                                       ram['h1a5650>>3]!==64'h8000203400000017 ||
+                                       ram['h1a5688>>3]!==64'h000000008000513e)
+                                        $fatal(1,"VMS saved PCB %h KSP %h PC/PSL %h",
+                                               dut.cpu.scratch[45],ram['h1a5640>>3],ram['h1a5688>>3]);
+                                    while(!(dut.cpu.commit && address=='h15c9 && pc=='h8000a71c)) tick();
+                                    if(dut.cpu.scratch[45]!=='h188678 || dut.cpu.scratch[38]!=='h7ffe7df8 ||
+                                       wbus!=='h8000b06c || dut.cpu.interrupt_stack)
+                                        $fatal(1,"VMS next PCB %h SP %h PC %h",dut.cpu.scratch[45],dut.cpu.scratch[38],wbus);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h8000b06c)) tick();
+                                    if(dut.cpu.scratch[38]!=='h7ffe7e00 || dut.cpu.ipl!==2)
+                                        $fatal(1,"VMS next REI SP %h IPL %h",dut.cpu.scratch[38],dut.cpu.ipl);
+                                    $display("PASS VMS SVPCTX PCB 001A5640, LDPCTX PCB 00188678 and REI to 8000B06C");
                                 end
                             end
                         end

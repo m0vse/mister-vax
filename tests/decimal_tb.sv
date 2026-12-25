@@ -351,6 +351,43 @@ module decimal_tb;
         end
     endtask
     integer j,k;
+    task save_context(input from_isp, input [4:0] level);
+        integer writes;
+        reg [31:0] expected_ksp;
+        reg [19:0] touched;
+        begin
+            reset=1; tick(); reset=0; writes=0; touched=0;
+            for(i=0;i<128;i=i+1) ram[i]='hdeadbeef;
+            ram[0]='h44440000; ram[1]=7; ram[2]=0;
+            ram[96]='h80001234; ram[97]='h03000005;
+            for(i=0;i<14;i=i+1) cpu.scratch[24+i]='h12340000+i;
+            cpu.scratch[38]=384; cpu.scratch[40]=360;
+            cpu.scratch[41]=188; cpu.scratch[42]=144; cpu.scratch[43]=160;
+            cpu.scratch[44]=480; cpu.scratch[45]=256;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=from_isp; cpu.status.ipl=level;
+            for(n=0;n<400 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"SVPCTX at %h",address);
+                if(memory_ready && memory_write) begin
+                    if(memory_address<256 || memory_address>=336 || lanes!==15 ||
+                       touched[memory_address[6:2]]) $fatal(1,"unexpected PCB write %h",memory_address);
+                    touched[memory_address[6:2]]=1;
+                    writes=writes+1;
+                end
+                tick();
+            end
+            expected_ksp=from_isp ? 360 : 392;
+            if(address!=='h310 || pc!==7 || writes!=20 || !(&touched) ||
+               cpu.status.interrupt_stack!==1 || cpu.status.ipl!==(level==0 ? 1 : level) ||
+               cpu.scratch[38]!==(from_isp ? 392 : 480) || cpu.scratch[40]!==expected_ksp ||
+               ram[64]!==expected_ksp || ram[65]!==188 || ram[66]!==144 || ram[67]!==160 ||
+               ram[82]!==ram[96] || ram[83]!==ram[97] || ram[84]!=='hdeadbeef)
+                $fatal(1,"SVPCTX PC %h SP %h KSP %h IPL %h writes %d",
+                       pc,cpu.scratch[38],ram[64],cpu.status.ipl,writes);
+            for(i=0;i<14;i=i+1)
+                if(ram[68+i]!=='h12340000+i) $fatal(1,"SVPCTX R%0d %h",i,ram[68+i]);
+        end
+    endtask
     task load_context(input from_isp, input [1:0] invalid);
         integer writes;
         begin
@@ -555,6 +592,8 @@ module decimal_tb;
         load_context(1,0); load_context(0,0);
         load_context(1,1); load_context(1,2);
         interrupt_return(1); interrupt_return(0);
+        save_context(0,0); save_context(0,8); save_context(1,12);
+        $display("PASS SVPCTX register image, stack switch, retained KSP and IPL minimum");
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");

@@ -631,6 +631,14 @@ stack (IANDE.MIC pp.914–915,968–969). The synthetic test checks both
 stack paths, all 14 restored registers, page registers, AST level,
 reserved P0LR/P1LR bits and the two frame writes.
 
+Later, SVPCTX at 8000B6A1 saves the running process in PCB 001A5640
+and switches to the interrupt stack (PRLDSV.MIC pp.902–905). The
+synthetic tests cover kernel and interrupt stack entry and the IPL
+floor of 1. The local disk regression checks the saved frame, the
+change to PCB 00188678 and the return through LDPCTX and REI to
+8000B06C. The next unimplemented path in this run is the invalid
+process PTE handler at microaddress 1601 (CMT098 p.988).
+
 The VMS interrupt path executes indexed SUBW2 at 8000D21F. It returns
 to kernel mode before CVTLF R7,R7 at 8001ED04. The CPU uses OS.RED,
 OS.WRT2 and FP.CVTLF (CMT098 pp.275–277,290,427). The rotator aligns
