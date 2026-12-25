@@ -473,7 +473,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       scan_span && but_code==6 ? (ird_count==2 ? mov_source : address_mode || mode_offset==13) :
                       matchc && but_code==6 ? (ird_count==1 ? mov_source : address_mode || mode_offset==13) :
                       locc_skpc && but_code==6 ? (ird_count==0 ? mov_source : address_mode || mode_offset==13) :
-                      long_string && but_code==6 && (ird_count==1 || (translate_string ? ird_count==3 : ird_count==2)) ? mov_source :
+                      // CHAR.MIC p.547 calls OS.RED for the fill and
+                      // second length. Index mode enters 010D, then
+                      // the base specifier is checked by LOD BRA.
+                      long_string && but_code==6 && (ird_count==1 || (translate_string ? ird_count==3 : ird_count==2)) ? mov_source || mode_offset==13 :
                       // OS.ADD immediate supplies the address of the
                       // inline byte to the string source (pp.1105–1106).
                       (long_string || string_three) && but_code==6 && ird_count==0 && mode_offset==2 ? 1'b1 :

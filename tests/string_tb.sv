@@ -166,7 +166,7 @@ module string_tb;
                 $fatal(1,"MATCHC %s / %s at %h PC %h NZVC %h R0..3 %h %h %h %h",pattern,text,address,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
-    task check(input integer len,offset,matched,input [7:0] lhs,rhs, input bit five, input integer extra, fault=0);
+    task check(input integer len,offset,matched,input [7:0] lhs,rhs, input bit five, input integer extra, fault=0, indexed_operand=0);
         reg [31:0] saved[0:3];
         integer consumed;
         reg [13:0] site;
@@ -181,6 +181,19 @@ module string_tb;
                 // CMPC5 R6,(R7),R9,R10,(R8)
                 ram[1]='h5967562d; ram[2]='h685a;
                 cpu.scratch[33]=32; cpu.scratch[34]=len+extra;
+                if(indexed_operand==1) begin
+                    // CMPC5 R6,(R7),(R11)[R1],R10,(R8). R1 must be
+                    // read as an index before it becomes a result register.
+                    ram[1]='h4167562d; ram[2]='h685a6b;
+                    cpu.scratch[25]=3; cpu.scratch[35]=32;
+                    ram[8]='h20556677;
+                end else if(indexed_operand==2) begin
+                    // CMPC5 R6,(R7),R9,(R11)[R1],(R8). The index
+                    // scales by two for the second length word.
+                    ram[2]='h686b41;
+                    cpu.scratch[25]=1; cpu.scratch[35]=32;
+                    ram[8]={16'(len+extra),16'hffff};
+                end
             end
             src=65; dst=256+offset;
             for(i=0;i<=len+((extra>0)?extra:0);i=i+1) begin
@@ -223,7 +236,7 @@ module string_tb;
                 tick();
             end
             flags=matched==(extra>0 ? len+extra : len) ? 4'h4 : {$signed(lhs)<$signed(rhs),2'b00,lhs<rhs};
-            if(!saw_fpd || address!=='h310 || pc!==((five ? 12 : 10)+(fault!=0 ? 28 : 0)) || cpu.nzvc!==flags || cpu.fpd!==0 ||
+            if(!saw_fpd || address!=='h310 || pc!==((five ? 12 : 10)+(indexed_operand!=0)+(fault!=0 ? 28 : 0)) || cpu.nzvc!==flags || cpu.fpd!==0 ||
                cpu.scratch[24]!==(len>matched ? len-matched : 0) || cpu.scratch[26]!==(len+extra>matched ? len+extra-matched : 0) ||
                cpu.scratch[25]!==src+(matched>len ? len : matched) || cpu.scratch[27]!==dst+(matched>len+extra ? len+extra : matched))
                 $fatal(1,"len %d offset %d matched %d uPC %h PC %h NZVC %h want %h R0..3 %h %h %h %h",
@@ -568,6 +581,11 @@ module string_tb;
             check(3,i,3,0,0,0,0,4);
         end
         $display("PASS CMPC3 byte and longword exceptions on both strings and FPD resume");
+        check(4,0,8,0,0,1,4,0,1);
+        check(8,1,8,0,0,1,-4,0,1);
+        check(4,0,8,0,0,1,4,0,2);
+        check(8,1,8,0,0,1,-4,0,2);
+        $display("PASS CMPC5 indexed fill and length with either string shorter");
         indexed_store(0); indexed_store(1);
         $display("PASS MOVB and ROTL with indexed autoincrement deferred stack pointer");
         movtc(129,65,15,15);
