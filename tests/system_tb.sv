@@ -93,6 +93,26 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             replies<=replies+1;
         end
     end
+    // VMB preserves the low 64 KiB while clearing and testing the
+    // remainder with CLRQ and CMPL (R0)+,(R0)+ before probing slot 1.
+    integer zero_words=0, checked_words=0;
+    reg absent_controller=0;
+    always @(posedge clk) if(!reset && LOAD_PCS) begin
+        if(dut.cpu.pcback=='h54de && wr && !busy) begin
+            if(location[20:0]!==('h2000+(zero_words>>1)) || payload!==0 ||
+               lanes!==(zero_words[0] ? 8'hf0 : 8'h0f))
+                $fatal(1,"CLRQ word %d addr %h data %h",zero_words,location,payload);
+            zero_words<=zero_words+1;
+        end
+        if(dut.cpu.pcback=='h54e0 && rd && !busy && !dut.cpu.prefetch) begin
+            if(dut.memory_address!==('h10000+4*checked_words) ||
+               ram[location[17:0]][32*checked_words[0]+:32]!==0)
+                $fatal(1,"CMPL word %d addr %h",checked_words,dut.memory_address);
+            checked_words<=checked_words+1;
+        end
+        if(dut.memory_request && dut.memory_address=='hf22000 && dut.memory_fault)
+            absent_controller<=1;
+    end
     reg saw_sid_patch=0;
     integer cleared=0;
     reg [2:0] csr_seen=0;
@@ -113,7 +133,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(LOAD_PCS ? 19000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(LOAD_PCS ? 40000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -620,6 +640,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"VMB CSR %b pages %h CSR1 %h neg %h %h",csr_seen,dut.cpu.scratch[27],
                            dut.controller.control,ram['h54>>3][63:32],ram['h5c>>3][63:32]);
                 $display("PASS VMB MS750 controller scan and corrected error reporting enable");
+                while(!(address=='h2b6d && dut.cpu.commit)) tick();
+                if(!absent_controller || !dut.cpu.bus_error || dut.cpu.va!=='hf22000 ||
+                   zero_words!=507904 || checked_words!=507904 || !dut.cpu.cache_disabled)
+                    $fatal(1,"VMB zero %d check %d VA %h absent %b",zero_words,checked_words,dut.cpu.va,absent_controller);
+                $display("PASS VMB 507904 longword writes and reads, F22000 bus error and PCS handler");
             end
             $finish;
         end

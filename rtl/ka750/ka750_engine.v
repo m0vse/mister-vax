@@ -182,7 +182,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          (mfpr ? (mdr == 32'h3e || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
                           mtpr && ((mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
-                                   mdr == 32'h12 ||
+                                   mdr == 32'h12 || mdr == 32'h25 || mdr == 32'h26 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
@@ -198,7 +198,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'h7d && ((mode_offset==0 && stream[11:8]<14) || mode_offset==5 || mode_offset==10)) ||
                                (address_op && (address_mode || mode_offset==13)) ||
-                               ((test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || stream[7:0]==8'h9a || stream[7:0]==8'h3c) && mode_offset==13) ||
+                               (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || stream[7:0]==8'h9a || stream[7:0]==8'h3c) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:1] == 7'h6d ||
@@ -444,6 +444,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
         memscar == 8 ? {4'b0,bus_error,tb_error,memscr[25:0]} :
+        memscar == 6 ? {7'b0,cache_disabled,24'b0} :
         memscar == 13 ? {4'b0,tbgpr,24'b0} :
         memscar == 3 ? {4'b0,tbgdr,24'b0} :
         memscar == 0 ? {7'b0,mme,24'b0} : memscr;

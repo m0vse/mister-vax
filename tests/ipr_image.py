@@ -29,6 +29,16 @@ def ipr_program(u):
         0x393: u(0xd9d, msrc=1, spw=3, data=0x36 << 3, alp=0x3a4),
         0xd9d: u(0xdc0, msrc=18, alp=0x124, rot=0x16, but=8),
         # CMT098 pp.860–861 and 876. IPL, RXCS/TXCS and SCBB.
+        # CADR and MCESR use MEMSCAR selectors 6 and 8.
+        0xde5: u(0xe40, rot=2, alp=0x380, data=54<<3, but=10),
+        0xe41: u(0x87b, lit=1, rot=55, alp=0x372, data=64, push=1),
+        0xe42: u(0xe45, 0x2d, msrc=27, lit=1, rot=48, data=4, alp=0x110),
+        0xe45: u(0xe42, lit=1, rot=48, data=1, alp=0x302, but=40),
+        **{a: u(0xe8b, 0x34, lit=1, rot=50, data=6, alp=0x370) for a in (0xe40,0xe43)},
+        0xe8b: u(0x17d9, 0x30, msrc=1, rot=14, alp=0x370),
+        0xde6: u(0xe8e, 0x34, lit=1, rot=50, data=8, alp=0x370),
+        0xe8e: u(0xe8f, 0x32, spw=3, msrc=2),
+        0xe8f: u(0x17d9, 0x30, msrc=2, rot=10, alp=0x138, data=8),
         0xdd1: u(0xdaa, lit=3, data=0x3ffffe00 ^ 0xffffffff),
         0xdaa: u(0xe6a, data=53<<3, alp=0x3bc, but=0x28),
         0xe6b: u(0x17d9, msrc=14, spw=3, data=54<<3, alp=0x3a4),

@@ -120,7 +120,9 @@ module ka750_literal(
             // CHAR.MIC p.568 converts a negative length difference to a fill count.
             driven = 1; wbus = -mbus;
         end else if (format_code == 0 && word[57:48]==10'h380 && source==6'h36) begin
-            driven = 1; wbus = -q;
+            // MNEG uses zero minus Q. MTPR CADR also subtracts
+            // one to branch on the complement of the disable bit.
+            driven = 1; wbus = -q - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h200) begin
             driven = 1; wbus = d - rbus;
         end else if (format_code == 0 && word[57:48] == 10'h210) begin

@@ -537,6 +537,15 @@ both negative parameter defaults and follows the controller scan through
 54A9. It requires 4096 pages of RAM, CSR0 and CSR2 reads and CSR1 bit 28
 set by VMB, with no DDR traffic for those registers.
 
+VMB disables cache hits with MTPR CADR and clears MCESR using the
+paths in MPRCHM.MIC pp.861,869–871. The cartridge regression checks
+each of 507,904 longword clears and subsequent reads from 010000
+through 1FFFFF. The next controller probe at F22000 faults and takes
+the loaded PCS bus-error path via 2B4B to 2B6D (FANDLE.MIC pp.925–929).
+Recovery from the machine check remains open. Public CI exercises
+CADR disable and enable, all 1024 invalidations in order and selective
+clears of the bus and translation error bits without the cartridge.
+
 MOVQ supports register pairs, PC-relative and displacement-deferred
 sources with PC-relative, register-pair or register-relative destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
 longword reads, both halves of the destination and combined NZVC flags.
