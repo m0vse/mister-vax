@@ -19,6 +19,8 @@ def multiply_program(u):
         **{0x4a8+2*i: u(0x4a9+2*i, 0x22, msrc=1, alp=0x80 if i else 0x90) for i in range(2)},
         **{0x4a9+2*i: u(0x466, spw=2, data=18, rot=1, alp=0x230 if i else 0x210) for i in range(2)},
         0x466: u(0, 0x2e, spw=2, msrc=2, size=2, data=61<<3, rot=22, alp=0x124, bus=26, but=4),
+        0x40: u(0x140, 6, push=True, size=3, spw=2, msrc=18,
+                data=6*8+3, rot=57, alp=0x1e0, but=6),
         0x297: u(0x41, 6, size=3, spw=2, msrc=18, data=6*8+3, rot=57, alp=0x1e0),
         0x41: u(0x30, 6, size=3, spw=3, msrc=4, data=54*8+1, alp=0x3a4, but=45, push=True),
         0x44: store(0x445),

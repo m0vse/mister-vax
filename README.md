@@ -375,8 +375,9 @@ The standard adapter decodes F30800–F30FFF as 512 longword registers
 a valid bit, byte offset, two path bits and a 15-bit physical page.
 A standalone test exercises all entries and the extra lookup when an
 offset crosses a page. Mismatched control bits reject that translation.
-Only full longword writes are supported. The lookup port awaits a DMA
-master. Buffered paths, purge, arbitration and device CSRs remain open.
+Only full longword writes are supported. The UDA50 uses the direct data path for aligned word DMA. CPU requests
+take priority until DMA owns a beat. A stalled beat keeps ownership
+through device reset. Buffered data paths and their purge logic remain open.
 
 MTPR IORESET uses the uninterrupted path on CMT098 pp.862 and 871.
 The public arithmetic test checks 400 iterations with two IOINIT cycles
@@ -394,8 +395,27 @@ ACBW and ACBL in both directions and check overflow and preserved
 carry (CONTRL.MIC pp.468–469). VMB calls the DU driver at 080C.
 The driver reads MAPEN (MPRCHM.MIC pp.878,883), maps physical frames
 4 and 5 at F30FB8 and F30FBC, then issues a zero word write to FFF468
-at PC 088E. The cartridge test stops at that request. It does not yet
-require a controller response or disk transfer.
+at PC 088E. Its delay loop uses MULL3 and SOBGTR (SP). The arithmetic
+tests cover signed three-operand multiplication in all three widths,
+register and register-deferred SOB counters and autoincrement packet
+writes (CMT098 pp.222,472–473,1110).
+
+### UDA50 initialization
+
+The CON03 bench requires VMB to complete the four IP/SA steps at FFF468
+and FFF46A. It checks the configuration, ring address and GO writes.
+The controller reads UNIBUS 3DD84 and clears six words starting at
+3DD80. These reach physical RAM at 0984 and 0980 through MAP entry 494.
+VMB then posts its first SET CONTROLLER CHARACTERISTICS command,
+with command and response addresses 3DD90 and 3DDC4. The test checks
+both descriptors and the packet at the first IP poll.
+The public UDA test also exercises wrap, purge/poll, invalid maps,
+noncontiguous pages, RAM stalls, bus errors and reset during DMA.
+
+See [UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=36)
+and [UDA50 User's Guide](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/EK-UDA50-UG-002_UDA50_Users_Guide_Oct82.pdf#page=46).
+The version byte defaults to zero as a placeholder. Interrupt delivery,
+MSCP command execution and disk media remain open.
 
 
 ### TU58 transport

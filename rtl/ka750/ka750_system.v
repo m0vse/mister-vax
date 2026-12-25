@@ -78,7 +78,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [7:0] rx_data;
     wire [31:0] va, memory_address, memory_write_data, memory_read_data;
     wire [3:0] memory_lanes, caer;
-    wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm;
+    wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm, prefetch, dma_owner;
     wire force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
         .clk(clk), .reset(restarting), .rx(rx), .take(rx_take), .valid(rx_valid),
@@ -99,10 +99,10 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
         .memory_read_data(memory_read_data), .memory_lanes(memory_lanes),
-        .memory_ready(memory_ready), .memory_fault(memory_fault), .memory_nxm(ram_nxm),
+        .memory_ready(memory_ready), .memory_fault(memory_fault), .memory_nxm(ram_nxm && !dma_owner),
         .clear_cache(clear_cache), .va(va), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .force_parity(force_parity),
-        .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(), .ir(), .osr(),
+        .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(prefetch), .ir(), .osr(),
         .scbb(), .fpd_offset(), .word(), .depth(), .commit(), .driven(), .d(),
         .long_literal(), .step_count(), .ipl(), .software_level(), .ast_level(),
         .interrupt_stack(), .flag1(), .processor_init(), .console_write(), .crar(),
@@ -119,31 +119,60 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] csr_data;
     wire map_selected, map_ready, map_fault;
     wire [31:0] map_data;
+    wire uda_selected, uda_ready, uda_dma, uda_write, dma_done, dma_fault;
+    wire [17:0] uda_address;
+    wire [31:0] uda_data;
+    ka750_uda_port uda(
+        .clk(clk), .reset(restarting || io_init),
+        .request(memory_request && !prefetch), .writing(memory_write),
+        .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
+        .selected(uda_selected), .ready(uda_ready), .read_data(uda_data),
+        .dma(uda_dma), .dma_write(uda_write), .dma_address(uda_address),
+        .dma_done(dma_done), .dma_fault(dma_fault), .running(), .poll(), .init_irq(),
+        .vector(), .ring_base(), .command_log(), .response_log());
+    wire lookup, lookup_ready, translated, mapped;
+    wire [23:0] physical;
+    wire [1:0] path;
     ka750_ubi_map ubi_map(
         .clk(clk), .reset(restarting || io_init), .request(memory_request),
         .writing(memory_write), .address(memory_address), .write_data(memory_write_data),
         .lanes(memory_lanes), .selected(map_selected), .ready(map_ready),
         .fault(map_fault), .read_data(map_data),
-        .lookup(1'b0), .lookup_ready(), .ub_address(18'b0), .response(), .valid(), .path(), .physical());
-    wire ram_request = memory_request && !pcs_selected && !csr_selected && !map_selected;
+        .lookup(lookup), .lookup_ready(lookup_ready), .ub_address(uda_address),
+        .response(translated), .valid(mapped), .path(path), .physical(physical));
+    wire port_access = uda_selected && !prefetch;
+    wire ram_request = memory_request && !pcs_selected && !csr_selected && !map_selected && !port_access;
+    wire [31:0] dma_address, dma_payload;
+    wire [3:0] dma_lanes;
+    wire dma_writing;
+    ka750_ubi_dma dma(
+        .clk(clk), .reset(restarting), .request(uda_dma), .writing(uda_write),
+        .write_data(16'b0), .done(dma_done), .fault(dma_fault), .read_data(),
+        .lookup(lookup), .lookup_ready(lookup_ready), .response(translated),
+        .valid(mapped), .path(path), .physical(physical), .cpu_busy(ram_request || clear_cache),
+        .ram_ready(ram_ready), .ram_fault(ram_fault), .ram_data(ram_data), .owner(dma_owner),
+        .address(dma_address), .write(dma_writing), .payload(dma_payload), .lanes(dma_lanes));
     ka750_ms750 controller(
         .clk(clk), .reset(reset), .io_init(io_init), .installed_bytes(installed_bytes),
         .request(memory_request), .writing(memory_write), .address(memory_address),
         .write_data(memory_write_data), .lanes(memory_lanes),
-        .ram_write_done(ram_request && memory_write && ram_ready && !ram_fault),
+        .ram_write_done(!dma_owner && ram_request && memory_write && ram_ready && !ram_fault),
         .selected(csr_selected), .read_data(csr_data));
     assign memory_ready = pcs_selected ? pcs_ready : csr_selected ? memory_request :
-                          map_selected ? map_ready : ram_ready;
+                          map_selected ? map_ready : port_access ? uda_ready : !dma_owner && ram_ready;
     assign memory_read_data = pcs_selected ? pcs_data : csr_selected ? csr_data :
-                              map_selected ? map_data : ram_data;
-    assign memory_fault = map_selected ? map_fault : !pcs_selected && !csr_selected && ram_fault;
+                              map_selected ? map_data : port_access ? uda_data : ram_data;
+    assign memory_fault = map_selected ? map_fault : ram_request && !dma_owner && ram_fault;
     ka750_main_memory memory(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
-        .installed_bytes(installed_bytes), .request(ram_request), .writing(memory_write),
-        .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
+        .installed_bytes(installed_bytes), .request(ram_request || dma_owner),
+        .writing(dma_owner ? dma_writing : memory_write),
+        .address(dma_owner ? dma_address : memory_address),
+        .write_data(dma_owner ? dma_payload : memory_write_data),
+        .lanes(dma_owner ? dma_lanes : memory_lanes),
         .ready(ram_ready), .read_data(ram_data), .fault(ram_fault), .nxm(ram_nxm),
-        .clear_cache(clear_cache), .clear_address(va[23:0]), .cache_disabled(cache_disabled),
-        .cache_write_only(cache_write_only), .force_parity(force_parity),
+        .clear_cache(clear_cache), .clear_address(va[23:0]), .cache_disabled(cache_disabled || dma_owner),
+        .cache_write_only(cache_write_only && !dma_owner), .force_parity(force_parity && !dma_owner),
         .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
         .DDRAM_CLK(DDRAM_CLK), .DDRAM_BUSY(DDRAM_BUSY), .DDRAM_BURSTCNT(DDRAM_BURSTCNT),
         .DDRAM_ADDR(DDRAM_ADDR), .DDRAM_DOUT(DDRAM_DOUT), .DDRAM_DOUT_READY(DDRAM_DOUT_READY),

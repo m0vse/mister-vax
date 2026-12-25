@@ -99,8 +99,28 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     reg absent_controller=0;
     wire [31:0] opcode_pc = dut.cpu.pcback - 32'd2;
     integer machine_checks=0, map_writes=0;
-    integer ub_probes=0;
+    integer ub_probes=0, init_beats=0, sa_writes=0;
+    wire [17:0] expected_ub = init_beats==0 ? 18'h3dd84 : 18'h3dd80+2*(init_beats-1);
+    wire [31:0] expected_cmi = 32'h800+{23'b0,expected_ub[8:2],2'b00};
     always @(posedge clk) if(!reset && LOAD_PCS) begin
+        if(dut.dma_fault) $fatal(1,"UDA initialization DMA fault");
+        if(dut.dma_done) begin
+            if(init_beats>=7 || dut.uda_address!==expected_ub || dut.dma_address!==expected_cmi ||
+               dut.dma_lanes!==(expected_ub[1] ? 12 : 3) ||
+               dut.dma_writing!==(init_beats!=0) || dut.dma_payload!==0)
+                $fatal(1,"UDA DMA beat %d UB %h physical %h",init_beats,dut.uda_address,dut.dma_address);
+            init_beats<=init_beats+1;
+        end
+        if(dut.uda_ready && dut.memory_write && dut.memory_lanes==12) begin
+            case(sa_writes)
+                0: if(dut.memory_write_data[31:16]!==16'h8000) $fatal(1,"UDA configuration");
+                1: if(dut.memory_write_data[31:16]!==16'hdd84) $fatal(1,"UDA ring low");
+                2: if(dut.memory_write_data[31:16]!==3) $fatal(1,"UDA ring high");
+                3: if(dut.memory_write_data[31:16]!==1) $fatal(1,"UDA GO");
+                default: $fatal(1,"extra SA write");
+            endcase
+            sa_writes<=sa_writes+1;
+        end
         if(opcode_pc=='h54de && wr && !busy) begin
             if(location[20:0]!==('h2000+(zero_words>>1)) || payload!==0 ||
                lanes!==(zero_words[0] ? 8'hf0 : 8'h0f))
@@ -715,12 +735,24 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 if(dut.cpu.scratch[24]!==0) $fatal(1,"driver MAPEN %h",dut.cpu.scratch[24]);
                 $display("PASS VMB driver CALLG at 080C and MFPR MAPEN");
                 // CLRW (Rn) at 088E starts controller initialization.
-                // Check the CPU request before an adapter responds.
                 while(!(dut.memory_request && dut.memory_address=='hfff468)) tick();
                 if(map_writes!=498 || pc!=='h890 || !dut.memory_write || dut.memory_lanes!==3 ||
-                   dut.memory_write_data[15:0]!==0)
+                   dut.memory_write_data[15:0]!==0 || !dut.uda_ready || dut.memory_fault)
                     $fatal(1,"UDA IP request PC %h lanes %b data %h",pc,dut.memory_lanes,dut.memory_write_data);
-                $display("PASS original VMB driver issued UDA initialization at FFF468");
+                while(!dut.uda.running) tick();
+                if(sa_writes!==4 || init_beats!==7 || dut.uda.ring_base!==18'h3dd84 ||
+                   ram['h980>>3]!==0 || ram['h988>>3][31:0]!==0)
+                    $fatal(1,"UDA initialization SA %d DMA %d ring %h",sa_writes,init_beats,dut.uda.ring_base);
+                $display("PASS original VMB UDA IP/SA handshake, mapped ring DMA and GO");
+                while(!dut.uda.poll) tick();
+                // Both descriptors are owned by the controller. The command
+                // address points past the four-byte port header.
+                if(ram['h980>>3]!==64'h8003ddc4_00000000 ||
+                   ram['h988>>3]!==64'h00010030_8003dd90 ||
+                   ram['h990>>3]!==1 || ram['h998>>3]!==4 ||
+                   ram['h9a0>>3]!==255 || ram['h9a8>>3]!==0)
+                    $fatal(1,"VMB MSCP ring or SET CONTROLLER CHARACTERISTICS packet");
+                $display("PASS VMB posted SET CONTROLLER CHARACTERISTICS and polled IP");
             end
             $finish;
         end

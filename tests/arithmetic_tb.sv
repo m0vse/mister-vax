@@ -205,6 +205,37 @@ module arithmetic_tb;
             $display("PASS DIVB2/DIVW2/DIVL2 signed quotients, overflow, memory and NZVC");
         end
     endtask
+    task multiply_three(input [7:0] op, input bit memory_dest, input signed [31:0] x,y);
+        integer n,bits;
+        reg [31:0] mask,expected;
+        reg signed [63:0] product;
+        reg overflow;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={memory_dest ? 8'h64 : 8'h53,8'h52,8'h51,op};
+            ram[2]=0; ram[3]=0; ram[4]='hdeadbeef;
+            cpu.scratch[25]=x; cpu.scratch[26]=y;
+            cpu.scratch[27]=ram[4]; cpu.scratch[28]=16;
+            bits=8<<op[6:5]; mask=32'hffffffff>>(32-bits);
+            product=x*y;
+            expected=(ram[4]&~mask)|(product[31:0]&mask);
+            overflow=product < -(64'sd1<<(bits-1)) || product >= (64'sd1<<(bits-1));
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<110 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"MUL3 op %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || loads!=0 || stores!=memory_dest ||
+               cpu.scratch[25]!==x || cpu.scratch[26]!==y || cpu.scratch[28]!==16 ||
+               cpu.scratch[27]!==(memory_dest ? 32'hdeadbeef : expected) ||
+               ram[4]!==(memory_dest ? expected : 32'hdeadbeef) ||
+               cpu.nzvc!=={expected[bits-1],(expected&mask)==0,overflow,1'b0})
+                $fatal(1,"MUL3 %h PC %h mem %h R3 %h want %h flags %h",op,pc,ram[4],cpu.scratch[27],expected,cpu.nzvc);
+        end
+    endtask
     task multiply_cases;
         reg [7:0] opcode;
         reg signed [31:0] minimum;
@@ -213,6 +244,10 @@ module arithmetic_tb;
             for(i=0;i<3;i=i+1) begin
                 opcode=8'h84+(i<<5);
                 minimum=-(1<<((8<<i)-1));
+                multiply_three(opcode+1,0,-4,3);
+                multiply_three(opcode+1,1,minimum,-1);
+                multiply_three(opcode+1,0,minimum,2);
+                multiply_three(opcode+1,1,0,3);
                 sized(opcode,0,0,4,3);
                 sized(opcode,0,0,-4,3);
                 sized(opcode,0,0,4,-3);
@@ -228,7 +263,7 @@ module arithmetic_tb;
                 sized(opcode,1,0,-4,3);
                 sized(opcode,1,3,minimum,-1);
             end
-            $display("PASS MULB2/MULW2/MULL2 signs, truncation, overflow, memory and NZVC");
+            $display("PASS MULB2/3 MULW2/3 MULL2/3 signs, truncation, overflow, memory and NZVC");
         end
     endtask
     task compare_op(input [7:0] op, input bit memory_rhs, input [31:0] a,b);
@@ -331,6 +366,26 @@ module arithmetic_tb;
                stores!=0 || loads!=taken)
                 $fatal(1,"CASE %h reg %b selector %h limit %h PC %h flags %h expected %h",
                        op,reg_limit,selector,limit,pc,cpu.nzvc,flags);
+        end
+    endtask
+    task packet_writes;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // MOVZBL #255,(R5)+ then CLRQ (R5)+.
+            ram[0]='h44440000; ram[1]='h85ff8f9a; ram[2]='h857c; ram[3]=0;
+            ram[4]=-1; ram[5]=-1; ram[6]=-1; ram[7]=-1;
+            cpu.scratch[29]=16;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"packet at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || cpu.nzvc!==5 || stores!=3 || loads!=0 ||
+               ram[4]!==255 || ram[5]!==0 || ram[6]!==0 || ram[7]!==32'hffffffff ||
+               cpu.scratch[29]!==28)
+                $fatal(1,"packet writes PC %h R5 %h data %h %h %h",pc,cpu.scratch[29],ram[4],ram[5],ram[6]);
         end
     endtask
     task quad_extra(input bit clear, input bit stack_dest);
@@ -474,16 +529,17 @@ module arithmetic_tb;
                 $fatal(1,"EXTZV PC %h R3 %h data %h flags %h",pc,cpu.scratch[27],ram[4],cpu.nzvc);
         end
     endtask
-    task subtract_branch(input [7:0] op, input [31:0] index);
+    task subtract_branch(input [7:0] op, input [31:0] index, input bit memory_dest);
         integer n;
         reg [31:0] result;
         reg taken;
         begin
             reset=1; tick(); reset=0;
             ram[0]='h44440000;
-            ram[1]={16'h0002,8'h52,op};
-            ram[2]=0; ram[3]=0;
-            cpu.scratch[26]=index;
+            ram[1]={16'h0002,memory_dest ? 8'h62 : 8'h52,op};
+            ram[2]=0; ram[3]=0; ram[4]=index;
+            stores=0; loads=0;
+            cpu.scratch[26]=memory_dest ? 16 : index;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=1;
             n=0;
@@ -493,7 +549,9 @@ module arithmetic_tb;
             end
             result=index-1;
             taken=op[0] ? $signed(result)>0 : $signed(result)>=0;
-            if(address!=='h310 || pc!==(taken ? 11 : 9) || cpu.scratch[26]!==result ||
+            if(address!=='h310 || pc!==(taken ? 11 : 9) ||
+               cpu.scratch[26]!==(memory_dest ? 16 : result) ||
+               ram[4]!==(memory_dest ? result : index) || stores!=memory_dest || loads!=memory_dest ||
                cpu.nzvc!=={result[31],result==0,index==32'h80000000,1'b1})
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
         end
@@ -1103,6 +1161,7 @@ module arithmetic_tb;
             insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
         end
         $display("PASS INSV memory fields, including crossing writes and preserved flags");
+        packet_writes();
         quad_extra(1,0); quad_extra(1,1); quad_extra(0,0);
         indexed_push(); deferred_bit();
         $display("PASS CVTBL/BW/WL signs, indexed PUSHAB and deferred BBS");
@@ -1173,7 +1232,10 @@ module arithmetic_tb;
         values[0]=0; values[1]=1; values[2]='h7fffffff;
         values[3]='h80000000; values[4]='hffffffff; values[5]='ha5a55a5a;
         for(i=0;i<2;i=i+1)
-            for(j=0;j<6;j=j+1) subtract_branch(8'hf4+i,values[j]);
+            for(j=0;j<6;j=j+1) begin
+                subtract_branch(8'hf4+i,values[j],0);
+                subtract_branch(8'hf4+i,values[j],1);
+            end
         $display("PASS SOBGEQ and SOBGTR signed branch, wrap and preserved carry");
         for(i=0;i<4;i=i+1)
             for(j=0;j<6;j=j+1)
