@@ -50,6 +50,8 @@ init: $(INIT_ROWS)
 	vvp build/mapping +fetch_invalid
 	vvp build/mapping +fetch_jsb
 	vvp build/mapping +fetch_cmp
+	vvp build/mapping +fetch_bit
+	vvp build/mapping +fetch_tst
 	vvp build/mapping +fetch_movw
 	vvp build/mapping +fetch_movreg
 	vvp build/mapping +fetch_bsbw

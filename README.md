@@ -410,6 +410,12 @@ and its displacement lies on an invalid page. INTLOG.MIC p.208
 combines CCOP1 with IRD1 at 006E. The compare must finish before
 the fetch fault saves PSL with Z set and the PC pointing to BNEQ.
 Otherwise DCL rejects the semicolon in OPERATOR.LOG;* after REI.
+BITB and TSTB cover the same boundary with a masked zero and a
+negative byte. All three tests also check that R8 is unchanged.
+In a local VMS V4.6 restore from the VAXVMS047A kit, the corrected
+engine reached the installation date prompt without the previous
+DCL DIRECT and PARMDEL warnings. This used accelerated idle ticks
+and a private disk copy, outside CI.
 
 The mapped MOVW cases end at the last byte before an invalid
 instruction page. INTLOG.MIC p.210 combines WRITE.NOTREG with IRD1
