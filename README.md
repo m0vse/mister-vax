@@ -261,6 +261,12 @@ fractions with zero exponent, sign inversion, reserved operand entry
 and the different carry rules for moves and negates. Floating memory
 operands and the optional FP750 arithmetic path remain open.
 
+MPRCHM pp.855–859 and 875–876 route MFPR and MTPR through the
+shared SELECT.IPR subroutine. The tests read, replace and read back
+each of KSP, ESP, SSP, USP and ISP on both the kernel and interrupt
+stacks. Only the active KSP or ISP aliases R14. Tests check all five
+saved slots after every write.
+
 The ASTLVL register round-trip covers levels 0–4, source masking,
 MFPR extraction and condition codes (MPRCHM pp.860,865,876,879).
 Levels 5–7 still need the reserved operand path. The arithmetic

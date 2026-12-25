@@ -255,21 +255,28 @@ def ipr_program(u):
         0x148: u(1, 0x25, data=0x33 << 3, alp=0x3e4, rot=0x16, but=1),
         0x221: u(0, 0x2e, data=(0x31 << 3) | 2, spw=1, size=3, alp=0x370,
                  rot=0x16, bus=0x1a, but=4),
-        # Select the IPR from MDR. Dispatch directly on the six low bits
-        # since CI only exercises the implemented kernel I/O registers.
-        # The common MFPR path initializes PL to 24 before dispatch
-        # (MPRCHM.MIC p.856). IPL and console paths overwrite it.
-        0xdeb: u(0x39b, lit=1, rot=59, alp=0x364, data=24, size=3),
-        0x398: u(0xdeb, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
+        # MPRCHM pp.855–859,875. Shared SELECT.IPR returns +1 for
+        # saved stacks and page registers, +2 for live SP, +3 for I/O.
+        0x390: u(0xdac, 0x10, msrc=18, spw=2, rot=22, alp=0x124, size=3, data=8, but=30, push=1),
+        0xdac: u(0xdb8, lit=1, msrc=1, rot=0x30, alp=0x138, size=3, data=15, but=0x28),
+        0xdb8: u(0xdbc, lit=1, msrc=1, rot=0x30, alp=0x138, size=3, data=0x3f, but=0x28),
+        0xdbd: u(0xde9, lit=1, msrc=1, rot=0x30, alp=0x100, size=3, data=0x29, but=27),
+        0xdeb: u(0x3, lit=1, rot=0x3b, alp=0x364, size=3, data=24, but=2),
+        0x398: u(0xdac, 0x10, msrc=18, spw=2, rot=22, alp=0x124, size=3, data=8, but=30, push=1),
+        0xde9: u(0xded, lit=1, msrc=1, rot=0x30, alp=0x100, size=3, data=0x37, but=27),
+        0xded: u(0x3, lit=1, rot=0x3b, alp=0x364, size=3, data=24, but=2),
+        0xdb9: u(0xdc0, msrc=29, rot=22, alp=0x3e4, size=3, data=8, but=0x2e),
+        0xdc0: u(0x1, msrc=2, spw=3, rot=22, alp=0x3e4, size=3, data=0x190, but=2),
+        0x399: u(0xda6, 0x27, alp=0x364, size=3),
+        0x391: u(0xdb6, msrc=29, rot=22, alp=0x3e4, size=3, data=8, but=0x2e),
+        0x393: u(0xd9d, msrc=1, spw=3, alp=0x3a4, size=3, data=0x1b0),
+        0xda6: u(0xe59, msrc=12, rot=22, alp=0x124, size=3, but=27),
         0x39b: u(0xe00, 0x27, msrc=1, rot=0x16, alp=0x124, but=8),
         **{base+i: u(dest, op, lit=1, rot=0x34, alp=0x370, data=sel)
            for base,dest,op in ((0xe1c,0xeb0,0x13),(0xe20,0xeb1,0x12))
            for i,sel in enumerate((0x80,0,0x40))},
         0xeb0: u(0xeb2, 0x1f, lit=1, msrc=2, spw=3, rot=0x3d, data=8, alp=0x364),
         0xeb1: u(0xeb2, 0x1e, lit=1, msrc=2, spw=3, rot=0x3d, data=8, alp=0x364),
-        # Index the page table registers through RNUM (MPRCHM.MIC p.856).
-        **{0xe00+i: u(0xe58, msrc=29, data=8, rot=22, alp=0x3e4) for i in range(8,14)},
-        0xe58: u(0xe59, msrc=2, spw=3, data=50<<3, rot=22, alp=0x3e4),
         0xe25: u(0xeb3, 0x34, lit=1, rot=50, alp=0x370, data=6, size=3),
         0xeb3: u(0xe98, 0x32, lit=1, msrc=2, spw=3, rot=61, alp=0x364, data=4, size=3),
         0xe38: u(0xeb4, 0x34, lit=1, rot=50, alp=0x370),
@@ -300,10 +307,7 @@ def ipr_program(u):
         0xe79: u(0x7e8, alp=0x364, bus=3, but=11),
         0x7e8: u(0xe78, lit=1, msrc=1, spw=3, rot=48, alp=0x100, data=1, bus=3, but=41),
         0xe78: u(0x17d9, misc=20, msrc=12, rot=22, alp=0x124, but=27),
-        0x390: u(0x393, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
-        # Page register path, MPRCHM.MIC pp.858–864. Use the same
-        # RNUM setup for all kernel writes in this synthetic dispatch.
-        0x393: u(0xdb6, msrc=29, rot=22, alp=0x3e4, data=8, size=3, but=46),
+        # Page register path, MPRCHM.MIC pp.858–864.
         0xdc8: u(0xdc4, spw=2, data=40<<3, alp=0x2c7, size=3, but=14),
         0xdca: u(0xdf0, spw=2, data=42<<3, alp=0x2d7, size=3, but=14),
         0xdcc: u(0xe30, spw=2, data=44<<3, alp=0x2d7, size=3, but=14),
@@ -391,6 +395,13 @@ def ipr_program(u):
         0xdd0: u(0xe68, spw=2, alp=0x2c7, size=3, data=0x128, but=14),
         0xe68: u(0x17d9, msrc=12, rot=22, alp=0x124, size=3, but=27, misc=20),
         0xe10: u(0xe59, msrc=2, spw=3, rot=22, alp=0x3e4, size=3, data=0x128),
+        0xdc1: u(0x2, msrc=2, spw=3, rot=22, alp=0x3e4, size=3, data=0xf0, but=2),
+        0xdc3: u(0xdbb, 0x10, alp=0x364, size=3, but=30),
+        0xdbb: u(0xdc0, msrc=1, rot=22, alp=0x124, size=3, but=0x28),
+        0xdbf: u(0xdc0, lit=1, msrc=1, rot=0x30, alp=0x100, size=3, data=4, but=0x28),
+        0x392: u(0xe78, spw=2, alp=0x2c7, size=3, data=0xf0),
+        0xdb7: u(0xe78, spw=2, alp=0x2c7, size=3, data=0x190),
+        0x39a: u(0xda6, 0x27, alp=0x364, size=3),
         0xdd3: u(0xdb0, lit=1, msrc=1, spw=3, rot=0x30, alp=0x120, size=3, data=7),
         0xdb0: u(0xdc7, lit=1, msrc=1, rot=0x30, alp=0x110, size=3, data=3, but=8),
         0xdc7: u(0xe78, 0x38, msrc=1, rot=14, alp=0x370),

@@ -1749,7 +1749,14 @@ module arithmetic_tb;
             for(n=0;n<3000 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1 || cpu.present!==1)
                     $fatal(1,"MTPR %h at %h",ipr,address);
-                if(ipr=='h19 && commit && !cpu.driven && address!='hfbf) $fatal(1,"timer undriven %h",address);
+                // SELECT.IPR (p.856) returns with PL loaded directly
+                // from the literal. That cycle does not drive WBUS.
+                if(ipr=='h19 && commit) begin
+                    if(address=='h393 && cpu.flow.position!==24)
+                        $fatal(1,"timer dispatch PL %h",cpu.flow.position);
+                    if(!cpu.driven && address!='hfbf && address!='hdeb)
+                        $fatal(1,"timer undriven %h",address);
+                end
                 if(ipr=='h3f && address=='h17fc && cpu.va!==value) $fatal(1,"TBCK VA %h",cpu.va);
                 if(cpu.io_init) resets=resets+1;
                 if(cpu.clear_cache) begin
@@ -1884,6 +1891,34 @@ module arithmetic_tb;
                 $fatal(1,"console vector %h VA %h IPL %h pending %b",address,
                        cpu.va,cpu.scratch[8],cpu.console_irq);
             cpu.scratch[14]=0; rx_valid=0;
+        end
+    endtask
+    task stack_register(input [7:0] ipr, input bit on_isp);
+        integer n,slot;
+        reg active;
+        begin
+            reset=1; tick(); reset=0;
+            // MFPR #ipr,R2 / MTPR R1,#ipr / MFPR #ipr,R3 / HALT
+            ram[0]='h44440000; ram[1]={16'hda52,ipr,8'hdb};
+            ram[2]={ipr,8'hdb,ipr,8'h51}; ram[3]='h53;
+            cpu.scratch[25]='h7ffb0200;
+            cpu.scratch[38]='h800;
+            for(slot=0;slot<=4;slot=slot+1) cpu.scratch[40+slot]=256+32*slot;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=on_isp;
+            active=ipr==(on_isp ? 4 : 0);
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"stack IPR %h at %h",ipr,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==15 || cpu.scratch[26]!==(active ? 2048 : 256+32*ipr) ||
+               cpu.scratch[27]!=='h7ffb0200 || cpu.scratch[38]!==(active ? 'h7ffb0200 : 2048))
+                $fatal(1,"stack IPR %h IS %b PC %h old %h new %h SP %h",
+                       ipr,on_isp,pc,cpu.scratch[26],cpu.scratch[27],cpu.scratch[38]);
+            for(slot=0;slot<=4;slot=slot+1)
+                if(cpu.scratch[40+slot]!==(!active && slot==ipr ? 'h7ffb0200 : 256+32*slot))
+                    $fatal(1,"stack IPR %h IS %b saved slot %d = %h",ipr,on_isp,slot,cpu.scratch[40+slot]);
         end
     endtask
     task ast_register(input [31:0] value);
@@ -2120,7 +2155,11 @@ module arithmetic_tb;
         end
         $display("PASS BISPSW and BICPSW masks, controls, NZVC and reserved operand entry");
         rotate_indexed(0); rotate_indexed(1); rotate_indexed(31); rotate_indexed(33);
-        for(i=0;i<=4;i=i+1) ast_register(i);
+        for(i=0;i<=4;i=i+1) begin
+            stack_register(i,0); stack_register(i,1);
+            ast_register(i);
+        end
+        $display("PASS MFPR and MTPR KSP, ESP, SSP, USP and ISP on kernel and interrupt stacks");
         ast_register(32'hfffffff9);
         $display("PASS MTPR and MFPR ASTLVL levels 0 through 4 and source masking");
         software_request(0,5,5);

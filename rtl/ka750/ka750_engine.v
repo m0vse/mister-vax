@@ -265,9 +265,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (mdr==12 && q[1:0]==0 && q[31:24]==0) ||
                       (mdr==13 && q[31:22]==0);
     wire ipr_supported = current_mode == 0 &&
-                         (mfpr ? (mdr==19 || (mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h15 || mdr == 32'h10 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
+                         (mfpr ? (mdr<=4 || mdr==19 || (mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h15 || mdr == 32'h10 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
-                          mtpr && ((mdr==19 && q[2:0]<=4) || page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
+                          mtpr && (mdr<=4 || (mdr==19 && q[2:0]<=4) || page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
                                    mdr == 32'h12 || mdr == 32'h14 || (mdr == 32'h15 && q[31:16]==0 && !q[0]) ||
                                    mdr == 32'h18 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && (q==0 || q==64)) ||
@@ -879,7 +879,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       readable(wbus[7:4],bus_op==5'h17 ? 2'b0 : current_mode);
     wire pte_valid = pte_access && wbus[8];
     wire [3:0] probe_status = {hit && allowed && !page_cross,modified && hit && allowed,hit,hit && allowed};
-    assign branch_mask = but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
+    // MPRCHM pp.856,858–859. IPR CHECK selects the stack group
+    // for 0..4. SELECT.IPR20 then checks IS to distinguish live SP
+    // from saved KSP/ISP. Its second use dispatches the actual write.
+    wire stack_ipr = but_code==6'h2e && ms==5'h1d && (mfpr || mtpr) && wbus<=4;
+    assign branch_mask = stack_ipr ? 14'd3 : but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
                          select_ipr ? {12'b0,current_mode} :
                          // IANDE.MIC p.967. DC630 validates the proposed PSL.
                          but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
