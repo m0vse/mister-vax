@@ -453,8 +453,10 @@ header at 26005 and the first data block at 114 into 11C00, then
 executes through 66BA. This path uses width-sensitive INC/DEC,
 deferred ADDL2 and MOVQ to an autoincrement destination (CMT098
 pp.216, 218, 1103 and 1112). The bench checks a further 11 reads
-including the 15 sectors of VAXVMSSYS.PAR at BA, then stops at the
-MTPR instruction at PC 5430. This is
+including the 15 sectors of VAXVMSSYS.PAR at BA. It checks that
+MTPR R0,TBCK at 5430 sets V in physical mode (MPRCHM.MIC pp.862,
+873 and EK-KA750-TD-002 p.2-135), then follows execution to 546D.
+Mapped probes and the subsequent MATCHC at 5471 remain open. This is
 early SYSBOOT execution. VMS startup and installation remain open.
 Addresses and block numbers are hex. Without
 DISK it checks the no-volume ONLINE status. The image stays local.

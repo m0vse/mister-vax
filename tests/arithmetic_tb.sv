@@ -1123,6 +1123,7 @@ module arithmetic_tb;
             for(n=0;n<3000 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1 || cpu.present!==1)
                     $fatal(1,"MTPR %h at %h",ipr,address);
+                if(ipr=='h3f && address=='h17fc && cpu.va!==value) $fatal(1,"TBCK VA %h",cpu.va);
                 if(cpu.io_init) resets=resets+1;
                 if(cpu.clear_cache) begin
                     if(cpu.va!==clears*4) $fatal(1,"cache address %h",cpu.va);
@@ -1131,6 +1132,7 @@ module arithmetic_tb;
                 tick();
             end
             if(address!=='h310 || pc!==9 || stores!=0 || loads!=0 ||
+               (ipr=='h3f && cpu.nzvc[3:1]!=={value[31],~|value,1'b1}) ||
                cpu.nxm!==(ipr=='h26 ? ~value[3] : 1'b1) ||
                resets!=(ipr=='h37 ? 800 : 0) ||
                clears!=((ipr=='h25 && !value[0]) ? 1024 : 0) ||
@@ -1393,6 +1395,8 @@ module arithmetic_tb;
         for(i=8;i<=13;i=i+1) read_base(i);
         read_mapen();
         read_sid();
+        cache_ipr('h3f,0);
+        cache_ipr('h3f,32'h80000000);
         cache_ipr('h37,0);
         $display("PASS MTPR IORESET 400 iterations, 800 IOINIT cycles");
         cache_ipr('h25,'1);

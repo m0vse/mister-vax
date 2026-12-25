@@ -34,6 +34,14 @@ def ipr_program(u):
         0xe59: u(0x140, msrc=2, alp=0x125, rot=0x16, but=6),
         # MTPR IORESET. Hold IOINIT over 400 passes of the interrupt
         # check and decrement pair. No timer interrupt in this fixture.
+        # MPRCHM.MIC pp.862,873. TBCK selects the SET V exit when
+        # the low bit of the probe vector is one.
+        0xe4d: u(0x3f9, msrc=12, rot=22, spw=3, alp=0x3e4, size=3, data=54<<3, but=4),
+        0xdff: u(0x17fb, msrc=12, rot=22, alp=0x124, but=27),
+        0x17fb: u(0x17fc, 0x25, alp=0x3a4, data=(54<<3)|2, size=2),
+        0x17fc: u(0x17de, bus=31, but=30),
+        0x17de: u(0xe4d, msrc=12, rot=22, alp=0x124, but=27),
+        0x17df: u(0xe4d, 7, msrc=12, rot=22, alp=0x124, but=27),
         0xdf7: u(0xe79, lit=1, msrc=1, spw=3, rot=48, alp=0x370, data=400),
         0xe79: u(0x7e8, alp=0x364, bus=3, but=11),
         0x7e8: u(0xe78, lit=1, msrc=1, spw=3, rot=48, alp=0x100, data=1, bus=3, but=41),

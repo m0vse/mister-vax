@@ -850,7 +850,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     disk_block(6,'h11c00,512);
                     disk_block(6,'h11c00,512);
                     while(!(dut.cpu.native && dut.cpu.commit && pc=='h5430)) tick();
-                    $display("PASS SYSBOOT read VAXVMSSYS.PAR and reached PC 5430");
+                    if(dut.cpu.stream[23:0]!==24'h3f50da || dut.cpu.mme)
+                        $fatal(1,"expected physical MTPR R0,TBCK");
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h5433)) tick();
+                    if(dut.cpu.nzvc[1]!==1) $fatal(1,"physical TBCK did not set V");
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h546d)) tick();
+                    $display("PASS SYSBOOT read VAXVMSSYS.PAR, executed TBCK and reached PC 546D");
                 end
             end
             $finish;

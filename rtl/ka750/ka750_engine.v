@@ -200,7 +200,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire ipr_supported = current_mode == 0 &&
                          (mfpr ? ((mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
-                          mtpr && ((mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
+                          mtpr && (mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
                                    mdr == 32'h12 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
@@ -546,8 +546,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 
     // FPS1 uses the action selector in START<1:0> and the independent
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
-    // CMT098 scan pp.79,510-511. BUT/UVCTR=1E. Physical PRB.WR
-    // asserts all four probe bits. Mapped probes require access checks.
+    // CMT098 pp.79,510–511,873. On a physical probe PA asserts
+    // UVCTR bits 3,1,0 (EK-KA750-TD-002 p.2-135). Bit 2 is masked
+    // by the branch base at TBCK. Mapped probes require access checks.
     wire [1:0] rbs_status;
     wire rbs_output = word[77:76]!=3 && (ms==5'h1c || ms==5'h1e);
     assign branch_mask = but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
@@ -655,7 +656,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         // SET V is a control strobe and does not drive WBUS.
-        else if (commit && (ashl || ashq || multiply || divide) && native && word[30:25]==6'h07) nzvc[1] <= 1;
+        else if (commit && (((ashl || ashq || multiply || divide) && native) || mtpr) &&
+                 word[30:25]==6'h07) nzvc[1] <= 1;
         else if (commit && driven) begin
             if (word[30:25] == 0 || word[30:25] == 1) nzvc <= wbus[3:0];
             // CMT098 pp.240–241. Overflow writes the result first and
@@ -726,7 +728,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // uses the ALU to calculate the destination (CMT098 pp.215,217).
             else if (save_sum || (arithmetic && native && (word[70:69]==1 || ir==8'hd8) && word[77:76]==0))
                 nzvc <= {result_sign,math_z,math_v,math_c};
-            else if (mtpr && native && word[32:31] == 2)
+            else if (mtpr && (native || word[30:25]==6'h25) && word[32:31] == 2)
                 nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
             // INTLOG.MIC p.213 sets CCOP2 before OS.WRT1 for memory.
             else if ((native && pushl) || (rotl && word[70:69]==2 && word[57:48]==10'h370))
