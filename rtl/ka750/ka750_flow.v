@@ -143,6 +143,9 @@ module ka750_flow #(
             else branch_mask[1:0] = {alus[0],{1'b0,position}+field_length>32};
             6'h37: if (word[63:58]==6'h39)
                 branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
+            else if (word[63:58]==6'h18)
+                // DEFIN.MIC SRKSTA during BCDSWP examines S<3:0>.
+                branch_mask[1:0] = {|mbus[27:24],mbus[27:24]!=11 && mbus[27:24]!=13};
             else if (word[63:58]==6'h29)
                 branch_mask[1] = position==0;
             else if (word[63:58]==6'h2d)

@@ -466,9 +466,16 @@ significant digit in R2 on return to 1093. The next check covers
 the dividend read at 54F7, the 16-byte stack workspace at 45C4
 and quotient setup at 130F. The processor then divides packed 3C
 by 3C. The bench verifies the resulting 1C at 54F9, R0–R5, NZVC,
-FPD and restored SP on dispatch of INCL at 548D. The local extended run
+FPD and restored SP on dispatch of INCL at 548D. Include EDIT.MIC
+pp.819–824, 836–837 and 841–846 for EDITPC at 5493. The pattern
+91 00 moves one digit and ends the edit. The bench checks ASCII 33
+at 54F9, R0–R5, NZVC, FPD and SP at 549E. CI exercises the same
+pattern with both signs of digits 0–9 on all four byte lanes. Other
+patterns and multi-digit edits remain unverified. The local extended run
 uses one reconstructed word at 13C0 from RNUM_D_ZLIT0 and SET FLAG0
-because that line of the p.791 scan is faint.
+because that line of the p.791 scan is faint. At 164E the indistinct
+ALU field on p.846 is resolved using ANDNOT in the symbolic listing
+and parity. The next unimplemented dispatch is CRC at 54A6.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

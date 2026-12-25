@@ -237,3 +237,91 @@ def decimal_program(u):
         0x138f: u(0x1349, spw=2, rot=22, alp=0x370, misc=28, size=3, data=144),
         0x1349: u(0x3f9, spw=2, rot=22, alp=0x370, size=3, data=128, but=4),
     }
+
+
+def edit_program(u):
+    """Exercise the MOVE 1 and END paths with a one-digit source."""
+    def step(target, **kw):
+        return u(target, alp=0x364, size=3, **kw)
+
+    def read(target, src, dest, size=3, **kw):
+        return u(target, alp=0x124, rot=22, msrc=src, spw=2,
+                 size=size, data=8*dest, **kw)
+
+    def imm(target, temp, value, alu=0x370, **kw):
+        return u(target, lit=1, rot=48, msrc=temp, spw=3,
+                 alp=alu, data=value, size=3, **kw)
+
+    def compare(target, value):
+        return u(target, lit=1, rot=48, alp=0x100, data=value, size=2, but=45)
+
+    def inc(target, dest, **kw):
+        return u(target, op=37, rot=28, alp=0x3d0, data=8*dest, spw=2, **kw)
+
+    return {
+        # Count and three addresses. Preserve the instruction stream in M2.
+        0x3c1: u(0x14e8, alp=0x1f8, rot=48, msrc=18, size=1, data=31, lit=1, but=40),
+        0x14e9: u(0x120, alp=0x1e4, rot=22, msrc=18, spw=2, size=1, data=8, but=6),
+        0x2bc: imm(0x120, 12, 0, push=1, but=6),
+        0x2bd: u(0x120, alp=0x3a4, msrc=2, spw=3, data=432, size=3, push=1, but=6),
+        0x2be: u(0x14e4, alp=0x3d8, rot=22, msrc=3, spw=3, data=8, size=3),
+        0x14e4: u(0x14f0, op=37, alp=16, msrc=3, data=16, size=3),
+        0x14f0: read(0x1505, 18, 3, size=0, bus=16),
+        0x1505: u(0x1508, alp=0x370, rot=14, msrc=18, spw=2, data=32),
+        0x1508: u(0x1510, op=37, alp=36, msrc=2, data=432, size=3),
+        0x1510: u(0x14ea, alp=0x3e4, rot=22, size=3, data=8, but=9),
+        0x14eb: u(0x1518, alp=0x110, rot=57, msrc=2, spw=2, data=136, size=3),
+        0x1518: read(0x152e, 1, 16),
+        0x152e: read(0x154a, 3, 21),
+        # Select sign, establish fill and save PC before scanning the pattern.
+        0x154a: imm(0x1556, 2, 32),
+        0x1556: step(0x1506, rot=24, msrc=4, but=55, misc=10),
+        0x1506: imm(0x1566, 3, 12, op=5, misc=11),
+        0x1507: imm(0x1558, 3, 4, op=5),
+        0x1558: u(0x1573, alp=0x124, rot=54, msrc=2, spw=3, data=32, lit=1, size=3),
+        0x1566: u(0x1573, alp=0x124, rot=54, msrc=2, spw=3, data=45, lit=1, size=3),
+        0x1573: read(0x157a, 2, 18),
+        0x157a: read(0x157e, 26, 2, misc=29),
+        0x157e: u(0x158b, op=36, alp=0x2c7, spw=2, data=152, size=3),
+        0x158b: step(0x14e2, op=4, msrc=8, spw=3),
+        0x14e2: u(0x14e0, op=7, alp=0x1e4, rot=22, msrc=23, spw=2, data=7, but=44),
+        0x14e0: u(0x14fb, alp=0x370, rot=9, size=3, but=8),
+        0x14fb: compare(0x1509, 5),
+        0x1509: compare(0x1519, 129),
+        0x150b: u(0x1500, alp=0x3e4, rot=22, size=3, but=8),
+        0x1519: compare(0x1529, 176),
+        0x152b: u(0x150f, alp=0x3e4, rot=22, msrc=3, spw=3, size=3, but=8),
+        0x151f: imm(0x151c, 3, 15, 0x120, but=40),
+        # Fetch high nibble, choose fill or ASCII digit, store and loop.
+        0x151c: step(0x1531),
+        0x1531: step(0x15f2, push=1),
+        0x15f2: u(0x1588, alp=0x3c0, rot=22, msrc=10, spw=3, data=128, size=2, but=45),
+        0x1588: u(0x1526, alp=0x3d0, rot=57, spw=2, data=128, size=3, but=9),
+        0x1526: inc(0x14e3, 17),
+        0x14e3: u(0x15f6, bus=16, alp=0x364, rot=59, data=4, lit=1),
+        0x15f6: u(0x1562, op=7, alp=0x370, rot=5, msrc=18, spw=2, size=3, data=43, but=44),
+        0x1562: imm(1, 5, 15, 0x120, but=2),
+        0x1532: u(0x1550, alp=0x120, rot=48, msrc=5, push=1, data=15, lit=1, size=3, but=40),
+        0x1550: imm(0x15d2, 8, 1, 0x124, misc=8),
+        0x1551: step(0x1560, but=16),
+        0x15d2: u(0x1561, op=5, alp=0x138, rot=28, msrc=8, spw=3, size=2, misc=2),
+        0x1560: u(0x1606, alp=0x3e4, rot=22, msrc=5, spw=3, data=144, size=3),
+        0x1561: imm(0x1606, 5, 48, 0x110),
+        0x1606: u(0x14f2, op=37, alp=0x3e4, rot=22, data=168, size=3),
+        0x14f2: u(0x1570, op=46, bus=24, alp=0x124, rot=22, msrc=5, but=11),
+        0x1570: inc(1, 21, but=2),
+        0x1533: imm(0x1530, 3, 1, 0x100, but=41),
+        0x1530: step(0x14e2),
+        # Restore source, pattern address and instruction stream.
+        0x1500: step(0x1633),
+        0x1633: u(0x1578, alp=0x3e4, rot=22, data=128, size=3, but=40),
+        0x1579: read(0x1636, 1, 16),
+        0x1636: u(0x163b, alp=0x370, rot=22, spw=2, data=144, size=3),
+        0x163b: u(0x1642, alp=24, msrc=1, spw=3, data=432, size=3),
+        0x1642: u(0x1646, alp=48, msrc=1, spw=2, data=136, size=3),
+        0x1646: u(0x164a, alp=0x110, rot=57, msrc=26, spw=2, data=152, size=3),
+        0x164a: u(0x164e, op=36, alp=36, msrc=2, data=432, size=3, misc=28),
+        0x164e: imm(0x150a, 8, 8, 0x138, but=18),
+        0x150e: u(0x150a, op=0, alp=0x138, rot=50, msrc=8, data=8, lit=1, size=3),
+        0x150a: u(0x3f9, alp=0x370, rot=22, spw=2, data=160, size=3, but=4),
+    }

@@ -151,8 +151,42 @@ module decimal_tb;
             end
         end
     endtask
+    // EDIT.MIC pp.819–824, 836–837 and 841–846. MOVE one digit,
+    // then END. Check the exit PC after the next two bytes are decoded.
+    task edit_digit(input integer digit, sign, offset);
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h68675638; ram[2]='h69;
+            ram[16][8*offset+:8]=(digit<<4)|sign;
+            ram[24]='h91;
+            expected='ha5a5a5a5; ram[32]=expected;
+            expected[8*offset+:8]=digit==0 ? 32 : 48+digit;
+            cpu.scratch[30]=1; cpu.scratch[31]=64+offset;
+            cpu.scratch[32]=96; cpu.scratch[33]=128+offset;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<500 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"EDITPC at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || cpu.fpd!==0 || ram[32]!==expected ||
+               cpu.nzvc!==(digit==0 ? 4 : sign==13 ? 9 : 1) ||
+               cpu.scratch[24]!==1 || cpu.scratch[25]!==64+offset || cpu.scratch[26]!==0 ||
+               cpu.scratch[27]!==97 || cpu.scratch[28]!==0 || cpu.scratch[29]!==129+offset)
+                $fatal(1,"EDITPC digit %d sign %h PC %h CC %h output %h",digit,sign,pc,cpu.nzvc,ram[32]);
+        end
+    endtask
     integer j,k;
     initial begin
+        for(j=0;j<=9;j=j+1)
+            for(k=0;k<4;k=k+1) begin
+                edit_digit(j,12,k);
+                edit_digit(j,13,k);
+            end
+        $display("PASS EDITPC MOVE 1 and END, signed digits across all byte lanes");
         for(divisor=1;divisor<=9;divisor=divisor+1)
             for(dividend=0;dividend<=9;dividend=dividend+1)
                 for(dividend_sign=12;dividend_sign<=13;dividend_sign=dividend_sign+1) begin

@@ -5,7 +5,7 @@ from pushr_image import pushr_program
 from move_string_image import move_string_program
 from insert_image import insert_program
 from divide_image import divide_program
-from decimal_image import decimal_program
+from decimal_image import decimal_program, edit_program
 from multiply_image import multiply_program
 from string_image import string_program
 from power_image import power_program
@@ -108,6 +108,9 @@ def init_rows():
     program.update(multiply_program(u))
     program.update(divide_program(u))
     program.update(decimal_program(u))
+    edits = edit_program(u)
+    assert not edits.keys() & program.keys()
+    program.update(edits)
     program.update(insert_program(u))
     program.update(move_string_program(u))
     program.update(ipr_program(u))

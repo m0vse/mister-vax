@@ -899,6 +899,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                            dut.cpu.scratch[29]!=='h54f9)
                             $fatal(1,"DIVP quotient %h CC %h SP %h",ram['h54f9>>3][15:8],dut.cpu.nzvc,dut.cpu.scratch[38]);
                         $display("PASS SYSBOOT DIVP 3C / 3C = 1C at 54F9 and restored SP");
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h549e)) tick();
+                        tick();
+                        if(ram['h54f9>>3][15:8]!==8'h33 || dut.cpu.nzvc!==1 || dut.cpu.fpd!==0 ||
+                           dut.cpu.scratch[38]!=='h45d4 || dut.cpu.scratch[24]!==1 ||
+                           dut.cpu.scratch[25]!=='h54f7 || dut.cpu.scratch[26]!==0 ||
+                           dut.cpu.scratch[27]!=='h54fe || dut.cpu.scratch[28]!==0 ||
+                           dut.cpu.scratch[29]!=='h54fa)
+                            $fatal(1,"EDITPC result %h CC %h R1 %h R3 %h R5 %h",ram['h54f9>>3][15:8],
+                                   dut.cpu.nzvc,dut.cpu.scratch[25],dut.cpu.scratch[27],dut.cpu.scratch[29]);
+                        $display("PASS SYSBOOT EDITPC 91 00 packed 3C to ASCII 33 at 54F9");
                     end
                 end
             end

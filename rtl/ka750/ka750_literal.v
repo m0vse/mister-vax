@@ -150,6 +150,9 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:48] == 10'h13c) begin
             // INTLOG.MIC p.210 selects all ones on the shifter for MCOM.
             driven = shift_valid; wbus = ~mbus & shifter;
+        end else if (format_code == 0 && word[57:48] == 10'h018) begin
+            // EDIT.MIC p.846 halves the original source length.
+            driven = 1; wbus = mr_sum >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h318) begin
             driven = shift_valid; wbus = (d + shifter) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h118) begin
@@ -265,6 +268,8 @@ module ka750_literal(
             case (word[57:50])
                 8'h71: begin driven = 1; wbus = shifter; end
                 8'hff: begin driven = 1; wbus = ~rbus & shifter; end
+                8'h7e: begin driven = 1; wbus = (word[63] ? sx : xm) & ~shifter; end
+                8'hf6: begin driven = 1; wbus = (rbus + shifter) >> 1; end
                 8'h79: begin driven = 1; wbus = (word[63] ? sx : xm) | shifter; end
                 8'h7d: begin driven = 1; wbus = (word[63] ? sx : xm) ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
