@@ -878,6 +878,14 @@ bits and inverts NEXT bits 13–6 per PCS18 before parity checking.
 The control bench exercises redirects, explicit PCS addresses 2800–2BFF,
 stalls, trap priority and return to CCS with synthetic data.
 
+The base manual (KA750 TD pp.111,115,126) describes a 13-bit stack
+and a six-bit offset with no carry into bit six. To model PCS retries,
+the RTL saves a separate bank bit per stack entry. The exact board
+storage for this bit has not been verified. In the disk regression
+a mapped BBSSI at 80005AEF takes a translation miss in PCS 2B33.
+Returning to CCS 0B33 instead runs a string routine. The test checks
+the retry at 2B33, lock and unlock of 8000276C, and the following BBCC.
+
 After PCSLOD returns, the ROM reinitializes TU58 and reads block zero.
 The local CON03 test verifies all 11,776 bytes of blocks 10–32 and the
 JMP @(SP)+ handoff to C000. The bootstrap then fills all 128 vectors

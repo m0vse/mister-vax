@@ -55,8 +55,11 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     wire returning = !push && (but_code == 2 || but_code == 3 ||
                                (irdx && ird_count >= 2));
     wire service = enable_uvect || do_service;
-    reg [12:0] stack [0:15];
-    wire [12:0] saved = stack[stack_pointer];
+    // KA750 TD pp.111,115 describes the 13-bit base stack.
+    // A PCS memory operation can itself take a TB miss. Preserve
+    // its store selection alongside the base address for the retry.
+    reg [13:0] stack [0:15];
+    wire [13:0] saved = stack[stack_pointer];
     wire [5:0] offset_sum = saved[5:0] + target[5:0];
     reg [13:0] selected;
     // PCS01 E140/E148 and EK-KA750-TD-002 p.126. The flag
@@ -79,7 +82,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
         else if (decode_ir)
             selected = {3'b000, ird_address};
         else if (returning)
-            selected = {1'b0, saved[12:6], offset_sum};
+            selected = {saved[13:6], offset_sum};
         else if (but_code >= 6)
             selected = target | branch_mask;
 
@@ -96,7 +99,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
             stack_pointer <= 0;
         else if (advance && !external_enable && present) begin
             if (service || push) begin
-                stack[stack_pointer + 4'd1] <= address[12:0];
+                stack[stack_pointer + 4'd1] <= {from_patch,address[12:0]};
                 stack_pointer <= stack_pointer + 4'd1;
             end else if (returning)
                 stack_pointer <= stack_pointer - 4'd1;

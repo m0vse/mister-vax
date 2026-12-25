@@ -1436,6 +1436,25 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(wbus!=='hc41 || dut.cpu.scratch[24]!=='hc3e)
                                         $fatal(1,"VMS indexed INSV %h R0 %h",wbus,dut.cpu.scratch[24]);
                                     $display("PASS VMS signed EXTV and indexed INSV following P0 stores");
+                                    // The PCS version of BBSSI takes a read miss on
+                                    // bit 12. Return +0 must resume 2B33, not 0B33.
+                                    while(!(dut.cpu.trap && address=='h2b33 && pc=='h80005af4)) tick();
+                                    if(dut.cpu.vector_bits!==10 || dut.cpu.va!=='h8000276c)
+                                        $fatal(1,"VMS patched read trap at %h",dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='h1594)) tick();
+                                    tick();
+                                    if(address!=='h2b33) $fatal(1,"VMS resumed at %h",address);
+                                    while(!(dut.memory_read_lock && dut.memory_ready)) tick();
+                                    if(address!=='h2b33 || dut.memory_read_data!=='h01041011)
+                                        $fatal(1,"VMS patched read retry %h data %h",address,dut.memory_read_data);
+                                    while(!(dut.memory_write_unlock && dut.memory_ready)) tick();
+                                    if(address!=='h72e || dut.cpu.va!=='h8000276c ||
+                                       dut.memory_write_data!=='h01041011 || dut.memory_lanes!==15)
+                                        $fatal(1,"VMS lock release %h data %h",address,dut.memory_write_data);
+                                    while(!(dut.cpu.commit && address=='h72d && pc=='h80005afa)) tick();
+                                    if(dut.cpu.va!=='h80002204 || wbus!==0)
+                                        $fatal(1,"VMS following BBCC data %h",wbus);
+                                    $display("PASS VMS BBSSI TB miss returned to PCS 2B33, lock released and BBCC completed");
                                 end
                             end
                         end

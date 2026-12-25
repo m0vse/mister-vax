@@ -20,7 +20,7 @@ module pcs_tb;
         .patch_lookup(fetch),.patch_slices(slices),.patch_redirect(patched),
         .external_enable(1'b0),.external_address(14'b0),.branch_mask(14'b0),
         .ird_address(11'b0),.ird_count(3'b0),.enable_uvect(vector),
-        .do_service(1'b0),.vector_bits(4'h2),.address(micro_pc),.word(word),
+        .do_service(1'b0),.vector_bits(4'ha),.address(micro_pc),.word(word),
         .present(present),.parity_error(parity_error),.but_code(),.stack_pointer());
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
@@ -90,6 +90,15 @@ module pcs_tb;
         run=1; tick(); advance=1; tick();
         if(micro_pc!=='h283f || !present || parity_error || word!==80'h2840)
             $fatal(1,"patch redirect %h %h",micro_pc,word);
+        // Interrupt an instruction in the patch store. The read
+        // miss vector contains a synthetic RETURN +0. The next fetch
+        // must retry the same PCS row, including its high bank bit.
+        vector=1; tick(); vector=0;
+        if(micro_pc!=='h2a || seq.stack_pointer!==1) $fatal(1,"PCS read miss vector");
+        tick();
+        if(micro_pc!=='h283f || word!==80'h2840 || seq.stack_pointer!==0 || parity_error)
+            $fatal(1,"PCS read miss returned to %h",micro_pc);
+        $display("PASS read miss in PCS returned to the original patch address");
         advance=0; repeat(4) tick();
         if(micro_pc!=='h283f || word!==80'h2840) $fatal(1,"unstable PCS");
         advance=1; tick();
@@ -101,7 +110,7 @@ module pcs_tb;
         reset=1; tick(); reset=0; advance=0;
         access(1,'hf08000,'h100000);
         advance=1; vector=1; tick();
-        if(micro_pc!=='h22) $fatal(1,"PCS masked vector");
+        if(micro_pc!=='h2a) $fatal(1,"PCS masked vector");
         $display("PASS active-low redirect, direct PCS fetch, hold, CCS exit and trap priority");
         $display("PASS PCS flag and slice programming, readback, lookup and disable");
         $finish;
