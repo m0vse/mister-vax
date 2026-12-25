@@ -393,10 +393,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       compare_field && but_code == 6 ? mov_source :
                       insert_field && but_code==6 ? (ird_count==1 ? mov_source : mode_offset==13 || register_operand ||
                           mode_offset==5 || ((mode_offset==6 || mode_offset==8) && stream[3:0]!=15)) :
-                      find_bit && but_code == 6 ? register_operand :
-                      // OS.WRT1 displacement destinations (OSR.MIC p.1110).
-                      extract_field && but_code == 6 ? register_operand || mode_offset==1 || mode_offset==6 ||
-                          (mode_offset==4 && stream[3:0]!=15) :
+                      // VFIELD.MIC pp.438–445 uses OS.WRT1 for the
+                      // longword destination, including (SP) at 148.
+                      (find_bit || extract_field) && but_code==6 ? write1_mode || mode_offset==1 :
                       !((convert || mfpr) && but_code == 6) || write1_mode ||
                       (convert && (mov_dest || mode_offset==13));
     wire use_q = (compare_field || case_op) ? 1'b0 : compare ? osr[7:4]!=5 : (ir[0] && !sbwc) || memory_result || (adawi && word[24:20]==5'h1b);

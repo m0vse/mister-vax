@@ -1330,10 +1330,11 @@ reserved-operand entry. The VMS driver adds 00FF to 0001 at 80002D88.
 The EXTZV tests include a displacement destination using OS.WRT1
 (OSR.MIC p.1110) overlapping the first of two source longwords.
 
-The arithmetic bench covers FFS (CMT098 pp.438–439 and 442–443)
-for nonempty register and memory fields through 32 bits, including
-crossing fields and searches with no set bit. The current destination
-must be a register. Zero-length fields remain unsupported.
+The arithmetic bench covers FFS and FFC (CMT098 pp.438–439 and 442–443)
+for register and memory fields through 32 bits, including crossing
+fields and searches with no match. FFS, FFC, EXTV and EXTZV tests
+also check OS.WRT1 absolute, PC-relative, SP-relative, (SP), -(SP)
+and (SP)+ destinations, including SP updates (pp.1110–1111).
 
 The arithmetic bench also exercises signed MULB2, MULW2 and MULL2 with register and memory
 operands, including both signs, zero, minimum integers and overflow.

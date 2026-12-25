@@ -1061,6 +1061,38 @@ module arithmetic_tb;
                 $fatal(1,"MOVQ mem %b PC %h got %h expected %h flags %h",memory_dest,pc,result,data,cpu.nzvc);
         end
     endtask
+    task field_store(input [7:0] op, spec);
+        integer n, end_pc;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={24'h520800,op};
+            ram[2]=spec; ram[3]=0; ram[4]='hfeedface;
+            cpu.scratch[26]='h80; cpu.scratch[38]=16;
+            end_pc=11;
+            case(spec)
+                'h7e: cpu.scratch[38]=20;
+                'haf: begin ram[2]='h06af; end_pc=12; end
+                'hae: begin ram[2]='h04ae; cpu.scratch[38]=12; end_pc=12; end
+                'h9f: begin ram[2]='h109f; end_pc=15; end
+            endcase
+            case(op)
+                'hea: expected=7;
+                'heb: expected=0;
+                'hee: expected='hffffff80;
+                default: expected='h80;
+            endcase
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"field store %h at %h",spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==end_pc || loads!=0 || stores!=1 ||
+               cpu.scratch[38]!==(spec=='h8e ? 20 : spec=='hae ? 12 : 16) ||
+               cpu.nzvc!==(op=='hee ? 9 : op=='hef ? 1 : 0) || ram[4]!==expected)
+                $fatal(1,"field store %h %h PC %h data %h SP %h NZVC %h",op,spec,pc,ram[4],cpu.scratch[38],cpu.nzvc);
+        end
+    endtask
     task find_first(input bit memory_base, input [7:0] pos,size, input [63:0] data, input bit clear_bit=0);
         integer n,expected;
         begin
@@ -2793,6 +2825,11 @@ module arithmetic_tb;
             deferred_field(i[0],i[1],4);
         end
         $display("PASS CMPV/CMPZV PC and GPR displacement deferred, byte through longword");
+        for(i='hea;i<='hef;i=i+1) if(i!='hec && i!='hed) begin
+            field_store(i,'h6e); field_store(i,'h7e); field_store(i,'h8e);
+            field_store(i,'hae); field_store(i,'haf); field_store(i,'h9f);
+        end
+        $display("PASS EXTV, EXTZV, FFS and FFC memory destinations and SP updates");
         deferred_add(); deferred_clear(); crossing_field(0,0); crossing_field(1,0); crossing_field(0,1);
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);
