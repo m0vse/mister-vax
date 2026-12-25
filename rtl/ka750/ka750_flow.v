@@ -92,7 +92,7 @@ module ka750_flow #(
     // IL.EMUL2 / IL.EMUL3, CMT098 p.226. ALKC transfers the
     // carry or borrow from the low half to the signed high half.
     wire add_alkc = word[77:76]==0 && word[63:58]==1 &&
-                    (word[57:48]==10'h210 || word[57:48]==10'h230 || word[57:48]==10'h232);
+                    (word[57:49]==9'h108 || word[57:48]==10'h230 || word[57:48]==10'h232);
     // FLOAT.MIC pp.306,309,329. R[ZERO] overrides the scratchpad
     // read for carry and borrow generation as well as for the sum.
     wire [31:0] alu_r = word[39:34]==6'h36 ? 0 : rbus;
@@ -166,7 +166,7 @@ module ka750_flow #(
             // DEFIN.MIC FRO.FLTZ tests sign and extracted exponent.
             6'h2a: branch_mask[1:0] = {~mbus[15],|wbus};
             // FLOAT.MIC p.422. COUNT OR INT TIMER stops on underflow.
-            6'h2c: if (word[70:69]==1) branch_mask[1] = wbus[31];
+            6'h2c: if (word[70:69]==1) branch_mask[1] = wbus[top_bit];
             6'h0c: branch_mask[0] = step_count == 1;
             6'h12: branch_mask[2] = flag2;
             6'h17: branch_mask[1] = flag1;
@@ -215,6 +215,7 @@ module ka750_flow #(
             6'h2d: if (word[57:48]==10'h100 && (word[63:58]==6'h2c ||
                          (word[77:76]==1 && word[63:58]==6'h30)))
                 branch_mask[1:0] = signed_sub_cc;
+            else if (word[57:48]==10'h3d0 && word[70:69]==1) branch_mask[1] = wbus[top_bit];
             else if (word[57:48]==10'h141 && word[63]) branch_mask[0] = equal_result;
             else if (word[57:48]==10'h120 && word[39:31]==9'hf0) branch_mask[1:0] = alus;
             else if (word[57:48]==10'h3c7) branch_mask[0] = alus[0];

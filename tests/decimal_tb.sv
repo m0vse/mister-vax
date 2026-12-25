@@ -2019,7 +2019,82 @@ module decimal_tb;
                 $fatal(1,"ASHP count %h at %h PC %h result %h NZVC %h",count,address,pc,ram[40],cpu.nzvc);
         end
     endtask
+    task automatic emod_case(input bit dbl, input [31:0] a,b,whole,fraction, input [1:0] mem=0, input [7:0] extension=0, input bit overflow=0);
+        integer j;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]={8'h54,8'h5a,8'h52,dbl ? 8'h74 : 8'h54};
+            ram[2]={16'b0,mem[1]?8'h68:8'h58,mem[0]?8'h66:8'h56}; ram[3]=0;
+            ram[32]=123; ram[40]=234; ram[41]=345; cpu.scratch[34]=extension;
+            cpu.scratch[26]=a; cpu.scratch[27]=0;
+            cpu.scratch[28]=b; cpu.scratch[29]=0;
+            cpu.scratch[30]=mem[0]?128:'h1234; cpu.scratch[32]=mem[1]?160:'h9876; cpu.scratch[33]='h4321;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(j=0;j<1000 && address!=='h310;j=j+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"EMOD at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || (mem[0]?ram[32]:cpu.scratch[30])!==whole ||
+               (mem[1]?ram[40]:cpu.scratch[32])!==fraction || (dbl && (mem[1]?ram[41]:cpu.scratch[33])!==0) ||
+               cpu.nzvc!=={fraction[15],fraction==0,overflow,1'b0})
+                $fatal(1,"EMOD dbl %b at %h PC %h integer %h fraction %h:%h NZVC %h",dbl,address,pc,cpu.scratch[30],cpu.scratch[32],cpu.scratch[33],cpu.nzvc);
+        end
+    endtask
+    task automatic poly_case(input bit dbl,input [7:0] degree,input [31:0] value,expected,
+                             input [31:0] value_lo=0,expected_lo=0);
+        integer j;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]={8'h68,degree,8'h56,dbl ? 8'h75 : 8'h55};
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[30]=value; cpu.scratch[31]=value_lo; cpu.scratch[32]=128;
+            for(j=24;j<28;j=j+1) cpu.scratch[j]='h55550000+j;
+            for(j=32;j<=40;j=j+1) ram[j]=0;
+            ram[32]='h4080; ram[32+(1<<dbl)]='h4100; ram[32+(2<<dbl)]='h4140;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(j=0;j<2400 && address!=='h310 && address!=='hff8;j=j+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"POLY at %h",address);
+                tick();
+            end
+            if(degree>31) begin
+                if(address!=='hff8 || cpu.fpd || cpu.scratch[24]!=='h55550018) $fatal(1,"POLY degree fault");
+            end else if(address!=='h310 || pc!==10 || cpu.fpd!==0 || cpu.scratch[24]!==expected ||
+               (dbl && (cpu.scratch[28]!==0 || cpu.scratch[29]!==0)) || cpu.scratch[25]!==expected_lo || cpu.scratch[26]!==0 || cpu.scratch[27]!==128+((degree+1)*(dbl?8:4)) ||
+               cpu.nzvc!=={expected[15],expected==0,2'b00})
+                $fatal(1,"POLY dbl %b deg %d at %h PC %h R0-3 %h %h %h %h NZVC %h",dbl,degree,address,pc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27],cpu.nzvc);
+        end
+    endtask
     initial begin
+        poly_case(0,0,'h4100,'h4080);
+        poly_case(0,1,'h4100,'h4180);
+        poly_case(0,2,'h4100,'h4230);
+        poly_case(1,0,'h4100,'h4080);
+        poly_case(1,1,'h4100,'h4180);
+        poly_case(1,2,'h4100,'h4230);
+        poly_case(0,1,'hc100,0);
+        poly_case(1,1,'hc100,0);
+        poly_case(0,2,0,'h4140);
+        poly_case(1,2,0,'h4140);
+        poly_case(0,1,'hc140,'hc080);
+        poly_case(1,1,'hc140,'hc080);
+        poly_case(0,32,'h4100,0);
+        poly_case(1,32,'h4100,0);
+        poly_case(1,1,'h4080,'h4140,'h4000,'h2000);
+        emod_case(0,'h40c0,'h4080,1,'h4000);
+        emod_case(1,'h40c0,'h4080,1,'h4000);
+        emod_case(0,'hc0c0,'h4080,-1,'hc000);
+        emod_case(1,'h40c0,'h4100,3,0);
+        emod_case(0,'h4080,0,0,0);
+        emod_case(1,0,'h4080,0,0);
+        emod_case(0,'h4080,'h4080,1,'h3480,0,8'h80);
+        emod_case(1,'h4080,'h4080,1,'h2480,0,8'h80);
+        emod_case(0,'h5000,'h4080,'h80000000,0,0,0,1);
+        emod_case(1,'h5000,'h4080,'h80000000,0,0,0,1);
+        for(n=1;n<=3;n=n+1) begin
+            emod_case(0,'h40c0,'h4080,1,'h4000,n);
+            emod_case(1,'h40c0,'h4080,1,'h4000,n);
+        end
+        $display("PASS POLYF and POLYD degrees, signs, low fraction, reserved operand and EMODF and EMODD split results");
         shift_packed(0,0,16'h3c12,16'h3c12,0);
         shift_packed(1,0,16'h2c01,16'h0c12,0);
         shift_packed(2,0,16'h1d00,16'h0d10,8);
