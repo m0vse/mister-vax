@@ -461,7 +461,10 @@ starting at block 174, every byte at 0200–4FFF, JMP (R5), the loader's
 BRW to 06C8 and the first filename and buffer address on the stack.
 PCSLOD uses JSB (CMT098 p.479) to call the ROM reader. The bench
 checks the repeated directory reads and all 11,264 bytes of PCS750.BIN
-(blocks 152–173) loaded at 08EE. It stops at 4CEE before MTPR to IPL.
+(blocks 152–173) loaded at 08EE. At 4CEE it follows the setup of
+IPL, RXCS and TXCS and the SCBB read. It checks that BISL3 stores
+the machine-check vector 4DC5 at address 3 (SCBB is −1 on power-up,
+CMT098 p.146). It stops before the first PCS access at PC 4D04.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
@@ -489,12 +492,18 @@ Other MOVA source modes are still unsupported.
 
 CMT098 pp.210, 214, 248, 253 and 1110–1111 describe MOVZBL, MOVZWL,
 CLRL and OS.WRT1. Zero-extension sources currently cover registers,
-short literals and immediates. The physical destination path supports
+short literals, immediates and memory via OS.RED. The physical destination path supports
 registers and selected aligned longword modes. MTPR uses the processor
-register selection and output paths on pp.855–856, 858–859, 861,
+register selection and output paths on pp.855–856, 858–861,
 867–869, 871 and 873. CI uses a shorter synthetic dispatch. Kernel writes
-to TXDB (data only), CSTS and CSTD are enabled. Other IPR writes, console
+to TXDB (data only), CSTS, CSTD and IPL are enabled. RXCS and TXCS
+accept the interrupt-disable write of zero. Console interrupts remain
+unimplemented. Other IPR writes, console
 functions and privilege faults stop as unsupported pending trap handling.
+
+BIS2 and BIS3 (CMT098 pp.220 and 247) have register and memory tests
+for byte, word and longword data. BIS3 preserves the result in TEMP1
+across OS.WRT1 while computing the destination address.
 
 The DD polling routines use MFPR (CMT098 scan pp.875–877, 879, 882,
 884), register-base bit branches (pp.464–465), RSB (p.479) and ROTL

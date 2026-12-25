@@ -109,10 +109,12 @@ module arithmetic_tb;
                 tick(); n=n+1;
             end
             wide=op[1] ? {1'b0,lhs&mask[31:0]}-{1'b0,rhs&mask[31:0]} : {1'b0,lhs&mask[31:0]}+{1'b0,rhs&mask[31:0]};
+            if(op[4:0]==8) wide=(lhs|rhs)&mask[31:0];
             if(op==8'hd8) wide=wide+1'b1;
             expected=(original & ~(mask<<(8*offset))) | ((wide[31:0]&mask)<<(8*offset));
             flags={wide[bits-1],(wide[31:0]&mask)==0,
                    (lhs[bits-1]^wide[bits-1]) && (lhs[bits-1]^rhs[bits-1]^!op[1]),wide[bits]};
+            if(op[4:0]==8) flags[1:0]=0;
             if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
                read_traps!=(offset+bits/8>4) || write_traps!=read_traps ||
                {ram[5],ram[4]}!==(memory_dest ? expected : original) ||
@@ -169,6 +171,30 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==(taken ? 11 : 9) || cpu.scratch[26]!==result ||
                cpu.nzvc!=={result[31],result==0,index==32'h80000000,1'b1})
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
+        end
+    endtask
+    task bis_three(input [7:0] op, input bit memory_dest);
+        integer n;
+        reg [31:0] mask, expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={memory_dest ? 8'ha3 : 8'h54,8'h52,8'h01,op};
+            ram[2]=memory_dest ? 4 : 0; ram[3]=0; ram[4]='h12345678;
+            cpu.scratch[26]='h80808080; cpu.scratch[27]=12; cpu.scratch[28]=ram[4];
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=7;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"BIS3 at %h",address);
+                tick(); n=n+1;
+            end
+            mask=32'hffffffff>>(32-(8<<op[6:5]));
+            expected=(32'h12345678 & ~mask) | (32'h80808081 & mask);
+            if(address!=='h310 || pc!==(memory_dest ? 11 : 10) || cpu.nzvc!==9 ||
+               (memory_dest ? ram[4] : cpu.scratch[28])!==expected ||
+               loads!=0 || stores!=memory_dest)
+                $fatal(1,"BIS3 %h PC %h data %h reg %h flags %h",op,pc,ram[4],cpu.scratch[28],cpu.nzvc);
         end
     endtask
     task jsb_return;
@@ -299,6 +325,12 @@ module arithmetic_tb;
     integer i,j,k;
     reg [31:0] values[0:5];
     initial begin
+        for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
+            bis_three(8'h89+(i<<5),j);
+            sized(8'h88+(i<<5),j,0,'h1,'h80808080);
+            sized(8'h88+(i<<5),j,0,0,0);
+        end
+        $display("PASS BIS2/3 byte, word and longword register and memory destinations");
         jsb_return();
         $display("PASS JSB (R2) and RSB through the stack");
         push_address('h9f); push_address('h3f); push_address('hdf);

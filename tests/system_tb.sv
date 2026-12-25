@@ -362,6 +362,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     if(ram[('h8ee+i)>>3][8*((i+6)%8)+:8]!==sector_byte[47*512+i])
                         $fatal(1,"PCS750.BIN byte %d",i);
                 $display("PASS PCS750.BIN 11264 bytes at 08EE, PC 4CEE");
+                while(!(pc=='h4cfa && dut.cpu.native && dut.cpu.commit)) tick();
+                tick();
+                if(dut.cpu.ipl!==30 || dut.cpu.scratch[27]!==dut.cpu.scbb)
+                    $fatal(1,"PCSLOD IPL %h SCBB %h R3 %h",dut.cpu.ipl,dut.cpu.scbb,dut.cpu.scratch[27]);
+                $display("PASS PCSLOD processor register setup");
+                while(!(pc=='h4d04 && dut.cpu.native && dut.cpu.commit)) tick();
+                tick();
+                // CMT098 p.146 sets SCBB to -1 at power-up. SCBB+4
+                // wraps to address 3, crossing the longword boundary.
+                if(dut.cpu.scbb!==32'hffffffff || ram[0][55:24]!=='h4dc5)
+                    $fatal(1,"PCSLOD machine check vector %h SCBB %h",ram[0][55:24],dut.cpu.scbb);
+                $display("PASS PCSLOD installs machine check vector before probing PCS");
             end
             $finish;
         end

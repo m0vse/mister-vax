@@ -414,6 +414,12 @@ def start_program(u):
         0x4b6: u(0x447, 0x2e, spw=2, alp=0x2c7, data=(49<<3)|1, bus=26, size=3),
         0x4b7: u(0x3f9, 0x2e, spw=2, alp=0x2c7, data=(49<<3)|1, bus=26, size=3, but=4),
         0x447: u(0x3f9, 7, data=1, but=4),
+        # BIS2 and BIS3 share the Q path. BIS3 memory saves the
+        # computed result while OS.WRT1 resolves the effective address.
+        0x27f: u(0x3f9, msrc=18, spw=1, size=3, data=(51<<3)|2, alp=0x24, but=4),
+        0x28b: u(0x3f9, 0x2e, msrc=18, spw=1, size=3, data=(49<<3)|2, alp=0xa4, bus=26, but=4),
+        0xaf: u(0x140, msrc=18, spw=2, size=3, data=10, alp=0xa4, but=0x18, push=1),
+        0xb0: u(0x3f9, 0x2e, msrc=1, size=3, rot=22, alp=0x124, bus=24, but=4),
         # EXTZV memory base, one aligned read, register destination.
         0x20f: u(0x17e8, msrc=18, misc=8, rot=0x2d, alp=0x166, data=54<<3, but=0x37, push=1, size=3),
         0x210: u(0x3f9, 0x2e, msrc=2, spw=2, size=3, data=(49<<3)|2, rot=22, alp=0x124, bus=26, but=4),

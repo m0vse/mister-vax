@@ -63,8 +63,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.RED twice. The second source moves the first from MDR to Q.
     // ADD/SUB byte, word and longword. A memory modify operand
     // reaches the same MDR +/- Q final operation as a third operand.
+    // CMT098 pp.220 and 247. BIS2 uses the same modify cycle as ADD2.
+    function automatic is_bis(input [7:0] opcode);
+        is_bis = opcode[7] && opcode[6:5]!=3 && opcode[4:1]==4'h4;
+    endfunction
+    wire bis = is_bis(ir);
     function automatic integer_math(input [7:0] opcode);
-        integer_math = (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
+        integer_math = is_bis(opcode) || (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
     endfunction
     function automatic is_compare(input [7:0] opcode);
         is_compare = opcode==8'h91 || opcode==8'hb1 || opcode==8'hd1;
@@ -121,7 +126,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire destination_load = irdx && !jump && !pushl && !low_branch && !clear_op && !movz && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || extzv || rotl || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
+    wire write1_mode = mode_offset == 0 ? mov_dest :
+                       mode_offset >= 4 && mode_offset <= 8 && mov_dest;
     wire arithmetic_load = second_source ? mov_source : memory_result ||
+                           (bis && ir[0] && write1_mode) ||
                            (modify ? (mode_offset==1 || (mode_offset>=4 && mode_offset<=8)) && mov_dest :
                                      register_operand);
     // MOVZ consumes the destination via LOD INC BRA at 01DE.
@@ -130,11 +138,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // retired. Other registers, TXDB functions and privilege traps are open.
     wire select_ipr = but_code == 6'h1e && word[30:25] == 6'h10;
     wire ipr_supported = current_mode == 0 &&
-                         (mfpr ? ((mdr >= 32'h1c && mdr <= 32'h1e) ||
+                         (mfpr ? (mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
-                          mtpr && ((mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
-    wire write1_mode = mode_offset == 0 ? mov_dest :
-                       mode_offset >= 4 && mode_offset <= 8 && mov_dest;
+                          mtpr && (mdr == 32'h12 ||
+                                   ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
+                                   (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
     wire invalid_bit = bit_branch && but_code == 6'h28 && ms == 18 && |mdr[31:5];
     // OS.ADD is implemented for relative, displacement and deferred
@@ -164,7 +172,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (ashl || extzv) && but_code == 6 ? register_operand :
                       !((movz || mfpr) && but_code == 6) || write1_mode;
     wire use_q = compare ? osr[7:4]!=5 : ir[0] || memory_result;
-    wire [10:0] math_target = ir == 8'hd8 ? (use_q ? 11'h231 : 11'h22e) :
+    wire [10:0] math_target = bis ? (ir[0] && !register_operand ? 11'h0af :
+                                          use_q ? 11'h28b : 11'h27f) :
+                                      ir == 8'hd8 ? (use_q ? 11'h231 : 11'h22e) :
                                       ir[1] ? (use_q ? 11'h25b : 11'h251) :
                                       (use_q ? 11'h23d : 11'h237);
     wire [10:0] next_operand = jump ? (ir[0] ? 11'h396 : 11'h3a4) :
@@ -474,6 +484,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 nzvc <= {lhs_sign != rhs_sign ? rhs_sign : result_sign,
                          math_z,1'b0,lhs_sign != rhs_sign ? lhs_sign : result_sign};
             end
+            else if (bis && (word[57:48]==10'h0a4 || word[57:48]==10'h024) &&
+                     word[32:31]==2 && word[70:69]!=0)
+                nzvc[3:1] <= {result_sign,math_z,1'b0};
             else if (arithmetic && native && (word[70:69]==1 || ir==8'hd8) && word[77:76]==0)
                 nzvc <= {result_sign,math_z,math_v,math_c};
             else if (mtpr && native && word[32:31] == 2)
