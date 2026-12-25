@@ -103,7 +103,6 @@ def init_rows():
     program.update(power_program(u))
     program.update(xb_program(u))
     program.update(start_program(u))
-    program.update(pushr_program(u))
     program.update(string_program(u))
     program.update(multiply_program(u))
     program.update(divide_program(u))
@@ -276,6 +275,10 @@ def init_rows():
     restart = crc_restart(u)
     assert not restart.keys() & program.keys()
     program.update(restart)
+    pushr = pushr_program(u)
+    overlap = pushr.keys() & program.keys()
+    assert not overlap, sorted(map(hex, overlap))
+    program.update(pushr)
     emit_rows(program)
 
 
