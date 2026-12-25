@@ -23,6 +23,10 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
     output wire [13:0] sd_buff_addr
 );
     assign buttons=0;
+    // Model the registered HPS status output. Do not drive an output port
+    // hierarchically from the test coroutine.
+    reg [127:0] requested=0;
+    always @(posedge clk_sys) status<=requested;
     reg [7:0] tape[0:262143];
     integer sectors=0;
     reg [8:0] block_no,offset=0;
@@ -167,18 +171,17 @@ module mister_tb;
         // In both secure positions INIT has no effect. OFF holds the
         // processor in reset even when the button is released.
         for(integer k=0;k<5;k=k+1) begin
-            dut.hps_io.status[9:7]=k;
-            dut.hps_io.status[0]=1;
-            @(negedge clk);
-            if(dut.secure!==(k==1 || k==4) || dut.cpu_reset===dut.secure)
-                $fatal(1,"key %d INIT",k);
-            dut.hps_io.status[0]=0;
-            @(negedge clk);
-            if(dut.cpu_reset!==(k==2)) $fatal(1,"key %d OFF",k);
+            dut.hps_io.requested={118'b0,k[2:0],7'd1};
+            repeat(2) @(negedge clk);
+            if(dut.secure!==(k==1 || k==4) || dut.source[9]!==!(k==1 || k==4))
+                $fatal(1,"key %d INIT status=%h secure=%b reset=%b",k,dut.status[9:0],dut.secure,dut.source[9]);
+            dut.hps_io.requested[0]=0;
+            repeat(2) @(negedge clk);
+            if(dut.source[9]!==(k==2)) $fatal(1,"key %d OFF",k);
         end
-        dut.hps_io.status[9:7]=0;
+        dut.hps_io.requested[9:7]=0;
         if($test$plusargs("warm") || $test$plusargs("rh") || $test$plusargs("rb")) begin
-            dut.hps_io.status[5:4]=$test$plusargs("rb") ? 3 : 2;
+            dut.hps_io.requested[5:4]=$test$plusargs("rb") ? 3 : 2;
             // Self pointer zero, restart PC 400, zero checksum and warm flag.
             if($test$plusargs("warm")) ram[0]=64'h0000040000000000;
             reset=0;
@@ -227,10 +230,10 @@ module mister_tb;
             dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
             @(negedge clk);
             dut.hps_io.img_mounted=0;
-            dut.hps_io.status[4]=auto_boot;
-            dut.hps_io.status[0]=1;
+            dut.hps_io.requested[4]=auto_boot;
+            dut.hps_io.requested[0]=1;
             repeat(4) @(negedge clk);
-            dut.hps_io.status[0]=0;
+            dut.hps_io.requested[0]=0;
             if(!auto_boot) begin
                 wait(n==N+$bits(PROMPT)/8);
                 if(flags) command("B/800",3);
