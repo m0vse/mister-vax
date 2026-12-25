@@ -57,6 +57,7 @@ module ka750_literal(
             6'h00: shifter = field_pair[{1'b0,position} +: 32] & extract_mask;
             6'h01: shifter = mm[{1'b0,position} +: 32] & extract_mask;
             6'h02: shifter = rr[{1'b0,position} +: 32] & extract_mask;
+            6'h06: shifter = rr[{1'b0,position} +: 32];
             6'h05: shifter = mm[{1'b0,position} +: 32];
             6'h07: shifter = field_pair[{1'b0,field_length[4:0]} +: 32];
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};

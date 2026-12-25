@@ -10,6 +10,7 @@ module ka750_uda_port #(parameter [7:0] VERSION=0) (
     output wire dma, dma_write,
     output reg [17:0] dma_address,
     input wire dma_done, dma_fault,
+    input wire [10:0] port_error,
     output wire running, poll, init_irq,
     output wire [8:0] vector,
     output reg [17:0] ring_base,
@@ -95,6 +96,10 @@ module ka750_uda_port #(parameter [7:0] VERSION=0) (
                 end
             end
             STEP4: if(sa_write && sa[0]) state <= RUN;
+            RUN: if(port_error!=0) begin
+                error_code <= port_error;
+                state <= ERROR;
+            end
             WRAP: if(sa_write) echo <= sa;
             default: ;
         endcase

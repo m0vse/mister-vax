@@ -412,7 +412,7 @@ module arithmetic_tb;
                 $fatal(1,"quad clear %b stack %b PC %h flags %h",clear,stack_dest,pc,cpu.nzvc);
         end
     endtask
-    task move_quad(input bit memory_dest, input [1:0] source_mode, input [63:0] data);
+    task move_quad(input bit memory_dest, input [2:0] source_mode, input [63:0] data);
         integer n;
         reg [63:0] result;
         begin
@@ -421,6 +421,16 @@ module arithmetic_tb;
             ram[0]='h44440000;
             ram[1]={memory_dest ? 8'haf : 8'h52,8'd9,8'haf,8'h7d};
             ram[2]=memory_dest ? 15 : 0; ram[3]=0;
+            if(source_mode==7) begin
+                // MOVQ 9(PC),-(SP)
+                ram[1][31:24]='h7e;
+                ram[2]=0; cpu.scratch[38]=32;
+            end
+            if(source_mode==5) begin
+                ram[1]=memory_dest ? 32'h10af607d : 32'h0052607d;
+                ram[2]=0;
+                cpu.scratch[24]=16;
+            end
             if(source_mode==3) begin
                 // MOVQ (R0)+,R2 or (R0)+,16(PC)
                 ram[1]=memory_dest ? 32'h10af807d : 32'h0052807d;
@@ -453,6 +463,8 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==(10+memory_dest-source_mode[0]) ||
                cpu.nzvc!=={data[63],~|data,2'b01} || result!==data ||
                stores!=(memory_dest ? 2 : 0) || loads!=(source_mode==1 ? 0 : 2) || {ram[5],ram[4]}!==data ||
+               (source_mode==7 && cpu.scratch[38]!==24) ||
+               (source_mode==5 && cpu.scratch[24]!==16) ||
                (source_mode==3 && cpu.scratch[24]!==24) ||
                (source_mode==1 && {cpu.scratch[29],cpu.scratch[28]}!==data))
                 $fatal(1,"MOVQ mem %b PC %h got %h expected %h flags %h",memory_dest,pc,result,data,cpu.nzvc);
@@ -579,16 +591,17 @@ module arithmetic_tb;
                 $fatal(1,"op %h PC %h data %h expected %h R4 %h flags %h",op,pc,ram[4],expected,cpu.scratch[28],cpu.nzvc);
         end
     endtask
-    task insert_bits(input [7:0] pos,size);
+    task insert_bits(input [7:0] pos,size, input bit reg_dest=0);
         integer n,refs;
         reg [63:0] mask,expected;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
             ram[1]={size,pos,8'h50,8'hf0};
-            ram[2]='h62; ram[3]=0;
+            ram[2]=reg_dest ? 'h52 : 'h62; ram[3]=0;
             {ram[5],ram[4]}=64'h76543210_fedcba98;
             cpu.scratch[24]='h6c3f87a5; cpu.scratch[26]=16;
+            if(reg_dest) {cpu.scratch[27],cpu.scratch[26]}={ram[5],ram[4]};
             mask=((64'd1<<size)-1)<<pos;
             expected=({ram[5],ram[4]}&~mask) | ((64'h6c3f87a5<<pos)&mask);
             refs=pos+size>32 ? 2 : 1;
@@ -600,9 +613,9 @@ module arithmetic_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"INSV at %h",address);
                 tick();
             end
-            if(address!=='h310 || pc!==11 || cpu.nzvc!==4'hb || loads!=refs || stores!=refs ||
-               {ram[5],ram[4]}!==expected)
-                $fatal(1,"INSV pos %d size %d PC %h got %h expected %h flags %h",pos,size,pc,{ram[5],ram[4]},expected,cpu.nzvc);
+            if(address!=='h310 || pc!==11 || cpu.nzvc!==4'hb || loads!=(reg_dest ? 0 : refs) || stores!=loads ||
+               (reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]})!==expected)
+                $fatal(1,"INSV pos %d size %d PC %h got %h expected %h flags %h",pos,size,pc,reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]},expected,cpu.nzvc);
         end
     endtask
     task indexed_deferred(input bit store);
@@ -782,12 +795,30 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==13 || loads!=2 || stores!=0) $fatal(1,"deferred BBS PC %h",pc);
         end
     endtask
-    task push_address(input [7:0] op);
+    task auto_address(input [7:0] op, input integer step);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={step<0 ? 24'h005572 : 24'h005582,op}; ram[2]=0; ram[3]=0;
+            cpu.scratch[26]='h50000; cpu.scratch[29]=0;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<80 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported) $fatal(1,"auto MOVA at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || loads || stores ||
+               cpu.scratch[26]!=='h50000+step || cpu.scratch[29]!==('h50000+(step<0 ? step : 0)))
+                $fatal(1,"auto MOVA %h source %h dst %h",op,cpu.scratch[26],cpu.scratch[29]);
+        end
+    endtask
+    task push_address(input [7:0] op, input bit deferred=0);
         integer n;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]={16'hfff4,8'hcf,op}; ram[2]=0; ram[3]=0; ram[4]=0;
+            ram[1]=deferred ? {16'h0004,8'hbc,op} : {16'hfff4,8'hcf,op};
+            ram[2]=0; ram[3]=0; ram[4]='hfffffffc;
+            cpu.scratch[36]=12;
             cpu.scratch[38]=20;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=7;
@@ -796,8 +827,8 @@ module arithmetic_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"PUSHA at %h",address);
                 tick(); n=n+1;
             end
-            if(address!=='h310 || pc!==10 || cpu.nzvc!==9 || cpu.scratch[38]!==16 ||
-               ram[4]!==32'hfffffffc || loads!=0 || stores!=1)
+            if(address!=='h310 || pc!==(deferred ? 9 : 10) || cpu.nzvc!==9 || cpu.scratch[38]!==16 ||
+               ram[4]!==32'hfffffffc || loads!=deferred || stores!=1)
                 $fatal(1,"PUSHA %h PC %h SP %h data %h flags %h",op,pc,cpu.scratch[38],ram[4],cpu.nzvc);
         end
     endtask
@@ -1013,6 +1044,27 @@ module arithmetic_tb;
                        address,clears,cpu.cache_disabled,{cpu.bus_error,cpu.tb_error});
         end
     endtask
+    task read_base(input [7:0] number);
+        integer n;
+        reg [31:0] value;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]={16'h0051,number,8'hdb}; ram[2]=0; ram[3]=0;
+            value=32'h13240+number*512;
+            cpu.scratch[40+number]=value;
+            cpu.scratch[25]='1;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<80 && address!=='h310;n=n+1) begin
+                if($test$plusargs("ipr") && commit)
+                    $display("IPR %h RNUM %h MDR %h WB %h",address,cpu.rnum,cpu.mdr,wbus);
+                if(parity_error || unsupported || !cpu.present) $fatal(1,"IPR %h at %h",number,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || cpu.scratch[25]!==value)
+                $fatal(1,"MFPR %h PC %h R1 %h expected %h",number,pc,cpu.scratch[25],value);
+            cpu.scratch[40+number]=0;
+        end
+    endtask
     task read_mapen;
         integer n;
         begin
@@ -1096,6 +1148,7 @@ module arithmetic_tb;
         end
         $display("PASS BITB/W/L register and memory, carry preserved");
         for(i=0;i<2;i=i+1) begin
+            move_quad(i[0],5,64'h899abcde_12345678);
             move_quad(i[0],3,64'h12345678_87654321);
             move_quad(i[0],2,64'h87654321_fedcba98);
             move_quad(i[0],1,0);
@@ -1158,9 +1211,11 @@ module arithmetic_tb;
         end
         $display("PASS ADD3/SUB3 byte, word and longword autoincrement destinations and NZVC");
         for(i=0;i<32;i=i+1) begin
+            insert_bits(i,1,1); insert_bits(i,7,1); insert_bits(i,32-i,1); insert_bits(i,32,1);
             insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
         end
-        $display("PASS INSV memory fields, including crossing writes and preserved flags");
+        $display("PASS INSV register and memory fields, including crossing writes and preserved flags");
+        move_quad(1,7,64'h11335577_aabbccdd);
         packet_writes();
         quad_extra(1,0); quad_extra(1,1); quad_extra(0,0);
         indexed_push(); deferred_bit();
@@ -1175,8 +1230,11 @@ module arithmetic_tb;
         $display("PASS AOBLSS/LEQ and crossing EXTZV to autoincrement memory");
         jmp_stack(); jsb_return();
         $display("PASS JSB (R2) and RSB through the stack");
+        auto_address('h7e,-8); auto_address('h7e,8);
+        auto_address('hde,-4); auto_address('h9e,1); auto_address('h3e,2); auto_address('hde,4);
         push_address('h9f); push_address('h3f); push_address('hdf);
-        $display("PASS PUSHAB/W/L PC-relative address and longword stack write");
+        push_address('h7f); push_address('h3f,1); push_address('h7f,1);
+        $display("PASS PUSHAB/W/L/Q relative and deferred stack writes");
         for(i=-128;i<=127;i=i+1) begin
             shift_long(1,i,'h81234567);
             shift_long(0,i,0); shift_long(0,i,1); shift_long(0,i,-1);
@@ -1214,6 +1272,7 @@ module arithmetic_tb;
         $display("PASS MNEG, ROTL and indexed deferred TSTL/MOVL");
         physical_vector();
         rollback();
+        for(i=8;i<=13;i=i+1) read_base(i);
         read_mapen();
         read_sid();
         cache_ipr('h37,0);

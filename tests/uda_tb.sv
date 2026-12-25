@@ -8,7 +8,7 @@ module uda_tb;
     wire [2:0] command_log, response_log;
     wire [17:0] dma_address, ring_base;
     wire [31:0] read_data;
-    ka750_uda_port port(.*);
+    ka750_uda_port port(.port_error(11'b0), .*);
     wire lookup, lookup_ready, response, valid;
     wire [1:0] path;
     wire [23:0] physical;

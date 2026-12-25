@@ -13,6 +13,13 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
     input wire [31:0] memscr,
+    input wire disk_mount,
+    input wire [63:0] disk_size,
+    output wire disk_rd,
+    output wire [31:0] disk_sector,
+    input wire disk_ack, disk_wr,
+    input wire [13:0] disk_addr,
+    input wire [7:0] disk_data,
     input wire img_mounted,
     input wire [63:0] img_size,
     input wire sd_ack, sd_buff_wr,
@@ -122,14 +129,38 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire uda_selected, uda_ready, uda_dma, uda_write, dma_done, dma_fault;
     wire [17:0] uda_address;
     wire [31:0] uda_data;
+    wire running, poll, init_dma, init_write, packet_dma, packet_write;
+    wire [17:0] ring_base, init_address, packet_address;
+    wire [2:0] command_log, response_log;
+    wire [15:0] packet_data, dma_read;
+    wire [10:0] port_error;
+    assign uda_dma = init_dma || packet_dma;
+    assign uda_address = running ? packet_address : init_address;
+    assign uda_write = running ? packet_write : init_write;
+    wire disk_present, disk_ready, disk_failed, disk_fetch;
+    wire [31:0] disk_blocks, disk_lba;
+    wire [15:0] disk_word;
+    wire [7:0] disk_index;
+    ka750_disk disk(.clk(clk), .reset(reset), .mount(disk_mount), .size(disk_size),
+        .blocks(disk_blocks), .present(disk_present), .fetch(disk_fetch), .lba(disk_lba),
+        .index(disk_index), .word_data(disk_word), .ready(disk_ready), .failed(disk_failed),
+        .rd(disk_rd), .sector(disk_sector), .ack(disk_ack), .wr(disk_wr), .addr(disk_addr), .data(disk_data));
+    ka750_mscp server(
+        .present(disk_present), .blocks(disk_blocks), .ready(disk_ready), .failed(disk_failed),
+        .fetch(disk_fetch), .lba(disk_lba), .index(disk_index), .word_data(disk_word),
+        .clk(clk), .running(running), .poll(poll), .ring_base(ring_base),
+        .command_log(command_log), .response_log(response_log),
+        .request(packet_dma), .writing(packet_write), .address(packet_address),
+        .payload(packet_data), .done(dma_done), .fault(dma_fault),
+        .data(dma_read), .error(port_error));
     ka750_uda_port uda(
         .clk(clk), .reset(restarting || io_init),
         .request(memory_request && !prefetch), .writing(memory_write),
         .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
         .selected(uda_selected), .ready(uda_ready), .read_data(uda_data),
-        .dma(uda_dma), .dma_write(uda_write), .dma_address(uda_address),
-        .dma_done(dma_done), .dma_fault(dma_fault), .running(), .poll(), .init_irq(),
-        .vector(), .ring_base(), .command_log(), .response_log());
+        .dma(init_dma), .dma_write(init_write), .dma_address(init_address),
+        .dma_done(dma_done), .dma_fault(dma_fault), .running(running), .poll(poll), .port_error(port_error), .init_irq(),
+        .vector(), .ring_base(ring_base), .command_log(command_log), .response_log(response_log));
     wire lookup, lookup_ready, translated, mapped;
     wire [23:0] physical;
     wire [1:0] path;
@@ -147,7 +178,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire dma_writing;
     ka750_ubi_dma dma(
         .clk(clk), .reset(restarting), .request(uda_dma), .writing(uda_write),
-        .write_data(16'b0), .done(dma_done), .fault(dma_fault), .read_data(),
+        .write_data(running ? packet_data : 16'b0), .done(dma_done), .fault(dma_fault), .read_data(dma_read),
         .lookup(lookup), .lookup_ready(lookup_ready), .response(translated),
         .valid(mapped), .path(path), .physical(physical), .cpu_busy(ram_request || clear_cache),
         .ram_ready(ram_ready), .ram_fault(ram_fault), .ram_data(ram_data), .owner(dma_owner),

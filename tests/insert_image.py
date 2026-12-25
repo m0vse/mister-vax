@@ -1,4 +1,4 @@
-"""Synthetic control paths for INSV to memory (VFIELD.MIC pp.448–450)."""
+"""Synthetic control paths for INSV (VFIELD.MIC pp.448–451)."""
 
 
 def insert_program(u):
@@ -8,6 +8,17 @@ def insert_program(u):
     return {
         0x280: u(0x100, msrc=5, spw=3, data=54<<3, alp=0x3a6, but=6, push=1),
         0x281: u(0x298, msrc=18, data=54<<3, rot=45, alp=0x24, but=55, push=1),
+        # Register base. OS.VADD tests position and returns at +4.
+        0x130: u(4, 6, msrc=18, rot=9, alp=0x118, size=2, data=11, but=1),
+        0x285: rotate(0x268, 0, 51, 6, but=54),
+        0x26a: u(0x27a, spw=3, msrc=5, rot=7, data=51<<3, alp=0x370, but=19),
+        0x26b: rotate(0x38f, 5, 51, 35, misc=8),
+        0x38f: rotate(0x395, 5, 5, 33),
+        0x395: u(0x27a, spw=3, msrc=5, rot=36, data=63<<3, alp=0x370),
+        0x27a: u(0x282, spw=3, msrc=5, rot=32, data=5<<3, alp=0x370, but=16),
+        0x27b: u(0, spw=2, rot=22, data=51<<3, alp=0x324, but=4),
+        **{a: u(0, spw=2, msrc=5, rot=22, data=dst<<3, alp=0x124, but=4)
+           for a,dst in ((0x282,51),(0x283,63))},
         0x284: rotate(0x386, 1, 6, 29),
         **{a: u(0x130, 0x27, misc=11 if a==0x29a else 16, msrc=1, spw=3,
                 rot=47, alp=0x3a4, data=54<<3, but=6) for a in (0x298, 0x29a)},

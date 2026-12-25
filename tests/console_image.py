@@ -346,6 +346,7 @@ def start_program(u):
         0x170: u(0x4df, spw=3, msrc=1, data=51<<3, rot=22, alp=0x3e4),
         0x4df: u(1, 0x23, spw=3, msrc=18, data=63<<3, alp=0x47, but=1),
         # PC-relative OS.QRED followed by MOVQ with either destination.
+        0x178: u(0x4e3, 0x25, msrc=0, spw=3, rot=22, alp=0x3e4, data=51<<3),
         0x17a: u(0x4e5, 0x25, msrc=23, spw=3, size=3, alp=0x150, rot=32, data=51<<3),
         0x4e5: u(0x4e6, msrc=18, size=2, rot=22, alp=0x125, bus=16),
         0x4e6: u(0x17e, 0x25, msrc=18, size=3, alp=0x24, data=54<<3),
@@ -363,6 +364,7 @@ def start_program(u):
         0x4a0: u(0x41f, 0x22),
         0x4a1: u(0, 0x2e, msrc=18, spw=2, size=2, alp=0x124, rot=22, bus=26, data=(61<<3)|2, but=4),
         0x41f: u(0, 0x2e, size=2, alp=0x3a4, bus=24, data=(54<<3)|2, but=4),
+        0x154: u(0x150, 0x25, msrc=20, rot=28, spw=2, data=51<<3, alp=0x3c0, size=3),
         0x150: u(1, msrc=18, spw=3, alp=0x125, rot=22, size=3, but=1),
         **{base+4: u(dst, 0x25, msrc=20, spw=2, rot=28, alp=0x3c0, data=0x33 << 3, size=3)
            for base,dst in ((0x100,0x494),(0x150,0x150))},
@@ -405,6 +407,9 @@ def start_program(u):
         # OS.ADD-READ.INC.4, including JMP @(SP)+ in block zero.
         0x12b: u(0x4d4, 0x25, msrc=18, spw=3, size=3, data=51<<3, alp=0x47),
         0x4d4: u(1, msrc=21, spw=2, size=2, data=51<<3, alp=0x3d0, rot=28, bus=16, but=1),
+        0x124: u(0x4cf, msrc=18, spw=3, rot=22, alp=0x125),
+        0x4cf: u(1, 0x23, msrc=20, data=51<<3, size=3, spw=2, rot=28, alp=0x3c0, but=1),
+        0x121: u(0x4d3, 0x23, msrc=18, spw=3, size=3, data=51<<3, alp=0x47),
         0x128: u(1, 0x23, msrc=18, spw=3, alp=0x47, data=0x33 << 3, but=1),
         0x4d0: u(0x12e, msrc=18, rot=22, alp=0x125),
         0x4d1: u(1, 0x23, msrc=18, alp=0x47, but=1),

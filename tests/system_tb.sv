@@ -52,10 +52,39 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer delay_count=0, cycles=0, writes=0, reads=0;
     wire busy=cycles[1:0]==0;
     wire response=delay_count==1;
+    integer disk_file=0, disk_pos=0, disk_reads=0;
+    reg [7:0] disk_bytes[0:511];
+    reg disk_ack=0;
+    wire disk_rd;
+    wire [31:0] disk_sector;
+    reg [63:0] disk_size=0;
+    string disk_name;
+    initial if($value$plusargs("disk=%s",disk_name)) begin
+        disk_file=$fopen(disk_name,"rb");
+        if(!disk_file || $fseek(disk_file,0,2)!=0) $fatal(1,"disk open");
+        disk_size=$ftell(disk_file);
+        if(!disk_size || disk_size[8:0]!=0) $fatal(1,"disk size");
+    end
+    always @(posedge clk) begin
+        if(disk_rd && !disk_ack) begin
+            if(!disk_file || $fseek(disk_file,disk_sector*512,0)!=0 ||
+               $fread(disk_bytes,disk_file)!=512) $fatal(1,"disk sector %h",disk_sector);
+            disk_reads<=disk_reads+1;
+            $display("DU0 read %h",disk_sector);
+            disk_ack<=1;
+            disk_pos<=0;
+        end else if(disk_ack) begin
+            disk_pos<=disk_pos+1;
+            if(disk_pos==511) disk_ack<=0;
+        end
+    end
     ka750_system #(.IMAGE("build/init.hex"), .BIT_CLOCKS(8), .TAPE_FRAME_CLOCKS(160)) dut(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
+        .disk_mount(!reset && cycles==3), .disk_size(disk_size),
+        .disk_rd(disk_rd), .disk_sector(disk_sector), .disk_ack(disk_ack), .disk_wr(disk_ack),
+        .disk_addr(disk_pos[13:0]), .disk_data(disk_bytes[disk_pos[8:0]]),
         .memscr(32'b0), .img_mounted(img_mounted), .img_size(img_size),
         .sd_blk_cnt(), .memscar(), .memscr_write(), .io_init(), .DDRAM_CLK(),
         .sd_lba(sd_lba), .sd_ack(sd_ack), .sd_buff_wr(sd_ack),
@@ -104,7 +133,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     wire [31:0] expected_cmi = 32'h800+{23'b0,expected_ub[8:2],2'b00};
     always @(posedge clk) if(!reset && LOAD_PCS) begin
         if(dut.dma_fault) $fatal(1,"UDA initialization DMA fault");
-        if(dut.dma_done) begin
+        if(dut.dma_done && !dut.running) begin
             if(init_beats>=7 || dut.uda_address!==expected_ub || dut.dma_address!==expected_cmi ||
                dut.dma_lanes!==(expected_ub[1] ? 12 : 3) ||
                dut.dma_writing!==(init_beats!=0) || dut.dma_payload!==0)
@@ -133,7 +162,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $fatal(1,"CMPL word %d addr %h",checked_words,dut.memory_address);
             checked_words<=checked_words+1;
         end
-        if(dut.memory_request && dut.map_selected && dut.memory_ready) begin
+        if(!dut.running && dut.memory_request && dut.map_selected && dut.memory_ready) begin
             // After the clear, the DU driver maps two pages for DMA.
             if(!dut.memory_write || dut.memory_lanes!==15 || rd || wr || dut.memory_fault ||
                (map_writes<496 ? (dut.memory_write_data!==0 ||
@@ -293,6 +322,29 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             count <= count+1;
         end
     end
+    // Poll the visible return of the response descriptor. Packet and
+    // data writes must have reached external RAM before this transition.
+    task end_packet(input [15:0] code, status);
+        begin
+            while(!ram['h980>>3][63]) tick();
+            while(ram['h980>>3][63]) tick();
+            if(ram['h980>>3][63:32]!==32'h4003ddc4 || ram['h988>>3][31:0]!==32'h4003dd90 ||
+               ram['h9c0>>3][63:32]!==1 || ram['h9c8>>3][63:32]!=={status,code})
+                $fatal(1,"MSCP response %h for %h",ram['h9c8>>3],code);
+        end
+    endtask
+    task disk_block(input [31:0] expected_lba_disk);
+        integer b;
+        begin
+            end_packet('ha1,0);
+            if(disk_sector!==expected_lba_disk || ram['h9d0>>3][31:0]!==512)
+                $fatal(1,"VMB disk read %h count %h",disk_sector,ram['h9d0>>3]);
+            for(b=0;b<512;b=b+1)
+                if(ram[('h50018+b)>>3][8*(b%8)+:8]!==disk_bytes[b])
+                    $fatal(1,"VMB disk %h mismatch at byte %d",disk_sector,b);
+            $display("PASS VMB READ LBN %h, all 512 bytes at 50018",disk_sector);
+        end
+    endtask
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
     endtask
@@ -752,7 +804,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                    ram['h990>>3]!==1 || ram['h998>>3]!==4 ||
                    ram['h9a0>>3]!==255 || ram['h9a8>>3]!==0)
                     $fatal(1,"VMB MSCP ring or SET CONTROLLER CHARACTERISTICS packet");
-                $display("PASS VMB posted SET CONTROLLER CHARACTERISTICS and polled IP");
+                end_packet('h84,0);
+                if(ram['h9c0>>3][31:0]!==32'h0002001c) $fatal(1,"SCC length or credits");
+                end_packet('h89,disk_file ? 0 : 'h23);
+                $display("PASS VMB SET CONTROLLER CHARACTERISTICS and ONLINE");
+                if(disk_file) begin
+                    if(ram['h9e8>>3][31:0]!==disk_size/512) $fatal(1,"ONLINE capacity");
+                    disk_block(1);
+                    disk_block('h25ff6);
+                end
             end
             $finish;
         end

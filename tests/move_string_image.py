@@ -48,6 +48,8 @@ def move_string_program(u):
         0xb46: step(0xb44, 0, 14),
         0xb47: step(0xaad, 0),
         # PC-relative deferred address, used by the final bootstrap JMP.
+        # OS.ADD deferred displacement, CMT098 pp.1106-1107.
+        0x12a: u(0x4d2, 0x25, msrc=23, rot=32, spw=3, alp=0x150, size=3, data=51<<3),
         0x129: u(0x4d2, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
         0x4d2: u(1, msrc=18, rot=22, alp=0x125, size=2, bus=16, but=1),
         # The shared CMPC3 entry ends with a branch on the opcode.

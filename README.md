@@ -414,8 +414,43 @@ noncontiguous pages, RAM stalls, bus errors and reset during DMA.
 
 See [UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=36)
 and [UDA50 User's Guide](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/EK-UDA50-UG-002_UDA50_Users_Guide_Oct82.pdf#page=46).
-The version byte defaults to zero as a placeholder. Interrupt delivery,
-MSCP command execution and disk media remain open.
+The version byte defaults to zero as a placeholder. Interrupt delivery
+and buffered data paths remain open.
+
+### MSCP disk bootstrap
+
+The polled server fetches ring descriptors and packets through the
+UI750. It returns the command slot after packet fetch and the response
+slot after writing the end message. It supports one outstanding
+operation, SCC, ONLINE and aligned READ on DU0. WRITE returns hardware
+write protection. Ring and packet access failures set SA. A data-buffer
+fault reports the byte count transferred in the MSCP end message.
+See [DEC MSCP Basic Disk Functions](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L619A-TK_MSCP_BasicDiscFnsV1.2_Apr82.pdf#page=111)
+§§4.16–4.17, 5.6, 6.13, 6.16, 6.19 and appendices A–C.
+
+The disk port uses a separate byte-wide image interface. A mount pulse
+latches the raw image capacity in 512-byte sectors. DU0 identifies as
+an RD54 (model 13, media 25644036, as in
+[SIMH's RQ definitions](https://github.com/simh/simh/blob/master/PDP11/pdp11_rq.c)).
+This is a protocol model. The RD54 profile with the UDA50 port is a
+simulation choice. Controller serial 1, a 60-second reported timeout
+and two initial credits are implementation choices. Host timeout
+enforcement, attention messages, media writes and physical MiSTer
+image wiring are pending.
+
+The optional local `make dd-file` argument `DISK=/path/to/VAXVMS047A.dsk`
+uses the 311200-sector VMS image with SHA-256
+`fe97b031b646df4436119c121d234f1fdf1b79abcca175adbd4d622a04a7814f`.
+The test checks VMB's first two READs, the volume home block at LBN 1
+and INDEXF.SYS at 25FF6 hex, byte for byte at physical 50018. Without
+DISK it checks the no-volume ONLINE status. The image stays local.
+Public CI uses generated sector data, independent of DEC media.
+
+The driver uses group-one MFPR for the page table registers, register
+INSV, MOVQ and address operands including deferred displacement and
+autoincrement/decrement (CMT098 pp.448–451, 856, 875, 1105–1108,
+1112 and 1117). The arithmetic tests cover all six page table registers
+and insertions crossing into a second register.
 
 
 ### TU58 transport

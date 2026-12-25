@@ -22,6 +22,9 @@ def ipr_program(u):
            for i,sel in enumerate((0x80,0,0x40))},
         0xeb0: u(0xeb2, 0x1f, lit=1, msrc=2, spw=3, rot=0x3d, data=8, alp=0x364),
         0xeb1: u(0xeb2, 0x1e, lit=1, msrc=2, spw=3, rot=0x3d, data=8, alp=0x364),
+        # Index the page table registers through RNUM (MPRCHM.MIC p.856).
+        **{0xe00+i: u(0xe58, msrc=29, data=8, rot=22, alp=0x3e4) for i in range(8,14)},
+        0xe58: u(0xe59, msrc=2, spw=3, data=50<<3, rot=22, alp=0x3e4),
         0xe38: u(0xeb4, 0x34, lit=1, rot=50, alp=0x370),
         0xeb4: u(0xe98, 0x32, lit=1, msrc=2, spw=3, rot=61, alp=0x364, data=1),
         0xeb2: u(0xe98, lit=1, rot=0x3b, data=16, alp=0x364),

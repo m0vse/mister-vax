@@ -1,0 +1,211 @@
+// Polled MSCP disk server. AA-L621A-TK §§4.1–4.2,7 and
+// AA-L619A-TK §§4.16,5.6,6.13,6.16,6.19, appendices A–C.
+// One outstanding command, read-only unit zero. All offsets are bytes.
+module ka750_mscp(
+    input wire clk, running, poll,
+    input wire [17:0] ring_base,
+    input wire [2:0] command_log, response_log,
+    output wire request, writing,
+    output reg [17:0] address,
+    output reg [15:0] payload,
+    input wire done, fault,
+    input wire [15:0] data,
+    input wire present, ready, failed,
+    input wire [31:0] blocks,
+    input wire [15:0] word_data,
+    output wire fetch,
+    output reg [31:0] lba,
+    output wire [7:0] index,
+    output reg [10:0] error
+);
+    localparam IDLE=0, CMD_HI=1, CMD_LO=2, FETCH=3, RELEASE=4,
+               RSP_HI=5, RSP_LO=6, SEND=7, RETURN_RSP=8, FAILED=9, SECTOR=10, TRANSFER=11, NEXT_WORD=12;
+    reg [3:0] state;
+    reg [6:0] ci, ri;
+    reg [15:0] desc_high;
+    reg [17:0] packet;
+    reg [5:0] offset;
+    reg [15:0] length, unit_number, opcode, version, flags, modifier;
+    reg [31:0] reference;
+    reg first, repoll, available;
+    reg [31:0] byte_count, transferred, buffer_address;
+    reg [15:0] status;
+    wire read_op = opcode==33;
+    wire disk_op = read_op || opcode==34;
+    wire last_word = transferred+2==byte_count;
+    assign index = transferred[8:1];
+    assign fetch = running && state==SECTOR;
+    reg [15:0] host_timeout;
+    wire [17:0] cmd_slot = ring_base + (18'd4<<response_log) + {9'b0,ci,2'b0};
+    wire [17:0] rsp_slot = ring_base + {9'b0,ri,2'b0};
+    wire scc = opcode==4;
+    wire online = opcode==9;
+    // The subcode of an invalid command names the offending field.
+    wire [15:0] check_status = length<12 ? 16'h0001 :
+                         !scc && !online && !disk_op ? 16'h0801 :
+                         ((scc && length<28) || ((online || disk_op) && length<32)) ? 16'h0001 :
+                         scc && modifier!=0 ? 16'h0a01 :
+                         scc && version!=0 ? 16'h0c01 :
+                         scc && |(flags & 16'hff0e) ? 16'h0e01 :
+                         scc ? 0 : unit_number!=0 ? 3 : !present ? 16'h23 :
+                         online ? 0 : !available ? 4 : !read_op ? 16'h2006 :
+                         buffer_address[0] ? 16'h29 : byte_count[0] ? 16'h49 :
+                         |buffer_address[31:18] ? 16'h69 :
+                         lba>=blocks ? 16'h1c01 :
+                         {9'b0,byte_count} > {blocks-lba,9'b0} ? 16'h0c01 : 0;
+    wire invalid = status[4:0]==1;
+    wire [5:0] end_length = invalid ? 12 : online ? 44 : disk_op ? 32 : 28;
+    assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD;
+    assign writing = state==RELEASE || state==SEND || state==RETURN_RSP || state==TRANSFER;
+    always @* begin
+        case(state)
+            TRANSFER: address=buffer_address[17:0]+transferred[17:0];
+            CMD_HI,RELEASE: address=cmd_slot+2;
+            CMD_LO: address=cmd_slot;
+            RSP_HI,RETURN_RSP: address=rsp_slot+2;
+            RSP_LO: address=rsp_slot;
+            default: address=packet-18'd4+{12'b0,offset};
+        endcase
+        // Offset includes the four-byte envelope. Set F on return
+        // and drop ownership only after the final packet word.
+        payload=0;
+        if(state==TRANSFER) payload=word_data;
+        else if(state==RELEASE || state==RETURN_RSP) payload={2'b01,desc_high[13:0]};
+        else case(offset)
+            0: payload={10'b0,end_length};
+            2: payload=first ? 2 : 1;
+            4: payload=reference[15:0];
+            6: payload=reference[31:16];
+            8: payload=unit_number;
+            12: payload=invalid ? 16'h80 : 16'h80|opcode;
+            14: payload=status;
+            16: if(disk_op) payload=transferred[15:0];
+            18: if(scc) payload=flags & 16'h00f0;
+                else if(disk_op) payload=transferred[31:16];
+                else if(online && status==0) payload=16'h2000;
+            20: if(scc) payload=60;
+            24: if(scc || (online && status==0)) payload=1; // local serial
+            30: if(scc) payload=16'h0102; // mass storage class, UDA50
+                else if(online && status==0) payload=16'h020d;
+            // DU, RD54 media encoding (MSCP §4.17).
+            32: if(online && status==0) payload=16'h4036;
+            34: if(online && status==0) payload=16'h2564;
+            40: if(online && status==0) payload=blocks[15:0];
+            42: if(online && status==0) payload=blocks[31:16];
+            default: payload=0;
+        endcase
+    end
+    always @(posedge clk) begin
+        if(!running || !present) available<=0;
+        if(!running) begin
+            state<=IDLE;
+            ci<=0;
+            ri<=0;
+            error<=0;
+            first<=1;
+            repoll<=0;
+            host_timeout<=60;
+        end else if(fault && state==TRANSFER) begin
+            status<=16'h69;
+            state<=RSP_HI;
+        end else if(fault && request) begin
+            state<=FAILED;
+            error<=state==FETCH ? 1 : state==SEND ? 2 : writing ? 7 : 6;
+        end else begin
+            if(poll) repoll<=1;
+            if(state==SECTOR) begin
+                if(failed || !available) begin
+                    status<=present ? 16'd11 : 16'h23;
+                    state<=RSP_HI;
+                end else if(ready) state<=TRANSFER;
+            end
+            if(state==NEXT_WORD) begin
+                if(!available || !present) begin
+                    status<=16'h23;
+                    state<=RSP_HI;
+                end else state<=TRANSFER;
+            end
+            if(state==IDLE && (poll || repoll)) begin
+                state<=CMD_HI;
+                repoll<=0;
+            end
+            if(done && request) case(state)
+                CMD_HI: begin
+                    desc_high<=data;
+                    state<=data[15] ? CMD_LO : IDLE;
+                end
+                CMD_LO: begin
+                    packet<={desc_high[1:0],data};
+                    offset<=0;
+                    transferred<=0;
+                    unit_number<=0;
+                    reference<=0;
+                    opcode<=0;
+                    version<=0;
+                    modifier<=0;
+                    flags<=0;
+                    state<=FETCH;
+                end
+                FETCH: begin
+                    offset<=offset+2;
+                    case(offset)
+                        0: length<=data;
+                        4: reference[15:0]<=data;
+                        6: reference[31:16]<=data;
+                        8: unit_number<=data;
+                        12: opcode<=data;
+                        14: modifier<=data;
+                        16: begin version<=data; byte_count[15:0]<=data; end
+                        18: begin flags<=data; byte_count[31:16]<=data; end
+                        20: begin
+                            if(scc && check_status==0) host_timeout<=data;
+                            buffer_address[15:0]<=data;
+                        end
+                        22: buffer_address[31:16]<=data;
+                        32: lba[15:0]<=data;
+                        34: lba[31:16]<=data;
+                        default: ;
+                    endcase
+                    if(offset==2 && data[15:8]!=0) begin
+                        error<=14;
+                        state<=FAILED;
+                    end else if(offset==34 || (offset>=2 && {10'd0,offset}-16'd2>=length))
+                        state<=RELEASE;
+                end
+                RELEASE: begin
+                    status<=check_status;
+                    if(online && check_status==0) available<=1;
+                    ci<=(ci+7'd1)&((7'd1<<command_log)-7'd1);
+                    state<=read_op && check_status==0 && byte_count!=0 ? SECTOR : RSP_HI;
+                end
+                TRANSFER: begin
+                    transferred<=transferred+2;
+                    if(last_word) state<=RSP_HI;
+                    else if(index==255) begin
+                        lba<=lba+1'b1;
+                        state<=SECTOR;
+                    end else state<=NEXT_WORD;
+                end
+                RSP_HI: if(data[15]) begin
+                    desc_high<=data;
+                    state<=RSP_LO;
+                end
+                RSP_LO: begin
+                    packet<={desc_high[1:0],data};
+                    offset<=0;
+                    state<=SEND;
+                end
+                SEND: begin
+                    if(offset==end_length+2) state<=RETURN_RSP;
+                    offset<=offset+2;
+                end
+                RETURN_RSP: begin
+                    ri<=(ri+7'd1)&((7'd1<<response_log)-7'd1);
+                    first<=0;
+                    state<=CMD_HI;
+                end
+                default: ;
+            endcase
+        end
+    end
+endmodule
