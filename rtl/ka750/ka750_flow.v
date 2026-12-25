@@ -204,7 +204,8 @@ module ka750_flow #(
             else if (word[57:48]==10'h3c7) branch_mask[0] = alus[0];
             // DECIMAL.MIC p.634. Saving TEMP6 in TEMP13 leaves
             // DS.READ's BCD sign in ALUS for the source-sign branch.
-            else if ((word[57:48]==10'h124 && word[70:69]==2) || word[57:48]==10'h370)
+            else if ((word[57:48]==10'h124 && word[70:69]==2) || word[57:48]==10'h370 ||
+                     word[57:48]==10'h3e9)
                 branch_mask[1:0] = alus;
             else if (word[57:48]==10'h124 && flag2) branch_mask[1:0] = {alus[1],wbus[31]};
             else if (divfast || word[57:48]==10'h26a) branch_mask[1] = alus[1];
@@ -306,7 +307,9 @@ module ka750_flow #(
                 else if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0 || word[57:48]==10'h3a4))
                     alus <= {wbus[31],equal_result};
                 else if (decimal_op && word[32:25]==8'h86)
-                    alus <= {decimal_carry,~|decimal_result};
+                    // DECIMAL.MIC pp.659–660. Unsigned ALUS high reports
+                    // no carry on addition and borrow on subtraction.
+                    alus <= {decimal_carry ^ word[52],~|decimal_result};
                 else if (word[32:25]==8'h86)
                     alus <= {left_sign!=right_sign ? right_sign : wbus[top_bit],equal_result};
                 if (word[77:76]==0 && word[63:58]==6'h2d)

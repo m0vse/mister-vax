@@ -1341,6 +1341,74 @@ module decimal_tb;
         pack3 = ((value < 0 ? -value : value) << 12) | (value < 0 ? 'hd00 : 'hc00);
     endfunction
 
+    // Decimal reference using binary arithmetic, independent of the BCD ALU.
+    function automatic [127:0] ap_bytes(input signed [127:0] value, input integer len);
+        reg [127:0] magnitude;
+        integer k;
+        begin
+            ap_bytes={16{8'ha5}};
+            magnitude=value<0 ? -value : value;
+            for(k=0;k<=len/2;k=k+1) ap_bytes[8*k+:8]=0;
+            ap_bytes[8*(len/2)+:4]=value<0 ? 4'hd : 4'hc;
+            for(k=1;k<=len;k=k+1) begin
+                ap_bytes[8*(len/2-k/2)+4*(k%2)+:4]=magnitude%10;
+                magnitude=magnitude/10;
+            end
+        end
+    endfunction
+
+    task automatic ap_case(input [7:0] op, input signed [127:0] a,b,
+                           input [7:0] la,lb,ld);
+        reg [127:0] left, right, dest, actual, magnitude, limit;
+        reg signed [127:0] result;
+        reg [3:0] flags;
+        reg invalid;
+        integer k, writes;
+        begin
+            reset=1;tick();reset=0;
+            if(!op[0]) ld=lb;
+            invalid=la>31 || lb>31 || ld>31;
+            ram[0]='h44440000; ram[1]={lb,8'h66,la,op};
+            ram[2]=op[0] ? {8'h00,8'h68,ld,8'h67} : 'h67;
+            ram[3]=0;
+            left=ap_bytes(a,la>31 ? 0 : la);
+            right=ap_bytes(b,lb>31 ? 0 : lb);
+            {ram[19],ram[18],ram[17],ram[16]}=left;
+            {ram[35],ram[34],ram[33],ram[32]}=right;
+            for(k=48;k<52;k=k+1) ram[k]='ha5a5a5a5;
+            for(k=24;k<30;k=k+1) cpu.scratch[k]='h55550000+k;
+            cpu.scratch[30]=64;cpu.scratch[31]=128;cpu.scratch[32]=192;
+            result=op[1] ? b-a : b+a;
+            magnitude=result<0 ? -result : result;
+            limit=1;
+            for(k=0;k<ld;k=k+1) limit=limit*10;
+            flags={result<0 && magnitude%limit!=0,magnitude%limit==0,magnitude>=limit,1'b0};
+            dest=ap_bytes(result,ld>31 ? 0 : ld);
+            writes=0;
+            enter('h81e);tick();enter('h817);cpu.nzvc=15;
+            for(n=0;n<640 && address!==(invalid ? 'hff8 : 'h310);n=n+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"ADDP/SUBP %h at %h",op,address);
+                if(memory_ready && memory_write) begin
+                    writes=writes+1;
+                    if(memory_address<(op[0]?192:128) || memory_address>=(op[0]?208:144))
+                        $fatal(1,"ADDP/SUBP write outside destination %h",memory_address);
+                end
+                tick();
+            end
+            actual=op[0] ? {ram[51],ram[50],ram[49],ram[48]} : {ram[35],ram[34],ram[33],ram[32]};
+            if(invalid) begin
+                if(address!=='hff8 || writes!=0 || cpu.fpd!==0) $fatal(1,"ADDP/SUBP invalid length %h",op);
+                for(k=24;k<30;k=k+1)
+                    if(cpu.scratch[k]!==('h55550000+k)) $fatal(1,"ADDP/SUBP register changed on fault");
+            end else if(address!=='h310 || pc!==(op[0]?13:11) || cpu.fpd!==0 || cpu.nzvc!==flags ||
+                cpu.scratch[24]!==0 || cpu.scratch[25]!==64 || cpu.scratch[26]!==0 || cpu.scratch[27]!==128 ||
+                cpu.scratch[28]!==(op[0]?0:'h5555001c) || cpu.scratch[29]!==(op[0]?192:'h5555001d) ||
+                {ram[19],ram[18],ram[17],ram[16]}!==left || actual!==dest ||
+                (op[0] && {ram[35],ram[34],ram[33],ram[32]}!==right))
+                $fatal(1,"ADDP/SUBP %h %d %d lengths %d %d %d at %h got %h CC %h expected %h CC %h",
+                    op,a,b,la,lb,ld,address,actual,cpu.nzvc,dest,flags);
+        end
+    endtask
     task automatic cvtlp_case(input [31:0] value, input [7:0] digits);
         reg [31:0] magnitude;
         reg [127:0] expected;
@@ -1797,6 +1865,32 @@ module decimal_tb;
 
 
     initial begin
+        for(integer op=32;op<36;op=op+1) begin
+            for(integer sa=-1;sa<=1;sa=sa+2)
+                for(integer sb=-1;sb<=1;sb=sb+2) begin
+                    ap_case(op,sa*123,sb*456,3,3,3);
+                    ap_case(op,sa*456,sb*123,6,4,5);
+                    ap_case(op,sa*456,sb*456,3,3,3);
+                    ap_case(op,sa*999,sb,3,3,3);
+                    ap_case(op,sa*128'sd9999999999999999999999999999999,sb,31,31,31);
+                end
+            for(integer len=0;len<=31;len=len+1) begin
+                ap_case(op,0,0,len,len,len);
+                ap_case(op,-128'sd1234567890123456789012345678901,0,31,len,len);
+                ap_case(op,1,0,1,len,len);
+            end
+            // Six-operand forms use a result length independent of both inputs.
+            if(op[0]) begin
+                ap_case(op,12345,-12345,5,9,2);
+                ap_case(op,999,1,3,1,31);
+                ap_case(op,999,1,3,1,0);
+                ap_case(op,987654321,123456789,9,12,6);
+            end
+            ap_case(op,0,0,32,1,1);
+            ap_case(op,0,0,1,32,1);
+            if(op[0]) ap_case(op,0,0,1,1,32);
+        end
+        $display("PASS ADDP4/6 SUBP4/6 all destination lengths, signs, carry, borrow and faults");
         for(integer len=0;len<=31;len=len+1) begin
             cvtlp_case(0,len);
             cvtlp_case(123,len);
