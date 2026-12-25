@@ -38,6 +38,13 @@ def mapping_program(u):
         0x1620: save(0x15d8, 27, 39, push=1, but=27),
         0x1626: check(0x1634, 22),
         0x1627: check(0x1634, 22),
+        # MM.MIC p.994 and IANDE.MIC p.945. Fault on IRD1.
+        0xfb1: u(0xf50, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=0x24),
+        0x1635: u(0xfb1, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3),
+        0x1634: u(0xf4e, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3),
+        0xf4e: u(0xf50, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=0x20),
+        0x1624: u(0xf4e, alp=0x364, size=3),
+        0x1625: u(0xfb1, alp=0x364, size=3),
         0x1637: restore(0x1784, 39),
         0x1784: restore(0x1785, 14, 0x28, msrc=27),
         0x1785: restore(0x166f, 38, 0x23),

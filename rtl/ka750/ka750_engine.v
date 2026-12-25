@@ -1009,6 +1009,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [31:0] pcback;
     always @(posedge clk) begin
         if(reset) begin pcback <= 0; fpd <= 0; end
+        // KA750 TD scan p.173. IRD1 captures PC+2 even when the XB
+        // translation traps before the opcode can be dispatched.
+        else if(trap && fetch_result && native) pcback <= pc + 32'd2;
         else if(commit) begin
             // IANDE.MIC subtracts two from PCBACK for the restart PC.
             if(native) pcback <= pc + 32'd2;
