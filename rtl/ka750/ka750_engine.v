@@ -430,6 +430,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // CMT098 pp.242-244. Only the short-count paths are recovered.
                       ashq && but_code==6 ? (q[7:0]<32 || q[7:0]>224) &&
                           ((register_operand && stream[3:0]<14) || mode_offset==5 ||
+                           ((mode_offset==1 || mode_offset==4) && stream[3:0]!=15) ||
                            mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)) :
                       // INTLOG.MIC p.240 uses OS.WRT1 (pp.1110–1111)
                       // for ASHL destinations, including indirect displacements.

@@ -772,12 +772,19 @@ autoincrement and autoincrement deferred (CMT098 pp.240,1110–1111).
 The accelerated run now reaches DCL startup. A translation miss on
 return to supervisor mode previously left SP pointing at the kernel
 stack. The REI regression checks that the restored stack pointer
-survives a stalled instruction fetch in each outer mode. After correcting MOVW writeback at a
-page boundary the run reads both SET.EXE and RUNDET.EXE headers.
-Previously SYS$TOPSYS was missing and STARTUP.COM replaced the system
-root with DUA0: before reporting image activation errors. A separate
-copy of the volume booted in SIMH's 750 model reached OPCOM and the
-installation date prompt, using a different bootstrap and clock.
+survives a stalled instruction fetch in each outer mode.
+
+With corrected MOVW writeback at a page boundary, SYSINIT can supply
+the four-byte SYS0 string for SYS$TOPSYS. Previously STARTUP.COM
+replaced the system root with DUA0: and reported image activation
+errors. The accelerated RTL simulation reads the SET.EXE and RUNDET.EXE
+headers and reaches OPCOM. The UART reports operator _OPA0: initializing
+`DUA0:[SYS0.][SYSMGR]OPERATOR.LOG;1`. This local run uses a private
+disk copy and the recovered control words with supplemental CRC restart
+logic. The public CI tests exercise the relevant instruction paths
+independently of VMS. A separate copy of the volume booted in SIMH's
+750 model reached OPCOM and the installation date prompt, using a
+different bootstrap and clock.
 Installation and startup through a login prompt remain unverified. The restore is
 separate from the bounded, normal-clock `VMS_COPY` regression above.
 
@@ -1258,7 +1265,9 @@ autoincrement/decrement (CMT098 pp.448–451, 856, 875, 1105–1108,
 1112 and 1117). The arithmetic tests cover all six page table registers
 and insertions crossing into a second register. The directory path also
 uses MCOM (CMT098 p.210), short-count ASHQ (pp.240–244), and MOVQ
-with a register-deferred destination. ASHQ counts outside −31 through
+with a register-deferred destination. The ASHQ tests check -(SP) and
+(SP)+ destinations for every count from −31 through +31, including both
+stores, the eight-byte change in SP and NZVC. Counts outside −31 through
 +31 stop before writing a result. CMPC5 shares MOVC5 operand fetch
 and the CMPC3 comparison loop (CHAR.MIC pp.546–548, 578, 584–589).
 The recovered paths cover equal lengths, mismatches within the

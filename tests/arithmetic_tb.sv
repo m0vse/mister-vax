@@ -2019,7 +2019,7 @@ module arithmetic_tb;
                 $fatal(1,"PUSHA %h PC %h SP %h data %h flags %h",op,pc,cpu.scratch[38],ram[4],cpu.nzvc);
         end
     endtask
-    task shift_quad(input [1:0] mode, input signed [7:0] amount, input signed [63:0] value);
+    task shift_quad(input [2:0] mode, input signed [7:0] amount, input signed [63:0] value);
         integer n;
         reg signed [127:0] wide;
         reg [3:0] flags;
@@ -2027,7 +2027,10 @@ module arithmetic_tb;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]=mode==2 ? 'h56655079 : mode==1 ? 'h65525079 : 'h56525079; ram[2]=0; ram[3]=0;
+            // OS.WRT1 uses the quadword destination width for -(SP) and (SP)+.
+            cpu.scratch[38]=mode==3 ? 24 : 16;
+            ram[1]=mode==3 ? 'h7e525079 : mode==4 ? 'h8e525079 :
+                   mode==2 ? 'h56655079 : mode==1 ? 'h65525079 : 'h56525079; ram[2]=0; ram[3]=0;
             cpu.scratch[24]={24'hfc0000,amount}; cpu.scratch[29]=16;
             {cpu.scratch[27],cpu.scratch[26]}=value;
             {cpu.scratch[31],cpu.scratch[30]}=~value;
@@ -2050,9 +2053,10 @@ module arithmetic_tb;
                 tick();
             end
             if(amount>31 || amount< -31) $fatal(1,"ASHQ long count accepted");
-            got=mode==1 ? {ram[5],ram[4]} : {cpu.scratch[31],cpu.scratch[30]};
+            got=(mode==1 || mode>=3) ? {ram[5],ram[4]} : {cpu.scratch[31],cpu.scratch[30]};
             if(address!=='h310 || pc!==10 || cpu.nzvc!==flags || got!==wide[63:0] ||
-               cpu.scratch[29]!==16 || loads!=(mode==2 ? 2 : 0) || stores!=(mode==1 ? (amount==0 ? 3 : 2) : 0))
+               cpu.scratch[38]!==(mode==4 ? 24 : 16) || cpu.scratch[29]!==16 ||
+               loads!=(mode==2 ? 2 : 0) || stores!=((mode==1 || mode>=3) ? (amount==0 ? 3 : 2) : 0))
                 $fatal(1,"ASHQ %d mem %b %h got %h NZVC %h expected %h %h",amount,mode,value,got,cpu.nzvc,wide[63:0],flags);
         end
     endtask
@@ -3184,6 +3188,8 @@ module arithmetic_tb;
             shift_quad(0,i,64'h71234567_76543210);
             shift_quad(1,i,64'h81111111_abcdef98);
             shift_quad(2,i,64'h12345678_9abcdeff);
+            shift_quad(3,i,64'hf0123456_789abcde);
+            shift_quad(4,i,64'h7fffffff_ffffffff);
             shift_quad(0,i,-1);
             shift_quad(1,i,0);
         end
