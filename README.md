@@ -455,8 +455,9 @@ deferred ADDL2 and MOVQ to an autoincrement destination (CMT098
 pp.216, 218, 1103 and 1112). The bench checks a further 11 reads
 including the 15 sectors of VAXVMSSYS.PAR at BA. It checks that
 MTPR R0,TBCK at 5430 sets V in physical mode (MPRCHM.MIC pp.862,
-873 and EK-KA750-TD-002 p.2-135), then follows execution to 546D.
-Mapped probes and the subsequent MATCHC at 5471 remain open. This is
+873 and EK-KA750-TD-002 p.2-135), then checks the MATCHC at 5471
+through its two PC-relative operands, result registers and flags.
+Mapped probes and the subsequent DIVP at 5480 remain open. This is
 early SYSBOOT execution. VMS startup and installation remain open.
 Addresses and block numbers are hex. Without
 DISK it checks the no-volume ONLINE status. The image stays local.
@@ -473,7 +474,11 @@ with a register-deferred destination. ASHQ counts outside −31 through
 and the CMPC3 comparison loop (CHAR.MIC pp.546–548, 578, 584–589).
 The recovered paths cover equal lengths, mismatches within the
 common prefix and padding on either side, including byte retries
-after a longword mismatch. The tests also cover an indexed MOVC3 destination and XOR2/3
+after a longword mismatch. MATCHC (CHAR.MIC pp.553–555, 578,
+594 and 596–600) uses the shared search and comparison loops. Public
+tests exercise empty and unequal lengths, overlapping candidates and
+all four byte alignments without an interrupt. Restart after a fault
+is unverified. The tests also cover an indexed MOVC3 destination and XOR2/3
 for all three integer widths (INTLOG.MIC p.219).
 
 

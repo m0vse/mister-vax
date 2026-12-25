@@ -1,4 +1,4 @@
-// CHAR.MIC pp.545–594. Run CMPC3/5, MOVC3/5 and LOCC through the normal
+// CHAR.MIC pp.545–600. Run CMPC3/5, MOVC3/5 and LOCC through the normal
 // instruction fetch and CMI port with delayed memory responses.
 module string_tb;
     reg clk=0, reset=1, external_enable=0;
@@ -37,6 +37,40 @@ module string_tb;
     endtask
     task enter(input [13:0] entry);
         begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
+    endtask
+    // CHAR.MIC p.596. Compare the architecturally visible register
+    // results to the first match in the two byte strings.
+    task match_strings(input string pattern, text, input integer offset);
+        integer i,j,n,found,used,obj,src;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h58675639; ram[2]='h69; // MATCHC R6,(R7),R8,(R9)
+            obj=64+offset; src=259-offset;
+            for(i=0;i<pattern.len();i=i+1) ram[(obj+i)>>2][8*((obj+i)%4)+:8]=pattern[i];
+            for(i=0;i<text.len();i=i+1) ram[(src+i)>>2][8*((src+i)%4)+:8]=text[i];
+            found=-1;
+            for(i=0;i+pattern.len()<=text.len() && found<0;i=i+1) begin
+                for(j=0;j<pattern.len() && pattern[j]==text[i+j];j=j+1) begin end
+                if(j==pattern.len()) found=i;
+            end
+            used=found<0 ? text.len() : found+pattern.len();
+            cpu.scratch[30]='hffff0000|pattern.len(); cpu.scratch[31]=obj;
+            cpu.scratch[32]='hffff0000|text.len(); cpu.scratch[33]=src;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<4000 && address!=='h310;n=n+1) begin
+                if($test$plusargs("match") && commit)
+                    $display("%h pc %h w %h q %h d %h va %h r %h %h %h %h",address,pc,cpu.wbus,cpu.q,cpu.d,cpu.va,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+                if(parity_error!==0 || unsupported===1 || !cpu.present) $fatal(1,"MATCHC at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || cpu.fpd!==0 || cpu.nzvc!==(found<0 ? 0 : 4) ||
+               cpu.scratch[24]!==(found<0 ? pattern.len() : 0) ||
+               cpu.scratch[25]!==obj+(found<0 ? 0 : pattern.len()) ||
+               cpu.scratch[26]!==text.len()-used || cpu.scratch[27]!==src+used)
+                $fatal(1,"MATCHC %s / %s at %h PC %h NZVC %h R0..3 %h %h %h %h",pattern,text,address,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+        end
     endtask
     task check(input integer len,offset,matched,input [7:0] lhs,rhs, input bit five, input integer extra);
         integer n,i,src,dst;
@@ -173,6 +207,23 @@ module string_tb;
     endtask
     integer i;
     initial begin
+        for(i=0;i<4;i=i+1) begin
+            match_strings("","",i);
+            match_strings("A","A",i);
+            match_strings("A","XYZAA",i);
+            match_strings("ABCA","XXABC",i);
+            match_strings("ABCABC","ABCAABCABC",i);
+            match_strings("AB","AAAB",i);
+            match_strings("abcdefgh","abcdxabcdefghX",i);
+            match_strings("","ABC",i);
+            match_strings("A","",i);
+            match_strings("AB","A",i);
+            match_strings("A","BCDE",i);
+            match_strings("ABC","ZZABCD",i);
+            match_strings("AAAAB","AAAAAAB",i);
+            match_strings("ABCD","ABCEABCE",i);
+        end
+        $display("PASS MATCHC empty strings, mismatches, overlap, register state and NZVC");
         for(i=0;i<4;i=i+1) begin
             locate(0,i,0); locate(12,i,0); locate(12,i,11); locate(12,i,12);
         end

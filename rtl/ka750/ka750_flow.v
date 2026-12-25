@@ -135,7 +135,7 @@ module ka750_flow #(
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[57:48]==10'h126) branch_mask[1:0] = {wbus[31],~|wbus};
+            6'h2d: if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};
             else if (word[57:48]==10'h170)
                 branch_mask[0] = equal_result;
             else if (word[57:48]==10'h124)

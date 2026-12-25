@@ -854,8 +854,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                         $fatal(1,"expected physical MTPR R0,TBCK");
                     while(!(dut.cpu.native && dut.cpu.commit && pc=='h5433)) tick();
                     if(dut.cpu.nzvc[1]!==1) $fatal(1,"physical TBCK did not set V");
-                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h546d)) tick();
-                    $display("PASS SYSBOOT read VAXVMSSYS.PAR, executed TBCK and reached PC 546D");
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h547a)) tick();
+                    // IRD1 dispatch shares the last cycle with the
+                    // R2 write at 0B7E. Sample after that edge.
+                    tick();
+                    // MATCHC #1,54F6,#1,54F6 uses two PC-relative word
+                    // displacements. Both pointers must advance by one.
+                    if(dut.cpu.nzvc!==4 || dut.cpu.fpd!==0 ||
+                       dut.cpu.scratch[24]!==0 || dut.cpu.scratch[25]!=='h54f7 ||
+                       dut.cpu.scratch[26]!==0 || dut.cpu.scratch[27]!=='h54f7)
+                        $fatal(1,"SYSBOOT MATCHC NZVC %h FPD %b R0–3 %h %h %h %h",dut.cpu.nzvc,dut.cpu.fpd,
+                               dut.cpu.scratch[24],dut.cpu.scratch[25],dut.cpu.scratch[26],dut.cpu.scratch[27]);
+                    $display("PASS SYSBOOT read VAXVMSSYS.PAR, executed TBCK and MATCHC");
                 end
             end
             $finish;
