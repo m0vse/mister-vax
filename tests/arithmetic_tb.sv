@@ -327,6 +327,61 @@ module arithmetic_tb;
                 $fatal(1,"JSB PC %h SP %h stack %h flags %h",pc,cpu.scratch[38],ram[4],cpu.nzvc);
         end
     endtask
+    task widen(input [7:0] op, input [31:0] source);
+        integer n;
+        reg [31:0] result;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={16'h0051,8'h62,op}; ram[2]=0; ram[3]=0;
+            ram[4]=source;
+            cpu.scratch[25]='hfeedface; cpu.scratch[26]=16;
+            result=op==8'h32 ? {{16{source[15]}},source[15:0]} : {{24{source[7]}},source[7:0]};
+            flags={result[31],~|result,2'b00};
+            if(op==8'h99) result[31:16]='hfeed;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"CVT at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || cpu.nzvc!==flags || cpu.scratch[25]!==result ||
+               stores!=0 || loads!=1)
+                $fatal(1,"CVT %h data %h expected %h got %h flags %h",op,source,result,cpu.scratch[25],cpu.nzvc);
+        end
+    endtask
+    task indexed_push;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // PUSHAB 2(R1)[R8]. The two registers have distinct values.
+            ram[0]='h44440000; ram[1]='h02a1489f; ram[2]=0; ram[3]=0; ram[4]=0;
+            cpu.scratch[25]='h1234; cpu.scratch[32]=5; cpu.scratch[38]=20;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"indexed PUSHAB at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || cpu.scratch[38]!==16 ||
+               ram[4]!=='h123b || loads!=0 || stores!=1)
+                $fatal(1,"indexed PUSHAB PC %h data %h",pc,ram[4]);
+        end
+    endtask
+    task deferred_bit;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // BBS #16,@0(SP),+2
+            ram[0]='h44440000; ram[1]='h00be10e0; ram[2]=2; ram[3]=0;
+            ram[4]=20; ram[5]='h10000; cpu.scratch[38]=16;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"deferred BBS at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==13 || loads!=2 || stores!=0) $fatal(1,"deferred BBS PC %h",pc);
+        end
+    endtask
     task push_address(input [7:0] op);
         integer n;
         begin
@@ -512,6 +567,11 @@ module arithmetic_tb;
             case_branch(8'h8f+(i/2)*32,i[0],10,4,0,0);
         end
         $display("PASS CASEB/W/L register and literal limits, selected and default paths");
+        widen('h98,0); widen('h98,'h80); widen('h98,'h7f);
+        widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
+        widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
+        indexed_push(); deferred_bit();
+        $display("PASS CVTBL/BW/WL signs, indexed PUSHAB and deferred BBS");
         crossing_field();
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);

@@ -492,7 +492,8 @@ stack frame including the argument count. The test follows the BBC at
 C0AC, indexed BITL at C0EB and BBCS at C0F7, checking bit 15 at C9D8
 when the branch reaches C110. Later it checks the stack before and
 after the two-argument CALLS at E530, then follows the CASEB at E5EE
-to E6FB. This path has not yet exercised a real patch
+to E6FB. It checks the stack value pushed by 2(R1)[R8] and reaches
+E5A5 through the deferred BBS at E58B. This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
@@ -531,7 +532,15 @@ CMT098 scan pp.208, 210, 212, 466 and 1105–1106 cover CMP, MOVA,
 PUSHL, BLBS/BLBC and address calculation. Tests exercise signed and
 unsigned comparisons at all three widths, both low-bit branch outcomes
 and MOVA with register deferred, displacement and PC-relative sources.
-Other MOVA source modes are still unsupported.
+Indexed OS.ADD uses the same base computation as indexed OS.RED
+(CMT098 pp.1094–1095 and 1106). The bench checks PUSHAB with distinct
+base and index registers. The BBS test uses a displacement-deferred
+pointer on the stack (p.1109).
+
+CVTBL, CVTBW and CVTWL use sign extension before OS.WRT1
+(CMT098 p.209). Tests verify both signs, zero, preservation of the
+upper half of the CVTBW destination and clearing V and C
+(EK-KA750-TD-002 p.318).
 
 CMT098 pp.210, 214, 248, 253 and 1110–1111 describe MOVZBL, MOVZWL,
 CLRL and OS.WRT1. Zero-extension sources currently cover registers,

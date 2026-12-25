@@ -459,6 +459,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 while(!(dut.cpu.native && dut.cpu.commit)) tick();
                 if(pc!=='he6fb) $fatal(1,"CASEB target %h",pc);
                 $display("PASS bootstrap CMPZV, indexed MOVZBL, RET and CASEB to E6FB");
+                while(!(pc=='he73c && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[38]!=='hf524 ||
+                   ram['hf524>>3][63:32]!==dut.cpu.scratch[25]+dut.cpu.scratch[32]+2)
+                    $fatal(1,"indexed PUSHAB failed to push 2(R1)[R8]");
+                while(!(pc=='he5a5 && dut.cpu.native && dut.cpu.commit)) tick();
+                $display("PASS bootstrap CVTWL, indexed PUSHAB and deferred BBS");
             end
             $finish;
         end
