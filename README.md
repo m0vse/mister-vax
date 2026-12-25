@@ -662,6 +662,17 @@ REMQHI at 00032974 and 0003297D while processing the command.
 The bench checks the echo, the full CLI-W-INSFPRM response and the
 second prompt. This local test does not start a copy or write the disk.
 
+`VMS_COPY=1` runs a two-drive regression with the same local media.
+The Makefile creates a temporary blank 311200-sector DU1 in its private
+build directory. It deletes that directory on exit. DU0 stays read-only.
+The bench checks Next Unit discovery and the console echo of
+`BACKUP/IMAGE/VERIFY DUA0: DUA1:`, then waits for a successful RCT
+write with Compare and an ordinary 32 KiB write response. It compares
+64 sectors starting at source LBN 1CF1 with the relocated extent at
+destination LBN 267B3 (hexadecimal). These LBNs are specific to the
+image above. The regression ends at this checkpoint, before BACKUP
+completes its full copy and verification.
+
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
 3C byte at 54F8, the normalized magnitude in RTEMP8–11 and one

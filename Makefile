@@ -76,12 +76,13 @@ dd-init: $(INIT_ROWS)
 
 dd-file: dd-init
 	test -n "$(TAPE)"
-	@test -z "$(filter 1,$(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP))" || test -n "$(DISK)"
+	@test -z "$(filter 1,$(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP) $(VMS_COPY))" || test -n "$(DISK)"
 	@set -e; work=$$(mktemp -d /tmp/ka750-dd.XXXXXXXX); \
 	trap 'rm -rf "$$work"' EXIT; \
 	verilator --binary --timing -j 4 --top-module system_tb --Mdir "$$work" \
 	    -Wno-WIDTH -GFULL_ROM=1 -GLOAD_PCS=1 rtl/ka750/*.v tests/system_tb.sv; \
-	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR) $(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP)),+divisor) $(if $(filter 1,$(VMS_READ)),+vms_read) $(if $(filter 1,$(VMS_DATE)),+vms_date) $(if $(filter 1,$(VMS_INPUT)),+vms_input) $(if $(filter 1,$(VMS_BACKUP)),+vms_backup))
+	if test "$(VMS_COPY)" = 1; then python3 -c 'import sys; open(sys.argv[1],"xb").truncate(311200*512)' "$$work/du1.img"; fi; \
+	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR) $(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP) $(VMS_COPY)),+divisor) $(if $(filter 1,$(VMS_READ)),+vms_read) $(if $(filter 1,$(VMS_DATE)),+vms_date) $(if $(filter 1,$(VMS_INPUT)),+vms_input) $(if $(filter 1,$(VMS_BACKUP)),+vms_backup) $(if $(filter 1,$(VMS_COPY)),"+scratch=$$work/du1.img"))
 
 dd-rom: dd-init
 	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv

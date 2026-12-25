@@ -54,7 +54,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     wire response=delay_count==1;
     integer disk_file=0, disk_pos=0, disk_reads=0;
     reg [7:0] disk_bytes[0:511];
-    reg disk_ack=0;
+    reg [1:0] disk_ack=0;
+    reg sending=0, byte_ready=0, sample_ready=0, rct_written=0;
+    wire [7:0] disk_out;
+    integer target=0, sectors_written=0;
+    string scratch;
+    wire copy_run=$test$plusargs("scratch=");
+    initial if($value$plusargs("scratch=%s",scratch)) begin
+        target=$fopen(scratch,"r+b");
+        if(!target || $fseek(target,0,2)!=0 || $ftell(target)!=311200*512)
+            $fatal(1,"expected blank test disk");
+    end
     wire [1:0] disk_rd, disk_send;
     wire [31:0] disk_sector;
     reg [63:0] disk_size=0;
@@ -66,8 +76,26 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         if(!disk_size || disk_size[8:0]!=0) $fatal(1,"disk size");
     end
     always @(posedge clk) begin
-        if(disk_send!=0 || disk_rd[1]) $fatal(1,"unexpected VMS disk request");
-        if(disk_rd[0] && !disk_ack) begin
+        if(disk_send[0] || (!copy_run && (disk_send[1] || disk_rd[1])))
+            $fatal(1,"unexpected VMS disk request");
+        if((disk_send[1] || disk_rd[1]) && !disk_ack) begin
+            if(disk_sector>=311200 || $fseek(target,disk_sector*512,0)!=0)
+                $fatal(1,"DU1 sector %h",disk_sector);
+            if(disk_rd[1] && $fread(disk_bytes,target)!=512) $fatal(1,"DU1 read");
+            disk_ack<=2; disk_pos<=0; sending<=disk_send[1];
+        end else if(disk_ack[1] && sending) begin
+            // The sector RAM output is registered. Hold the address
+            // for one clock before sampling each byte.
+            byte_ready<=!byte_ready;
+            if(byte_ready) begin
+                $fwrite(target,"%c",disk_out);
+                disk_pos<=disk_pos+1;
+                if(disk_pos==511) begin
+                    $fflush(target);
+                    disk_ack<=0; sending<=0; sectors_written<=sectors_written+1;
+                end
+            end
+        end else if(disk_rd[0] && !disk_ack) begin
             if(!disk_file || $fseek(disk_file,disk_sector*512,0)!=0 ||
                $fread(disk_bytes,disk_file)!=512) $fatal(1,"disk sector %h",disk_sector);
             disk_reads<=disk_reads+1;
@@ -83,9 +111,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
-        .disk_readonly(1'b1), .disk_send(disk_send), .disk_out(),
-        .disk_mount({1'b0,!reset && cycles==3}), .disk_size(disk_size),
-        .disk_rd(disk_rd), .disk_sector(disk_sector), .disk_ack({1'b0,disk_ack}), .disk_wr(disk_ack),
+        .disk_readonly(cycles==3), .disk_send(disk_send), .disk_out(disk_out),
+        .disk_mount({copy_run && !reset && cycles==5,!reset && cycles==3}), .disk_size(cycles==5 ? 64'd159334400 : disk_size),
+        .disk_rd(disk_rd), .disk_sector(disk_sector), .disk_ack(disk_ack), .disk_wr((|disk_ack) && !sending),
         .disk_addr(disk_pos[13:0]), .disk_data(disk_bytes[disk_pos[8:0]]),
         .memscr(32'b0), .img_mounted(img_mounted), .img_size(img_size),
         .sd_blk_cnt(), .memscar(), .memscr_write(), .io_init(), .DDRAM_CLK(),
@@ -136,10 +164,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer ub_probes=0, init_beats=0, sa_writes=0;
     integer br5_grants=0, br5_vectors=0;
     integer responses=0, read_words=0;
-    wire backup_run = $test$plusargs("vms_backup");
+    wire backup_run = copy_run || $test$plusargs("vms_backup");
     wire date_input = backup_run || $test$plusargs("vms_input");
     wire date_run = date_input || $test$plusargs("vms_date");
     wire extended_run = date_run || $test$plusargs("vms_read");
+    reg discovered_du1=0;
     wire driver_active = extended_run && sa_writes==8 && dut.running;
     always @(posedge clk) if(!reset && driver_active && dut.dma_done) begin
         if(dut.server.state==dut.server.TRANSFER && responses<6) begin
@@ -150,24 +179,38 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             read_words<=read_words+1;
         end
         if(dut.server.state==dut.server.RETURN_RSP) begin
-            if(dut.server.status!==(responses==2 ? 4 : 0))
-                $fatal(1,"VMS response %d status %h",responses,dut.server.status);
-            case(responses)
-                0,1: if(dut.server.opcode!==4) $fatal(1,"expected SCC");
-                2: if(dut.server.opcode!==3 || dut.server.modifier!==1 ||
-                      dut.server.unit_number!==1 || dut.server.unit_reply!==0)
-                       $fatal(1,"expected Next Unit wrap");
-                3: if(dut.server.opcode!==9 || dut.server.unit_number!==0) $fatal(1,"expected ONLINE");
-                4: if(dut.server.opcode!==3 || dut.server.unit_number!==0 ||
-                      dut.server.modifier!==0) $fatal(1,"expected unit status");
-                5: if(dut.server.opcode!==33 || dut.server.buffer_address!=='h010000d0 ||
-                      dut.server.transferred!==512 || read_words!=256)
-                       $fatal(1,"VMS READ %h count %d",dut.server.buffer_address,dut.server.transferred);
-                default: if(!date_run || responses>=(backup_run ? 258 : 50) || dut.server.opcode!==33 ||
-                            dut.server.transferred!==dut.server.byte_count)
-                             $fatal(1,"unexpected response %d opcode %h",responses,dut.server.opcode);
-            endcase
-            responses<=responses+1;
+            if(copy_run && responses==2 && !discovered_du1) begin
+                if(dut.server.status!==4 || dut.server.opcode!==3 || dut.server.modifier!==1 ||
+                   dut.server.unit_number!==1 || dut.server.unit_reply!==1)
+                    $fatal(1,"missing DU1 Next Unit response");
+                discovered_du1<=1;
+            end else if(copy_run && responses>=258) begin
+                if(dut.server.status!==0 || (dut.server.opcode==34 && dut.server.unit_number!=1))
+                    $fatal(1,"BACKUP op %h status %h",dut.server.opcode,dut.server.status);
+                if(dut.server.opcode==34 && dut.server.lba==311200 && dut.server.modifier==16'h4000 &&
+                   dut.server.transferred==512) rct_written<=1;
+                if(dut.server.opcode==34 && disk_sector=='h267f2 && dut.server.transferred==32768)
+                    sample_ready<=1;
+            end else begin
+                if(dut.server.status!==(responses==2 ? 4 : 0))
+                    $fatal(1,"VMS response %d status %h",responses,dut.server.status);
+                case(responses)
+                    0,1: if(dut.server.opcode!==4) $fatal(1,"expected SCC");
+                    2: if(dut.server.opcode!==3 || dut.server.modifier!==1 ||
+                          dut.server.unit_number!==(copy_run ? 2 : 1) || dut.server.unit_reply!==0)
+                           $fatal(1,"expected Next Unit wrap");
+                    3: if(dut.server.opcode!==9 || dut.server.unit_number!==0) $fatal(1,"expected ONLINE");
+                    4: if(dut.server.opcode!==3 || dut.server.unit_number!==0 ||
+                          dut.server.modifier!==0) $fatal(1,"expected unit status");
+                    5: if(dut.server.opcode!==33 || dut.server.buffer_address!=='h010000d0 ||
+                          dut.server.transferred!==512 || read_words!=256)
+                           $fatal(1,"VMS READ %h count %d",dut.server.buffer_address,dut.server.transferred);
+                    default: if(!date_run || responses>=(backup_run ? 258 : 50) || dut.server.opcode!==33 ||
+                                dut.server.transferred!==dut.server.byte_count)
+                                 $fatal(1,"unexpected response %d opcode %h",responses,dut.server.opcode);
+                endcase
+                responses<=responses+1;
+            end
         end
     end
     // VMB uses one descriptor per ring. The VMS driver selects 16.
@@ -394,6 +437,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam PROMPT_END=ID_END+5+$bits(BACKUP_PROMPT)/8;
     // Intentionally omit file specifications. This exercises the original
     // parser and its interlocked queues without starting a copy.
+    localparam COPY_COMMAND="BACKUP/IMAGE/VERIFY DUA0: DUA1:";
+    localparam COPY_ECHO={COPY_COMMAND,CRLF};
+    localparam COPY_END=PROMPT_END+$bits(COPY_ECHO)/8;
     localparam BACKUP_COMMAND="BACKUP/LOG";
     localparam BACKUP_REPLY={BACKUP_COMMAND,CRLF,8'h0d,
         "%CLI-W-INSFPRM, missing command parameters - supply all required parameters",CRLF,"$ "};
@@ -446,6 +492,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             end else if(backup_run && count>=ID_END+5 && count<PROMPT_END) begin
                 if(data!==BACKUP_PROMPT[(PROMPT_END-1-count)*8+:8])
                     $fatal(1,"BACKUP prompt byte %d got %h",count-ID_END-5,data);
+            end else if(copy_run && count>=PROMPT_END) begin
+                if(count>=COPY_END || data!==COPY_ECHO[(COPY_END-1-count)*8+:8])
+                    $fatal(1,"unexpected BACKUP output %h",data);
             end else if(backup_run && count>=PROMPT_END && count<REPLY_END) begin
                 if(data!==BACKUP_REPLY[(REPLY_END-1-count)*8+:8])
                     $fatal(1,"BACKUP command reply byte %d got %h",count-PROMPT_END,data);
@@ -501,6 +550,26 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 while(count<start+i+1) tick();
             end
             while(count<start+line.len()+extra) tick();
+        end
+    endtask
+    // The V4.6 image relocates file extents. Check a full 32 KiB
+    // transfer after the MSCP write response, independent of the DMA bus.
+    task check_copy;
+        reg [7:0] src[0:511],dst[0:511];
+        integer i,j;
+        begin
+            command(COPY_COMMAND,2);
+            while(!sample_ready) tick();
+            if(!rct_written || sectors_written<64 || !discovered_du1 ||
+               $fseek(disk_file,'h1cf1*512,0)!=0 || $fseek(target,'h267b3*512,0)!=0)
+                $fatal(1,"DU1 transfer prerequisites");
+            for(i=0;i<64;i=i+1) begin
+                if($fread(src,disk_file)!=512 || $fread(dst,target)!=512)
+                    $fatal(1,"short verification read");
+                for(j=0;j<512;j=j+1)
+                    if(src[j]!==dst[j]) $fatal(1,"DU1 mismatch block %d byte %d",i,j);
+            end
+            $display("PASS BACKUP image copy through verified RCT write and 32 KiB extent on DU1");
         end
     endtask
     task check_read;
@@ -1759,9 +1828,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                                     if(responses!=258) $fatal(1,"BACKUP prompt after %d responses",responses);
                                                     $display("PASS Stand-alone BACKUP V4.6 prompt after 253 DU0 reads");
                                                     repeat(50000) tick();
-                                                    command(BACKUP_COMMAND,2);
-                                                    while(count<REPLY_END) tick();
-                                                    $display("PASS BACKUP/LOG missing parameters and return to prompt");
+                                                    if(copy_run) check_copy();
+                                                    else begin
+                                                        command(BACKUP_COMMAND,2);
+                                                        while(count<REPLY_END) tick();
+                                                        $display("PASS BACKUP/LOG missing parameters and return to prompt");
+                                                    end
                                                 end
                                             end
                                         end
