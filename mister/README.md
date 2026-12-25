@@ -26,7 +26,7 @@ The first test uses synthetic control words and a generated pattern for
 the boot ROM. It drives the board wrapper with a model of HPS image
 mounts, stalled DDR and a serial input. It checks the initial prompt,
 cartridge ejection, a physical deposit, START and R5 after HALT.
-Separate runs issue B and B/800. Both check 256 ordered ROM reads,
+Separate runs issue B, B/800 and a reset with the Boot action. All check 256 ordered ROM reads,
 the full destination in DDR, 496 UNIBUS mappings, SP, R5 and execution
 of a synthetic MOVL followed by HALT.
 
@@ -41,7 +41,9 @@ include the reconstructed CRC restart rows from
 `+dd` check executes the bootstrap through the first TU58 directory
 request. Add `+tape=/absolute/path/to/CON03.TAP` alongside `+dd` to
 serve all 159 sector requests at the board clock ratios and compare the
-VMB memory image against the cartridge. The output file is `output_files/VAX750.rbf` inside the generated
+VMB memory image against the cartridge. Use `+auto` for power-on boot
+or `+flags` for the B/800 path, which stops at BOOT58> before disk I/O.
+The output file is `output_files/VAX750.rbf` inside the generated
 directory. Treat it as containing firmware.
 
 ## Console check
@@ -67,7 +69,10 @@ Expect PC 00000204 with halt code 06 and R5 equal to 00000007.
 For the DD test, mount a 256 KiB CON03 cartridge via F12. Use a
 disposable disk copy for DUA0 because guest writes can reach the image.
 Select CPU reset, wait for the prompt and enter `B` with boot device A.
-Use `B/800` to pass hexadecimal 800 in R5. The console prints `%%`
+Use `B/800` to pass hexadecimal 800 in R5 and stop at `BOOT58>`.
+For automatic startup, mount the media first, set Power-on action to
+Boot and select CPU reset. Changing the switch alone leaves the CPU
+running. Halt remains the default so the console can wait for media. The console prints `%%`
 during verification. The DD bootstrap prints `@` and requests the
 directory at block 6. The disk units appear as DUA0 and DUA1.
 Booting with an explicit device name is still under development.

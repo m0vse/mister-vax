@@ -218,4 +218,4 @@ mister-test: build/synthetic.rows
 	verilator --binary --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
 	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
 	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
-	cd build/board-test && ./run-board && ./run-board +flags
+	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto

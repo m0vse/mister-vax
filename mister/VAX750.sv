@@ -36,6 +36,7 @@ module emu (
         "S2,DSKIMG,Mount DUA1;",
         "O[2:1],Boot device,A,B,C,D;",
         "O[3],Key,Local,Secure;",
+        "O[4],Power-on action,Halt,Boot;",
         "R[0],CPU reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(3),.WIDE(0),.BLKSZ(2)) hps_io(
@@ -63,7 +64,7 @@ module emu (
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20)) machine(
         .clk(clk),.reset(reset),.cpu_reset(status[0] || buttons[1]),
-        .aclo(1'b0),.panel_halt(1'b0),.panel_action(2'b11),
+        .aclo(1'b0),.panel_halt(1'b0),.panel_action({1'b1,~status[4]}),
         .boot_device(~status[2:1]),.panel_locked(status[3]),.rx(UART_RXD),.tx(tx),
         .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
         .disk_mount(mount[2:1]),.disk_readonly(readonly),.disk_size(size),

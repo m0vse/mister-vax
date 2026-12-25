@@ -101,6 +101,10 @@ module mister_tb;
     localparam FLAGS={PROMPT,"B/800",CRLF,"%%",CRLF,"@"};
     localparam F=$bits(FLAGS)/8;
     wire flags=$test$plusargs("flags");
+    wire [31:0] boot_length=auto_boot ? A : flags ? F : B;
+    localparam AUTO_BOOT={CRLF,"%%",CRLF,CRLF,"%%",CRLF,"@"};
+    localparam A=$bits(AUTO_BOOT)/8;
+    wire auto_boot=$test$plusargs("auto");
     localparam B=$bits(BOOT)/8;
     localparam N=$bits(TEXT)/8;
     reg [159:0] recent=0;
@@ -128,9 +132,10 @@ module mister_tb;
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(n>=N+B && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
+            if(n>=N+boot_length && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
             else if(n>=N) begin
-                if(flags ? (n>=N+F || dut.terminal.raw!==FLAGS[8*(N+F-1-n)+:8]) :
+                if(auto_boot ? (n>=N+A || dut.terminal.raw!==AUTO_BOOT[8*(N+A-1-n)+:8]) :
+                   flags ? (n>=N+F || dut.terminal.raw!==FLAGS[8*(N+F-1-n)+:8]) :
                            (n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8]))
                     $fatal(1,"DD serial byte %d got %h",n,dut.terminal.raw);
             end else if(dut.terminal.raw!==TEXT[8*(N-1-n)+:8])
@@ -188,12 +193,15 @@ module mister_tb;
             dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
             @(negedge clk);
             dut.hps_io.img_mounted=0;
-            dut.hps_io.status=1;
+            dut.hps_io.status[4]=auto_boot;
+            dut.hps_io.status[0]=1;
             repeat(4) @(negedge clk);
-            dut.hps_io.status=0;
-            wait(n==N+$bits(PROMPT)/8);
-            if(flags) command("B/800",3);
-            else command("B",3);
+            dut.hps_io.status[0]=0;
+            if(!auto_boot) begin
+                wait(n==N+$bits(PROMPT)/8);
+                if(flags) command("B/800",3);
+                else command("B",3);
+            end
             while(!(dut.machine.address=='h831 && dut.machine.cpu.commit)) @(negedge clk);
             if(beats!=256 || dut.machine.pc!=='hfa02 ||
                dut.machine.cpu.scratch[38]!=='h200 || dut.machine.cpu.scratch[29]!==(flags ? 'h800 : 0))
@@ -211,10 +219,17 @@ module mister_tb;
         end
         if($test$plusargs("dd")) begin
             wait(dut.rd!=0);
-            if(dut.rd!==1 || dut.lba[0]!==6 || dut.count[0]!==0 || dut.wr!==0 || n!=N+(flags ? F : B))
+            if(dut.rd!==1 || dut.lba[0]!==6 || dut.count[0]!==0 || dut.wr!==0 || n!=N+boot_length)
                 $fatal(1,"DD directory request %b LBA %d serial %d",dut.rd,dut.lba[0],n);
             $display("PASS DD bootstrap requested TU58 directory block 6 at board serial rates");
             if(dut.hps_io.loaded) begin
+                if(flags) begin
+                    wait(recent[55:0]=="BOOT58>");
+                    if(!dut.machine.pcs.enabled || dut.hps_io.reads!=0 || dut.hps_io.sectors!=93)
+                        $fatal(1,"unexpected PCS or disk state at BOOT58>");
+                    $display("PASS B/800 reached BOOT58> after %d sectors",dut.hps_io.sectors);
+                    $finish;
+                end
                 wait(dut.hps_io.sectors==159);
                 while(!(dut.machine.pc=='h200 && dut.machine.cpu.native && dut.machine.cpu.commit))
                     @(negedge clk);
