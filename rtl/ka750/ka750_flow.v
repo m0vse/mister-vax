@@ -55,7 +55,10 @@ module ka750_flow #(
     wire fast = word[77:76]==0 && (word[57:48]==10'h279 || word[57:48]==10'h269);
     // FLOAT.MIC pp.347–349. The low half is shifted into TEMP6.
     // Save both its carry/borrow and shifted-out bit for DIVDA/DIVDS.
-    wire div_low = word[77:76]==0 && (word[57:48]==10'h00c || word[57:48]==10'h01c);
+    // ROT=0 shifts in zero. ROT=12 instead recirculates bit 31
+    // in the literal datapath (XB walking bit, pp.1149–1150).
+    wire div_low = word[77:76]==0 && word[63:58]==0 &&
+                   (word[57:48]==10'h00c || word[57:48]==10'h01c);
     wire div_high = word[77:76]==0 && (word[57:48]==10'h26f || word[57:48]==10'h27f);
     reg low_sign, alkc;
     wire [32:0] half_result = {1'b0,div_high ? d : mbus} +
