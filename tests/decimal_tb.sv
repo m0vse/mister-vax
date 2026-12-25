@@ -1341,6 +1341,76 @@ module decimal_tb;
         pack3 = ((value < 0 ? -value : value) << 12) | (value < 0 ? 'hd00 : 'hc00);
     endfunction
 
+    task automatic text_packed_case(input [7:0] sl,dl, input signed [127:0] value,
+                           input [3:0] sign_code, input bit translated=0, input integer bad_byte=-1, input [7:0] bad_data=0);
+        reg [255:0] src;
+        reg [127:0] magnitude;
+        reg [127:0] expected, actual;
+        reg [3:0] flags;
+        reg invalid, negative;
+        integer j,writes;
+        begin
+            reset=1;tick();reset=0;
+            ram[0]='h44440000;ram[1]={dl,8'h66,sl,8'h09};ram[2]='h67;ram[3]=0;
+            if(translated) begin
+                // Use a non-identity table indexed by the original digit/sign byte.
+                ram[1]={16'h6866,sl,8'h26};
+                ram[2]={16'b0,8'h67,dl};
+                for(j=0;j<256;j=j+1) ram[64+j/4][8*(j%4)+:8]=j^8'hb6;
+                cpu.scratch[32]=256;
+            end
+            invalid=sl>31 || dl>31;
+            magnitude=value<0 ? -value : value;
+            src={32{8'ha5}};
+            src[7:0]=sign_code==13 ? "-" : sign_code==12 ? "+" : " ";
+            for(j=sl;j>0 && !invalid;j=j-1) begin
+                src[8*j+:8]=48+magnitude%10;
+                magnitude=magnitude/10;
+            end
+            if(translated && !invalid) begin
+                src={8'ha5,src[255:8]};
+                if(sl) src[8*(sl-1)+:8]={src[8*(sl-1)+:4],sign_code}^8'hb6;
+            end
+            if(bad_byte>=0) src[8*bad_byte+:8]=bad_data;
+            for(j=0;j<8;j=j+1) ram[16+j]=src[32*j+:32];
+            for(j=31;j<41;j=j+1) ram[j]='ha5a5a5a5;
+            for(j=24;j<30;j=j+1) cpu.scratch[j]='h55550000+j;
+            cpu.scratch[30]=64;cpu.scratch[31]=128;
+            negative=(sign_code==13 || (translated && sign_code==11)) && value!=0;
+            magnitude=value<0 ? -value : value;
+            expected=ap_bytes(negative ? -magnitude : magnitude,invalid ? 0 : dl);
+            for(j=0;j<dl;j=j+1) magnitude=magnitude/10;
+            flags=4'b0100;
+            for(j=1;j<=dl && !invalid;j=j+1)
+                if(expected[8*(dl/2-j/2)+4*(j%2)+:4]!=0) flags[3:2]={negative,1'b0};
+            flags[1]=|magnitude;
+            writes=0;
+            enter('h81e);tick();enter('h817);cpu.nzvc=15;
+            for(n=0;n<640 && address!==(invalid || bad_byte>=0 ? 'hff8 : 'h310);n=n+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"CVTSP/CVTTP at %h",address);
+                if(memory_ready && memory_write) begin
+                    writes=writes+1;
+                    if(memory_address<128 || memory_address>=144) $fatal(1,"CVTSP/CVTTP out of bounds");
+                end
+                tick();
+            end
+            for(j=0;j<4;j=j+1) actual[32*j+:32]=ram[32+j];
+            if(bad_byte>=0) begin
+                if(address!=='hff8) $fatal(1,"CVTSP/CVTTP accepted invalid byte %h at %d, address %h",bad_data,bad_byte,address);
+            end else if(invalid) begin
+                if(address!=='hff8 || writes!=0 || cpu.fpd!==0) $fatal(1,"CVTSP/CVTTP length");
+                for(j=24;j<30;j=j+1)
+                    if(cpu.scratch[j]!==('h55550000+j)) $fatal(1,"CVTSP/CVTTP register changed on fault");
+            end else if(address!=='h310 || pc!==(translated?12:11) || cpu.fpd!==0 || cpu.nzvc!==flags ||
+                cpu.scratch[24]!==0 || cpu.scratch[25]!==64 || cpu.scratch[26]!==0 || cpu.scratch[27]!==128 ||
+                cpu.scratch[28]!=='h5555001c || cpu.scratch[29]!=='h5555001d ||
+                {ram[23],ram[22],ram[21],ram[20],ram[19],ram[18],ram[17],ram[16]}!==src || actual!==expected ||
+                ram[31]!=='ha5a5a5a5 || ram[36]!=='ha5a5a5a5)
+                $fatal(1,"CVTSP/CVTTP %h %d to %d at %h PC %h got %h CC %h expected %h CC %h",
+                    src,sl,dl,address,pc,actual,cpu.nzvc,expected,flags);
+        end
+    endtask
+
     task automatic packed_text_case(input [7:0] sl,dl, input signed [127:0] value,
                            input [3:0] sign_code, input bit translated=0);
         reg [127:0] src, magnitude;
@@ -1928,6 +1998,36 @@ module decimal_tb;
 
 
     initial begin
+        // Leading sign, either nibble of a pair, zone, last digit,
+        // discarded digit and illegal translated sign or digit.
+        text_packed_case(3,3,123,12,0,0,"!");
+        text_packed_case(3,3,123,12,0,1,8'h3a);
+        text_packed_case(3,3,123,12,0,2,8'h3f);
+        text_packed_case(3,3,123,12,0,2,"A");
+        text_packed_case(3,3,123,12,0,3,8'h3e);
+        text_packed_case(3,1,123,12,0,1,8'h3b);
+        text_packed_case(3,3,123,12,1,2,8'h39^8'hb6);
+        text_packed_case(3,3,123,12,1,2,8'hac^8'hb6);
+        for(integer translated=0;translated<2;translated=translated+1) begin
+            for(integer len=0;len<=31;len=len+1) begin
+                text_packed_case(len,len,0,13,translated);
+                text_packed_case(6,len,987600,13,translated);
+                if(len>=2) text_packed_case(len,len,80,12,translated);
+                text_packed_case(31,len,128'sd1234567890123456789012345678901,13,translated);
+                text_packed_case(1,len,7,12,translated);
+                text_packed_case(len,31,0,12,translated);
+                text_packed_case(len,0,0,13,translated);
+                if(len>0) text_packed_case(len,1,5,11,translated);
+            end
+            for(integer sign_code=10;sign_code<=15;sign_code=sign_code+1) begin
+                text_packed_case(5,5,12340,sign_code,translated);
+                text_packed_case(5,2,12300,sign_code,translated);
+                text_packed_case(4,7,0,sign_code,translated);
+            end
+            text_packed_case(32,1,0,12,translated);
+            text_packed_case(1,32,0,12,translated);
+        end
+        $display("PASS CVTSP/CVTTP 542 conversions and four invalid lengths");
         for(integer translated=0;translated<2;translated=translated+1) begin
             for(integer len=0;len<=31;len=len+1) begin
                 packed_text_case(len,len,0,13,translated);

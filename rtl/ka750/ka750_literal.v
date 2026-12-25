@@ -92,6 +92,9 @@ module ka750_literal(
             // the zone nibbles and M supplies two packed source bytes.
             6'h1b: shifter = {rbus[19:16],mbus[11:8],rbus[3:0],mbus[15:12],
                                rbus[7:4],mbus[3:0],rbus[3:0],mbus[7:4]};
+            // EK-KA750-TD-002 Fig. 2-103, CVTNP in memory order.
+            6'h1f: shifter = {mbus[19:16],mbus[27:24],mbus[3:0],mbus[11:8],
+                               rbus[19:16],rbus[27:24],rbus[3:0],rbus[11:8]};
             6'h18: shifter = {mbus[7:0],mbus[15:8],mbus[23:16],mbus[31:24]};
             6'h15: shifter = rbus << 7; // FP.ADDDOP1.30, p.322
             6'h16: shifter = 0;
@@ -278,6 +281,8 @@ module ka750_literal(
             driven = 1; wbus = mbus - rbus - carry_in;
         end else if (format_code == 0 && word[57:50] == 8'h07 && word[62:60] == 3) begin
             driven = 1; wbus = {mr_sum[30:0],mr_sum[31]};
+        end else if (format_code==0 && word[57:48]==10'h141 && word[63]) begin
+            driven = 1; wbus = sx - rbus;
         end else if (xm_sub) begin
             driven = 1; wbus = xm - rbus - carry_in;
         end else if (format_code == 0 && word[57:50] == 8'h59 && word[63]) begin
@@ -351,7 +356,9 @@ module ka750_literal(
                 8'h79: begin driven = 1; wbus = (word[63] ? sx : xm) | shifter; end
                 8'h7d: begin driven = 1; wbus = (word[63] ? sx : xm) ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
-                8'hf5, 8'hd9, 8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
+                // BCDCHK passes the M-bus pair to the low result byte.
+                8'hf5: begin driven = 1; wbus = rotate==6'h1f ? {shifter[15:0],shifter[31:16]} : shifter; end
+                8'hd9, 8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hd8: begin driven = 1; wbus = ~shifter; end
                 8'hc8: begin driven = 1; wbus = d & shifter; end
                 8'hce: begin driven = 1; wbus = d & ~shifter; end

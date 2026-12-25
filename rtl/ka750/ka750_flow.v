@@ -161,6 +161,8 @@ module ka750_flow #(
             6'h0d: branch_mask[2:0] = step_count>=4 ? 3'd4 : step_count[2:0];
             // No writable control store installed (CMT098 pp.79,964).
             6'h27: branch_mask[0] = 1'b1;
+            // DECIMAL.MIC BCDCHK tests both digits before correction.
+            6'h26: branch_mask[0] = mbus[3:0]>9 || mbus[11:8]>9;
             // DEFIN.MIC FRO.FLTZ tests sign and extracted exponent.
             6'h2a: branch_mask[1:0] = {~mbus[15],|wbus};
             // FLOAT.MIC p.422. COUNT OR INT TIMER stops on underflow.
@@ -188,6 +190,9 @@ module ka750_flow #(
                 branch_mask[1:0] = {position==0,pl_high};
             else if (word[63:58]==6'h39)
                 branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
+            else if (word[63:58]==6'h1f)
+                branch_mask[1:0] = mbus[7:0]==8'h2d ? 0 :
+                    (mbus[7:0]==8'h2b || mbus[7:0]==8'h20) ? 1 : 3;
             else if (word[63:58]==6'h1b)
                 branch_mask[1] = |wbus[3:0];
             else if (word[63:58]==6'h18)
@@ -203,6 +208,8 @@ module ka750_flow #(
             6'h2d: if (word[57:48]==10'h100 && (word[63:58]==6'h2c ||
                          (word[77:76]==1 && word[63:58]==6'h30)))
                 branch_mask[1:0] = signed_sub_cc;
+            else if (word[57:48]==10'h141 && word[63]) branch_mask[0] = equal_result;
+            else if (word[57:48]==10'h120 && word[39:31]==9'hf0) branch_mask[1:0] = alus;
             else if (word[57:48]==10'h3c7) branch_mask[0] = alus[0];
             // DECIMAL.MIC p.634. Saving TEMP6 in TEMP13 leaves
             // DS.READ's BCD sign in ALUS for the source-sign branch.
