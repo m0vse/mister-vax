@@ -6,7 +6,7 @@ from pushr_image import pushr_program
 from move_string_image import move_string_program
 from insert_image import insert_program
 from divide_image import divide_program
-from decimal_image import crc_program, decimal_program, edit_program
+from decimal_image import crc_restart, crc_program, decimal_program, edit_program
 from multiply_image import multiply_program
 from string_image import string_program
 from power_image import power_program
@@ -258,6 +258,13 @@ def init_rows():
     mapped = mapping_program(u)
     assert not program.keys() & mapped.keys(), program.keys() & mapped.keys()
     program.update(mapped)
+    restart = crc_restart(u)
+    assert not restart.keys() & program.keys()
+    program.update(restart)
+    emit_rows(program)
+
+
+def emit_rows(program, page=1):
     for address, value in program.items():
         mark = ""
         if address == 0x17fd:
@@ -265,12 +272,15 @@ def init_rows():
             value ^= 3 << 78
             mark = " # PAR1/1,PAR2/0"
         groups = f'{value:021X}'
-        print(f'1 U {address:04X},' + ','.join(groups[i:i+4] for i in range(0, 21, 4)) + mark)
+        print(f'{page} U {address:04X},' + ','.join(groups[i:i+4] for i in range(0, 21, 4)) + mark)
 
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--init']:
         init_rows()
+    elif sys.argv[1:] == ['--crc-restart']:
+        print('# Independent CRC restart microcode. Page 0 marks synthetic rows.')
+        emit_rows(crc_restart(u), page=0)
     else:
         for address in range(6144):
             value = program.get(address, encode(address))

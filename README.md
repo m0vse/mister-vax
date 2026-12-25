@@ -768,8 +768,26 @@ and parity. FLOAT.MIC pp.421–423
 extend the run through CRC at 54A6. SYSBOOT uses instruction bytes
 at 549E as an unaligned lookup table. The byte 41 at 54F6 produces
 539288F9 in R0. CI compares 36 byte streams with a bit-serial
-reference and checks that index zero bypasses the table. Interrupt
-restart remains untested. For the subsequent MOVD and MOVF checks, include
+reference and checks that index zero bypasses the table.
+
+The CRC fault tests enter the pack path at 0FC3 for a stream fetch
+and both table reads. They restore R0 through R3 in a reset CPU and
+use REI to resume with the already consumed input overwritten.
+The CRC restart sequence is **independent microcode**. The two scan
+pages after FLOAT.MIC p.423 contain unrelated CHAR.MIC listings.
+The replacement follows the algorithm on p.420 in the slots identified
+by the location index on pp.1401, 1403 and 1404. The exact original
+control words remain unknown. CI includes these nine words. To use them
+with a separate local transcription, generate a new file and retain the
+original separately. The ROM builder rejects duplicate addresses.
+
+```sh
+python3 -B tests/control_image.py --crc-restart > build/crc-restart.rows
+cat "$TRANSCRIPTION" build/crc-restart.rows > build/with-crc.rows
+python3 tools/cmt098.py build/with-crc.rows > build/with-crc.hex
+```
+
+For the subsequent MOVD and MOVF checks, include
 pp.262–264, 291, 1114–1115, 1118–1119 and 1121. The CPU expands
 short literal zero to floating 0.5 (4000 in the first word) at 54B4
 and 54BD. CI checks all 64 short literals for each instruction

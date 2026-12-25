@@ -546,6 +546,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               negate ? (mov_finish ? 11'h1cf : mode_offset==0 ? 11'h1d0 : {7'h15,mode_offset}) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
+                           // FLOAT.MIC CR.CRC.RES, location index p.1401 line 17602.
+                           fpd && stream[7:0]==8'h0b ? 11'h278 :
                            // CHAR.MIC pp.616–617. LOCC and SKPC restore the
                            // saved character, length and stream pointer from R0:R1.
                            fpd && stream[7:1]==7'h1d ? 11'h340 :

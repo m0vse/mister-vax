@@ -327,13 +327,42 @@ def edit_program(u):
     }
 
 
+def crc_restart(u):
+    """Independent microcode for the missing CR.CRC.RES listing.
+
+    FLOAT.MIC p.420 describes the restart sequence. The location index
+    on pp.1401,1403–1404 identifies the slots for lines 17602–17640.
+    Only the entry and available slots are taken from the index.
+    """
+    return {
+        0x278: u(0x6e0, spw=3, msrc=1, rot=10, alp=0x370, size=1, data=144),
+        0x6e0: u(0x71b, spw=2, msrc=1, rot=22, alp=0x1e4, data=56),
+        0x71b: u(0x719, spw=2, msrc=25, alp=0x10, data=56, size=3, push=1),
+        0x71c: u(0x6e1, op=36, rot=22, alp=0x3e4, data=152, size=3),
+        0x6e1: u(0x671, spw=3, msrc=2, rot=22, alp=0x3e4, data=144, size=3, but=27),
+        # A stream fault retries the byte with the count already decremented.
+        0x671: u(0x664, spw=2, msrc=2, rot=22, alp=0x1e4, data=144, size=1, misc=1),
+        # A table fault retries both nibble lookups using the saved XOR.
+        0x673: u(0x71d, spw=2, msrc=2, rot=22, alp=0x1e4, data=144, size=1, misc=9),
+        0x71d: u(0x71e, spw=3, msrc=0, rot=22, alp=0x3e4, data=128, size=3),
+        0x71e: u(0x668, msrc=0, rot=22, alp=0x125, size=3, misc=20),
+    }
+
+
 def crc_program(u):
-    """FLOAT.MIC pp.421–423, non-interrupting byte stream and nibble lookup."""
+    """FLOAT.MIC pp.421–423, byte stream, nibble lookup and fault packing."""
     def copy(target, src, dest, size=3, cc=0, **kw):
         return u(target, alp=0x124, rot=22, msrc=src, spw=2,
                  size=size, data=8*dest+cc, **kw)
 
     return {
+        # CRC pack, FLOAT.MIC p.423 and IANDE.MIC p.959.
+        0xfc3: u(0x717, msrc=26, spw=2, rot=22, alp=0x124, size=3, data=0x98),
+        0x717: u(0x718, 0x24, rot=22, alp=0x3e4, size=3, data=0x38, misc=3),
+        0x718: u(0x620, msrc=25, spw=2, alp=0x30, size=3, data=0x38, but=23),
+        0x620: u(0xfe2, msrc=7, spw=2, rot=14, alp=0x3e4, size=1, data=0x90),
+        0x622: u(0x71a, lit=1, msrc=7, spw=3, rot=0x35, alp=0x124, size=3, data=8),
+        0x71a: u(0x620, spw=2, alp=0x2c7, size=3, data=0x80),
         0x381: copy(0x100, 18, 3, but=6),
         0x224: copy(0x100, 18, 1, push=1, but=6),
         0x225: u(0x120, alp=0x1e4, rot=22, msrc=18, spw=2, size=1, data=32, but=6, push=1),

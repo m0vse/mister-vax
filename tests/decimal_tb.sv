@@ -183,7 +183,8 @@ module decimal_tb;
         end
     endtask
     // Compare DEC's pair of nibble lookups to a bit-serial calculation.
-    task crc_stream(input integer length, offset, input [31:0] seed);
+    task crc_stream(input integer length, offset, input [31:0] seed, input integer fault=0);
+        reg [31:0] state[0:3];
         integer b, bitno;
         reg [31:0] expected;
         begin
@@ -207,12 +208,32 @@ module decimal_tb;
             cpu.scratch[30]=64; cpu.scratch[31]=seed;
             cpu.scratch[32]='ha5a50000|length; cpu.scratch[33]=128+offset;
             enter('h81e); tick(); enter('h817);
+            if(fault!=0) begin
+                // Stop on the byte fetch or either nibble-table read.
+                for(n=0;n<400 && !(pc==132 && (fault==1 ? address=='h664 :
+                    address=='h66f && cpu.step_count==(fault==2 ? 2 : 1)));n=n+1) tick();
+                if(n==400) $fatal(1,"missing CRC fault %d",fault);
+                cpu.scratch[12]='h200;
+                enter('hfc3);
+                for(n=0;n<60 && address!=='hf52;n=n+1) tick();
+                for(i=0;i<4;i=i+1) state[i]=cpu.scratch[24+i];
+                if(address!=='hf52 || state[1]!==64 || state[3]!==132 ||
+                   state[2]!==((fault==1 ? 32'h30000 : 32'h80030000)+length-(fault==1 ? 5 : 4)))
+                    $fatal(1,"CRC save %h R0..3 %h %h %h %h",address,state[0],state[1],state[2],state[3]);
+                reset=1;tick();reset=0;
+                ram[8]=ram[1];ram[9]=ram[2];ram[10]=0;ram[1]=2;
+                ram[96]=32;ram[97]='h08000004;ram[32]=~ram[32];
+                for(i=0;i<36;i=i+1) cpu.scratch[i]=0;
+                for(i=0;i<4;i=i+1) cpu.scratch[24+i]=state[i];
+                cpu.scratch[38]=384;cpu.status.ast_level=4;
+                enter('h81e);tick();enter('h817);
+            end
             for(n=0;n<2000 && address!=='h310;n=n+1) begin
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
                     $fatal(1,"CRC at %h",address);
                 tick();
             end
-            if(address!=='h310 || pc!==11 || cpu.fpd!==0 ||
+            if(address!=='h310 || pc!==(fault==0 ? 11 : 39) || cpu.fpd!==0 ||
                cpu.nzvc!=={expected[31],expected==0,2'b00} ||
                cpu.scratch[24]!==expected || cpu.scratch[25]!==0 ||
                cpu.scratch[26]!==0 || cpu.scratch[27]!==128+offset+length)
@@ -1494,6 +1515,8 @@ module decimal_tb;
             crc_stream(j,j%4,0);
             crc_stream(j,j%4,32'hffffffff);
         end
+        for(j=1;j<=3;j=j+1) crc_stream(8,0,32'h12345678,j);
+        $display("PASS CRC restart at stream and both table reads through REI");
         $display("PASS CRC 36 streams including zero length and implicit zero entry");
         for(j=0;j<=9;j=j+1)
             for(k=0;k<4;k=k+1) begin
