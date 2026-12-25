@@ -1431,6 +1431,7 @@ module arithmetic_tb;
             ram[1]={8'b0,ipr,8'h52,8'hda}; // MTPR R2,IPR
             ram[2]=0; ram[3]=0;
             cpu.scratch[26]=value;
+            if(ipr=='h19) cpu.scratch[54]='h11225aa5;
             enter('h81e); tick(); enter('h817);
             // CHK.CON leaves two in STEPC before the next IRD1.
             if(ipr=='h39) cpu.flow.step_count=2;
@@ -1439,6 +1440,7 @@ module arithmetic_tb;
             for(n=0;n<3000 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1 || cpu.present!==1)
                     $fatal(1,"MTPR %h at %h",ipr,address);
+                if(ipr=='h19 && commit && !cpu.driven && address!='hfbf) $fatal(1,"timer undriven %h",address);
                 if(ipr=='h3f && address=='h17fc && cpu.va!==value) $fatal(1,"TBCK VA %h",cpu.va);
                 if(cpu.io_init) resets=resets+1;
                 if(cpu.clear_cache) begin
@@ -1448,6 +1450,8 @@ module arithmetic_tb;
                 tick();
             end
             if(address!=='h310 || pc!==9 || stores!=0 || loads!=0 ||
+               (ipr=='h19 && (cpu.scratch[54]!=={value[31:16],16'h5aa5} ||
+                   cpu.timer.inir!==value[15:0] || cpu.timer.tvp!==(&value[31:16]) || cpu.timer.iicr!==0)) ||
                (ipr=='h3f && cpu.nzvc[3:1]!=={value[31],~|value,1'b1}) ||
                cpu.nxm!==(ipr=='h26 ? ~value[3] : 1'b1) ||
                resets!=(ipr=='h37 ? 800 : 0) ||
@@ -1821,6 +1825,10 @@ module arithmetic_tb;
         $display("PASS MTPR and MFPR IPL at all 32 priority levels");
         for(i=8;i<=13;i=i+1) read_base(i);
         round_trip_cadr(1); round_trip_cadr(0);
+        cache_ipr('h19,0);
+        cache_ipr('h19,'hffff1234);
+        cache_ipr('h19,'h1234ffff);
+        $display("PASS MTPR NICR split count, preserve SPICR and set TVP");
         $display("PASS cache disable and enable read back through MFPR CADR");
         read_mapen();
         read_sid();

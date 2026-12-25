@@ -554,9 +554,20 @@ mask result and following CVTLW write to 8014EAFC. INTLOG.MIC
 pp.209,249 uses a sign-extension XOR for CVTLB, CVTLW and CVTWB
 overflow. The synthetic bench checks signed boundaries and writes
 to registers and memory. Integer overflow trap delivery remains open.
-The last checked PC is 801418A1. MTPR then selects NICR (IPR 19)
-at microaddress 0390, which needs the interval timer (KA750 TD
-pp.2-244 onward).
+VMS writes zero to NICR (IPR 19) at 801418A1. The disk bench checks
+the split write and preservation of SPICR before reaching 801418AB,
+where VMS requests ICCS transfer and run (11 hex). The ICCS processor
+register path, timer service at 0014 and UBI interrupt arbitration
+still need integration.
+
+The TOK component follows GA750 pp.343–346 and KA750 TD fig.2-111.
+Only the low 16 bits of the two counts reside on TOK. MPRCHM.MIC
+pp.860,867 accesses the other halves in R[SPNICR.SPICR]. Set
+`CLOCKS_PER_US` to match the FPGA clock (default 50 for 50 MHz).
+The testbench drives the 1 MHz enable directly and checks status,
+step, overflow, service, reload and interrupt requests. The model
+initializes both data registers to zero on reset and gives a new
+carry priority over a simultaneous software acknowledgement.
 
 On POPR the initial SP+59 probe hits an inaccessible page.
 CMT098 pp.512–515,986,1009 count the actual register mask, then probe

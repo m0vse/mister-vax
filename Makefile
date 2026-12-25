@@ -32,6 +32,8 @@ init: $(INIT_ROWS)
 	vvp build/mapping
 	iverilog -g2012 -s queue_tb -o build/queue rtl/ka750/*.v tests/queue_tb.sv
 	vvp build/queue
+	iverilog -g2012 -s tok_tb -o build/tok rtl/ka750/ka750_tok.v tests/tok_tb.sv
+	vvp build/tok
 	iverilog -g2012 -s pushr_tb -o build/pushr rtl/ka750/*.v tests/pushr_tb.sv
 	vvp build/pushr
 	iverilog -g2012 -s string_tb -o build/string rtl/ka750/*.v tests/string_tb.sv
@@ -145,7 +147,7 @@ lint:
 synth:
 	mkdir -p build
 	python3 -B tools/dense_store.py build/dense.hex
-	@set -e; for top in ka750_disk ka750_mscp ka750_uda_port ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
+	@set -e; for top in ka750_tok ka750_disk ka750_mscp ka750_uda_port ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done

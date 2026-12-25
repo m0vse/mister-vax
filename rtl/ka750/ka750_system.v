@@ -5,7 +5,7 @@
 `define KA750_IMAGE ""
 `endif
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
-    parameter integer TAPE_FRAME_CLOCKS=13020) (
+    parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50) (
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
@@ -93,7 +93,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [12:0] patch_lookup;
     wire [79:0] patch_slices;
     wire patch_redirect;
-    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1)) cpu(
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US)) cpu(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),

@@ -168,6 +168,9 @@ module ka750_flow #(
                 branch_mask[1:0] = {wbus[31] ^ ((mbus[31]==rbus[31]) && (mbus[31]!=wbus[31])),~|wbus};
             else if (word[57:48]==10'h3f0 && word[63:58]==6'h0d)
                 branch_mask[1:0] = {wbus[31],~|wbus};
+            // MPRCHM.MIC p.867 checks the complemented high half of NICR.
+            else if (word[57:48]==10'h360 && word[41:40]==1)
+                branch_mask[0] = equal_result;
             else if (word[57:48]==10'h170)
                 branch_mask[0] = equal_result;
             else if (word[57:48]==10'h124)

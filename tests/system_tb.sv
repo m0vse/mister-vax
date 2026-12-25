@@ -1198,6 +1198,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     $fatal(1,"CVTLW address %h result %h",dut.cpu.va,wbus);
                                 while(!(dut.cpu.native && dut.cpu.commit && pc=='h801418a1)) tick();
                                 $display("PASS indexed BICL3 and CVTLW through 801418A1");
+                                begin : start_timer
+                                    reg [15:0] old_spicr;
+                                    while(!(dut.cpu.commit && address=='he04 && pc=='h801418a4)) tick();
+                                    old_spicr=wbus[15:0];
+                                    while(!(dut.cpu.commit && address=='he78)) tick();
+                                    if(dut.cpu.scratch[54]!=={16'h0,old_spicr} ||
+                                       dut.cpu.timer.inir!==0 || dut.cpu.timer.tvp!==0)
+                                        $fatal(1,"MTPR NICR did not preserve SPICR");
+                                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h801418ab)) tick();
+                                    $display("PASS VMS initialized NICR and reached ICCS at 801418AB");
+                                end
                             end
                         end
                     end

@@ -4,7 +4,8 @@
 `ifndef KA750_IMAGE
 `define KA750_IMAGE ""
 `endif
-module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0) (
+module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0,
+    parameter integer CLOCKS_PER_US=50) (
     input wire clk, reset, advance, external_enable,
     input wire [13:0] external_address,
     input wire patch_redirect,
@@ -239,7 +240,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          (mfpr ? ((mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h12 || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
                           mtpr && (page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
-                                   mdr == 32'h12 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
+                                   mdr == 32'h12 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
@@ -806,6 +807,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  (word[70:69] == 2 ||
                  (word[70:69]==1 && word[30:25]==6'h1c && rs<48) ||
                  (word[70:69]==1 && rs==18 && crc && dsize==2) ||
+                 (word[70:69]==1 && rs==6'h2e && mtpr) ||
                  (word[70:69]==1 && rs==2 && mfpr) ||
                  (word[70:69]==1 && rs==1 && (bit_modify || ashq || movq || save_sum)) ||
                  (word[70:69] == 1 && (dsize == 2 || unary || acb || arithmetic || negate || move || narrow || convert || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
@@ -1020,8 +1022,21 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],stream_size,word[39:0]};
     wire [31:0] flow_wbus;
     wire flow_driven;
-    assign wbus = rbs_output ? {28'b0,rbs_data} : flow_wbus;
-    assign driven = rbs_output || flow_driven;
+    // KA750 TD pp.2-244–246. CCS 14 supplies a free-running 1 MHz
+    // reference. Count FPGA clocks, including DDR wait cycles.
+    localparam integer PHASE_BITS = CLOCKS_PER_US<=1 ? 1 : $clog2(CLOCKS_PER_US);
+    reg [PHASE_BITS-1:0] timer_phase;
+    wire usec = timer_phase == PHASE_BITS'(CLOCKS_PER_US-1);
+    always @(posedge clk)
+        if(reset || usec) timer_phase <= 0;
+        else timer_phase <= timer_phase + 1'b1;
+    wire [31:0] timer_data;
+    wire timer_drive, timer_service, timer_irq;
+    ka750_tok timer(.clk(clk), .reset(reset), .usec(usec), .commit(commit),
+        .wctrl(word[30:25]), .wbus(wbus), .data(timer_data), .drive(timer_drive),
+        .service(timer_service), .interrupt_req(timer_irq));
+    assign wbus = timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
+    assign driven = timer_drive || rbs_output || flow_driven;
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:4],nzvc}),
