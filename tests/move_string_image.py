@@ -13,6 +13,22 @@ def move_string_program(u):
                  rot=57 if not size else 28, alp=0x3c0 if not size else 0x3d0, but=but)
 
     return {
+        # LOCC/SKPC pack and resume, pp.616–617,622,959.
+        0xfc6: u(0xbde, msrc=5, spw=3, rot=14, alp=0x370, size=1),
+        0xbde: u(0xb96, lit=1, msrc=5, spw=3, rot=0x34, alp=0x120, size=3, data=0xff),
+        0xb96: u(0xbe9, msrc=5, spw=2, alp=0x24, size=3, data=0x80, push=1),
+        0xb97: u(0xa8d, msrc=25, spw=2, alp=0xb0, size=3, data=8, but=25),
+        0xa8f: u(0xfe2, msrc=1, spw=2, rot=14, alp=0x3e4, data=0x80),
+        0xbe9: u(0x1, msrc=26, spw=2, rot=22, alp=0x124, size=3, data=0x88, but=2),
+        0xbe8: u(0x1, 0x24, rot=22, alp=0x3e4, size=3, data=0x88, but=2),
+        0x340: u(0xb30, msrc=5, spw=3, rot=10, alp=0x370, size=1, data=0x80),
+        0xb30: u(0xa9a, lit=1, msrc=5, spw=3, rot=0x30, alp=0x120, size=3, data=0xff, push=1),
+        0xb31: u(0xbe8, msrc=1, spw=3, rot=10, alp=0x370, size=2, data=0x80, push=1),
+        0xb32: u(0xbdf, lit=1, msrc=1, rot=0x30, alp=0x121, size=3, data=0xff),
+        0xbdf: u(0xbe0, msrc=25, alp=0x91, size=3),
+        0xbe0: u(0xbe1, lit=1, msrc=12, spw=3, rot=0x30, alp=0x370, size=3, data=6),
+        0xbe1: u(0xaa9, spw=3, rot=22, alp=0x3e4, size=3, data=0x80, but=25),
+        0xaab: u(0xa46, spw=2, rot=22, alp=0x1e6, size=1, data=0x80, but=25),
         # CHAR.MIC pp.550–551,591–592. SCANC and SPANC.
         0x3b4: u(0x120, msrc=18, alp=0x166, size=1, data=0x1b0, but=6),
         0x274: u(0x120, msrc=18, spw=2, rot=22, alp=0x124, size=3, data=8, but=6, push=1),

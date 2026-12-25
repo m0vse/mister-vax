@@ -299,6 +299,48 @@ module string_tb;
             end
         end
     endtask
+    task restart_locate(input bit skip);
+        integer n,i;
+        reg [31:0] saved0,saved1;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]=skip ? 'h6756553b : 'h6756553a;
+            ram[16]=skip ? 'h80808080 : 'hffffffff;
+            ram[17]=skip ? 'h8080ff80 : 'hffff80ff;
+            cpu.scratch[29]='h80; cpu.scratch[30]=8; cpu.scratch[31]=64;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && !(pc==68 && cpu.scratch[24]==4 && cpu.fpd);n=n+1) tick();
+            if(n==100) $fatal(1,"no scan at %h PC %h",address,pc);
+            // IANDE.MIC p.959 returns to the pack routine after
+            // four bytes. R0 holds delta PC, character and length.
+            cpu.scratch[12]='h200;
+            enter('hfc6);
+            for(n=0;n<70 && address!=='hf52;n=n+1) begin
+                if(!cpu.present || unsupported || parity_error) $fatal(1,"locate pack %h",address);
+                tick();
+            end
+            saved0=cpu.scratch[24]; saved1=cpu.scratch[25];
+            if(address!=='hf52 || saved0!=='h02800004 || saved1!==68)
+                $fatal(1,"locate pack %h R0 %h R1 %h",address,saved0,saved1);
+            reset=1; tick(); reset=0;
+            ram[8]=ram[1]; ram[1]=2;
+            ram[96]=32; ram[97]='h08000004;
+            // A replay of the scanned prefix would now stop early.
+            ram[16]=~ram[16];
+            for(i=0;i<36;i=i+1) cpu.scratch[i]=0;
+            cpu.scratch[24]=saved0; cpu.scratch[25]=saved1;
+            cpu.scratch[38]=384; cpu.status.ast_level=4;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<300 && address!=='h310;n=n+1) begin
+                if(!cpu.present || unsupported || parity_error) $fatal(1,"locate resume %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==38 || cpu.fpd || cpu.nzvc!==0 ||
+               cpu.scratch[24]!==3 || cpu.scratch[25]!==69)
+                $fatal(1,"locate resume %h PC %h CC %h R0 %h R1 %h",address,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25]);
+        end
+    endtask
     task locate(input bit skip, input integer len,offset,matched);
         integer n,i,src;
         begin
@@ -511,6 +553,9 @@ module string_tb;
             check(12,i,11,7,6,0,0);
             check(12,i,11,7,6,1,0);
         end
+        restart_locate(0);
+        restart_locate(1);
+        $display("PASS LOCC and SKPC pack and REI resume without prefix replay");
         restart_move(0,0,0);
         restart_move(1,0,0);
         restart_move(0,1,0);
