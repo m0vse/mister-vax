@@ -39,7 +39,7 @@ module arithmetic_tb;
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.ir==8'h7d ? 24 :
-                (cpu.three_operand && cpu.osr==8'h9e) ||
+                ((cpu.three_operand || cpu.clear_op) && cpu.osr==8'h9e) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && cpu.osr[6:5]!=0) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
@@ -1955,6 +1955,26 @@ module arithmetic_tb;
                 $fatal(1,"ASHQ %d mem %b %h got %h NZVC %h expected %h %h",amount,mode,value,got,cpu.nzvc,wide[63:0],flags);
         end
     endtask
+    task stack_deferred_clear(input [7:0] op, input [31:0] expected);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // CLR @(SP)+. The pointer is always a longword.
+            ram[0]='h44440000; ram[1]={24'h00009e,op}; ram[2]=0; ram[3]=0;
+            ram[4]=20; ram[5]='ha5a5a5a5; ram[6]='hffffffff;
+            cpu.scratch[38]=16;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"deferred result %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==8 || ram[4]!==20 || ram[5]!==expected ||
+               ram[6]!==(op==8'h7c ? 0 : 32'hffffffff) || cpu.nzvc!==5 || cpu.scratch[38]!==20 || stores!=(op==8'h7c ? 2 : 1) || loads!=1)
+                $fatal(1,"deferred %h PC %h result %h flags %h SP %h",op,pc,ram[5],cpu.nzvc,cpu.scratch[38]);
+        end
+    endtask
+
     task deferred_three(input [7:0] op, input [31:0] expected);
         integer n;
         begin
@@ -2722,6 +2742,11 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        stack_deferred_clear('h94,'ha5a5a500);
+        stack_deferred_clear('hb4,'ha5a50000);
+        stack_deferred_clear('hd4,0);
+        stack_deferred_clear('h7c,0);
+        $display("PASS CLR deferred stack destination at all four widths");
         quad_source('h9b); quad_source('h7b); quad_source('hbf);
         $display("PASS MOVQ deferred autoincrement, autodecrement and relative deferred");
         for(integer f='hea;f<='hef;f=f+1) begin
