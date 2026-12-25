@@ -8,6 +8,8 @@ def divide_program(u):
 
     program = {
         # EDIV, CMT098 pp.233–239.
+        # MM.PRB.WRITE.SIZ.00 (p.1001), probe remainder before quotient writeback.
+        0x1796: u(0x1684, alp=0x364, bus=29, size=3, but=30),
         0x064: u(0x140, msrc=18, spw=2, rot=22, alp=0x126, size=3, data=16, but=6, push=1, misc=22),
         0x065: u(0x4ac, 0x6, msrc=3, spw=3, alp=0x3a4, size=3, data=0x1b3, but=0x24, push=1, misc=10),
         0x066: u(0x3f6, spw=3, rot=22, alp=0x3c7, size=3, data=11, but=0x2d),

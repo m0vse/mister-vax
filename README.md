@@ -1444,8 +1444,10 @@ per DIVFAST loop cycle (EK-KA750-TD-002 pp.272–275, CMT098 pp.231–232,
 destinations and the branch to IE.INT.DBZ. EDIV uses OS.QRED and
 the shared DIVFAST loop (CMT098 pp.233–239,251). CI covers a register
 pair, register-deferred or autoincrement dividend (OS.QRED p.1116), register or register-deferred
-quotient and register remainder. The memory remainder probe and
-divide-by-zero handler remain open. MOVZBW shares the zero-extension sequence
+quotient and register remainder. Thirteen additional EDIV cases exercise
+a register quotient with a memory remainder through MM.PRB.WRITE.SIZ.00
+(p.1001), including indexed, deferred, displacement and stack operands.
+The divide-by-zero handler remains open. MOVZBW shares the zero-extension sequence
 on pp.210 and 253.
 
 Public CI also exercises

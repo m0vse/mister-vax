@@ -39,6 +39,7 @@ module arithmetic_tb;
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.bit_branch && cpu.osr==8'h8f ? 4 : cpu.ir==8'h7d ? 24 :
+                (cpu.ediv && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) ||
                 (cpu.insert_field && cpu.osr[7] && cpu.osr[4]) ||
                 ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
@@ -2846,6 +2847,35 @@ module arithmetic_tb;
                        clear_bits,mask,address,pc,{cpu.psw_controls,cpu.nzvc},expected);
         end
     endtask
+    // INTLOG.MIC pp.233–236. The quotient GPR is selected by saved RNUM
+    // while the remainder uses the final OS.WRT1 operand.
+    task automatic ediv_memory_remainder(input [7:0] spec, input [31:0] displacement,
+                                         input [31:0] base, final_base,
+                                         input signed [31:0] dividend);
+        integer n;
+        reg indirect;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]='h5450527b; // EDIV R2,R0,R4,dst
+            ram[2]={displacement[23:0],spec}; ram[3]={24'b0,displacement[31:24]};
+            indirect=spec=='h9e || spec=='hbe || spec=='hde || spec=='hfe;
+            ram[4]=indirect ? 20 : 'hdeadbeef; ram[5]='h12345678;
+            cpu.scratch[24]=dividend; cpu.scratch[25]={32{dividend[31]}};
+            cpu.scratch[27]=1; cpu.scratch[26]=3; cpu.scratch[28]='hbad; cpu.scratch[38]=base;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<140 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"EDIV remainder %h uPC %h PC %h",spec,address,pc);
+                tick();
+            end
+            if(address!=='h310 || $signed(cpu.scratch[28])!==dividend/3 ||
+               $signed(ram[indirect ? 5 : 4])!==dividend%3 || cpu.scratch[38]!==final_base ||
+               cpu.scratch[24]!==dividend || (indirect ? ram[4]!==20 : ram[5]!=='h12345678) ||
+               loads!=indirect || stores!=1 || cpu.nzvc!=={dividend[31],3'b0})
+                $fatal(1,"EDIV %h quotient %h remainder %h SP %h flags %h",spec,
+                       cpu.scratch[28],ram[indirect ? 5 : 4],cpu.scratch[38],cpu.nzvc);
+        end
+    endtask
     task extended_divide(input signed [63:0] dividend, input signed [31:0] divisor,
                          input bit registers=0, input bit stack=0);
         reg signed [63:0] quotient;
@@ -2969,6 +2999,20 @@ module arithmetic_tb;
         extended_divide(64'h7fffffff,1);
         extended_divide(-64'h80000001,1);
         extended_divide(64'h100000002,3);
+        ediv_memory_remainder('h7e,0,20,16,41);
+        ediv_memory_remainder('h7e,0,20,16,-41);
+        ediv_memory_remainder('h6e,0,16,16,41);
+        ediv_memory_remainder('h8e,0,16,20,41);
+        ediv_memory_remainder('hae,'hfc,20,20,41);
+        ediv_memory_remainder('hce,'hfffc,20,20,41);
+        ediv_memory_remainder('hee,'hfffffffc,20,20,41);
+        ediv_memory_remainder('h9f,16,20,20,41);
+        ediv_memory_remainder('h43,'h6e,12,12,41);
+        ediv_memory_remainder('h9e,0,16,20,41);
+        ediv_memory_remainder('hbe,'hfc,20,20,41);
+        ediv_memory_remainder('hde,'hfffc,20,20,41);
+        ediv_memory_remainder('hfe,'hfffffffc,20,20,41);
+        $display("PASS EDIV 13 memory remainders with independent quotient register");
         $display("PASS EDIV signed quadwords, in-place quotient, register pair, overflow and DBZ entry");
         for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
             unary_or_rotate(8'h92+(i<<5),j,32'h12345678);

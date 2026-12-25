@@ -413,7 +413,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // INTLOG.MIC p.240 uses OS.WRT1 (pp.1110–1111)
                       // for ASHL destinations, including indirect displacements.
                       ashl && but_code == 6 ? mov_dest :
-                      ediv && but_code==6 ? (register_operand || (ird_count==1 && mode_offset==8 && stream[3:0]!=15)) :
+                      // INTLOG.MIC pp.233–236. Both EDIV destinations use OS.WRT1.
+                      ediv && but_code==6 ? mov_dest || mode_offset==13 :
                       emul && but_code==6 ? (ird_count==1 ? mov_source :
                           (register_operand && stream[3:0]<14) || (mov_dest && (mode_offset==1 || mode_offset==4 ||
                            mode_offset==5 || mode_offset==6 || mode_offset==8))) :
@@ -1092,7 +1093,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  // R[TEMP0..7].SIZ includes the CVTDF exponent increment
                  // in TEMP5 (FLOAT.MIC p.288) independently of the opcode.
                  (word[70:69]==1 && rs<8) ||
-                 (word[70:69] == 1 && (dsize == 2 || adawi || unary || acb || arithmetic || negate || move || narrow || convert || float_integer || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
+                 // DEFIN.MIC GPR.R uses RNUM independently of OSR.
+                 // EDIV 0467 restores the quotient register while OSR
+                 // still describes the remainder (INTLOG.MIC p.236).
+                 (word[70:69] == 1 && (dsize == 2 || adawi || unary || acb || arithmetic || negate || move || narrow || convert || float_integer || clear_op) &&
+                  (rs == 6'h33 || (rs == 6'h31 && osr[7:4] == 5)))))
             scratch[r_index] <= word[70:69] == 2 ? wbus :
                                 dsize == 0 ? {rbus[31:8],wbus[7:0]} :
                                 dsize == 1 ? {rbus[31:16],wbus[15:0]} : wbus;
