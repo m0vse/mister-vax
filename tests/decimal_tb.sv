@@ -217,8 +217,34 @@ module decimal_tb;
                        length,seed,cpu.scratch[24],expected,cpu.nzvc,cpu.scratch[27]);
         end
     endtask
+    task floating_literal(input [7:0] opcode, input [5:0] value);
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]={8'b0,8'h52,2'b0,value,opcode};
+            cpu.scratch[26]='hffffffff;
+            cpu.scratch[27]='h12345678;
+            expected=32'h4000+16*value;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"float literal at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || cpu.nzvc[3:1]!==0 || cpu.scratch[26]!==expected ||
+               cpu.scratch[27]!==(opcode==8'h70 ? 0 : 32'h12345678))
+                $fatal(1,"op %h literal %h R2 %h R3 %h",opcode,value,cpu.scratch[26],cpu.scratch[27]);
+        end
+    endtask
     integer j,k;
     initial begin
+        for(j=0;j<64;j=j+1) begin
+            floating_literal('h50,j);
+            floating_literal('h70,j);
+        end
+        $display("PASS MOVF and MOVD all 64 short literals");
         for(j=0;j<=17;j=j+1) begin
             crc_stream(j,j%4,0);
             crc_stream(j,j%4,32'hffffffff);

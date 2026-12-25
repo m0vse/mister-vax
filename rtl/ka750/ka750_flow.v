@@ -127,6 +127,8 @@ module ka750_flow #(
             // DEFIN.MIC note 03. Branch on the old byte count.
             // No interrupt/timer request in the standalone engine.
             6'h0d: branch_mask[2:0] = step_count>=4 ? 3'd4 : step_count[2:0];
+            // DEFIN.MIC FRO.FLTZ tests sign and extracted exponent.
+            6'h2a: branch_mask[1:0] = {~mbus[15],|wbus};
             // FLOAT.MIC p.422. COUNT OR INT TIMER stops on underflow.
             6'h2c: if (word[70:69]==1) branch_mask[1] = wbus[31];
             6'h0c: branch_mask[0] = step_count == 1;

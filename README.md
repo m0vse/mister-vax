@@ -480,8 +480,13 @@ extend the run through CRC at 54A6. SYSBOOT uses instruction bytes
 at 549E as an unaligned lookup table. The byte 41 at 54F6 produces
 539288F9 in R0. CI compares 36 byte streams with a bit-serial
 reference and checks that index zero bypasses the table. Interrupt
-restart remains untested. The next unimplemented dispatch is MOVD
-at 54B4.
+restart remains untested. For the subsequent MOVD and MOVF checks, include
+pp.262–264, 291, 1114–1115, 1118–1119 and 1121. The CPU expands
+short literal zero to floating 0.5 (4000 in the first word) at 54B4
+and 54BD. CI checks all 64 short literals for each instruction
+with register destinations. This exercises the CPU shifter only.
+FP750 arithmetic and other addressing modes remain outstanding.
+The next unsupported dispatch is the FD prefix at 54C6 (MOVG).
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

@@ -114,6 +114,22 @@ def init_rows():
     crc = crc_program(u)
     assert not crc.keys() & program.keys()
     program.update(crc)
+    # FRED and DRED expand short literals. MOVD writes MDR to DST.R+1.
+    float_literals = {
+        0x183: u(0x4b8, op=47, alp=0x370, rot=48, lit=1, spw=3, size=3, but=17),
+        0x4b8: u(0x4e8, alp=0x370, rot=30, msrc=18, spw=2, size=3, data=8),
+        0x4e8: u(0x140, op=39, alp=0x364, size=3),
+        0x60: u(0x500, alp=0x370, rot=16, msrc=1, size=3, misc=9, but=42),
+        0x503: u(0x56f, op=46, bus=26, alp=0x124, rot=22, msrc=1, spw=2, size=3, data=394, misc=12),
+        0x56f: u(0x530, op=34, alp=0x364, size=3, but=23),
+        0x532: u(0x3f9, op=46, bus=26, alp=0x124, rot=22, msrc=18, spw=2, size=2, data=488, but=4),
+        0x163: u(0x4de, op=47, alp=0x125, rot=22, msrc=18, spw=3, size=3),
+        0x4de: u(1, op=35, alp=0x370, rot=30, msrc=18, size=3, but=1),
+        0x311: u(0x4fc, alp=0x370, rot=16, msrc=18, size=3, but=42),
+        0x4ff: u(0x3f9, op=46, bus=26, alp=0x124, rot=22, msrc=18, spw=2, size=2, data=394, but=4),
+    }
+    assert not float_literals.keys() & program.keys()
+    program.update(float_literals)
     program.update(insert_program(u))
     program.update(move_string_program(u))
     program.update(ipr_program(u))

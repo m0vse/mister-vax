@@ -65,6 +65,9 @@ module ka750_literal(
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};
+            // DEFIN.MIC GETEXP and FPLIT for F- and D-floating operands.
+            6'h10: shifter = {24'b0,mbus[14:7]};
+            6'h1e: shifter = {16'b0,6'b010000,mbus[5:0],4'b0};
             6'h12: shifter = {mbus[31:16],16'b0};
             6'h14: shifter = {mbus[31:24],24'b0};
             6'h13: shifter = {mbus[31:8],8'b0};

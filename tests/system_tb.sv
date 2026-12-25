@@ -125,7 +125,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     // VMB preserves the low 64 KiB while clearing and testing the
     // remainder with CLRQ and CMPL (R0)+,(R0)+ before probing slot 1.
     integer zero_words=0, checked_words=0;
-    reg absent_controller=0;
+    reg absent_controller=0, controller_scan_done=0;
     wire [31:0] opcode_pc = dut.cpu.pcback - 32'd2;
     integer machine_checks=0, map_writes=0;
     integer ub_probes=0, init_beats=0, sa_writes=0;
@@ -186,7 +186,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         if(dut.memory_request && dut.memory_address=='hf22000 && dut.memory_fault)
             absent_controller<=1;
         // Slot zero also reaches this handler by a normal branch.
-        if(absent_controller && pc=='h54c0 && dut.cpu.native && dut.cpu.commit) begin
+        // SYSBOOT later overlays the VMB handler at 54C0 with INCL R6.
+        if(absent_controller && !controller_scan_done && pc=='h54c0 && dut.cpu.native && dut.cpu.commit) begin
             if(dut.cpu.scratch[38]!=='h85bc || !dut.cpu.bus_error ||
                ram['h85bc>>3][63:32]!==40 || ram['h85c0>>3][31:0]!==2 ||
                ram['h85c4>>3][63:32]!==('hf22000+machine_checks*'h2000) ||
@@ -763,6 +764,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 if(machine_checks!=15 || dut.cpu.bus_error || dut.cpu.scratch[38]!=='h85f0 ||
                    dut.cpu.scratch[28]!=='hf40000)
                     $fatal(1,"VMB scan checks %d R4 %h",machine_checks,dut.cpu.scratch[28]);
+                controller_scan_done=1;
                 $display("PASS VMB recovery through 15 machine checks and controller scan");
                 // ASHL #9,R0,44(R11) must preserve the RPB base. A
                 // clobbered R11 sends the later indexed JSB into garbage.
@@ -918,6 +920,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                            dut.cpu.nzvc!==0 || dut.cpu.fpd!==0 || dut.cpu.scratch[38]!=='h45d4)
                             $fatal(1,"CRC R0 %h R3 %h CC %h",dut.cpu.scratch[24],dut.cpu.scratch[27],dut.cpu.nzvc);
                         $display("PASS SYSBOOT CRC 41 using unaligned table 549E");
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h54b7)) tick();
+                        tick();
+                        if(dut.cpu.scratch[24]!=='h4000 || dut.cpu.scratch[25]!==0 || dut.cpu.nzvc[3:1]!==0)
+                            $fatal(1,"MOVD R0 %h R1 %h",dut.cpu.scratch[24],dut.cpu.scratch[25]);
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h54c0)) tick();
+                        tick();
+                        if(dut.cpu.scratch[24]!=='h4000 || dut.cpu.nzvc[3:1]!==0)
+                            $fatal(1,"MOVF R0 %h",dut.cpu.scratch[24]);
+                        $display("PASS SYSBOOT MOVD and MOVF short literals");
                     end
                 end
             end
