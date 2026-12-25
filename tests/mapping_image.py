@@ -43,6 +43,27 @@ def mapping_program(u):
         0x1785: restore(0x166f, 38, 0x23),
         0x166f: mid(0x1783, 0x24, msrc=26, rot=22, alp=0x124),
         0x1783: restore(0, 15, but=3),
+        # POPR stack probe miss (CMT098 pp.513 and 1009).
+        0xcbc: save(0x1628, 27, 15, push=1),
+        0x1628: save(0x15c0, 18, 38, push=1),
+        # An inaccessible page above the stack forces a second
+        # probe calculated from the actual register mask (pp.512-515).
+        0x15d4: mid(0x15c4, spw=3, msrc=11, lit=1, rot=48, alp=0x370),
+        0x15c4: restore(2, 15, but=2),
+        0x162a: restore(2, 38, 0x23, but=2),
+        0xcbe: mid(0xcc7, msrc=18, spw=2, rot=22, alp=0x1e4, misc=23, size=1),
+        0xcc7: mid(0xcba, rot=39, alp=0x24, data=54<<3, but=55),
+        0xcbb: mid(0xcc7, spw=3, misc=19, lit=1, rot=43, alp=0x138, data=1),
+        0xcba: mid(0xccb, 12, spw=3, alp=0x364),
+        # Relocate the final two count steps to avoid a fixture collision.
+        0xccb: mid(0x12fc, spw=3, lit=1, rot=48, alp=0x120, data=31),
+        0x12fc: mid(0x12fd, spw=3, lit=1, rot=48, alp=0x130, data=30),
+        0x12fd: mid(1, spw=3, rot=12, alp=0x1c, but=2),
+        0xcd1: mid(0xcb0, spw=3, lit=1, rot=48, alp=0x100, data=2),
+        0xcb0: mid(0xcb2, 0x25, alp=0x10, data=30<<3),
+        0xcb2: mid(0xcac, bus=31, alp=0x364, but=30),
+        0xcaf: restore(0xcb4, 30, misc=12),
+        0x162b: restore(3, 38, 0x23, but=2),
         # MM.READ.TBMISS pp.982,986,989–990. Return to the read
         # with VA and MDR restored and the new page resident.
         0x2a: save(0x1591, 27, 15),

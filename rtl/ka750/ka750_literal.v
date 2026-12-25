@@ -138,6 +138,8 @@ module ka750_literal(
             // CHAR.MIC p.568 uses zero. DECIMAL.MIC p.694 doubles
             // the quotient byte count before subtracting the digit count.
             driven = 1; wbus = shifter - mbus;
+        end else if (short_lit && word[57:50] == 8'h4c) begin
+            driven = 1; wbus = shifter - mbus;
         end else if (format_code == 0 && word[57:48]==10'h280) begin
             driven = 1; wbus = d - q;
         end else if (rq_sub || qr_sub) begin

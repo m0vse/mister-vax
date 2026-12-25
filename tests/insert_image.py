@@ -8,6 +8,9 @@ def insert_program(u):
     return {
         0x280: u(0x100, msrc=5, spw=3, data=54<<3, alp=0x3a6, but=6, push=1),
         0x281: u(0x298, msrc=18, data=54<<3, rot=45, alp=0x24, but=55, push=1),
+        # OS.VADD p.1109. Preserve the byte index in MTEMP0, then
+        # call OS.BOA before the ordinary VA-to-MDR exit at 013E.
+        0x13d: u(0x400, spw=3, rot=22, data=51<<3, alp=0x3e4, size=3, but=7, push=1),
         # Register base. OS.VADD tests position and returns at +4.
         0x130: u(4, 6, msrc=18, rot=9, alp=0x118, size=2, data=11, but=1),
         0x285: rotate(0x268, 0, 51, 6, but=54),

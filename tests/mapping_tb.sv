@@ -29,46 +29,92 @@ module mapping_tb;
         8: data='hffffffff;
         'h1008: data='h90000020; // SPTE for P0BR = 80000400
         'h4000: data='h90000030; // P0 page zero
-        // JMP @#80000A01, then MOVL (R0),R1 and HALT in a system frame.
+        // JMP @#80000A01, then MOVL (R0),R1 in a system frame.
         'h6004: data='h17ffffff;
         'h6008: data='h000a019f;
         'h600c: data='hffffff80;
         'h1014: data='h98000040;
         'h8000: data='h5160d0ff;
-        'h8004: data='h006251d0; // MOVL R1,(R2) and HALT
-        'h8008: data=0;
+        'h8004: data='hf06251d0; // MOVL R1,(R2)
+        // INSV R1,#3,#5,@0(R3)[R4] then MOVL. Base + index points
+        // to byte 1 of the longword, even though the CMI beat is aligned.
+        'h8008: data='h44050351;
+        'h800c: data='h65d000b3; // MOVL (R5),(R6), then HALT
+        'h8010: data='h0002ba66; // POPR #2, HALT
+        'h8014: data=0;
+        'h101c: data=0;
+        'he1fc: data='hdeadcafe;
+        'ha030: data='h66554433;
+        'ha034: data='haa998877;
+        'hc008: data=0;
+        'ha028: data='h80000c07;
+        'h1018: data='hb0000070;
+        'he008: data='haabbccdd;
         'h1010: data='h90000060;
         'hc004: data=0;
         'h100c: data='h90000050;
         'ha024: data='h12345678;
         default: data='hx;
     endcase
+    reg [31:0] expected_read[0:13], expected_fetch[0:15];
+    reg [67:0] expected_write[0:5];
+    reg [3:0] expected_trap[0:7];
+    initial begin
+        {expected_trap[0],expected_trap[1],expected_trap[2],expected_trap[3],
+         expected_trap[4],expected_trap[5],expected_trap[6],expected_trap[7]}=32'h99abab15;
+        expected_read[0]='h1008; expected_read[1]='h4000;
+        expected_read[2]='h1014; expected_read[3]='h100c;
+        expected_read[4]='ha024; expected_read[5]='h1010;
+        expected_read[6]='ha028; expected_read[7]='h1018;
+        expected_read[8]='he008; expected_read[9]='h1018;
+        expected_read[10]='ha030; expected_read[11]='ha034;
+        expected_read[12]='h101c; expected_read[13]='he1fc;
+        expected_fetch[15]='h8014;
+        expected_write[0]={4'hf,32'h1010,32'h94000060};
+        expected_write[1]={4'hf,32'hc004,32'h12345678};
+        expected_write[2]={4'hf,32'h1018,32'hb4000070};
+        expected_write[3]={4'hf,32'he008,32'haabbc4dd};
+        expected_write[4]={4'he,32'hc004,32'h66554400};
+        expected_write[5]={4'h1,32'hc008,32'h00000077};
+        expected_fetch[0]='h6004; expected_fetch[1]='h6008; expected_fetch[2]='h600c;
+        expected_fetch[3]='h8000; expected_fetch[4]='h8000;
+        expected_fetch[5]='h8004; expected_fetch[6]='h8008;
+        expected_fetch[7]='h8004; expected_fetch[8]='h8008;
+        expected_fetch[9]='h800c; expected_fetch[10]='h800c; expected_fetch[11]='h800c;
+        expected_fetch[12]='h8010; expected_fetch[13]='h8010; expected_fetch[14]='h8010;
+    end
     always @(posedge clk) if(!reset) begin
+        if(commit && address=='hcb2 && cpu.va!=='h80000dfe)
+            $fatal(1,"incorrect exact stack probe %h STEPC %h",cpu.va,cpu.step_count);
         if(cpu.trap) begin
-            if(cpu.vector_bits!==(misses==3 ? 11 : misses==2 ? 10 : 9)) $fatal(1,"unexpected microtrap %h",cpu.vector_bits);
+            if(cpu.vector_bits!==expected_trap[misses]) $fatal(1,"unexpected microtrap %h",cpu.vector_bits);
             misses<=misses+1;
         end
-        if(cpu.tb_write) fills<=fills+1;
+        if(cpu.tb_write) begin
+            // Only the first PTE load may choose a replacement group.
+            // When updating M the prior clean translation must be hit.
+            if(fills==6 && (cpu.hits===0 || cpu.update!==cpu.hits || &cpu.hits))
+                $fatal(1,"modified PTE hit %b write %b",cpu.hits,cpu.update);
+            fills<=fills+1;
+        end
         if(memory_request) begin
             if((^data)===1'bx || (delay_count!=0 && held!==memory_address))
                 $fatal(1,"bad transfer %h at %h",memory_address,address);
             held<=memory_address;
             delay_count<=memory_ready ? 0 : delay_count+1'b1;
             if(memory_ready && memory_write) begin
-                if(lanes!==15 || memory_address!==(stores==0 ? 'h1010 : 'hc004) ||
-                   payload!==(stores==0 ? 'h94000060 : 'h12345678))
+                if({lanes,memory_address,payload}!==expected_write[stores])
                     $fatal(1,"store %d address %h data %h",stores,memory_address,payload);
                 stores<=stores+1;
             end else if(memory_ready && !cpu.prefetch) begin
-                if(memory_address!==(walks==0 ? 'h1008 : walks==1 ? 'h4000 : walks==2 ? 'h1014 : walks==3 ? 'h100c : walks==4 ? 'ha024 : 'h1010))
+                if(memory_address!==expected_read[walks])
                     $fatal(1,"wrong page walk address %h",memory_address);
                 walks<=walks+1;
             end
             if(memory_ready && cpu.translated_fetch && cpu.prefetch) begin
                 // The data miss handler flushes XB at PC 80000A03.
                 // The retried instruction must refetch the same longword.
-                if(memory_address!==(fetches<3 ? 'h6004+fetches*4 :
-                                    fetches<5 ? 'h8000 : fetches[0] ? 'h8004 : 'h8008))
+                if(memory_address!==expected_fetch[fetches])
                     $fatal(1,"mapped fetch %h",memory_address);
                 fetches<=fetches+1;
             end
@@ -87,22 +133,27 @@ module mapping_tb;
             cpu.translations.bank[0].ram[n]=40'h8000700000;
             cpu.translations.bank[1].ram[n]=40'h8000700000;
         end
+        cpu.scratch[29]='h80000631; cpu.scratch[30]='h80000805;
+        cpu.scratch[27]='h80000628; cpu.scratch[28]=2;
         cpu.scratch[26]='h80000804;
         cpu.scratch[24]='h80000624;
         cpu.scratch[48]='h80000400; cpu.scratch[49]=1;
-        cpu.scratch[52]='h1000; cpu.scratch[53]=6;
+        cpu.scratch[52]='h1000; cpu.scratch[53]=8; cpu.scratch[38]='h80000dfc;
         enter('h81e); tick(); enter('h817);
-        for(n=0;n<300 && address!=='h310;n=n+1) begin
+        for(n=0;n<600 && address!=='h310;n=n+1) begin
             if($test$plusargs("trace")) $display("%h pc %h va %h wb %h tb %b hit %b m %b",address,pc,cpu.va,wbus,cpu.tb_ready,cpu.hits,cpu.mme);
             if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
                 $fatal(1,"mapping stopped at %h PC %h",address,pc);
             tick();
         end
-        if(address!=='h310 || pc!=='h80000a09 || cpu.mme!==1 || misses!=4 || fills!=5 ||
-           stores!=2 || walks!=6 || fetches!=9 || cpu.depth!==0 || cpu.scratch[25]!=='h12345678)
+        if(address!=='h310 || pc!=='h80000a15 || cpu.mme!==1 || misses!=8 || fills!=7 ||
+           stores!=6 || walks!=14 || fetches!=16 || cpu.depth!==0 || cpu.scratch[25]!=='hdeadcafe || cpu.scratch[38]!=='h80000e00)
             $fatal(1,"map %h PC %h miss %d fills %d walk %d fetch %d depth %d MDR %h",
                    address,pc,misses,fills,walks,fetches,cpu.depth,cpu.mdr);
         $display("PASS MAPEN, BUT XB miss, system and process PTE reads, translated JMP and MOVL read/write retries with M update");
+        $display("PASS indexed deferred INSV into a translated, nonzero byte lane");
+        $display("PASS mapped unaligned MOVL between nonidentity frames with split byte lanes");
+        $display("PASS POPR exact probe below inaccessible page and restoration of R1 and SP");
         $finish;
     end
 endmodule

@@ -518,7 +518,18 @@ take the disk run through MAPEN at 001908A4 and JMP to 80024EAD.
 The processor walks the P0 and system tables using the XB and data
 microtrap handlers. The disk test checks the new stack pointer, the
 store to 800029A0 in simulated DDR3 and the updated system PTE.
-It reaches INSV at 80141008 after a JSB into mapped code.
+After JSB it checks 16 indexed INSV iterations from 80141008, a split
+MOVL to 80025DE9 and POPR at 80024A4B. The disk test then reaches
+80025182. The local test verifies every serial byte of the SYSBOOT
+banner, including padding. The disk named VAXVMS047A.dsk reports
+`VAX/VMS Version V4.6  6-Jul-1987 17:00` at this stage. The banner
+alone does not identify the installed update level or prove a full boot.
+
+On POPR the initial SP+59 probe hits an inaccessible page.
+CMT098 pp.512–515,986,1009 count the actual register mask, then probe
+SP+2 for a single register. The check verifies that address, R1 and SP.
+During the physical PTE read speculative XB fetches must stay suspended
+even when a software probe entered the routine without a microtrap.
 
 The independent mapping bench uses different instruction and data
 frames with delayed memory responses. It checks the physical address
@@ -526,7 +537,7 @@ sequence, nested microstack returns, M-bit writeback and MOVL retry.
 Access controls follow EK-GA750-RM-001 ACV table 3 and the probe
 and PTE check vectors in EK-KA750-TD-002 pp.2-135–136. Mapped XB
 requests are issued on demand. Speculative mapped prefetch, MSRC XB
-miss recovery, mapped unaligned and read-modify cycles, general P0/P1
+miss recovery, split transfers across mapped pages, general P0/P1
 writes and virtual memory exception recovery remain open.
 
 The CI decimal bench checks all three length fields, every alignment,
@@ -770,7 +781,9 @@ longword reads, both halves of the destination and combined NZVC flags.
 
 CMT098 pp.215 and 217 describe ADD3 and SUB3 with a memory destination.
 The tests check sized autoincrement, overflow and carry. INSV uses the
-rotator sequences on pp.448–450 for nonempty fields in physical memory.
+rotator sequences on pp.448–450 for nonempty fields. The mapped bench
+also checks indexed deferred addressing (p.1109) and updating the hit
+group on modified-bit refill (EK-GA750-RM-001 ADK pp.33,36,42).
 The tests cover all 32 starting positions, checking adjacent bits, the
 number of aligned reads and writes, and preservation of NZVC. Register
 destinations and zero-width inserts are still unsupported.

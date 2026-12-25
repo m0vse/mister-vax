@@ -289,6 +289,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     // an extra CR/LF prefix. Compare every byte with the local tape.
     localparam LOAD_BYTES=473;
     localparam SCRIPT_BYTES=513;
+    // Actual SYSBOOT console output on the local VAXVMS047A disk.
+    localparam BANNER_START=N+PCS_BYTES+SCRIPT_BYTES;
+    localparam VMS_NL=40'h0d00000a0a;
+    localparam VMS_TEXT={VMS_NL,"   VAX/VMS Version V4.6  6-Jul-1987 17:00",VMS_NL};
+    localparam BANNER_END=BANNER_START+$bits(VMS_TEXT)/8;
     reg [7:0] script_echo[0:SCRIPT_BYTES-1];
     integer script_len;
     integer flag_writes=0, slice_writes=0;
@@ -318,6 +323,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             end else if(LOAD_PCS && count>=N+PCS_BYTES && count<N+PCS_BYTES+SCRIPT_BYTES) begin
                 if(sectors!=(count<N+PCS_BYTES+LOAD_BYTES ? SCRIPT_BLOCKS : BLOCKS) || data!==script_echo[count-N-PCS_BYTES])
                     $fatal(1,"DUABOO.CMD echo %h sectors %d",data,sectors);
+            end else if(LOAD_PCS && count>=BANNER_START && count<BANNER_END) begin
+                if(data!==VMS_TEXT[(BANNER_END-1-count)*8+:8])
+                    $fatal(1,"VMS banner byte %d got %h",count-BANNER_START,data);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
@@ -1049,6 +1057,37 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                             if(dut.cpu.scratch[38]!=='h801c83ec || dut.cpu.stream[7:0]!==8'hf0)
                                 $fatal(1,"mapped JSB stack or INSV fetch");
                             $display("PASS mapped JSB to 80140FDC and instruction fetch through 80141008");
+                            begin : mapped_fields
+                                integer inserts;
+                                reg [63:0] preserved;
+                                inserts=0;
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80141015)) begin
+                                    if(dut.cpu.native && dut.cpu.commit && pc=='h80141008)
+                                        inserts=inserts+1;
+                                    if(dut.cpu.native && dut.cpu.commit && pc=='h8014100f && inserts==1 &&
+                                       (ram['h1fffc0>>3][31:0]!==32'hb4000ff4 ||
+                                        ram['h1fe9e0>>3][31:0]!==32'hf0000f29))
+                                        $fatal(1,"INSV PTE %h field %h",ram['h1fffc0>>3],ram['h1fe9e0>>3]);
+                                    tick();
+                                end
+                                if(inserts!=16) $fatal(1,"INSV count %d",inserts);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80024f5c)) tick();
+                                preserved=ram['h1917e9>>3];
+                                preserved[39:8]='h113;
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80024f65)) tick();
+                                if(ram['h1917e9>>3]!==preserved)
+                                    $fatal(1,"mapped MOVL %h expected %h",ram['h1917e9>>3],preserved);
+                                $display("PASS 16 indexed INSV iterations and mapped unaligned MOVL");
+                                while(!(dut.cpu.commit && pc=='h80024a4d && address=='hcb2)) tick();
+                                if(dut.cpu.va!=='h801c83ea) $fatal(1,"exact POPR probe %h",dut.cpu.va);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80024a4d)) tick();
+                                if(dut.cpu.scratch[38]!=='h801c83ec || dut.cpu.scratch[25]!=='h801c8600)
+                                    $fatal(1,"POPR failed to restore R1 or SP");
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80025182)) tick();
+                                if(count!=BANNER_END) $fatal(1,"incomplete banner %d",count-BANNER_START);
+                                $display("PASS VAX/VMS Version V4.6  6-Jul-1987 17:00 on TXDB");
+                                $display("PASS mapped POPR guard page and return through 80025182");
+                            end
                         end
                     end
                 end

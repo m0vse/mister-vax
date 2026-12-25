@@ -95,8 +95,10 @@ module ka750_flow #(
         .carry_in(carry_in), .result(decimal_result), .carry_out(decimal_carry));
     wire read_flags = op==6'h1c && word[77:76]!=3;
     wire revision = op == 6'h11;
-    assign driven = decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
-    assign wbus = decimal_op ? decimal_result :
+    assign driven = op == 6'h0c || decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    // MS.COUNT.ONES reads STEPC onto WBUS, CMT098 p.515.
+    assign wbus = op == 6'h0c ? {27'b0,step_count} :
+                  decimal_op ? decimal_result :
                   read_flags ? {status_data[31:30],2'b0,status_data[27],21'b0,
                                 stack_flag,noint,flag3,flag2,flag1,flag0} :
                   revision ? {8'b0,HW_REV,16'b0} :
