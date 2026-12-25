@@ -1,9 +1,12 @@
 // KA750 CCS and MSQ, EK-KA750-TD-002 sections 2.3.1 through 2.3.5.
 // One enabled edge represents the next microinstruction latch event.
 // IMAGE is the prefix for three $readmemh files from tools/split_store.py.
-module ka750_control #(parameter IMAGE = "") (
+module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     input wire clk, reset, advance,
     input wire external_enable,
+    input wire patch_redirect,
+    input wire [79:0] patch_slices,
+    output wire [12:0] patch_lookup,
     input wire [13:0] external_address,
     // Already selected by the branch hardware and IRD ROMs respectively.
     input wire [13:0] branch_mask,
@@ -28,14 +31,18 @@ module ka750_control #(parameter IMAGE = "") (
         $readmemh({IMAGE,".1"}, bank1);
         $readmemh({IMAGE,".2"}, bank2);
     end
-    always @* case (address[13:11])
+    // MP01390 PCS01, PCS13–18. PCS18 outputs NEXT<13:6> active low.
+    // Bits 5:0, the control fields and both parity bits are positive logic.
+    wire from_patch = WITH_PCS && address[13:10]==4'ha;
+    always @* if(from_patch) word = patch_slices ^ 80'h3fc0;
+    else case (address[13:11])
         0: word = q0;
         1: word = q1;
         2: word = q2;
         default: word = 0;
     endcase
     // CMT098 DEFIN.MIC PAR1 (even) and PAR2 (odd).
-    assign present = address < 14'h1800;
+    assign present = address < 14'h1800 || from_patch;
     wire par1 = ^{word[78], word[70:34], word[32:31]};
     wire par2 = ^{word[79], word[77:71], word[33], word[30:0]};
     assign parity_error = present && (par1 || !par2);
@@ -52,7 +59,13 @@ module ka750_control #(parameter IMAGE = "") (
     wire [12:0] saved = stack[stack_pointer];
     wire [5:0] offset_sum = saved[5:0] + target[5:0];
     reg [13:0] selected;
-    wire [13:0] fetch = reset ? 14'b0 : selected;
+    // PCS01 E140/E148 and EK-KA750-TD-002 p.126. The flag
+    // qualifies NEXT, never a service vector, IR decode or stack return.
+    // Use the low ten bits after applying the microbranch mask.
+    wire redirect = WITH_PCS && patch_redirect && !address[13] &&
+                    !external_enable && !service && !decode_ir && !returning;
+    wire [13:0] fetch = reset ? 14'b0 : redirect ? {4'ha,selected[9:0]} : selected;
+    assign patch_lookup = reset || advance ? fetch[12:0] : address[12:0];
     always @* begin
         selected = target;
         if (external_enable)

@@ -5,11 +5,23 @@ module pcs_tb;
     reg [3:0] lanes=15;
     reg [12:0] lookup=0;
     wire ready, selected, patched;
+    reg run=0, advance=0, vector=0;
+    wire [12:0] fetch;
+    wire [13:0] micro_pc;
+    wire [79:0] word;
+    wire present, parity_error;
     wire [31:0] reply;
     wire [79:0] slices;
     ka750_pcs dut(.clk(clk),.reset(reset),.request(request),.writing(writing),
         .address(address),.write_data(data),.lanes(lanes),.selected(selected),
-        .ready(ready),.read_data(reply),.lookup(lookup),.slices(slices),.patched(patched));
+        .ready(ready),.read_data(reply),.lookup(run ? fetch : lookup), .slices(slices),.patched(patched));
+    ka750_control #(.IMAGE("build/control.hex"),.WITH_PCS(1)) seq(
+        .clk(clk),.reset(reset),.advance(advance),
+        .patch_lookup(fetch),.patch_slices(slices),.patch_redirect(patched),
+        .external_enable(1'b0),.external_address(14'b0),.branch_mask(14'b0),
+        .ird_address(11'b0),.ird_count(3'b0),.enable_uvect(vector),
+        .do_service(1'b0),.vector_bits(4'h2),.address(micro_pc),.word(word),
+        .present(present),.parity_error(parity_error),.but_code(),.stack_pointer());
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
     endtask
@@ -46,7 +58,7 @@ module pcs_tb;
             lookup=i; tick();
             row_value={pattern((i%1024)*4+3),pattern((i%1024)*4+2),
                        pattern((i%1024)*4+1),pattern((i%1024)*4)};
-            if(slices!==row_value || patched!==^(i&'h1fff))
+            if(slices!==row_value || patched!==(~^(i&'h1fff)))
                 $fatal(1,"lookup %h data %h flag %b",lookup,slices,patched);
         end
         reset=1; tick(); reset=0;
@@ -56,6 +68,32 @@ module pcs_tb;
         if(selected) $fatal(1,"partial lane accepted");
         lanes=15; address='h1f08000; #1;
         if(selected) $fatal(1,"upper address alias");
+        // CCS[0] normally goes to 083F. Redirect its NEXT through
+        // slice row 03F to a second PCS word and then back to CCS.
+        access(1,'hf0c000,1);
+        access(1,'hf00000,0);
+        access(1,'hf0c000,0);
+        row_value=80'h2840 ^ 80'h3fc0; // odd total parity
+        for(i=0;i<4;i=i+1) access(1,'hf083f0+i*4,row_value[i*20+:20]);
+        row_value=80'h1000 ^ 80'h3fc0;
+        for(i=0;i<4;i=i+1) access(1,'hf08400+i*4,row_value[i*20+:20]);
+        access(1,'hf08000,'h100000);
+        run=1; tick(); advance=1; tick();
+        if(micro_pc!=='h283f || !present || parity_error || word!==80'h2840)
+            $fatal(1,"patch redirect %h %h",micro_pc,word);
+        advance=0; repeat(4) tick();
+        if(micro_pc!=='h283f || word!==80'h2840) $fatal(1,"unstable PCS");
+        advance=1; tick();
+        if(micro_pc!=='h2840 || !present || parity_error || word!==80'h1000)
+            $fatal(1,"direct PCS %h %h",micro_pc,word);
+        tick();
+        if(micro_pc!=='h1000 || parity_error || word[13:0]!=='h1400)
+            $fatal(1,"return to CCS");
+        reset=1; tick(); reset=0; advance=0;
+        access(1,'hf08000,'h100000);
+        advance=1; vector=1; tick();
+        if(micro_pc!=='h22) $fatal(1,"PCS masked vector");
+        $display("PASS active-low redirect, direct PCS fetch, hold, CCS exit and trap priority");
         $display("PASS PCS flag and slice programming, readback, lookup and disable");
         $finish;
     end

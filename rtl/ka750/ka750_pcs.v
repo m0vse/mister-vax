@@ -28,7 +28,9 @@ module ka750_pcs(
     reg [19:0] reply;
     assign read_data = {12'b0,reply};
     reg flag;
-    assign patched = enabled && flag;
+    // PCS13 E188 samples PATCH L. An erased (one) bit leaves
+    // the following fetch on the normal control store path.
+    assign patched = enabled && !flag;
     always @(posedge clk) begin
         if(reset) begin
             flag_mode <= 0;

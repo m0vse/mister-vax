@@ -243,6 +243,24 @@ module arithmetic_tb;
                 $fatal(1,"BIS/BIC3 %h PC %h data %h reg %h flags %h",op,pc,ram[4],cpu.scratch[28],cpu.nzvc);
         end
     endtask
+    task jmp_stack;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]='hffff9e17; ram[2]=0; ram[3]=0; ram[4]=8;
+            cpu.scratch[38]=16;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=11;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"JMP at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==10 || cpu.nzvc!==11 || cpu.scratch[38]!==20 ||
+               loads!=1 || stores!=0)
+                $fatal(1,"JMP PC %h SP %h flags %h",pc,cpu.scratch[38],cpu.nzvc);
+        end
+    endtask
     task jsb_return;
         integer n;
         begin
@@ -388,7 +406,7 @@ module arithmetic_tb;
             add_branch(8'hf2+i,'h7fffffff,0);
         end
         $display("PASS AOBLSS/LEQ and crossing EXTZV to autoincrement memory");
-        jsb_return();
+        jmp_stack(); jsb_return();
         $display("PASS JSB (R2) and RSB through the stack");
         push_address('h9f); push_address('h3f); push_address('hdf);
         $display("PASS PUSHAB/W/L PC-relative address and longword stack write");

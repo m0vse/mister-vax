@@ -474,9 +474,16 @@ one to F0C000 selects the flag array at F00000. Writing zero restores
 access to the four 20-bit slices per row at F08000. PCSLOD saves the
 first slice until the end, when it also sets bit 20 to enable patches.
 The separate PCS bench uses synthetic patterns across the whole array.
-The lookup output remains in physical programming order and is not yet
-connected to the microsequencer. The file test stops at the loader's
-completion message. It does not verify patched execution or BOOT58.
+MP01390 PCS01 and PCS13 show the active-low patch flag qualifying
+the following NEXT address. The sequencer selects a row by the low ten
+bits and inverts NEXT bits 13–6 per PCS18 before parity checking.
+The control bench exercises redirects, explicit PCS addresses 2800–2BFF,
+stalls, trap priority and return to CCS with synthetic data.
+
+After PCSLOD returns, the ROM reinitializes TU58 and reads block zero.
+The local CON03 test verifies all 11,776 bytes of blocks 10–32 and the
+JMP @(SP)+ handoff to C000. This path has not yet exercised a real patch
+redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 

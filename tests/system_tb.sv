@@ -13,12 +13,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     // 39-block PCSLOD.EXE extent. The loader reads both segments again
     // before loading the 22 blocks of PCS750.BIN. Keep the expected LBAs independent
     // of the guest's directory parser.
-    localparam BLOCKS=LOAD_PCS ? 69 : 2;
+    localparam PATCH_BLOCKS=69;
+    localparam BLOCKS=LOAD_PCS ? PATCH_BLOCKS+24 : 2;
+    localparam RESTART_TX=5+14*PATCH_BLOCKS;
+    localparam RESTART_RX=1+542*PATCH_BLOCKS;
     localparam DIR_BYTES=LOAD_PCS ? 2048 : 1024;
     reg [7:0] sector_byte[0:BLOCKS*512-1];
     wire [31:0] expected_lba=sectors<4 ? 6+sectors :
                              sectors<43 ? 174+sectors-4 :
-                             sectors<47 ? 6+sectors-43 : 152+sectors-47;
+                             sectors<47 ? 6+sectors-43 :
+                             sectors<69 ? 152+sectors-47 :
+                             sectors==69 ? 0 : 10+sectors-70;
     string tape_path;
     always @(posedge clk) begin
         if(sd_rd && !sd_ack) begin
@@ -63,16 +68,20 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if(!reset && pc=='hfa23 && dut.tape_break)
         break_ticks <= break_ticks+1;
     integer sent=0, replies=0;
+    // DD repeats its break and initialization after PCSLOD returns.
+    wire [31:0] session_tx=replies>=RESTART_RX ? sent-RESTART_TX : sent;
+    wire [31:0] session_rx=replies>=RESTART_RX ? replies-RESTART_RX : replies;
     localparam [263:0] EXCHANGE=264'h0c0b000702000000000000020a020c0a000602000000000000020a021004040000;
     always @(posedge clk) if (!reset) begin
         if (dut.tape_tx_valid && dut.tape_tx_ready) begin
-            if (sent>=5+14*BLOCKS || (sent<33 && dut.tape_tx_data!==EXCHANGE[8*sent+:8]))
+            if (sent>=(LOAD_PCS ? 10 : 5)+14*BLOCKS ||
+                ((sent<33 || session_tx<5) && dut.tape_tx_data!==EXCHANGE[8*session_tx+:8]))
                 $fatal(1,"DD byte %d got %h",sent,dut.tape_tx_data);
             sent<=sent+1;
         end
         if (dut.port_rx_valid && dut.port_rx_ready) begin
-            if (sent<4 || (replies==0 && dut.port_rx_data!==8'h10) ||
-                (replies>0 && sent!=19+14*((replies-1)/542)))
+            if (session_tx<4 || (session_rx==0 && dut.port_rx_data!==8'h10) ||
+                (session_rx>0 && session_tx!=19+14*((session_rx-1)/542)))
                 $fatal(1,"TU58 reply %h after %d bytes",dut.port_rx_data,sent);
             replies<=replies+1;
         end
@@ -81,7 +90,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(LOAD_PCS ? 9000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(LOAD_PCS ? 12000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -269,6 +278,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             if(LOAD_PCS && ($fseek(fd,6*512,0)!=0 || $fread(sector_byte,fd,43*512,2048)!=2048 ||
                             $fseek(fd,152*512,0)!=0 || $fread(sector_byte,fd,47*512,11264)!=11264))
                 $fatal(1,"missing PCS750.BIN image");
+            if(LOAD_PCS && ($fseek(fd,0,0)!=0 || $fread(sector_byte,fd,69*512,512)!=512 ||
+                            $fseek(fd,10*512,0)!=0 || $fread(sector_byte,fd,70*512,11776)!=11776))
+                $fatal(1,"missing CON03 bootstrap");
             $fclose(fd);
         end else if(LOAD_PCS) $fatal(1,"CON03 tape required");
         else for(i=0;i<1024;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
@@ -392,8 +404,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"PCSLOD stack %h %h SP %h",ram['h1c0>>3],ram['h1c8>>3],dut.cpu.scratch[38]);
                 $display("PASS PCSLOD pushes filename and PC-relative buffer address");
                 while(!(pc=='h4cee && dut.cpu.native && dut.cpu.available)) tick();
-                if(sectors!=BLOCKS || sector_index!=BLOCKS*512 || count!=N+1 ||
-                   sent!=5+14*BLOCKS || replies!=1+542*BLOCKS)
+                if(sectors!=PATCH_BLOCKS || sector_index!=PATCH_BLOCKS*512 || count!=N+1 ||
+                   sent!=RESTART_TX || replies!=RESTART_RX)
                     $fatal(1,"PCS transfer length %d sent %d received %d",sector_index,sent,replies);
                 for(i=0;i<11264;i=i+1)
                     if(ram[('h8ee+i)>>3][8*((i+6)%8)+:8]!==sector_byte[47*512+i])
@@ -413,6 +425,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $display("PASS PCSLOD installs machine check vector before probing PCS");
                 while(count<N+PCS_BYTES) tick();
                 check_patch();
+                while(!(pc=='hc000 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(sectors!=BLOCKS || sector_index!=BLOCKS*512 || break_ticks!=2 ||
+                   sent!=10+14*BLOCKS || replies!=2+542*BLOCKS || dut.cpu.scratch[38]!=='h200)
+                    $fatal(1,"boot handoff SP %h sectors %d breaks %d sent %d replies %d",
+                           dut.cpu.scratch[38],sectors,break_ticks,sent,replies);
+                for(i=0;i<11776;i=i+1)
+                    if(ram[('hc000+i)>>3][8*(i%8)+:8]!==sector_byte[70*512+i])
+                        $fatal(1,"bootstrap byte %d",i);
+                $display("PASS CON03 block zero, 11776 bytes and JMP @(SP)+ to C000");
             end
             $finish;
         end

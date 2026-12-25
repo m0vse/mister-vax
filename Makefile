@@ -71,7 +71,7 @@ transport:
 	vvp build/transport
 
 test: control_banks init transport
-	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v tests/pcs_tb.sv
+	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v rtl/ka750/ka750_control.v tests/pcs_tb.sv
 	vvp build/pcs
 	iverilog -g2012 -s flags_tb -o build/flags rtl/ka750/*.v tests/flags_tb.sv
 	vvp build/flags

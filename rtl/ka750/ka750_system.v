@@ -83,7 +83,11 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
         .clk(clk), .reset(restarting), .rx(rx), .take(rx_take), .valid(rx_valid),
         .data(rx_data), .overrun(overrun), .framing(framing));
-    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS)) cpu(
+    wire [12:0] patch_lookup;
+    wire [79:0] patch_slices;
+    wire patch_redirect;
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1)) cpu(
+        .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
         .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
@@ -110,7 +114,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(restarting), .request(memory_request), .writing(memory_write),
         .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
         .selected(pcs_selected), .ready(pcs_ready), .read_data(pcs_data),
-        .lookup(address[12:0]), .slices(), .patched());
+        .lookup(patch_lookup), .slices(patch_slices), .patched(patch_redirect));
     assign memory_ready = pcs_selected ? pcs_ready : ram_ready;
     assign memory_read_data = pcs_selected ? pcs_data : ram_data;
     assign memory_fault = !pcs_selected && ram_fault;

@@ -4,9 +4,12 @@
 `ifndef KA750_IMAGE
 `define KA750_IMAGE ""
 `endif
-module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434) (
+module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0) (
     input wire clk, reset, advance, external_enable,
     input wire [13:0] external_address,
+    input wire patch_redirect,
+    input wire [79:0] patch_slices,
+    output wire [12:0] patch_lookup,
     input wire [1:0] panel_action, boot_device,
     input wire rx_valid,
     input wire [7:0] rx_data,
@@ -149,7 +152,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.ADD is implemented for relative, displacement and deferred
     // register addresses. CALLG uses the same address modes twice.
     wire address_mode = mode_offset==5 || mode_offset==6 ||
-                        (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15);
+                        ((mode_offset==8 || mode_offset==11) && (native ? stream[11:8] : stream[3:0])!=15);
     wire address_op = stream[7:1]==7'h0b || stream[7:0]==8'hfa ||
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((address_op && address_mode) ||
@@ -556,7 +559,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         end
     end
 
-    ka750_control #(.IMAGE(IMAGE)) control(
+    ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
+        .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(reset), .advance(commit || trap || (external_enable && advance)),
         .external_enable(external_enable), .external_address(external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(dispatch),
