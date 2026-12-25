@@ -2550,22 +2550,23 @@ module arithmetic_tb;
                 $fatal(1,"MFPR MAPEN PC %h R0 %h",pc,cpu.scratch[24]);
         end
     endtask
-    task store_processor_register(input bit accs);
+    task store_processor_register(input [7:0] ipr, input [31:0] expected);
         integer n;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]=accs ? 'h008028db : 'h00803edb; // MFPR #ACCS or #SID,(R0)+
+            ram[1]={16'h0080,ipr,8'hdb}; // MFPR #ipr,(R0)+
             ram[2]=0; ram[3]=0; ram[4]='hdeadbeef;
             cpu.scratch[24]=16;
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            cpu.tbgdr=3; cpu.cache_disabled=1; cpu.tb_error=1; cpu.bus_error=1;
             for(n=0;n<80 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported!==0 || !cpu.present)
                     $fatal(1,"MFPR store at %h",address);
                 tick();
             end
             if(address!=='h310 || pc!==9 || stores!=1 || loads!=0 ||
-               ram[4]!==(accs ? 0 : 32'h02005eff) || cpu.scratch[24]!==20 || cpu.nzvc!==(accs ? 5 : 1))
+               ram[4]!==expected || cpu.scratch[24]!==20 || cpu.nzvc!==(expected==0 ? 5 : 1))
                 $fatal(1,"MFPR memory PC %h R0 %h RAM %h CC %h",pc,cpu.scratch[24],ram[4],cpu.nzvc);
         end
     endtask
@@ -3073,8 +3074,12 @@ module arithmetic_tb;
         $display("PASS cache disable and enable read back through MFPR CADR");
         read_mapen();
         read_sid();
-        store_processor_register(0);
-        store_processor_register(1);
+        store_processor_register('h3e,'h02005eff);
+        store_processor_register('h28,0);
+        store_processor_register('h24,3);
+        store_processor_register('h25,1);
+        store_processor_register('h26,12);
+        store_processor_register('h27,0);
         cache_ipr('h3f,0);
         cache_ipr('h3f,32'h80000000);
         cache_ipr('h37,0);

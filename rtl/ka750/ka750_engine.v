@@ -292,7 +292,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (mdr==12 && q[1:0]==0 && q[31:24]==0) ||
                       (mdr==13 && q[31:22]==0);
     wire ipr_supported = current_mode == 0 &&
-                         (mfpr ? (mdr==32'h28 || mdr==27 || mdr<=4 || mdr==19 || (mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h25 || mdr == 32'h15 || mdr == 32'h10 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
+                         (mfpr ? (mdr==32'h28 || mdr==27 || mdr<=4 || mdr==19 || (mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr[31:2] == 30'h9 || mdr == 32'h15 || mdr == 32'h10 || mdr == 32'h12 || mdr == 32'h11 || mdr == 32'h18 || mdr == 32'h1a || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
                           mtpr && (mdr==27 || mdr<=4 || (mdr==19 && q[2:0]<=4) || page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
                                    mdr == 32'h12 || mdr == 32'h14 || (mdr == 32'h15 && q[31:16]==0 && !q[0]) ||
