@@ -187,7 +187,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          (mfpr ? (mdr == 32'h3e || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
                           mtpr && ((mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
-                                   mdr == 32'h12 || mdr == 32'h25 || mdr == 32'h26 ||
+                                   mdr == 32'h12 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.

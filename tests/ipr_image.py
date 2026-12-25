@@ -25,6 +25,12 @@ def ipr_program(u):
         0xeb2: u(0xe98, lit=1, rot=0x3b, data=16, alp=0x364),
         0xe98: u(0xe59, msrc=2, spw=2, data=2 << 3, rot=1, alp=0x370),
         0xe59: u(0x140, msrc=2, alp=0x125, rot=0x16, but=6),
+        # MTPR IORESET. Hold IOINIT over 400 passes of the interrupt
+        # check and decrement pair. No timer interrupt in this fixture.
+        0xdf7: u(0xe79, lit=1, msrc=1, spw=3, rot=48, alp=0x370, data=400),
+        0xe79: u(0x7e8, alp=0x364, bus=3, but=11),
+        0x7e8: u(0xe78, lit=1, msrc=1, spw=3, rot=48, alp=0x100, data=1, bus=3, but=41),
+        0xe78: u(0x17d9, misc=20, msrc=12, rot=22, alp=0x124, but=27),
         0x390: u(0x393, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
         0x393: u(0xd9d, msrc=1, spw=3, data=0x36 << 3, alp=0x3a4),
         0xd9d: u(0xdc0, msrc=18, alp=0x124, rot=0x16, but=8),

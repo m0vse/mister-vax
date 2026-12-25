@@ -895,9 +895,9 @@ module arithmetic_tb;
         end
     endtask
     task cache_ipr(input [7:0] ipr,input [31:0] value);
-        integer n,clears;
+        integer n,clears,resets;
         begin
-            reset=1; tick(); reset=0; stores=0; loads=0; clears=0;
+            reset=1; tick(); reset=0; stores=0; loads=0; clears=0; resets=0;
             ram[0]='h44440000;
             ram[1]={8'b0,ipr,8'h52,8'hda}; // MTPR R2,IPR
             ram[2]=0; ram[3]=0;
@@ -908,6 +908,7 @@ module arithmetic_tb;
             for(n=0;n<3000 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1 || cpu.present!==1)
                     $fatal(1,"MTPR %h at %h",ipr,address);
+                if(cpu.io_init) resets=resets+1;
                 if(cpu.clear_cache) begin
                     if(cpu.va!==clears*4) $fatal(1,"cache address %h",cpu.va);
                     clears=clears+1;
@@ -915,6 +916,7 @@ module arithmetic_tb;
                 tick();
             end
             if(address!=='h310 || pc!==9 || stores!=0 || loads!=0 ||
+               resets!=(ipr=='h37 ? 800 : 0) ||
                clears!=((ipr=='h25 && !value[0]) ? 1024 : 0) ||
                cpu.cache_disabled!==(ipr=='h25 ? value[0] : 1'b1) ||
                {cpu.bus_error,cpu.tb_error}!==(ipr=='h26 ? ~value[3:2] : 2'b11))
@@ -1097,6 +1099,8 @@ module arithmetic_tb;
         physical_vector();
         rollback();
         read_sid();
+        cache_ipr('h37,0);
+        $display("PASS MTPR IORESET 400 iterations, 800 IOINIT cycles");
         cache_ipr('h25,'1);
         cache_ipr('h25,0);
         cache_ipr('h26,4);

@@ -117,16 +117,26 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .lookup(patch_lookup), .slices(patch_slices), .patched(patch_redirect));
     wire csr_selected;
     wire [31:0] csr_data;
-    wire ram_request = memory_request && !pcs_selected && !csr_selected;
+    wire map_selected, map_ready, map_fault;
+    wire [31:0] map_data;
+    ka750_ubi_map ubi_map(
+        .clk(clk), .reset(restarting || io_init), .request(memory_request),
+        .writing(memory_write), .address(memory_address), .write_data(memory_write_data),
+        .lanes(memory_lanes), .selected(map_selected), .ready(map_ready),
+        .fault(map_fault), .read_data(map_data),
+        .lookup(1'b0), .lookup_ready(), .ub_address(18'b0), .response(), .valid(), .path(), .physical());
+    wire ram_request = memory_request && !pcs_selected && !csr_selected && !map_selected;
     ka750_ms750 controller(
         .clk(clk), .reset(reset), .io_init(io_init), .installed_bytes(installed_bytes),
         .request(memory_request), .writing(memory_write), .address(memory_address),
         .write_data(memory_write_data), .lanes(memory_lanes),
         .ram_write_done(ram_request && memory_write && ram_ready && !ram_fault),
         .selected(csr_selected), .read_data(csr_data));
-    assign memory_ready = pcs_selected ? pcs_ready : csr_selected ? memory_request : ram_ready;
-    assign memory_read_data = pcs_selected ? pcs_data : csr_selected ? csr_data : ram_data;
-    assign memory_fault = !pcs_selected && !csr_selected && ram_fault;
+    assign memory_ready = pcs_selected ? pcs_ready : csr_selected ? memory_request :
+                          map_selected ? map_ready : ram_ready;
+    assign memory_read_data = pcs_selected ? pcs_data : csr_selected ? csr_data :
+                              map_selected ? map_data : ram_data;
+    assign memory_fault = map_selected ? map_fault : !pcs_selected && !csr_selected && ram_fault;
     ka750_main_memory memory(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
         .installed_bytes(installed_bytes), .request(ram_request), .writing(memory_write),

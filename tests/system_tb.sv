@@ -98,7 +98,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer zero_words=0, checked_words=0;
     reg absent_controller=0;
     wire [31:0] opcode_pc = dut.cpu.pcback - 32'd2;
-    integer machine_checks=0;
+    integer machine_checks=0, map_writes=0;
+    reg unibus_fault=0;
     always @(posedge clk) if(!reset && LOAD_PCS) begin
         if(opcode_pc=='h54de && wr && !busy) begin
             if(location[20:0]!==('h2000+(zero_words>>1)) || payload!==0 ||
@@ -112,6 +113,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $fatal(1,"CMPL word %d addr %h",checked_words,dut.memory_address);
             checked_words<=checked_words+1;
         end
+        if(dut.memory_request && dut.map_selected && dut.memory_ready) begin
+            if(!dut.memory_write || dut.memory_write_data!==0 || dut.memory_lanes!==15 ||
+               dut.memory_address!==('hf30800+4*map_writes) || rd || wr || dut.memory_fault)
+                $fatal(1,"UBA MAP write %d address %h data %h",map_writes,
+                       dut.memory_address,dut.memory_write_data);
+            map_writes<=map_writes+1;
+        end
+        if(dut.memory_request && dut.memory_fault && dut.memory_address=='hfc0000)
+            unibus_fault<=1;
         if(dut.memory_request && dut.memory_address=='hf22000 && dut.memory_fault)
             absent_controller<=1;
         // Slot zero also reaches this handler by a normal branch.
@@ -678,6 +688,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"VMB UBA %h CSR %h slot %h type %h R0 %h",ram['h5c>>3],
                            ram['h54>>3],ram['h20>>3],ram['ha0>>3],dut.cpu.scratch[24]);
                 $display("PASS VMB device vector, DIVL2 slot 8 and UBA setup before I/O reset");
+                while(!(pc=='h482d && dut.cpu.native && dut.cpu.commit)) tick();
+                if(map_writes!==496) $fatal(1,"VMB cleared %d MAP entries",map_writes);
+                while(!(pc=='h488c && dut.cpu.native && dut.cpu.commit)) tick();
+                if(!unibus_fault || !dut.cpu.bus_error || ram['h85cc>>3][63:32]!=='hfc0000)
+                    $fatal(1,"UNIBUS probe frame %h",ram['h85cc>>3]);
+                while(!(pc=='h4854 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.bus_error || dut.cpu.scratch[38]!=='h85f8)
+                    $fatal(1,"UNIBUS probe recovery SP %h",dut.cpu.scratch[38]);
+                $display("PASS VMB I/O reset, 496 UI750 MAP clears and FC0000 probe recovery");
             end
             $finish;
         end

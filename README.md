@@ -365,7 +365,24 @@ documented by the callers. It refuses to overwrite existing words.
 The write loop checks zero, all ones, a walking one and a walking zero
 at FFFC. It verifies all 66 bus writes and readbacks and injects a fault
 on the ninth comparison. The failure sentinel only tests the substitute
-comparison. The DEC fault path and Unibus map initialization remain open.
+comparison. The DEC fault path and BO.BOOT_SUB map initialization
+remain open. VMB performs its own initialization later in the boot.
+
+### UI750 address map
+
+The standard adapter decodes F30800–F30FFF as 512 longword registers
+(EK-UI750-TD-001 §§2.5.1–2.5.3, figures 2-4 through 2-8). Each stores
+a valid bit, byte offset, two path bits and a 15-bit physical page.
+A standalone test exercises all entries and the extra lookup when an
+offset crosses a page. Mismatched control bits reject that translation.
+Only full longword writes are supported. The lookup port awaits a DMA
+master. Buffered paths, purge, arbitration and device CSRs remain open.
+
+MTPR IORESET uses the uninterrupted path on CMT098 pp.862 and 871.
+The public arithmetic test checks 400 iterations with two IOINIT cycles
+each. The local CON03 bench checks that VMB clears 496 entries in
+order without DDR accesses, probes FC0000 and returns via its handler
+at 488C. The remaining 16 entries correspond to the I/O page.
 
 
 ### TU58 transport
