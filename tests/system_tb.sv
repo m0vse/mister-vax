@@ -134,7 +134,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer ub_probes=0, init_beats=0, sa_writes=0;
     integer br5_grants=0, br5_vectors=0;
     integer responses=0, read_words=0;
-    wire date_input = $test$plusargs("vms_input");
+    wire backup_run = $test$plusargs("vms_backup");
+    wire date_input = backup_run || $test$plusargs("vms_input");
     wire date_run = date_input || $test$plusargs("vms_date");
     wire extended_run = date_run || $test$plusargs("vms_read");
     wire driver_active = extended_run && sa_writes==8 && dut.running;
@@ -160,7 +161,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 5: if(dut.server.opcode!==33 || dut.server.buffer_address!=='h010000d0 ||
                       dut.server.transferred!==512 || read_words!=256)
                        $fatal(1,"VMS READ %h count %d",dut.server.buffer_address,dut.server.transferred);
-                default: if(!date_run || responses>=50 || dut.server.opcode!==33 ||
+                default: if(!date_run || responses>=(backup_run ? 258 : 50) || dut.server.opcode!==33 ||
                             dut.server.transferred!==dut.server.byte_count)
                              $fatal(1,"unexpected response %d opcode %h",responses,dut.server.opcode);
             endcase
@@ -303,7 +304,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(date_run ? 1000000000 : extended_run ? 600000000 : disk_file!=0 ? 105000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(backup_run ? 1600000000 : date_run ? 1000000000 : extended_run ? 600000000 : disk_file!=0 ? 105000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -385,6 +386,10 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam DATE_VALUE="25-DEC-1989 12:00";
     localparam DATE_ECHO={DATE_VALUE,CRLF};
     localparam ECHO_END=DATE_END+$bits(DATE_ECHO)/8;
+    localparam BACKUP_ID={8'h0d,"%BACKUP-I-IDENT, Stand-alone BACKUP V4.6; the date is ",DATE_VALUE,":"};
+    localparam ID_END=ECHO_END+$bits(BACKUP_ID)/8;
+    localparam BACKUP_PROMPT={16'h0707,CRLF,"$ "};
+    localparam PROMPT_END=ID_END+5+$bits(BACKUP_PROMPT)/8;
     reg [7:0] script_echo[0:SCRIPT_BYTES-1];
     integer script_len;
     integer flag_writes=0, slice_writes=0;
@@ -423,6 +428,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             end else if(date_input && count>=DATE_END && count<ECHO_END) begin
                 if(data!==DATE_ECHO[(ECHO_END-1-count)*8+:8])
                     $fatal(1,"VMS date echo byte %d got %h",count-DATE_END,data);
+            end else if(backup_run && count>=ECHO_END && count<ID_END) begin
+                if(data!==BACKUP_ID[(ID_END-1-count)*8+:8])
+                    $fatal(1,"BACKUP identification byte %d got %h",count-ECHO_END,data);
+            end else if(backup_run && count>=ID_END && count<ID_END+5) begin
+                // SS.hh depends on elapsed simulated time after setting TODR.
+                if(count==ID_END+2 ? data!="." : data<"0" || data>(count==ID_END ? "5" : "9"))
+                    $fatal(1,"BACKUP timestamp byte %d got %h",count-ID_END,data);
+            end else if(backup_run && count>=ID_END+5 && count<PROMPT_END) begin
+                if(data!==BACKUP_PROMPT[(PROMPT_END-1-count)*8+:8])
+                    $fatal(1,"BACKUP prompt byte %d got %h",count-ID_END-5,data);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
@@ -1728,6 +1743,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                                 if(dut.cpu.stream[7:0]!=='h04 || dut.cpu.current_mode!==3 || dut.cpu.scratch[24]!==1)
                                                     $fatal(1,"CHME return mode %h status %h",dut.cpu.current_mode,dut.cpu.scratch[24]);
                                                 $display("PASS UART date input, CHME and return to user mode");
+                                                if(backup_run) begin
+                                                    while(count<PROMPT_END) tick();
+                                                    if(responses!=258) $fatal(1,"BACKUP prompt after %d responses",responses);
+                                                    $display("PASS Stand-alone BACKUP V4.6 prompt after 253 DU0 reads");
+                                                end
                                             end
                                         end
                                     end

@@ -229,7 +229,8 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
-Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
+Aliases share an opcode. The kernel-mode IRD1 sweep in
+`tests/opcode_tb.sv` (part of `make test`) accepting any first
 specifier found 191 entries. Local tests and the VMS boot together
 observed all 191 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
@@ -609,6 +610,12 @@ public packet tests use synthetic data. No VMS image is in CI.
 date through RX. The bench checks the echo, CHME at 7FFEDE8A,
 entry to executive mode at 8000FC58 and return to 7FFEDE8E in
 user mode with R0 equal to 1. This is an intermediate boot check.
+
+`VMS_BACKUP=1` continues the input test through the Stand-alone
+BACKUP V4.6 identification, timestamp, two bells and `$ ` prompt.
+It requires 253 successful DU0 READs with exact transfer counts.
+This local regression uses the original disk image and does not
+issue a BACKUP command or write the disk.
 
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed

@@ -65,12 +65,12 @@ dd-init: $(INIT_ROWS)
 
 dd-file: dd-init
 	test -n "$(TAPE)"
-	@test -z "$(filter 1,$(VMS_READ) $(VMS_DATE) $(VMS_INPUT))" || test -n "$(DISK)"
+	@test -z "$(filter 1,$(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP))" || test -n "$(DISK)"
 	@set -e; work=$$(mktemp -d /tmp/ka750-dd.XXXXXXXX); \
 	trap 'rm -rf "$$work"' EXIT; \
 	verilator --binary --timing -j 4 --top-module system_tb --Mdir "$$work" \
 	    -Wno-WIDTH -GFULL_ROM=1 -GLOAD_PCS=1 rtl/ka750/*.v tests/system_tb.sv; \
-	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR) $(VMS_READ) $(VMS_DATE) $(VMS_INPUT)),+divisor) $(if $(filter 1,$(VMS_READ)),+vms_read) $(if $(filter 1,$(VMS_DATE)),+vms_date) $(if $(filter 1,$(VMS_INPUT)),+vms_input))
+	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR) $(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP)),+divisor) $(if $(filter 1,$(VMS_READ)),+vms_read) $(if $(filter 1,$(VMS_DATE)),+vms_date) $(if $(filter 1,$(VMS_INPUT)),+vms_input) $(if $(filter 1,$(VMS_BACKUP)),+vms_backup))
 
 dd-rom: dd-init
 	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv
@@ -90,6 +90,8 @@ transport:
 	vvp build/transport
 
 test: control_banks init transport
+	iverilog -g2012 -s opcode_tb -o build/opcode rtl/ka750/*.v tests/opcode_tb.sv
+	vvp build/opcode
 	iverilog -g2012 -s bcd_tb -o build/bcd rtl/ka750/ka750_bcd.v tests/bcd_tb.sv
 	vvp build/bcd
 	iverilog -g2012 -s uda_tb -o build/uda rtl/ka750/*.v tests/uda_tb.sv
