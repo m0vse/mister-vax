@@ -333,7 +333,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer cleared=0;
     reg [2:0] csr_seen=0;
     always @(posedge clk) if(!reset && dut.memory_request && dut.csr_selected) begin
-        if(rd || wr || dut.memory_fault) $fatal(1,"CSR escaped to RAM");
+        // A local MS750 register cycle can overlap an unrelated UDA
+        // transfer. Only the DMA owner may issue DDR traffic here.
+        if(dut.ram_request!==0 || dut.memory_fault!==0 || dut.memory_ready!==1)
+            $fatal(1,"MS750 CSR not completed locally at %h",dut.memory_address);
+        if((rd || wr) && (dut.dma_owner!==1 ||
+           location!=={8'h30,dut.dma_address[23:3]} ||
+           {rd,wr}!=={!dut.dma_writing,dut.dma_writing}))
+            $fatal(1,"unexpected DDR command during CSR at %h, DDR %h DMA %h",
+                   dut.memory_address,location,dut.dma_address);
         case(dut.memory_address)
             'hf20000: if(!dut.memory_write && dut.memory_read_data===0) csr_seen[0]<=1;
             'hf20004: if(dut.memory_write && dut.memory_write_data==='h10000000) csr_seen[1]<=1;
