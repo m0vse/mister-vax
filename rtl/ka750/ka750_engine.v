@@ -130,6 +130,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire insert_field = ir==8'hf0;
     wire zero_field = extract_field || compare_field || find_bit;
     wire jump = ir[7:1] == 7'h0b; // JSB and JMP
+    wire insert_interlocked = ir[7:1]==7'h2e;
+    wire remove_interlocked = ir[7:1]==7'h2f;
     wire remque = ir==8'h0f;
     wire insque = ir==8'h0e;
     wire procedure_call = ir[7:1] == 7'h7d;
@@ -297,7 +299,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // register addresses. CALLG uses the same address modes twice.
     wire address_mode = mode_offset==1 || mode_offset==4 || mode_offset==7 || mode_offset==5 || mode_offset==6 || mode_offset==9 ||
                         ((mode_offset==8 || mode_offset==10 || mode_offset==11) && (native ? stream[11:8] : stream[3:0])!=15);
-    wire address_op = stream[7:1]==7'h07 || stream[7:0]==8'h0b || stream[7:1]==7'h0b || stream[7:0]==8'hfa ||
+    wire address_op = stream[7:2]==6'h17 || stream[7:1]==7'h07 || stream[7:0]==8'h0b || stream[7:1]==7'h0b || stream[7:0]==8'hfa ||
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     // IANDE.MIC pp.971–972. Only FD fetches a second opcode.
     wire reserved_op = stream[7:1]==7'h7f || stream[7:0]==8'h57 ||
@@ -340,8 +342,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)))
                              || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source || mode_offset==13 :
                                      mode_offset==5 || ((mode_offset==0 || mode_offset==6 || mode_offset==8 || mode_offset==13) && stream[3:0]!=15))) ||
-                             (remque && (ird_count==1 || mov_dest || mode_offset==13)) ||
-                             ((procedure_call || insque) && (ird_count==1 || address_mode || mode_offset==13)) || pushl || low_branch || test_op ||
+                             ((remove_interlocked || remque) && (ird_count==1 || mov_dest || mode_offset==13)) ||
+                             ((procedure_call || insert_interlocked || insque) && (ird_count==1 || address_mode || mode_offset==13)) || pushl || low_branch || test_op ||
                              (compare && (ird_count==1 || mov_source || mode_offset==13)) ||
                              convert || mfpr || clear_op || (bit_branch && (ird_count==1 || bit_base)) ||
                              (mtpr && (ird_count == 1 || register_operand ||
@@ -357,7 +359,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without
                       // advancing the operand count (CMT098 pp.1092–1095).
-                      but_code==7 && (case_op || pushl || rotl || low_branch || adawi || unary || sob || aob || divp || crc || editpc || scan_span || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc_skpc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
+                      but_code==7 && (case_op || pushl || rotl || low_branch || adawi || unary || sob || aob || divp || crc || editpc || scan_span || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc_skpc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insert_interlocked || insert_interlocked || remove_interlocked || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
                       exact_float && but_code==6 ? (write1_mode && (!ir[5] || mode_offset!=0 || stream[3:0]<14)) :
                       cmpd && but_code==6 ? float_source :
@@ -449,9 +451,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                          register_operand ? 11'h3a3 : 11'h2af) :
                               zero_field ? (ird_count==0 ? {7'h10,mode_offset} : compare_field ? (ir[0] ? 11'h24f : 11'h26f) : find_bit ? (ir[0] ? 11'h1ef : 11'h0ef) : ir[0] ? 11'h20f : 11'h22f) :
                               // MISQUE.MIC pp.518–519,537. Two OS.ADD specifiers.
+                              // MISQUE.MIC pp.536–537. The register form supplies
+                              // a sentinel VA while Q takes the header address.
+                              remove_interlocked ? (ird_count==1 ? (ir[0] ? 11'h2ca : 11'h2ba) :
+                                  register_operand ? (ir[0] ? 11'h3ad : 11'h3ac) : {7'h15,mode_offset}) :
                               remque ? (ird_count==1 ? 11'h2a2 :
                                          register_operand ? 11'h3ab : {7'h15,mode_offset}) :
-                              (procedure_call || insque) ? (ird_count==0 ? {7'h12,mode_offset} :
+                              (procedure_call || insert_interlocked || insque) ? (ird_count==0 ? {7'h12,mode_offset} :
+                                                            insert_interlocked ? (ir[0] ? 11'h2b2 : 11'h2ac) :
                                                             insque ? 11'h3aa : 11'h3a5) :
                               pushl ? 11'h206 :
                               low_branch ? (ir[0] ? 11'h39e : 11'h39d) :

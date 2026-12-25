@@ -390,6 +390,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam ID_END=ECHO_END+$bits(BACKUP_ID)/8;
     localparam BACKUP_PROMPT={16'h0707,CRLF,"$ "};
     localparam PROMPT_END=ID_END+5+$bits(BACKUP_PROMPT)/8;
+    // Intentionally omit file specifications. This exercises the original
+    // parser and its interlocked queues without starting a copy.
+    localparam BACKUP_COMMAND="BACKUP/LOG";
+    localparam BACKUP_REPLY={BACKUP_COMMAND,CRLF,8'h0d,
+        "%CLI-W-INSFPRM, missing command parameters - supply all required parameters",CRLF,"$ "};
+    localparam REPLY_END=PROMPT_END+$bits(BACKUP_REPLY)/8;
     reg [7:0] script_echo[0:SCRIPT_BYTES-1];
     integer script_len;
     integer flag_writes=0, slice_writes=0;
@@ -438,6 +444,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             end else if(backup_run && count>=ID_END+5 && count<PROMPT_END) begin
                 if(data!==BACKUP_PROMPT[(PROMPT_END-1-count)*8+:8])
                     $fatal(1,"BACKUP prompt byte %d got %h",count-ID_END-5,data);
+            end else if(backup_run && count>=PROMPT_END && count<REPLY_END) begin
+                if(data!==BACKUP_REPLY[(REPLY_END-1-count)*8+:8])
+                    $fatal(1,"BACKUP command reply byte %d got %h",count-PROMPT_END,data);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
@@ -1747,6 +1756,10 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                                     while(count<PROMPT_END) tick();
                                                     if(responses!=258) $fatal(1,"BACKUP prompt after %d responses",responses);
                                                     $display("PASS Stand-alone BACKUP V4.6 prompt after 253 DU0 reads");
+                                                    repeat(50000) tick();
+                                                    command(BACKUP_COMMAND,2);
+                                                    while(count<REPLY_END) tick();
+                                                    $display("PASS BACKUP/LOG missing parameters and return to prompt");
                                                 end
                                             end
                                         end

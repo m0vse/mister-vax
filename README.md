@@ -231,19 +231,19 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 197 entries. Local tests and the VMS boot together
-observed all 197 dispatch and reach another native dispatch without
+specifier found 201 entries. Local tests and the VMS boot together
+observed all 201 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 51 remaining single-byte opcodes at this checkpoint are listed
+The 47 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 30 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2E 34–37
-40–4B 4F 54–55 5C–5F 60–6B 6F 74–75
+40–4B 4F 54–55 60–6B 6F 74–75
 F8–F9
 ```
 
@@ -614,8 +614,10 @@ user mode with R0 equal to 1. This is an intermediate boot check.
 `VMS_BACKUP=1` continues the input test through the Stand-alone
 BACKUP V4.6 identification, timestamp, two bells and `$ ` prompt.
 It requires 253 successful DU0 READs with exact transfer counts.
-This local regression uses the original disk image and does not
-issue a BACKUP command or write the disk.
+It then sends `BACKUP/LOG` without file specifications. VMS uses
+REMQHI at 00032974 and 0003297D while processing the command.
+The bench checks the echo, the full CLI-W-INSFPRM response and the
+second prompt. This local test does not start a copy or write the disk.
 
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
@@ -711,6 +713,17 @@ MISQUE.MIC pp.518–521,537 gives the queue entry points and condition
 codes. MM.MIC pp.1003–1005,1008 supplies the longword write probes.
 The synthetic queue test also checks a denied successor before link
 updates, stopping at the access violation path before fault delivery.
+
+INSQHI, INSQTI, REMQHI and REMQTI use relative links and the low bit
+of the header as a software interlock (MISQUE.MIC pp.522–534,536–537,
+700 and MM.MIC pp.1001–1002). The interlock bench checks the hardware
+read-lock and write-unlock pairs on the header, forward and backward
+links, register and memory removal results, condition codes and FPD.
+It exercises empty, busy, one-entry and two-entry queues. A misaligned
+header or an entry or destination equal to the header must reach the
+reserved operand path before any lock or store. These tests use the
+base control store in physical memory. They do not test concurrent
+access by another bus master or recovery after a fault while locked.
 
 The intervening code reads IPL and CADR (MPRCHM.MIC pp.876–882)
 and copies an absolute quadword (p.1116). MOVC5 takes the address of

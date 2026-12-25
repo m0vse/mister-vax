@@ -38,6 +38,8 @@ init: $(INIT_ROWS)
 	vvp build/mapping +modify_fault +length_fault
 	iverilog -g2012 -s queue_tb -o build/queue rtl/ka750/*.v tests/queue_tb.sv
 	vvp build/queue
+	iverilog -g2012 -s interlock_tb -o build/iq rtl/ka750/*.v tests/interlock_tb.sv
+	vvp build/iq
 	iverilog -g2012 -s tok_tb -o build/tok rtl/ka750/ka750_tok.v tests/tok_tb.sv
 	vvp build/tok
 	iverilog -g2012 -s toy_tb -o build/toy rtl/ka750/ka750_toy.v tests/toy_tb.sv

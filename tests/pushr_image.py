@@ -64,10 +64,11 @@ def pushr_program(u):
         0xc85: u(1, 0x25, but=2, **dec),
         0xc86: u(2, 0x25, but=2, **dec),
     })
+    # Keep the synthetic mask helpers clear of DEC's queue routines at CE0–CFB.
     for reg in range(14):
-        rows[0xc00 + reg * 2] = u(0xcf0 + reg, 0x2e, data=(16 + reg) << 3, **write)
-        rows[0xcf0 + reg] = u(0xce0 + reg, 0x25, **dec)
-        rows[0xce0 + reg] = u(0xc35, 0x23, lit=1, msrc=18, rot=0x30 if reg < 10 else 0x3e,
+        rows[0xc00 + reg * 2] = u(0xd50 + reg, 0x2e, data=(16 + reg) << 3, **write)
+        rows[0xd50 + reg] = u(0xd40 + reg, 0x25, **dec)
+        rows[0xd40 + reg] = u(0xc35, 0x23, lit=1, msrc=18, rot=0x30 if reg < 10 else 0x3e,
                               alp=0x120, data=(1 << (reg if reg < 10 else reg - 8)) - 1)
     # Physical POPR probe and low-to-high mask scan, including the
     # extra step which terminates the loop before R15 is consumed.

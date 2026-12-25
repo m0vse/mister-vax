@@ -94,6 +94,8 @@ module ka750_operand(
             8'h3d: sizes[7:0]={W,W,W,W};
             8'hf1: sizes[7:0]={W,L,L,L};
             8'hf2,8'hf3: sizes[5:0]={B,L,L};
+            8'h5c,8'h5d: sizes[3:0]={Q,B};
+            8'h5e,8'h5f: sizes[3:0]={L,Q};
             8'h0f: sizes[3:0]={L,B};
             8'h0e,8'hfa: sizes[3:0]={B,B};
             8'hfb: sizes[3:0]={B,L};
