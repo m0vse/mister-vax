@@ -68,8 +68,17 @@ module ka750_flow(
             6'h17: branch_mask[1] = flag1;
             6'h1a: branch_mask[0] = stack_flag;
             6'h1b: branch_mask[1:0] = wbus[31:30];
-            6'h37: branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[77:76] == 0 && word[57:48] == 10'h12d && word[41:40] == 1)
+            // CMT098 p.240. ASHL dispatches on the signed low byte.
+            6'h37: if (word[63:58]==6'h39)
+                branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
+            else if (word[63:58]==6'h2d)
+                branch_mask[1:0] = wbus>32 ? 3 : wbus==32 ? 2 : wbus==0 ? 1 : 0;
+            else if (word[24:20]==5'h11)
+                branch_mask[0] = {1'b0,position}+field_length>32;
+            else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
+            6'h2d: if (word[63:58]==6'h29 && word[57:48]==10'h371)
+                branch_mask[1:0] = {wbus[31],~|wbus};
+            else if (word[77:76] == 0 && word[57:48] == 10'h12d && word[41:40] == 1)
                 branch_mask[1:0] = {wbus[15],~|wbus[15:0]};
             else if ((word[77:76] == 1 && (word[57:50] == 8'hc0 || word[57:50] == 8'h40)) ||
                        (word[77:76] == 0 && (word[57:50] == 0 ||
@@ -105,6 +114,10 @@ module ka750_flow(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
+                if (word[77:76]==0 && word[63:58]==6'h2d)
+                    field_length <= wbus[5:0];
+                if (word[77:76]==0 && word[63:58]==6'h3f)
+                    position[4:3] <= wbus[1:0];
                 if (word[77:76] == 1 && word[63:58] == 6'h3d)
                     field_length <= word[36:31];
                 // OLIT0.PL_LIT loads position even when ALP output is disabled.

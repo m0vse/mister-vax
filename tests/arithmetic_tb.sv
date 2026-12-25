@@ -171,12 +171,59 @@ module arithmetic_tb;
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
         end
     endtask
+    task push_address(input [7:0] op);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={16'hfff4,8'hcf,op}; ram[2]=0; ram[3]=0; ram[4]=0;
+            cpu.scratch[38]=20;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=7;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"PUSHA at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==10 || cpu.nzvc!==9 || cpu.scratch[38]!==16 ||
+               ram[4]!==32'hfffffffc || loads!=0 || stores!=1)
+                $fatal(1,"PUSHA %h PC %h SP %h data %h flags %h",op,pc,cpu.scratch[38],ram[4],cpu.nzvc);
+        end
+    endtask
+    task shift_long(input signed [7:0] amount, input signed [31:0] value);
+        integer n;
+        reg signed [63:0] wide;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]='h53525178; ram[2]=0; ram[3]=0;
+            cpu.scratch[25]={24'had1234,amount}; cpu.scratch[26]=value;
+            cpu.scratch[27]='hdeadbeef;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hf;
+            wide=value;
+            if(amount<0) wide=wide >>> (8'd0-amount);
+            else wide=wide <<< amount;
+            flags={wide[31],~|wide[31:0],amount>=32 ? value!=0 : wide[63:32]!={32{wide[31]}},1'b0};
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"ASHL at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==10 || cpu.nzvc!==flags ||
+               cpu.scratch[27]!==wide[31:0] || loads!=0 || stores!=0)
+                $fatal(1,"ASHL %d %h PC %h R3 %h expected %h NZVC %b expected %b at %h",
+                       amount,value,pc,cpu.scratch[27],wide[31:0],cpu.nzvc,flags,address);
+        end
+    endtask
     task directory_op(input [31:0] insn, input [31:0] halt_pc, result, input [3:0] flags);
         integer n;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]=insn; ram[2]=0; ram[3]=0; ram[4]='hffcd80fe;
+            ram[1]=insn;
+            ram[2]=insn[7:0]==8'hef ? (insn[31:24]==8'ha2 ? 32'h5301 : 32'h53) : 0; ram[3]=0; ram[4]=insn[7:0]==8'h17 ? 0 : 'hffcd80fe;
             cpu.scratch[26]=16; cpu.scratch[27]='hdeadbeef;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=4'hb;
@@ -186,7 +233,7 @@ module arithmetic_tb;
                 tick(); n=n+1;
             end
             if(address!=='h310 || pc!==halt_pc || cpu.nzvc!==flags ||
-               cpu.scratch[27]!==result || stores!=0 || loads!=(insn[7:0]!=8'h31))
+               cpu.scratch[27]!==result || stores!=0 || loads!=(insn[7:0]!=8'h31 && insn[7:0]!=8'h17))
                 $fatal(1,"directory op %h PC %h flags %h R3 %h loads %d",insn,pc,cpu.nzvc,cpu.scratch[27],loads);
         end
     endtask
@@ -233,10 +280,23 @@ module arithmetic_tb;
     integer i,j,k;
     reg [31:0] values[0:5];
     initial begin
+        push_address('h9f); push_address('h3f); push_address('hdf);
+        $display("PASS PUSHAB/W/L PC-relative address and longword stack write");
+        for(i=-128;i<=127;i=i+1) begin
+            shift_long(i,0); shift_long(i,1); shift_long(i,-1);
+            shift_long(i,'h81234567); shift_long(i,'h40000000);
+        end
+        $display("PASS ASHL all 256 signed byte counts with NZVC");
         directory_op('h00000331,12,'hdeadbeef,4'hb);
         directory_op('h00fffa31,3,'hdeadbeef,4'hb);
         directory_op('h0053629a,9,'hfe,1);
         directory_op('h5302a23c,10,'hffcd,1);
+        directory_op('h00006217,18,'hdeadbeef,4'hb);
+        directory_op('h620411ef,11,6,1);
+        directory_op('ha20400ef,12,0,5);
+        directory_op('h620409ef,11,0,5);
+        directory_op('h620418ef,11,15,1);
+        $display("PASS EXTZV memory fields at byte and bit offsets");
         $display("PASS BRW both directions, MOVZBL deferred and MOVZWL displacement");
         for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
         address_op('h9e,'haf,3);

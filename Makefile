@@ -37,12 +37,23 @@ init: $(INIT_ROWS)
 	iverilog -g2012 -s boot_device_tb -o build/boot_device rtl/ka750/*.v tests/boot_device_tb.sv
 	vvp build/boot_device
 
-.PHONY: dd-rom
-dd-rom: $(INIT_ROWS)
+.PHONY: dd-rom dd-file
+.PHONY: dd-init
+dd-init: $(INIT_ROWS)
 	test -n "$(BOOT_ROM)"
 	mkdir -p build
 	python3 tools/cmt098.py "$<" > build/init.hex
 	python3 tools/split_store.py build/init.hex
+
+dd-file: dd-init
+	test -n "$(TAPE)"
+	@set -e; work=$$(mktemp -d /tmp/ka750-dd.XXXXXXXX); \
+	trap 'rm -rf "$$work"' EXIT; \
+	verilator --binary --timing -j 4 --top-module system_tb --Mdir "$$work" \
+	    -Wno-WIDTH -GFULL_ROM=1 -GLOAD_PCS=1 rtl/ka750/*.v tests/system_tb.sv; \
+	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)"
+
+dd-rom: dd-init
 	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv
 	vvp build/dd_rom "+rom=$(BOOT_ROM)" $(if $(TAPE),"+tape=$(TAPE)")
 

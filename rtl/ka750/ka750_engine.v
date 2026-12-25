@@ -78,8 +78,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     function automatic is_mova(input [7:0] opcode);
         is_mova = opcode==8'h9e || opcode==8'h3e || opcode==8'hde;
     endfunction
+    wire ashl = ir == 8'h78;
+    wire extzv = ir == 8'hef;
+    wire jump = ir == 8'h17;
     wire callg = ir == 8'hfa;
-    wire pushl = ir == 8'hdd;
+    // CMT098 p.212. PUSHA uses OS.ADD, then shares PUSH's longword store.
+    function automatic is_pusha(input [7:0] opcode);
+        is_pusha = opcode==8'h9f || opcode==8'h3f || opcode==8'hdf;
+    endfunction
+    wire pushl = ir == 8'hdd || is_pusha(ir);
     wire move = is_mova(ir) || ir == 8'h90 || ir == 8'hb0 || ir == 8'hd0;
     wire second_source = (rotl || (arithmetic && ir[0])) && ird_count==0;
     reg [31:0] mdr;
@@ -111,7 +118,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_dest = mov_shared;
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
-    wire destination_load = irdx && !pushl && !low_branch && !clear_op && !movz && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || rotl || (arithmetic && ir[0]));
+    wire destination_load = irdx && !jump && !pushl && !low_branch && !clear_op && !movz && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || extzv || rotl || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire arithmetic_load = second_source ? mov_source : memory_result ||
@@ -134,29 +141,36 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // register addresses. CALLG uses the same address modes twice.
     wire address_mode = mode_offset==5 || mode_offset==6 ||
                         (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15);
-    wire address_op = stream[7:0]==8'hfa || is_mova(stream[7:0]);
+    wire address_op = stream[7:0]==8'h17 || stream[7:0]==8'hfa ||
+                      is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((address_op && address_mode) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:1] == 7'h6d ||
                                  stream[7:1] == 7'h70) && direct_source) ||
-                               ((stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
+                               ((stream[7:0] == 8'h78 || stream[7:0] == 8'hef || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && write1_mode) || (stream[7:1]==7'h6b && (first_reg || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
                                (stream[7:1]==7'h7a && first_reg)) :
-                      irdx ? (callg && (ird_count==1 || address_mode)) || pushl || low_branch || test_op || (compare && (ird_count==1 || mov_source)) || movz || mfpr || clear_op || (bit_branch && register_operand) || (mtpr && (ird_count == 1 || register_operand ||
+                      irdx ? jump || (ashl && (ird_count==1 || mov_source)) || (extzv && (ird_count==0 ? mov_source :
+                                     (mode_offset==6 || mode_offset==8) && stream[3:0]!=15)) ||
+                             (callg && (ird_count==1 || address_mode)) || pushl || low_branch || test_op || (compare && (ird_count==1 || mov_source)) || movz || mfpr || clear_op || (bit_branch && register_operand) || (mtpr && (ird_count == 1 || register_operand ||
                                        mode_offset == 2 || mode_offset == 3)) ||
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (second_source ? mov_source : register_operand)) ||
                              (move && (mov_finish || (destination_load && mov_dest))) :
+                      (ashl || extzv) && but_code == 6 ? register_operand :
                       !((movz || mfpr) && but_code == 6) || write1_mode;
     wire use_q = compare ? osr[7:4]!=5 : ir[0] || memory_result;
     wire [10:0] math_target = ir == 8'hd8 ? (use_q ? 11'h231 : 11'h22e) :
                                       ir[1] ? (use_q ? 11'h25b : 11'h251) :
                                       (use_q ? 11'h23d : 11'h237);
-    wire [10:0] next_operand = callg ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :
+    wire [10:0] next_operand = jump ? 11'h396 :
+                              ashl ? (ird_count==0 ? {7'h10,mode_offset} : 11'h092) :
+                              extzv ? (ird_count==0 ? {7'h10,mode_offset} : 11'h20f) :
+                              callg ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :
                               pushl ? 11'h206 :
                               low_branch ? (ir[0] ? 11'h39e : 11'h39d) :
                               compare ? (ird_count==1 ? 11'h052 :
@@ -209,8 +223,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // while IRD1 is inspecting the following instruction.
     // READ.MOD requires write permission. Only physical references
     // can proceed until translated access checks are implemented.
+    // READ.LONG fetches the containing longword. The shifter still
+    // needs the original VA byte offset (EK-KA750-TD-002 scan p.195).
+    wire aligned_read = word[24:20] == 5'h11;
     wire read_modify = word[24:20] == 5'h14;
-    wire [4:0] bus_op = read_modify ? 5'h10 : word[24:20] == 5'h1a ?
+    wire [4:0] bus_op = aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
                         (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
     wire probe = bus_op == 5'h1d || bus_op == 5'h1f;
     // CMT098 pp.975–978 and EK-KA750-TD-002 table 2-1. The
@@ -222,7 +239,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [1:0] saved_size;
     wire access_data = bus_op == 5'h10 || bus_op == 5'h18;
     wire crosses = dsize == 1 ? va[1:0] == 3 : dsize == 2 && va[1:0] != 0;
-    wire needs_split = access_data && crosses && !mme && !split_active;
+    wire needs_split = !aligned_read && access_data && crosses && !mme && !split_active;
     wire unaligned = needs_split &&
                      recognized && (!stream_op || available);
     wire first_ref = split_active && (bus_op == 2 || bus_op == 12);
@@ -239,7 +256,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [3:0] port_lanes;
     assign memory_lanes = split_ref && data_write ?
                           (first_ref ? store_mask[3:0] : store_mask[7:4]) : port_lanes;
-    assign unsupported = (unsupported_memory && !needs_split) || ((probe || read_modify) && mme) || ((available || !stream_op) && !recognized);
+    // CMT098 pp.440–443. Only the single-longword memory path is
+    // present. Leave zero/full widths and the second read to their own paths.
+    wire missing_field_path = extzv && but_code == 6'h37 && |flow_mask[1:0];
+    assign unsupported = missing_field_path || (aligned_read && mme) ||
+                         (unsupported_memory && !needs_split) || ((probe || read_modify) && mme) || ((available || !stream_op) && !recognized);
     wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
     wire tb_ready, modified, trap;
     wire [1:0] hits, tag_fault;
@@ -351,10 +372,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire retire;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
-        .bus_op(port_op), .wctrl(split_ref ? 6'h2e : word[30:25]), .size(split_ref ? 2'd2 : dsize),
+        .bus_op(port_op), .wctrl(split_ref ? 6'h2e : word[30:25]), .size(split_ref || aligned_read ? 2'd2 : dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
-        .va(split_ref ? {va[31:2],2'b0} : mapped ? {8'b0,physical} : va),
+        .va(split_ref ? {va[31:2],2'b0} : mapped ? {8'b0,physical} :
+            aligned_read ? {va[31:2],2'b0} : va),
         .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : wbus),
         .lanes(port_lanes), .driven(split_ref || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
@@ -432,8 +454,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                           (lhs_sign == rhs_sign ? lhs_sign : !result_sign);
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
+        // SET V is a control strobe and does not drive WBUS.
+        else if (commit && ashl && native && word[30:25]==6'h07) nzvc[1] <= 1;
         else if (commit && driven) begin
             if (word[30:25] == 0 || word[30:25] == 1) nzvc <= wbus[3:0];
+            // CMT098 pp.240–241. Overflow writes the result first and
+            // follows IL.MULSETV (p.223), even when the result is zero.
+            else if (ashl && word[70:69]==2 && rs==6'h31 && word[32:31]==1)
+                nzvc <= {wbus[31],~|wbus,2'b00};
+            else if (extzv && native)
+                nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
             else if (test_op && native)
                 nzvc <= {result_sign,math_z,2'b00};
             else if (sob && but_code == 6'h35)

@@ -1,5 +1,5 @@
 // Only external pins are driven. No microaddress injection or register seeding.
-module system_tb #(parameter FULL_ROM=0);
+module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     reg clk=0, reset=1, cpu_reset=0, rx=1;
     wire tx, framing, overrun, unsupported, present, parity_error;
     wire [31:0] pc, wbus;
@@ -9,11 +9,17 @@ module system_tb #(parameter FULL_ROM=0);
     reg sd_ack=0;
     wire [31:0] sd_lba;
     integer sector_index=0, sectors=0;
-    reg [7:0] sector_byte[0:1023];
+    // The CON03 fixture has two directory segments followed by the
+    // 39-block PCSLOD.EXE extent. Keep the expected LBAs independent
+    // of the guest's directory parser.
+    localparam BLOCKS=LOAD_PCS ? 43 : 2;
+    localparam DIR_BYTES=LOAD_PCS ? 2048 : 1024;
+    reg [7:0] sector_byte[0:BLOCKS*512-1];
+    wire [31:0] expected_lba=sectors<4 ? 6+sectors : 174+sectors-4;
     string tape_path;
     always @(posedge clk) begin
         if(sd_rd && !sd_ack) begin
-            if(sd_lba!==6+sectors || sectors>=2) $fatal(1,"sector %h",sd_lba);
+            if(sd_lba!==expected_lba || sectors>=BLOCKS) $fatal(1,"sector %h",sd_lba);
             sd_ack<=1;
             sectors<=sectors+1;
         end else if(sd_ack) begin
@@ -36,8 +42,9 @@ module system_tb #(parameter FULL_ROM=0);
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
         .memscr(32'b0), .img_mounted(img_mounted), .img_size(img_size),
+        .sd_blk_cnt(), .memscar(), .memscr_write(), .io_init(), .DDRAM_CLK(),
         .sd_lba(sd_lba), .sd_ack(sd_ack), .sd_buff_wr(sd_ack),
-        .sd_buff_addr({5'b0,sector_index[8:0]}), .sd_buff_dout(sector_byte[sector_index[9:0]]),
+        .sd_buff_addr({5'b0,sector_index[8:0]}), .sd_buff_dout(sector_byte[sector_index]),
         .sd_rd(sd_rd), .tape_mounted(tape_mounted), .tape_error(tape_error), .tape_irq(tape_irq), .tape_active(tape_active),
         .wbus(wbus), .address(address), .unsupported(unsupported),
         .parity_error(parity_error), .present(present),
@@ -56,12 +63,13 @@ module system_tb #(parameter FULL_ROM=0);
     localparam [263:0] EXCHANGE=264'h0c0b000702000000000000020a020c0a000602000000000000020a021004040000;
     always @(posedge clk) if (!reset) begin
         if (dut.tape_tx_valid && dut.tape_tx_ready) begin
-            if (sent>=33 || dut.tape_tx_data!==EXCHANGE[8*sent+:8])
+            if (sent>=5+14*BLOCKS || (sent<33 && dut.tape_tx_data!==EXCHANGE[8*sent+:8]))
                 $fatal(1,"DD byte %d got %h",sent,dut.tape_tx_data);
             sent<=sent+1;
         end
         if (dut.port_rx_valid && dut.port_rx_ready) begin
-            if (sent<4 || (replies==0 && dut.port_rx_data!==8'h10) || (replies>0 && replies<=542 && sent!=19) || (replies>542 && sent!=33))
+            if (sent<4 || (replies==0 && dut.port_rx_data!==8'h10) ||
+                (replies>0 && sent!=19+14*((replies-1)/542)))
                 $fatal(1,"TU58 reply %h after %d bytes",dut.port_rx_data,sent);
             replies<=replies+1;
         end
@@ -70,7 +78,7 @@ module system_tb #(parameter FULL_ROM=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>3000000 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(LOAD_PCS ? 6500000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -212,10 +220,13 @@ module system_tb #(parameter FULL_ROM=0);
         if($value$plusargs("tape=%s",tape_path)) begin
             fd=$fopen(tape_path,"rb");
             if(!fd || $fseek(fd,0,2)!=0 || $ftell(fd)!=262144 ||
-               $fseek(fd,6*512,0)!=0 || $fread(sector_byte,fd)!=1024)
+               $fseek(fd,6*512,0)!=0 || $fread(sector_byte,fd,0,DIR_BYTES)!=DIR_BYTES)
                 $fatal(1,"expected a 256 KiB TU58 cartridge");
+            if(LOAD_PCS && ($fseek(fd,174*512,0)!=0 || $fread(sector_byte,fd,2048,19968)!=19968))
+                $fatal(1,"missing PCSLOD image");
             $fclose(fd);
-        end else for(i=0;i<1024;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
+        end else if(LOAD_PCS) $fatal(1,"CON03 tape required");
+        else for(i=0;i<1024;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
         if(FULL_ROM) begin
             // The ROM copy stage of BO.BOOT_SUB is still missing. Supply its
             // complete output in external RAM without patching the code.
@@ -311,6 +322,32 @@ module system_tb #(parameter FULL_ROM=0);
             while(!(pc=='hfd43 && dut.cpu.native && dut.cpu.commit)) tick();
             check_return();
             $display("PASS unmodified DD ROM through two complete block reads");
+            if(LOAD_PCS) begin
+                while(!(pc=='hfd8c && dut.cpu.native && dut.cpu.commit)) tick();
+                tick(); // MOVZWL writes the file length on this edge.
+                if(sectors!=4 || dut.cpu.scratch[28]!==174 || dut.cpu.scratch[30]!==39)
+                    $fatal(1,"PCSLOD directory block %h length %h",dut.cpu.scratch[28],dut.cpu.scratch[30]);
+                for(i=0;i<1024;i=i+1)
+                    if(ram[('hf600+i)>>3][8*(i%8)+:8]!==sector_byte[1024+i])
+                        $fatal(1,"directory byte %d",i);
+                $display("PASS CON03 directory search, PCSLOD.EXE at block 174");
+                while(!(pc=='h200 && dut.cpu.native && dut.cpu.available)) tick();
+                if(sectors!=BLOCKS || sector_index!=BLOCKS*512 ||
+                   sent!=5+14*BLOCKS || replies!=1+542*BLOCKS)
+                    $fatal(1,"PCSLOD transfer length %d sent %d received %d",sector_index,sent,replies);
+                for(i=0;i<19968;i=i+1)
+                    if(ram[('h200+i)>>3][8*(i%8)+:8]!==sector_byte[2048+i])
+                        $fatal(1,"PCSLOD byte %d",i);
+                $display("PASS PCSLOD.EXE 19968 bytes and JMP to 0200");
+                while(!(pc=='h6c8 && dut.cpu.native && dut.cpu.available)) tick();
+                $display("PASS PCSLOD entry BRW to 06C8");
+                while(!(pc=='h6e2 && dut.cpu.native && dut.cpu.commit)) tick();
+                tick();
+                if(dut.cpu.scratch[38]!=='h1c4 || ram['h1c0>>3][63:32]!=='h2c8 ||
+                   ram['h1c8>>3]!==64'h00000df6ecd6648b)
+                    $fatal(1,"PCSLOD stack %h %h SP %h",ram['h1c0>>3],ram['h1c8>>3],dut.cpu.scratch[38]);
+                $display("PASS PCSLOD pushes filename and PC-relative buffer address");
+            end
             $finish;
         end
         command("D/P FA00 8FC34444",5);

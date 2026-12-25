@@ -447,7 +447,27 @@ This test preloads the image in simulated DDR3, starts it through the
 serial console and checks the saved PCs, registers, BREAK, checksum
 stores and R2 (10) at FA38. At FD43 the bench checks the restored AP, FP and SP
 and all 1024 transferred bytes. The automatic BO.BOOT_SUB ROM copy
-and the directory search following the second read remain open.
+remains open.
+
+For the full CON03 transfer, use Verilator with local inputs.
+
+```sh
+make dd-file BOOT_ROM=/path/to/ka750_new.bin INIT_ROWS=/path/to/listing.rows TAPE=/path/to/CON03.TAP
+```
+
+This extends the serial startup test through the second directory segment
+(blocks 8 and 9). It checks the guest's PCSLOD.EXE lookup, all 39 reads
+starting at block 174, every byte at 0200–4FFF, JMP (R5), the loader's
+BRW to 06C8 and the first filename and buffer address on the stack.
+The offsets are expectations for this cartridge only. Neither the disk
+contents nor the bootstrap are included in the CI fixture.
+
+The arithmetic tests cover register ASHL for every signed byte count
+(CMT098 pp.223, 240–241), memory EXTZV within a single physical longword
+(pp.440–443), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
+EXTZV still needs the separate zero-width, full-width and crossing paths.
+The file test stops before the loader reads PCS750.BIN or patches the
+control store. It does not establish a BOOT58 prompt.
 
 EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations
 clear all six status flags. PUSHR and CALLG share the register scan and

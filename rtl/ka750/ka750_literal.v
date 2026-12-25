@@ -56,7 +56,9 @@ module ka750_literal(
             6'h13: shifter = {mbus[31:8],8'b0};
             6'h16: shifter = 0;
             6'h1c: shifter = 32'd1 << word[41:40];
+            6'h1d: shifter = $signed(mbus) >>> 3;
             6'h21: shifter = mm[left_index +: 32];
+            6'h2a: shifter = $signed(mbus) >>> (6'd32-{1'b0,position});
             6'h29: shifter = mbus << position;
             6'h2c: shifter = {26'b0,position,1'b0};
             6'h39: shifter = 32'hffffffff;
@@ -95,7 +97,8 @@ module ka750_literal(
         // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
         if (format_code == 0 && word[57:48] == 10'h047) begin
             driven = 1; wbus = rbus;
-        end else if (format_code == 0 && (word[57:48] == 10'h0c7 || word[57:48] == 10'h2c7)) begin
+        end else if ((format_code == 0 && word[57:48] == 10'h0c7) ||
+                     (format_code <= 1 && word[57:48] == 10'h2c7)) begin
             driven = 1; wbus = q;
         end else if (format_code == 0 && word[57:48] == 10'h030) begin
             driven = 1; wbus = rbus - mbus - carry_in;
@@ -168,6 +171,8 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:50] == 8'h09) begin
             driven = 1;
             wbus = mbus | rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h164 && !word[63]) begin
+            driven = 1; wbus = xm | rbus;
         end else if (format_code == 0 && word[57:50] == 8'h54 &&
                      word[41:40] == 0 && !word[63]) begin
             driven = 1;
@@ -180,6 +185,7 @@ module ka750_literal(
                 8'h7d: begin driven = 1; wbus = (word[63] ? sx : xm) ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
+                8'hd8: begin driven = 1; wbus = ~shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end
                 8'hc9: begin driven = 1; wbus = d | shifter; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
