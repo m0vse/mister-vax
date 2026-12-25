@@ -142,6 +142,35 @@ module string_tb;
                        len,offset,matched,address,pc,cpu.nzvc,flags,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
+    task restart_translate(input [7:0] op);
+        integer n,i;
+        begin
+            reset=1; tick(); reset=0; moving=1;
+            for(i=0;i<128;i=i+1) ram[i]='ha5a5a5a5;
+            ram[0]='h44440000; ram[1]=2;
+            ram[8]={16'h0066,8'h03,op}; ram[9]='h00680367; ram[10]=0;
+            ram[96]=32; ram[97]='h08000004;
+            ram[16]='h00030201; ram[60]='h43424100;
+            // CHAR.MIC pp.602–605. The translation table read
+            // faulted. R0 now holds the table lookup address.
+            for(i=0;i<36;i=i+1) cpu.scratch[i]=0;
+            cpu.scratch[24]=241; cpu.scratch[25]=64;
+            cpu.scratch[26]='h05000000; cpu.scratch[27]=128;
+            cpu.scratch[28]='h00030403; cpu.scratch[29]=240;
+            cpu.scratch[38]=384; cpu.status.ast_level=4;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<400 && address!=='h310;n=n+1) begin
+                if(!cpu.present || unsupported || parity_error) $fatal(1,"translation restart %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==41 || cpu.fpd || cpu.nzvc!==4 ||
+               cpu.scratch[24]!==0 || cpu.scratch[25]!==67 || cpu.scratch[26]!==0 ||
+               cpu.scratch[27]!==240 || cpu.scratch[28]!==0 || cpu.scratch[29]!==131 ||
+               ram[32]!=='ha5434241 || ram[60]!=='h43424100)
+                $fatal(1,"translation %h PC %h CC %h dst %h R0..5 %h %h %h %h %h %h",op,pc,cpu.nzvc,ram[32],cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27],cpu.scratch[28],cpu.scratch[29]);
+            moving=0;
+        end
+    endtask
     task restart_move;
         integer n,i;
         reg [31:0] packed_regs[0:5];
@@ -480,6 +509,9 @@ module string_tb;
             check(12,i,11,7,6,1,0);
         end
         restart_move();
+        restart_translate('h2f);
+        restart_translate('h2e);
+        $display("PASS MOVTUC and MOVTC restart with saved table, source and destination");
         move_fill(1,5,7,96);
         move_fill(0,8,7,96);
         for(i=0;i<4;i=i+1) begin

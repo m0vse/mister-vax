@@ -8,7 +8,9 @@ module native_coverage;
     integer fd;
     always @(posedge `CPU_PATH.clk) begin
         if(`CPU_PATH.reset || `CPU_PATH.external_enable) tracking<=0;
-        else if(`CPU_PATH.commit && `CPU_PATH.native) begin
+        // A split WRITE/IRD1 can retire the store before XB is valid.
+        // Only the subsequent opcode dispatch consumes the stream.
+        else if(`CPU_PATH.commit && `CPU_PATH.native && `CPU_PATH.decode) begin
             if(tracking) seen[previous]<=1;
             previous<=`CPU_PATH.stream[7:0];
             tracking<=1;
