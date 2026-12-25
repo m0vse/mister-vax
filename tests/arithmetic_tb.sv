@@ -32,6 +32,9 @@ module arithmetic_tb;
     end
     always @(posedge clk) begin
         if(memory_ready && memory_write) begin
+            if(cpu.narrow && (lanes!==(cpu.ir=='hf7 ? 4'b0011 : 4'b0001) ||
+               payload[7:0]!==ram[4][7:0] || (cpu.ir=='hf7 && payload[15:8]!==ram[4][15:8])))
+                $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.ir==8'h7d ? 24 : (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr==8'hff) ? 20 : 16)+
@@ -596,6 +599,77 @@ module arithmetic_tb;
                cpu.scratch[24]!=='hffff8000 || cpu.nzvc!==5)
                 $fatal(1,"indexed CLRW PC %h data %h CC %h",pc,ram[4],cpu.nzvc);
             $display("PASS deferred CLR indexed=%b",indexed_mode);
+        end
+    endtask
+    task narrow_case(input [7:0] op, input [31:0] value, input mem);
+        integer n;
+        reg [31:0] mask, expected, source, extended;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={8'b0,mem ? 8'h81 : 8'h51,mem ? 8'h80 : 8'h50,op};
+            ram[2]=0; ram[3]=0; ram[4]='habcdef10;
+            cpu.scratch[24]=mem ? 16 : value;
+            cpu.scratch[25]=mem ? 16 : ram[4];
+            // Memory form uses the same address for source and destination.
+            if(mem) ram[4]=value;
+            mask=op=='hf7 ? 'hffff : 'hff;
+            expected=((mem ? value : 'habcdef10)&~mask)|(value&mask);
+            source=op=='h33 ? {{16{value[15]}},value[15:0]} : value;
+            extended=op=='hf7 ? {{16{value[15]}},value[15:0]} : {{24{value[7]}},value[7:0]};
+            flags={extended[31],extended==0,extended!=source,1'b0};
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<130 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"CVT %h at %h PC %h",op,address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || loads!==mem || stores!==mem ||
+               (mem ? ram[4] : cpu.scratch[25])!==expected || cpu.nzvc!==flags ||
+               (mem && (cpu.scratch[24]!== (op=='h33 ? 18 : 20) || cpu.scratch[25]!== (op=='hf7 ? 18 : 17))))
+                $fatal(1,"CVT %h mem %b src %h PC %h R0 %h R1 %h data %h flags %h want %h",
+                       op,mem,value,pc,cpu.scratch[24],cpu.scratch[25],ram[4],cpu.nzvc,flags);
+        end
+    endtask
+    task narrow_cases;
+        integer i;
+        reg [7:0] op;
+        reg [31:0] sign;
+        begin
+            for(i=0;i<6;i=i+1) begin
+                op=i<2 ? 8'h33 : i<4 ? 8'hf6 : 8'hf7;
+                sign=op=='hf7 ? 'h8000 : 'h80;
+                narrow_case(op,0,i[0]);
+                narrow_case(op,sign-1,i[0]);
+                narrow_case(op,sign,i[0]);
+                narrow_case(op,-sign,i[0]);
+                narrow_case(op,-sign-1,i[0]);
+                narrow_case(op,'h1234ffff,i[0]);
+                narrow_case(op,sign<<1,i[0]);
+            end
+            $display("PASS CVTWB/CVTLB/CVTLW signed boundaries, registers, autoincrement and NZVC");
+        end
+    endtask
+    task indexed_bic_source;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // BICL3 #00FF00FF,@3(PC)[R1],R2. PC=13 after displacement.
+            ram[0]='h44440000; ram[1]='h00ff8fcb; ram[2]='hbf4100ff;
+            ram[3]='h00005203; ram[4]=16; ram[5]='h89abcdef;
+            cpu.scratch[25]=1; cpu.scratch[26]=0;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=7;
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"indexed BICL3 at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==16 || loads!==2 || stores!==0 ||
+               cpu.scratch[25]!==1 || cpu.scratch[26]!=='h8900cd00 || cpu.nzvc!==9)
+                $fatal(1,"indexed BICL3 PC %h data %h flags %h",pc,cpu.scratch[26],cpu.nzvc);
+            $display("PASS BICL3 immediate mask and indexed deferred second operand");
         end
     endtask
     task indexed_cases;
@@ -1623,6 +1697,8 @@ module arithmetic_tb;
         acb_register('h3d,'h12348000,-1,0);
         acb_register('h3d,0,'hffff,1);
         $display("PASS ACBB/W/L signed limit, step direction, overflow and carry");
+        narrow_cases();
+        indexed_bic_source();
         indexed_cases();
         divide_cases();
         multiply_cases();

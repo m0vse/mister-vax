@@ -1190,6 +1190,14 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                 if(dut.cpu.mdr!=='h80143a5b || wbus!=='h80143a5c) $fatal(1,"MOVC5 inline source");
                                 while(!(dut.cpu.native && dut.cpu.commit && pc=='h8002575b)) tick();
                                 $display("PASS MFPR CADR, REMQUE and patched MOVC5 through 8002575B");
+                                while(!(dut.cpu.commit && pc=='h80025768 && address=='h291)) tick();
+                                if(dut.cpu.va!=='h801edb7c || dut.cpu.mdr!=='hf4000000 || wbus!==0)
+                                    $fatal(1,"indexed BICL3 address %h source %h result %h",dut.cpu.va,dut.cpu.mdr,wbus);
+                                while(!(dut.cpu.commit && pc=='h8002584e && address=='hae)) tick();
+                                if(dut.cpu.va!=='h8014eafc || wbus!=='h14a || dut.cpu.memory_lanes!==4'b0011)
+                                    $fatal(1,"CVTLW address %h result %h",dut.cpu.va,wbus);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h801418a1)) tick();
+                                $display("PASS indexed BICL3 and CVTLW through 801418A1");
                             end
                         end
                     end

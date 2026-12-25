@@ -548,8 +548,15 @@ The intervening code reads IPL and CADR (MPRCHM.MIC pp.876–882)
 and copies an absolute quadword (p.1116). MOVC5 takes the address of
 an inline byte via OS.ADD (pp.1105–1106). The disk run checks the PCS
 overlay at 28CE loaded from TU58, while CI exercises the base path.
-The last checked PC is 8002575B. Continuing reaches an unsupported
-operand during BICL3 at microaddress 048E with PC 80025761.
+BICL3 at 8002575B reads an indexed deferred second operand via
+OS.RED 010D (p.1092). The disk bench checks the translated source,
+mask result and following CVTLW write to 8014EAFC. INTLOG.MIC
+pp.209,249 uses a sign-extension XOR for CVTLB, CVTLW and CVTWB
+overflow. The synthetic bench checks signed boundaries and writes
+to registers and memory. Integer overflow trap delivery remains open.
+The last checked PC is 801418A1. MTPR then selects NICR (IPR 19)
+at microaddress 0390, which needs the interval timer (KA750 TD
+pp.2-244 onward).
 
 On POPR the initial SP+59 probe hits an inaccessible page.
 CMT098 pp.512–515,986,1009 count the actual register mask, then probe
