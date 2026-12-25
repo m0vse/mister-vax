@@ -948,10 +948,13 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                         while(!(dut.cpu.native && dut.cpu.commit && pc=='h5588)) tick();
                         begin : check_movab
                             reg [31:0] index, base;
+                            // IRD1 also retires the prior instruction (MOVQ R1 high half).
+                            tick();
                             index=dut.cpu.scratch[24]; base=dut.cpu.scratch[25];
                             while(!(dut.cpu.native && dut.cpu.commit && pc=='h558c)) tick();
+                            tick();
                             if(dut.cpu.scratch[24]!==base-1+index || dut.cpu.scratch[25]!==base-1)
-                                $fatal(1,"MOVAB base %h index %h",base,index);
+                                $fatal(1,"MOVAB base %h index %h R0 %h R1 %h",base,index,dut.cpu.scratch[24],dut.cpu.scratch[25]);
                         end
                         while(!(dut.cpu.native && dut.cpu.commit && pc=='h6c8a)) tick();
                         if(dut.cpu.scratch[38]!=='h45fc) $fatal(1,"deferred ADDL3 SP");
