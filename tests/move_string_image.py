@@ -213,6 +213,9 @@ def move_string_program(u):
         # CHAR.MIC p.566. Source fault and pending interrupt entries.
         0xa59: u(0xa78, msrc=23, spw=2, rot=22, alp=0x124, size=2, data=0x64),
         0xa5a: u(0xf70, alp=0x364, size=3, but=0x2b, push=1),
+        # CHAR.MIC p.563. Byte loop fetch and write exceptions.
+        0xa55: u(0xba6, lit=1, msrc=5, spw=3, rot=0x34, alp=0x120, size=3, data=0xff),
+        0xa5f: u(0xfc9, 0x24, lit=1, msrc=26, rot=0x30, alp=0x100, size=3, data=1),
         0xa5c: u(0xba6, lit=1, msrc=5, spw=3, rot=0x34, alp=0x120, size=3, data=0xff),
         0xa5d: u(0xba6, lit=1, msrc=5, spw=3, rot=0x34, alp=0x120, size=3, data=0xff),
         0xa5e: u(0xba6, lit=1, msrc=5, spw=3, rot=0x34, alp=0x120, size=3, data=0xff),

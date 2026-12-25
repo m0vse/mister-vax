@@ -171,37 +171,38 @@ module string_tb;
             moving=0;
         end
     endtask
-    task restart_move(input bit source_fault);
+    task restart_move(input bit source_fault, byte_loop, three);
         integer n,i;
         reg [31:0] packed_regs[0:5];
         begin
             reset=1; tick(); reset=0; moving=1;
             for(i=0;i<128;i=i+1) ram[i]=0;
-            ram[0]='h44440000; ram[1]='h5967562c; ram[2]='h685a;
+            ram[0]='h44440000; ram[1]=three ? 'h68675628 : 'h5967562c; ram[2]=three ? 0 : 'h685a;
             ram[16]='h01020304; ram[17]='h11223344; ram[18]='h55667788;
-            cpu.scratch[30]=12; cpu.scratch[31]=64; cpu.scratch[32]=256;
+            cpu.scratch[30]=12; cpu.scratch[31]=64; cpu.scratch[32]=byte_loop ? 257 : 256;
             cpu.scratch[33]='ha5; cpu.scratch[34]=16;
             enter('h81e); tick(); enter('h817);
-            for(n=0;n<200 && !(address==(source_fault ? 'ha58 : 'ha78) && cpu.va==260);n=n+1) tick();
-            if(n==200 || ram[64]!==ram[16] || ram[65]!==0 || !cpu.fpd)
-                $fatal(1,"MOVC5 pre-fault %h VA %h",address,cpu.va);
+            for(n=0;n<200 && !(address==(byte_loop ? (source_fault ? 'ha51 : 'ha5b) :
+                                     (source_fault ? 'ha58 : 'ha78)) && cpu.va==(byte_loop ? 258 : 260));n=n+1) tick();
+            if(n==200 || ram[64]!==(byte_loop ? 'h400 : ram[16]) || ram[65]!==0 || !cpu.fpd)
+                $fatal(1,"MOVC pre-fault %h VA %h",address,cpu.va);
             // Inject the pack return before the second fetch or store.
             // The disk regression also exercises the MMU and vector.
             cpu.scratch[12]='h200;
-            enter(source_fault ? 'ha5c : 'ha7c);
+            enter(byte_loop ? (source_fault ? 'ha55 : 'ha5f) : (source_fault ? 'ha5c : 'ha7c));
             for(n=0;n<70 && address!=='hf52;n=n+1) begin
                 if(!cpu.present || unsupported || parity_error) $fatal(1,"pack at %h",address);
                 tick();
             end
             for(i=0;i<6;i=i+1) packed_regs[i]=cpu.scratch[24+i];
-            if(address!=='hf52 || packed_regs[0]!==68 || packed_regs[2]!=='h04a5fffc ||
-               packed_regs[3]!==260 || packed_regs[4][31:16]!==8 || ram[65]!==0)
+            if(address!=='hf52 || packed_regs[0]!==(byte_loop ? 65 : 68) || (three ? packed_regs[2][31:24]!==2 : packed_regs[2]!=='h04a5fffc) ||
+               packed_regs[3]!==(byte_loop ? 258 : 260) || packed_regs[4][31:16]!==(byte_loop ? 11 : 8) || ram[65]!==0)
                 $fatal(1,"pack PC %h R0 %h R2 %h R3 %h R4 %h",pc,packed_regs[0],packed_regs[2],packed_regs[3],packed_regs[4]);
             // Restart in a fresh CPU with only saved registers and REI.
-            // Change the source of the first word to detect a replay.
+            // Change the source of the first transfer to detect a replay.
             reset=1; tick(); reset=0;
-            ram[1]=2; ram[8]='h5967562c; ram[9]='h685a;
-            ram[96]=32; ram[97]='h08000009; ram[16]='hdeadbeef;
+            ram[8]=ram[1]; ram[9]=ram[2]; ram[1]=2;
+            ram[96]=32; ram[97]=three ? 'h08000004 : 'h08000009; ram[16]=byte_loop ? 'h010203ef : 'hdeadbeef;
             for(i=0;i<24;i=i+1) cpu.scratch[i]=0;
             for(i=0;i<6;i=i+1) cpu.scratch[24+i]=packed_regs[i];
             for(i=6;i<12;i=i+1) cpu.scratch[24+i]=0;
@@ -211,12 +212,14 @@ module string_tb;
                 if(!cpu.present || unsupported || parity_error) $fatal(1,"resume at %h",address);
                 tick();
             end
-            if(address!=='h310 || pc!==40 || cpu.fpd || cpu.scratch[25]!==76 ||
-               cpu.scratch[27]!==272 || cpu.nzvc!==9 || ram[64]!=='h01020304 ||
-               ram[65]!==ram[17] || ram[66]!==ram[18] || ram[67]!=='ha5a5a5a5)
-                $fatal(1,"MOVC5 resume PC %h R1 %h R3 %h CC %h fill %h",pc,cpu.scratch[25],cpu.scratch[27],cpu.nzvc,ram[67]);
+            if(address!=='h310 || pc!==(three ? 38 : 40) || cpu.fpd || cpu.scratch[25]!==76 ||
+               cpu.scratch[27]!==((byte_loop ? 273 : 272) - (three ? 4 : 0)) || cpu.nzvc!==(three ? 4 : 9) ||
+               (byte_loop ? {ram[68][7:0],ram[67],ram[66],ram[65],ram[64]} :
+                            {ram[67],ram[66],ram[65],ram[64],8'b0}) !==
+               {(three ? 32'b0 : 32'ha5a5a5a5),ram[18],ram[17],32'h01020304,8'b0})
+                $fatal(1,"MOVC resume PC %h R1 %h R3 %h CC %h fill %h",pc,cpu.scratch[25],cpu.scratch[27],cpu.nzvc,ram[67]);
             moving=0;
-            $display("PASS MOVC5 resumes through REI without replay, source fault %b",source_fault);
+            $display("PASS MOVC%0d resumes through REI without replay, source fault %b byte loop %b",three ? 3 : 5,source_fault,byte_loop);
         end
     endtask
     task move_fill(input integer src_len,dst_len,src,dst);
@@ -508,8 +511,14 @@ module string_tb;
             check(12,i,11,7,6,0,0);
             check(12,i,11,7,6,1,0);
         end
-        restart_move(0);
-        restart_move(1);
+        restart_move(0,0,0);
+        restart_move(1,0,0);
+        restart_move(0,1,0);
+        restart_move(1,1,0);
+        restart_move(0,0,1);
+        restart_move(1,0,1);
+        restart_move(0,1,1);
+        restart_move(1,1,1);
         restart_translate('h2f);
         restart_translate('h2e);
         $display("PASS MOVTUC and MOVTC restart with saved table, source and destination");
