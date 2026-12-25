@@ -1,4 +1,4 @@
-"""Synthetic control path for two-operand divide and the shared DIVFAST loop."""
+"""Synthetic control path for integer divide and the shared DIVFAST loop."""
 
 
 def divide_program(u):
@@ -11,6 +11,12 @@ def divide_program(u):
         **{entry: u(0x110, 6, misc=20+i, spw=2, msrc=18, rot=57,
                     alp=0x1e0, but=6, size=3, data=3*8+3)
            for i, entry in enumerate((0x2b9, 0x2bf, 0x2c9))},
+        # CMT098 pp.231–232. DIV3 reads the dividend before OS.WRT1.
+        **{entry: u(0x100, 6, misc=20+i, spw=2, msrc=18, rot=57,
+                    alp=0x1e0, but=6, size=3, data=3*8+3)
+           for i, entry in enumerate((0x2cd, 0x301, 0x305))},
+        0x8c: u(0x140, push=1, msrc=18, rot=32, alp=0x165, but=6, size=3, data=54*8),
+        0x8d: u(0x456, spw=3, rot=22, alp=0x3e6, but=45, size=3, data=54*8+3),
         0x309: u(0x456, spw=3, msrc=18, rot=32, alp=0x157, but=45, size=3, data=54*8+3),
         0x456: u(0x448, 6, push=True, spw=3, msrc=1, alp=0x3a4, but=33, size=3, data=54*8+1),
         0x457: store(0xfb8, 0xa4, misc=12),

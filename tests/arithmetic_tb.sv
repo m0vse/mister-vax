@@ -202,6 +202,40 @@ module arithmetic_tb;
                 $fatal(1,"DIV zero op %h uPC %h R3 %h",opcode,address,cpu.scratch[27]);
         end
     endtask
+    task divide_three(input [7:0] opcode, input signed [31:0] dividend, divisor,
+                      input bit to_memory);
+        integer n, bits;
+        reg [31:0] mask, quotient, expected;
+        reg [3:0] flags;
+        reg overflow;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            bits=8<<opcode[6:5];
+            mask=32'hffffffff>>(32-bits);
+            overflow=divisor==-1 && dividend==(-32'sd1<<(bits-1));
+            quotient=divisor==0 || overflow ? dividend : dividend/divisor;
+            expected=('ha55ac33c & ~mask) | (quotient & mask);
+            flags={quotient[bits-1],(quotient&mask)==0,overflow,1'b0};
+            ram[0]='h44440000;
+            ram[1]={to_memory ? 8'h64 : 8'h53,8'h52,8'h55,opcode};
+            ram[2]=0; ram[4]='ha55ac33c;
+            cpu.scratch[26]=dividend; cpu.scratch[27]='ha55ac33c;
+            cpu.scratch[28]=16; cpu.scratch[29]=divisor;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<120 && address!=='h310 && address!=='hfb8;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"DIV3 at %h",address);
+                tick();
+            end
+            if(address!==(divisor==0 ? 'hfb8 : 'h310) || pc!==(divisor==0 ? 8 : 10) ||
+               cpu.scratch[26]!==dividend || cpu.scratch[29]!==divisor ||
+               cpu.scratch[27]!==(to_memory ? 'ha55ac33c : expected) ||
+               ram[4]!==(to_memory ? expected : 'ha55ac33c) ||
+               (divisor!=0 && cpu.nzvc!==flags))
+                $fatal(1,"DIV3 %h %h / %h PC %h R3 %h RAM %h expected %h CC %h",
+                       opcode,dividend,divisor,pc,cpu.scratch[27],ram[4],expected,cpu.nzvc);
+        end
+    endtask
     task divide_cases;
         reg [7:0] opcode;
         reg signed [31:0] minimum;
@@ -211,6 +245,14 @@ module arithmetic_tb;
                 opcode=8'h86+(i<<5);
                 minimum=-(1<<((8<<i)-1));
                 divide_zero(opcode);
+                divide_three(opcode+1,37,3,0);
+                divide_three(opcode+1,-37,3,1);
+                divide_three(opcode+1,37,-3,0);
+                divide_three(opcode+1,-37,-3,1);
+                divide_three(opcode+1,0,1,0);
+                divide_three(opcode+1,minimum,-1,0);
+                divide_three(opcode+1,minimum,1,1);
+                divide_three(opcode+1,47,0,0);
                 sized(opcode,0,0,13,3);
                 sized(opcode,0,0,minimum+1,-1);
                 sized(opcode,0,0,-minimum-1,7);
@@ -228,7 +270,7 @@ module arithmetic_tb;
                 sized(opcode,1,0,-13,3);
                 sized(opcode,1,3,minimum,-1);
             end
-            $display("PASS DIVB2/DIVW2/DIVL2 signed quotients, overflow, memory and NZVC");
+            $display("PASS DIV2 and DIV3 byte, word and longword signed quotients, overflow, memory and NZVC");
         end
     endtask
     task multiply_three(input [7:0] op, input bit memory_dest, input signed [31:0] x,y);

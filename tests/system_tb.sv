@@ -959,6 +959,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                         while(!(dut.cpu.native && dut.cpu.commit && pc=='h6c8a)) tick();
                         if(dut.cpu.scratch[38]!=='h45fc) $fatal(1,"deferred ADDL3 SP");
                         $display("PASS SYSBOOT indexed MOVAB and deferred ADDL3 through 6C8A");
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h5ff4)) tick();
+                        begin : check_divl3
+                            reg signed [31:0] dividend, divisor;
+                            tick();
+                            dividend=dut.cpu.scratch[26]; divisor=dut.cpu.scratch[29];
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h5ff8)) tick();
+                            tick();
+                            if(!divisor || dut.cpu.scratch[27]!==dividend/divisor ||
+                               dut.cpu.scratch[26]!==dividend || dut.cpu.scratch[29]!==divisor)
+                                $fatal(1,"DIVL3 %h / %h got %h",dividend,divisor,dut.cpu.scratch[27]);
+                            $display("PASS SYSBOOT DIVL3 %h / %h = %h",dividend,divisor,dut.cpu.scratch[27]);
+                        end
                     end
                 end
             end

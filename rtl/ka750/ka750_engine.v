@@ -75,12 +75,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         multiply_op = opcode[7] && opcode[6:5]!=3 && opcode[4:1]==2;
     endfunction
     wire multiply = multiply_op(ir);
-    function automatic div2(input [7:0] opcode);
-        div2 = opcode[7] && opcode[6:5]!=3 && opcode[4:0]==6;
+    function automatic divide_opcode(input [7:0] opcode);
+        divide_opcode = opcode[7] && opcode[6:5]!=3 && opcode[4:1]==3;
     endfunction
-    wire divide = div2(ir);
+    wire divide = divide_opcode(ir);
     function automatic integer_math(input [7:0] opcode);
-        integer_math = div2(opcode) || multiply_op(opcode) || is_bit_modify(opcode) || (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
+        integer_math = divide_opcode(opcode) || multiply_op(opcode) || is_bit_modify(opcode) || (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
     endfunction
     function automatic is_compare(input [7:0] opcode);
         is_compare = opcode[7] && opcode[6:5]!=3 &&
@@ -138,7 +138,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         is_mcom = opcode==8'h92 || opcode==8'hb2 || opcode==8'hd2;
     endfunction
     wire move = is_mcom(ir) || is_mova(ir) || ir == 8'h90 || ir == 8'hb0 || ir == 8'hd0;
-    wire second_source = (rotl || (arithmetic && ir[0])) && ird_count==0;
+    wire second_source = (rotl || (arithmetic && ir[0] && !divide)) && ird_count==0;
     reg [31:0] mdr;
     wire [31:0] console_data, status_data, q;
     wire [1:0] current_mode;
@@ -260,6 +260,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // advancing the operand count (CMT098 pp.1092–1095).
                       but_code==7 && (divp || crc || editpc || matchc || string_three || string_five || move || negate || test_op || arithmetic || locc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
+                      divide && ir[0] && but_code==6 ? (ird_count==0 ? mov_source : write1_mode) :
                       multiply && but_code==6 ? write1_mode :
                       // CMT098 pp.242-244. Only the short-count paths are recovered.
                       ashq && but_code==6 ? (q[7:0]<32 || q[7:0]>224) &&
@@ -338,6 +339,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               // forms need Q and MDR before entering IL.MUL2.
                               // INTLOG.MIC pp.231–232,250. Load the divisor
                               // before OS.MOD replaces MDR with the dividend.
+                              // DIV3 saves the dividend in Q and calls OS.WRT1.
+                              divide && ir[0] ? (ird_count==1 ? 11'h08c :
+                                        ir[6:5]==0 ? 11'h2cd : ir[6:5]==1 ? 11'h301 : 11'h305) :
                               divide ? (ird_count==1 ? 11'h309 :
                                         ir[6:5]==0 ? 11'h2b9 : ir[6:5]==1 ? 11'h2bf : 11'h2c9) :
                               multiply && ir[0] ? 11'h040 :

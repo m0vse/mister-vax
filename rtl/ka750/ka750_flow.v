@@ -170,7 +170,7 @@ module ka750_flow #(
                 branch_mask[1] = wbus[top_bit];
             else if (word[57:48]==10'h380 || word[57:48]==10'h3b0)
                 branch_mask[1:0] = signed_sub_cc;
-            else if (word[57:48]==10'h157)
+            else if (word[57:48]==10'h157 || word[57:48]==10'h3e6)
                 branch_mask[0] = alus[0];
             else if (word[32:25]==8'h86 || word[32:25]==8'hc2)
                 branch_mask[1:0] = alus;

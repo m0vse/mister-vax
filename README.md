@@ -497,7 +497,9 @@ Include pp.915, 951, 953, 964 and 966–969. CI covers all 256 second
 bytes through fault entry, interrupt-stack REI and invalid PSL checks.
 Other return modes and interrupt restart are unverified. Include
 pp.1094 and 1111 for indexed MOVAB and deferred ADDL3 through 6C8A.
-The extended disk trace next stops at DIVL3 at 5FF4.
+With INTLOG.MIC pp.231–232, the disk test checks DIVL3 R5,R2,R3 at
+5FF4. The trace next stops at BISL3 with an indexed deferred
+destination at 60EF.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading
@@ -723,11 +725,11 @@ R11 pointing at the restart parameter block, that the indexed JSB
 reaches 3A01 and that VMB selects slot 8, adapter F30000 and CSR
 FFF468 before MTPR IORESET at 481B.
 
-DIVB2, DIVW2 and DIVL2 use nonrestoring division with two iterations
+DIV2 and DIV3 (byte, word and longword) use nonrestoring division with two iterations
 per DIVFAST loop cycle (EK-KA750-TD-002 pp.272–275, CMT098 pp.231–232,
 237–239,250). The tests check signed truncation, overflow, memory
-destinations and the branch to IE.INT.DBZ. The divide-by-zero handler,
-DIV3 and EDIV remain open. MOVZBW shares the zero-extension sequence
+destinations and the branch to IE.INT.DBZ. The divide-by-zero handler
+and EDIV remain open. MOVZBW shares the zero-extension sequence
 on pp.210 and 253.
 
 Public CI also exercises
