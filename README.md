@@ -360,6 +360,13 @@ the saved PC at 80000DFC and four exception words below it. With
 the old ordering the missing target opcode prevented the push, so
 RSB later consumed a caller's data word as a return address.
 
+The mapped MOVW cases end at the last byte before an invalid
+instruction page. INTLOG.MIC p.210 combines WRITE.NOTREG with IRD1
+at 00EE and 00F1. The tests check the memory lanes or the retained
+high half of R8, the saved flags, PC and fault VA. This matters in
+SYSINIT.EXE where MOVW at A3F9 must store the descriptor length for
+SYS$TOPSYS before execution faults on the next opcode at A400.
+
 BSBW (CMT098 p.476) pushes at 076F before branching through 0723
 to 0722. The companion mapped regression verifies that a target
 fetch trap clears the backup pointer even without a successful
@@ -759,8 +766,10 @@ autoincrement and autoincrement deferred (CMT098 pp.240,1110–1111).
 The accelerated run now reaches DCL startup. A translation miss on
 return to supervisor mode previously left SP pointing at the kernel
 stack. The REI regression checks that the restored stack pointer
-survives a stalled instruction fetch in each outer mode. DCL still
-reports image activation errors for SET.EXE and RUNDET.EXE. A separate
+survives a stalled instruction fetch in each outer mode. After correcting MOVW writeback at a
+page boundary the run reads both SET.EXE and RUNDET.EXE headers.
+Previously SYS$TOPSYS was missing and STARTUP.COM replaced the system
+root with DUA0: before reporting image activation errors. A separate
 copy of the volume booted in SIMH's 750 model reached OPCOM and the
 installation date prompt, using a different bootstrap and clock.
 Installation and startup through a login prompt remain unverified. The restore is

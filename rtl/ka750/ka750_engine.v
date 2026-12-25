@@ -61,8 +61,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // IANDE.MIC p.969, REI restores SP from M[TEMP9] during
     // IRD1. A miss on the resumed opcode must see the new stack.
     wire restore_sp = !word[76] && word[70:69]==2 && word[39:34]==6'h1e;
+    // INTLOG.MIC p.210, 00EE has WRITE.NOTREG and IRD1 together.
+    // Both the register and memory form must retire before an XB
+    // fault can save the following PC as the restart address.
     wire defer_fetch = mme && but_code == 4 && !available &&
-                       (word[24:20] == 5'h18 || restore_sp);
+                       (word[24:20] == 5'h18 || word[24:20] == 5'h1a || restore_sp);
     wire decode_cycle = but_code == 4 || but_code == 5;
     wire decode = decode_cycle && !defer_fetch;
     // CMT098 pp.253, 506–507 and 1091. Native IRD1 takes two

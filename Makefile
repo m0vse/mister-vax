@@ -40,6 +40,8 @@ init: $(INIT_ROWS)
 	vvp build/mapping +xb_length
 	vvp build/mapping +fetch_invalid
 	vvp build/mapping +fetch_jsb
+	vvp build/mapping +fetch_movw
+	vvp build/mapping +fetch_movreg
 	vvp build/mapping +fetch_bsbw
 	vvp build/mapping +push_flags
 	vvp build/mapping +fetch_denied
