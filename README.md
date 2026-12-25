@@ -231,19 +231,19 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 196 entries. Local tests and the VMS boot together
-observed all 196 dispatch and reach another native dispatch without
+specifier found 197 entries. Local tests and the VMS boot together
+observed all 197 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 52 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 31 are F/D floating-point operations. Extended
+The 51 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 30 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2E 34–37
-40–4B 4F 54–55 5C–5F 60–6B 6F 74–76
+40–4B 4F 54–55 5C–5F 60–6B 6F 74–75
 F8–F9
 ```
 
@@ -869,6 +869,14 @@ source before OS.WRT1 changes the operand width. D-floating conversion
 preserves the low fraction in MDR and writes the second longword through
 FP.WRITE.SEC. Tests cover register and memory combinations, including
 both signs of 16777217, which is exact in D and needs rounding in F.
+
+CVTDF uses GETFPF (KA750 TD fig.2-97) and FPACK to round the
+D-floating operand to F (CMT098 pp.287–288,384,426). The register
+and memory tests check both sides of half an ULP, negative values,
+carry into the exponent and dirty zero. Reserved operands and overflow
+enter the handlers at SCBB+18 and SCBB+34 respectively. Tests verify
+the unchanged destination, saved PC and PSL, and arithmetic fault
+code 8 on overflow (IANDE.MIC pp.948,952–953).
 
 At 8001ED9B, CALLG enters the VMS system service routine at 80000680
 with mask 0FFC. PCALL.MIC p.489 line 20187 copies R[TEMP4] into

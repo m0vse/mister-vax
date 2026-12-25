@@ -62,6 +62,8 @@ module ka750_literal(
             6'h03: shifter = $signed(mbus) >>> position; // ASR.M.P
             // FLOAT.MIC p.277 shifts the leading one out of the fraction.
             6'h04: shifter = mr_pair[{1'b0,position} +: 32];
+            // EK-KA750-TD-002 fig.2-97. GETFPF restores the hidden one.
+            6'h19: shifter = {2'b01,mbus[6:0],mbus[31:16],7'b0};
             // EK-KA750-TD-002 fig.2-98. Fraction high bits sit below
             // the exponent in the first VAX word. Sign is ORed from D.
             6'h1a: shifter = {mbus[24:9],1'b0,rbus[7:0],mbus[31:25]};

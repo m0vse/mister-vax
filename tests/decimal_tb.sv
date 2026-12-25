@@ -317,6 +317,48 @@ module decimal_tb;
                 $fatal(1,"FP compare D %b modes %d %d PC %h flags %h",dbl,left_mode,right_mode,pc,cpu.nzvc);
         end
     endtask
+    task narrow_float(input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
+                      input [13:0] stop=14'h310);
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={8'b0,mem_dst ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,8'h76};
+            ram[2]=0; {ram[33],ram[32]}=src;
+            cpu.scratch[14]=0; cpu.scratch[38]=384;
+            ram[6]=160; ram[13]=176; ram[40]=0; ram[44]=0;
+            ram[93]=0; ram[94]=0; ram[95]=0;
+            {cpu.scratch[27],cpu.scratch[26]}=mem_src ? 128 : src;
+            cpu.scratch[28]=mem_dst ? 64 : 'hbad; cpu.scratch[29]='hfeed;
+            ram[16]='hbad; ram[17]='hfeed;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<150 && address!=='h310 && address!=='hff8 && address!=='hffb;n=n+1) begin
+                if($test$plusargs("df") && commit)
+                    $display("%h PC %h W %h MDR %h T1 %h Q %h D %h",address,pc,cpu.wbus,cpu.mdr,cpu.scratch[1],cpu.q,cpu.d);
+                if(unsupported!==0 || !cpu.present || parity_error || (memory_write && (!mem_dst || stop!='h310)))
+                    $fatal(1,"CVTDF at %h",address);
+                tick();
+            end
+            if(address!==stop || pc!==(stop=='h310 ? 9 : 7) ||
+               cpu.nzvc!==(stop=='h310 ? {expected[15],expected==0,2'b00} : 15) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==(mem_src ? 128 : src) || {ram[33],ram[32]}!==src ||
+               cpu.scratch[28]!==(mem_dst ? 64 : expected) || cpu.scratch[29]!=='hfeed ||
+               ram[16]!==(mem_dst ? expected : 'hbad) || ram[17]!=='hfeed)
+                $fatal(1,"CVTDF %h NZVC %h PC %h reg %h memory %h",src,cpu.nzvc,pc,cpu.scratch[28],ram[16]);
+            if(stop!='h310) begin
+                for(n=0;n<180 && address!=='h310;n=n+1) begin
+                    if($test$plusargs("df") && commit)
+                        $display("fault %h PC %h D %h VA %h W %h",address,pc,cpu.d,cpu.va,cpu.wbus);
+                    if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                        $fatal(1,"CVTDF exception at %h",address);
+                    tick();
+                end
+                if(address!=='h310 || pc!==(stop=='hff8 ? 162 : 178) ||
+                   cpu.scratch[38]!==(stop=='hff8 ? 376 : 372) || ram[94]!==4 ||
+                   ram[95]!==15 || ram[93]!==(stop=='hff8 ? 0 : 8))
+                    $fatal(1,"CVTDF fault PC %h SP %h frame %h %h %h",pc,cpu.scratch[38],ram[93],ram[94],ram[95]);
+            end
+        end
+    endtask
     task widen_float(input [31:0] src,input bit mem);
         reg [31:0] expected;
         reg fault;
@@ -1117,6 +1159,13 @@ module decimal_tb;
         end
         $display("PASS TSTF and TSTD register, literal, dirty zero and reserved operand");
         for(j=0;j<4;j=j+1) begin
+            narrow_float(64'hffff7fff_00004080,'h4080,j[0],j[1]);
+            narrow_float(64'h00008000_00004080,'h00014080,j[0],j[1]);
+            narrow_float(64'h00008000_0000c080,'h0001c080,j[0],j[1]);
+            narrow_float(64'hffff8000_ffff40ff,'h4100,j[0],j[1]);
+            narrow_float(64'hffffffff_ffff007f,0,j[0],j[1]);
+            narrow_float(64'h00000000_00008000,'hbad,j[0],j[1],'hff8);
+            narrow_float(64'h00008000_ffff7fff,'hbad,j[0],j[1],'hffb);
             exact_conversion('h4c,'hffff0000,0,j[0],j[1]);
             exact_conversion('h4c,'h12345680,'hc400,j[0],j[1]);
             exact_conversion('h4d,'hffff0101,'h80004480,j[0],j[1]);
@@ -1129,6 +1178,7 @@ module decimal_tb;
             exact_conversion('h6e,-32'sh01000001,64'h00008000_0000cc80,j[0],j[1]);
             exact_conversion('h6e,'h7fffffff,64'h0000fe00_ffff4fff,j[0],j[1]);
         end
+        $display("PASS CVTDF rounding, dirty zeros, reserved operand and overflow fault frames");
         $display("PASS CVTBF CVTWF CVTBD CVTWD CVTLD exact fractions, sign extension, registers and memory");
         convert_float(0,0,0);
         convert_float(1,'h4080,0);
