@@ -1141,17 +1141,30 @@ module decimal_tb;
     // Execute PROBEx #mode,FP,(AP). The 24-byte range spans pages
     // 1 and 2. Neither probing a page nor denying access reads its data.
     task probe_range(input writing, input [5:0] requested, input [1:0] prior,
-                     input [3:0] first, last, input denied, refill, input integer count);
-        integer probes, walks;
+                     input [3:0] first, last, input denied, refill, input integer count, input [1:0] indexed_operand);
+        integer probes, walks, operand_reads, updates;
         reg [1:0] effective;
         begin
             reset=1; tick(); reset=0;
             effective=requested[1:0]>prior ? requested[1:0] : prior;
-            probes=0; walks=0;
+            probes=0; walks=0; operand_reads=0; updates=0;
             cpu.scratch[52]='h100; cpu.scratch[53]=3;
             ram[65]={1'b1,first,27'b0}; ram[66]={1'b1,last,27'b0};
             ram[0]='h44440000; ram[1]={16'h6c5d,2'b0,requested,7'h06,writing}; ram[2]=0;
             cpu.scratch[37]=24; cpu.scratch[36]='h800003f8;
+            // (R6)[R4] reads mode at 16+3 or length at 16+2*3.
+            // (AP)[R4] scales the address by one without reading it.
+            cpu.scratch[28]=3; cpu.scratch[30]=16;
+            ram[4]={2'b0,requested,24'hffffff}; ram[5]=32'h0018ffff;
+            case(indexed_operand)
+                1: begin ram[1]={24'h5d6644,7'h06,writing}; ram[2]='h6c; end
+                2: begin ram[1]={16'h6644,2'b0,requested,7'h06,writing}; ram[2]='h6c; end
+                3: begin
+                    ram[1]={16'h445d,2'b0,requested,7'h06,writing}; ram[2]='h6c;
+                    cpu.scratch[36]='h800003f5;
+                end
+                default: ;
+            endcase
             enter('h81e); tick(); enter('h817);
             cpu.status.prior_mode=prior; cpu.status.mode=0;
             cpu.status.ipl=8; cpu.nzvc={3'b111,prior[0]};
@@ -1167,9 +1180,18 @@ module decimal_tb;
             end
             cpu.mme=1;
             for(n=0;n<200 && address!=='h310;n=n+1) begin
-                if(unsupported || parity_error || !cpu.present || memory_write || cpu.trap)
+                if(unsupported || parity_error || !cpu.present || cpu.trap)
                     $fatal(1,"PROBEx at %h PC %h",address,pc);
-                if(memory_ready && memory_address>8) begin
+                // MM.MIC p.988 writes back a valid writable PTE with M set.
+                if(memory_ready && memory_write) begin
+                    if(!refill || !writing || memory_address!==(updates==0 ? 'h104 : 'h108) ||
+                       lanes!==15 || payload!=={1'b1,updates==0 ? first : last,1'b1,26'b0})
+                        $fatal(1,"probe PTE write %h data %h",memory_address,payload);
+                    updates=updates+1;
+                end else if(memory_ready && ((indexed_operand==1 && memory_address==16) ||
+                                    (indexed_operand==2 && memory_address==20)))
+                    operand_reads=operand_reads+1;
+                else if(memory_ready && memory_address>8) begin
                     if(!refill || memory_address!==(walks==0 ? 'h104 : 'h108))
                         $fatal(1,"probe read %h",memory_address);
                     walks=walks+1;
@@ -1182,7 +1204,9 @@ module decimal_tb;
                 end
                 tick();
             end
-            if(address!=='h310 || probes!=count || walks!=(refill ? count : 0) || cpu.nzvc!=={1'b0,denied,1'b0,prior[0]} ||
+            if(address!=='h310 || pc!==(indexed_operand==0 ? 10 : 11) ||
+               operand_reads!=((indexed_operand==1 || indexed_operand==2) ? 1 : 0) ||
+               updates!=(refill && writing ? count : 0) || probes!=count || walks!=(refill ? count : 0) || cpu.nzvc!=={1'b0,denied,1'b0,prior[0]} ||
                cpu.status.mode!==0 || cpu.status.prior_mode!==prior || cpu.status.ipl!==8)
                 $fatal(1,"probe exit %h count %d NZVC %h prior %h",address,probes,cpu.nzvc,cpu.status.prior_mode);
         end
@@ -1267,14 +1291,22 @@ module decimal_tb;
             end
         end
         $display("PASS DIVF2/3 signed quotient, rounding, zero, reserved operands and range faults");
-        probe_range(0,0,0,2,2,0,1,2);
-        probe_range(0,3,0,4,2,1,1,2);
-        probe_range(0,0,3,2,4,1,0,1);
-        probe_range(0,63,1,4,15,0,0,2);
-        probe_range(1,3,0,4,15,1,0,2);
-        probe_range(1,1,2,8,8,0,0,2);
-        probe_range(1,2,0,9,4,1,0,1);
-        $display("PASS PROBER/PROBEW mode selection, both endpoints and PSL restore");
+        probe_range(0,0,0,2,2,0,1,2,0);
+        probe_range(0,3,0,4,2,1,1,2,0);
+        probe_range(0,0,3,2,4,1,0,1,0);
+        probe_range(0,63,1,4,15,0,0,2,0);
+        probe_range(1,3,0,4,15,1,0,2,0);
+        probe_range(1,1,2,8,8,0,0,2,0);
+        probe_range(1,2,0,9,4,1,0,1,0);
+        probe_range(0,3,0,4,2,1,1,2,1);
+        probe_range(1,3,0,4,15,1,0,2,1);
+        probe_range(0,3,0,4,2,1,1,2,2);
+        probe_range(1,3,0,4,15,1,0,2,2);
+        probe_range(0,3,0,4,2,1,1,2,3);
+        probe_range(1,3,0,4,15,1,0,2,3);
+        probe_range(0,3,0,4,4,0,0,2,1);
+        probe_range(1,3,0,4,4,0,1,2,1);
+        $display("PASS PROBER/PROBEW indexed mode, length, address, both endpoints and PSL restore");
         for(j=0;j<4;j=j+1) begin
             floating_source('h50,j); floating_source('h70,j);
             floating_source('h52,j); floating_source('h72,j);

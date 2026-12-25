@@ -346,7 +346,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
                                (address_op && (address_mode || mode_offset==13)) ||
-                               (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || case_opcode(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
+                               (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || stream[7:1]==7'h06 || case_opcode(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                (stream[7:0]==8'hdd && mode_offset==13) ||
@@ -365,7 +365,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              (acbf && (ird_count==0 ? float_source : write1_mode)) ||
                              (fmath && (ird_count==1 || (ir[0] ? float_source : write1_mode))) ||
                              cmpd || (cmpf && (ird_count==1 || float_source)) ||
-                             (probe_op && (ird_count==1 || mov_source)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || mode_offset==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
+                             (probe_op && (ird_count==1 || mov_source || mode_offset==13)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || mode_offset==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
                              (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || mov_source)) || (movq && (mov_finish || mode_offset==13 || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
                              divp || crc || editpc || scan_span || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
@@ -391,14 +391,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without
                       // advancing the operand count (CMT098 pp.1092–1095).
-                      but_code==7 && (case_op || pushl || rotl || low_branch || adawi || unary || sob || aob || divp || crc || editpc || scan_span || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc_skpc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insert_interlocked || insert_interlocked || remove_interlocked || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
+                      but_code==7 && (probe_op || case_op || pushl || rotl || low_branch || adawi || unary || sob || aob || divp || crc || editpc || scan_span || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc_skpc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insert_interlocked || insert_interlocked || remove_interlocked || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
                       exact_float && but_code==6 ? (write1_mode && (!ir[5] || mode_offset!=0 || stream[3:0]<14)) :
                       float_integer && but_code==6 ? write1_mode :
                       acbf && but_code==6 ? (ird_count==0 ? float_source : write1_mode) :
                       fmath && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
                       cmpd && but_code==6 ? float_source :
-                      probe_op && but_code==6 ? address_mode :
+                      probe_op && but_code==6 ? address_mode || mode_offset==13 :
                       divide && !ir[0] && but_code==6 ? register_operand || modify_mode :
                       divide && ir[0] && but_code==6 && ird_count==0 ? mov_source :
                       // INTLOG pp.222,232 call OS.WRT1 (p.1111). LOD BRA
