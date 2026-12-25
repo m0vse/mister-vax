@@ -39,7 +39,7 @@ module arithmetic_tb;
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.ir==8'h7d ? 24 : (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
-                (cpu.unary && cpu.osr==8'hff) ? 20 : 16)+
+                (cpu.unary && cpu.osr==8'hff) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
                 if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
@@ -1005,7 +1005,7 @@ module arithmetic_tb;
                 $fatal(1,"CLRL @12(AP) PC %h data %h",pc,ram[4]);
         end
     endtask
-    task signed_extract(input bit mem, input integer pos,width,input [63:0] bits);
+    task signed_extract(input bit mem, input integer pos,width,input [63:0] bits, input bit indexed=0);
         integer n;
         reg [31:0] expected;
         begin
@@ -1015,6 +1015,11 @@ module arithmetic_tb;
             ram[2]='h54; ram[3]=0;
             {ram[5],ram[4]}=bits;
             cpu.scratch[26]=mem ? 16 : bits[31:0]; cpu.scratch[27]=bits[63:32];
+            if(indexed) begin
+                // EXTV pos,width,4(R2)[R0],R4. A bit-field base indexes bytes.
+                ram[1][31:24]='h40; ram[2]='h005404a2;
+                cpu.scratch[24]=4; cpu.scratch[26]=8;
+            end
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
             for(n=0;n<160 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
@@ -1023,7 +1028,7 @@ module arithmetic_tb;
             end
             expected=bits>>pos;
             expected=$signed(expected << (32-width)) >>> (32-width);
-            if(address!=='h310 || pc!==11 || cpu.scratch[28]!==expected ||
+            if(address!=='h310 || pc!==(indexed ? 13 : 11) || cpu.scratch[28]!==expected ||
                cpu.nzvc!=={expected[31],expected==0,2'b01} || stores!=0 ||
                loads!==(mem ? (pos+width>32 ? 2 : 1) : 0))
                 $fatal(1,"EXTV mem=%b pos=%d width=%d result %h expected %h flags %h",
@@ -1345,6 +1350,25 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==9 || cpu.nzvc!==flags || cpu.scratch[25]!==result ||
                stores!=0 || loads!=1)
                 $fatal(1,"CVT %h data %h expected %h got %h flags %h",op,source,result,cpu.scratch[25],cpu.nzvc);
+        end
+    endtask
+    task indexed_push_long;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // PUSHL (R5)[R1] reads 8 + 2*4, then pushes at SP-4.
+            ram[0]='h44440000; ram[1]='h006541dd; ram[2]=0;
+            ram[4]='h81234567; ram[5]='hbad;
+            cpu.scratch[25]=2; cpu.scratch[29]=8; cpu.scratch[38]=24;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"indexed PUSHL at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || cpu.scratch[38]!==20 ||
+               ram[5]!=='h81234567 || loads!=1 || stores!=1 || cpu.nzvc!==9)
+                $fatal(1,"indexed PUSHL PC %h data %h flags %h",pc,ram[5],cpu.nzvc);
         end
     endtask
     task indexed_push;
@@ -2154,6 +2178,9 @@ module arithmetic_tb;
             change_status(i,'h800f,'h5a);
         end
         $display("PASS BISPSW and BICPSW masks, controls, NZVC and reserved operand entry");
+        signed_extract(1,0,3,5,1);
+        signed_extract(1,28,9,64'h0b_40000000,1);
+        indexed_push_long();
         rotate_indexed(0); rotate_indexed(1); rotate_indexed(31); rotate_indexed(33);
         for(i=0;i<=4;i=i+1) begin
             stack_register(i,0); stack_register(i,1);

@@ -150,7 +150,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire ediv = ir==8'h7b;
     wire emul = ir==8'h7a;
     wire ashq = ir==8'h79;
-    wire quad = movd || movq || clrq || ediv || emul || ashq;
+    wire quad = movd || ir==8'h73 || movq || clrq || ediv || emul || ashq;
     function automatic is_negate(input [7:0] opcode);
         is_negate = opcode==8'h8e || opcode==8'hae || opcode==8'hce;
     endfunction
@@ -293,7 +293,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                ((stream[7:0]==8'h4e || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
                                ((stream[7:0]==8'h50 || stream[7:0]==8'h70 ||
                                  stream[7:1]==7'h29 || stream[7:1]==7'h39) &&
-                                (mode_offset==3 || (first_reg && (!stream[5] || stream[11:8]<14)))) ||
+                                (mode_offset==2 || mode_offset==3 || mode_offset==5 ||
+                                 mode_offset==6 || (mode_offset==8 && stream[11:8]!=15) ||
+                                 (first_reg && (!stream[5] || stream[11:8]<14)))) ||
                                (stream[7:0]==8'h7d && (mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
@@ -301,6 +303,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
+                               (stream[7:0]==8'hdd && mode_offset==13) ||
                                ((stream[7:0]==8'h9c || stream[7:0]==8'h58) && mov_source) ||
                                ((stream[7:0] == 8'hdb ||
                                  bit_opcode(stream[7:0])) && direct_source) ||
@@ -319,7 +322,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
                                  (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)))
                              || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source :
-                                     mode_offset==5 || ((mode_offset==0 || mode_offset==6 || mode_offset==8) && stream[3:0]!=15))) ||
+                                     mode_offset==5 || ((mode_offset==0 || mode_offset==6 || mode_offset==8 || mode_offset==13) && stream[3:0]!=15))) ||
                              (remque && (ird_count==1 || mov_dest || mode_offset==13)) ||
                              ((procedure_call || insque) && (ird_count==1 || address_mode || mode_offset==13)) || pushl || low_branch || test_op ||
                              (compare && (ird_count==1 || mov_source || mode_offset==13)) ||
@@ -329,7 +332,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (mode_offset==13 || (second_source ? mov_source : mov_dest))) ||
                              ((move || negate || narrow || adawi) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
-                      but_code==7 && insert_field ? (mode_offset>=4 && mode_offset<=10 &&
+                      but_code==7 && (insert_field || zero_field) ? (mode_offset>=4 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15)) :
                       but_code==7 && acb ? mode_offset==9 :
                       but_code==7 && indexed_write ? indexed_base :
@@ -337,7 +340,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without
                       // advancing the operand count (CMT098 pp.1092–1095).
-                      but_code==7 && (rotl || low_branch || adawi || unary || sob || aob || divp || crc || editpc || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc_skpc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
+                      but_code==7 && (pushl || rotl || low_branch || adawi || unary || sob || aob || divp || crc || editpc || matchc || string_three || long_string || narrow || move || negate || test_op || arithmetic || locc_skpc || compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call || insque || remque) ? (mode_offset>=5 || (is_mova(ir) && mode_offset==4 && stream[3:0]!=15)) && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
                       probe_op && but_code==6 ? address_mode :
                       divide && ir[0] && but_code==6 ? (ird_count==0 ? mov_source : write1_mode) :
@@ -985,7 +988,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  (word[70:69]==1 && rs==18 && crc && dsize==2) ||
                  (word[70:69]==1 && rs==6'h2e) ||
                  (word[70:69]==1 && rs==2 && mfpr) ||
-                 (word[70:69]==1 && rs==1 && (bit_modify || ashq || ediv || movq || save_sum)) ||
+                 (word[70:69]==1 && rs==1 && (bit_modify || ashq || ediv || movq || movd || float_test || save_sum)) ||
                  (word[70:69] == 1 && (dsize == 2 || adawi || unary || acb || arithmetic || negate || move || narrow || convert || clear_op) && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
             scratch[r_index] <= word[70:69] == 2 ? wbus :
                                 dsize == 0 ? {rbus[31:8],wbus[7:0]} :

@@ -258,8 +258,11 @@ The invalid-mask cases stop at the reserved operand entry.
 FLOAT.MIC pp.262–267 places MOVF/D, MNEGF/D and TSTF/D in the
 base processor. CI checks register operands, short literals, nonzero
 fractions with zero exponent, sign inversion, reserved operand entry
-and the different carry rules for moves and negates. Floating memory
-operands and the optional FP750 arithmetic path remain open.
+and the different carry rules for moves and negates. OS.FRED and
+OS.DRED (pp.1114–1115,1119–1121) read immediate, register-deferred,
+PC-relative and displaced sources. D-format memory reads save the
+low longword in TEMP1 before MDR receives the high longword. Memory
+destinations and the optional FP750 arithmetic path remain open.
 
 MPRCHM pp.855–859 and 875–876 route MFPR and MTPR through the
 shared SELECT.IPR subroutine. The tests read, replace and read back
@@ -271,7 +274,9 @@ The ASTLVL register round-trip covers levels 0–4, source masking,
 MFPR extraction and condition codes (MPRCHM pp.860,865,876,879).
 Levels 5–7 still need the reserved operand path. The arithmetic
 bench also exercises ROTL with an indexed longword source (OS.RED
-p.1092) and counts on both sides of the 32-bit boundary.
+p.1092) and counts on both sides of the 32-bit boundary. Indexed
+PUSHL scales a longword index by four. EXTV uses byte indexing via
+OS.VADD (pp.1108–1109), including fields spanning two longwords.
 
 The REI tests include a user AST pending on a return from kernel
 mode. IANDE.MIC p.967 posts bit 2 of SISR and recomputes the software

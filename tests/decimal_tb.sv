@@ -267,6 +267,46 @@ module decimal_tb;
                 $fatal(1,"TST D %b %h uPC %h PC %h flags %h expected %h",dbl,low,address,pc,cpu.nzvc,expected);
         end
     endtask
+    // FRED/DRED immediate, deferred, PC-relative and displaced reads.
+    task floating_source(input [7:0] opcode, input integer kind);
+        integer after_src;
+        reg [7:0] source;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<16;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[16]='h1234c080; ram[17]='h87654321;
+            source=kind==0 ? 'h8f : kind==1 ? 'h62 : kind==2 ? 'haf : 'ha2;
+            ram[1]={16'b0,source,opcode};
+            cpu.scratch[26]=kind==1 ? 64 : 60;
+            cpu.scratch[28]='hbad; cpu.scratch[29]='hbad;
+            if(kind==0) begin
+                {ram[3],ram[2],ram[1][31:16]}={16'b0,opcode[5] ? ram[17] : 32'b0,ram[16]};
+                after_src=opcode[5] ? 14 : 10;
+            end else begin
+                if(kind>=2) ram[1][23:16]=kind==2 ? 57 : 4;
+                after_src=kind==1 ? 6 : 7;
+            end
+            if(opcode[1:0]!=3) begin
+                ram[after_src/4][8*(after_src%4)+:8]='h54;
+                after_src=after_src+1;
+            end
+            expected=opcode[1:0]==3 ? 'hbad : opcode[1] ? 'h12344080 : ram[16];
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"float %h source %h uPC %h",opcode,source,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==after_src+2 || cpu.scratch[28]!==expected ||
+               cpu.scratch[29]!==((opcode[5] && opcode[1:0]!=3) ? ram[17] : 'hbad) ||
+               cpu.nzvc!==(opcode[1:0]==3 ? 8 : opcode[1] ? 0 : 9))
+                $fatal(1,"float %h source %h PC %h CC %h R4 %h R5 %h",
+                       opcode,source,pc,cpu.nzvc,cpu.scratch[28],cpu.scratch[29]);
+        end
+    endtask
     task floating_register(input [7:0] opcode, input [31:0] low);
         reg [31:0] expected, high;
         reg reserved;
@@ -864,6 +904,12 @@ module decimal_tb;
         probe_range(1,1,2,8,8,0,0,2);
         probe_range(1,2,0,9,4,1,0,1);
         $display("PASS PROBER/PROBEW mode selection, both endpoints and PSL restore");
+        for(j=0;j<4;j=j+1) begin
+            floating_source('h50,j); floating_source('h70,j);
+            floating_source('h52,j); floating_source('h72,j);
+            floating_source('h53,j); floating_source('h73,j);
+        end
+        $display("PASS FRED/DRED immediate, register deferred, PC-relative and displacement");
         for(j=0;j<4;j=j+1) begin
             floating_register(8'h50+32*j[1]+2*j[0],0);
             floating_register(8'h50+32*j[1]+2*j[0],'hffff007f);
