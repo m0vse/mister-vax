@@ -52,6 +52,7 @@ module ka750_literal(
         else case (rotate)
             6'h00: shifter = field_pair[{1'b0,position} +: 32] & extract_mask;
             6'h01: shifter = mm[{1'b0,position} +: 32] & extract_mask;
+            6'h02: shifter = rr[{1'b0,position} +: 32] & extract_mask;
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
             6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
@@ -105,6 +106,8 @@ module ka750_literal(
         end else if ((format_code == 0 && word[57:48] == 10'h0c7) ||
                      (format_code <= 1 && word[57:48] == 10'h2c7)) begin
             driven = 1; wbus = q;
+        end else if (format_code == 0 && word[57:48] == 10'h118) begin
+            driven = 1; wbus = (mbus + shifter) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h030) begin
             driven = 1; wbus = rbus - mbus - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h3bc) begin
@@ -123,6 +126,8 @@ module ka750_literal(
             driven = 1; wbus = mbus - q - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h010) begin
             driven = 1; wbus = mr_sum;
+        end else if (format_code == 0 && word[57:48] == 10'h1dc) begin
+            driven = 1; wbus = xm << 1;
         end else if (format_code == 0 && word[57:48] == 10'h12d) begin
             driven = 1; wbus = mbus << 1;
         end else if (mr_sub) begin
@@ -205,6 +210,7 @@ module ka750_literal(
                 8'hd8: begin driven = 1; wbus = ~shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end
                 8'hc9: begin driven = 1; wbus = d | shifter; end
+                8'hc7: begin driven = 1; wbus = (d + shifter) << 1; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
                 8'hc0: begin driven = 1; wbus = d - shifter; end
                 8'h40: begin driven = 1; wbus = mbus - shifter; end

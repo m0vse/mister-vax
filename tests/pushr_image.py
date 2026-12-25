@@ -62,8 +62,8 @@ def pushr_program(u):
         0xc86: u(2, 0x25, but=2, **dec),
     })
     for reg in range(14):
-        rows[0xc00 + reg * 2] = u(0xc70 + reg, 0x2e, data=(16 + reg) << 3, **write)
-        rows[0xc70 + reg] = u(0xce0 + reg, 0x25, **dec)
+        rows[0xc00 + reg * 2] = u(0xcf0 + reg, 0x2e, data=(16 + reg) << 3, **write)
+        rows[0xcf0 + reg] = u(0xce0 + reg, 0x25, **dec)
         rows[0xce0 + reg] = u(0xc35, 0x23, lit=1, msrc=18, rot=0x30 if reg < 10 else 0x3e,
                               alp=0x120, data=(1 << (reg if reg < 10 else reg - 8)) - 1)
     # Physical POPR probe and low-to-high mask scan, including the
@@ -81,12 +81,18 @@ def pushr_program(u):
         0xcc3: u(0xcb5, spw=2, msrc=18, rot=22, data=0x33 << 3, alp=0x124),
         0xcd3: u(0, but=4),
     })
-    # RET on the aligned CALLG path. Each read uses the previous VA
+    # RET on aligned CALLG and CALLS frames. Each read uses the previous VA
     # while the register write consumes the preceding response.
     rows.update({
         0x2b8: u(0xc88, 0x25, spw=3, msrc=3, data=29 << 3, alp=0x3d0, rot=28, size=2),
         0xc88: u(0xc89, 0x25, bus=0x10, msrc=3, lit=1, rot=0x30, data=64, alp=0x110, size=2),
         0xc89: u(0xc60, msrc=18, lit=1, rot=0x32, data=32, alp=0x120, but=0x28),
+        0xc60: u(0xc8a, 0x22, lit=1, rot=0x3d, data=12),
+        0xc7f: u(0xc58, msrc=2, rot=22, alp=0x124, but=0x1b),
+        0xc81: u(0xc92, 0x22, bus=16, size=2),
+        0xc92: u(0xc93, spw=2, msrc=18, data=sp, rot=22, alp=0x1e4),
+        0xc93: u(0xc80, spw=2, msrc=27, data=sp, rot=23, size=2, alp=0x110),
+        0xc94: u(1, spw=2, msrc=18, data=51<<3, rot=22, alp=0x124, but=2),
         0xc61: u(0xc8a, lit=1, rot=0x3d, data=12),
         0xc8a: u(0xc5c, bus=0x1f, size=2, lit=1, rot=0x3b, data=16, but=0x1e),
         0xc5f: u(0xc8b, 0x25, msrc=3, size=2, rot=28, alp=0x110),
@@ -98,6 +104,13 @@ def pushr_program(u):
         0xc91: u(0xc80, msrc=2, lit=1, rot=0x32, data=32, alp=0x120, but=0x29),
         0xc80: u(0, 1, msrc=2, data=0x36 << 3, alp=0x24, but=4),
     })
+    # Restore selected general registers in ascending order.
+    for reg in range(12):
+        addr = 0xc67 + 2*reg
+        rows[addr] = u(addr+1, msrc=6, lit=1, rot=0x30 if reg<9 else 0x37,
+                       data=1<<reg if reg<9 else 1<<(reg-8), alp=0x120, but=0x28)
+        rows[addr+1] = u(0xc94, 0x22, push=1, msrc=29, lit=1, rot=0x30,
+                         data=reg, bus=16, size=2, alp=0x370)
     for addr,reg,nxt in ((0xc65,2,0xc8c),(0xc8c,28,0xc8d),(0xc8d,29,0xc8e)):
         rows[addr] = u(nxt, 0x22, bus=0x10, size=2, spw=2, msrc=18, data=reg << 3, rot=22, alp=0x124)
     return rows

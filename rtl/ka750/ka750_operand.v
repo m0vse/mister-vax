@@ -50,6 +50,7 @@ module ka750_operand(
             sizes[1:0] = width_code;
             if (!opcode[2]) sizes[3:2] = width_code;
         end else case (opcode)
+            8'h8f,8'haf,8'hcf: sizes[5:0]={3{width_code}};
             8'h10,8'h11,8'h12,8'h13,8'h14,8'h15,8'h18,8'h19,
             8'h16,8'h17,8'h1a,8'h1b,8'h1c,8'h1d,8'h1e,8'h1f: sizes[1:0] = B;
             8'h00: sizes = {L,W,Q,L,W,B};
@@ -67,7 +68,7 @@ module ka750_operand(
             8'h98,8'h9a,8'h9e: sizes[3:0] = {L,B};
             8'h99,8'h9b: sizes[3:0] = {W,B};
             8'h9f: sizes[1:0] = B;
-            8'hef: sizes[7:0] = {L,B,B,L};
+            8'hed,8'hef: sizes[7:0] = {L,B,B,L};
             8'hf2,8'hf3: sizes[5:0]={B,L,L};
             8'hfa: sizes[3:0]={B,B};
             8'hfb: sizes[3:0]={B,L};

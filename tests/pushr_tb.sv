@@ -16,7 +16,8 @@ module pushr_tb;
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
-        .memory_fault(1'b0), .memory_read_data(ram[memory_address[4:2]]),
+        .memory_fault(1'b0), .memory_read_data(testing_call && memory_address[31:6]==('hf9c0>>6) ?
+            frame[15-memory_address[5:2]] : ram[memory_address[4:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .memory_write_data(memory_write_data), .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
         .unsupported(unsupported), .wbus(wbus));
@@ -131,21 +132,28 @@ module pushr_tb;
                 $fatal(1,"BSB %h %h PC %h saves %d",op,displacement,pc,saves);
         end
     endtask
-    task calls;
+    task calls(input bit do_return);
         integer n;
         begin
             reset=1; tick(); reset=0; testing_call=1; saves=0;
             // CALLS #3,10 with entry mask R2 through R11.
             ram[0]='h44440000; ram[1]='h01cf03fb;
-            ram[2]='h0ffc0000; ram[3]=0; ram[4]=0;
+            ram[2]='h0ffc0000; ram[3]=do_return ? 4 : 0; ram[4]=0;
             for(n=0;n<14;n=n+1) cpu.scratch[24+n]='hdead0000+n;
             cpu.scratch[38]='hfa00;
             enter('h81e); tick(); enter('h817);
             for(n=0;n<500 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1) $fatal(1,"CALLS at %h",address);
+                if(do_return && cpu.native && commit && pc==12)
+                    for(integer r=2;r<12;r=r+1) cpu.scratch[24+r]=0;
                 tick();
             end
-            if(address!=='h310 || pc!==14 || saves!=16 || frame[0]!==3 ||
+            if(do_return) begin
+                if(address!=='h310 || pc!==11 || cpu.scratch[38]!=='hfa0c)
+                    $fatal(1,"RET PC %h SP %h",pc,cpu.scratch[38]);
+                for(n=2;n<14;n=n+1)
+                    if(cpu.scratch[24+n]!=='hdead0000+n) $fatal(1,"RET R%d %h",n,cpu.scratch[24+n]);
+            end else if(address!=='h310 || pc!==14 || saves!=16 || frame[0]!==3 ||
                frame[11]!==9 || frame[12]!=='hdead000d || frame[13]!=='hdead000c ||
                frame[14][31:16]!=='h2ffc || frame[15]!==0 ||
                cpu.scratch[36]!=='hf9fc || cpu.scratch[37]!=='hf9c0 || cpu.scratch[38]!=='hf9c0)
@@ -163,7 +171,8 @@ module pushr_tb;
         branch('h10,6,12); branch('h10,'hfa,0);
         branch('h30,9,16); branch('h30,'hfff9,0);
         $display("PASS BSBB and BSBW forward and backward branches and return PCs");
-        calls();
+        calls(0); calls(1);
+        $display("PASS RET restores R2-R11, AP, FP, PC and discards three arguments");
         $display("PASS CALLS argument count, register mask, frame, AP, FP and SP");
         $finish;
     end

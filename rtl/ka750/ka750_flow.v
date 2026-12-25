@@ -18,6 +18,15 @@ module ka750_flow(
     output wire [31:0] tb_address
 );
     reg [4:0] position;
+    reg [1:0] alus;
+    // CMT098 pp.474–475. ALUS keeps the sized comparison across
+    // formation of the address of the selected displacement.
+    wire [4:0] top_bit = word[41:40]==0 ? 7 : word[41:40]==1 ? 15 : 31;
+    wire reverse_sub = word[57:48]==10'h030;
+    wire left_sign = reverse_sub ? rbus[top_bit] : mbus[top_bit];
+    wire right_sign = reverse_sub ? mbus[top_bit] : rbus[top_bit];
+    wire equal_result = word[41:40]==0 ? ~|wbus[7:0] :
+                        word[41:40]==1 ? ~|wbus[15:0] : ~|wbus;
     reg [5:0] field_length;
     // PL_MSS captures the highest set bit for the PL*2 dispatch.
     function automatic [4:0] highest(input [31:0] bits);
@@ -69,6 +78,10 @@ module ka750_flow(
             6'h1a: branch_mask[0] = stack_flag;
             6'h1b: branch_mask[1:0] = wbus[31:30];
             // CMT098 p.240. ASHL dispatches on the signed low byte.
+            // CMT098 pp.443–445. The preceding signed ALU test
+            // qualifies the position independently of a crossing field.
+            6'h21: branch_mask[1:0] = alus;
+            6'h36: branch_mask[1:0] = {alus[0],{1'b0,position}+field_length>32};
             6'h37: if (word[63:58]==6'h39)
                 branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
             else if (word[63:58]==6'h2d)
@@ -97,6 +110,7 @@ module ka750_flow(
             d <= 0;
             q <= 0;
             position <= 0;
+            alus <= 0;
             field_length <= 0;
             flag0 <= 0;
             flag3 <= 0;
@@ -114,6 +128,10 @@ module ka750_flow(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
+                if (word[32:25]==8'hc6 && word[57:48]==10'h118)
+                    alus <= {wbus[31],equal_result};
+                else if (word[32:25]==8'h86)
+                    alus <= {left_sign!=right_sign ? right_sign : wbus[top_bit],equal_result};
                 if (word[77:76]==0 && word[63:58]==6'h2d)
                     field_length <= wbus[5:0];
                 if (word[77:76]==0 && word[63:58]==6'h3f)

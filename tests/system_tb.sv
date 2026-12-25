@@ -450,6 +450,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 while(!(pc=='hc110 && dut.cpu.native && dut.cpu.commit)) tick();
                 if(ram['hc9d8>>3][15]!==1) $fatal(1,"BBCS failed to set bit 15");
                 $display("PASS bootstrap memory BBC, indexed BITL and BBCS");
+                while(!(pc=='he530 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[38]!=='hf524) $fatal(1,"argument stack before CALLS");
+                while(!(pc=='he535 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[38]!=='hf52c) $fatal(1,"RET argument cleanup");
+                while(!(pc=='he5ee && dut.cpu.native && dut.cpu.commit)) tick();
+                tick();
+                while(!(dut.cpu.native && dut.cpu.commit)) tick();
+                if(pc!=='he6fb) $fatal(1,"CASEB target %h",pc);
+                $display("PASS bootstrap CMPZV, indexed MOVZBL, RET and CASEB to E6FB");
             end
             $finish;
         end

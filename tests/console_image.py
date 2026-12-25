@@ -322,6 +322,7 @@ def start_program(u):
         0x407: u(0x40e, 0x23, msrc=23, size=2, alp=0x24, data=(54<<3)|4),
         0x408: u(0x40e, 0x23, rot=22, alp=0x3e4, data=51<<3),
         0x409: u(0x4bd, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
+        0x40a: u(0x4bd, 0x25, msrc=23, rot=32, alp=0x150, data=51<<3),
         0x4bd: u(0x40e, size=2, bus=0x10),
         0x40e: u(1, 0x25, msrc=18, rot=23, size=3, alp=0x110, but=2),
         0x4bc: u(1, 0x25, msrc=27, rot=23, size=3, alp=0x110, but=2),
@@ -462,6 +463,35 @@ def start_program(u):
         0xcf: u(0x140, msrc=18, spw=1, size=3, data=10, alp=0xb8, but=0x18, push=1),
         0xd0: u(0x3f9, 0x2e, msrc=1, size=3, rot=22, alp=0x124, bus=24, but=4),
         # EXTZV memory base, one aligned read, register destination.
+        # CASE displacement selection (CMT098 pp.474–475).
+        0x2af: u(0x100, spw=2, msrc=18, data=24, alp=0xb0, push=1, but=0x18),
+        0x2b0: u(0x768, 6, msrc=18, data=26, size=3, alp=0x30),
+        0x3a3: u(0x76a, spw=2, msrc=18, data=24, alp=0xb0),
+        0x76a: u(0x768, 6, msrc=3, data=(51<<3)|2, size=3, alp=0),
+        0x768: u(0x769, spw=2, msrc=3, rot=22, size=3, data=32, alp=0x1dc),
+        0x769: u(0x758, 0x25, msrc=26, data=35, alp=0x10, but=0x21),
+        0x758: u(0x762, msrc=18, spw=2, rot=22, data=8, alp=0x124, but=0x24),
+        **{0x759+i: u(0x76b, msrc=18, spw=2, rot=22, data=8, alp=0x124, size=1, bus=16)
+           for i in range(2)},
+        0x76b: u(0x764, 0x2c, msrc=18, rot=32, data=54<<3, size=1, alp=0x164, but=0x24),
+        0x762: u(0x76d, msrc=18, data=54<<3, size=3, alp=0x166),
+        0x763: u(0x76c, msrc=2, spw=3, rot=22, data=51<<3, alp=0x3e4),
+        0x76c: u(0x76d, msrc=2, data=54<<3, size=3, alp=0x166),
+        0x76d: u(0x764, 0x2c, lit=1, rot=0x30, data=1, alp=0x31c, but=0x24),
+        0x764: u(0, msrc=1, data=25, size=3, alp=0x30, but=4),
+        0x765: u(0, msrc=3, data=(51<<3)|1, size=3, alp=0, but=4),
+        # CMPZV shares the field extractor, then reads a comparison operand.
+        0x24f: u(0x17e8, msrc=18, misc=9, rot=0x2d, alp=0x166, data=54<<3, but=0x37, push=1, size=3),
+        0x250: u(0, msrc=18, data=(2<<3)|1, size=3, alp=0x30, but=4),
+        0x229: u(0x244, 6, msrc=18, rot=9, alp=0x118, data=11, but=0x14, size=2),
+        0x236: u(0x36, 0x22, bus=17, alp=0x364, but=0x37),
+        0x36: u(0x100, msrc=18, spw=2, rot=1, alp=0x370, data=2<<3, but=6),
+        0x37: u(0x385, msrc=18, spw=2, data=2<<3, rot=22, alp=0x124, bus=17),
+        0x385: u(0x100, msrc=18, spw=2, rot=0, alp=0x370, data=2<<3, but=6),
+        **{0x245+i: u(0x254+8*i, msrc=2, spw=3, rot=6, alp=0x47, data=507, but=0x36, size=3)
+           for i in range(2)},
+        **{base+i: u(target, msrc=2, spw=3, rot=2 if i==0 else 0, alp=0x370, data=51<<3, but=6)
+           for base,target in ((0x256,0x140),(0x25e,0x100)) for i in range(2)},
         0x20f: u(0x17e8, msrc=18, misc=8, rot=0x2d, alp=0x166, data=54<<3, but=0x37, push=1, size=3),
         0x210: u(0x3f9, 0x2e, msrc=2, spw=2, size=3, data=(49<<3)|2, rot=22, alp=0x124, bus=26, but=4),
         0x17e8: u(0x228, 0x27, msrc=1, spw=3, rot=0x2f, alp=0x3a4, data=54<<3, but=0x24),

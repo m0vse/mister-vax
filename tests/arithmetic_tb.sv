@@ -175,6 +175,52 @@ module arithmetic_tb;
                 $fatal(1,"AOB %h index %h limit %h PC %h flags %h",op,index,limit,pc,cpu.nzvc);
         end
     endtask
+    task case_branch(input [7:0] op, input bit reg_limit, input [31:0] selector, limit,
+                     input [3:0] flags, input bit taken);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // CASE R2,#5,limit. An index of four selects the word at
+            // 16. A miss skips all five entries without a data read.
+            ram[0]='h44440000; ram[1]={reg_limit ? 8'h53 : limit[7:0],8'd5,8'h52,op};
+            ram[2]=0; ram[3]=0; ram[4]=4; ram[5]=0;
+            cpu.scratch[26]=selector; cpu.scratch[27]=limit;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"CASE at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(taken ? 14 : 20) || cpu.nzvc!==flags ||
+               stores!=0 || loads!=taken)
+                $fatal(1,"CASE %h reg %b selector %h limit %h PC %h flags %h expected %h",
+                       op,reg_limit,selector,limit,pc,cpu.nzvc,flags);
+        end
+    endtask
+    task compare_field(input bit memory_base, input [7:0] pos, input [31:0] rhs);
+        integer n;
+        reg [31:0] field;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={memory_base ? 8'h62 : 8'h52,8'd9,pos,8'hed};
+            ram[2]='h54; ram[3]=0;
+            ram[4]='hfedcba98; ram[5]='h76543210;
+            cpu.scratch[26]=memory_base ? 16 : ram[4];
+            cpu.scratch[27]=ram[5]; cpu.scratch[28]=rhs;
+            field=({ram[5],ram[4]}>>pos)&511;
+            flags={$signed(field)<$signed(rhs),field==rhs,1'b0,field<rhs};
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"CMPZV at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || cpu.nzvc!==flags || stores!=0 ||
+               loads!=(memory_base ? (pos>23 ? 2 : 1) : 0) || cpu.scratch[2]!==field)
+                $fatal(1,"CMPZV mem %b pos %d PC %h value %h expected %h flags %h expected %h",
+                       memory_base,pos,pc,cpu.scratch[2],field,cpu.nzvc,flags);
+        end
+    endtask
     task crossing_field;
         integer n;
         begin
@@ -453,6 +499,19 @@ module arithmetic_tb;
             compare_op('h93+(i<<5),j,'hff,'h0f);
         end
         $display("PASS BITB/W/L register and memory, carry preserved");
+        for(i=0;i<2;i=i+1) begin
+            compare_field(i[0],0,'h98);
+            compare_field(i[0],12,'hffffffff);
+            compare_field(i[0],28,'h101);
+        end
+        $display("PASS CMPZV register and memory, crossing fields and signed/unsigned flags");
+        for(i=0;i<6;i=i+1) begin
+            case_branch(8'h8f+(i/2)*32,i[0],9,4,4,1);
+            case_branch(8'h8f+(i/2)*32,i[0],9,5,9,1);
+            case_branch(8'h8f+(i/2)*32,i[0],4,4,8,0);
+            case_branch(8'h8f+(i/2)*32,i[0],10,4,0,0);
+        end
+        $display("PASS CASEB/W/L register and literal limits, selected and default paths");
         crossing_field();
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);

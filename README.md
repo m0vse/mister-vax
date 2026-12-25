@@ -490,7 +490,9 @@ JMP @(SP)+ handoff to C000. The bootstrap then fills all 128 vectors
 with C895 and sets SCBB to EE00. Its first CALLS enters C05E with a 64-byte
 stack frame including the argument count. The test follows the BBC at
 C0AC, indexed BITL at C0EB and BBCS at C0F7, checking bit 15 at C9D8
-when the branch reaches C110. This path has not yet exercised a real patch
+when the branch reaches C110. Later it checks the stack before and
+after the two-argument CALLS at E530, then follows the CASEB at E5EE
+to E6FB. This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
@@ -506,15 +508,21 @@ with register deferred and PC-relative deferred bases.
 The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every signed byte count
 (CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords
 (pp.440–443), register AOBLSS and AOBLEQ (pp.470–471), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
-EXTZV still needs the separate zero-width and full-width paths.
+CMPZV and EXTZV share the zero-extension path on pp.440–445.
+CMPZV tests compare nine-bit fields in registers and memory, including
+fields crossing into the next register or longword. Both instructions
+still need the separate zero-width and full-width paths. CASEB/W/L tests
+cover register and literal limits, table lookup, default dispatch and
+condition codes (pp.474–475).
 
 EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations
 clear all six status flags. PUSHR and CALLG share the register scan and
 use FLAG3 to choose their exit (CMT098 pp.488–497 and 509–511).
-The tested CALLG and RET path uses an aligned stack and a zero procedure
+The CALLG and RET test uses an aligned stack and a zero procedure
 mask (RET on pp.498–503). CALLS tests check aligned entry with a
 short literal argument count, PC-relative destination and R2–R11 saved
-(CMT098 pp.488–497). POPR follows pp.512–514. A separate test covers
+(CMT098 pp.488–497). RET restores the register mask, AP, FP and PC,
+then discards the count and three arguments (pp.498–503). POPR follows pp.512–514. A separate test covers
 sparse masks, bit 15, explicit SP restoration and preserved NZVC.
 SOBGEQ and SOBGTR support register indexes (pp.472–473).
 The packet routines also use TST and narrow clears (pp.208, 214).
