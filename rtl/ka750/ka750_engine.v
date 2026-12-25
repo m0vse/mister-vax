@@ -222,7 +222,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire ipr_supported = current_mode == 0 &&
                          (mfpr ? ((mdr>=8 && mdr<=13) || mdr == 32'h3e || mdr == 32'h38 || mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
-                          mtpr && (page_write || mdr == 32'h39 || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
+                          mtpr && (page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
                                    mdr == 32'h12 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
@@ -422,12 +422,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // of the current mode, translation state and instruction data size.
     wire read_physical = word[77:76]!=3 && word[24:20]==0;
     wire aligned_read = read_physical || word[24:20] == 5'h11 || word[24:20] == 5'h15;
-    wire aligned_write = word[24:20] == 5'h19;
+    // EK-KA750-TD-002 pp.2-135,2-137. WRITE.PHY bypasses
+    // translation and writes the unrotated PTE in a full CMI beat.
+    wire write_physical = word[77:76]!=3 && word[24:20]==8;
+    wire aligned_write = word[24:20] == 5'h19 || write_physical;
     wire aligned_access = aligned_read || aligned_write;
     wire read_modify = word[24:20] == 5'h14;
     wire [4:0] bus_op = aligned_write ? 5'h18 : aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
                         (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
-    wire probe = bus_op == 5'h1d || bus_op == 5'h1f;
+    wire probe = but_code==6'h1e && (bus_op == 5'h1d || bus_op == 5'h1e || bus_op == 5'h1f);
     // CMT098 pp.975–978 and EK-KA750-TD-002 table 2-1. The
     // unaligned trap saves the failing microaddress. Its handler emits
     // two explicit CMI references, restores VA, then retries without
@@ -443,7 +446,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire first_ref = split_active && (bus_op == 2 || bus_op == 12);
     wire second_ref = split_active && (bus_op == 6 || bus_op == 10);
     wire split_ref = first_ref || second_ref;
-    wire [4:0] port_op = suppress_bus ? 5'b0 : split_ref ?
+    // MM.GET.PTE uses READ.NOTRAP for both physical system and
+    // translated process table entries (CMT098 pp.997–999).
+    wire pte_read = bus_op==2 && !split_active;
+    wire [4:0] port_op = suppress_bus ? 5'b0 : pte_read ? 5'h10 : split_ref ?
                          (bus_op[3] ? 5'h18 : 5'h10) : bus_op;
     wire [63:0] pair = {memory_write_data,first_data};
     wire [31:0] assembled = pair[{1'b0,va[1:0],3'b0} +: 32];
@@ -457,24 +463,60 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 pp.440–443. Widths zero and 32 need separate paths.
     wire missing_field_path = (zero_field || insert_field) && !aligned_read && but_code == 6'h37 &&
                               (flow_mask[0] || (flow_mask[1] && !find_set && !insert_field));
-    assign unsupported = missing_field_path || (aligned_access && !read_physical && mme) ||
-                         (unsupported_memory && !needs_split) || ((probe || read_modify) && mme) || ((available || !stream_op) && !recognized);
-    wire mapped = mme && !read_physical && (bus_op == 5'h10 || bus_op == 5'h18);
+    wire missing_mapping = mme && (read_modify ||
+                           (aligned_access && !read_physical && !write_physical));
+    assign unsupported = missing_field_path || missing_mapping ||
+                         (unsupported_memory && !needs_split) || ((available || !stream_op) && !recognized);
+    wire mapped = mme && !read_physical && !write_physical && (pte_read || bus_op == 5'h10 || bus_op == 5'h18);
+    // Share the synchronous TB lookup. In mapped mode request only
+    // the XB word needed for the current decode. An issued CMI read
+    // keeps its physical address even if PC or MME changes.
+    wire [31:0] candidate;
+    wire fetch_needed = mme && stream_op && !available && !prefetch && !data_request;
+    wire lookup_data = mme && (probe || mapped) && (!stream_op || available);
     wire tb_ready, modified, trap;
+    wire [3:0] protection;
+    // EK-GA750-RM-001 ACV table 3. Reserved code 1 fails closed.
+    function automatic readable(input [3:0] prot, input [1:0] mode);
+        case(mode)
+            0: readable = prot>=2;
+            1: readable = prot>=4;
+            2: readable = prot==4 || prot>=8;
+            3: readable = prot==4 || prot>=12;
+        endcase
+    endfunction
     wire [1:0] hits, tag_fault;
     wire [2:0] data_fault;
     wire [23:0] physical;
     wire tb_write = commit && driven && word[30:25] == 6'h28;
     wire group = tbgdr[3] ? tbgdr[2] : replace_group;
     wire [1:0] update = clear_tb ? 2'b11 : tb_write ? {group,!group} : 2'b00;
-    ka750_tb_store translations(.clk(clk), .lookup(run && !parity_error && mapped && !commit && !trap),
-        .force_parity(tb_write && word[75:71] == 5'h1e), .disabled(tbgdr[1:0]),
-        .address(clear_tb ? tb_address : va), .update(update),
-        .rotated_pte(clear_tb ? 24'b0 : wbus[23:0]), .ready(tb_ready),
-        .hits(hits), .physical(physical), .modified(modified), .protection(),
-        .tag_fault(tag_fault), .data_fault(data_fault));
-    wire check_translation = run && !parity_error && mapped && tb_ready;
     wire [3:0] group_faults = {tag_fault, hits & {2{|data_fault}}};
+    function automatic writable(input [3:0] prot, input [1:0] mode);
+        case(mode)
+            0: writable = prot>=2 && prot[1:0]!=3;
+            1: writable = prot==4 || prot==5 || prot==8 || prot==9 || prot==12 || prot==13;
+            2: writable = prot==4 || prot==8 || prot==12;
+            3: writable = prot==4;
+        endcase
+    endfunction
+    wire fetch_result = fetch_needed && tb_ready;
+    wire hit = |hits;
+    wire need_write = !fetch_needed && (bus_op==5'h18 || bus_op==5'h1d || read_modify);
+    wire allowed = need_write ? writable(protection,current_mode) :
+                   readable(protection,probe && bus_op==5'h1e ? wbus[25:24] : current_mode);
+    wire fetch_bad = fetch_result && ((|group_faults) || &hits);
+    wire fetch_miss = fetch_result && !hit;
+    wire fetch_denied = fetch_result && hit && !allowed;
+    wire fetch_ok = fetch_result && hit && allowed && !fetch_bad;
+    ka750_tb_store translations(.clk(clk), .lookup(run && !parity_error &&
+        ((lookup_data && !commit && !trap) || (fetch_needed && !tb_ready))),
+        .force_parity(tb_write && word[75:71] == 5'h1e), .disabled(tbgdr[1:0]),
+        .address(clear_tb ? tb_address : fetch_needed ? candidate : va), .update(update),
+        .rotated_pte(clear_tb ? 24'b0 : wbus[23:0]), .ready(tb_ready),
+        .hits(hits), .physical(physical), .modified(modified), .protection(protection),
+        .tag_fault(tag_fault), .data_fault(data_fault));
+    wire check_translation = run && !parity_error && lookup_data && !probe && tb_ready;
     always @(posedge clk) begin
         if (reset || processor_init) begin
             mme <= 0;
@@ -508,14 +550,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // With mapping off no TB lookup is required. Keep the unaligned
     // request below parity and deferred bus errors in DC628 priority.
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
-        .modified(modified), .hits(unaligned ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(1'b0),
+        .modified(modified), .hits(unaligned ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed),
         .bus_error(mdr_fault && ms == 5'h12 && word[77:76] != 3),
-        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? 3'd1 : 3'd0), .select_xb(1'b0), .xb_active(2'b0),
-        .xb_bad_translation(2'b0), .xb_bus_error(2'b0), .xb_unaligned(2'b0),
-        .xb_missing(2'b0), .xb_denied(2'b0), .tb_miss(), .requests(requests));
+        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? 3'd1 : 3'd0), .select_xb(ms==5'h17), .xb_active({1'b0,fetch_result}),
+        .xb_bad_translation({1'b0,fetch_bad}), .xb_bus_error(2'b0), .xb_unaligned(2'b0),
+        .xb_missing({1'b0,fetch_miss}), .xb_denied({1'b0,fetch_denied}), .tb_miss(), .requests(requests));
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
-    assign trap = run && inhibit;
+    // BUT XB trap requests 19..22 are outside the data inhibit group.
+    assign trap = run && (inhibit || |requests[22:19]);
     always @(posedge clk) begin
         if (reset) begin
             split_active <= 0;
@@ -533,7 +576,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             end
         end
     end
-    wire execute_enable = run && recognized && !((probe || read_modify || (aligned_access && !read_physical)) && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
+    wire execute_enable = run && recognized && !missing_mapping && !inhibit &&
+                          (!lookup_data || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
@@ -552,7 +596,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             nxm <= 0;
         end else begin
             if (data_response) response_fault <= memory_fault || (second_ref && response_fault);
-            if (commit && bus_op == 5'h10) mdr_fault <= response_fault;
+            if (commit && (bus_op == 5'h10 || pte_read)) mdr_fault <= response_fault;
             else if (trap || (commit && (word[30:25] == 6'h27 || word[30:25] == 6'h2b ||
                      word[30:25] == 6'h2f || (word[30:25] == 6'h23 && driven)))) mdr_fault <= 0;
             if (data_response && memory_nxm) nxm <= 1;
@@ -565,10 +609,30 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // microword takes priority over starting a speculative fetch.
     assign memory_request = prefetch || data_request;
     assign memory_write = !prefetch && data_write;
-    assign memory_address = prefetch ? fetch_address : data_address;
+    reg [23:0] fetch_pa;
+    // MM.GET.PTE temporarily clears MME for the SPTE read. Do not
+    // prefetch the faulting virtual PC as a physical address while
+    // the miss handler owns the buffer. FLUSH XB restarts fetching.
+    reg xb_fault, but_xb_trap;
+    always @(posedge clk) begin
+        // DEFIN.MIC BUTXB branches on the latched trap class.
+        if(reset) but_xb_trap <= 0;
+        else if(trap) but_xb_trap <= |requests[22:19];
+        if(reset || load_pc) xb_fault <= 0;
+        else if(trap && (fetch_result || check_translation)) xb_fault <= 1;
+    end
+    reg translated_fetch;
+    always @(posedge clk) begin
+        if(reset) translated_fetch <= 0;
+        else if(!prefetch) begin
+            translated_fetch <= fetch_ok;
+            if(fetch_ok) fetch_pa <= physical;
+        end
+    end
+    assign memory_address = prefetch ? (translated_fetch ? {8'b0,fetch_pa} : fetch_address) : data_address;
     ka750_xb xb(.clk(clk), .reset(reset), .load_pc(load_pc), .new_pc(relative_pc ? pc + wbus : wbus),
         .consume(commit && stream_op), .bytes(bytes), .pc(pc),
-        .permit(run && !mme && !inhibit && !data_request && ((!word[24] && !split_ref) || (stream_op && !available))),
+        .candidate(candidate), .permit(run && !xb_fault && (fetch_ok || !mme) && !inhibit && !data_request && ((!word[24] && !split_ref) || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
     // IRDx entries without a load leave the operand latches alone.
@@ -578,10 +642,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire retire;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
-        .bus_op(port_op), .wctrl(split_ref || aligned_write ? 6'h2e : word[30:25]), .size(split_ref || aligned_access ? 2'd2 : dsize),
+        .bus_op(port_op), .wctrl(split_ref || aligned_write ? 6'h2e : word[30:25]), .size(split_ref || aligned_access || pte_read ? 2'd2 : dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
-        .va(split_ref ? {va[31:2],2'b0} : mapped ? {8'b0,physical} :
+        .va(split_ref ? {va[31:2],2'b0} : mapped ? {8'b0,physical[23:9],va[8:0]} :
             aligned_access ? {va[31:2],2'b0} : va),
         .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : wbus),
         .lanes(port_lanes), .driven(split_ref || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
@@ -597,13 +661,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // by the branch base at TBCK. Mapped probes require access checks.
     wire [1:0] rbs_status, rei_check;
     wire rbs_output = word[77:76]!=3 && (ms==5'h1c || ms==5'h1e);
+    // KA750 TD pp.2-135/136. PTE check samples the rotated WBUS
+    // image. A probe samples the stored translation without trapping.
+    wire pte_access = bus_op==5'h12 ? writable(wbus[7:4],current_mode) :
+                      readable(wbus[7:4],bus_op==5'h17 ? 2'b0 : current_mode);
+    wire pte_valid = pte_access && wbus[8];
+    wire page_cross = dsize==1 ? &va[8:0] : dsize==2 && &va[8:2] && |va[1:0];
+    wire [3:0] probe_status = {hit && allowed && !page_cross,modified && hit && allowed,hit,hit && allowed};
     assign branch_mask = but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
                          select_ipr ? {12'b0,current_mode} :
                          // IANDE.MIC p.967. DC630 validates the proposed PSL.
                          but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
                          mode_vector ? {11'b0,interrupt_stack,current_mode} :
                          but_code == 6'h0f ? {13'b0,fpd} :
-                         but_code == 6'h1e && probe && !mme ? 14'hf :
+                         but_code == 6'h20 ? {13'b0,but_xb_trap} :
+                         but_code == 6'h1e && (bus_op[4:1]==4'hb || bus_op==5'h12) ? {11'b0,pte_valid && wbus[3],pte_valid,pte_access} :
+                         but_code == 6'h1e && probe ? (mme ? {10'b0,probe_status} : 14'hf) :
                          but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h22 ? {13'b0,ir[2]} :
@@ -668,7 +741,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};
         // CMT098 0496/04DD save the previous MDR in Q on the same
         // edge that retires the pointer read. Publish data and fault together.
-        else if (commit && bus_op == 5'h10) mdr <= load_data;
+        else if (commit && (bus_op == 5'h10 || pte_read)) mdr <= load_data;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (commit && decode) rnum <= stream[11:8];

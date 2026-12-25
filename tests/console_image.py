@@ -426,7 +426,7 @@ def start_program(u):
         0x206: u(0x42f, 0x25, msrc=20, spw=2, size=2, rot=28, alp=0x3c0, data=30 << 3),
         0x42f: u(0, 0x2e, msrc=18, size=2, rot=22, alp=0x124, data=2, bus=0x18, but=4),
         0x125: u(0x4d0, 0x20, msrc=23, spw=3, rot=32, alp=0x164, size=3, data=0x36 << 3),
-        0x127: u(0x4d1, msrc=23, spw=3, size=2, alp=0x150, data=(54<<3)|4),
+        0x127: u(0x4d1, msrc=23, spw=3, rot=32, size=2, alp=0x150, data=(54<<3)|4),
         0x126: u(0x4d1, msrc=23, spw=3, rot=32, alp=0x150, size=3, data=0x33 << 3),
         # OS.ADD-READ.INC.4, including JMP @(SP)+ in block zero.
         0x12b: u(0x4d4, 0x25, msrc=18, spw=3, size=3, data=51<<3, alp=0x47),

@@ -2,7 +2,7 @@ module xb_tb;
     reg clk=0, reset=1, permit=0, load_pc=0, consume=0, ready=0;
     reg [31:0] new_pc, read_data;
     reg [2:0] bytes=4;
-    wire [31:0] pc, stream, location;
+    wire [31:0] pc, stream, location, candidate;
     wire request, available;
     ka750_xb xb(.*);
 

@@ -1,6 +1,7 @@
 """Synthetic CCS contents for the sequencer bench. No DEC ROM required."""
 import sys
 from ipr_image import ipr_program
+from mapping_image import mapping_program
 from pushr_image import pushr_program
 from move_string_image import move_string_program
 from insert_image import insert_program
@@ -168,6 +169,9 @@ def init_rows():
     program.update(insert_program(u))
     program.update(move_string_program(u))
     program.update(ipr_program(u))
+    mapped = mapping_program(u)
+    assert not program.keys() & mapped.keys(), program.keys() & mapped.keys()
+    program.update(mapped)
     for address, value in program.items():
         mark = ""
         if address == 0x17fd:

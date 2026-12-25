@@ -164,6 +164,8 @@ module ka750_flow #(
                 branch_mask[1:0] = {wbus[top_bit],equal_result};
             else if (word[57:48]==10'h010 && word[41:40]==2)
                 branch_mask[1:0] = {wbus[31] ^ ((mbus[31]==rbus[31]) && (mbus[31]!=wbus[31])),~|wbus};
+            else if (word[57:48]==10'h3f0 && word[63:58]==6'h0d)
+                branch_mask[1:0] = {wbus[31],~|wbus};
             else if (word[57:48]==10'h170)
                 branch_mask[0] = equal_result;
             else if (word[57:48]==10'h124)

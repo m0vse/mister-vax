@@ -511,9 +511,23 @@ on IRD1 and IRD1TST. Without this, a preceding MTPR leaves two in
 STEPC and the following TBIA misses process rows 68 through 127.
 The arithmetic bench seeds both groups with valid entries to detect
 that failure and tests all six page register writes. Reserved operand
-recovery and AST/PME side effects remain open. The disk run reaches
-MTPR #1,MAPEN at 001908A4, before the jump to virtual 80024EAD.
-Mapped instruction fetch and page walks are still required.
+recovery and AST/PME side effects remain open.
+
+MPRCHM.MIC pp.862,872 and MM.MIC pp.982,984,986–990,993–1000
+take the disk run through MAPEN at 001908A4 and JMP to 80024EAD.
+The processor walks the P0 and system tables using the XB and data
+microtrap handlers. The disk test checks the new stack pointer, the
+store to 800029A0 in simulated DDR3 and the updated system PTE.
+It reaches INSV at 80141008 after a JSB into mapped code.
+
+The independent mapping bench uses different instruction and data
+frames with delayed memory responses. It checks the physical address
+sequence, nested microstack returns, M-bit writeback and MOVL retry.
+Access controls follow EK-GA750-RM-001 ACV table 3 and the probe
+and PTE check vectors in EK-KA750-TD-002 pp.2-135–136. Mapped XB
+requests are issued on demand. Speculative mapped prefetch, MSRC XB
+miss recovery, mapped unaligned and read-modify cycles, general P0/P1
+writes and virtual memory exception recovery remain open.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

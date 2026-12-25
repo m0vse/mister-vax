@@ -1,0 +1,94 @@
+"""Synthetic mapped IRD1 exercising the MM.MIC branch and data paths."""
+
+
+def mapping_program(u):
+    def mid(dst, op=2, **kw):
+        kw.setdefault('size', 3)
+        return u(dst, op, **kw)
+
+    def save(dst, src, reg, op=2, **kw):
+        return mid(dst, op, msrc=src, rot=22, alp=0x124, spw=2, data=reg<<3, **kw)
+
+    def restore(dst, reg, op=0x25, **kw):
+        return mid(dst, op, rot=22, alp=0x3e4, data=reg<<3, **kw)
+
+    def length(dst, reg):
+        return mid(dst, msrc=27, alp=0x3f0, rot=13, data=reg<<3, size=2, but=45)
+
+    def index(dst, reg, but=0):
+        return mid(dst, 0x25, msrc=27, alp=0x3d0, rot=12, data=reg<<3, but=but)
+
+    def check(dst, bus):
+        return mid(dst, msrc=18, rot=17, alp=0x370, spw=2, data=14<<3, bus=bus, but=30)
+
+    return {
+        # MPRCHM.MIC pp.862,872. Enable, flush and resume IRD1.
+        0xdf8: mid(0xe91, 0x34, lit=1, rot=50, alp=0x370),
+        0xe91: mid(0xe94, 0x30, msrc=1, rot=14, alp=0x370, size=0),
+        0xe94: mid(0xe78, 0x24, msrc=26, rot=22, alp=0x124),
+        # MM.GET.BUT.PTE pp.984,993–995. Save VA and MDR, probe both
+        # sides of a page boundary, refill and retry the interrupted IRD1.
+        0x29: save(0x15fc, 27, 15, but=32),
+        0x15fd: mid(0x1781, 0x25, msrc=26, alp=0x10, data=54<<3),
+        0x1781: mid(0x165e, alp=0x364, bus=31, size=0, but=30),
+        0x165e: save(0x1620, 18, 38, but=11),
+        0x165f: save(0x1782, 18, 38, 0x22),
+        0x1782: mid(0x166e, alp=0x364, bus=31, size=0, but=30),
+        0x166e: mid(0x1620, alp=0x364, but=11),
+        0x1620: save(0x15d8, 27, 39, push=1, but=27),
+        0x1626: check(0x1634, 22),
+        0x1627: check(0x1634, 22),
+        0x1637: restore(0x1784, 39),
+        0x1784: restore(0x1785, 14, 0x28, msrc=27),
+        0x1785: restore(0x166f, 38, 0x23),
+        0x166f: mid(0x1783, 0x24, msrc=26, rot=22, alp=0x124),
+        0x1783: restore(0, 15, but=3),
+        # MM.READ.TBMISS pp.982,986,989–990. Return to the read
+        # with VA and MDR restored and the new page resident.
+        0x2a: save(0x1591, 27, 15),
+        0x1591: save(0x15c0, 18, 38, push=1, but=11),
+        0x1594: restore(0, 38, 0x23, but=2),
+        0x15c0: save(0x15d8, 27, 39, push=1, but=27),
+        0x15c6: check(0x15d4, 22),
+        0x15c7: check(0x15d4, 22),
+        0x15d7: restore(0x1770, 39, bus=23),
+        0x1770: restore(0x1611, 14, 0x28, msrc=27),
+        0x1611: restore(0x1610, 15, but=11),
+        0x1610: mid(3, 0x24, msrc=26, alp=0x24, data=54<<3, but=2),
+        # MM.WRITE.TBMISS pp.984,987–989. Write back M before
+        # installing the translation for a clean system page.
+        0x2b: save(0x15a1, 27, 15),
+        0x15a1: save(0x15e0, 18, 38, push=1, but=11),
+        0x15a4: restore(0, 38, 0x23, but=2),
+        0x15e0: save(0x15d8, 27, 39, push=1, but=27),
+        0x15e6: check(0x15f0, 18),
+        0x15f3: mid(0x176e, 42, msrc=18, lit=1, rot=50, alp=0x124, data=4, bus=8),
+        0x176e: mid(0x176f, 35, msrc=18, lit=1, rot=50, alp=0x124, data=4),
+        0x176f: mid(0x1607, msrc=18, spw=2, data=14<<3, rot=17, alp=0x370),
+        0x1607: restore(0x1770, 39, bus=23),
+        0x15f7: restore(0x1770, 39, bus=23),
+        # MM.GET.PTE pp.996–1000. Base PROM path without PCS redirects.
+        0x15da: length(0x15c1, 45),
+        0x15c3: index(0x1786, 44),
+        0x1786: mid(0x1787, 0x34, lit=1, rot=50, alp=0x370),
+        0x1787: mid(0x1788, 0x30, rot=22, alp=0x370),
+        0x1788: mid(0x1789, 0x25, lit=1, msrc=27, rot=48, alp=0x138, data=3),
+        0x1789: mid(0x178a, alp=0x364, bus=2),
+        0x178a: mid(6, 0x30, rot=57, alp=0x370, but=2),
+        0x15d8: length(0x15d1, 41),
+        0x15d9: length(0x15e1, 43),
+        0x15d3: index(0x15f8, 40, 27),
+        0x15e1: index(0x15f8, 42, 27),
+        0x15fa: restore(0x167c, 54, 2, size=0, bus=30, but=30),
+        0x167c: save(0x178d, 27, 14, bus=31),
+        0x178d: length(0x1609, 45),
+        0x160b: index(0x178e, 44),
+        0x178e: mid(0x178f, alp=0x364, bus=0),
+        0x178f: restore(0x1790, 14),
+        0x1790: mid(0x1791, msrc=18, rot=17, alp=0x370, spw=2, data=14<<3),
+        0x1791: check(0x169c, 23),
+        0x169f: restore(0x167f, 14, 0x28, msrc=27, bus=31),
+        0x167f: mid(0x178b, 0x25, lit=1, msrc=27, rot=48, alp=0x138, data=3, bus=31),
+        0x178b: mid(0x178c, bus=2, alp=0x364),
+        0x178c: mid(7, msrc=18, spw=2, data=14<<3, rot=17, alp=0x370, but=2),
+    }

@@ -63,6 +63,10 @@ module ka750_literal(
             6'h07: shifter = field_pair[{1'b0,field_length[4:0]} +: 32];
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
             6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
+            // DEFIN.MIC XZ.PTX, XZ.VPN and RL.MM.PTE.
+            6'h0c: shifter = {9'b0,mbus[29:7]};
+            6'h0d: shifter = {11'b0,mbus[29:9]};
+            6'h11: shifter = {mbus[22:0],mbus[31:23]};
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};
@@ -124,7 +128,9 @@ module ka750_literal(
         wbus = 0;
         // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
         // VF.FFS isolates the least set bit with (-field) AND field.
-        if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h16) begin
+        if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h0d) begin
+            driven = 1; wbus = shifter - rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h16) begin
             driven = 1; wbus = -rbus;
         end else if (format_code == 0 && word[57:48] == 10'h1e0 && rotate==6'h39) begin
             driven = 1; wbus = sx;

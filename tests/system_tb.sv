@@ -1021,6 +1021,34 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                             while(!(dut.cpu.native && dut.cpu.commit && pc==entry+4)) tick();
                             if(dut.cpu.stream[23:0]!==24'h3801da || dut.cpu.mme!==0)
                                 $fatal(1,"expected MTPR #1,MAPEN with mapping off");
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h80024ead)) tick();
+                            if(dut.cpu.mme!==1 || dut.cpu.stream[7:0]!==8'hd0)
+                                $fatal(1,"missing mapped MOVL at %h",pc);
+                            $display("PASS MAPEN and JMP through process and system translations");
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h80024eb4)) tick();
+                            tick();
+                            if(dut.cpu.scratch[38]!=='h801c8400)
+                                $fatal(1,"mapped stack load %h",dut.cpu.scratch[38]);
+                            begin : check_mapped_store
+                                reg [31:0] pte,pa;
+                                // MOVL to 800029A0. Compute its frame from the
+                                // guest's system table independently of the TB.
+                                pte=ram[(sbr+'h50)>>3][31:0];
+                                pa={8'b0,pte[14:0],9'h1a0};
+                                if(pte[31]!==1 || pte[26]!==0 || pa>='h200000)
+                                    $fatal(1,"unexpected initial SPTE %h",pte);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80024ebf)) tick();
+                                tick();
+                                if(ram[(sbr+'h50)>>3][31:0]!==(pte|32'h04000000) ||
+                                   ram[pa>>3][31:0]!==32'h090580c0)
+                                    $fatal(1,"mapped write at %h PTE %h data %h",
+                                           pa,ram[(sbr+'h50)>>3][31:0],ram[pa>>3][31:0]);
+                                $display("PASS mapped MOVL to 800029A0 PA %h with SPTE modified",pa);
+                            end
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h80141008)) tick();
+                            if(dut.cpu.scratch[38]!=='h801c83ec || dut.cpu.stream[7:0]!==8'hf0)
+                                $fatal(1,"mapped JSB stack or INSV fetch");
+                            $display("PASS mapped JSB to 80140FDC and instruction fetch through 80141008");
                         end
                     end
                 end

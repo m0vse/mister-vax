@@ -9,6 +9,7 @@ module ka750_xb(
     output wire [31:0] stream,
     output wire available,
     output reg request,
+    output wire [31:0] candidate,
     output reg [31:0] location,
     input wire ready,
     input wire [31:0] read_data
@@ -21,6 +22,7 @@ module ka750_xb(
     wire [2:0] end_offset = {1'b0,pc[1:0]} + bytes;
     assign available = valid[sel] && (end_offset <= 4 || valid[!sel]);
     wire [31:0] base = {pc[31:2],2'b00};
+    assign candidate = valid[sel] ? base + 4 : base;
     reg destination;
     always @(posedge clk) begin
         if (reset) begin
@@ -56,7 +58,7 @@ module ka750_xb(
                 if (active && permit && !request && !(&valid)) begin
                     request <= 1;
                     discard <= 0;
-                    location <= valid[sel] ? base + 4 : base;
+                    location <= candidate;
                     destination <= valid[sel] ? !sel : sel;
                 end
             end
