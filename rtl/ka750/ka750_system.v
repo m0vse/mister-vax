@@ -78,7 +78,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [7:0] rx_data;
     wire [31:0] va, memory_address, memory_write_data, memory_read_data;
     wire [3:0] memory_lanes, caer;
-    wire memory_request, memory_write, memory_ready, memory_fault;
+    wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm;
     wire force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
         .clk(clk), .reset(restarting), .rx(rx), .take(rx_take), .valid(rx_valid),
@@ -99,7 +99,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
         .memory_read_data(memory_read_data), .memory_lanes(memory_lanes),
-        .memory_ready(memory_ready), .memory_fault(memory_fault),
+        .memory_ready(memory_ready), .memory_fault(memory_fault), .memory_nxm(ram_nxm),
         .clear_cache(clear_cache), .va(va), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .force_parity(force_parity),
         .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(), .ir(), .osr(),
@@ -141,7 +141,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
         .installed_bytes(installed_bytes), .request(ram_request), .writing(memory_write),
         .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
-        .ready(ram_ready), .read_data(ram_data), .fault(ram_fault),
+        .ready(ram_ready), .read_data(ram_data), .fault(ram_fault), .nxm(ram_nxm),
         .clear_cache(clear_cache), .clear_address(va[23:0]), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .force_parity(force_parity),
         .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),

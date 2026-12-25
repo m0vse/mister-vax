@@ -13,7 +13,7 @@ module ka750_main_memory(
     input wire caer_write,
     input wire [3:0] caer_in,
     output wire [3:0] caer,
-    output wire ready, fault,
+    output wire ready, fault, nxm,
     output wire [31:0] read_data,
     output wire DDRAM_CLK,
     input wire DDRAM_BUSY,
@@ -31,7 +31,8 @@ module ka750_main_memory(
     wire [31:0] cmi_read_data, cmi_write_data;
     wire invalid = |address[1:0] || |address[31:24] ||
         (!(writing && cache_write_only) && {1'b0,address[23:2],2'b11} >= installed_bytes);
-    assign fault = parity_fault || cmi_fault ||
+    assign fault = parity_fault || nxm;
+    assign nxm = cmi_fault ||
         (request && invalid && !reset && !cpu_reset && !clear_cache);
     ka750_cached_port port(.clk(clk), .reset(reset || cpu_reset),
         .clear_cache(clear_cache), .clear_address(clear_address),

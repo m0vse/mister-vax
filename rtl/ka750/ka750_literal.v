@@ -92,8 +92,10 @@ module ka750_literal(
     wire mr_sub = format_code == 0 && word[57:50] == 0;
     wire xm_sub = format_code == 0 && word[57:50] == 8'h50 && !word[63];
     wire ms_sub = word[57:50] == 8'h40;
-    wire [31:0] lhs = mr_sub || xm_sub || ms_sub ? mbus : d;
-    wire [31:0] rhs = mr_sub || xm_sub ? rbus : shifter;
+    wire qr_sub = format_code==0 && word[57:48]==10'h3b0;
+    wire rq_sub = format_code==0 && word[57:48]==10'h380;
+    wire [31:0] lhs = qr_sub ? q : rq_sub ? rbus : mr_sub || xm_sub || ms_sub ? mbus : d;
+    wire [31:0] rhs = qr_sub ? rbus : rq_sub ? q : mr_sub || xm_sub ? rbus : shifter;
     assign signed_sub_cc = word[41:40] == 0 ?
         { $signed(lhs[7:0]) < $signed(rhs[7:0]), lhs[7:0] == rhs[7:0] } :
         word[41:40] == 1 ?
@@ -120,10 +122,8 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:50] == 8'h4c && rotate==6'h16) begin
             // CHAR.MIC p.568 converts a negative length difference to a fill count.
             driven = 1; wbus = -mbus;
-        end else if (format_code == 0 && word[57:48]==10'h380 && source==6'h36) begin
-            // MNEG uses zero minus Q. MTPR CADR also subtracts
-            // one to branch on the complement of the disable bit.
-            driven = 1; wbus = -q - carry_in;
+        end else if (rq_sub || qr_sub) begin
+            driven = 1; wbus = lhs - rhs - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h200) begin
             driven = 1; wbus = d - rbus;
         end else if (format_code == 0 && word[57:48] == 10'h210) begin

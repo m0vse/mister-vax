@@ -103,7 +103,7 @@ module init_tb #(parameter CACHED=0);
     wire caer_write, force_parity;
     integer hits=0, reads=0, writes=0;
     generate if (CACHED) begin : cached
-        ka750_main_memory main_ram(.clk(clk), .reset(reset), .cpu_reset(1'b0),
+        ka750_main_memory main_ram(.nxm(), .clk(clk), .reset(reset), .cpu_reset(1'b0),
             .lanes(memory_lanes), .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
             .cache_disabled(cache_disabled), .cache_write_only(cache_write_only),
             .force_parity(force_parity), .clear_cache(clear_cache), .clear_address(va[23:0]),
@@ -213,7 +213,7 @@ module init_tb #(parameter CACHED=0);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
         .memscr(32'b0),
         .patch_lookup(), .patch_redirect(1'b0), .patch_slices(80'b0),
-        .ird_count(), .*);
+        .memory_nxm(memory_fault), .ird_count(), .*);
 
     reg seed=0, probe=0;
     reg [31:0] test_address=0;

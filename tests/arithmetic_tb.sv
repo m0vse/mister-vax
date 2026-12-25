@@ -16,7 +16,7 @@ module arithmetic_tb;
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
-        .memory_fault(1'b0), .memory_read_data(ram[memory_address[4:2]]),
+        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(ram[memory_address[4:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .memory_lanes(lanes), .memory_write_data(payload),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
@@ -256,6 +256,36 @@ module arithmetic_tb;
                cpu.scratch[26]!==a || cpu.scratch[27]!==b || ram[4]!==b || cpu.nzvc!==flags)
                 $fatal(1,"CMP %h mem %b %h %h NZVC %h expected %h PC %h",
                        op,memory_rhs,a,b,cpu.nzvc,flags,pc);
+        end
+    endtask
+    task acb_register(input [7:0] opcode, input [31:0] index,step,limit);
+        integer n,bits;
+        reg [31:0] mask,result;
+        reg taken,overflow;
+        reg signed [31:0] signed_result,signed_limit;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={24'h535251,opcode}; // ACBx R1,R2,R3,+2
+            ram[2]=2; ram[3]=0;
+            cpu.scratch[25]=limit; cpu.scratch[26]=step; cpu.scratch[27]=index;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            bits=opcode=='h9d ? 8 : opcode=='h3d ? 16 : 32;
+            mask='1; mask=mask>>(32-bits);
+            result=(index&~mask)|((index+step)&mask);
+            signed_result=result<<(32-bits);
+            signed_limit=limit<<(32-bits);
+            taken=step[bits-1] ? signed_result>=signed_limit : signed_result<=signed_limit;
+            overflow=index[bits-1]==step[bits-1] && index[bits-1]!=result[bits-1];
+            for(n=0;n<80 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error) $fatal(1,"ACB at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(taken ? 14 : 12) || cpu.scratch[27]!==result ||
+               cpu.nzvc!=={signed_result[31],signed_result==0,overflow,1'b1})
+                $fatal(1,"ACB %h %h + %h limit %h PC %h R3 %h flags %h",
+                       opcode,index,step,limit,pc,cpu.scratch[27],cpu.nzvc);
         end
     endtask
     task add_branch(input [7:0] op, input [31:0] index,limit);
@@ -904,7 +934,7 @@ module arithmetic_tb;
             cpu.scratch[26]=value;
             enter('h81e); tick(); enter('h817);
             cpu.cache_disabled=1;
-            cpu.tb_error=1; cpu.bus_error=1;
+            cpu.tb_error=1; cpu.bus_error=1; cpu.nxm=1;
             for(n=0;n<3000 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1 || cpu.present!==1)
                     $fatal(1,"MTPR %h at %h",ipr,address);
@@ -916,12 +946,28 @@ module arithmetic_tb;
                 tick();
             end
             if(address!=='h310 || pc!==9 || stores!=0 || loads!=0 ||
+               cpu.nxm!==(ipr=='h26 ? ~value[3] : 1'b1) ||
                resets!=(ipr=='h37 ? 800 : 0) ||
                clears!=((ipr=='h25 && !value[0]) ? 1024 : 0) ||
                cpu.cache_disabled!==(ipr=='h25 ? value[0] : 1'b1) ||
                {cpu.bus_error,cpu.tb_error}!==(ipr=='h26 ? ~value[3:2] : 2'b11))
                 $fatal(1,"MTPR %h value %h address %h clears %d disable %b errors %b",ipr,value,
                        address,clears,cpu.cache_disabled,{cpu.bus_error,cpu.tb_error});
+        end
+    endtask
+    task read_mapen;
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='h005038db; ram[2]=0; ram[3]=0;
+            cpu.scratch[24]='1;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<80 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported) $fatal(1,"MAPEN at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || cpu.scratch[24]!==0)
+                $fatal(1,"MFPR MAPEN PC %h R0 %h",pc,cpu.scratch[24]);
         end
     endtask
     task read_sid;
@@ -1021,6 +1067,17 @@ module arithmetic_tb;
         widen('h98,0); widen('h98,'h80); widen('h98,'h7f);
         widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
         widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
+        acb_register('hf1,2,3,5);
+        acb_register('hf1,2,4,5);
+        acb_register('hf1,2,-4,-3);
+        acb_register('hf1,2,-4,-1);
+        acb_register('hf1,'h7fffffff,1,0);
+        acb_register('hf1,'h80000000,-1,0);
+        acb_register('h9d,'h123400ff,1,0);
+        acb_register('h9d,127,1,0);
+        acb_register('h3d,'h12348000,-1,0);
+        acb_register('h3d,0,'hffff,1);
+        $display("PASS ACBB/W/L signed limit, step direction, overflow and carry");
         divide_cases();
         multiply_cases();
         for(i=0;i<2;i=i+1) begin
@@ -1098,6 +1155,7 @@ module arithmetic_tb;
         $display("PASS MNEG, ROTL and indexed deferred TSTL/MOVL");
         physical_vector();
         rollback();
+        read_mapen();
         read_sid();
         cache_ipr('h37,0);
         $display("PASS MTPR IORESET 400 iterations, 800 IOINIT cycles");

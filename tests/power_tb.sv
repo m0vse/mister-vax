@@ -35,7 +35,7 @@ module power_tb;
         .clk(clk), .reset(reset), .advance(advance), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0),
         .panel_locked(1'b0), .aclo(aclo), .tx(tx), .rx_valid(1'b0), .rx_data(8'b0),
-        .memory_fault(parity_fault), .caer(caer), .caer_write(caer_write),
+        .memory_nxm(1'b0), .memory_fault(parity_fault), .caer(caer), .caer_write(caer_write),
         .force_parity(force_parity), .memory_lanes(memory_lanes),
         .memscr(32'b0), .tu58_data(32'h00800000), .ird_count(),
         .prefetch(prefetch), .ir(ir), .osr(osr), .memory_request(memory_request), .memory_write(memory_write),
@@ -399,7 +399,7 @@ module power_tb;
                     vectors=vectors+1;
                 end
                 if (address == 'h17d4) begin
-                    if (memscar !== (reads ? 4 : 8) || wbus !== (reads ? 'h0d000000 : 'h08000000))
+                    if (cpu.nxm!==0 || memscar !== (reads ? 4 : 8) || wbus !== (reads ? 'h0d000000 : 'h08000000))
                         $fatal(1,"MEMSCR %h = %h",memscar,wbus);
                     reads=reads+1;
                 end

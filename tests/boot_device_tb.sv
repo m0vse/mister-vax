@@ -43,7 +43,7 @@ module boot_device_tb;
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0),
         .va(va), .prefetch(prefetch), .cache_disabled(cache_disabled),
-        .memory_ready(ready), .memory_fault(1'b0),
+        .memory_ready(ready), .memory_nxm(1'b0), .memory_fault(1'b0),
         .memory_read_data(walking ? result : memory_address==base ? {header,16'h1234} : 32'hfeedface),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .pc(pc), .address(address), .fpd_offset(fpd_offset), .commit(commit),

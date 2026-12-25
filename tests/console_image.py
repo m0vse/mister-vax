@@ -413,6 +413,16 @@ def start_program(u):
         0x0a: u(0x3f9, msrc=18, alp=0xa0, size=3, data=2, but=4),
         0x4e: u(0x3f9, msrc=18, alp=0x20, size=3, data=(51<<3)|2, but=4),
         # AOBLSS and AOBLEQ with a register index.
+        # Register-index ACB. Hold the word displacement in D through
+        # the index update and both signed comparisons.
+        0x39f: u(0x28c, msrc=23, rot=32, alp=0x166, data=(54<<3)|4, size=1, but=34),
+        0x28c: u(0x754, msrc=18, spw=2, alp=16, data=(51<<3)|2, size=3),
+        0x28d: u(0x754, msrc=18, spw=1, alp=16, data=(51<<3)|1, size=3),
+        0x754: u(0x755, msrc=18, rot=22, alp=0x124, size=3, but=45),
+        0x755: u(0x751, alp=0x3b0, data=51<<3, size=3, but=45),
+        0x757: u(0x751, alp=0x380, data=51<<3, size=3, but=45),
+        0x751: u(0x722, 0x2c, alp=0x224, data=54<<3),
+        0x753: u(0, alp=0x364, but=4),
         0x3a1: u(0x75e, msrc=23, rot=32, alp=0x166, data=(54<<3)|4, but=0x24),
         0x75f: u(0x756, spw=2, data=(51<<3)|2, rot=0x39, alp=0x3c0, size=3),
         0x756: u(0x740, msrc=18, data=51<<3, size=3, but=0x35),

@@ -14,7 +14,7 @@ module ddram_tb #(parameter CACHED=0);
     reg [3:0] lanes=15;
     reg disabled=1;
     generate if (CACHED) begin : cached
-        ka750_main_memory dut(.clear_cache(1'b0), .clear_address(24'b0),
+        ka750_main_memory dut(.nxm(), .clear_cache(1'b0), .clear_address(24'b0),
             .cache_disabled(disabled), .cache_write_only(1'b0), .force_parity(1'b0),
             .caer_write(1'b0), .caer_in(4'b0), .caer(), .*);
     end else begin : direct

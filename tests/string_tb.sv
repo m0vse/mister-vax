@@ -18,7 +18,7 @@ module string_tb;
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
-        .memory_fault(1'b0), .memory_read_data(ram[memory_address[8:2]]),
+        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(ram[memory_address[8:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .memory_write_data(payload), .memory_lanes(lanes),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error), .unsupported(unsupported));

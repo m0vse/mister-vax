@@ -99,7 +99,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     reg absent_controller=0;
     wire [31:0] opcode_pc = dut.cpu.pcback - 32'd2;
     integer machine_checks=0, map_writes=0;
-    reg unibus_fault=0;
+    integer ub_probes=0;
     always @(posedge clk) if(!reset && LOAD_PCS) begin
         if(opcode_pc=='h54de && wr && !busy) begin
             if(location[20:0]!==('h2000+(zero_words>>1)) || payload!==0 ||
@@ -114,14 +114,26 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             checked_words<=checked_words+1;
         end
         if(dut.memory_request && dut.map_selected && dut.memory_ready) begin
-            if(!dut.memory_write || dut.memory_write_data!==0 || dut.memory_lanes!==15 ||
-               dut.memory_address!==('hf30800+4*map_writes) || rd || wr || dut.memory_fault)
+            // After the clear, the DU driver maps two pages for DMA.
+            if(!dut.memory_write || dut.memory_lanes!==15 || rd || wr || dut.memory_fault ||
+               (map_writes<496 ? (dut.memory_write_data!==0 ||
+                dut.memory_address!==('hf30800+4*map_writes)) :
+                (dut.memory_address!==('hf30fb8+4*(map_writes-496)) ||
+                 dut.memory_write_data!==(32'h80000004+(map_writes-496)))))
                 $fatal(1,"UBA MAP write %d address %h data %h",map_writes,
                        dut.memory_address,dut.memory_write_data);
             map_writes<=map_writes+1;
         end
-        if(dut.memory_request && dut.memory_fault && dut.memory_address=='hfc0000)
-            unibus_fault<=1;
+        if(dut.memory_request && dut.memory_fault && pc=='h4854) begin
+            if(dut.memory_address!==('hfc0000+ub_probes*2048) || dut.memory_write)
+                $fatal(1,"UNIBUS probe %d at %h",ub_probes,dut.memory_address);
+            ub_probes<=ub_probes+1;
+        end
+        if(pc=='h488c && dut.cpu.native && dut.cpu.commit) begin
+            if(!dut.cpu.bus_error || ram['h85cc>>3][63:32]!==('hfc0000+(ub_probes-1)*2048) ||
+               ram['h85e8>>3][31:0]!==8)
+                $fatal(1,"UNIBUS probe VA %h BER %h",ram['h85cc>>3],ram['h85e8>>3]);
+        end
         if(dut.memory_request && dut.memory_address=='hf22000 && dut.memory_fault)
             absent_controller<=1;
         // Slot zero also reaches this handler by a normal branch.
@@ -129,7 +141,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             if(dut.cpu.scratch[38]!=='h85bc || !dut.cpu.bus_error ||
                ram['h85bc>>3][63:32]!==40 || ram['h85c0>>3][31:0]!==2 ||
                ram['h85c4>>3][63:32]!==('hf22000+machine_checks*'h2000) ||
-               ram['h85c8>>3][31:0]!=='h5424 || ram['h85e4>>3][63:32]!==8 ||
+               ram['h85c8>>3][31:0]!=='h5424 || ram['h85e0>>3]!==64'h00000008_00000008 ||
                ram['h85e8>>3]!=={machine_checks==0 ? 32'h041e0000 : 32'h041f0000,32'h5421})
                 $fatal(1,"VMB machine check frame for slot %d",machine_checks+1);
             machine_checks<=machine_checks+1;
@@ -690,13 +702,25 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $display("PASS VMB device vector, DIVL2 slot 8 and UBA setup before I/O reset");
                 while(!(pc=='h482d && dut.cpu.native && dut.cpu.commit)) tick();
                 if(map_writes!==496) $fatal(1,"VMB cleared %d MAP entries",map_writes);
-                while(!(pc=='h488c && dut.cpu.native && dut.cpu.commit)) tick();
-                if(!unibus_fault || !dut.cpu.bus_error || ram['h85cc>>3][63:32]!=='hfc0000)
-                    $fatal(1,"UNIBUS probe frame %h",ram['h85cc>>3]);
-                while(!(pc=='h4854 && dut.cpu.native && dut.cpu.commit)) tick();
-                if(dut.cpu.bus_error || dut.cpu.scratch[38]!=='h85f8)
-                    $fatal(1,"UNIBUS probe recovery SP %h",dut.cpu.scratch[38]);
-                $display("PASS VMB I/O reset, 496 UI750 MAP clears and FC0000 probe recovery");
+                while(!(pc=='h40e7 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(ub_probes!=121 || dut.cpu.bus_error || dut.cpu.nxm || dut.cpu.scratch[38]!=='h8600)
+                    $fatal(1,"UNIBUS probe count %d SP %h",ub_probes,dut.cpu.scratch[38]);
+                $display("PASS VMB I/O reset, 496 UI750 MAP clears and 121 NXM probes");
+                while(!(pc=='h80e && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[24]!=='h5ac || dut.cpu.scratch[25]!=='h260 ||
+                   dut.cpu.scratch[38]!=='h85d0 || dut.cpu.stream[15:0]!=='h38db)
+                    $fatal(1,"VMB CALLG driver entry");
+                while(!(pc=='h811 && dut.cpu.native && dut.cpu.commit)) tick();
+                tick();
+                if(dut.cpu.scratch[24]!==0) $fatal(1,"driver MAPEN %h",dut.cpu.scratch[24]);
+                $display("PASS VMB driver CALLG at 080C and MFPR MAPEN");
+                // CLRW (Rn) at 088E starts controller initialization.
+                // Check the CPU request before an adapter responds.
+                while(!(dut.memory_request && dut.memory_address=='hfff468)) tick();
+                if(map_writes!=498 || pc!=='h890 || !dut.memory_write || dut.memory_lanes!==3 ||
+                   dut.memory_write_data[15:0]!==0)
+                    $fatal(1,"UDA IP request PC %h lanes %b data %h",pc,dut.memory_lanes,dut.memory_write_data);
+                $display("PASS original VMB driver issued UDA initialization at FFF468");
             end
             $finish;
         end

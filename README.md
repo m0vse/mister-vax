@@ -381,8 +381,21 @@ master. Buffered paths, purge, arbitration and device CSRs remain open.
 MTPR IORESET uses the uninterrupted path on CMT098 pp.862 and 871.
 The public arithmetic test checks 400 iterations with two IOINIT cycles
 each. The local CON03 bench checks that VMB clears 496 entries in
-order without DDR accesses, probes FC0000 and returns via its handler
-at 488C. The remaining 16 entries correspond to the I/O page.
+order without DDR accesses. The remaining 16 entries correspond to
+the I/O page. VMB probes 121 addresses from FC0000 through FFC000
+in steps of 0800. Each absent read sets BER bit 3 in the frame at
+SP+24 hex. VMB tests this bit at 489E to distinguish missing memory
+from other errors. Writing MCESR bit 3 clears BER (EK-KA750-TD-002
+pp.33,214,227,229 and CHARTS.MIC CMIERR). This covers read timeouts.
+Write errors, lost errors and ECC status are still open.
+
+The scan uses register-index ACBL. The synthetic tests cover ACBB,
+ACBW and ACBL in both directions and check overflow and preserved
+carry (CONTRL.MIC pp.468–469). VMB calls the DU driver at 080C.
+The driver reads MAPEN (MPRCHM.MIC pp.878,883), maps physical frames
+4 and 5 at F30FB8 and F30FBC, then issues a zero word write to FFF468
+at PC 088E. The cartridge test stops at that request. It does not yet
+require a controller response or disk transfer.
 
 
 ### TU58 transport
