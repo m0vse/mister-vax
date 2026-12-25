@@ -276,17 +276,21 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                         ((mode_offset==8 || mode_offset==10 || mode_offset==11) && (native ? stream[11:8] : stream[3:0])!=15);
     wire address_op = stream[7:1]==7'h07 || stream[7:0]==8'h0b || stream[7:1]==7'h0b || stream[7:0]==8'hfa ||
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
+    // IANDE.MIC pp.971–972. Only FD fetches a second opcode.
+    wire reserved_op = stream[7:1]==7'h7f || stream[7:0]==8'h57 ||
+                       stream[7:0]==8'h59 || stream[7:1]==7'h2d || stream[7:0]==8'h77;
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
                                ((stream[7:0]==8'h4e || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
                                ((stream[7:0]==8'h50 || stream[7:0]==8'h70) && mode_offset==3) ||
                                (stream[7:0]==8'h7d && (mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
-                               stream[7:0]==8'h02 || stream[7:0]==8'hfd ||
+                               stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
                                (address_op && (address_mode || mode_offset==13)) ||
                                (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
-                               ((stream[7:0] == 8'h9c || stream[7:0] == 8'hdb ||
+                               (stream[7:0]==8'h9c && mov_source) ||
+                               ((stream[7:0] == 8'hdb ||
                                  bit_opcode(stream[7:0])) && direct_source) ||
                                ((stream[7:0]==8'h2f || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:0] == 8'h27 || stream[7:1] == 7'h1c || stream[7:0] == 8'h3a || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:0] == 8'hea || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
@@ -311,7 +315,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              (mtpr && (ird_count == 1 || register_operand ||
                                        mode_offset == 2 || mode_offset == 3)) ||
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
-                             (rotl && (second_source ? mov_source : write1_mode || mode_offset==13)) ||
+                             (rotl && (second_source ? mov_source : mov_dest || mode_offset==13)) ||
                              ((move || negate || narrow) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
                       but_code==7 && insert_field ? (mode_offset>=4 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15)) :
@@ -442,6 +446,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0]==8'h06 ? 11'h3a0 :
                            stream[7:0]==8'h07 ? 11'h3a8 :
                            stream[7:0]==8'h02 ? 11'h3b8 :
+                           stream[7:0]==8'h03 ? 11'h308 :
+                           stream[7:0]==8'hfc ? 11'h2c8 :
+                           reserved_op ? 11'h3b0 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
                            stream[7:0]==8'h70 ? {7'h18,mode_offset} :
                            stream[7:0]==8'h50 ? {7'h16,mode_offset} :
@@ -859,15 +866,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     initial for (slot=0;slot<56;slot=slot+1) scratch[slot]=32'b0;
     wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
     reg [3:0] rnum;
-    wire [3:0] rbs_data, rbs_register;
-    ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit), .fetch(decode),
-        .clear_pointer(rs==6'h37), .ms(word[77:76]==3 ? 5'b0 : ms),
-        .rnum(rnum), .size(register_size), .status(rbs_status), .value(rbs_data),
-        .restored_register(rbs_register));
     wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} :
                         (rs == 6'h33 || rs == 6'h31) ? {2'b01,rnum} :
                         (rs == 6'h3f || (quad && rs==6'h3d)) ? {2'b01,rnum+4'd1} :
                         rs == 6'h32 ? {2'b10,rnum} : rs;
+    // SPA §2.4.2.1 (EK-GA750-RM-001 p.310) records the RAM-R
+    // address. Implicit stack pushes select SP even when RNUM still
+    // contains an earlier operand's specifier.
+    wire [3:0] rbs_data, rbs_register;
+    ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit), .fetch(decode),
+        .clear_pointer(rs==6'h37), .ms(word[77:76]==3 ? 5'b0 : ms),
+        .rnum(r_addr[3:0]), .size(register_size), .status(rbs_status), .value(rbs_data),
+        .restored_register(rbs_register));
     wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 6'd0;
     wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 6'd0;
     // CHAR.MIC pp.545,554–555. Save the instruction address before

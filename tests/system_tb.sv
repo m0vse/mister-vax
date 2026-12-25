@@ -1559,13 +1559,20 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     while(!(dut.cpu.commit && address=='hfa5 && pc=='h800105a3)) tick();
                                     if(wbus[3]!==1 || dut.cpu.va!=='h7ffdd7e9)
                                         $fatal(1,"TSTB read intent %h VA %h",wbus,dut.cpu.va);
-                                    while(!(dut.cpu.commit && address=='hfa4 && pc=='h8001fbd9)) tick();
-                                    if(wbus[3]!==1 || dut.cpu.va!==0 || dut.cpu.scratch[11]!==1)
-                                        $fatal(1,"CMPL access violation %h VA %h error %h",wbus,dut.cpu.va,dut.cpu.scratch[11]);
-                                    while(!(dut.cpu.commit && address=='hec9 && pc=='h7ffee046)) tick();
-                                    if(wbus!=='h36 || dut.cpu.mdr!=='h8000fe08)
-                                        $fatal(1,"CHMK after access violation %h handler %h",wbus,dut.cpu.mdr);
-                                    $display("PASS VMS TSTB translation fault, CMPL length fault and CHMK service 36");
+                                    // The second PUSHAL crosses into an invalid stack page.
+                                    // Replay must undo the SP decrement before saving ESP.
+                                    while(!(dut.cpu.commit && address=='hf04 && pc=='h8001fbfe)) tick();
+                                    if(wbus!=='h7ffe9600 || dut.cpu.rnum!==14 || dut.cpu.scratch[38]!=='h7ffe95fc)
+                                        $fatal(1,"PUSHAL rollback R%d %h SP %h",dut.cpu.rnum,wbus,dut.cpu.scratch[38]);
+                                    while(!(dut.cpu.commit && address=='hfe9 && pc=='h8001fbfb)) tick();
+                                    if(wbus!=='h7ffe9600) $fatal(1,"retried PUSHAL ESP %h",wbus);
+                                    while(!(dut.cpu.commit && address=='h42f && pc=='h8001fbfe)) tick();
+                                    if(dut.cpu.va!=='h7ffe95fc || wbus!=='h8001fbbf)
+                                        $fatal(1,"PUSHAL retry %h at %h",wbus,dut.cpu.va);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h8001fbd7 && dut.cpu.current_mode==0)) tick();
+                                    if(dut.cpu.scratch[36]!=='h7ffe9690 || dut.cpu.scratch[37]!=='h7ffe7db0)
+                                        $fatal(1,"CALLG AP %h FP %h",dut.cpu.scratch[36],dut.cpu.scratch[37]);
+                                    $display("PASS VMS TSTB translation fault, PUSHAL rollback, REI and CALLG argument list");
                                 end
                             end
                         end

@@ -230,20 +230,20 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 174 entries. Local tests and the VMS boot together
-observed all 174 dispatch and reach another native dispatch without
+specifier found 176 entries. Local tests and the VMS boot together
+observed all 176 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 74 remaining single-byte opcodes at this checkpoint are listed
+The 72 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 43 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
-03 08–0A 20–26 2A–2B 2E 34–37 3B
+08–0A 20–26 2A–2B 2E 34–37 3B
 40–4D 4F 51–56 58 5C–5F 60–6F 71–76
-B8–B9 D9 EB F8–F9 FC
+B8–B9 D9 EB F8–F9
 ```
 
 The next program at 204 executes MOVL R5,R6, MOVL #42,R7 (decimal),
@@ -526,12 +526,22 @@ CMT098's location index (pp.1401–1402) places MS.NOP at 0300
 (line 20914, p.506) and the FD entry at 03C0 (line 39205, p.964).
 Older local scans with NOP at 03C0 must be corrected before adding FD.
 
+MISQUE.MIC pp.506,536,538 sends BPT to SCBB+2C and XFC to SCBB+14.
+IANDE.MIC pp.951,953,971–972 sends reserved single-byte slots and FE/FF
+directly to SCBB+10. CI checks the PC and PSL on the stack and execution
+of a HALT at the handler. Before the implicit SP fix, VMS executed
+FF FE C4 03 at 8000FDD4 and vectored to 8013F1A0. The old fault path
+reinitialized the UDA with ring 3DD24 and read 12 KiB of bugcheck code
+from LBN 246 (hex). A local run compared all bytes at physical 1ABA78.
+The normal boot regression checks the argument list that avoids this
+failure.
+
 Without WCS, FD dispatches to the reserved instruction handler
 (SCBB+10). The disk test checks that SYSBOOT catches MOVG and
 MOVH at 54C6 and 54D0 and returns from both via REI with SP restored.
 Include pp.915, 951, 953, 964 and 966–969. CI covers all 256 second
 bytes through fault entry, interrupt-stack REI and invalid PSL checks.
-Other return modes and interrupt restart are unverified. Include
+Interrupt restart coverage is incomplete. Include
 pp.1094 and 1111 for indexed MOVAB and deferred ADDL3 through 6C8A.
 With INTLOG.MIC pp.231–232, the disk test checks DIVL3 R5,R2,R3 at
 5FF4. With CMT098 pp.1096–1097 and 1111 it also verifies the indexed
@@ -698,8 +708,14 @@ read. The read intent survives the page-table walk. MM.MIC pp.982–983,
 CI faults MOVL and ADDL2 on the same missing page, checking the
 second walk on modify, error codes 0 and 4 and the absence of PTE
 or operand writes. A P0 length violation instead stacks codes 1 and 5.
-The local disk test reaches TSTB at VA 7FFDD7E9, a CMPL length fault
-at VA zero and a subsequent CHMK service 36.
+The local disk test reaches TSTB at VA 7FFDD7E9. A later PUSHAL
+at 8001FBFB faults at 7FFE95FC. SPA §2.4.2.1 (EK-GA750-RM-001 p.310)
+records the RAM-R address on PUSH, so the implicit stack decrement
+backs up R14 even with a PC-relative source (CMT098 pp.212,958).
+REI restores ESP 7FFE9600 and the retry stores 8001FBBF at 7FFE95FC.
+CALLG at 80009407 then loads AP 7FFE9690 from the original argument
+list. Using the specifier register instead shifted the arguments by
+four bytes and provoked an access violation comparing through a null AP.
 
 The VMS interrupt path executes indexed SUBW2 at 8000D21F. It returns
 to kernel mode before CVTLF R7,R7 at 8001ED04. The CPU uses OS.RED,

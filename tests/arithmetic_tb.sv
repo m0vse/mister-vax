@@ -1174,7 +1174,27 @@ module arithmetic_tb;
                 $fatal(1,"indexed store %b PC %h cc %h pointer %h",store,pc,cpu.nzvc,ram[4]);
         end
     endtask
-    task unary_or_rotate(input [7:0] op, input bit mem, input [31:0] value);
+    task rotate_memory_count(input [7:0] amount);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // ROTL 4(AP),#1,R1. Only the low byte of the count is read.
+            ram[0]='h44440000; ram[1]='h0104ac9c; ram[2]='h51;
+            ram[4]={24'habcdef,amount};
+            cpu.scratch[36]=12; cpu.scratch[25]=0;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"ROTL count at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || stores!=0 || loads!=1 ||
+               cpu.scratch[25]!==(32'd1 << amount[4:0]) ||
+               cpu.nzvc!=={&amount[4:0],3'b001})
+                $fatal(1,"ROTL count %h PC %h data %h NZVC %h",amount,pc,cpu.scratch[25],cpu.nzvc);
+        end
+    endtask
+    task unary_or_rotate(input [7:0] op, input bit mem, input [31:0] value, input bit post=0);
         integer n, width;
         reg [31:0] mask, result, expected;
         reg [3:0] flags;
@@ -1182,8 +1202,8 @@ module arithmetic_tb;
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
             if(op==8'h9c) begin
-                ram[1]={mem ? 8'ha3 : 8'h54,8'h52,8'd21,op};
-                ram[2]=mem ? 4 : 0;
+                ram[1]={post ? 8'h83 : mem ? 8'ha3 : 8'h54,8'h52,8'd21,op};
+                ram[2]=(mem && !post) ? 4 : 0;
                 result={value[10:0],value[31:11]};
                 flags={result[31],~|result,2'b01};
                 expected=result;
@@ -1197,7 +1217,7 @@ module arithmetic_tb;
                 flags=op[4] ? {result[width-1],~|result,2'b01} : {result[width-1],~|result,result==(32'd1<<(width-1)),|result};
             end
             ram[3]=0; ram[4]='h76543210;
-            cpu.scratch[26]=value; cpu.scratch[27]=12; cpu.scratch[28]=ram[4];
+            cpu.scratch[26]=value; cpu.scratch[27]=post ? 16 : 12; cpu.scratch[28]=ram[4];
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=15;
             for(n=0;n<100 && address!=='h310;n=n+1) begin
@@ -1205,7 +1225,7 @@ module arithmetic_tb;
                     $fatal(1,"MCOM/MNEG/ROTL at %h",address);
                 tick();
             end
-            if(address!=='h310 || pc!==(9+mem+(op==8'h9c)) || cpu.nzvc!==flags ||
+            if(address!=='h310 || pc!==(9+(mem && !post)+(op==8'h9c)) || (post && cpu.scratch[27]!==20) || cpu.nzvc!==flags ||
                (mem ? ram[4] : cpu.scratch[28])!==expected || loads!=0 || stores!=mem)
                 $fatal(1,"op %h mem %b src %h got %h cc %h want %h cc %h",
                        op,mem,value,mem ? ram[4] : cpu.scratch[28],cpu.nzvc,expected,flags);
@@ -1579,6 +1599,34 @@ module arithmetic_tb;
             if(address!=='heec || cpu.mdr!==ram[4] || loads!=1 || stores!=0 || cpu.va!==19)
                 $fatal(1,"READ.PHY at %h MDR %h VA %h",address,cpu.mdr,cpu.va);
             $display("PASS physical SCB vector read with mapping enabled");
+        end
+    endtask
+    task push_fault;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // PUSHAL -63(PC) leaves a PC specifier in RNUM, but the
+            // stack decrement at 206 must back up R14 (PCALL caller).
+            ram[0]='h44440000; ram[1]='h00c1afdf; ram[2]=0;
+            ram[4]='h12345678;
+            cpu.scratch[38]=20; cpu.scratch[39]='hbeef;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<80 && address!=='h42f;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"PUSHAL at %h",address);
+                tick();
+            end
+            if(address!=='h42f || cpu.scratch[38]!==16 || cpu.va!==16)
+                $fatal(1,"PUSHAL VA %h SP %h",cpu.va,cpu.scratch[38]);
+            // Abort the write and run the ordinary fault rollback.
+            enter('hed0);
+            for(n=0;n<12 && address!=='hf75;n=n+1) begin
+                if(!commit || parity_error || unsupported) $fatal(1,"stack rollback at %h",address);
+                tick();
+            end
+            if(address!=='hf75 || cpu.scratch[38]!==20 || cpu.rnum!==14 ||
+               cpu.scratch[39]!=='hbeef || ram[4]!=='h12345678 || stores!=0)
+                $fatal(1,"PUSHAL rollback SP %h register %d stores %d",cpu.scratch[38],cpu.rnum,stores);
+            $display("PASS PUSHAL write fault restores implicit SP and leaves PC slot untouched");
         end
     endtask
     task rollback;
@@ -2177,6 +2225,10 @@ module arithmetic_tb;
         $display("PASS JSB (R2) and RSB through the stack");
         auto_address('h7e,-8); auto_address('h7e,8);
         auto_address('hde,-4); auto_address('h9e,1); auto_address('h3e,2); auto_address('hde,4);
+        rotate_memory_count(5); rotate_memory_count('hff);
+        unary_or_rotate('h9c,1,'h81234567,1);
+        $display("PASS ROTL through autoincrement destination");
+        push_fault();
         push_address('h9f); push_address('h3f); push_address('hdf);
         push_address('h7f); push_address('h3f,1); push_address('h7f,1);
         $display("PASS PUSHAB/W/L/Q relative and deferred stack writes");

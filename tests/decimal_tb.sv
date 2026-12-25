@@ -261,6 +261,32 @@ module decimal_tb;
                 $fatal(1,"op %h literal %h R2 %h R3 %h",opcode,value,cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
+    task opcode_fault(input [7:0] op, input [7:0] vector);
+        integer entries;
+        begin
+            reset=1; tick(); reset=0; entries=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]={24'h03c4fe,op};
+            ram[vector>>2]=128;
+            cpu.scratch[14]=0; cpu.scratch[38]=384;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=9;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"fault opcode %h at %h",op,address);
+                if(commit && address=='hecd) begin
+                    entries=entries+1;
+                    if(cpu.va!==vector || cpu.pcback!==6 || pc!==6)
+                        $fatal(1,"opcode %h vector %h PC %h",op,cpu.va,pc);
+                end
+                tick();
+            end
+            if(entries!=1 || address!=='h310 || pc!==130 ||
+               cpu.scratch[38]!==376 || ram[94]!==4 || ram[95]!==9)
+                $fatal(1,"opcode %h PC %h SP %h saved PC/PSL %h %h",
+                       op,pc,cpu.scratch[38],ram[94],ram[95]);
+        end
+    endtask
     task fd_without_wcs(input [7:0] second);
         begin
             reset=1; tick(); reset=0;
@@ -680,6 +706,11 @@ module decimal_tb;
         indexed_decrement();
         deferred_add();
         $display("PASS interrupt stack REI, illegal IPL and MBZ rejection, indexed MOVAB, deferred ADDL3");
+        opcode_fault('h03,'h2c); opcode_fault('hfc,'h14);
+        opcode_fault('hfe,'h10); opcode_fault('hff,'h10);
+        opcode_fault('h57,'h10); opcode_fault('h59,'h10); opcode_fault('h5a,'h10);
+        opcode_fault('h5b,'h10); opcode_fault('h77,'h10);
+        $display("PASS BPT, XFC, FE/FF and reserved opcode vectors and fault frames");
         for(j=0;j<256;j=j+1) fd_without_wcs(j);
         $display("PASS all FD second bytes enter reserved instruction fault without WCS");
         for(j=0;j<64;j=j+1) begin
