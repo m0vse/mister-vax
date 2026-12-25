@@ -561,6 +561,28 @@ module arithmetic_tb;
                 $fatal(1,"AOB %h index %h limit %h PC %h flags %h",op,index,limit,pc,cpu.nzvc);
         end
     endtask
+    task indexed_case(input [7:0] op, input integer scale, input bit hit);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // CASE 7-2*scale(PC)[R3],#5,#5. Selector at 16, table at 11.
+            // Index 5 reads the displacement at 21, a miss skips to 23.
+            ram[0]='h44440000;
+            ram[1]={8'(7-2*scale),8'hcf,8'h43,op};
+            ram[2]=scale==4 ? 'h000505ff : 'h00050500; ram[3]=0;
+            ram[4]=hit ? 10 : 11; ram[5]='h00000d00; ram[6]=0;
+            cpu.scratch[27]=2;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported || !cpu.present)
+                    $fatal(1,"indexed CASE %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(hit ? 26 : 25) || cpu.nzvc!==(hit ? 4 : 0) ||
+               stores!=0 || loads!=(hit ? 2 : 1) || cpu.scratch[27]!==2)
+                $fatal(1,"indexed CASE %h hit %b PC %h flags %h loads %d",op,hit,pc,cpu.nzvc,loads);
+        end
+    endtask
     task case_branch(input [7:0] op, input bit reg_limit, input [31:0] selector, limit,
                      input [3:0] flags, input bit taken);
         integer n;
@@ -958,26 +980,45 @@ module arithmetic_tb;
                 tick();
             end
             if(address!=='h310 || pc!==11 || cpu.nzvc!==(expected==pos+size ? 4 : 0) ||
-               stores!=0 || loads!=(memory_base ? (pos+size>32 ? 2 : 1) : 0) ||
+               stores!=0 || loads!=(memory_base && size!=0 ? (pos+size>32 ? 2 : 1) : 0) ||
                cpu.scratch[28]!==expected)
                 $fatal(1,"find bit %b mem %b pos %d size %d PC %h got %h expected %h flags %h",
                        clear_bit,memory_base,pos,size,pc,cpu.scratch[28],expected,cpu.nzvc);
         end
     endtask
-    task compare_field(input bit sign_extend, input bit memory_base, input [7:0] pos, input [31:0] rhs);
+    task oversized_field(input [7:0] op);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={8'h62,8'd33,8'd0,op};
+            ram[2]='h54; ram[3]=0;
+            cpu.scratch[26]=16; cpu.scratch[28]='hfeedface;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='hff8;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"oversized field %h at %h",op,address);
+                tick();
+            end
+            if(address!=='hff8 || stores!=0 || loads!=0 || cpu.scratch[28]!=='hfeedface)
+                $fatal(1,"field %h failed to fault before data access",op);
+        end
+    endtask
+    task compare_field(input [7:0] width,input bit sign_extend, input bit memory_base, input [7:0] pos, input [31:0] rhs);
         integer n;
         reg [31:0] field;
         reg [3:0] flags;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]={memory_base ? 8'h62 : 8'h52,8'd9,pos,sign_extend ? 8'hec : 8'hed};
+            ram[1]={memory_base ? 8'h62 : 8'h52,width,pos,sign_extend ? 8'hec : 8'hed};
             ram[2]='h54; ram[3]=0;
             ram[4]='hfedcba98; ram[5]='h76543210;
             cpu.scratch[26]=memory_base ? 16 : ram[4];
             cpu.scratch[27]=ram[5]; cpu.scratch[28]=rhs;
-            field=({ram[5],ram[4]}>>pos)&511;
-            if(sign_extend) field[31:9]={23{field[8]}};
+            field=({ram[5],ram[4]}>>pos);
+            field=field<<(32-width);
+            if(sign_extend) field=$signed(field)>>>(32-width);
+            else field=field>>(32-width);
             flags={$signed(field)<$signed(rhs),field==rhs,1'b0,field<rhs};
             enter('h81e); tick(); enter('h817);
             for(n=0;n<150 && address!=='h310;n=n+1) begin
@@ -985,7 +1026,7 @@ module arithmetic_tb;
                 tick();
             end
             if(address!=='h310 || pc!==11 || cpu.nzvc!==flags || stores!=0 ||
-               loads!=(memory_base ? (pos>23 ? 2 : 1) : 0) || cpu.scratch[2]!==field)
+               loads!=(memory_base && width!=0 ? (pos+width>32 ? 2 : 1) : 0) || cpu.scratch[2]!==field)
                 $fatal(1,"field compare mem %b pos %d PC %h value %h expected %h flags %h expected %h",
                        memory_base,pos,pc,cpu.scratch[2],field,cpu.nzvc,flags);
         end
@@ -1005,13 +1046,13 @@ module arithmetic_tb;
                 $fatal(1,"CLRL @12(AP) PC %h data %h",pc,ram[4]);
         end
     endtask
-    task signed_extract(input bit mem, input integer pos,width,input [63:0] bits, input bit indexed=0);
+    task signed_extract(input bit mem, input integer pos,width,input [63:0] bits, input bit indexed=0, input bit unsigned_field=0);
         integer n;
         reg [31:0] expected;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]={mem ? 8'h62 : 8'h52,width[7:0],pos[7:0],8'hee};
+            ram[1]={mem ? 8'h62 : 8'h52,width[7:0],pos[7:0],unsigned_field ? 8'hef : 8'hee};
             ram[2]='h54; ram[3]=0;
             {ram[5],ram[4]}=bits;
             cpu.scratch[26]=mem ? 16 : bits[31:0]; cpu.scratch[27]=bits[63:32];
@@ -1027,10 +1068,11 @@ module arithmetic_tb;
                 tick();
             end
             expected=bits>>pos;
-            expected=$signed(expected << (32-width)) >>> (32-width);
+            if(unsigned_field) expected=(expected << (32-width)) >> (32-width);
+            else expected=$signed(expected << (32-width)) >>> (32-width);
             if(address!=='h310 || pc!==(indexed ? 13 : 11) || cpu.scratch[28]!==expected ||
                cpu.nzvc!=={expected[31],expected==0,2'b01} || stores!=0 ||
-               loads!==(mem ? (pos+width>32 ? 2 : 1) : 0))
+               loads!==(mem && width!=0 ? (pos+width>32 ? 2 : 1) : 0))
                 $fatal(1,"EXTV mem=%b pos=%d width=%d result %h expected %h flags %h",
                        mem,pos,width,cpu.scratch[28],expected,cpu.nzvc);
         end
@@ -2313,16 +2355,33 @@ module arithmetic_tb;
             find_first(i[0],12,7,'h7000f);
             find_first(i[0],28,9,64'h12_00000001);
             find_first(i[0],28,9,64'h20_00000001);
-            compare_field(0,i[0],0,'h98);
-            compare_field(0,i[0],12,'hffffffff);
-            compare_field(0,i[0],28,'h101);
-            compare_field(1,i[0],0,'h98);
-            compare_field(1,i[0],12,0);
-            compare_field(1,i[0],28,'hffffff0f);
-            compare_field(1,i[0],29,'h7fffffff);
+            for(j=0;j<=32;j=j+1) begin
+                compare_field(j,0,i[0],13,0);
+                compare_field(j,1,i[0],13,'hffffffff);
+                signed_extract(i[0],13,j,64'h0123456789abcdef);
+                signed_extract(i[0],13,j,64'h0123456789abcdef,0,1);
+                find_first(i[0],13,j,64'h0123456789abcdef);
+                find_first(i[0],13,j,64'h0123456789abcdef,1);
+            end
+            compare_field(0,0,i[0],0,0);
+            compare_field(0,1,i[0],12,1);
+            compare_field(32,0,i[0],0,'hfedcba98);
+            compare_field(32,1,i[0],0,0);
+            compare_field(32,0,i[0],12,0);
+            compare_field(32,1,i[0],12,'h210fedcb);
+            compare_field(9,0,i[0],0,'h98);
+            compare_field(9,0,i[0],12,'hffffffff);
+            compare_field(9,0,i[0],28,'h101);
+            compare_field(9,1,i[0],0,'h98);
+            compare_field(9,1,i[0],12,0);
+            compare_field(9,1,i[0],28,'hffffff0f);
+            compare_field(9,1,i[0],29,'h7fffffff);
         end
+        for(i='hea;i<='hef;i=i+1) oversized_field(i[7:0]);
+        $display("PASS six field operations at widths 0 through 32 and reserved operand at 33");
         $display("PASS CLRQ, MOVQ, FFS, FFC, CMPV and CMPZV register and memory, crossing fields and signed/unsigned flags");
         for(i=0;i<6;i=i+1) begin
+            indexed_case(8'h8f+(i/2)*32,1<<(i/2),i[0]);
             case_branch(8'h8f+(i/2)*32,i[0],9,4,4,1);
             case_branch(8'h8f+(i/2)*32,i[0],9,5,9,1);
             case_branch(8'h8f+(i/2)*32,i[0],4,4,8,0);
@@ -2407,6 +2466,9 @@ module arithmetic_tb;
             signed_extract(i[0],9,22,64'h40000200);
             signed_extract(i[0],9,22,64'h3ffffe00);
             signed_extract(i[0],9,22,0);
+            signed_extract(i[0],0,0,64'h12345678);
+            signed_extract(i[0],0,32,64'hfedcba98);
+            signed_extract(i[0],15,32,64'h12345678fedcba98);
             signed_extract(i[0],31,1,64'h80000000);
             signed_extract(i[0],28,20,64'h1234fedcba987654);
             signed_extract(i[0],28,20,64'hfedc123456789abc);

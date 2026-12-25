@@ -256,6 +256,14 @@ an unset clock, a tick between samples, six failed attempts and wrap.
 The clock retains state through CPU reset while the FPGA remains
 configured. Reloading the FPGA loses the time.
 
+The arithmetic bench sweeps widths 0–32 with register and memory
+bases for FFS, FFC, CMPV, CMPZV, EXTV and EXTZV. CMT098 VIELD.MIC
+p.442 dispatches zero width through OS.VADD without fetching the
+field. At width 33 the bench checks entry to the reserved operand
+handler before data access. CASEB/W/L tests include a PC-relative
+indexed selector at each scale, both taking the final table entry
+and skipping the table (pp.474–475 and 1092–1095).
+
 The arithmetic bench checks SBWC (INTLOG p.218) with both values of
 the incoming borrow and with register, aligned and split destinations.
 FFC (VIELD pp.438–439) shares the FFS extraction path and isolates
