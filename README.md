@@ -871,15 +871,22 @@ headers and reaches OPCOM. The UART reports operator _OPA0: initializing
 `DUA0:[SYS0.][SYSMGR]OPERATOR.LOG;1`. This local run uses a private
 disk copy and the recovered control words with supplemental CRC restart
 logic. The public CI tests exercise the relevant instruction paths
-independently of VMS. With idle time accelerated, entering the date and
-selecting DUA1: mounted the read-only VAXVMS047A distribution and
-answered both cluster setup questions with N. The installer then
-reported `Restoring library saveset.` Two earlier DCL warnings about
-directory syntax and parameter delimiters remain unresolved. With a
-different bootstrap and clock, SIMH's 750 model reached the first
-cluster question on a separate copy without those warnings.
-Installation and startup through a login prompt remain unverified. The restore is
-separate from the bounded, normal-clock `VMS_COPY` regression above.
+independently of VMS.
+
+The local V4.6 installation simulation booted a private copy of the
+restored REQUIRED saveset on DUA0: with the VAXVMS047A distribution
+read-only on DUA1:. After the two date prompts, the UART supplied
+`DUA1:` and answered N to both cluster questions. The split-page
+condition-code fix removed the earlier DCL DIRECT and PARMDEL warnings.
+The installer restored the library and optional savesets and printed
+`%BACKUP-I-STARTVERIFY` for each. At cycle 2,639,403,951 it reached
+`Enter new password for account SYSTEM:` at PC 8012944F. The bench
+stopped before entering credentials.
+
+That run accelerated timer ticks in the VMS idle loop. It is separate
+from the bounded, normal-clock `VMS_COPY` regression above. Completing
+installation, rebooting to a login prompt and reproducing these results
+on MiSTer remain unverified.
 
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
