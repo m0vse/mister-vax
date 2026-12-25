@@ -321,7 +321,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire update_bit = |ir[2:1];
     // OS.VADD (CMT098 pp.1108–1109) uses byte increments for bit
     // bases and a longword increment for a deferred pointer.
-    wire bit_base = register_operand || mode_offset==7 || mode_offset==5 || mode_offset==9 ||
+    wire bit_base = register_operand || mode_offset==2 || mode_offset==7 || mode_offset==5 || mode_offset==9 ||
                     ((mode_offset==1 || mode_offset==4 || mode_offset==6 || mode_offset==8 ||
                       mode_offset==10 || mode_offset==11 || mode_offset==13) && stream[3:0]!=15);
     wire invalid_bit = bit_branch && osr[7:4]==5 && but_code == 6'h28 && ms == 18 && |mdr[31:5];

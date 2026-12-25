@@ -353,6 +353,9 @@ def start_program(u):
         0x10d: u(0x400, msrc=18, spw=3, data=51<<3, alp=0x47, but=7, push=1, size=3),
         0x401: u(0x4bb, 0x23, rot=22, alp=0x3e4, size=3, data=0x198),
         0x40b: u(0x4be, 0x25, rot=22, alp=0x3e4, size=3, data=0x198),
+        # OS.VADD immediate (OSR.MIC pp.1108–1109).
+        0x132: u(0x4d8, msrc=26, spw=2, rot=22, alp=0x124, size=3),
+        0x4d8: u(0x4d5, msrc=23, alp=0x364, size=3, data=4),
         0x405: u(0x4bc, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
         0x404: u(0x40e, 0x23, msrc=20, rot=28, alp=0x3c0, spw=2, data=51<<3, size=3),
         0x406: u(0x40e, 0x23, msrc=23, rot=32, alp=0x150, data=51<<3),

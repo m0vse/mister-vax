@@ -28,7 +28,7 @@ module arithmetic_tb;
         if(cpu.trap && cpu.vector_bits==1) read_traps<=read_traps+1;
         if(cpu.trap && cpu.vector_bits==5) write_traps<=write_traps+1;
         if(memory_ready && !memory_write && !cpu.prefetch) begin
-            if(memory_address!==16+loads*4) $fatal(1,"read address %h",memory_address);
+            if(memory_address!==((cpu.bit_branch && cpu.osr==8'h8f) ? 4 : 16+loads*4)) $fatal(1,"read address %h",memory_address);
             loads<=loads+1;
         end
     end
@@ -38,7 +38,7 @@ module arithmetic_tb;
                payload[7:0]!==ram[4][7:0] || (cpu.ir=='hf7 && payload[15:8]!==ram[4][15:8])))
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
-            if(memory_address!==(cpu.ir==8'h7d ? 24 :
+            if(memory_address!==(cpu.bit_branch && cpu.osr==8'h8f ? 4 : cpu.ir==8'h7d ? 24 :
                 ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && (cpu.osr==8'h9e || cpu.osr[6:5]!=0)) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
@@ -1874,6 +1874,27 @@ module arithmetic_tb;
                 $fatal(1,"indexed position %h PC %h data %h expected %h",op,pc,cpu.scratch[28],expected);
         end
     endtask
+    task inline_bit_branch(input [7:0] op,input bit value);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // OS.VADD records PC=7 before consuming the inline byte.
+            ram[0]='h44440000; ram[1]={value ? 8'hac : 8'ha8,16'h8f02,op};
+            ram[2]=2; ram[3]=0;
+            expected=ram[1];
+            if(op[2:1]!=0) expected[26]=op[2:1]==1 || op==8'he6;
+            enter('h81e); tick(); enter('h817); cpu.nzvc='h9;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"inline bit %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(op[0]!=value ? 13 : 11) || loads!=1 ||
+               stores!=(op[2:1]!=0) || ram[1]!==expected || cpu.nzvc!==9)
+                $fatal(1,"inline %h value %b PC %h data %h expected %h CC %h",op,value,pc,ram[1],expected,cpu.nzvc);
+        end
+    endtask
     task indexed_bit_branch(input [7:0] op,input bit value);
         integer n;
         reg [31:0] expected;
@@ -3197,6 +3218,11 @@ module arithmetic_tb;
         // (R4)[R3],(R2)[R3]
         memory_mtpr('h436443da,'h62,11);
         $display("PASS MTPR memory value and PC-relative or indexed IPR number");
+        for(i='he0;i<='he7;i=i+1) begin
+            inline_bit_branch(i[7:0],0);
+            inline_bit_branch(i[7:0],1);
+        end
+        $display("PASS inline bit branch with byte base in instruction stream");
         deferred_widen();
         $display("PASS MOVZWL through autoincrement deferred SP");
         indexed_widen('h3c,'h8081); indexed_widen('h9a,'h81);
