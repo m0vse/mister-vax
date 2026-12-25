@@ -742,6 +742,32 @@ module arithmetic_tb;
                 $fatal(1,"deferred MOVZWL PC %h data %h SP %h",pc,ram[4],cpu.scratch[38]);
         end
     endtask
+    task indexed_increment_source(input [7:0] op, input integer width, input [31:0] expected);
+        integer n,indirect;
+        begin
+            for(indirect=0;indirect<2;indirect=indirect+1) begin
+                reset=1; tick(); reset=0; stores=0; loads=0;
+                // MOVx (R6)+[R1],R0 or MOVx @(SP)+[R1],R0.
+                ram[0]='h44440000; ram[1]={8'h50,indirect==1 ? 8'h9e : 8'h86,8'h41,op};
+                ram[2]=0; ram[3]=0;
+                ram[4]=indirect==1 ? 20-width : 32'h89abcdef; ram[5]='h89abcdef;
+                cpu.scratch[24]='h12345678; cpu.scratch[25]=1;
+                cpu.scratch[30]=16-width; cpu.scratch[38]=16;
+                enter('h81e); tick(); enter('h817); cpu.nzvc=7;
+                for(n=0;n<100 && address!=='h310;n=n+1) begin
+                    if(unsupported || parity_error || !cpu.present)
+                        $fatal(1,"indexed increment %h at %h",op,address);
+                    tick();
+                end
+                if(address!=='h310 || pc!==10 || stores!==0 || loads!==1+indirect ||
+                   cpu.scratch[24]!==expected || cpu.scratch[25]!==1 || cpu.nzvc!==9 ||
+                   cpu.scratch[30]!==(indirect==1 ? 16-width : 16) ||
+                   cpu.scratch[38]!==(indirect==1 ? 20 : 16))
+                    $fatal(1,"indexed increment %h indirect %d PC %h result %h R6 %h SP %h CC %h",
+                           op,indirect,pc,cpu.scratch[24],cpu.scratch[30],cpu.scratch[38],cpu.nzvc);
+            end
+        end
+    endtask
     task indexed_widen(input [7:0] opcode, input [31:0] expected);
         integer n;
         begin
@@ -3105,6 +3131,10 @@ module arithmetic_tb;
         directory_op('h620409ef,11,0,5);
         directory_op('h620418ef,11,15,1);
         $display("PASS EXTZV memory fields at byte and bit offsets");
+        indexed_increment_source('h90,1,'h123456ef);
+        indexed_increment_source('hb0,2,'h1234cdef);
+        indexed_increment_source('hd0,4,'h89abcdef);
+        $display("PASS MOVB/W/L indexed autoincrement and deferred autoincrement sources");
         deferred_widen();
         $display("PASS MOVZWL through autoincrement deferred SP");
         indexed_widen('h3c,'h8081); indexed_widen('h9a,'h81);

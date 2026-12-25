@@ -261,10 +261,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.WRT1 saves the scaled index before LOD BRA replaces OSR.
     // CMT098 pp.1096–1097,1111. Register, literal and nested indexes
     // cannot serve as bases. PC immediate has a separate exception path.
-    // OS.BOA-WRT1 and OS.BOA-WRT2 share base modes (pp.1096–1099).
+    // OS.BOA and its write tables share base modes (pp.1094–1100).
     // LOD BRA selects the table in NEXT, independently of the opcode.
-    wire indexed_table = osr[7:4]==4 && (word[13:0]==14'h410 || word[13:0]==14'h420 ||
-                                            word[13:0]==14'h430);
+    wire indexed_table = osr[7:4]==4 && (word[13:0]==14'h400 || word[13:0]==14'h410 ||
+                                            word[13:0]==14'h420 || word[13:0]==14'h430);
     wire indexed_base = mode_offset==1 || (mode_offset>=4 && mode_offset<=11);
     // INTLOG.MIC pp.231–232,250. DIV2 and DIV3 IRDX only select an
     // entry. Validate OS.MOD or OS.RED/WRT1 on LOD INC BRA, when
