@@ -1361,6 +1361,25 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.scratch[24]!=='h50)
                                         $fatal(1,"VMS service code in R0 %h",dut.cpu.scratch[24]);
                                     $display("PASS VMS CHMK service 0050 via SCBB+40 to 8000FE08");
+                                    // PROBER #0,FP,(AP) checks the argument list.
+                                    while(!(dut.cpu.commit && address=='h32b && pc=='h8000fe2b)) tick();
+                                    if(dut.cpu.va!=='h8001eb63 || wbus!==23 || dut.cpu.hit!==0)
+                                        $fatal(1,"VMS PROBER start %h offset %h",dut.cpu.va,wbus);
+                                    while(!(dut.cpu.commit && address=='h16b7)) tick();
+                                    if(dut.cpu.va!=='h8001eb7a || !dut.cpu.hit || !dut.cpu.allowed)
+                                        $fatal(1,"VMS PROBER end %h",dut.cpu.va);
+                                    while(!(dut.cpu.commit && address==2 && pc=='h8000fe2b)) tick();
+                                    if(dut.cpu.nzvc[3:1]!==0 || dut.cpu.current_mode!==0)
+                                        $fatal(1,"VMS probe status %h",dut.cpu.nzvc);
+                                    $display("PASS VMS PROBER argument range 8001EB63..8001EB7A with TB refill");
+                                    while(!(dut.cpu.commit && address=='hc9c && pc=='h8000aecc)) tick();
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h8000aecc)) tick();
+                                    if(dut.cpu.scratch[38]!=='h80000e28)
+                                        $fatal(1,"VMS PUSHR stack %h",dut.cpu.scratch[38]);
+                                    while(!(dut.cpu.commit && address=='h52 && pc=='h800195f3)) tick();
+                                    if(wbus!=='hfffffff0 || dut.cpu.va!=='h80000e5c)
+                                        $fatal(1,"VMS CMPW %h at %h",wbus,dut.cpu.va);
+                                    $display("PASS VMS PUSHR stack probe miss and 15-byte length check before MOVTUC");
                                 end
                             end
                         end

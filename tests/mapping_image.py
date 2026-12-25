@@ -55,6 +55,8 @@ def mapping_program(u):
         0x1584: restore(0, 38, 0x23, but=2),
         # MM.PRB.WRITE.LONG and the trailing byte probe on a
         # refill (CMT098 pp.1003–1005,1008).
+        # Approximate PUSHR probe, MS.PUSHR.PRB p.511.
+        0xc9c: save(0x1618, 27, 15, push=1),
         0x16a4: save(0x1618, 27, 15, push=1),
         0x1618: save(0x15e0, 18, 38, push=1),
         0x161b: restore(3, 38, 0x23, but=2),

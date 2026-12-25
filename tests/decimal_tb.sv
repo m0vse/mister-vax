@@ -479,7 +479,64 @@ module decimal_tb;
                 $fatal(1,"MOVPSL %h PC %h R1 %h RAM %h",dest,pc,cpu.scratch[25],ram[95]);
         end
     endtask
+    // Execute PROBEx #mode,FP,(AP). The 24-byte range spans pages
+    // 1 and 2. Neither probing a page nor denying access reads its data.
+    task probe_range(input writing, input [5:0] requested, input [1:0] prior,
+                     input [3:0] first, last, input denied, refill, input integer count);
+        integer probes, walks;
+        reg [1:0] effective;
+        begin
+            reset=1; tick(); reset=0;
+            effective=requested[1:0]>prior ? requested[1:0] : prior;
+            probes=0; walks=0;
+            cpu.scratch[52]='h100; cpu.scratch[53]=3;
+            ram[65]={1'b1,first,27'b0}; ram[66]={1'b1,last,27'b0};
+            ram[0]='h44440000; ram[1]={16'h6c5d,2'b0,requested,7'h06,writing}; ram[2]=0;
+            cpu.scratch[37]=24; cpu.scratch[36]='h800003f8;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.prior_mode=prior; cpu.status.mode=0;
+            cpu.status.ipl=8; cpu.nzvc={3'b111,prior[0]};
+            for(i=0;i<3;i=i+1) begin
+                cpu.translations.bank[1].ram[i==0 ? 0 : 128+i]={1'b1,16'b0,3'b111,20'b0};
+                cpu.translations.bank[0].ram[i==0 ? 0 : 128+i]={1'b0,16'h8000,2'b11,
+                    ~^(i==0 ? 4'h2 : i==1 ? first : last),15'b0,
+                    i==0 ? 4'h2 : i==1 ? first : last,1'b0};
+            end
+            if(refill) begin
+                cpu.translations.bank[0].ram[129]=40'h8000700000;
+                cpu.translations.bank[0].ram[130]=40'h8000700000;
+            end
+            cpu.mme=1;
+            for(n=0;n<200 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present || memory_write || cpu.trap)
+                    $fatal(1,"PROBEx at %h PC %h",address,pc);
+                if(memory_ready && memory_address>8) begin
+                    if(!refill || memory_address!==(walks==0 ? 'h104 : 'h108))
+                        $fatal(1,"probe read %h",memory_address);
+                    walks=walks+1;
+                end
+                if(commit && cpu.probe) begin
+                    if(cpu.access_mode!==effective || cpu.need_write!==writing ||
+                       cpu.va!==(probes==0 ? 'h800003f8 : 'h8000040f))
+                        $fatal(1,"probe %h mode %h expected %h",cpu.va,cpu.access_mode,effective);
+                    probes=probes+1;
+                end
+                tick();
+            end
+            if(address!=='h310 || probes!=count || walks!=(refill ? count : 0) || cpu.nzvc!=={1'b0,denied,1'b0,prior[0]} ||
+               cpu.status.mode!==0 || cpu.status.prior_mode!==prior || cpu.status.ipl!==8)
+                $fatal(1,"probe exit %h count %d NZVC %h prior %h",address,probes,cpu.nzvc,cpu.status.prior_mode);
+        end
+    endtask
     initial begin
+        probe_range(0,0,0,2,2,0,1,2);
+        probe_range(0,3,0,4,2,1,1,2);
+        probe_range(0,0,3,2,4,1,0,1);
+        probe_range(0,63,1,4,15,0,0,2);
+        probe_range(1,3,0,4,15,1,0,2);
+        probe_range(1,1,2,8,8,0,0,2);
+        probe_range(1,2,0,9,4,1,0,1);
+        $display("PASS PROBER/PROBEW mode selection, both endpoints and PSL restore");
         convert_float(0,0,0);
         convert_float(1,'h4080,0);
         convert_float(-3,'hc140,1);

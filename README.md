@@ -653,6 +653,18 @@ load into R0. CI checks signed word arguments, frame order and
 previous mode for each of the four process stacks. Probe faults,
 interrupt-stack halts and other CHM instructions remain unverified.
 
+The handler executes PROBER #0,FP,(AP) at 8000FE27. The disk
+regression checks the translation miss at 8001EB63, the last byte at
+8001EB7A and the restored status. PRLDSV.MIC pp.893–897,906 selects
+the less privileged of the previous mode and the low two operand bits.
+The gate-array manual (EK-GA750-RM-001, PDF p.106) specifies that
+CCOP2 preserves carry. CI exercises both PROBER and PROBEW with
+resident pages, plus PROBER with a page table walk. It checks denial
+at either endpoint, including read-only memory. Invalid-page faults
+and restart remain unverified. The disk run continues through a
+PUSHR stack translation miss (p.511) to the length check just before
+MOVTUC at 80019600.
+
 CI checks PCBB alignment, kernel-only access and readback
 (MPRCHM.MIC pp.860,864,876).
 
