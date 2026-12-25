@@ -1,0 +1,104 @@
+// Enter BO.CHECK_ROM with the DD header at offset 2. End each isolated
+// instruction with HALT and inspect architectural state before console entry.
+module txdb_tb;
+    reg clk=0, reset=1, external_enable=0;
+    reg [13:0] external_address;
+    wire [13:0] address;
+    wire [31:0] pc, memory_address, wbus;
+    wire memory_request, memory_write, parity_error, unsupported, commit;
+    reg [31:0] ram[0:7];
+    reg [1:0] delay_count=0;
+    wire memory_ready=memory_request && delay_count==2;
+    ka750_engine #(.IMAGE("build/init.hex")) cpu(
+        .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
+        .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
+        .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
+        .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
+        .memory_fault(1'b0), .memory_read_data(ram[memory_address[4:2]]),
+        .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
+        .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
+        .unsupported(unsupported), .wbus(wbus));
+    always @(posedge clk) begin
+        if(reset || memory_ready) delay_count<=0;
+        else if(memory_request) begin
+            if(memory_write || memory_address>=32) $fatal(1,"access %h",memory_address);
+            delay_count<=delay_count+1'b1;
+        end
+    end
+    task tick;
+        begin #1 clk=1; #1 clk=0; #1; end
+    endtask
+    task enter(input [13:0] entry);
+        begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
+    endtask
+    integer writes,n;
+    reg [7:0] expected;
+    always @(posedge clk) if(!reset && cpu.console_write) begin
+        if(cpu.crar!==0 || wbus[23:16]!==expected || !cpu.tx_ready)
+            $fatal(1,"console select %h word %h",cpu.crar,wbus);
+        writes=writes+1;
+    end
+    task execute(input [31:0] first,second,src,result,input integer end_pc,input bit send_byte);
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]=first; ram[2]=second; ram[3]=0;
+            cpu.scratch[34]=src; expected=result[7:0]; writes=0;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hb;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if ($test$plusargs("trace") && commit)
+                    $display("%h pc %h wb %h mdr %h q %h cnt %h",address,pc,wbus,cpu.mdr,cpu.q,cpu.ird_count);
+                if (parity_error!==0 || unsupported===1) $fatal(1,"uPC %h PC %h MDR %h Q %h",address,pc,cpu.mdr,cpu.q);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==end_pc || cpu.scratch[34]!==result ||
+               writes!=send_byte || cpu.nzvc!=={1'b0,result==0,2'b01})
+                $fatal(1,"PC %h R10 %h writes %d NZVC %h",pc,cpu.scratch[34],writes,cpu.nzvc);
+        end
+    endtask
+    integer tape_writes;
+    always @(posedge clk) if(!reset && cpu.tu58_write) begin
+        if(cpu.trar!==0 || wbus[23:16]!==8'h5a)
+            $fatal(1,"TU58 select %h word %h",cpu.trar,wbus);
+        tape_writes=tape_writes+1;
+    end
+    task check_ipr(input [31:0] ipr,value,input bit user_mode,valid_write);
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='h515ada; ram[2]=0; ram[3]=0;
+            cpu.scratch[34]=value; cpu.scratch[25]=ipr;
+            writes=0; tape_writes=0;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.mode=user_mode ? 3 : 0;
+            n=0;
+            while(address!=='h310 && !unsupported && n<100) begin
+                if(parity_error!==0) $fatal(1,"parity at %h",address);
+                tick(); n=n+1;
+            end
+            if(valid_write) begin
+                if(address!=='h310 || tape_writes!=1 || writes!=0) $fatal(1,"CSTD");
+            end else begin
+                repeat(5) tick();
+                if(unsupported!==1 || commit!==0 || writes!=0 || tape_writes!=0)
+                    $fatal(1,"unsupported IPR %h at %h",ipr,address);
+            end
+        end
+    endtask
+    initial begin
+        execute('h5a408f9a,'h235ada,0,'h40,13,1);
+        execute('h5aff8f9a,'h235ada,0,'hff,13,1);
+        execute('h5a008f9a,'h235ada,0,0,13,1);
+        execute('h5a5a9a,0,'hffffffff,'hff,9,0);
+        execute('h5a5a3c,0,'hffffffff,'hffff,9,0);
+        execute('h80008f3c,'h5a,0,'h8000,11,0);
+        $display("PASS MOVZBL, MOVZWL, kernel MTPR TXDB data and NZVC");
+        check_ipr('h1f,'h5a,0,1);
+        check_ipr('h1f,'h5a,1,0);
+        check_ipr('h23,'h5a,1,0);
+        check_ipr('h23,'h15a,0,0);
+        check_ipr('h123,'h5a,0,0);
+        $display("PASS TU58 data write and unsupported IPR, mode and function interlocks");
+        $finish;
+    end
+endmodule

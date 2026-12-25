@@ -9,7 +9,7 @@ control_banks: build/control.hex
 	python3 tools/split_store.py $<
 
 INIT_ROWS ?= build/synthetic.rows
-build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py
+build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py tests/ipr_image.py
 	mkdir -p build
 	python3 -B $< --init > $@
 
@@ -30,10 +30,21 @@ init: $(INIT_ROWS)
 	vvp build/arithmetic
 	iverilog -g2012 -s pushr_tb -o build/pushr rtl/ka750/*.v tests/pushr_tb.sv
 	vvp build/pushr
+	iverilog -g2012 -s txdb_tb -o build/txdb rtl/ka750/*.v tests/txdb_tb.sv
+	vvp build/txdb
 	python3 -B tests/boot_readback.py
 	python3 tools/split_store.py build/walk.hex
 	iverilog -g2012 -s boot_device_tb -o build/boot_device rtl/ka750/*.v tests/boot_device_tb.sv
 	vvp build/boot_device
+
+.PHONY: dd-rom
+dd-rom: $(INIT_ROWS)
+	test -n "$(BOOT_ROM)"
+	mkdir -p build
+	python3 tools/cmt098.py "$<" > build/init.hex
+	python3 tools/split_store.py build/init.hex
+	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv
+	vvp build/dd_rom "+rom=$(BOOT_ROM)"
 
 .PHONY: transport
 transport:

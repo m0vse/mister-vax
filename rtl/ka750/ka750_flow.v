@@ -102,6 +102,9 @@ module ka750_flow(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
+                // OLIT0.PL_LIT loads position even when ALP output is disabled.
+                if (word[77:76] == 1 && word[63:58] == 6'h3b)
+                    position <= word[35:31];
                 if (driven && word[77:76] != 3) begin
                     if (word[57:48] == 10'h047 || word[57:48] == 10'h0c7)
                         q <= mbus;

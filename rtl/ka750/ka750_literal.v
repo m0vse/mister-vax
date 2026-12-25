@@ -48,6 +48,7 @@ module ka750_literal(
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};
+            6'h13: shifter = {mbus[31:8],8'b0};
             6'h16: shifter = 0;
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h21: shifter = mm[left_index +: 32];
@@ -172,6 +173,7 @@ module ka750_literal(
                 8'hc0: begin driven = 1; wbus = d - shifter; end
                 8'h40: begin driven = 1; wbus = mbus - shifter; end
                 8'h44: begin driven = 1; wbus = mbus + shifter; end
+                8'h4e: begin driven = 1; wbus = mbus & ~shifter; end
                 8'h48: begin driven = 1; wbus = mbus & shifter; end
                 8'h49: begin driven = 1; wbus = mbus | shifter; end
                 8'h4d: begin driven = 1; wbus = mbus ^ shifter; end

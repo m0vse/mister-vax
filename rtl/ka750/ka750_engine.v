@@ -63,6 +63,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.RED twice. The second source moves the first from MDR to Q.
     wire arithmetic = ir[7:2] == 6'b110000;
     wire second_source = arithmetic && ir[0] && ird_count==0;
+    reg [31:0] mdr;
+    wire [31:0] console_data, status_data, q;
+    wire [1:0] current_mode;
+    wire mtpr = ir == 8'hda;
+    wire clrl = ir == 8'hd4;
+    wire movz = ir == 8'h9a || ir == 8'h3c;
+    wire direct_source = mode_offset == 0 ? stream[11:8] != 15 :
+                         mode_offset == 2 || mode_offset == 3;
     wire pushr = ir == 8'hbb;
     wire unary = ir == 8'hd6 || ir == 8'hd7;
     wire first_reg = mode_offset == 0 && stream[11:8] != 15;
@@ -74,23 +82,40 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_dest = mov_shared;
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
-    wire destination_load = irdx && !pushr && !unary && (ird_count == 0 || (arithmetic && ir[0]));
+    wire destination_load = irdx && !clrl && !movz && !pushr && !unary && (ird_count == 0 || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire arithmetic_load = second_source ? mov_source : register_operand;
-    wire recognized = native ? (conditional || stream[7:0] == 8'h10 || stream[7:0] == 8'h30 ||
+    // MOVZ consumes the destination via LOD INC BRA at 01DE.
+    // MTPR uses two OS.RED cycles followed by a no-load dispatch.
+    // Check the complete IPR number and source after both reads have
+    // retired. Other registers, TXDB functions and privilege traps are open.
+    wire select_ipr = but_code == 6'h1e && word[30:25] == 6'h10;
+    wire ipr_supported = current_mode == 0 &&
+                         ((mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f);
+    wire write1_mode = mode_offset == 0 ? mov_dest :
+                       mode_offset >= 4 && mode_offset <= 8 && mov_dest;
+    wire recognized = select_ipr ? ipr_supported : native ? (conditional || stream[7:0] == 8'h10 || stream[7:0] == 8'h30 ||
                                stream[7:0] == 8'h11 || stream[7:0] == 0 || stream[7:0] == 1 ||
+                               ((stream[7:0] == 8'h9a || stream[7:0] == 8'h3c || stream[7:0] == 8'hda) && direct_source) ||
                                ((stream[7:0] == 8'hbb || stream[7:0] == 8'hd0 || stream[7:2] == 6'b110000) && mov_source) ||
-                               (stream[7:1] == 7'h6b && first_reg)) :
-                      irdx ? ((pushr || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
-                             (ir == 8'hd0 && (mov_finish || (destination_load && mov_dest))) : 1'b1;
+                               (stream[7:0] == 8'hd4 && write1_mode) || (stream[7:1] == 7'h6b && first_reg)) :
+                      irdx ? movz || clrl || (mtpr && (ird_count == 1 || register_operand ||
+                                       mode_offset == 2 || mode_offset == 3)) ||
+                             ((pushr || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
+                             (ir == 8'hd0 && (mov_finish || (destination_load && mov_dest))) :
+                      !(movz && but_code == 6) || write1_mode;
     wire [10:0] math_target = ir[1] ? (ir[0] ? 11'h25b : 11'h251) :
                                       (ir[0] ? 11'h23d : 11'h237);
-    wire [10:0] next_operand = pushr ? 11'h3a6 : second_source ? {7'h10,mode_offset} :
+    wire [10:0] next_operand = clrl ? 11'h221 :
+                              movz ? (ird_count == 0 ? 11'h1de : 11'h0ee) :
+                              mtpr ? (ird_count == 0 ? {7'h10,mode_offset} : 11'h390) :
+                              pushr ? 11'h3a6 : second_source ? {7'h10,mode_offset} :
                               arithmetic ? math_target : unary ? (ir[0] ? 11'h265 : 11'h243) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
     wire [10:0] dispatch = irdx ? next_operand :
                            conditional ? {8'h0b,mode_offset[2:0]} :
+                           stream[7:0] == 8'hd4 ? {7'h14,mode_offset} :
                            stream[7:0] == 8'h10 ? {8'h3f,mode_offset[2:0]} :
                            stream[7:0] == 8'h30 ? {8'h43,mode_offset[2:0]} :
                            stream[7:0] == 8'h11 ? {8'h0f,mode_offset[2:0]} :
@@ -122,7 +147,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [4:0] bus_op = word[24:20] == 5'h1a ?
                         (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
     wire probe_write = bus_op == 5'h1d;
-    assign unsupported = unsupported_memory || (probe_write && mme) || (available && !recognized);
+    assign unsupported = unsupported_memory || (probe_write && mme) || ((available || !stream_op) && !recognized);
     wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
     wire tb_ready, modified, trap;
     wire [1:0] hits, tag_fault;
@@ -229,7 +254,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // HALT input on branch bit 2 (CMT098 DEFIN.MIC, BUT note 10).
     // CMT098 scan pp.79,510-511. BUT/UVCTR=1E. Physical PRB.WR
     // asserts all four probe bits. Mapped probes require access checks.
-    assign branch_mask = but_code == 6'h1e && probe_write && !mme ? 14'hf :
+    assign branch_mask = select_ipr ? {12'b0,current_mode} :
+                         but_code == 6'h1e && probe_write && !mme ? 14'hf :
                          but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
@@ -249,7 +275,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     initial for (slot=0;slot<56;slot=slot+1) scratch[slot]=32'b0;
     wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
     reg [3:0] rnum;
-    reg [31:0] mdr;
     wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} :
                         (rs == 6'h33 || rs == 6'h31) ? {2'b01,rnum} :
                         rs == 6'h32 ? {2'b10,rnum} : rs;
@@ -277,7 +302,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  (word[70:69] == 1 && dsize == 2 && (rs == 6'h31 || rs == 6'h33) && osr[7:4] == 5)))
             scratch[r_index] <= wbus;
     end
-    wire [31:0] console_data, status_data, q;
     // Subtract sets C on borrow. The result sign and both operand
     // signs determine carry and overflow without a second full adder.
     wire lhs_sign = ir[0] ? mbus[31] : rbus[31];
@@ -291,8 +315,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             if (word[30:25] == 0) nzvc <= wbus[3:0];
             else if (arithmetic && native && word[70:69]==1 && word[77:76]==0)
                 nzvc <= {wbus[31],~|wbus,math_v,math_c};
+            else if (mtpr && native && word[32:31] == 2)
+                nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
             // MOVL uses CCOP2. C is preserved, V is cleared.
-            else if (word[77:76] == 0 && word[32:31] == 2 && ir == 8'hd0 &&
+            else if (word[77:76] == 0 && word[32:31] == 2 && (ir == 8'hd0 || movz || clrl) &&
                      word[70:69] == 1 && rs == 6'h31)
                 nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
             else if (word[77:76] == 0 && word[32:31] == 1 && unary &&
@@ -361,5 +387,5 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .cold_reset(reset), .commit(commit && driven),
         .operation(word[30:25]), .bus(wbus), .ipl(ipl), .software_level(software_level),
         .ast_level(ast_level), .interrupt_stack(interrupt_stack),
-        .value(status_data), .mask(), .mode(), .prior_mode(), .rei());
+        .value(status_data), .mask(), .mode(current_mode), .prior_mode(), .rei());
 endmodule

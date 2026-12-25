@@ -400,13 +400,29 @@ Overflow traps and memory destinations are still open.
 The TU58 entries in SIMH's [older KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_old.bin)
 and [newer KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_new.bin)
 start with ADDL2 #256,SP and SUBL3 #512,SP,R7 respectively.
-The serial test deposits the DD identifier, SUBL3, PUSHR #63 and BSBW at
-FA00, sets SP to FA00 and starts at FA02. It checks seven DDR3 stack writes,
-examines R7 for F800 and SP for F9E4, then reads the return PC FA0F from
-F9E4. A HALT at the branch target FD03 replaces the first instruction
-of the subroutine. The separate BSBB and BSBW tests (CMT098 pp.476–478)
+The serial test deposits short excerpts from the newer image, sets SP to
+FA00 and starts at FA02. The CPU saves R0–R5, calls the common routine
+at FD03 and prints `@` through the console TXDB register. It branches
+back to FA20, pulses TU58 BREAK, clears R2 and calls FA6C. A HALT there
+allows console examination of R7 (F800), SP (F9DC) and the first saved
+return PC (FA0F at F9E4). Separate BSBB and BSBW tests (CMT098 pp.476–478)
 cover forward and backward displacements and unchanged condition codes.
-The rest of the boot ROM and tape reads from VAX code remain untested.
+
+For the unmodified 1024-byte ROM, run
+`make dd-rom BOOT_ROM=/path/to/ka750_new.bin INIT_ROWS=/path/to/listing.rows`.
+This test preloads the image in simulated DDR3, starts it through the
+serial console and checks the three saved return PCs, register values,
+serial byte and BREAK at entry to FA6C. The automatic BO.BOOT_SUB ROM copy
+and reading a tape block from VAX code are still open.
+
+CMT098 pp.210, 214, 248, 253 and 1110–1111 describe MOVZBL, MOVZWL,
+CLRL and OS.WRT1. Zero-extension sources currently cover registers,
+short literals and immediates. The physical destination path supports
+registers and selected aligned longword modes. MTPR uses the processor
+register selection and output paths on pp.855–856, 858–859, 861,
+867–869, 871 and 873. CI uses a shorter synthetic dispatch. Kernel writes
+to TXDB (data only), CSTS and CSTD are enabled. Other IPR writes, console
+functions and privilege faults stop as unsupported pending trap handling.
 
 PUSHR uses the physical write probe in CMT098 scan pp.510–511.
 The scan on p.79 specifies BUT/UVCTR as 1E, matching the word at 0CA8.
