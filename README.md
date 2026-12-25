@@ -503,10 +503,12 @@ from CA1C to C9F8. CALLS and BRW then reach C6FA. The regression checks CLRQ on
 the stack and reaches D905 after MOVQ @4(AP),R5. ADDW3 at D999 stores
 through (R4)+. The bootstrap rereads directory blocks 6–9, opens
 DUABOO.CMD at TU58 block 272 and clears the low seven bits at C9D8
-with INSV. The test verifies all 98 reads, the 473 serial bytes through
-the LOAD VMB.EXE/START:200 command and the saved values of R0, R1,
-R2, R4, R5 and SP at F580. The selected device is UDA/MSCP. A longer
-local run stops at MOVC3 at C30D before the VMB file transfer.
+with INSV. The test verifies the UDA/MSCP boot parameters in the
+register save area at F580 and again after the console executes START 200.
+It checks all 159 reads, 513 bytes of serial echo and every byte of
+VMB.EXE (57 blocks starting at 215, 29,184 bytes loaded at 0200).
+The original program runs to the SCBB setup at 3C14. A longer probe
+stops at MFPR SID at 3C17.
 This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
@@ -522,6 +524,11 @@ rotator sequences on pp.448–450 for nonempty fields in physical memory.
 The tests cover all 32 starting positions, checking adjacent bits, the
 number of aligned reads and writes, and preservation of NZVC. Register
 destinations and zero-width inserts are still unsupported.
+
+MOVC3 follows CHAR.MIC pp.545–546,555,559–567,570. The test compares
+the whole data area after forward and backward copies, including
+overlapping ranges, empty inputs, source and destination alignment,
+restored PC, R0–R5 and NZVC. Interrupt restart is still untested.
 
 LOCC follows CHAR.MIC pp.552,554,594 with checks for empty input,
 matches at both ends and unsuccessful searches. EMUL reuses the

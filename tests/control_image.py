@@ -2,6 +2,7 @@
 import sys
 from ipr_image import ipr_program
 from pushr_image import pushr_program
+from move_string_image import move_string_program
 from insert_image import insert_program
 from multiply_image import multiply_program
 from string_image import string_program
@@ -102,6 +103,7 @@ def init_rows():
     program.update(string_program(u))
     program.update(multiply_program(u))
     program.update(insert_program(u))
+    program.update(move_string_program(u))
     program.update(ipr_program(u))
     for address, value in program.items():
         mark = ""

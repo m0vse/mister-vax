@@ -67,8 +67,10 @@ module ka750_flow(
     wire [31:0] alu_bus;
     wire alu_driven;
     wire [1:0] signed_sub_cc;
-    assign driven = add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
-    assign wbus = add_alkc ? high_result :
+    wire read_aluf = word[77:76]==0 && word[57:48]==10'h37c;
+    assign driven = read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign wbus = read_aluf ? {alus[0],alkc,30'b0} :
+                  add_alkc ? high_result :
                   op == 4 ? status_data :
                   op == 6'h1e ? console_data :
                   op == 6'h1f ? tu58_data :
@@ -110,7 +112,9 @@ module ka750_flow(
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[57:48]==10'h3a4 && op==2)
+            6'h2d: if (word[32:25]==8'h86)
+                branch_mask[1:0] = alus;
+            else if (word[57:48]==10'h3a4 && op==2)
                 branch_mask[1] = wbus[31];
             else if (word[57:48]==10'h3a4)
                 branch_mask[1:0] = {alus[1],wbus[top_bit]};
@@ -170,7 +174,13 @@ module ka750_flow(
                 // OLIT0.PL_LIT loads position even when ALP output is disabled.
                 if (word[77:76] == 1 && word[63:58] == 6'h3b)
                     position <= word[35:31];
-                if (word[77:76]==0 && (op==6'h2e || op==6'h22)) begin
+                // CS.M3 chooses the copy direction with two unsigned
+                // subtractions. WB_ALUF returns the borrow on WBUS<30>.
+                if (word[77:76]==0 && word[57:48]==0)
+                    alkc <= mbus < rbus;
+                else if (word[77:76]==0 && word[57:48]==10'h030)
+                    alkc <= rbus < mbus;
+                else if (word[77:76]==0 && (op==6'h2e || op==6'h22)) begin
                     if (word[57:48]==10'h090)
                         alkc <= mbus[31]==q[31] ? q[31] : !wbus[31];
                     else if (word[57:48]==10'h080)

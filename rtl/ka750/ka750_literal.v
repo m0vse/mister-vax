@@ -116,6 +116,10 @@ module ka750_literal(
             driven = 1; wbus = -rbus;
         end else if (format_code == 0 && word[57:48] == 10'h1e0 && rotate==6'h39) begin
             driven = 1; wbus = sx;
+        end else if (format_code == 0 && word[57:48] == 10'h200) begin
+            driven = 1; wbus = d - rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h210) begin
+            driven = 1; wbus = dr_sum;
         end else if (format_code == 0 && word[57:48] == 10'h171) begin
             driven = 1; wbus = rbus - sx;
         end else if (format_code == 0 && word[57:48] == 10'h3b8) begin

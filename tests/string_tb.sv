@@ -1,10 +1,14 @@
-// CHAR.MIC pp.545–546,554–555,578–584. Run CMPC3 through the normal
+// CHAR.MIC pp.545–594. Run CMPC3, MOVC3 and LOCC through the normal
 // instruction fetch and CMI port with delayed memory responses.
 module string_tb;
     reg clk=0, reset=1, external_enable=0;
     reg [13:0] external_address;
     wire [13:0] address;
     wire [31:0] pc, memory_address;
+    wire [31:0] payload;
+    wire [3:0] lanes;
+    reg moving=0;
+    integer lane;
     wire memory_request, memory_write, parity_error, unsupported, commit;
     reg [31:0] ram[0:127];
     reg [1:0] delay_count=0;
@@ -16,11 +20,15 @@ module string_tb;
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
         .memory_fault(1'b0), .memory_read_data(ram[memory_address[8:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
+        .memory_write_data(payload), .memory_lanes(lanes),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error), .unsupported(unsupported));
     always @(posedge clk) begin
+        if(memory_ready && memory_write)
+            for(lane=0;lane<4;lane=lane+1)
+                if(lanes[lane]) ram[memory_address[8:2]][8*lane+:8]<=payload[8*lane+:8];
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) begin
-            if(memory_write || memory_address>=512) $fatal(1,"unexpected CMI access %h",memory_address);
+            if((memory_write && !moving) || memory_address>=512) $fatal(1,"unexpected CMI access %h",memory_address);
             delay_count<=delay_count+1'b1;
         end
     end
@@ -58,6 +66,38 @@ module string_tb;
                cpu.scratch[25]!==src+matched || cpu.scratch[27]!==dst+matched)
                 $fatal(1,"len %d offset %d matched %d uPC %h PC %h NZVC %h want %h R0..3 %h %h %h %h",
                        len,offset,matched,address,pc,cpu.nzvc,flags,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+        end
+    endtask
+    task move_chars(input integer len,src,dst);
+        integer n,i;
+        reg [7:0] expected;
+        begin
+            reset=1; tick(); reset=0; moving=1;
+            for(i=0;i<512;i=i+1) ram[i>>2][8*(i%4)+:8]=i*37+13;
+            ram[0]='h44440000; ram[1]='h68675628; // MOVC3 R6,(R7),(R8)
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[30]=len; cpu.scratch[31]=src; cpu.scratch[32]=dst;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<2000 && address!=='h310;n=n+1) begin
+                if($test$plusargs("trace") && commit)
+                    $display("%h pc %h va %h r0 %h r3 %h wb %h",address,pc,cpu.va,cpu.scratch[24],cpu.scratch[27],cpu.wbus);
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"MOVC3 at %h PC %h len %d src %d dst %d",address,pc,len,src,dst);
+                tick();
+            end
+            moving=0;
+            if(address!=='h310 || pc!==10 || cpu.nzvc!==4 || cpu.fpd!==0 ||
+               cpu.scratch[24]!==0 || cpu.scratch[25]!==src+len ||
+               cpu.scratch[26]!==0 || cpu.scratch[27]!==dst+len ||
+               cpu.scratch[28]!==0 || cpu.scratch[29]!==0)
+                $fatal(1,"MOVC3 len %d uPC %h PC %h cc %h R0..3 %h %h %h %h",
+                       len,address,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+            for(i=16;i<512;i=i+1) begin
+                expected=((i>=dst && i<dst+len) ? src+i-dst : i)*37+13;
+                if(ram[i>>2][8*(i%4)+:8]!==expected)
+                    $fatal(1,"MOVC3 len %d src %d dst %d byte %d got %h want %h",len,src,dst,i,ram[i>>2][8*(i%4)+:8],expected);
+            end
         end
     endtask
     task locate(input integer len,offset,matched);
@@ -100,6 +140,16 @@ module string_tb;
             check(12,i,8,1,'hff);
             check(12,i,11,7,6);
         end
+        move_chars(0,128,64);
+        for(i=0;i<4;i=i+1) begin
+            move_chars(1,129,64+i);
+            move_chars(7,128,64+i);
+            move_chars(16,65+i,256);
+            move_chars(19,96,97+i);
+            move_chars(21,97+i,96);
+            move_chars(12,80+i,80+i);
+        end
+        $display("PASS MOVC3 aligned, byte, overlapping and identical ranges, NZVC, R0-R5");
         $display("PASS CMPC3 byte and longword loops, mismatches, NZVC, PC and R0-R3");
         $finish;
     end
