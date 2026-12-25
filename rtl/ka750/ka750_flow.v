@@ -177,7 +177,9 @@ module ka750_flow #(
             else if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};
             else if (word[57:48]==10'h3e4 && word[32:25]==8'h02)
                 branch_mask[1:0] = {wbus[top_bit],equal_result};
-            else if (word[57:48]==10'h010 && word[41:40]==2)
+            // FLOAT.MIC p.276 tests the signed longword in TEMP2
+            // even when the destination operand is double precision.
+            else if (word[57:48]==10'h010 && word[41])
                 branch_mask[1:0] = {wbus[31] ^ ((mbus[31]==rbus[31]) && (mbus[31]!=wbus[31])),~|wbus};
             else if (word[57:48]==10'h3f0 && word[63:58]==6'h0d)
                 branch_mask[1:0] = {wbus[31],~|wbus};

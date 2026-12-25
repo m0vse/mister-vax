@@ -231,19 +231,19 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 191 entries. Local tests and the VMS boot together
-observed all 191 dispatch and reach another native dispatch without
+specifier found 196 entries. Local tests and the VMS boot together
+observed all 196 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 57 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 36 are F/D floating-point operations. Extended
+The 52 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 31 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2E 34–37
-40–4D 4F 54–55 5C–5F 60–6F 74–76
+40–4B 4F 54–55 5C–5F 60–6B 6F 74–76
 F8–F9
 ```
 
@@ -862,6 +862,13 @@ the fraction and FPACK places it across the two VAX words (KA750 TD
 fig.2-98). CI checks half-ULP rounding in both directions, carry into
 the exponent, register and memory results and both signed limits.
 This is the base CPU path with the optional accelerator absent.
+
+CVTBF, CVTWF, CVTBD, CVTWD and CVTLD use FP.CVT.BWL.FD
+(CMT098 pp.276–277,290–291,426–428). TEMP2 receives the sign-extended
+source before OS.WRT1 changes the operand width. D-floating conversion
+preserves the low fraction in MDR and writes the second longword through
+FP.WRITE.SEC. Tests cover register and memory combinations, including
+both signs of 16777217, which is exact in D and needs rounding in F.
 
 At 8001ED9B, CALLG enters the VMS system service routine at 80000680
 with mask 0FFC. PCALL.MIC p.489 line 20187 copies R[TEMP4] into

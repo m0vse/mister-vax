@@ -73,6 +73,8 @@ module ka750_literal(
             6'h0c: shifter = {9'b0,mbus[29:7]};
             6'h0d: shifter = {11'b0,mbus[29:9]};
             6'h11: shifter = {mbus[22:0],mbus[31:23]};
+            // FLOAT.MIC p.277. Shift the low fraction into the second longword.
+            6'h0b: shifter = mr_pair[9 +: 32];
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
             6'h0e: shifter = mm[{1'b0,shift} +: 32];
             6'h0f: shifter = {28'b0,mbus[3:0]};

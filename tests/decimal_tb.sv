@@ -220,6 +220,35 @@ module decimal_tb;
                        length,seed,cpu.scratch[24],expected,cpu.nzvc,cpu.scratch[27]);
         end
     endtask
+    // DEC FLOAT.MIC pp.275–277,290–291. Check both words of a D result
+    // and the adjacent untouched longword for an F destination.
+    task exact_conversion(input [7:0] opcode, input [31:0] src, input [63:0] expected,
+                          input bit mem_src,mem_dst);
+        reg [63:0] result;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={8'b0,mem_dst ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,opcode};
+            ram[2]=0; ram[32]=src;
+            cpu.scratch[26]=mem_src ? 128 : src;
+            cpu.scratch[28]=mem_dst ? 64 : 'hbad; cpu.scratch[29]='hfeed;
+            ram[16]='hbad; ram[17]='hfeed;
+            result=opcode[5] ? expected : {32'hfeed,expected[31:0]};
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if($test$plusargs("exact") && commit)
+                    $display("%h op %h PC %h W %h MDR %h T2 %h size %d mask %h",address,opcode,pc,cpu.wbus,cpu.mdr,cpu.scratch[2],cpu.operand_size,cpu.branch_mask);
+                if(unsupported!==0 || !cpu.present || parity_error || (memory_write && !mem_dst))
+                    $fatal(1,"integer float %h at %h",opcode,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || cpu.nzvc!=={expected[15],expected==0,2'b00} ||
+               cpu.scratch[26]!==(mem_src ? 128 : src) || ram[32]!==src ||
+               {cpu.scratch[29],cpu.scratch[28]}!==(mem_dst ? 64'hfeed_00000040 : result) ||
+               {ram[17],ram[16]}!==(mem_dst ? result : 64'hfeed_00000bad))
+                $fatal(1,"integer float %h src %h NZVC %h PC %h reg %h %h memory %h %h",opcode,src,cpu.nzvc,pc,cpu.scratch[28],cpu.scratch[29],ram[16],ram[17]);
+        end
+    endtask
     task convert_float(input [31:0] src, expected, input mem_dest);
         begin
             reset=1; tick(); reset=0;
@@ -1087,6 +1116,20 @@ module decimal_tb;
             floating_test(j,'h8000,1);
         end
         $display("PASS TSTF and TSTD register, literal, dirty zero and reserved operand");
+        for(j=0;j<4;j=j+1) begin
+            exact_conversion('h4c,'hffff0000,0,j[0],j[1]);
+            exact_conversion('h4c,'h12345680,'hc400,j[0],j[1]);
+            exact_conversion('h4d,'hffff0101,'h80004480,j[0],j[1]);
+            exact_conversion('h4d,'h00008000,'hc800,j[0],j[1]);
+            exact_conversion('h6c,'hffffff7f,'h43fe,j[0],j[1]);
+            exact_conversion('h6d,'hfffd,'hc140,j[0],j[1]);
+            exact_conversion('h6e,0,0,j[0],j[1]);
+            exact_conversion('h6e,'h80000000,'hd000,j[0],j[1]);
+            exact_conversion('h6e,'h01000001,64'h00008000_00004c80,j[0],j[1]);
+            exact_conversion('h6e,-32'sh01000001,64'h00008000_0000cc80,j[0],j[1]);
+            exact_conversion('h6e,'h7fffffff,64'h0000fe00_ffff4fff,j[0],j[1]);
+        end
+        $display("PASS CVTBF CVTWF CVTBD CVTWD CVTLD exact fractions, sign extension, registers and memory");
         convert_float(0,0,0);
         convert_float(1,'h4080,0);
         convert_float(-3,'hc140,1);

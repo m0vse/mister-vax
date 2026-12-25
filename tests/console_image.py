@@ -415,6 +415,12 @@ def start_program(u):
         0x4a1: u(0, 0x2e, msrc=18, spw=2, size=2, alp=0x124, rot=22, bus=26, data=(61<<3)|2, but=4),
         0x41f: u(0, 0x2e, size=2, alp=0x3a4, bus=24, data=(54<<3)|2, but=4),
         0x154: u(0x150, 0x25, msrc=20, rot=28, spw=2, data=51<<3, alp=0x3c0, size=3),
+        # FLOAT.MIC pp.276–277,290. Exact integer conversions.
+        0x0b2: u(0x140, msrc=18, spw=2, rot=0x39, alp=0x1e0, size=3, data=16, but=6, push=1),
+        0x339: u(0x584, 0x27, msrc=2, spw=3, alp=16, size=3, data=0x1b0, but=0x2d),
+        0x679: u(0x53d, 0x23, msrc=2, rot=11, alp=0x370, size=3, data=0x1b0),
+        0x53d: u(0x678, 0x23, msrc=18, rot=14, alp=0x370, size=1),
+        0x509: u(0x56f, 0x2e, msrc=2, spw=2, rot=22, alp=0x124, size=3, data=0x189, misc=12, bus=26),
         # FLOAT.MIC pp.276–277,290. Base CPU CVTLF through OS.WRT2.
         0x0bc: u(0x584, msrc=2, spw=3, alp=0x3a4, size=3, data=0x1b0, but=0x2d, push=1),
         0x0bd: u(0x527, lit=1, msrc=2, spw=3, rot=0x30, alp=0x110, size=3, data=0x100),
