@@ -247,6 +247,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer i,fd,j;
     reg [31:0] multiplier;
     integer first_set;
+    reg [63:0] quad_source;
     reg [79:0] expected_row;
     integer byte_base;
     task check_patch;
@@ -498,6 +499,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 if(ram['hc9d8>>3][first_set]!==0)
                     $fatal(1,"BBCC did not clear bit %d",first_set);
                 $display("PASS bootstrap FFS bit %d, BBCC and CASEB to C813",first_set);
+                while(!(pc=='hc84e && dut.cpu.native && dut.cpu.commit)) tick();
+                quad_source={ram['hca20>>3][31:0],ram['hca18>>3][63:32]};
+                while(!(pc=='hc866 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(ram['hc9f8>>3]!==quad_source)
+                    $fatal(1,"MOVQ got %h expected %h",ram['hc9f8>>3],quad_source);
+                while(!(pc=='hc6fa && dut.cpu.native && dut.cpu.commit)) tick();
+                $display("PASS bootstrap MOVQ CA1C to C9F8 and CALLS to BRW at C885");
+                while(!(pc=='hc732 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[38]!=='hf4d0 || ram['hf4d0>>3]!==0)
+                    $fatal(1,"CLRQ stack at %h",dut.cpu.scratch[38]);
+                while(!(pc=='hd905 && dut.cpu.native && dut.cpu.commit)) tick();
+                $display("PASS bootstrap CLRQ -(SP) and MOVQ @4(AP),R5");
             end
             $finish;
         end

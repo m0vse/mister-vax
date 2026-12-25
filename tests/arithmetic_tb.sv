@@ -32,7 +32,7 @@ module arithmetic_tb;
     end
     always @(posedge clk) begin
         if(memory_ready && memory_write) begin
-            if(memory_address!==16+stores*4) $fatal(1,"unexpected store %h",memory_address);
+            if(memory_address!==(cpu.ir==8'h7d ? 24 : 16)+stores*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
                 if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
             stores<=stores+1;
@@ -225,6 +225,56 @@ module arithmetic_tb;
                stores!=0 || loads!=taken)
                 $fatal(1,"CASE %h reg %b selector %h limit %h PC %h flags %h expected %h",
                        op,reg_limit,selector,limit,pc,cpu.nzvc,flags);
+        end
+    endtask
+    task quad_extra(input bit clear, input bit stack_dest);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            // CLRQ R2 / CLRQ -(SP) / MOVQ @4(AP),R2
+            ram[1]=clear ? (stack_dest ? 'h7e7c : 'h527c) : 'h5204bc7d;
+            ram[2]=0; ram[3]=0; ram[4]=20; ram[5]='hdeadbeef; ram[6]=1;
+            cpu.scratch[36]=12; cpu.scratch[38]=24;
+            {cpu.scratch[27],cpu.scratch[26]}=64'hffffffffffffffff;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hf;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"quad at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(clear ? 8 : 10) || cpu.nzvc!==(clear ? 5 : 1) ||
+               loads!==(clear ? 0 : 3) || stores!==(stack_dest ? 2 : 0) ||
+               cpu.scratch[38]!==(stack_dest ? 16 : 24) ||
+               (stack_dest && {ram[5],ram[4]}!==0) ||
+               (!stack_dest && {cpu.scratch[27],cpu.scratch[26]}!==(clear ? 64'b0 : 64'h1deadbeef)))
+                $fatal(1,"quad clear %b stack %b PC %h flags %h",clear,stack_dest,pc,cpu.nzvc);
+        end
+    endtask
+    task move_quad(input bit memory_dest, input [63:0] data);
+        integer n;
+        reg [63:0] result;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // MOVQ 9(PC),R2 or MOVQ 9(PC),15(PC).
+            ram[0]='h44440000;
+            ram[1]={memory_dest ? 8'haf : 8'h52,8'd9,8'haf,8'h7d};
+            ram[2]=memory_dest ? 15 : 0; ram[3]=0;
+            {ram[5],ram[4]}=data; {ram[7],ram[6]}=~data;
+            {cpu.scratch[27],cpu.scratch[26]}=~data;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hf;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if($test$plusargs("quad") && commit)
+                    $display("%h pc %h mdr %h q %h wb %h va %h",address,pc,cpu.mdr,cpu.q,wbus,cpu.va);
+                if(parity_error!==0 || unsupported===1) $fatal(1,"MOVQ at %h",address);
+                tick();
+            end
+            result=memory_dest ? {ram[7],ram[6]} : {cpu.scratch[27],cpu.scratch[26]};
+            if(address!=='h310 || pc!==(memory_dest ? 11 : 10) ||
+               cpu.nzvc!=={data[63],~|data,2'b01} || result!==data ||
+               stores!=(memory_dest ? 2 : 0) || loads!=2 || {ram[5],ram[4]}!==data)
+                $fatal(1,"MOVQ mem %b PC %h got %h expected %h flags %h",memory_dest,pc,result,data,cpu.nzvc);
         end
     endtask
     task find_first(input bit memory_base, input [7:0] pos,size, input [63:0] data);
@@ -633,6 +683,9 @@ module arithmetic_tb;
         end
         $display("PASS BITB/W/L register and memory, carry preserved");
         for(i=0;i<2;i=i+1) begin
+            move_quad(i[0],0);
+            move_quad(i[0],1);
+            move_quad(i[0],64'hf7654321_12345678);
             find_first(i[0],0,6,'h38);
             find_first(i[0],0,6,'h40);
             find_first(i[0],0,32,'h80000000);
@@ -643,7 +696,7 @@ module arithmetic_tb;
             compare_field(i[0],12,'hffffffff);
             compare_field(i[0],28,'h101);
         end
-        $display("PASS FFS and CMPZV register and memory, crossing fields and signed/unsigned flags");
+        $display("PASS CLRQ, MOVQ, FFS and CMPZV register and memory, crossing fields and signed/unsigned flags");
         for(i=0;i<6;i=i+1) begin
             case_branch(8'h8f+(i/2)*32,i[0],9,4,4,1);
             case_branch(8'h8f+(i/2)*32,i[0],9,5,9,1);
@@ -655,6 +708,7 @@ module arithmetic_tb;
         widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
         widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
         multiply_cases();
+        quad_extra(1,0); quad_extra(1,1); quad_extra(0,0);
         indexed_push(); deferred_bit();
         $display("PASS CVTBL/BW/WL signs, indexed PUSHAB and deferred BBS");
         crossing_field();
