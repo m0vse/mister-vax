@@ -288,7 +288,11 @@ module ka750_flow #(
                              word[41:40] == 1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
                     else if (word[57:48] == 10'h047 || word[57:48] == 10'h0c7)
                         q <= mbus;
-                    else if (word[57:48] == 10'h2c7)
+                    // DEFIN.MIC WX_D_Q.Q_D exchanges the old values.
+                    else if (word[57:48] == 10'h2d7) begin
+                        d <= q;
+                        q <= d;
+                    end else if (word[57:48] == 10'h2c7)
                         q <= d;
                     else begin
                         if (word[49] || dr_shift) d <= revision ? alu_bus : wbus;
@@ -323,7 +327,11 @@ module ka750_flow #(
                     5'h0a: flag2 <= 1;
                     default: ;
                 endcase
-                if (driven && op == 8)
+                // EK-GA750-RM-001 PHB 2.1.2 (scan p.262). IRD1 and
+                // IRD1TST clear STEPC even if the previous path left it set.
+                if (but_code == 4 || but_code == 5)
+                    step_count <= 0;
+                else if (driven && op == 8)
                     step_count <= wbus[4:0];
                 else if (but_code == 6'h0d)
                     step_count <= step_count - 5'd4;

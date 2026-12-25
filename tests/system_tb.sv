@@ -986,6 +986,42 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                 $fatal(1,"BISL3 at %h expected %h",dest,expected);
                             $display("PASS SYSBOOT indexed deferred BISL3 at %h = %h",dest,expected);
                         end
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h6379)) tick();
+                        begin : check_page_setup
+                            reg [31:0] sbr,slr,p0lr,p0br,entry;
+                            integer clears;
+                            sbr=ram['h8154>>3][63:32];
+                            slr=ram['h8140>>3][31:0];
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h6386)) tick();
+                            tick();
+                            p0lr=dut.cpu.scratch[27] & 32'h003fffff;
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h639c)) tick();
+                            tick();
+                            p0br=dut.cpu.scratch[25];
+                            entry=dut.cpu.scratch[24];
+                            clears=0;
+                            while(!(dut.cpu.native && dut.cpu.commit && pc=='h63a2)) begin
+                                if(dut.cpu.clear_tb) begin
+                                    if({dut.cpu.tb_address[31],dut.cpu.tb_address[15:9]}!==clears[7:0])
+                                        $fatal(1,"TBIA row %d VA %h",clears,dut.cpu.tb_address);
+                                    clears=clears+1;
+                                end
+                                tick();
+                            end
+                            if(clears!=256 || dut.cpu.scratch[52]!==sbr || dut.cpu.scratch[53]!==slr ||
+                               dut.cpu.scratch[48]!==p0br || dut.cpu.scratch[49]!==p0lr)
+                                $fatal(1,"TBIA %d SBR %h/%h SLR %h/%h P0BR %h/%h P0LR %h/%h",clears,
+                                       dut.cpu.scratch[52],sbr,dut.cpu.scratch[53],slr,
+                                       dut.cpu.scratch[48],p0br,dut.cpu.scratch[49],p0lr);
+                            tick();
+                            while(!(dut.cpu.native && dut.cpu.commit)) tick();
+                            if(pc!==entry || entry>='h200000 || entry<'h10000)
+                                $fatal(1,"SYSBOOT JMP PC %h R0 %h",pc,entry);
+                            $display("PASS SYSBOOT SBR %h SLR %h P0BR %h P0LR %h TBIA JMP %h",sbr,slr,p0br,p0lr,entry);
+                            while(!(dut.cpu.native && dut.cpu.commit && pc==entry+4)) tick();
+                            if(dut.cpu.stream[23:0]!==24'h3801da || dut.cpu.mme!==0)
+                                $fatal(1,"expected MTPR #1,MAPEN with mapping off");
+                        end
                     end
                 end
             end

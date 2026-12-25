@@ -501,7 +501,19 @@ With INTLOG.MIC pp.231–232, the disk test checks DIVL3 R5,R2,R3 at
 5FF4. With CMT098 pp.1096–1097 and 1111 it also verifies the indexed
 deferred BISL3 at 60EF against the destination in simulated DDR3.
 The arithmetic bench checks indexed BIS3 at three widths across nine
-base specifiers. The next stop is MTPR at 6379.
+base specifiers.
+
+MPRCHM.MIC pp.858–859, 862–864, 872 and 874 extend this to the
+system and P0 page registers, TBIA and the jump to relocated code at
+001908A0. The disk test checks both halves of the translation buffer
+in row order. PHB section 2.1.2 (EK-GA750-RM-001 p.262) clears STEPC
+on IRD1 and IRD1TST. Without this, a preceding MTPR leaves two in
+STEPC and the following TBIA misses process rows 68 through 127.
+The arithmetic bench seeds both groups with valid entries to detect
+that failure and tests all six page register writes. Reserved operand
+recovery and AST/PME side effects remain open. The disk run reaches
+MTPR #1,MAPEN at 001908A4, before the jump to virtual 80024EAD.
+Mapped instruction fetch and page walks are still required.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

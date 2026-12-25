@@ -1224,6 +1224,8 @@ module arithmetic_tb;
             ram[2]=0; ram[3]=0;
             cpu.scratch[26]=value;
             enter('h81e); tick(); enter('h817);
+            // CHK.CON leaves two in STEPC before the next IRD1.
+            if(ipr=='h39) cpu.flow.step_count=2;
             cpu.cache_disabled=1;
             cpu.tb_error=1; cpu.bus_error=1; cpu.nxm=1;
             for(n=0;n<3000 && address!=='h310;n=n+1) begin
@@ -1246,6 +1248,31 @@ module arithmetic_tb;
                {cpu.bus_error,cpu.tb_error}!==(ipr=='h26 ? ~value[3:2] : 2'b11))
                 $fatal(1,"MTPR %h value %h address %h clears %d disable %b errors %b",ipr,value,
                        address,clears,cpu.cache_disabled,{cpu.bus_error,cpu.tb_error});
+        end
+    endtask
+    task invalidate_all;
+        integer row;
+        begin
+            for(row=0;row<256;row=row+1) begin
+                cpu.translations.bank[0].ram[row]='1;
+                cpu.translations.bank[1].ram[row]='1;
+            end
+            cache_ipr('h39,0);
+            for(row=0;row<256;row=row+1) begin
+                if(cpu.translations.bank[0].ram[row][38]!==0 ||
+                   cpu.translations.bank[1].ram[row][38]!==0)
+                    $fatal(1,"TBIA left valid entry in row %d",row);
+            end
+            $display("PASS MTPR TBIA invalidated both groups in both address spaces");
+        end
+    endtask
+    task write_page(input [7:0] number, input [31:0] value, expected);
+        begin
+            cpu.scratch[40+number]=~expected;
+            cache_ipr(number,value);
+            if(cpu.scratch[40+number]!==expected)
+                $fatal(1,"MTPR %h source %h result %h expected %h",
+                       number,value,cpu.scratch[40+number],expected);
         end
     endtask
     task read_base(input [7:0] number);
@@ -1499,6 +1526,14 @@ module arithmetic_tb;
         $display("PASS MNEG, ROTL and indexed deferred TSTL/MOVL");
         physical_vector();
         rollback();
+        invalidate_all();
+        write_page(8,'h80002000,'h80002000);
+        write_page(9,'h043fffff,'h003fffff);
+        write_page(10,'h7f000000,'h7f000000);
+        write_page(11,'h80234567,'h00234567);
+        write_page(12,'h00fffffc,'h00fffffc);
+        write_page(13,'h003fffff,'h003fffff);
+        $display("PASS MTPR page bases and lengths, AST and PME bit removal");
         for(i=8;i<=13;i=i+1) read_base(i);
         read_mapen();
         read_sid();

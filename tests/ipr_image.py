@@ -42,12 +42,36 @@ def ipr_program(u):
         0x17fc: u(0x17de, bus=31, but=30),
         0x17de: u(0xe4d, msrc=12, rot=22, alp=0x124, but=27),
         0x17df: u(0xe4d, 7, msrc=12, rot=22, alp=0x124, but=27),
+        # TBIA calls the shared invalidate loop for process and
+        # system addresses and reloads PC (MPRCHM.MIC pp.862,872).
+        0xdf9: u(0xe48, 0x25, lit=1, misc=1, rot=48, alp=0x372, size=3),
+        0xe48: u(0xe54, 0x28, push=1, lit=1, rot=54, msrc=27, alp=0x310, data=4, size=3),
+        0xe49: u(0xe4c, 0x25, push=1, lit=1, misc=1, rot=50, alp=0x372, data=128, size=3, but=11),
+        0xe4a: u(0xe78, 0x24, msrc=26, alp=0x24, data=54<<3, size=3),
         0xdf7: u(0xe79, lit=1, msrc=1, spw=3, rot=48, alp=0x370, data=400),
         0xe79: u(0x7e8, alp=0x364, bus=3, but=11),
         0x7e8: u(0xe78, lit=1, msrc=1, spw=3, rot=48, alp=0x100, data=1, bus=3, but=41),
         0xe78: u(0x17d9, misc=20, msrc=12, rot=22, alp=0x124, but=27),
         0x390: u(0x393, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
-        0x393: u(0xd9d, msrc=1, spw=3, data=0x36 << 3, alp=0x3a4),
+        # Page register path, MPRCHM.MIC pp.858–864. Use the same
+        # RNUM setup for all kernel writes in this synthetic dispatch.
+        0x393: u(0xdb6, msrc=29, rot=22, alp=0x3e4, data=8, size=3, but=46),
+        0xdc8: u(0xdc4, spw=2, data=40<<3, alp=0x2c7, size=3, but=14),
+        0xdca: u(0xdf0, spw=2, data=42<<3, alp=0x2d7, size=3, but=14),
+        0xdcc: u(0xe30, spw=2, data=44<<3, alp=0x2d7, size=3, but=14),
+        0xdf0: u(0xdf1, lit=1, rot=52, data=256, alp=0x310, size=3, but=27),
+        0xe30: u(0xdf2, lit=1, rot=50, data=255, alp=0x320, size=3, but=40),
+        **{a: u(0x17d9, misc=20, msrc=12, rot=22, alp=0x124, size=3, but=27)
+           for a in (0xdc4,0xdf3)},
+        0xdc9: u(0xd9e, lit=3, data=0x073fffff),
+        0xdcb: u(0xd9e, lit=3, data=0x803fffff),
+        0xd9e: u(0xdf4, msrc=1, data=53<<3, alp=0x20, size=3, but=40),
+        0xdf5: u(0xda7, lit=1, msrc=1, spw=3, rot=50, alp=0x138, data=255, size=3),
+        0xdcd: u(0xda8, lit=1, rot=59, data=22, alp=0x364, size=3),
+        0xda8: u(0xe34, msrc=1, rot=3, alp=0x370, size=3, but=40),
+        **{a: u(0xe78, msrc=1, spw=2, data=50<<3, rot=22, alp=0x124, size=3)
+           for a in (0xda7,0xe35)},
+        0xdb6: u(0xd9d, msrc=1, spw=3, data=0x36 << 3, alp=0x3a4),
         0xd9d: u(0xdc0, msrc=18, alp=0x124, rot=0x16, but=8),
         # CMT098 pp.860–861 and 876. IPL, RXCS/TXCS and SCBB.
         0xeea: u(0xeec, 7, bus=0, alp=0x364),

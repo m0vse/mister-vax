@@ -58,6 +58,7 @@ module ka750_literal(
             6'h01: shifter = mm[{1'b0,position} +: 32] & extract_mask;
             6'h02: shifter = rr[{1'b0,position} +: 32] & extract_mask;
             6'h06: shifter = rr[{1'b0,position} +: 32];
+            6'h03: shifter = $signed(mbus) >>> position; // ASR.M.P
             6'h05: shifter = mm[{1'b0,position} +: 32];
             6'h07: shifter = field_pair[{1'b0,field_length[4:0]} +: 32];
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
@@ -148,7 +149,7 @@ module ka750_literal(
         end else if (format_code == 0 && (word[57:48] == 10'h047 || word[57:48] == 10'h157)) begin
             driven = 1; wbus = rbus;
         end else if ((format_code == 0 && word[57:48] == 10'h0c7) ||
-                     (format_code <= 1 && word[57:48] == 10'h2c7)) begin
+                     (format_code <= 1 && (word[57:48] == 10'h2c7 || word[57:48] == 10'h2d7))) begin
             driven = 1; wbus = q;
         end else if (format_code == 0 && word[57:48] == 10'h13c) begin
             // INTLOG.MIC p.210 selects all ones on the shifter for MCOM.
@@ -278,6 +279,7 @@ module ka750_literal(
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hd9, 8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hd8: begin driven = 1; wbus = ~shifter; end
+                8'hc8: begin driven = 1; wbus = d & shifter; end
                 8'hce: begin driven = 1; wbus = d & ~shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end
                 8'hc9: begin driven = 1; wbus = d | shifter; end
