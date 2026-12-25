@@ -424,27 +424,32 @@ CMPL and BEQL bypass the failure HALT. BLBS selects the return via
 FA5D. The ROM pushes two constants, computes 1EE00 with MOVAB and
 builds a two-argument list at F9D0. CALLG enters the subroutine at
 FDEA, which requests 512 bytes from TU58 unit zero, block 6. The bench
-checks the 14 command bytes, the saved frame including return PC FD2F,
-the completion status and every byte stored at 1EE00. CI preloads the
-read routine, substitutes HALT for POPR at FAFC and examines R7 (F800),
-SP (F9A4) and the first saved return PC (FA0F at F9E4). Separate BSBB
+checks both 14-byte commands, the saved frame including return PC FD2F,
+the completion status and every byte stored at 1EE00. POPR restores
+R1, R2, R4 and R5. RET returns to FD2F, where the ROM checks R0,
+increments the block number in memory and advances the buffer by 512.
+The second read transfers block 7 to 1F000 and returns to FD43. CI
+preloads the read routine, substitutes HALT at FD43 and examines R7 (F800),
+SP (F9D0) and the first saved return PC (FA0F at F9E4). Separate BSBB
 and BSBW tests (CMT098 pp.476–478) cover forward and backward displacements
 and unchanged condition codes.
 
 For the unmodified 1024-byte ROM, run
 `make dd-rom BOOT_ROM=/path/to/ka750_new.bin INIT_ROWS=/path/to/listing.rows`.
-Optionally add `TAPE=/path/to/CON03.TAP` to supply the requested sector
+Optionally add `TAPE=/path/to/CON03.TAP` to supply the requested sectors
 from a local 256 KiB image. Otherwise the bench generates a test pattern.
 This test preloads the image in simulated DDR3, starts it through the
 serial console and checks the saved PCs, registers, BREAK, checksum
-stores and R2 (10) at FA38. It stops before POPR at FAFC after the ROM
-accepts the status and transfer count. The automatic BO.BOOT_SUB ROM
-copy and returning from the read routine remain open.
+stores and R2 (10) at FA38. At FD43 the bench checks the restored AP, FP and SP
+and all 1024 transferred bytes. The automatic BO.BOOT_SUB ROM copy
+and the directory search following the second read remain open.
 
 EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations
 clear all six status flags. PUSHR and CALLG share the register scan and
 use FLAG3 to choose their exit (CMT098 pp.488–497 and 509–511).
-The tested CALLG path uses an aligned stack and a zero procedure mask.
+The tested CALLG and RET path uses an aligned stack and a zero procedure
+mask (RET on pp.498–503). POPR follows pp.512–514. A separate test covers
+sparse masks, bit 15, explicit SP restoration and preserved NZVC.
 SOBGEQ and SOBGTR support register indexes (pp.472–473).
 The packet routines also use TST and narrow clears (pp.208, 214).
 

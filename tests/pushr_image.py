@@ -55,7 +55,41 @@ def pushr_program(u):
     })
     for reg in range(14):
         rows[0xc00 + reg * 2] = u(0xc70 + reg, 0x2e, data=(16 + reg) << 3, **write)
-        rows[0xc70 + reg] = u(0xc60 + reg, 0x25, **dec)
-        rows[0xc60 + reg] = u(0xc35, 0x23, lit=1, msrc=18, rot=0x30 if reg < 10 else 0x3e,
+        rows[0xc70 + reg] = u(0xce0 + reg, 0x25, **dec)
+        rows[0xce0 + reg] = u(0xc35, 0x23, lit=1, msrc=18, rot=0x30 if reg < 10 else 0x3e,
                               alp=0x120, data=(1 << (reg if reg < 10 else reg - 8)) - 1)
+    # Physical POPR probe and low-to-high mask scan, including the
+    # extra step which terminates the loop before R15 is consumed.
+    rows.update({
+        0x3a7: u(0xcab, spw=3, data=sp, alp=0x3e4, rot=22),
+        0xcab: u(0xcd0, 0x25, lit=1, rot=0x30, data=59, alp=0x110),
+        0xcd0: u(0xcbc, bus=0x1f, but=0x1e),
+        0xcbf: u(0xcb4, 0x25, rot=22, data=sp, alp=0x3e4, misc=12),
+        0xcb4: u(0xcb6, msrc=1, spw=3, rot=0x39, alp=0x370),
+        0xcb6: u(0xcb5, 8, msrc=18, size=1, rot=0x30, data=16, lit=1, alp=0x1c7),
+        0xcb5: u(0xcd2, msrc=29, spw=2, data=1 << 3, rot=0x39, alp=0x3c0, but=12),
+        0xcd2: u(0xcb5, data=0x36 << 3, rot=12, alp=0x399, but=0x1b),
+        0xcb7: u(0xcc3, 0x25, bus=0x10, data=sp, size=2, spw=2, rot=28, alp=0x3d0),
+        0xcc3: u(0xcb5, spw=2, msrc=18, rot=22, data=0x33 << 3, alp=0x124),
+        0xcd3: u(0, but=4),
+    })
+    # RET on the aligned CALLG path. Each read uses the previous VA
+    # while the register write consumes the preceding response.
+    rows.update({
+        0x2b8: u(0xc88, 0x25, spw=3, msrc=3, data=29 << 3, alp=0x3d0, rot=28, size=2),
+        0xc88: u(0xc89, 0x25, bus=0x10, msrc=3, lit=1, rot=0x30, data=64, alp=0x110, size=2),
+        0xc89: u(0xc60, msrc=18, lit=1, rot=0x32, data=32, alp=0x120, but=0x28),
+        0xc61: u(0xc8a, lit=1, rot=0x3d, data=12),
+        0xc8a: u(0xc5c, bus=0x1f, size=2, lit=1, rot=0x3b, data=16, but=0x1e),
+        0xc5f: u(0xc8b, 0x25, msrc=3, size=2, rot=28, alp=0x110),
+        0xc8b: u(0xc64, msrc=18, lit=1, rot=0x36, data=255, alp=0x120, but=0x28),
+        0xc8e: u(0xc8f, 0x24, msrc=18, data=0x36 << 3, alp=0x24),
+        0xc8f: u(0xc66, msrc=2, spw=2, rot=1, alp=0x370, data=6 << 3, but=0x29),
+        0xc66: u(0xc58, msrc=2, rot=22, alp=0x124, but=0x1b),
+        0xc58: u(0xc91, spw=2, msrc=27, data=sp, rot=22, alp=0x124),
+        0xc91: u(0xc80, msrc=2, lit=1, rot=0x32, data=32, alp=0x120, but=0x29),
+        0xc80: u(0, 1, msrc=2, data=0x36 << 3, alp=0x24, but=4),
+    })
+    for addr,reg,nxt in ((0xc65,2,0xc8c),(0xc8c,28,0xc8d),(0xc8d,29,0xc8e)):
+        rows[addr] = u(nxt, 0x22, bus=0x10, size=2, spw=2, msrc=18, data=reg << 3, rot=22, alp=0x124)
     return rows

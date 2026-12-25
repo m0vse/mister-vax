@@ -70,6 +70,39 @@ module pushr_tb;
                 $fatal(1,"mask %h SP %h NZVC %h PC %h at %h",bits,cpu.scratch[38],cpu.nzvc,pc,address);
         end
     endtask
+    task restore(input [15:0] bits);
+        integer n,i,next_word;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={bits,16'h8fba};
+            ram[2]=0; ram[3]=0;
+            for(i=0;i<4;i=i+1) ram[4+i]='h12340000+i;
+            for(i=0;i<14;i=i+1) cpu.scratch[24+i]='hdead0000+i;
+            cpu.scratch[38]=16;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hb;
+            n=0;
+            while(address!=='h310 && n<200) begin
+                if (parity_error!==0 || unsupported===1 || memory_write)
+                    $fatal(1,"POPR mask %h at %h",bits,address);
+                tick(); n=n+1;
+            end
+            next_word=0;
+            for(i=0;i<15;i=i+1) begin
+                expected=i==14 ? 16+4*next_word : 'hdead0000+i;
+                if(bits[i]) begin
+                    expected='h12340000+next_word;
+                    next_word=next_word+1;
+                end
+                if(cpu.scratch[24+i]!==expected)
+                    $fatal(1,"POPR %h R%d got %h expected %h",bits,i,cpu.scratch[24+i],expected);
+            end
+            if(address!=='h310 || pc!==10 || cpu.nzvc!==4'hb)
+                $fatal(1,"POPR %h PC %h NZVC %h",bits,pc,cpu.nzvc);
+        end
+    endtask
     task branch(input [7:0] op, input [15:0] displacement, input [31:0] target);
         integer n;
         begin
@@ -96,6 +129,8 @@ module pushr_tb;
         check('h3f,'h3f); check(0,0); check('h106,'h8f); check('h4000,'h8f);
         check('h7fff,'h8f); check('h8000,'h8f); check('h2284,'h50);
         $display("PASS PUSHR masks, write order, saved SP and NZVC");
+        restore(0); restore('h36); restore('h8000); restore('hc201); restore('h3003);
+        $display("PASS POPR sparse masks, ignored PC, restored SP and NZVC");
         branch('h10,6,12); branch('h10,'hfa,0);
         branch('h30,9,16); branch('h30,'hfff9,0);
         $display("PASS BSBB and BSBW forward and backward branches and return PCs");

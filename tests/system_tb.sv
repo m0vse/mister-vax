@@ -5,19 +5,19 @@ module system_tb #(parameter FULL_ROM=0);
     wire [31:0] pc, wbus;
     wire [13:0] address;
     wire sd_rd, tape_mounted, tape_error, tape_irq, tape_active;
-    // One byte-wide MiSTer transfer for the DD bootstrap block.
+    // Byte-wide MiSTer transfers for consecutive DD bootstrap blocks.
     reg sd_ack=0;
     wire [31:0] sd_lba;
     integer sector_index=0, sectors=0;
-    reg [7:0] sector_byte[0:511];
+    reg [7:0] sector_byte[0:1023];
     string tape_path;
     always @(posedge clk) begin
         if(sd_rd && !sd_ack) begin
-            if(sd_lba!==6 || sectors!=0) $fatal(1,"sector %h",sd_lba);
+            if(sd_lba!==6+sectors || sectors>=2) $fatal(1,"sector %h",sd_lba);
             sd_ack<=1;
             sectors<=sectors+1;
         end else if(sd_ack) begin
-            if(sector_index==511) sd_ack<=0;
+            if(sector_index[8:0]==511) sd_ack<=0;
             sector_index<=sector_index+1;
         end
     end
@@ -37,7 +37,7 @@ module system_tb #(parameter FULL_ROM=0);
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
         .memscr(32'b0), .img_mounted(img_mounted), .img_size(img_size),
         .sd_lba(sd_lba), .sd_ack(sd_ack), .sd_buff_wr(sd_ack),
-        .sd_buff_addr(sector_index[13:0]), .sd_buff_dout(sector_byte[sector_index[8:0]]),
+        .sd_buff_addr({5'b0,sector_index[8:0]}), .sd_buff_dout(sector_byte[sector_index[9:0]]),
         .sd_rd(sd_rd), .tape_mounted(tape_mounted), .tape_error(tape_error), .tape_irq(tape_irq), .tape_active(tape_active),
         .wbus(wbus), .address(address), .unsupported(unsupported),
         .parity_error(parity_error), .present(present),
@@ -53,15 +53,15 @@ module system_tb #(parameter FULL_ROM=0);
     always @(posedge clk) if(!reset && pc=='hfa23 && dut.tape_break)
         break_ticks <= break_ticks+1;
     integer sent=0, replies=0;
-    localparam [151:0] EXCHANGE=152'h0c0a000602000000000000020a021004040000;
+    localparam [263:0] EXCHANGE=264'h0c0b000702000000000000020a020c0a000602000000000000020a021004040000;
     always @(posedge clk) if (!reset) begin
         if (dut.tape_tx_valid && dut.tape_tx_ready) begin
-            if (sent>=19 || dut.tape_tx_data!==EXCHANGE[8*sent+:8])
+            if (sent>=33 || dut.tape_tx_data!==EXCHANGE[8*sent+:8])
                 $fatal(1,"DD byte %d got %h",sent,dut.tape_tx_data);
             sent<=sent+1;
         end
         if (dut.port_rx_valid && dut.port_rx_ready) begin
-            if (sent<4 || (replies==0 && dut.port_rx_data!==8'h10) || (replies!=0 && sent!=19))
+            if (sent<4 || (replies==0 && dut.port_rx_data!==8'h10) || (replies>0 && replies<=542 && sent!=19) || (replies>542 && sent!=33))
                 $fatal(1,"TU58 reply %h after %d bytes",dut.port_rx_data,sent);
             replies<=replies+1;
         end
@@ -128,9 +128,9 @@ module system_tb #(parameter FULL_ROM=0);
         "D/P FA90 D4021852",CRLF,">>>",
         "D/P FA94 51528050",CRLF,">>>",
         "D/P FA98 55100D8",CRLF,">>>",
-        "S FA02",CRLF,"@",CRLF,"0000FAFD  06",CRLF,">>>",
+        "S FA02",CRLF,"@",CRLF,"0000FD44  06",CRLF,">>>",
         "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>",
-        "E/G E",CRLF,"      G      0000000E      0000F9A4",CRLF,">>>",
+        "E/G E",CRLF,"      G      0000000E      0000F9D0",CRLF,">>>",
         "E/P F9E4",CRLF,"      P      0000F9E4      0000FA0F",CRLF,">>>"};
     localparam N=(FULL_ROM ? $bits(ROM_TRANSCRIPT) : $bits(DEPOSIT_TRANSCRIPT))/8;
     localparam FIRST=$bits(COLD)/8;
@@ -183,6 +183,27 @@ module system_tb #(parameter FULL_ROM=0);
             $display("PASS CALLG frame, TU58 READ command, status and all 512 bytes of block 6 at 1EE00");
         end
     endtask
+    reg checked_first=0;
+    always @(posedge clk) if(!FULL_ROM && !reset && !checked_first &&
+                              pc=='hfafc && dut.cpu.native && dut.cpu.available) begin
+        check_read();
+        checked_first<=1;
+    end
+    task check_return;
+        integer n;
+        begin
+            if(sent!=33 || replies!=1085 || sectors!=2 || sector_index!=1024 ||
+               dut.cpu.scratch[24]!==1 || dut.cpu.scratch[32]!==7 ||
+               dut.cpu.scratch[36]!==0 || dut.cpu.scratch[37]!==0 ||
+               dut.cpu.scratch[38]!=='hf9d0 || ram['hf9d0>>3]!==64'h0000000700000002 ||
+               ram['hf9d8>>3]!==64'h4d5c648b0001f000 || ram['hf9c8>>3]!==64'h0000fd4300000000)
+                $fatal(1,"DD return PC %h R0 %h SP %h sent %d rx %d",pc,dut.cpu.scratch[24],dut.cpu.scratch[38],sent,replies);
+            for(n=0;n<1024;n=n+1)
+                if(ram[('h1ee00+n)>>3][8*(n%8)+:8]!==sector_byte[n])
+                    $fatal(1,"DD transfer byte %d",n);
+            $display("PASS both TU58 reads, 1024 bytes, register restoration and RET to FD43");
+        end
+    endtask
     integer i,fd;
     string rom_path;
     reg [7:0] rom_bytes[0:1023];
@@ -191,10 +212,10 @@ module system_tb #(parameter FULL_ROM=0);
         if($value$plusargs("tape=%s",tape_path)) begin
             fd=$fopen(tape_path,"rb");
             if(!fd || $fseek(fd,0,2)!=0 || $ftell(fd)!=262144 ||
-               $fseek(fd,6*512,0)!=0 || $fread(sector_byte,fd)!=512)
+               $fseek(fd,6*512,0)!=0 || $fread(sector_byte,fd)!=1024)
                 $fatal(1,"expected a 256 KiB TU58 cartridge");
             $fclose(fd);
-        end else for(i=0;i<512;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
+        end else for(i=0;i<1024;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
         if(FULL_ROM) begin
             // The ROM copy stage of BO.BOOT_SUB is still missing. Supply its
             // complete output in external RAM without patching the code.
@@ -208,7 +229,7 @@ module system_tb #(parameter FULL_ROM=0);
         end else begin
             // DD read routine and CALLG target. Keep the header,
             // initialization and argument setup as serial deposits.
-            // Stop at FAFC after the completion checks.
+            // Stop at FD43 after returning from the second CALLG.
             ram['hfa60>>3]=64'h0200000000000002;
             ram['hfa98>>3]=64'h529ae910055100d8;
             ram['hfaa0>>3]=64'h54f5855290e41054;
@@ -222,8 +243,12 @@ module system_tb #(parameter FULL_ROM=0);
             ram['hfae0>>3]=64'h9e1352f5f711ba10;
             ram['hfae8>>3]=64'hf7a595af1055e4ae;
             ram['hfaf0>>3]=64'hfca502008fb10819;
-            ram['hfaf8>>3]=64'h0000000050d40213;
+            ram['hfaf8>>3]=64'h000536ba50d40213;
             ram['hfd28>>3]=64'he800b9cf6efa02dd;
+            ram['hfd30>>3]=64'h04aed60082310350;
+            ram['hfd38>>3]=64'h6efa08ae02008fa0;
+            ram['hfd40>>3]=64'h000000000000a5cf;
+            ram['hfdf8>>3]=64'h0000000000000004;
             ram['hfde8>>3]=64'h5804acd053d40000;
             ram['hfdf0>>3]=64'h8ed5fcc23008acdd;
         end
@@ -281,7 +306,9 @@ module system_tb #(parameter FULL_ROM=0);
             // and 512-byte count. The next instruction is POPR.
             while(!(pc=='hfafc && dut.cpu.native && dut.cpu.available)) tick();
             check_read();
-            $display("PASS unmodified DD ROM through the first complete block read");
+            while(!(pc=='hfd43 && dut.cpu.native && dut.cpu.commit)) tick();
+            check_return();
+            $display("PASS unmodified DD ROM through two complete block reads");
             $finish;
         end
         command("D/P FA00 8FC34444",5);
@@ -323,14 +350,15 @@ module system_tb #(parameter FULL_ROM=0);
         command("D/P FA94 51528050",5);
         command("D/P FA98 55100D8",5);
         command("S FA02",22);
+        if (!checked_first) $fatal(1,"missing block 6 completion");
         command("E/G 7",42);
         command("E/G E",42);
         command("E/P F9E4",42);
         repeat(100) tick();
-        check_read();
-        if (count!=N || checksum_writes!=19 || upper_writes!=9 ||
-            ram['hfa68>>3]!==64'hfaaf52a018140006 ||
-            ram['hf9e0>>3]!==64'h0000fa0f00002305 || pc!=='hfafd || break_ticks!=1 || dut.tape_break)
+        check_return();
+        if (count!=N || checksum_writes!=34 || upper_writes!=16 ||
+            ram['hfa68>>3]!==64'hfaaf52a018160007 ||
+            ram['hf9e0>>3]!==64'h0000fa0f00002305 || pc!=='hfd44 || break_ticks!=1 || dut.tape_break)
             $fatal(1,"DD exchange PC %h checksum %h",pc,ram['hfa68>>3]);
         $display("PASS serial DD block read with R7, SP and return PC readback");
         $finish;

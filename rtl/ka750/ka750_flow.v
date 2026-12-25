@@ -111,7 +111,12 @@ module ka750_flow(
                 if (word[77:76] == 1 && word[63:58] == 6'h3b)
                     position <= word[35:31];
                 if (driven && word[77:76] != 3) begin
-                    if (word[57:48] == 10'h047 || word[57:48] == 10'h0c7)
+                    // CMT098 p.513, Q_SEXT.M with an independent
+                    // literal on WBUS for the step counter.
+                    if (word[77:76] == 1 && word[57:48] == 10'h1c7)
+                        q <= word[41:40] == 0 ? {{24{mbus[7]}},mbus[7:0]} :
+                             word[41:40] == 1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
+                    else if (word[57:48] == 10'h047 || word[57:48] == 10'h0c7)
                         q <= mbus;
                     else if (word[57:48] == 10'h2c7)
                         q <= d;
