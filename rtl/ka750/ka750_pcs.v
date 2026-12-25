@@ -25,7 +25,11 @@ module ka750_pcs(
     wire accept = request && selected && !ready && !reset;
     wire store = accept && writing;
     wire [9:0] row_addr = address[13:4];
-    reg [19:0] reply;
+    // One synchronous CMI port per bank, sharing the write address.
+    // Select the slice after the RAM so Quartus can use both M10K ports.
+    reg [79:0] cmi_row;
+    reg [1:0] cmi_slice;
+    wire [19:0] reply = cmi_row[20*cmi_slice +: 20];
     assign read_data = {12'b0,reply};
     reg flag;
     // PCS13 E188 samples PATCH L. An erased (one) bit leaves
@@ -52,14 +56,8 @@ module ka750_pcs(
                 3: slice3[row_addr] <= write_data[19:0];
             endcase
         end
-        if(accept && !writing) begin
-            case(address[3:2])
-                0: reply <= slice0[row_addr];
-                1: reply <= slice1[row_addr];
-                2: reply <= slice2[row_addr];
-                3: reply <= slice3[row_addr];
-            endcase
-        end
+        cmi_row <= {slice3[row_addr],slice2[row_addr],slice1[row_addr],slice0[row_addr]};
+        cmi_slice <= address[3:2];
         flag <= flags[lookup];
         slices <= {slice3[lookup[9:0]],slice2[lookup[9:0]],slice1[lookup[9:0]],slice0[lookup[9:0]]};
     end

@@ -52,6 +52,15 @@ module pcs_tb;
         access(1,'hf0c000,0);
         for(i=4095;i>=0;i=i-1) access(1,'hf08000+4*i,pattern(i));
         for(i=0;i<4096;i=i+1) access(0,'hf08000+4*i,pattern(i));
+        // Both ports read independently. Changing the CMI address after
+        // the sampling edge must not change the acknowledged slice.
+        lookup=13'd2;
+        request=1; writing=0; address='hf0801c; tick();
+        address='hf08020; #1;
+        if(ready!==1 || reply!=={12'b0,pattern(7)} ||
+           slices!=={pattern(11),pattern(10),pattern(9),pattern(8)})
+            $fatal(1,"concurrent CMI read and microcode lookup");
+        request=0; tick();
         if(patched!==0) $fatal(1,"early enable");
         access(1,'hf08000,'h100000|pattern(0));
         for(i=0;i<8192;i=i+1) begin

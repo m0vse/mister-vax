@@ -474,6 +474,10 @@ one to F0C000 selects the flag array at F00000. Writing zero restores
 access to the four 20-bit slices per row at F08000. PCSLOD saves the
 first slice until the end, when it also sets bit 20 to enable patches.
 The separate PCS bench uses synthetic patterns across the whole array.
+The CMI port captures all four slices and the selector on the same edge.
+Selecting the result after the read lets Quartus implement both CMI
+readback and simultaneous sequencer lookup in block RAM. The bench
+changes the CMI address during acknowledgement to check this timing.
 MP01390 PCS01 and PCS13 show the active-low patch flag qualifying
 the following NEXT address. The sequencer selects a row by the low ten
 bits and inverts NEXT bits 13–6 per PCS18 before parity checking.
