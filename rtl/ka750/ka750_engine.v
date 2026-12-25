@@ -231,10 +231,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.WRT1 saves the scaled index before LOD BRA replaces OSR.
     // CMT098 pp.1096–1097,1111. Register, literal and nested indexes
     // cannot serve as bases. PC immediate has a separate exception path.
-    // OS.WRT2 p.1099 also accepts @(Rn)+ as the base after
-    // loading the index. READ.INC advances the pointer by four.
-    wire indexed_write = (((move || negate) && ird_count==1 && mode_offset==11) ||
-                          ((rotl || (three_operand)) && ird_count==2) || clear_op) && osr[7:4]==4;
+    // OS.BOA-WRT1 and OS.BOA-WRT2 share base modes (pp.1096–1099).
+    // LOD BRA selects the table in NEXT, independently of the opcode.
+    wire indexed_table = osr[7:4]==4 && (word[13:0]==14'h410 || word[13:0]==14'h420 ||
+                                            word[13:0]==14'h430);
     wire indexed_base = mode_offset==1 || (mode_offset>=4 && mode_offset<=11);
     // DIV3 IRDX selects the entry only. The following LOD INC BRA
     // validates the dividend against OS.RED, then the destination against OS.WRT1.
@@ -303,7 +303,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
                                ((stream[7:0]==8'h4e || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
                                ((stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56) && float_source) ||
-                               (stream[7:0]==8'h7d && (mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
+                               (stream[7:0]==8'h7d && (mode_offset==13 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
                                (address_op && (address_mode || mode_offset==13)) ||
@@ -317,7 +317,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                ((stream[7:0]==8'h2f || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:0] == 8'h27 || stream[7:1] == 7'h1c || stream[7:1] == 7'h1d || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5c || stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
-                               (clear_opcode(stream[7:0]) && (write1_mode || ((mode_offset==9 || mode_offset==13) && stream[7:0]!=8'h7c) || (mode_offset==10 && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
+                               (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || (mode_offset==10 && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
                                 (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
                                (stream[7:1]==7'h7a && (mode_offset==13 || write1_mode))) :
@@ -326,7 +326,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              cmpd || (cmpf && (ird_count==1 || float_source)) ||
                              (probe_op && (ird_count==1 || mov_source)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || mode_offset==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
-                             (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || mov_source)) || (movq && (mov_finish || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
+                             (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || mov_source)) || (movq && (mov_finish || mode_offset==13 || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
                              divp || crc || editpc || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
                                  mode_offset==6 || ((mode_offset==1 || mode_offset==8) && stream[3:0]!=15) ||
                                  (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
@@ -345,7 +345,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       but_code==7 && (insert_field || zero_field || bit_branch) ? (mode_offset>=4 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15)) :
                       but_code==7 && acb ? mode_offset==9 :
-                      but_code==7 && indexed_write ? indexed_base :
+                      but_code==7 && indexed_table ? indexed_base :
                       // CMT098 p.964. FD re-reads the second opcode into OSR.
                       but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without

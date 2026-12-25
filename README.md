@@ -605,6 +605,11 @@ successful READ completions, matching each requested byte count.
 It compares the prompt byte for byte on the console UART. The
 public packet tests use synthetic data. No VMS image is in CI.
 
+`VMS_INPUT=1` includes the date regression and sends a fixed test
+date through RX. The bench checks the echo, CHME at 7FFEDE8A,
+entry to executive mode at 8000FC58 and return to 7FFEDE8E in
+user mode with R0 equal to 1. This is an intermediate boot check.
+
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
 3C byte at 54F8, the normalized magnitude in RTEMP8–11 and one
@@ -1268,6 +1273,18 @@ still run (KA750 TD pp.2-134–135). Contention between lock masters
 and the 64 microsecond timeout remain unimplemented. CI checks both
 outcomes and both bus qualifiers. The disk run covers a mapped BBSSI
 at 8000AE01 on bit 16 of 80002BB0.
+The OS.BOA-WRT1 and OS.BOA-WRT2 tables (CMT098 pp.1096–1099)
+select indexed write bases from the microinstruction's next address.
+CI exercises CVTWL and MNEGL with a negative index on -(SP), (SP)+
+and @(SP)+. The deferred tests read the pointer before the destination
+replaces it. CVTWL clears carry while MNEGL sets it for a nonzero result.
+
+The OS.QRED index path (pp.1100–1101 and 1117) saves the index
+before dispatching to OS.BOA-QUAD. MOVQ tests cover indexed source
+and destination operands with displacement, register deferred,
+autoincrement and autodecrement bases, checking the eight-byte stride.
+CLRQ tests also cover indexed absolute and deferred PC-relative bases.
+
 Indexed second operands for BIT and CMP use OS.RED and OS.BOA
 (pp.1092, 1094–1095). The tests check byte, word and longword scaling
 with register deferred and PC-relative deferred bases.

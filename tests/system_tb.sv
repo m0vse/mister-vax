@@ -134,7 +134,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer ub_probes=0, init_beats=0, sa_writes=0;
     integer br5_grants=0, br5_vectors=0;
     integer responses=0, read_words=0;
-    wire date_run = $test$plusargs("vms_date");
+    wire date_input = $test$plusargs("vms_input");
+    wire date_run = date_input || $test$plusargs("vms_date");
     wire extended_run = date_run || $test$plusargs("vms_read");
     wire driver_active = extended_run && sa_writes==8 && dut.running;
     always @(posedge clk) if(!reset && driver_active && dut.dma_done) begin
@@ -381,6 +382,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam BANNER_END=BANNER_START+$bits(VMS_TEXT)/8;
     localparam DATE_TEXT={CRLF,"PLEASE ENTER DATE AND TIME (DD-MMM-YYYY  HH:MM)  "};
     localparam DATE_END=BANNER_END+$bits(DATE_TEXT)/8;
+    localparam DATE_VALUE="25-DEC-1989 12:00";
+    localparam DATE_ECHO={DATE_VALUE,CRLF};
+    localparam ECHO_END=DATE_END+$bits(DATE_ECHO)/8;
     reg [7:0] script_echo[0:SCRIPT_BYTES-1];
     integer script_len;
     integer flag_writes=0, slice_writes=0;
@@ -416,6 +420,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             end else if(date_run && count>=BANNER_END && count<DATE_END) begin
                 if(data!==DATE_TEXT[(DATE_END-1-count)*8+:8])
                     $fatal(1,"VMS date prompt byte %d got %h",count-BANNER_END,data);
+            end else if(date_input && count>=DATE_END && count<ECHO_END) begin
+                if(data!==DATE_ECHO[(ECHO_END-1-count)*8+:8])
+                    $fatal(1,"VMS date echo byte %d got %h",count-DATE_END,data);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
@@ -1705,6 +1712,23 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                             while(count<DATE_END) tick();
                                             if(responses!=50) $fatal(1,"VMS date prompt after %d responses",responses);
                                             $display("PASS VMS V4.6 date prompt after 45 successful DU0 reads");
+                                            if(date_input) begin
+                                                repeat(30000) tick();
+                                                command(DATE_VALUE,2);
+                                                if(count!=ECHO_END) $fatal(1,"incomplete VMS date echo");
+                                                while(!(dut.cpu.commit && dut.cpu.native && pc=='h7ffede8a)) tick();
+                                                if(dut.cpu.stream[7:0]!=='hbd || dut.cpu.current_mode!=3)
+                                                    $fatal(1,"expected user CHME after date entry");
+                                                tick();
+                                                while(!(dut.cpu.commit && dut.cpu.native)) tick();
+                                                if(pc!=='h8000fc58 || dut.cpu.current_mode!==1 || dut.cpu.status.prior_mode!==3)
+                                                    $fatal(1,"CHME handler PC %h mode %h",pc,dut.cpu.current_mode);
+                                                tick();
+                                                while(!(dut.cpu.commit && dut.cpu.native && pc=='h7ffede8e)) tick();
+                                                if(dut.cpu.stream[7:0]!=='h04 || dut.cpu.current_mode!==3 || dut.cpu.scratch[24]!==1)
+                                                    $fatal(1,"CHME return mode %h status %h",dut.cpu.current_mode,dut.cpu.scratch[24]);
+                                                $display("PASS UART date input, CHME and return to user mode");
+                                            end
                                         end
                                     end
                                 end

@@ -877,6 +877,36 @@ module arithmetic_tb;
                 $fatal(1,"packet writes PC %h R5 %h data %h %h %h",pc,cpu.scratch[29],ram[4],ram[5],ram[6]);
         end
     endtask
+    task indexed_quad_move(input bit store,input [7:0] base);
+        integer n;
+        reg [63:0] value;
+        reg [31:0] before_base,after_base;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            // MOVQ 8(R10)[R4],R2 and reverse. Also exercise -(R10),
+            // (R10)+ and (R10) as the base with the same scaled index.
+            ram[1]=store ? {base,24'h44527d} : {base=='haa ? 8'd8 : 8'h52,base,16'h447d};
+            ram[2]=base=='haa ? (store ? 8 : 'h52) : 0; ram[3]=0;
+            value=64'h80000001_12345678;
+            {ram[5],ram[4]}=value; ram[6]=0; ram[7]=0;
+            {cpu.scratch[27],cpu.scratch[26]}=store ? value : 0;
+            before_base=(store ? 24 : 16)-8+(base=='h7a ? 8 : base=='haa ? -8 : 0);
+            after_base=before_base+(base=='h7a ? -8 : base=='h8a ? 8 : 0);
+            cpu.scratch[34]=before_base; cpu.scratch[28]=1;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<140 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"indexed MOVQ store %b base %h at %h",store,base,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(base=='haa ? 11 : 10) || cpu.nzvc!==9 ||
+               stores!==(store ? 2 : 0) || loads!==(store ? 0 : 2) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==value || cpu.scratch[34]!==after_base ||
+               cpu.scratch[28]!==1 || {ram[7],ram[6]}!==(store ? value : 0))
+                $fatal(1,"indexed MOVQ store %b base %h PC %h R10 %h flags %h",store,base,pc,cpu.scratch[34],cpu.nzvc);
+        end
+    endtask
     task quad_extra(input bit clear, input bit stack_dest);
         integer n;
         begin
@@ -1227,6 +1257,50 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==11 || cpu.nzvc!==4'hb || loads!=(reg_dest ? 0 : refs) || stores!=loads ||
                (reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]})!==expected)
                 $fatal(1,"INSV pos %d size %d PC %h got %h expected %h flags %h",pos,size,pc,reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]},expected,cpu.nzvc);
+        end
+    endtask
+    task quad_clear_base(input bit deferred);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // CLRQ 8[R5] with absolute address 8 and quadword stride.
+            ram[0]='h44440000; ram[1]='h089f457c; ram[2]=0; ram[3]=0;
+            ram[4]='h12345678; ram[5]='hffffffff; ram[6]='hfeedface;
+            // CLRQ @8(PC) gets the pointer at 16 before clearing it.
+            if(deferred) begin ram[1]='h0008df7c; ram[4]=16; end
+            cpu.scratch[29]=1;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"indexed CLRQ at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(deferred ? 10 : 13) || loads!=deferred || stores!=2 || cpu.nzvc!==5 ||
+               cpu.scratch[29]!==1 || ram[4]!==0 || ram[5]!==0 || ram[6]!=='hfeedface)
+                $fatal(1,"indexed CLRQ PC %h flags %h stores %d",pc,cpu.nzvc,stores);
+        end
+    endtask
+    // Exercise the two OS.BOA write tables. CVTWL uses WRT1 and
+    // MNEGL uses WRT2. The pointer read for @(SP)+ precedes the store.
+    task indexed_stack_store(input bit widen,input [7:0] base);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={base,16'h4155,widen ? 8'h32 : 8'hce};
+            ram[2]=0; ram[3]=0; ram[4]=20;
+            cpu.scratch[38]=base=='h7e ? 24 : base=='h8e ? 20 : 16;
+            cpu.scratch[25]=-1; cpu.scratch[29]='hffff;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"indexed stack store %h at %h",base,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || ram[4]!==(widen ? 32'hffffffff : 32'hffff0001) ||
+               cpu.nzvc!==(widen ? 8 : 9) || cpu.scratch[38]!==(base=='h8e ? 24 : 20) ||
+               cpu.scratch[25]!==32'hffffffff || cpu.scratch[29]!=='hffff ||
+               stores!=1 || loads!=(base=='h9e))
+                $fatal(1,"indexed stack %h widen %b PC %h data %h flags %h SP %h",base,widen,pc,ram[4],cpu.nzvc,cpu.scratch[38]);
         end
     endtask
     task negate_deferred(input [7:0] op,input integer scale);
@@ -2699,6 +2773,18 @@ module arithmetic_tb;
         address_op('h9e,'haf,3);
         indexed_deferred(0);
         indexed_deferred(1);
+        for(i=0;i<2;i=i+1) begin
+            indexed_stack_store(i[0],'h7e);
+            indexed_stack_store(i[0],'h8e);
+            indexed_stack_store(i[0],'h9e);
+        end
+        for(i=0;i<2;i=i+1) begin
+            indexed_quad_move(i[0],'haa);
+            indexed_quad_move(i[0],'h6a);
+            indexed_quad_move(i[0],'h7a);
+            indexed_quad_move(i[0],'h8a);
+        end
+        quad_clear_base(0); quad_clear_base(1);
         negate_deferred('h8e,1);
         negate_deferred('hae,2);
         negate_deferred('hce,4);
