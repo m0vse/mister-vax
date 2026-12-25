@@ -56,25 +56,13 @@ module emu (
     assign lba[2]=disk_lba;
 
     localparam [7:0] BASE=8'h30;
-    wire ready,copy_write,ram_read,ram_write;
-    wire [20:0] offset;
-    wire [28:0] ram_addr;
-    wire [63:0] copy_data,ram_data;
-    wire [7:0] ram_be;
-    boot_copy loader(.clk(clk),.reset(reset),.busy(DDRAM_BUSY),
-        .done(ready),.write(copy_write),.offset(offset),.data(copy_data));
-    assign DDRAM_ADDR=ready ? ram_addr : {BASE,offset};
-    assign DDRAM_DIN=ready ? ram_data : copy_data;
-    assign DDRAM_BE=ready ? ram_be : 8'hff;
-    assign DDRAM_RD=ready && ram_read;
-    assign DDRAM_WE=ready ? ram_write : copy_write;
     wire active,tx;
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
     assign UART_TXD=tx;
-    ka750_system #(.IMAGE("store.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
+    ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20)) machine(
-        .clk(clk),.reset(reset || !ready),.cpu_reset(status[0] || buttons[1]),
+        .clk(clk),.reset(reset),.cpu_reset(status[0] || buttons[1]),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(2'b11),
         .boot_device(~status[2:1]),.panel_locked(status[3]),.rx(UART_RXD),.tx(tx),
         .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
@@ -85,8 +73,8 @@ module emu (
         .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(lba[0]),.sd_blk_cnt(count[0]),
         .sd_rd(rd[0]),.tape_active(active),
         .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(DDRAM_BUSY),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
-        .DDRAM_ADDR(ram_addr),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(DDRAM_DOUT_READY),
-        .DDRAM_RD(ram_read),.DDRAM_DIN(ram_data),.DDRAM_BE(ram_be),.DDRAM_WE(ram_write));
+        .DDRAM_ADDR(DDRAM_ADDR),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(DDRAM_DOUT_READY),
+        .DDRAM_RD(DDRAM_RD),.DDRAM_DIN(DDRAM_DIN),.DDRAM_BE(DDRAM_BE),.DDRAM_WE(DDRAM_WE));
     assign CLK_VIDEO=clk;
     assign CE_PIXEL=1;
     paper_console terminal(.clk(clk),.reset(reset),.tx(tx),

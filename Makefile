@@ -22,17 +22,17 @@ init: $(INIT_ROWS)
 	: > build/native-coverage.hex
 	python3 tools/cmt098.py "$<" > build/init.hex
 	python3 tools/split_store.py build/init.hex
-	iverilog -g2012 -s init_tb $(call coverage,init_tb.engine) -o build/init rtl/ka750/*.v tests/init_tb.sv
+	iverilog -g2012 -s init_tb -o build/init $(call coverage,init_tb.engine) rtl/ka750/*.v tests/init_tb.sv
 	vvp build/init
 	iverilog -g2012 -s init_tb -Pinit_tb.CACHED=1 -o build/init_cached rtl/ka750/*.v tests/init_tb.sv
 	vvp build/init_cached
 	iverilog -g2012 -s power_tb -o build/power rtl/ka750/*.v tests/power_tb.sv
 	vvp build/power
-	iverilog -g2012 -s system_tb $(call coverage,system_tb.dut.cpu) -o build/system rtl/ka750/*.v tests/system_tb.sv
+	iverilog -g2012 -s system_tb -o build/system $(call coverage,system_tb.dut.cpu) rtl/ka750/*.v tests/system_tb.sv
 	vvp build/system
-	iverilog -g2012 -s arithmetic_tb $(call coverage,arithmetic_tb.cpu) -o build/arithmetic rtl/ka750/*.v tests/arithmetic_tb.sv
+	iverilog -g2012 -s arithmetic_tb -o build/arithmetic $(call coverage,arithmetic_tb.cpu) rtl/ka750/*.v tests/arithmetic_tb.sv
 	vvp build/arithmetic
-	iverilog -g2012 -s mapping_tb $(call coverage,mapping_tb.cpu) -o build/mapping rtl/ka750/*.v tests/mapping_tb.sv
+	iverilog -g2012 -s mapping_tb -o build/mapping $(call coverage,mapping_tb.cpu) rtl/ka750/*.v tests/mapping_tb.sv
 	vvp build/mapping
 	vvp build/mapping +modified_spte
 	vvp build/mapping +invalid_pte
@@ -71,21 +71,21 @@ init: $(INIT_ROWS)
 	vvp build/mapping +reserved_va
 	vvp build/mapping +read_fault +reserved_va
 	vvp build/mapping +modify_fault +reserved_va
-	iverilog -g2012 -s queue_tb $(call coverage,queue_tb.cpu) -o build/queue rtl/ka750/*.v tests/queue_tb.sv
+	iverilog -g2012 -s queue_tb -o build/queue $(call coverage,queue_tb.cpu) rtl/ka750/*.v tests/queue_tb.sv
 	vvp build/queue
-	iverilog -g2012 -s interlock_tb $(call coverage,interlock_tb.cpu) -o build/iq rtl/ka750/*.v tests/interlock_tb.sv
+	iverilog -g2012 -s interlock_tb -o build/iq $(call coverage,interlock_tb.cpu) rtl/ka750/*.v tests/interlock_tb.sv
 	vvp build/iq
 	iverilog -g2012 -s tok_tb -o build/tok rtl/ka750/ka750_tok.v tests/tok_tb.sv
 	vvp build/tok
 	iverilog -g2012 -s toy_tb -o build/toy rtl/ka750/ka750_toy.v tests/toy_tb.sv
 	vvp build/toy
-	iverilog -g2012 -s pushr_tb $(call coverage,pushr_tb.cpu) -o build/pushr rtl/ka750/*.v tests/pushr_tb.sv
+	iverilog -g2012 -s pushr_tb -o build/pushr $(call coverage,pushr_tb.cpu) rtl/ka750/*.v tests/pushr_tb.sv
 	vvp build/pushr
-	iverilog -g2012 -s string_tb $(call coverage,string_tb.cpu) -o build/string rtl/ka750/*.v tests/string_tb.sv
+	iverilog -g2012 -s string_tb -o build/string $(call coverage,string_tb.cpu) rtl/ka750/*.v tests/string_tb.sv
 	vvp build/string
-	iverilog -g2012 -s decimal_tb $(call coverage,decimal_tb.cpu) -o build/decimal rtl/ka750/*.v tests/decimal_tb.sv
+	iverilog -g2012 -s decimal_tb -o build/decimal $(call coverage,decimal_tb.cpu) rtl/ka750/*.v tests/decimal_tb.sv
 	vvp build/decimal
-	iverilog -g2012 -s txdb_tb $(call coverage,txdb_tb.cpu) -o build/txdb rtl/ka750/*.v tests/txdb_tb.sv
+	iverilog -g2012 -s txdb_tb -o build/txdb $(call coverage,txdb_tb.cpu) rtl/ka750/*.v tests/txdb_tb.sv
 	vvp build/txdb
 	python3 -B tests/boot_readback.py
 	python3 tools/split_store.py build/walk.hex
@@ -209,12 +209,13 @@ synth:
 .PHONY: mister-test
 mister-test: build/synthetic.rows
 	mkdir -p build/board-test
-	python3 tools/cmt098.py $< > build/board-test/store.hex
+	python3 -B tests/boot_gap.py > build/board-test/gap.rows
+	cat $< build/board-test/gap.rows | python3 tools/cmt098.py - > build/board-test/store.hex
 	python3 tools/split_store.py build/board-test/store.hex
 	python3 mister/font.py build/board-test/glyph.hex
-	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708))' > build/board-test/dd.hex
+	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i else 0x005507d04444))' > build/board-test/dd.hex
 	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
 	verilator --binary --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
 	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
 	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
-	cd build/board-test && ./run-board
+	cd build/board-test && ./run-board && ./run-board +flags

@@ -98,11 +98,11 @@ module boot_device_tb;
             walking=1; corrupt=j[0]; writes=0; checks=0;
             if(corrupt) enter('h82c);
             n=0;
-            while(address!=='h83e && address!=='h17f3 && n<1200) begin
+            while(address!=='h83e && address!=='h875 && n<1200) begin
                 if(parity_error!==0) $fatal(1,"unexpected walk uPC %h",address);
                 tick(); n=n+1;
             end
-            if(address!==(corrupt ? 'h17f3 : 'h83e) || writes!=(corrupt ? 9 : 66) || checks!=writes)
+            if(address!==(corrupt ? 'h875 : 'h83e) || writes!=(corrupt ? 9 : 66) || checks!=writes)
                 $fatal(1,"walk exit %h writes %d reads %d",address,writes,checks);
         end
         $display("PASS bootstrap write patterns with synthetic readback and injected mismatch");

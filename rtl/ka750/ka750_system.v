@@ -5,7 +5,7 @@
 `define KA750_IMAGE ""
 `endif
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
-    parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50) (
+    parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50) (
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
@@ -198,7 +198,20 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire ubi_csr = memory_address[31:12]==20'h00f30 && !memory_address[11];
     wire [31:0] ubi_status;
     wire port_access = uda_selected && !prefetch;
-    wire ram_request = memory_request && !pcs_selected && !csr_selected && !map_selected && !ubi_csr && !port_access;
+    // EK-KA750-TD-002 memory map, F20400..F207FF (slots A through D).
+    wire boot_selected = BOOT_IMAGE!="" && memory_address[31:10]==22'h3c81;
+    reg [63:0] boot_rom [0:127];
+    reg [63:0] boot_pair;
+    reg boot_ready;
+    generate if (BOOT_IMAGE!="") begin : boot_init
+        initial $readmemh(BOOT_IMAGE,boot_rom);
+    end endgenerate
+    always @(posedge clk) begin
+        boot_pair <= boot_rom[memory_address[9:3]];
+        boot_ready <= !restarting && memory_request && boot_selected && !boot_ready;
+    end
+    wire [31:0] boot_data = memory_address[2] ? boot_pair[63:32] : boot_pair[31:0];
+    wire ram_request = memory_request && !boot_selected && !pcs_selected && !csr_selected && !map_selected && !ubi_csr && !port_access;
     wire [31:0] dma_address, dma_payload;
     wire [3:0] dma_lanes;
     wire dma_writing;
@@ -219,11 +232,11 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .write_data(memory_write_data), .lanes(memory_lanes),
         .ram_write_done(!dma_owner && ram_request && memory_write && ram_ready && !ram_fault),
         .selected(csr_selected), .read_data(csr_data));
-    assign memory_ready = pcs_selected ? pcs_ready : csr_selected ? memory_request :
+    assign memory_ready = boot_selected ? boot_ready : pcs_selected ? pcs_ready : csr_selected ? memory_request :
                           ubi_csr ? memory_request : map_selected ? map_ready : port_access ? uda_ready : !dma_owner && ram_ready;
-    assign memory_read_data = pcs_selected ? pcs_data : csr_selected ? csr_data :
+    assign memory_read_data = boot_selected ? boot_data : pcs_selected ? pcs_data : csr_selected ? csr_data :
                               ubi_csr ? ubi_status : map_selected ? map_data : port_access ? uda_data : ram_data;
-    assign memory_fault = map_selected ? map_fault : ram_request && !dma_owner && ram_fault;
+    assign memory_fault = boot_selected ? memory_write : map_selected ? map_fault : ram_request && !dma_owner && ram_fault;
     ka750_main_memory memory(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
         .installed_bytes(installed_bytes), .request(ram_request || dma_owner),

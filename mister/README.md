@@ -15,7 +15,9 @@ MiSTer template once. The preparation script extracts revision
 ```sh
 git clone https://github.com/MiSTer-devel/Template_MiSTer.git build/template
 make mister-test
-dir=$(sh mister/prepare.sh build/template "$CONTROL_ROWS" "$DD_ROM")
+python3 -B tests/boot_gap.py > build/boot-gap.rows
+cat "$CONTROL_ROWS" build/boot-gap.rows > build/board.rows
+dir=$(sh mister/prepare.sh build/template build/board.rows "$DD_ROM")
 (cd "$dir" && ../board-test/run-board +dd)
 (cd "$dir" && quartus_sh --flow compile VAX750)
 ```
@@ -24,11 +26,16 @@ The first test uses synthetic control words and a generated pattern for
 the boot ROM. It drives the board wrapper with a model of HPS image
 mounts, stalled DDR and a serial input. It checks the initial prompt,
 cartridge ejection, a physical deposit, START and R5 after HALT.
+Separate runs issue B and B/800. Both check 256 ordered ROM reads,
+the full destination in DDR, 496 UNIBUS mappings, SP, R5 and execution
+of a synthetic MOVL followed by HALT.
 
 The last three commands require private firmware inputs. Set
 `CONTROL_ROWS` to the recovered CMT098 listing rows accepted by
 `tools/cmt098.py` and `DD_ROM` to the 1024-byte DD bootstrap checked by
-the script. Missing control words receive invalid parity. For VMS tests
+the script. Include the B and hexadecimal switch paths on CMT098
+pages 135–136, 156–157, 165, 172, 180–181 and 186. Keep the page-zero
+boot reconstruction separate from the transcription. Missing control words receive invalid parity. For VMS tests
 include the reconstructed CRC restart rows from
 `python3 -B tests/control_image.py --crc-restart`. The optional
 `+dd` check executes the bootstrap through the first TU58 directory
@@ -40,11 +47,13 @@ directory. Treat it as containing firmware.
 ## Console check
 
 The board uses the [MiSTer core DDR3 window](https://github.com/MiSTer-devel/SGIIndy_MiSTer/blob/master/docs/reference/mister-integration.md)
-at 30000000 hex. On initial configuration the loader places the DD
-bootstrap at FA00 in 128 accepted 64-bit writes. This reproduces the
-testbench preload while the original BO.BOOT_SUB copy is incomplete.
-CPU reset retains RAM and media. Reconfigure the FPGA if guest software
-overwrites the bootstrap.
+at 30000000 hex. CPU reset retains RAM and media. Each boot runs
+the low-memory test, sets up the UNIBUS map and copies the 1 KiB
+bootstrap from F20400–F207FF to FA00–FDFF. The ROM address range
+comes from the EK-KA750-TD-002 physical memory map. The readback,
+map loop and ROM copy in `tests/boot_gap.py` are reconstructed microcode
+for the gap after scan page 140. A failed readback stops at 0875.
+The original failure handler remains unknown.
 
 At the console, use carriage return after each command.
 
@@ -57,16 +66,11 @@ E/G 5
 Expect PC 00000204 with halt code 06 and R5 equal to 00000007.
 For the DD test, mount a 256 KiB CON03 cartridge via F12. Use a
 disposable disk copy for DUA0 because guest writes can reach the image.
-Select CPU reset, wait for the prompt and enter the following commands.
-
-```
-D/G E 0200
-S FA02
-```
-
-The first bootstrap character is `@`. The TU58 directory starts at
-block 6. The disk units appear as DUA0 and DUA1. These steps exercise
-the DD entry directly while automatic boot remains under development.
+Select CPU reset, wait for the prompt and enter `B` with boot device A.
+Use `B/800` to pass hexadecimal 800 in R5. The console prints `%%`
+during verification. The DD bootstrap prints `@` and requests the
+directory at block 6. The disk units appear as DUA0 and DUA1.
+Booting with an explicit device name is still under development.
 
 ## Remote launch
 

@@ -97,7 +97,10 @@ module mister_tb;
     localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
     localparam TEXT={PROMPT,"D/P 200 5507D0",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
                      "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>"};
-    localparam BOOT={PROMPT,"D/G E 0200",CRLF,">>>","S FA02",CRLF,"@"};
+    localparam BOOT={PROMPT,"B",CRLF,"%%",CRLF,"@"};
+    localparam FLAGS={PROMPT,"B/800",CRLF,"%%",CRLF,"@"};
+    localparam F=$bits(FLAGS)/8;
+    wire flags=$test$plusargs("flags");
     localparam B=$bits(BOOT)/8;
     localparam N=$bits(TEXT)/8;
     reg [159:0] recent=0;
@@ -114,21 +117,21 @@ module mister_tb;
         if((wr || rd) && !busy) begin
             if(rd===wr || burst!==1 || addr[28:18]!==11'h180 || delay_count!=0)
                 $fatal(1,"DDR address/command %h",addr);
-            if(beats<128) begin
-                if(!wr || be!==255 || {14'b0,addr[17:0]}!=='h1f40+beats || data!==expected[beats])
-                    $fatal(1,"wrong bootstrap beat %d",beats);
-                beats<=beats+1;
-            end
             if(rd) begin last_read<=addr[17:0];delay_count<=5;end
             else for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[17:0]][8*i+:8]<=data[8*i+:8];
         end
-        if(dut.ready && beats!=128) $fatal(1,"early DDR handoff");
+        if(dut.machine.boot_selected && dut.machine.memory_request && dut.machine.memory_ready) begin
+            if(dut.machine.memory_write || dut.machine.memory_address!=='hf20400+4*beats)
+                $fatal(1,"unexpected boot ROM access %h",dut.machine.memory_address);
+            beats<=beats+1;
+        end
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
             if(n>=N+B && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
             else if(n>=N) begin
-                if(n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8])
+                if(flags ? (n>=N+F || dut.terminal.raw!==FLAGS[8*(N+F-1-n)+:8]) :
+                           (n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8]))
                     $fatal(1,"DD serial byte %d got %h",n,dut.terminal.raw);
             end else if(dut.terminal.raw!==TEXT[8*(N-1-n)+:8])
                 $fatal(1,"serial byte %d got %h",n,dut.terminal.raw);
@@ -156,7 +159,7 @@ module mister_tb;
         $readmemh("dd.hex",expected);
         repeat(8) @(negedge clk);
         reset=0;
-        wait(dut.ready);
+        wait(!dut.reset);
         @(negedge clk);
         dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
         @(negedge clk);
@@ -181,7 +184,7 @@ module mister_tb;
         command("E/G 5",42);
         if(n!=N || ram[64][31:0]!==32'h5507d0) $fatal(1,"console execution");
         $display("PASS MiSTer DDR stalls, three drives, paper prompt, serial deposit, START and R5 examine");
-        if($test$plusargs("dd")) begin
+        begin
             dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
             @(negedge clk);
             dut.hps_io.img_mounted=0;
@@ -189,10 +192,26 @@ module mister_tb;
             repeat(4) @(negedge clk);
             dut.hps_io.status=0;
             wait(n==N+$bits(PROMPT)/8);
-            command("D/G E 0200",5);
-            command("S FA02",3);
+            if(flags) command("B/800",3);
+            else command("B",3);
+            while(!(dut.machine.address=='h831 && dut.machine.cpu.commit)) @(negedge clk);
+            if(beats!=256 || dut.machine.pc!=='hfa02 ||
+               dut.machine.cpu.scratch[38]!=='h200 || dut.machine.cpu.scratch[29]!==(flags ? 'h800 : 0))
+                $fatal(1,"boot handoff %d PC %h SP %h R5 %h",beats,dut.machine.pc,
+                       dut.machine.cpu.scratch[38],dut.machine.cpu.scratch[29]);
+            for(integer i=0;i<128;i=i+1)
+                if(ram['h1f40+i]!==expected[i]) $fatal(1,"ROM copy beat %d",i);
+            for(integer i=0;i<496;i=i+1)
+                if(dut.machine.ubi_map.entries[i]!==('h40000+i)) $fatal(1,"MAP %d",i);
+            if(!$test$plusargs("dd")) begin
+                while(!(dut.machine.pc=='hfa07 && dut.machine.address=='h310 && dut.machine.cpu.commit &&
+                        dut.machine.cpu.scratch[29]==7)) @(negedge clk);
+            end
+            $display("PASS boot ROM copy, UNIBUS map, stack and flags %h",flags ? 32'h800 : 0);
+        end
+        if($test$plusargs("dd")) begin
             wait(dut.rd!=0);
-            if(dut.rd!==1 || dut.lba[0]!==6 || dut.count[0]!==0 || dut.wr!==0 || n!=N+B)
+            if(dut.rd!==1 || dut.lba[0]!==6 || dut.count[0]!==0 || dut.wr!==0 || n!=N+(flags ? F : B))
                 $fatal(1,"DD directory request %b LBA %d serial %d",dut.rd,dut.lba[0],n);
             $display("PASS DD bootstrap requested TU58 directory block 6 at board serial rates");
             if(dut.hps_io.loaded) begin

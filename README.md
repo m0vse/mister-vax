@@ -34,7 +34,7 @@ prompt it deposits MOVL #7,R5 and HALT at 200 hex, evicts the line by
 writing 1200 hex and requires an external read of 200. It starts at 200,
 checks the halt PC and reads back R5. A second run through the power-up
 sequence must clear R5 (CMT098 line 5352), preserve R6 and leave the
-program intact in memory. The console bootstrap and disk boot are still open.
+program intact in memory. See the [MiSTer target](mister/README.md) for console boot and disk tests.
 
 | Component | DEC reference | Verification |
 | --- | --- | --- |
@@ -624,8 +624,9 @@ documented by the callers. It refuses to overwrite existing words.
 The write loop checks zero, all ones, a walking one and a walking zero
 at FFFC. It verifies all 66 bus writes and readbacks and injects a fault
 on the ninth comparison. The failure sentinel only tests the substitute
-comparison. The DEC fault path and BO.BOOT_SUB map initialization
-remain open. VMB performs its own initialization later in the boot.
+comparison. The DEC fault path remains open. The board test continues
+through a reconstructed BO.BOOT_SUB map initialization and ROM copy.
+VMB performs its own initialization later in the boot.
 
 ### UI750 address map
 
@@ -1490,8 +1491,7 @@ from a local 256 KiB image. Otherwise the bench generates a test pattern.
 This test preloads the image in simulated DDR3, starts it through the
 serial console and checks the saved PCs, registers, BREAK, checksum
 stores and R2 (10) at FA38. At FD43 the bench checks the restored AP, FP and SP
-and all 1024 transferred bytes. The automatic BO.BOOT_SUB ROM copy
-remains open.
+and all 1024 transferred bytes. The separate MiSTer test uses the console B command to copy the ROM.
 
 For the full CON03 transfer, use Verilator with local inputs.
 
