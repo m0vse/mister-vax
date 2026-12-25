@@ -153,7 +153,24 @@ module mscp_tb;
             end
             check_write(0,1,0,0,0);
             check_write(514,3,'hc01,0,0);
-            check_write(512,4,'h1c01,0,0);
+            check_write(512,5,'h1c01,0,0);
+            check_write(514,4,'hc01,0,0);
+            for(p=0;p<256;p=p+1) ram['h200+p]='h5000+p;
+            write_modifier='h4000;
+            check_write(512,4,0,512,0);
+            write_modifier=0;
+            for(p=0;p<256;p=p+1) ram['h200+p]='h6000+p;
+            bad_address='h408;
+            check_write(512,4,'h69,0,0);
+            bad_address=1;
+            command(8,0,0,0,0); command(9,0,0,0,0);
+            command(33,0,512,4,0);
+            for(p=0;p<256;p=p+1)
+                if(ram['h200+p]!=='h5000+p) $fatal(1,"lost RCT word %d",p);
+            readonly=0; mount=target ? 2 : 1; tick(); mount=0; readonly=1;
+            command(9,0,0,0,0);
+            read_rct(4);
+            $display("PASS RCT WRITE, compare, failed DMA, AVAILABLE and remount");
             check_write(511,1,'h49,0,0);
             write_modifier='h1000;
             check_write(512,1,'ha01,0,0);

@@ -557,10 +557,12 @@ and one group per cylinder. GET UNIT STATUS also reports a single
 one-block Replacement and Caching Table (RCT) and no replacement
 sectors. MSCP §§4.11–4.13 require a first control block even with
 no bad block replacement. Its LBN equals the ONLINE capacity, so
-the image size and host data are unchanged. READ returns a clean
-control block with no pending replacement or volume write protection.
-The block is synthetic and read-only. Persistent RCT updates and
-software write protection remain unimplemented. Read-only mounts
+the image size and host data are unchanged. A mount starts with a
+clean control block and no pending replacement. A full-block WRITE
+updates a separate bank per drive only after the entire DMA succeeds.
+Compare reads the stored data back. The RCT survives AVAILABLE and
+ONLINE, but is volatile across media changes and core reloads.
+Persistent RCT updates and software write protection remain unimplemented. Read-only mounts
 report hardware write protection and reject WRITE with status 2006. Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
 The UNIBUS buffer descriptor uses bits 17–0 for DMA, reserves bits
@@ -1421,6 +1423,9 @@ including fields crossing into the next register or longword. Tests also
 cover CMPV and CMPZV with byte, word and longword displacements in both
 PC-relative and register-relative deferred modes. OS.VADD entries 139
 and 13A use 4D6 to read the pointer before fetching the field (p.1109).
+FFS, FFC, CMPV, CMPZV, EXTV and EXTZV also use the same OS.VADD
+modes as bit branches. Tests check absolute bases, one-byte updates
+for direct bases and the four-byte advance for a deferred pointer.
 OS.MOD entries 119 and 11A likewise use 4CA to read a longword
 pointer before the sized modify cycle (p.1103). Byte, word and
 longword INC/DEC tests include the @4(AP) mode used by BACKUP.

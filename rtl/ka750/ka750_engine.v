@@ -354,10 +354,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
                                  (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)))
                              || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source || mode_offset==13 :
-                                     // OS.VADD entries 139 and 13A (CMT098 p.1109) load a
-                                     // longword pointer for PC and GPR displacement deferred.
-                                     mode_offset==5 || mode_offset==9 || mode_offset==10 ||
-                                     ((mode_offset==0 || mode_offset==6 || mode_offset==8 || mode_offset==13) && stream[3:0]!=15))) ||
+                                     bit_base)) ||
                              ((remove_interlocked || remque) && (ird_count==1 || mov_dest || mode_offset==13)) ||
                              ((procedure_call || insert_interlocked || insque) && (ird_count==1 || address_mode || mode_offset==13)) || pushl || low_branch || test_op ||
                              (compare && (ird_count==1 || mov_source || mode_offset==13)) ||

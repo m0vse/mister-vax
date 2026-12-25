@@ -45,19 +45,36 @@ module ka750_mscp(
     // contain just the host area. Expose one separate RCT control
     // block with no pending replacement or volume write protection.
     // Never forward its LBN to the image adapter.
-    wire rct_read = read_op && lba==blocks;
+    wire rct = lba==blocks;
+    // Keep two banks per mounted volume so a failed host DMA cannot
+    // replace a good control block with part of the next one.
+    reg [15:0] control_blocks[0:1023];
+    reg [1:0] active_bank=0, valid_rct=0;
+    reg [15:0] control_word;
+    wire [15:0] sector_word = rct ? (valid_rct[drive] ? control_word : 16'b0) : word_data;
     reg comparing, retried;
     reg [31:0] committed;
     // MSCP §5.5 permits block granularity on a failed transfer.
     // Keep unacknowledged and unverified bytes out of the end packet.
     wire [31:0] reported = write_op ? committed : transferred;
     wire filling = write_op && !comparing;
-    wire compare_failed = comparing && data!=word_data;
+    wire compare_failed = comparing && data!=sector_word;
     wire last_word = transferred+2==byte_count;
     assign index = transferred[8:1];
     assign fetch = running && available && state==SECTOR;
-    assign flush = running && available && state==FLUSH;
-    assign stage = present && available && state==TRANSFER && filling && done && request && !fault;
+    assign flush = running && available && state==FLUSH && !rct;
+    wire accept_word = present && available && state==TRANSFER && filling && done && request && !fault;
+    assign stage = accept_word && !rct;
+    always @(posedge clk) begin
+        control_word <= control_blocks[{drive,active_bank[drive],index}];
+        if(accept_word && rct)
+            control_blocks[{drive,~active_bank[drive],index}] <= data;
+        valid_rct <= valid_rct & media;
+        if(running && state==FLUSH && rct && present && available) begin
+            active_bank[drive] <= ~active_bank[drive];
+            valid_rct[drive] <= 1;
+        end
+    end
     assign stage_data = data;
     reg [15:0] host_timeout;
     wire [17:0] cmd_slot = ring_base + (18'd4<<response_log) + {9'b0,ci,2'b0};
@@ -100,11 +117,11 @@ module ka750_mscp(
                          // byte selects an adapter channel. DMA is uncached,
                          // so no purge is required for repeated access.
                          |buffer_address[23:18] ? 16'h69 :
-                         rct_read ? (byte_count>512 ? 16'h0c01 : 0) :
+                         rct ? (byte_count>512 || (write_op && byte_count!=512) ? 16'h0c01 : 0) :
                          lba>=blocks ? 16'h1c01 :
                          {9'b0,byte_count} > {blocks-lba,9'b0} ? 16'h0c01 : 0;
     wire [4:0] after_command = disk_op && check_status==0 && byte_count!=0 ?
-                               (read_op && !rct_read ? SECTOR : TRANSFER) : RSP_HI;
+                               (read_op ? (rct ? NEXT_WORD : SECTOR) : TRANSFER) : RSP_HI;
     wire [4:0] resume_poll = response_event ? CMD_HI : after_command;
     wire notify = desc_high[14] && irq_enable;
     wire invalid = status[4:0]==1;
@@ -129,7 +146,7 @@ module ka750_mscp(
         // and drop ownership only after the final packet word.
         payload=0;
         if(state==INDICATE) payload=1;
-        else if(state==TRANSFER) payload=rct_read ? 0 : word_data;
+        else if(state==TRANSFER) payload=sector_word;
         else if(state==RELEASE || state==RETURN_RSP) payload={2'b01,desc_high[13:0]};
         else case(offset)
             0: payload={10'b0,end_length};
@@ -189,12 +206,12 @@ module ka750_mscp(
             if(poll) repoll<=1;
             if(state==NEXT_WORD) state<=TRANSFER;
             // Drop FLUSH for a clock before asking the adapter to read back.
-            if(state==VERIFY) state<=SECTOR;
+            if(state==VERIFY) state<=rct ? NEXT_WORD : SECTOR;
             if(state==SECTOR || state==FLUSH) begin
-                if(failed) begin
+                if(!rct && failed) begin
                     status<=11;
                     state<=RSP_HI;
-                end else if(ready) begin
+                end else if(rct || ready) begin
                     if(state==SECTOR) state<=TRANSFER;
                     else if(modifier[14]) begin
                         comparing<=1;

@@ -1061,6 +1061,40 @@ module arithmetic_tb;
                 $fatal(1,"MOVQ mem %b PC %h got %h expected %h flags %h",memory_dest,pc,result,data,cpu.nzvc);
         end
     endtask
+    // OS.VADD pp.1108–1109. A direct base advances one byte, a
+    // deferred pointer advances four. Each field occupies bits 8–15.
+    task field_base(input [7:0] op,spec);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={spec,8'd8,8'd8,op};
+            ram[2]=spec=='h9f ? 16 : 32'h54;
+            ram[3]=spec=='h9f ? 'h54 : 0;
+            ram[4]='hffff80ff; ram[5]='hffff80ff;
+            if(spec=='h98) ram[4]=20;
+            cpu.scratch[32]=spec=='h78 ? 17 : 16;
+            case(op)
+                'hea: expected=15;
+                'heb: expected=8;
+                'hec,'hee: expected='hffffff80;
+                default: expected='h80;
+            endcase
+            cpu.scratch[28]=(op=='hec || op=='hed) ? expected : 'hdeadbeef;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"field base %h %h at %h",op,spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(spec=='h9f ? 15 : 11) ||
+               cpu.scratch[32]!==(spec=='h98 ? 20 : spec=='h88 ? 17 : 16) ||
+               loads!==(spec=='h98 ? 2 : 1) || stores!=0 || cpu.scratch[28]!==expected ||
+               cpu.nzvc!==(op=='hee ? 9 : op=='hef ? 1 : op=='hec || op=='hed ? 4 : 0))
+                $fatal(1,"field base %h %h PC %h R8 %h R4 %h flags %h loads %d",
+                       op,spec,pc,cpu.scratch[32],cpu.scratch[28],cpu.nzvc,loads);
+        end
+    endtask
     task field_store(input [7:0] op, spec);
         integer n, end_pc;
         reg [31:0] expected;
@@ -2559,6 +2593,11 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        for(integer f='hea;f<='hef;f=f+1) begin
+            field_base(f,'h88); field_base(f,'h78);
+            field_base(f,'h98); field_base(f,'h9f);
+        end
+        $display("PASS FFS/FFC, CMPV/CMPZV, EXTV/EXTZV auto-update and absolute bases");
         for(i=0;i<2;i=i+1) begin
             change_status(i,0,'h5a);
             change_status(i,'ha5,'h3c);
