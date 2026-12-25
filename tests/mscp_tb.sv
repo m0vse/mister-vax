@@ -3,7 +3,9 @@ module mscp_tb;
     reg clk=0, reset=1, running=0, poll=0, mount=0, ack=0, wr=0;
     reg [63:0] size=0;
     wire [17:0] ring_base='h100;
-    wire [2:0] command_log=1, response_log=1;
+    reg [2:0] command_log=1, response_log=1;
+    reg irq_enable=0, irq_ack=0;
+    wire ring_irq;
     wire request, writing, ready, failed, present, fetch, rd;
     wire [31:0] lba, sector, blocks;
     wire [17:0] address;
@@ -22,7 +24,7 @@ module mscp_tb;
     always @(posedge clk) begin
         cycles<=cycles+1;
         if(done && writing) ram[address[17:1]]<=payload;
-        if(cycles>30000) $fatal(1,"MSCP timeout");
+        if(cycles>30000) $fatal(1,"MSCP timeout at %h state %h err %h",address,server.state,error);
     end
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
@@ -72,6 +74,75 @@ module mscp_tb;
             slot=1-slot;
         end
     endtask
+    // Test independently of the polling boot driver. Descriptors are
+    // returned before the flags, and BR follows the flag DMA handshake.
+    task transitions(input bit singleton, enable, flag, full, empty);
+        integer cmd;
+        bit cmd_event, rsp_event;
+        begin
+            running=0; tick();
+            if(ring_irq) $fatal(1,"stale BR5 after reset");
+            command_log=singleton ? 0 : 1; response_log=command_log;
+            cmd=singleton ? 'h82 : 'h84;
+            irq_enable=enable;
+            cmd_event=enable && flag && (singleton || full);
+            rsp_event=enable && flag && (singleton || empty);
+            ram['h7e]=0; ram['h7f]=0;
+            ram['h80]='h300; ram['h81]=flag ? 'hc000 : 'h8000;
+            if(!singleton) ram['h83]=empty ? 'h8000 : 0;
+            ram[cmd]='h200; ram[cmd+1]=ram['h81];
+            if(!singleton) ram[cmd+3]=full ? 'h8000 : 0;
+            ram['hfe]=28; ram['h104]=4; ram['h106]=0; ram['h107]=0;
+            running=1; poll=1; tick(); poll=0;
+            while(ram[cmd+1][15]) begin
+                if(ring_irq || ram['h7e] || ram['h7f]) $fatal(1,"early command IRQ");
+                tick();
+            end
+            while(!(request && address=='h102)) begin
+                if(ring_irq || ram['h7e] || ram['h7f] || error) $fatal(1,"command flag ordering");
+                tick();
+            end
+            if(ring_irq!==cmd_event || ram['h7e]!==cmd_event || ram['h7f]!==0)
+                $fatal(1,"command transition %b IRQ %b flags %h",cmd_event,ring_irq,ram['h7e]);
+            irq_ack=1; tick(); irq_ack=0;
+            if(ring_irq || ram['h7e]!==cmd_event) $fatal(1,"acknowledge changed command flag");
+            ram['h7e]=0;
+            while(ram['h81][15]) begin
+                if(ring_irq || ram['h7f] || error) $fatal(1,"early response IRQ");
+                tick();
+            end
+            while(!(request && address==(singleton ? 'h106 : 'h10e))) begin
+                if(ring_irq || ram['h7f] || error) $fatal(1,"response flag ordering");
+                tick();
+            end
+            if(ring_irq!==rsp_event || ram['h7f]!==rsp_event || ram['h7e]!==0 ||
+               ram['h81]!=='h4000 || ram[cmd+1]!=='h4000)
+                $fatal(1,"response transition %b IRQ %b flag %h",rsp_event,ring_irq,ram['h7f]);
+        end
+    endtask
+    task indicator_fault(input bit response_fault);
+        begin
+            // Begin with both singleton descriptors interrupt-enabled.
+            // Leave the command IRQ pending until the response flag DMA.
+            running=0; tick();
+            irq_enable=1; command_log=0; response_log=0;
+            ram['h7e]=0; ram['h7f]=0;
+            ram['h80]='h300; ram['h81]='hc000;
+            ram['h82]='h200; ram['h83]='hc000;
+            bad_address=response_fault ? 'hfe : 1;
+            running=1; poll=1; tick(); poll=0;
+            while(!(writing && address=='hfe && (done || fault))) begin
+                if(error) $fatal(1,"unexpected DMA fault");
+                tick();
+            end
+            if(!ring_irq || ram['h7e]!==1 || ram['h7f]!==0) $fatal(1,"pending command interrupt");
+            irq_ack=1; tick(); irq_ack=0;
+            if(response_fault ? (ring_irq || error!=7 || ram['h7f]!==0) :
+                                (!ring_irq || error!=0 || ram['h7f]!==1))
+                $fatal(1,"simultaneous BR5 acknowledgement and response DMA, IRQ %b error %h",ring_irq,error);
+            bad_address=1;
+        end
+    endtask
     initial begin
         ram['h85]=0; ram['h87]=0;
         tick(); reset=0; running=1;
@@ -108,6 +179,19 @@ module mscp_tb;
         running=0; tick();
         if(request || error) $fatal(1,"controller reset");
         $display("PASS MSCP ring wrap, SCC, ONLINE, protected media, DMA reads and errors");
+        bad_address=1;
+        transitions(0,1,1,1,1);
+        transitions(0,1,1,0,1);
+        transitions(0,1,1,1,0);
+        transitions(0,1,1,0,0);
+        transitions(0,1,0,1,1);
+        transitions(0,0,1,1,1);
+        transitions(1,1,1,0,0);
+        indicator_fault(1);
+        indicator_fault(0);
+        running=0; tick();
+        if(ring_irq) $fatal(1,"pending interrupt on stop");
+        $display("PASS MSCP ring interrupts, previous-slot wrap, singleton, F, vector mask and acknowledgement");
         $finish;
     end
 endmodule

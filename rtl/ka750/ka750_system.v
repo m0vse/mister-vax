@@ -95,11 +95,11 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [79:0] patch_slices;
     wire patch_redirect;
     // EK-UDA50-UG-002 section 2.3.4, factory level 5 priority plug.
-    wire init_irq, br5_grant;
+    wire init_irq, ring_irq, br5_grant;
     wire [8:0] uda_vector;
     reg [8:0] br5_request;
     always @(posedge clk)
-        if(restarting || io_init || br5_grant || !init_irq) br5_request <= 0;
+        if(restarting || io_init || br5_grant || !(init_irq || ring_irq)) br5_request <= 0;
         else br5_request <= uda_vector;
     ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US)) cpu(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
@@ -156,6 +156,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .index(disk_index), .word_data(disk_word), .ready(disk_ready), .failed(disk_failed),
         .rd(disk_rd), .sector(disk_sector), .ack(disk_ack), .wr(disk_wr), .addr(disk_addr), .data(disk_data));
     ka750_mscp server(
+        // AA-L621A-TK p.37. IE controls initialization only.
+        .irq_enable(|uda_vector), .irq_ack(br5_grant), .ring_irq(ring_irq),
         .present(disk_present), .blocks(disk_blocks), .ready(disk_ready), .failed(disk_failed),
         .fetch(disk_fetch), .lba(disk_lba), .index(disk_index), .word_data(disk_word),
         .clk(clk), .running(running), .poll(poll), .ring_base(ring_base),

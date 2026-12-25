@@ -462,17 +462,29 @@ single requester. Microvector 003A issues the grant, reads MEMSCR 2
 and adds the word in MDR to SCBB (IANDE.MIC pp.909,937–938). CI
 checks the A4FF configuration, vector 1FC plus UBI offset 200, masking
 at IPL 15, the saved frame, handler IPL and REI. The version byte
-defaults to zero. Passive release, other BR levels, packet completion
-interrupts and full BDP buffering remain open.
+defaults to zero. Passive release, other BR levels and full BDP
+buffering remain open.
 
 ### MSCP disk bootstrap
 
-The polled server fetches ring descriptors and packets through the
+The server fetches ring descriptors and packets through the
 UI750. It returns the command slot after packet fetch and the response
 slot after writing the end message. It supports one outstanding
 operation, SCC, ONLINE and aligned READ on DU0. WRITE returns hardware
 write protection. Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
+
+A nonzero vector enables normal interrupts independently of the
+initialization IE bit. For an F-marked descriptor the port checks
+ownership of the preceding slot after returning the current slot.
+On a full-to-not-full command ring or an empty-to-nonempty response
+ring, it writes 1 at ring base minus 4 or minus 2 respectively, then
+requests BR5. The host clears these flags. CI exercises polling,
+ring wrap, singleton rings, suppressed notifications, indicator DMA
+failure and acknowledgement concurrent with a new interrupt. See
+[DEC UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=16)
+§§4.1.1–2, 4.2.3 and the step 1 vector field on scan p.37.
+
 See [DEC MSCP Basic Disk Functions](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L619A-TK_MSCP_BasicDiscFnsV1.2_Apr82.pdf#page=111)
 §§4.16–4.17, 5.6, 6.13, 6.16, 6.19 and appendices A–C.
 

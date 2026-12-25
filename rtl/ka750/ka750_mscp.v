@@ -1,8 +1,9 @@
-// Polled MSCP disk server. AA-L621A-TK §§4.1–4.2,7 and
+// MSCP disk server. AA-L621A-TK §§4.1–4.2,7 and
 // AA-L619A-TK §§4.16,5.6,6.13,6.16,6.19, appendices A–C.
 // One outstanding command, read-only unit zero. All offsets are bytes.
 module ka750_mscp(
-    input wire clk, running, poll,
+    input wire clk, running, poll, irq_enable, irq_ack,
+    output reg ring_irq,
     input wire [17:0] ring_base,
     input wire [2:0] command_log, response_log,
     output wire request, writing,
@@ -19,7 +20,8 @@ module ka750_mscp(
     output reg [10:0] error
 );
     localparam IDLE=0, CMD_HI=1, CMD_LO=2, FETCH=3, RELEASE=4,
-               RSP_HI=5, RSP_LO=6, SEND=7, RETURN_RSP=8, FAILED=9, SECTOR=10, TRANSFER=11, NEXT_WORD=12;
+               RSP_HI=5, RSP_LO=6, SEND=7, RETURN_RSP=8, FAILED=9, SECTOR=10, TRANSFER=11, NEXT_WORD=12,
+               CHECK_PREV=13, INDICATE=14;
     reg [3:0] state;
     reg [6:0] ci, ri;
     reg [15:0] desc_high;
@@ -38,6 +40,12 @@ module ka750_mscp(
     reg [15:0] host_timeout;
     wire [17:0] cmd_slot = ring_base + (18'd4<<response_log) + {9'b0,ci,2'b0};
     wire [17:0] rsp_slot = ring_base + {9'b0,ri,2'b0};
+    // AA-L621A-TK §§4.1.1–2 and 4.2.3. The host fills slots
+    // in order. After returning ownership, the preceding slot is
+    // port-owned only on full-to-not-full (command) or empty-to-
+    // nonempty (response). A singleton ring always transitions.
+    reg response_event;
+    reg [17:0] previous_high;
     wire scc = opcode==4;
     wire online = opcode==9;
     // The subcode of an invalid command names the offending field.
@@ -53,12 +61,17 @@ module ka750_mscp(
                          |buffer_address[31:18] ? 16'h69 :
                          lba>=blocks ? 16'h1c01 :
                          {9'b0,byte_count} > {blocks-lba,9'b0} ? 16'h0c01 : 0;
+    wire [3:0] after_command = read_op && check_status==0 && byte_count!=0 ? SECTOR : RSP_HI;
+    wire [3:0] resume_poll = response_event ? CMD_HI : after_command;
+    wire notify = desc_high[14] && irq_enable;
     wire invalid = status[4:0]==1;
     wire [5:0] end_length = invalid ? 12 : online ? 44 : disk_op ? 32 : 28;
     assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD;
-    assign writing = state==RELEASE || state==SEND || state==RETURN_RSP || state==TRANSFER;
+    assign writing = state==RELEASE || state==SEND || state==RETURN_RSP || state==TRANSFER || state==INDICATE;
     always @* begin
         case(state)
+            CHECK_PREV: address=previous_high;
+            INDICATE: address=ring_base-(response_event ? 18'd2 : 18'd4);
             TRANSFER: address=buffer_address[17:0]+transferred[17:0];
             CMD_HI,RELEASE: address=cmd_slot+2;
             CMD_LO: address=cmd_slot;
@@ -69,7 +82,8 @@ module ka750_mscp(
         // Offset includes the four-byte envelope. Set F on return
         // and drop ownership only after the final packet word.
         payload=0;
-        if(state==TRANSFER) payload=word_data;
+        if(state==INDICATE) payload=1;
+        else if(state==TRANSFER) payload=word_data;
         else if(state==RELEASE || state==RETURN_RSP) payload={2'b01,desc_high[13:0]};
         else case(offset)
             0: payload={10'b0,end_length};
@@ -96,6 +110,7 @@ module ka750_mscp(
         endcase
     end
     always @(posedge clk) begin
+        if(!running || irq_ack) ring_irq<=0;
         if(!running || !present) available<=0;
         if(!running) begin
             state<=IDLE;
@@ -176,7 +191,9 @@ module ka750_mscp(
                     status<=check_status;
                     if(online && check_status==0) available<=1;
                     ci<=(ci+7'd1)&((7'd1<<command_log)-7'd1);
-                    state<=read_op && check_status==0 && byte_count!=0 ? SECTOR : RSP_HI;
+                    response_event<=0;
+                    previous_high<=cmd_slot-18'd2+(ci==0 ? (18'd4<<command_log) : 18'd0);
+                    state<=!notify ? after_command : command_log==0 ? INDICATE : CHECK_PREV;
                 end
                 TRANSFER: begin
                     transferred<=transferred+2;
@@ -202,7 +219,16 @@ module ka750_mscp(
                 RETURN_RSP: begin
                     ri<=(ri+7'd1)&((7'd1<<response_log)-7'd1);
                     first<=0;
-                    state<=CMD_HI;
+                    response_event<=1;
+                    previous_high<=rsp_slot-18'd2+(ri==0 ? (18'd4<<response_log) : 18'd0);
+                    state<=!notify ? CMD_HI : response_log==0 ? INDICATE : CHECK_PREV;
+                end
+                CHECK_PREV: state<=data[15] ? INDICATE : resume_poll;
+                INDICATE: begin
+                    // Assert BR only after DMA has committed the flag.
+                    // A concurrent acknowledgement consumes the old IRQ.
+                    ring_irq<=1;
+                    state<=resume_poll;
                 end
                 default: ;
             endcase
