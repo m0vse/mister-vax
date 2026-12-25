@@ -44,7 +44,8 @@ module arithmetic_tb;
                 ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && (cpu.osr==8'h9e || cpu.osr[6:5]!=0)) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
-               ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
+               ((cpu.ashq && $signed(cpu.scratch[24][7:0]) < -63 && stores==2) ? 0 :
+                (cpu.ashq && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
                 if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
             stores<=stores+1;
@@ -2031,6 +2032,12 @@ module arithmetic_tb;
             cpu.scratch[38]=mode==3 ? 24 : 16;
             ram[1]=mode==3 ? 'h7e525079 : mode==4 ? 'h8e525079 :
                    mode==2 ? 'h56655079 : mode==1 ? 'h65525079 : 'h56525079; ram[2]=0; ram[3]=0;
+            if(mode==5) begin
+                // The installer uses byte displacement 8(SP) as destination.
+                cpu.scratch[38]=8;
+                ram[1]='hae525079;
+                ram[2]=8;
+            end
             cpu.scratch[24]={24'hfc0000,amount}; cpu.scratch[29]=16;
             {cpu.scratch[27],cpu.scratch[26]}=value;
             {cpu.scratch[31],cpu.scratch[30]}=~value;
@@ -2042,21 +2049,15 @@ module arithmetic_tb;
             else wide=wide <<< amount;
             flags={wide[63],~|wide[63:0],amount>=64 ? value!=0 : wide[127:64]!={64{wide[63]}},1'b0};
             for(n=0;n<100 && address!=='h310;n=n+1) begin
-                if(unsupported && (amount>31 || amount< -31)) begin
-                    if(address!=='h92 || stores || {cpu.scratch[31],cpu.scratch[30]}!==~value)
-                        $fatal(1,"ASHQ long count modified destination");
-                    disable shift_quad;
-                end
                 if($test$plusargs("ashq") && commit)
                     $display("%h q %h mdr %h w %h P %h T1 %h T2 %h",address,cpu.q,cpu.mdr,wbus,cpu.flow.position,cpu.scratch[1],cpu.scratch[2]);
                 if(!cpu.present || parity_error || unsupported) $fatal(1,"ASHQ %d at %h",amount,address);
                 tick();
             end
-            if(amount>31 || amount< -31) $fatal(1,"ASHQ long count accepted");
             got=(mode==1 || mode>=3) ? {ram[5],ram[4]} : {cpu.scratch[31],cpu.scratch[30]};
-            if(address!=='h310 || pc!==10 || cpu.nzvc!==flags || got!==wide[63:0] ||
-               cpu.scratch[38]!==(mode==4 ? 24 : 16) || cpu.scratch[29]!==16 ||
-               loads!=(mode==2 ? 2 : 0) || stores!=((mode==1 || mode>=3) ? (amount==0 ? 3 : 2) : 0))
+            if(address!=='h310 || pc!==(mode==5 ? 11 : 10) || cpu.nzvc!==flags || got!==wide[63:0] ||
+               cpu.scratch[38]!==(mode==5 ? 8 : mode==4 ? 24 : 16) || cpu.scratch[29]!==16 ||
+               loads!=(mode==2 ? 2 : 0) || stores!=((mode==1 || mode>=3) ? (amount==0 || amount< -63 ? 3 : 2) : 0))
                 $fatal(1,"ASHQ %d mem %b %h got %h NZVC %h expected %h %h",amount,mode,value,got,cpu.nzvc,wide[63:0],flags);
         end
     endtask
@@ -3184,15 +3185,17 @@ module arithmetic_tb;
 
         shift_quad(0,32,-1); shift_quad(1,-32,0);
         shift_quad(0,16,64'h12345678);
-        for(i=-31;i<=31;i=i+1) begin
+        for(i=-128;i<=127;i=i+1) begin
             shift_quad(0,i,64'h71234567_76543210);
             shift_quad(1,i,64'h81111111_abcdef98);
             shift_quad(2,i,64'h12345678_9abcdeff);
             shift_quad(3,i,64'hf0123456_789abcde);
             shift_quad(4,i,64'h7fffffff_ffffffff);
+            shift_quad(5,i,64'hffff_ffff_8000_0000);
             shift_quad(0,i,-1);
             shift_quad(1,i,0);
         end
+        $display("PASS ASHQ all 256 counts, register pairs, memory, stack and NZVC");
         packet_writes();
         quad_extra(1,0); quad_extra(1,1); quad_extra(0,0);
         indexed_push(); deferred_bit();

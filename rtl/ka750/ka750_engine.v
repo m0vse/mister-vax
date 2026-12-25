@@ -450,8 +450,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (multiply || divide) && but_code==6 ? write1_mode ||
                           mode_offset==9 || mode_offset==10 ||
                           (mode_offset==13 && stream[3:0]!=15) :
-                      // CMT098 pp.242-244. Only the short-count paths are recovered.
-                      ashq && but_code==6 ? (q[7:0]<32 || q[7:0]>224) &&
+                      // CMT098 pp.242-244 dispatch on the signed count after OS.WRT1.
+                      ashq && but_code==6 ?
                           ((register_operand && stream[3:0]<14) || mode_offset==5 ||
                            ((mode_offset==1 || mode_offset==4) && stream[3:0]!=15) ||
                            mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)) :

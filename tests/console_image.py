@@ -1156,7 +1156,21 @@ def start_program(u):
         # branching on the signed count and checking discarded sign bits.
         0x92: u(0x140, msrc=18, spw=2, rot=0x2f, alp=0xc7, data=3<<3, but=6, push=1),
         0x93: u(0x43e, 0x27, msrc=2, spw=3, lit=1, rot=0x3d, alp=0x2c7, data=32, but=0x19),
-        # INTLOG.MIC pp.240–244. ASHQ counts -31 through +31.
+        # INTLOG.MIC pp.240–244. ASHQ signed byte counts.
+        0x481: u(0x488, 0x2e, msrc=2, spw=2, rot=0x2a, alp=0x370, size=3, data=0x189, misc=12, bus=26),
+        0x483: u(0x48a, 0x2e, spw=2, rot=22, alp=0x371, size=3, data=0x189, misc=12, bus=26),
+        0x488: u(0x485, 0x22, lit=1, msrc=3, rot=0x3b, alp=0x110, data=0x3f, but=0x37),
+        0x485: u(0x486, 0x2e, msrc=2, spw=2, rot=3, alp=0x370, size=2, data=0x189, but=0x24, bus=26),
+        0x486: u(0x487, 0x25, lit=1, msrc=27, rot=0x30, alp=0x100, size=3, data=4),
+        0x487: u(0x3f9, 0x2e, msrc=2, spw=2, rot=3, alp=0x370, size=2, data=0x1ea, but=4, bus=26),
+        0x48a: u(0x490, 0x22, msrc=3, rot=0x2e, alp=0x100, size=3, but=0x37),
+        0x490: u(0x495, msrc=1, rot=0x29, alp=0x371, size=3, but=27),
+        0x491: u(0x48d, msrc=1, rot=22, alp=0x125, size=3, but=27),
+        0x492: u(0x498, msrc=1, alp=0x24, size=3, data=16, but=0x29),
+        0x493: u(0x498, msrc=1, alp=0x24, size=3, data=16, but=0x29),
+        0x495: u(0x498, msrc=1, rot=0x2a, alp=0x3e4, size=3, data=16, but=0x29),
+        0x497: u(0x499, msrc=2, rot=0x39, alp=0x13c, size=3, but=0x36),
+        0x49b: u(0x498, msrc=1, rot=0x2a, alp=0x360, size=3, but=0x29),
         0x43f: u(0x480, msrc=3, rot=0x39, alp=0x120, but=55),
         0x480: u(0x47f, 46, misc=12, msrc=2, rot=35, alp=0x372, size=3, data=9, bus=26),
         0x47f: u(0x484, 34, spw=2, rot=22, alp=0x324, size=3, data=49<<3),

@@ -136,7 +136,7 @@ module ka750_flow #(
                   op == 6'h32 ? memscr : alu_bus;
 
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
-        .word(word), .psl_c(status_data[0]), .alkc(alkc), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .field_length(field_length), .long_literal(long_literal),
+        .word(word), .psl_c(status_data[0]), .alkc(alkc), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .pl_high(pl_high), .field_length(field_length), .long_literal(long_literal),
         .signed_sub_cc(signed_sub_cc), .wbus(alu_bus), .driven(alu_driven));
 
     // The branch sees the old flag and the decremented step count.
@@ -183,7 +183,10 @@ module ka750_flow #(
                     word[57:48]==10'h3a4 ? {alus[1],q[top_bit]} :
                     word[57:48]==10'h025 ?
                     {alus[1],wbus[31]} : alus;
-            6'h36: if (word[57:48]==10'h39c)
+            // MACRO.MIC M[].EQ.-1? ANDs the complemented source with -1.
+            6'h36: if (word[57:48]==10'h13c && word[63:58]==6'h39)
+                branch_mask[1] = ~|wbus;
+            else if (word[57:48]==10'h39c)
                 branch_mask[1:0] = equal_result ? 2 : 0;
             else branch_mask[1:0] = {alus[0],{1'b0,position}+field_length>32};
             6'h37: if (word[63:58]==6'h28 && word[57:48]==10'h047)
@@ -200,6 +203,10 @@ module ka750_flow #(
                 branch_mask[1:0] = {|mbus[27:24],mbus[27:24]!=11 && mbus[27:24]!=13};
             else if (word[63:58]==6'h29)
                 branch_mask[1] = position==0;
+            else if (word[63:58]==6'h3b && word[57:48]==10'h110)
+                branch_mask[1] = !wbus[7];
+            else if (word[63:58]==6'h2e)
+                branch_mask[1:0] = wbus[7:0]>32 ? 3 : wbus[7:0]==32 ? 2 : wbus[7:0]==0 ? 1 : 0;
             else if (word[63:58]==6'h2d || word[63:58]==6'h2f)
                 branch_mask[1:0] = wbus>32 ? 3 : wbus==32 ? 2 : wbus==0 ? 1 : 0;
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
@@ -438,7 +445,7 @@ module ka750_flow #(
                             q <= {q[30:0],q[31]};
                         else if (!shift_q && word[48]) q <= wbus;
                     end
-                    if (word[63:58] == 6'h2f) position <= wbus[4:0];
+                    if (word[63:58] == 6'h2f) {pl_high,position} <= wbus[5:0];
                     else if (word[77:76] == 0 && word[63:58] == 6'h27) position <= highest(mbus);
                 end
                 // EK-GA750-RM-001 scan p.261, status flag inputs.

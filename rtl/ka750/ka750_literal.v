@@ -5,6 +5,7 @@ module ka750_literal(
     input wire [79:0] word,
     input wire [31:0] mbus, scratch_r, d, q,
     input wire [4:0] position,
+    input wire pl_high,
     input wire [5:0] field_length,
     output reg [31:0] long_literal,
     output reg [31:0] wbus,
@@ -52,6 +53,7 @@ module ka750_literal(
         shift_valid = 1;
         if (format_code == 1 && rotate == 6'h2b)
             shifter = {23'b0,immediate} << position;
+        else if (format_code==1 && rotate==6'h3b) shifter = {23'h7fffff,immediate};
         else if (short_lit) shifter = rotated;
         else if (format_code != 0) shift_valid = 0;
         else case (rotate)
@@ -102,6 +104,7 @@ module ka750_literal(
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h1d: shifter = $signed(mbus) >>> 3;
             6'h20: shifter = word[57:48]==10'h110 ? {27'b0,position} : field_pair[end_index +: 32];
+            6'h2e: shifter = {26'b0,field_length};
             6'h22: shifter = {26'b0,field_length};
             6'h23: shifter = field_pair[left_index +: 32];
             // VFIELD.MIC pp.443–445. Rotate the field sign bit
@@ -110,7 +113,9 @@ module ka750_literal(
             6'h25: shifter = mm[{1'b0,field_end} +: 32];
             6'h24: shifter = field_pair[{1'b0,field_end} +: 32];
             6'h21: shifter = mm[left_index +: 32];
-            6'h2a: shifter = $signed(mbus) >>> (6'd32-{1'b0,position});
+            // ASR.M.-P uses the low five shift bits. PL<5> distinguishes
+            // a full sign extension for ASHL zero from ASHQ +/-32.
+            6'h2a: shifter = $signed(mbus) >>> (pl_high && position==0 ? 6'd0 : left_index);
             6'h28: shifter = rbus << position;
             6'h29: shifter = mbus << position;
             // PUSH/POP doubles PL via ALPCTL. SISR compares and

@@ -1378,11 +1378,11 @@ INSV, MOVQ and address operands including deferred displacement and
 autoincrement/decrement (CMT098 pp.448–451, 856, 875, 1105–1108,
 1112 and 1117). The arithmetic tests cover all six page table registers
 and insertions crossing into a second register. The directory path also
-uses MCOM (CMT098 p.210), short-count ASHQ (pp.240–244), and MOVQ
+uses MCOM (CMT098 p.210), ASHQ (pp.240–244), and MOVQ
 with a register-deferred destination. The ASHQ tests check -(SP) and
-(SP)+ destinations for every count from −31 through +31, including both
-stores, the eight-byte change in SP and NZVC. Counts outside −31 through
-+31 stop before writing a result. CMPC5 shares MOVC5 operand fetch
+(SP)+ and 8(SP) destinations for every count from −128 through +127,
+including write order, SP updates and NZVC. Counts below −63 exercise
+the corrective low-word store on CMT098 page 242. CMPC5 shares MOVC5 operand fetch
 and the CMPC3 comparison loop (CHAR.MIC pp.546–548, 578, 584–589).
 The recovered paths cover equal lengths, mismatches within the
 common prefix and padding on either side, including byte retries
