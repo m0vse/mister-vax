@@ -428,8 +428,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (long_string || string_three) && but_code==6 && ird_count==0 && mode_offset==2 ? 1'b1 :
                       (long_string || string_three) && but_code==6 ? address_mode || mode_offset==9 || mode_offset==10 || mode_offset==13 :
                       compare_field && but_code == 6 ? mov_source :
-                      insert_field && but_code==6 ? (ird_count==1 ? mov_source : mode_offset==13 || register_operand ||
-                          mode_offset==5 || ((mode_offset==6 || mode_offset==8) && stream[3:0]!=15)) :
+                      // VFIELD.MIC p.449. INSV uses the common OS.VADD base table.
+                      insert_field && but_code==6 ? (ird_count==1 ? mov_source : bit_base) :
                       // VFIELD.MIC pp.438–445 uses OS.WRT1 for the
                       // longword destination, including (SP) at 148.
                       (find_bit || extract_field) && but_code==6 ? write1_mode || mode_offset==1 :

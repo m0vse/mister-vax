@@ -39,6 +39,7 @@ module arithmetic_tb;
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.bit_branch && cpu.osr==8'h8f ? 4 : cpu.ir==8'h7d ? 24 :
+                (cpu.insert_field && cpu.osr[7] && cpu.osr[4]) ||
                 ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && (cpu.osr==8'h9e || cpu.osr[6:5]!=0)) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
@@ -1493,6 +1494,29 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==12 || loads!=1 || stores!=0 || cpu.nzvc!==11 ||
                cpu.scratch[24]!=='hc68acf55)
                 $fatal(1,"indexed INSV PC %h R0 %h flags %h",pc,cpu.scratch[24],cpu.nzvc);
+        end
+    endtask
+    task insert_deferred(input [7:0] spec, input [31:0] disp, endpc);
+        integer n;
+        reg [63:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // INSV R0,#29,#7,base. A single pointer read precedes
+            // two reads and two writes across the longword boundary.
+            ram[0]='h44440000; ram[1]='h071d50f0;
+            {ram[3],ram[2]}={24'b0,disp,spec}; ram[4]=20;
+            {ram[6],ram[5]}=64'h76543210_fedcba98;
+            expected={ram[6],ram[5]}; expected[29+:7]=7'h25;
+            cpu.scratch[24]='h6c3f87a5; cpu.scratch[27]=16;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=4'hb;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"INSV %h at %h",spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==endpc || loads!=3 || stores!=2 || cpu.nzvc!==4'hb ||
+               ram[4]!==20 || {ram[6],ram[5]}!==expected || cpu.scratch[27]!==(spec==8'h93 ? 20 : 16))
+                $fatal(1,"INSV %h PC %h data %h R3 %h",spec,pc,{ram[6],ram[5]},cpu.scratch[27]);
         end
     endtask
     task insert_bits(input [7:0] pos,size, input bit reg_dest=0);
@@ -3255,6 +3279,14 @@ module arithmetic_tb;
             quad_immediate(64'h0123456789abcdef,i);
         end
         $display("PASS MOVQ immediate to register pair and memory");
+        insert_deferred('hb3,0,12);
+        insert_deferred('hd3,0,13);
+        insert_deferred('hf3,0,15);
+        insert_deferred('hbf,6,12);
+        insert_deferred('hdf,5,13);
+        insert_deferred('hff,3,15);
+        insert_deferred('h93,0,11);
+        $display("PASS deferred INSV writes a crossing field without overwriting the pointer");
         deferred_widen();
         $display("PASS MOVZWL through autoincrement deferred SP");
         indexed_widen('h3c,'h8081); indexed_widen('h9a,'h81);
