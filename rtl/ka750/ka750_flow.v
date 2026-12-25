@@ -104,13 +104,17 @@ module ka750_flow #(
     wire read_aluf = word[77:76]==0 && word[57:48]==10'h37c;
     // CMT098 pp.878,884. REVLEVEL drives the revision straps on
     // WBUS while the literal shifter loads the processor type into D.
-    wire decimal_op = word[77:76]==0 && (word[57:48]==10'h004 || word[57:48]==10'h014);
+    // DECIMAL.MIC p.724 adds one packed unit above the sign nibble.
+    wire decimal_literal = word[77:76]==1 && word[57:48]==10'h114;
+    wire decimal_op = decimal_literal ||
+                      (word[77:76]==0 && (word[57:48]==10'h004 || word[57:48]==10'h014));
     wire decimal_carry;
     wire [31:0] decimal_result;
     wire carry_in = word[59:58]==1 ? alkc : word[59:58]==2 ||
                     (word[59:58]==3 && status_data[0]);
-    ka750_bcd decimal_alu(.a(mbus), .b(rbus), .subtract(!word[52]),
-        .carry_in(carry_in), .result(decimal_result), .carry_out(decimal_carry));
+    ka750_bcd decimal_alu(.a(mbus), .b(decimal_literal ? {word[38:31],24'b0} :
+        word[39:34]==6'h36 ? 32'b0 : rbus), .subtract(!word[52]),
+        .carry_in(!decimal_literal && carry_in), .result(decimal_result), .carry_out(decimal_carry));
     wire read_flags = op==6'h1c && word[77:76]!=3;
     wire revision = op == 6'h11;
     assign driven = div_low || div_high || op == 6'h0c || decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h3a || op == 6'h1e || op == 6'h32 || alu_driven;
@@ -146,7 +150,7 @@ module ka750_flow #(
             6'h09: branch_mask[1:0] = wbus[1:0];
             6'h08: branch_mask[5:0] = wbus[5:0];
             6'h16: branch_mask[2:0] = {flag2,flag1,flag0};
-            6'h15: branch_mask[0] = flag2 ^ flag3;
+            6'h15: branch_mask[1:0] = {flag1,flag2 ^ flag3};
             6'h14: branch_mask[1:0] = {flag1,flag0};
             6'h10: branch_mask[0] = flag0;
             6'h11: branch_mask[0] = noint;

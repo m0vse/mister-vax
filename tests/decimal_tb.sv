@@ -1341,6 +1341,55 @@ module decimal_tb;
         pack3 = ((value < 0 ? -value : value) << 12) | (value < 0 ? 'hd00 : 'hc00);
     endfunction
 
+    task automatic cvtlp_case(input [31:0] value, input [7:0] digits);
+        reg [31:0] magnitude;
+        reg [127:0] expected;
+        reg zero;
+        integer j, writes;
+        begin
+            reset=1;tick();reset=0;
+            ram[0]='h44440000; ram[1]={8'h67,digits,8'h56,8'hf9};
+            ram[2]=0; ram[3]=0;
+            for(j=31;j<=36;j=j+1) ram[j]='ha5a5a5a5;
+            for(j=24;j<28;j=j+1) cpu.scratch[j]='h55550000+j;
+            cpu.scratch[30]=value; cpu.scratch[31]=128;
+            // Independent decimal division oracle, including unused bytes.
+            magnitude=value[31] ? -value : value;
+            expected={16{8'ha5}};
+            zero=1;
+            if(digits<=31) begin
+                for(j=0;j<=digits/2;j=j+1) expected[8*j+:8]=0;
+                expected[8*(digits/2)+:4]=value[31] ? 4'hd : 4'hc;
+                for(j=1;j<=digits;j=j+1) begin
+                    expected[8*(digits/2-j/2)+4*(j%2)+:4]=magnitude%10;
+                    if(magnitude%10!=0) zero=0;
+                    magnitude=magnitude/10;
+                end
+            end
+            writes=0;
+            enter('h81e);tick();enter('h817);cpu.nzvc=15;
+            for(n=0;n<640 && address!==(digits>31 ? 'hff8 : 'h310);n=n+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"CVTLP at %h",address);
+                if(memory_ready && memory_write) begin
+                    for(j=0;j<4;j=j+1) if(lanes[j]) writes=writes+1;
+                end
+                tick();
+            end
+            if(digits>31) begin
+                if(address!=='hff8 || pc!==8 || cpu.fpd!==0 || writes!=0)
+                    $fatal(1,"CVTLP length %d at %h PC %h",digits,address,pc);
+                for(j=24;j<28;j=j+1)
+                    if(cpu.scratch[j]!==('h55550000+j)) $fatal(1,"CVTLP register changed on fault");
+            end else if(address!=='h310 || pc!==10 || cpu.fpd!==0 ||
+                cpu.nzvc!=={value[31] && !zero,zero,|magnitude,1'b0} ||
+                cpu.scratch[24]!==0 || cpu.scratch[25]!==0 || cpu.scratch[26]!==0 || cpu.scratch[27]!==128 ||
+                cpu.scratch[30]!==value || cpu.scratch[31]!==128 || writes!=digits/2+1 ||
+                ram[31]!=='ha5a5a5a5 || ram[36]!=='ha5a5a5a5 ||
+                {ram[35],ram[34],ram[33],ram[32]}!==expected)
+                $fatal(1,"CVTLP %h digits %d at %h wrote %d bytes %h expected %h CC %h",
+                    value,digits,address,writes,{ram[35],ram[34],ram[33],ram[32]},expected,cpu.nzvc);
+        end
+    endtask
     task automatic cvtpl_case(input [7:0] digits, input [127:0] packed_bytes,
                               input [31:0] result, input bit mem, overflow=0, post=0);
         integer writes;
@@ -1748,6 +1797,18 @@ module decimal_tb;
 
 
     initial begin
+        for(integer len=0;len<=31;len=len+1) begin
+            cvtlp_case(0,len);
+            cvtlp_case(123,len);
+            cvtlp_case(-123,len);
+            cvtlp_case(1000000000,len);
+            cvtlp_case(-1000000000,len);
+            cvtlp_case(32'h80000000,len);
+            cvtlp_case(32'h7fffffff,len);
+        end
+        cvtlp_case(1,32);
+        cvtlp_case(-1,63);
+        $display("CVTLP PASS 224 signed conversions and two invalid lengths");
         cvtpl_resume(-123,8);
         cvtpl_resume(0,6);
         cvtpl_case(32,0,0,0);

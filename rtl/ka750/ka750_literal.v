@@ -214,6 +214,10 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:48] == 10'h13c) begin
             // INTLOG.MIC p.210 selects all ones on the shifter for MCOM.
             driven = shift_valid; wbus = ~mbus & shifter;
+        end else if (format_code == 0 && word[57:48] == 10'h158) begin
+            driven = 1; wbus = {17'b0,mbus[15:1]};
+        end else if (format_code == 0 && word[57:48] == 10'h3d8) begin
+            driven = shift_valid; wbus = (shifter + rbus) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h018) begin
             // EDIT.MIC p.846 halves the original source length.
             driven = 1; wbus = mr_sum >> 1;
