@@ -409,7 +409,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       ashq && but_code==6 ? (q[7:0]<32 || q[7:0]>224) &&
                           ((register_operand && stream[3:0]<14) || mode_offset==5 ||
                            mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)) :
-                      ashl && but_code == 6 ? write1_mode :
+                      // INTLOG.MIC p.240 uses OS.WRT1 (pp.1110–1111)
+                      // for ASHL destinations, including indirect displacements.
+                      ashl && but_code == 6 ? mov_dest :
                       ediv && but_code==6 ? (register_operand || (ird_count==1 && mode_offset==8 && stream[3:0]!=15)) :
                       emul && but_code==6 ? (ird_count==1 ? mov_source :
                           (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || mode_offset==8) :

@@ -715,8 +715,14 @@ In a local Verilator run with an accelerated idle timer, BACKUP printed
 `%BACKUP-I-STARTVERIFY` and `%BACKUP-I-PROCDONE` without errors.
 The resulting volume label is `VAXVMSRL4`. A separate writable copy
 booted as DU0 via the original DUABOO.CMD and reached the on-disk
-`VAX/VMS Version  KG  15-Jun-1987 10:00` banner. Installation and
-startup through a login prompt remain unverified. The restore is
+`VAX/VMS Version  KG  15-Jun-1987 10:00` banner. With 2 MiB and the
+idle timer accelerated, this copy requested the date and time, echoed
+`25-DEC-1989 12:00` over the UART and continued into low virtual
+addresses. ASHL at PC 0000C7EC uses a deferred byte displacement
+through AP. The arithmetic bench checks OS.WRT1 for deferred
+displacements relative to AP and PC at all three widths, plus
+autoincrement and autoincrement deferred (CMT098 pp.240,1110–1111).
+Installation and startup through a login prompt remain unverified. The restore is
 separate from the bounded, normal-clock `VMS_COPY` regression above.
 
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional

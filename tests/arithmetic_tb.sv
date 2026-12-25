@@ -38,7 +38,8 @@ module arithmetic_tb;
                payload[7:0]!==ram[4][7:0] || (cpu.ir=='hf7 && payload[15:8]!==ram[4][15:8])))
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
-            if(memory_address!==(cpu.ir==8'h7d ? 24 : (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
+            if(memory_address!==(cpu.ir==8'h7d ? 24 :
+                (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && cpu.osr[6:5]!=0) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
@@ -1953,6 +1954,26 @@ module arithmetic_tb;
                 $fatal(1,"ASHQ %d mem %b %h got %h NZVC %h expected %h %h",amount,mode,value,got,cpu.nzvc,wide[63:0],flags);
         end
     endtask
+    task shift_destination(input [7:0] spec, input [31:0] displacement, endpc, base, after_base, input bit indirect);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={spec,24'h525178};
+            ram[2]=displacement; ram[3]=0; ram[4]=indirect ? 20 : 'hdeadbeef; ram[5]=0;
+            cpu.scratch[25]=1; cpu.scratch[26]='h40000001;
+            cpu.scratch[36]=base;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported!==0 || !cpu.present)
+                    $fatal(1,"ASHL %h at %h",spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==endpc || cpu.nzvc!==10 || cpu.scratch[36]!==after_base ||
+               ram[indirect ? 5 : 4]!=='h80000002 || (indirect && ram[4]!==20) ||
+               loads!=indirect || stores!=1)
+                $fatal(1,"ASHL %h PC %h AP %h flags %h pointer %h data %h",spec,pc,cpu.scratch[36],cpu.nzvc,ram[4],ram[5]);
+        end
+    endtask
     task shift_long(input bit memory_dest, input signed [7:0] amount, input signed [31:0] value);
         integer n;
         reg signed [63:0] wide;
@@ -2998,6 +3019,15 @@ module arithmetic_tb;
             shift_long(0,i,0); shift_long(0,i,1); shift_long(0,i,-1);
             shift_long(0,i,'h81234567); shift_long(0,i,'h40000000);
         end
+        shift_destination('hbc,20,11,-4,-4,1);
+        shift_destination('hdc,'hfffc,12,20,20,1);
+        shift_destination('hfc,4,14,12,12,1);
+        shift_destination('hbf,7,11,0,0,1);
+        shift_destination('hdf,6,12,0,0,1);
+        shift_destination('hff,4,14,0,0,1);
+        shift_destination('h8c,0,10,16,20,0);
+        shift_destination('h9c,0,10,16,20,1);
+        $display("PASS ASHL indirect displacements and autoincrement destinations");
         $display("PASS ASHL all 256 signed byte counts with NZVC");
         directory_op('h00000331,12,'hdeadbeef,4'hb);
         directory_op('h00fffa31,3,'hdeadbeef,4'hb);
