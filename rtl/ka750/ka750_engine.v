@@ -552,6 +552,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            // FLOAT.MIC CR.CRC.RES, location index p.1401 line 17602.
                            fpd && stream[7:0]==8'h0b ? 11'h278 :
                            // CHAR.MIC pp.619–620,623. MATCHC resumes from R0..R3.
+                           fpd && stream[7:0]==8'h29 ? 11'h330 :
                            fpd && stream[7:0]==8'h39 ? 11'h348 :
                            // CHAR.MIC pp.616–617. LOCC and SKPC restore the
                            // saved character, length and stream pointer from R0:R1.
@@ -1085,9 +1086,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && driven && !((rs==6'h31 || rs==6'h3d) && osr[7:4]!=5) &&
                  (word[70:69] == 2 ||
                  (word[70:69]==1 && word[30:25]==6'h1c && rs<48) ||
-                 // CHAR.MIC pp.602,622. Pack the low word of the
+                 // CHAR.MIC pp.602,609,622. Pack the low word of the
                  // length difference in R2 and sign-extend via TEMP2.
-                 (word[70:69]==1 && fpd && dsize==1 && (rs==18 || rs==2) && ms==10) ||
+                 (word[70:69]==1 && fpd && dsize==1 && ((rs==18 && (ms==2 || ms==10)) || (rs==2 && ms==10))) ||
                  (word[70:69]==1 && rs==18 && crc && dsize==2) ||
                  (word[70:69]==1 && rs==6'h2e) ||
                  // R[TEMP0..7].SIZ includes the CVTDF exponent increment

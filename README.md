@@ -1539,7 +1539,12 @@ with delayed reads. It checks empty strings, all four destination
 alignments, matching longwords, bytewise replay after a mismatch,
 signed and unsigned byte comparisons, PC restoration and R0–R3.
 The CPU saves PCBACK and sets and clears FPD while the instruction
-stream buffer fetches the source. Interrupt restart is still untested.
+stream buffer fetches the source. Ten cases inject the bus exception
+entry before or after the source fetch. They verify the packed R0–R3,
+reset the CPU and resume with REI at a relocated PC (pp.609–613).
+The control-store index on p.1406 places the byte compare at B2B
+(line 23768) and the unpack step at B28 (line 25071). Interrupt
+restart is still untested.
 
 The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every signed byte count
 (CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords

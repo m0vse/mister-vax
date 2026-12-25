@@ -152,8 +152,9 @@ def string_program(u):
         0xb56: u(0xa71, 0x24, msrc=26, lit=1, rot=48, data=4, alp=0x100),
         **{addr: u(0xa7a, msrc=23, spw=2, data=104, rot=22, alp=0x1e4)
            for addr in (0xa71, 0xa7b)},
-        0xa7a: u(0xb28, bus=16),
-        0xb28: u(0xb5a, msrc=18, data=105, alp=0x170, but=0x28),
+        # p.1406 assigns line 23768 to B2B. B28 is the unpack path.
+        0xa7a: u(0xb2b, bus=16),
+        0xb2b: u(0xb5a, msrc=18, data=105, alp=0x170, but=0x28),
         0xb5b: u(0xb5c, spw=2, data=128, rot=57, alp=0x3d2, but=0x28),
         0xb5c: advance(0xa70, 0, but=14),
         0xb5d: advance(0xb53, 0),

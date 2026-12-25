@@ -130,7 +130,10 @@ module string_tb;
                 $fatal(1,"MATCHC %s / %s at %h PC %h NZVC %h R0..3 %h %h %h %h",pattern,text,address,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
-    task check(input integer len,offset,matched,input [7:0] lhs,rhs, input bit five, input integer extra);
+    task check(input integer len,offset,matched,input [7:0] lhs,rhs, input bit five, input integer extra, fault=0);
+        reg [31:0] saved[0:3];
+        integer consumed;
+        reg [13:0] site;
         integer n,i,src,dst;
         reg [3:0] flags;
         reg saw_fpd;
@@ -151,6 +154,32 @@ module string_tb;
             cpu.scratch[30]=len; cpu.scratch[31]=src; cpu.scratch[32]=dst;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=15;
+            if(fault!=0) begin
+                // CHAR.MIC pp.579–583. Inject the bus exception entry
+                // before or after the XB fetch, following one comparison.
+                consumed=fault[0] ? 4 : 1;
+                site=fault>2 ? (fault[0] ? 'ha81 : 'ha71) :
+                               (fault[0] ? 'ha80 : 'ha7a);
+                for(n=0;n<300 && !((address==site || (fault==4 && (address=='ha72 || address=='ha7b))) &&
+                    pc==src+consumed*(fault>2 ? 1 : 2));n=n+1) tick();
+                if(n==300) $fatal(1,"CMPC3 missed fault site %h",site);
+                cpu.scratch[12]='h200;
+                enter(address+14'd4);
+                for(n=0;n<80 && address!=='hf52;n=n+1) tick();
+                for(i=0;i<4;i=i+1) saved[i]=cpu.scratch[24+i];
+                if(address!=='hf52 || saved[0]!==len-consumed || saved[1]!==src+consumed ||
+                   saved[2]!=='h02000100 || saved[3]!==dst+consumed)
+                    $fatal(1,"CMPC3 pack %h R0..3 %h %h %h %h",address,saved[0],saved[1],saved[2],saved[3]);
+                // Restore only the four architectural registers. REI
+                // resumes at a relocated copy with the FPD bit set.
+                reset=1; tick(); reset=0;
+                ram[8]=ram[1]; ram[9]=ram[2]; ram[10]=0; ram[1]=2;
+                ram[96]=32; ram[97]='h08000004;
+                for(i=0;i<36;i=i+1) cpu.scratch[i]=0;
+                for(i=0;i<4;i=i+1) cpu.scratch[24+i]=saved[i];
+                cpu.scratch[38]=384; cpu.status.ast_level=4;
+                enter('h81e); tick(); enter('h817);
+            end
             for(n=0;n<2500 && address!=='h310;n=n+1) begin
                 if(cpu.fpd) saw_fpd=1;
                 if(parity_error!==0 || unsupported===1 || !cpu.present)
@@ -158,7 +187,7 @@ module string_tb;
                 tick();
             end
             flags=matched==(extra>0 ? len+extra : len) ? 4'h4 : {$signed(lhs)<$signed(rhs),2'b00,lhs<rhs};
-            if(!saw_fpd || address!=='h310 || pc!==(five ? 12 : 10) || cpu.nzvc!==flags || cpu.fpd!==0 ||
+            if(!saw_fpd || address!=='h310 || pc!==((five ? 12 : 10)+(fault!=0 ? 28 : 0)) || cpu.nzvc!==flags || cpu.fpd!==0 ||
                cpu.scratch[24]!==(len>matched ? len-matched : 0) || cpu.scratch[26]!==(len+extra>matched ? len+extra-matched : 0) ||
                cpu.scratch[25]!==src+(matched>len ? len : matched) || cpu.scratch[27]!==dst+(matched>len+extra ? len+extra : matched))
                 $fatal(1,"len %d offset %d matched %d uPC %h PC %h NZVC %h want %h R0..3 %h %h %h %h",
@@ -496,6 +525,13 @@ module string_tb;
         end
     endtask
     initial begin
+        check(12,0,10,1,3,0,0,1);
+        check(12,0,12,0,0,0,0,3);
+        for(i=0;i<4;i=i+1) begin
+            check(3,i,2,1,3,0,0,2);
+            check(3,i,3,0,0,0,0,4);
+        end
+        $display("PASS CMPC3 byte and longword exceptions on both strings and FPD resume");
         indexed_store(0); indexed_store(1);
         $display("PASS MOVB and ROTL with indexed autoincrement deferred stack pointer");
         movtc(129,65,15,15);
