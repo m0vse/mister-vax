@@ -1,7 +1,7 @@
 // CMT098 DEFIN.MIC LIT, RSRC, ROT, ALPCTL and MUX fields.
 // MACRO.MIC LONLIT_[] complements the operand in the stored word.
 module ka750_literal(
-    input wire clk, reset, commit, psl_c,
+    input wire clk, reset, commit, psl_c, alkc,
     input wire [79:0] word,
     input wire [31:0] mbus, scratch_r, d, q,
     input wire [4:0] position,
@@ -35,6 +35,7 @@ module ka750_literal(
     wire [63:0] rr = {rbus,rbus};
     // VF.VSUB.MEM3, CMT098 p.443. For a crossing field TEMP2
     // supplies the lower part while MDR holds the following longword.
+    wire [63:0] mr_pair = {mbus,rbus};
     wire [63:0] field_pair = {mbus,scratch_r};
     wire [63:0] mm = {mbus, mbus};
     wire [4:0] shift = {word[41:40] + 2'd1, 3'b0};
@@ -59,6 +60,11 @@ module ka750_literal(
             6'h02: shifter = rr[{1'b0,position} +: 32] & extract_mask;
             6'h06: shifter = rr[{1'b0,position} +: 32];
             6'h03: shifter = $signed(mbus) >>> position; // ASR.M.P
+            // FLOAT.MIC p.277 shifts the leading one out of the fraction.
+            6'h04: shifter = mr_pair[{1'b0,position} +: 32];
+            // EK-KA750-TD-002 fig.2-98. Fraction high bits sit below
+            // the exponent in the first VAX word. Sign is ORed from D.
+            6'h1a: shifter = {mbus[24:9],1'b0,rbus[7:0],mbus[31:25]};
             6'h05: shifter = mm[{1'b0,position} +: 32];
             6'h07: shifter = field_pair[{1'b0,field_length[4:0]} +: 32];
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
@@ -100,7 +106,8 @@ module ka750_literal(
 
     // CMT098 p.214, ADWC. ROTSRK/PSLC selects the old carry on
     // both the write and the following flag-setting cycle.
-    wire plus_one = word[59:58] == 2 || (rotate == 3 && psl_c);
+    wire plus_one = (rotate==1 && word[57:48]==10'h010 && alkc) ||
+                    word[59:58] == 2 || (rotate == 3 && psl_c);
     wire [31:0] carry_in = {31'b0,plus_one};
     // CMT098 p.59 CCBR SIGND. Comparing the operands also accounts for
     // signed overflow in D-S and M-R comparisons.

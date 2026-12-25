@@ -1357,7 +1357,7 @@ module arithmetic_tb;
             cpu.scratch[25]=pos;
             expected={32{~value}}; expected[pos]=value;
             cpu.scratch[28]=expected;
-            if(op[2:1]!=0) expected[pos]=op[1];
+            if(op[2:1]!=0) expected[pos]=op[2:1]==3 ? !op[0] : op[1];
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=4'ha;
             for(n=0;n<100 && address!=='h310;n=n+1) begin
@@ -1382,12 +1382,15 @@ module arithmetic_tb;
             ram[2]=2; ram[3]=0;
             ram[4]={32{~value}}; ram[4][pos&31]=value;
             expected=ram[4];
-            if(op[2:1]!=0) expected[pos&31]=op[1];
+            if(op[2:1]!=0) expected[pos&31]=op[2:1]==3 ? !op[0] : op[1];
             cpu.scratch[25]=pos;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=4'ha;
             for(n=0;n<100 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1) $fatal(1,"BB at %h",address);
+                if(cpu.memory_read_lock!==(op[2:1]==3 && memory_request && !cpu.prefetch && !memory_write) ||
+                   cpu.memory_write_unlock!==(op[2:1]==3 && memory_request && !cpu.prefetch && memory_write))
+                    $fatal(1,"BB %h CMI function at %h",op,address);
                 tick();
             end
             if(address!=='h310 || pc!==(op[0]!=value ? 13 : 11) ||
@@ -2030,7 +2033,7 @@ module arithmetic_tb;
         $display("PASS BRW both directions, MOVZBL deferred and MOVZWL displacement");
         for(i=0;i<6;i=i+1) indexed_bit(8'h93+(i/2)*32,i[0]);
         $display("PASS indexed BIT byte, word and longword scaling and PC deferred pointer");
-        for(i=0;i<12;i=i+1) begin
+        for(i=0;i<16;i=i+1) begin
             register_bit(8'he0+i/2,0,i[0]);
             register_bit(8'he0+i/2,11,i[0]);
             register_bit(8'he0+i/2,31,i[0]);

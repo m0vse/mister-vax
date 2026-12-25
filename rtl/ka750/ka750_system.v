@@ -85,6 +85,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [7:0] rx_data;
     wire [31:0] va, memory_address, memory_write_data, memory_read_data;
     wire [3:0] memory_lanes, caer;
+    wire memory_read_lock, memory_write_unlock;
     wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm, prefetch, dma_owner;
     wire force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
@@ -103,6 +104,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),
         .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
         .parity_error(parity_error), .unsupported(unsupported),
+        .memory_read_lock(memory_read_lock), .memory_write_unlock(memory_write_unlock),
         .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
         .memory_read_data(memory_read_data), .memory_lanes(memory_lanes),
@@ -210,8 +212,11 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .write_data(dma_owner ? dma_payload : memory_write_data),
         .lanes(dma_owner ? dma_lanes : memory_lanes),
         .ready(ram_ready), .read_data(ram_data), .fault(ram_fault), .nxm(ram_nxm),
-        .clear_cache(clear_cache), .clear_address(va[23:0]), .cache_disabled(cache_disabled || dma_owner),
-        .cache_write_only(cache_write_only && !dma_owner), .force_parity(force_parity && !dma_owner),
+        // BUS 13 and 1B must reach CMI. Only the CPU issues lock cycles.
+        // KA750 TD pp.2-134–135 excludes competing locks, allowing normal DMA.
+        .clear_cache(clear_cache), .clear_address(va[23:0]),
+        .cache_disabled(cache_disabled || dma_owner || memory_read_lock),
+        .cache_write_only(cache_write_only && !dma_owner && !memory_write_unlock), .force_parity(force_parity && !dma_owner),
         .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
         .DDRAM_CLK(DDRAM_CLK), .DDRAM_BUSY(DDRAM_BUSY), .DDRAM_BURSTCNT(DDRAM_BURSTCNT),
         .DDRAM_ADDR(DDRAM_ADDR), .DDRAM_DOUT(DDRAM_DOUT), .DDRAM_DOUT_READY(DDRAM_DOUT_READY),

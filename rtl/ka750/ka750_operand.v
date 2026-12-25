@@ -69,7 +69,7 @@ module ka750_operand(
             8'h7b: sizes[7:0] = {L,L,Q,L};
             8'hdc: sizes[1:0] = L;
             8'h7c,8'h7f: sizes[1:0] = Q;
-            8'h50: sizes[3:0] = {L,L};
+            8'h4e, 8'h50: sizes[3:0] = {L,L};
             8'h70, 8'h7d: sizes[3:0] = {Q,Q};
             8'h7e: sizes[3:0] = {L,Q};
             8'h33: sizes[3:0] = {B,W};
@@ -89,7 +89,7 @@ module ka750_operand(
             8'h0f: sizes[3:0]={L,B};
             8'h0e,8'hfa: sizes[3:0]={B,B};
             8'hfb: sizes[3:0]={B,L};
-            8'he0,8'he1,8'he2,8'he3,8'he4,8'he5: sizes[3:0] = {B,L};
+            8'he0,8'he1,8'he2,8'he3,8'he4,8'he5,8'he6,8'he7: sizes[3:0] = {B,L};
             8'hdb,8'hda,8'hd8,8'hd9,8'hde: sizes[3:0] = {L,L};
             8'he8,8'he9,8'hdd,8'hdf,8'hf4,8'hf5: sizes[1:0] = L;
             default: known = 0;

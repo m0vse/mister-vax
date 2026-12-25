@@ -631,6 +631,14 @@ stack (IANDE.MIC pp.914–915,968–969). The synthetic test checks both
 stack paths, all 14 restored registers, page registers, AST level,
 reserved P0LR/P1LR bits and the two frame writes.
 
+The VMS interrupt path executes indexed SUBW2 at 8000D21F. It returns
+to kernel mode before CVTLF R7,R7 at 8001ED04. The CPU uses OS.RED,
+OS.WRT2 and FP.CVTLF (CMT098 pp.275–277,290,427). The rotator aligns
+the fraction and FPACK places it across the two VAX words (KA750 TD
+fig.2-98). CI checks half-ULP rounding in both directions, carry into
+the exponent, register and memory results and both signed limits.
+This is the base CPU path with the optional accelerator absent.
+
 CI checks PCBB alignment, kernel-only access and readback
 (MPRCHM.MIC pp.860,864,876).
 
@@ -940,7 +948,14 @@ Integer overflow traps and three-operand multiplication remain untested.
 CMT098 pp.461–465 and 1108–1109 describe register and memory bit branches. Tests
 exercise BBS, BBC, BBSS, BBCS, BBSC and BBCC with signed positions and
 both outcomes. The aligned physical read and write preserve adjacent bits.
-Interlocked variants and mapped accesses are still unsupported.
+BBSSI and BBCCI use the separate CO.BBI-READ path. The microcode
+aligns VA and issues BUS 13 followed by BUS 1B. Read Lock checks write
+permission and bypasses cache hits. Write Unlock reaches external
+memory. The CPU is the only lock requester. Ordinary UBI DMA can
+still run (KA750 TD pp.2-134–135). Contention between lock masters
+and the 64 microsecond timeout remain unimplemented. CI checks both
+outcomes and both bus qualifiers. The disk run covers a mapped BBSSI
+at 8000AE01 on bit 16 of 80002BB0.
 Indexed second operands for BIT and CMP use OS.RED and OS.BOA
 (pp.1092, 1094–1095). The tests check byte, word and longword scaling
 with register deferred and PC-relative deferred bases.
@@ -967,7 +982,8 @@ clear all six status flags. PUSHR and CALLG share the register scan and
 use FLAG3 to choose their exit (CMT098 pp.488–497 and 509–511).
 The CALLG and RET test uses an aligned stack and a zero procedure
 mask (RET on pp.498–503). CALLS tests check aligned entry with a
-short literal argument count, PC-relative destination and R2–R11 saved
+short literal argument count, PC-relative destination, all four IV/DV
+combinations and R2–R11 saved
 (CMT098 pp.488–497). RET restores the register mask, AP, FP and PC,
 then discards the count and three arguments (pp.498–503). POPR follows pp.512–514. A separate test covers
 sparse masks, bit 15, explicit SP restoration and preserved NZVC.

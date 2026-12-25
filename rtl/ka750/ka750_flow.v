@@ -113,7 +113,7 @@ module ka750_flow #(
                   op == 6'h32 ? memscr : alu_bus;
 
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
-        .word(word), .psl_c(status_data[0]), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .field_length(field_length), .long_literal(long_literal),
+        .word(word), .psl_c(status_data[0]), .alkc(alkc), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .field_length(field_length), .long_literal(long_literal),
         .signed_sub_cc(signed_sub_cc), .wbus(alu_bus), .driven(alu_driven));
 
     // The branch sees the old flag and the decremented step count.
@@ -196,7 +196,7 @@ module ka750_flow #(
             else if (word[32:25]==8'h86 || word[32:25]==8'hc2)
                 branch_mask[1:0] = alus;
             else if (word[57:48]==10'h3a4 && op==2)
-                branch_mask[1] = wbus[top_bit];
+                branch_mask[1:0] = {wbus[top_bit],equal_result};
             else if (word[57:48]==10'h3a4)
                 branch_mask[1:0] = {alus[1],wbus[top_bit]};
             else if (word[57:48]==10'h0a4)
@@ -269,10 +269,13 @@ module ka750_flow #(
                     position <= word[35:31];
                     pl_high <= word[36];
                 end
-                // CS.M3 chooses the copy direction with two unsigned
-                // subtractions. WB_ALUF returns the borrow on WBUS<30>.
-                if (decimal_op)
+                // FP.CVTLF, CMT098 p.276. Rounding the normalized fraction
+                // can carry into the exponent on the following microcycle.
+                if (word[77:76]==1 && word[57:48]==10'h110)
+                    alkc <= wbus < mbus;
+                else if (decimal_op)
                     alkc <= decimal_carry;
+                // CS.M3 compares addresses. WB_ALUF returns the borrow on WBUS<30>.
                 else if (word[77:76]==1 && word[57:48]==10'h081)
                     alkc <= mbus < q;
                 else if (word[77:76]==0 && word[57:48]==0)

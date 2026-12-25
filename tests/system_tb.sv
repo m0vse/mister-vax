@@ -1325,6 +1325,27 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                         $fatal(1,"VMS interrupt PC %h stack %h",wbus,dut.cpu.va);
                                     while(!(dut.cpu.commit && dut.cpu.native && pc=='h8000a094)) tick();
                                     $display("PASS VMS LDPCTX, REI to 8001ECE2 and IPL 8 interrupt at 8000A094");
+                                    while(!(dut.cpu.commit && address=='h25b && pc=='h8000d224)) tick();
+                                    if(dut.cpu.va!=='h8019c464 || dut.cpu.mdr!=='h1f0 || wbus!=='h1e6)
+                                        $fatal(1,"VMS indexed SUBW2 at %h result %h",dut.cpu.va,wbus);
+                                    repeat(2) begin
+                                        while(!(dut.cpu.commit && address=='h508 && pc=='h8001ed07)) tick();
+                                        if(dut.cpu.ir!=='h4e || wbus!==0 || dut.cpu.scratch[31]!==0)
+                                            $fatal(1,"VMS CVTLF R7,R7 result %h",wbus);
+                                        tick();
+                                    end
+                                    while(!(dut.memory_read_lock && dut.memory_ready)) tick();
+                                    if(address!=='h2b33 || dut.cpu.va!=='h80002bb0 || !dut.cpu.mme ||
+                                       dut.memory_read_data!=='hffff)
+                                        $fatal(1,"VMS Read Lock %h VA %h data %h",address,dut.cpu.va,dut.memory_read_data);
+                                    while(!(dut.memory_write_unlock && dut.memory_ready)) tick();
+                                    if(address!=='h72e || dut.cpu.va!=='h80002bb0 ||
+                                       dut.memory_write_data!=='h1ffff || dut.memory_lanes!==15)
+                                        $fatal(1,"VMS Write Unlock %h data %h",address,dut.memory_write_data);
+                                    while(!(dut.cpu.commit && address=='hc53 && pc=='h80000680)) tick();
+                                    if(wbus!=='h0ffc0000 || dut.cpu.scratch[38]!=='h80000e80)
+                                        $fatal(1,"VMS CALLG mask %h SP %h",wbus,dut.cpu.scratch[38]);
+                                    $display("PASS VMS indexed SUBW2, CVTLF, patched BBSSI and CALLG entry mask");
                                 end
                             end
                         end

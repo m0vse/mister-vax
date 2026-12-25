@@ -217,6 +217,29 @@ module decimal_tb;
                        length,seed,cpu.scratch[24],expected,cpu.nzvc,cpu.scratch[27]);
         end
     endtask
+    task convert_float(input [31:0] src, expected, input mem_dest);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            // Convert R0 to R1 or (R1), then convert R2 in place.
+            ram[0]='h44440000; ram[1]=mem_dest ? 'h4e61504e : 'h4e51504e;
+            ram[2]='h5252;
+            cpu.scratch[24]=src; cpu.scratch[25]=192; cpu.scratch[26]=3;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"CVTLF %h uPC %h",src,address);
+                if(commit && address=='h100 && pc==9 &&
+                   cpu.nzvc!=={src[31],src==0,2'b00})
+                    $fatal(1,"CVTLF %h flags %h",src,cpu.nzvc);
+                tick();
+            end
+            if(address!=='h310 || pc!==12 || cpu.scratch[24]!==src ||
+               cpu.scratch[25]!==(mem_dest ? 192 : expected) ||
+               ram[48]!==(mem_dest ? expected : 0) || cpu.scratch[26]!=='h4140 || cpu.nzvc!==0)
+                $fatal(1,"CVTLF %h got %h RAM %h R2 %h PC %h",src,cpu.scratch[25],ram[48],cpu.scratch[26],pc);
+        end
+    endtask
     task floating_literal(input [7:0] opcode, input [5:0] value);
         reg [31:0] expected;
         begin
@@ -421,6 +444,15 @@ module decimal_tb;
         end
     endtask
     initial begin
+        convert_float(0,0,0);
+        convert_float(1,'h4080,0);
+        convert_float(-3,'hc140,1);
+        convert_float(257,'h80004480,0);
+        convert_float('h01000001,'h00014c80,0); // half ULP rounds away from zero
+        convert_float(-32'sh01000001,'h0001cc80,0);
+        convert_float('h7fffffff,'h5000,1); // rounding carries into exponent
+        convert_float('h80000000,'hd000,0);
+        $display("PASS CVTLF signed conversion, half ULP, exponent carry and in-place result");
         indexed_subtract();
         load_context(1,0); load_context(0,0);
         load_context(1,1); load_context(1,2);
