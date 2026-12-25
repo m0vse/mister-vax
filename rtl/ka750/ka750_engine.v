@@ -344,7 +344,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire reserved_op = stream[7:1]==7'h7f || stream[7:0]==8'h57 ||
                        stream[7:0]==8'h59 || stream[7:1]==7'h2d || stream[7:0]==8'h77;
     // CMT098 OS.FRED and OS.DRED (pp.1114–1115,1119–1121).
-    wire float_source = mode_offset==2 || mode_offset==3 || mode_offset==5 ||
+    // OS.FRED and OS.DRED share the pointer and auto modes. Only
+    // the final transfer and direct register increment use F/D width.
+    wire float_compare_source = (native ? stream[7:0]==8'h71 || stream[7:0]==8'h51 : cmpd || cmpf) &&
+                                (mode_offset==1 || mode_offset==7 || mode_offset==9 || mode_offset==10 ||
+                                 ((mode_offset==4 || mode_offset==11) &&
+                                  (native ? stream[11:8] : stream[3:0])!=15));
+    wire float_source = float_compare_source || mode_offset==2 || mode_offset==3 || mode_offset==5 ||
                         mode_offset==6 || (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15) ||
                         (native ? first_reg && (!stream[5] || stream[11:8]<14) :
                                   register_operand && (!cmpd || stream[3:0]<14));
@@ -369,7 +375,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                 (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=11 && mov_dest))) ||
                                (stream[7:1]==7'h7a && (mode_offset==13 || write1_mode))) :
-                      irdx ? (float_integer && (ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
+                      // OS.QRED2 (p.1118) returns via IRDX before a
+                      // D conversion consumes the destination at LOD.INC.
+                      irdx ? (float_integer && (ir[5] || ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
                                        (mode_offset==8 && stream[3:0]!=15))) ||
                              (acbf && (ird_count==0 ? float_source : write1_mode)) ||
                              (fmath && (ird_count==1 || (ir[0] ? float_source : write1_mode))) ||

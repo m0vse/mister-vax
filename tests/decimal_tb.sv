@@ -297,6 +297,7 @@ module decimal_tb;
     // independently so a second read cannot silently overwrite the first.
     task compare_sources(input bit dbl,input integer left_mode,right_mode);
         integer at,side,mode,offset;
+        integer after_reg[0:1];
         reg [7:0] specifier;
         reg [31:0] value;
         begin
@@ -316,15 +317,29 @@ module decimal_tb;
                     2: specifier='h8f;
                     3: specifier=side ? 'h67 : 'h66;
                     4: specifier='haf;
-                    default: specifier=side ? 'ha7 : 'ha6;
+                    5: specifier=side ? 'ha7 : 'ha6;
+                    6: specifier=side ? 'h87 : 'h86;
+                    7: specifier=side ? 'h77 : 'h76;
+                    8: specifier='h9f;
+                    9: specifier='hbf;
+                    10: specifier=side ? 'hb7 : 'hb6;
+                    default: specifier=side ? 'h97 : 'h96;
                 endcase
-                cpu.scratch[30+side]=mode==3 ? offset : offset-4;
+                ram[32+side]=offset;
+                cpu.scratch[30+side]=mode==3 || mode==6 ? offset :
+                    mode==7 ? offset+(dbl ? 8 : 4) :
+                    mode==10 ? 124+4*side : mode==11 ? 128+4*side : offset-4;
+                after_reg[side]=mode==7 ? offset : mode==6 ? offset+(dbl ? 8 : 4) :
+                    mode==11 ? 132+4*side : cpu.scratch[30+side];
                 ram[at/4][8*(at%4)+:8]=specifier; at=at+1;
                 if(mode==2) begin
                     ram[at/4][8*(at%4)+:8]=value[7:0]; at=at+1;
                     ram[at/4][8*(at%4)+:8]=value[15:8]; at=at+(dbl ? 7 : 3);
-                end else if(mode>=4) begin
-                    ram[at/4][8*(at%4)+:8]=mode==4 ? offset-at-1 : 4;
+                end else if(mode==8) begin
+                    ram[at/4][8*(at%4)+:8]=offset;
+                    at=at+4;
+                end else if(mode==4 || mode==5 || mode==9 || mode==10) begin
+                    ram[at/4][8*(at%4)+:8]=mode==4 ? offset-at-1 : mode==9 ? 128+4*side-at-1 : 4;
                     at=at+1;
                 end
             end
@@ -334,8 +349,37 @@ module decimal_tb;
                     $fatal(1,"FP compare D %b modes %d %d at %h",dbl,left_mode,right_mode,address);
                 tick();
             end
-            if(address!=='h310 || pc!==at+2 || cpu.nzvc!==8)
+            if(address!=='h310 || pc!==at+2 || cpu.nzvc!==8 ||
+               cpu.scratch[30]!==after_reg[0] || cpu.scratch[31]!==after_reg[1])
                 $fatal(1,"FP compare D %b modes %d %d PC %h flags %h",dbl,left_mode,right_mode,pc,cpu.nzvc);
+        end
+    endtask
+    // OS.QRED2 (04E4) dispatches to the D conversion before LOD.INC
+    // requests the destination. Stale XB data here is not a specifier.
+    task automatic delayed_destination(input [7:0] opcode, input bit mem);
+        bit delayed;
+        begin
+            reset=1; tick(); reset=0; delayed=0;
+            // NOP then CVTDx 92(SP),R8 or (R8). Destination at PC 8.
+            ram[0]='h44440000; ram[1]={16'h5cae,opcode,8'h01};
+            ram[2]=mem ? 'h68 : 'h58; ram[3]=0;
+            cpu.scratch[38]=36; cpu.scratch[32]=mem ? 64 : 0;
+            ram[16]=0; ram[32]='h40c0; ram[33]=0;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<200 && address!=='h310;n=n+1) begin
+                if(address=='h4e4 && !delayed) begin
+                    if(pc!==8) $fatal(1,"unexpected destination PC %h",pc);
+                    cpu.xb.valid=0;
+                    cpu.xb.xb0='he08fb904; cpu.xb.xb1='he08fb904;
+                    delayed=1; #1;
+                end
+                if(unsupported!==0 || parity_error!==0 || !cpu.present)
+                    $fatal(1,"D conversion %h at %h PC %h stream %h",opcode,address,pc,cpu.stream);
+                tick();
+            end
+            if(!delayed || address!=='h310 || pc!==11 || cpu.nzvc!==0 ||
+               (mem ? ram[16] : cpu.scratch[32])!==(opcode=='h6b ? 2 : 1))
+                $fatal(1,"D conversion %h PC %h flags %h memory %h R8 %h",opcode,pc,cpu.nzvc,ram[16],cpu.scratch[32]);
         end
     endtask
     task float_to_integer(input [7:0] op,input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
@@ -432,6 +476,38 @@ module decimal_tb;
                {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 64'hfeed_00000040 : fault ? 64'hfeed_00000bad : {32'b0,expected}) ||
                {ram[17],ram[16]}!==((mem && !fault) ? {32'b0,expected} : 64'hfeed_00000bad))
                 $fatal(1,"CVTFD %h mem %b flags %h PC %h reg %h %h memory %h %h",src,mem,cpu.nzvc,pc,cpu.scratch[28],cpu.scratch[29],ram[16],ram[17]);
+        end
+    endtask
+    // CMPD uses OS.DRED for both operands. A deferred operand reads a
+    // four-byte pointer even though the final value occupies eight bytes.
+    task automatic deferred_cmpd(input [7:0] spec, input bit first);
+        integer n, width, offset, disp, base;
+        reg [63:0] code;
+        begin
+            reset=1; tick(); reset=0;
+            width=spec=='h9e ? 0 : 1<<((spec[7:4]-11)/2);
+            offset=first ? 2 : 3;
+            base=width==0 ? 68 : 64;
+            disp=spec[3:0]==15 ? 68-(4+offset+width) : 68-base;
+            code=first ? 64'h71 : 64'h5271;
+            code[8*(offset-1)+:8]=spec;
+            if(width!=0) code[8*offset+:32]=disp;
+            if(first) code[8*(offset+width)+:8]='h52;
+            ram[0]='h44440000; {ram[2],ram[1]}=code; ram[3]=0;
+            ram[17]=128;
+            {ram[33],ram[32]}=64'h00000001_00004080;
+            {cpu.scratch[27],cpu.scratch[26]}=64'h00000002_00004080;
+            cpu.scratch[38]=base;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"deferred CMPD %h first %b at %h PC %h",spec,first,address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==9+width || cpu.nzvc!==(first ? 8 : 0) ||
+               cpu.scratch[38]!==(width==0 ? 72 : 64) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==64'h00000002_00004080)
+                $fatal(1,"deferred CMPD %h first %b PC %h SP %h NZVC %h",spec,first,pc,cpu.scratch[38],cpu.nzvc);
         end
     endtask
     task compare_double(input [63:0] a,b,input [3:0] expected,input bit fault=0);
@@ -1471,6 +1547,17 @@ module decimal_tb;
             floating_register(8'h50+32*j[1]+2*j[0],'hffff807f);
         end
         $display("PASS MOVF/D and MNEGF/D registers, signed operands, dirty zero and reserved operand");
+        for(integer side=0;side<2;side=side+1) begin
+            deferred_cmpd('hbe,side); deferred_cmpd('hde,side);
+            deferred_cmpd('hfe,side); deferred_cmpd('hbf,side);
+            deferred_cmpd('hdf,side); deferred_cmpd('hff,side);
+            deferred_cmpd('h9e,side);
+        end
+        $display("PASS CMPD deferred SP, PC and stack autoincrement on both operands");
+        for(integer op='h68;op<='h6b;op=op+1) begin
+            delayed_destination(op,0); delayed_destination(op,1);
+        end
+        $display("PASS CVTDB/W/L and CVTRDL with stale XB before destination load");
         compare_double('h4080,'h4100,8);
         for(j=0;j<2;j=j+1) begin
             widen_float('h12344080,j);
@@ -1506,7 +1593,7 @@ module decimal_tb;
         compare_float('hff000036,'hc080,0);
         compare_float('h4080,'h8000,15,1);
         compare_float('h8000,'h4080,15,1);
-        for(j=0;j<6;j=j+1) for(k=0;k<6;k=k+1) begin
+        for(j=0;j<12;j=j+1) for(k=0;k<12;k=k+1) begin
             compare_sources(0,j,k);
             compare_sources(1,j,k);
         end

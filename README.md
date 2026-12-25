@@ -317,9 +317,15 @@ CMPF and CMPD use the base CPU sequences on FLOAT.MIC pp.268–272.
 CHARTS.MIC p.50 note 2 specifies the carry test when the first
 16 bits tie. CMPD also compares the rotated trailing fraction when
 the leading longwords match. Tests include both signs, dirty zeros,
-reserved operands and all 36 pairings of register, short literal,
-immediate, register deferred, PC-relative and base displacement
-sources for each format. These operations work without the FP750.
+reserved operands and all 144 pairings of twelve source modes per
+format. These include register, short literal, immediate, register
+deferred, PC-relative and base displacement, autoincrement,
+autodecrement, absolute, deferred PC-relative, deferred base
+displacement and autoincrement deferred. The tests check both base
+registers after execution. A further 14 CMPD cases cover deferred
+stack and PC displacements of all three widths and deferred stack
+autoincrement with different trailing fractions. These operations
+work without the FP750.
 
 FLOAT.MIC pp.262–267 places MOVF/D, MNEGF/D and TSTF/D in the
 base processor. CI checks register operands, short literals, nonzero
@@ -1061,6 +1067,11 @@ source before OS.WRT1 changes the operand width. D-floating conversion
 preserves the low fraction in MDR and writes the second longword through
 FP.WRITE.SEC. Tests cover register and memory combinations, including
 both signs of 16777217, which is exact in D and needs rounding in F.
+
+The D conversion tests invalidate XB just before OS.QRED2 dispatches
+at 04E4 (CMT098 p.1118). The processor waits for the destination
+specifier at LOD.INC. All four D-to-integer conversions have both
+register and memory cases with a stale byte in the buffer.
 
 CVTFB/W/L and CVTDB/W/L truncate towards zero. CVTRFL and CVTRDL
 double the discarded fraction and add the resulting carry to the
