@@ -749,6 +749,13 @@ addresses. ASHL at PC 0000C7EC uses a deferred byte displacement
 through AP. The arithmetic bench checks OS.WRT1 for deferred
 displacements relative to AP and PC at all three widths, plus
 autoincrement and autoincrement deferred (CMT098 pp.240,1110–1111).
+The accelerated run now reaches DCL startup. A translation miss on
+return to supervisor mode previously left SP pointing at the kernel
+stack. The REI regression checks that the restored stack pointer
+survives a stalled instruction fetch in each outer mode. DCL still
+reports image activation errors for SET.EXE and RUNDET.EXE. A separate
+copy of the volume booted in SIMH's 750 model reached OPCOM and the
+installation date prompt, using a different bootstrap and clock.
 Installation and startup through a login prompt remain unverified. The restore is
 separate from the bounded, normal-clock `VMS_COPY` regression above.
 
@@ -1235,8 +1242,11 @@ each table lookup, register and memory masks, first and last stops,
 zero and exhausted lengths, R0–R3, NZVC and FPD. MATCHC (CHAR.MIC pp.553–555, 578,
 594 and 596–600) uses the shared search and comparison loops. Public
 tests exercise empty and unequal lengths, overlapping candidates and
-all four byte alignments without an interrupt. Restart after a fault
-is unverified. The tests also cover an indexed MOVC3 destination and XOR2/3
+all four byte alignments. The restart cases inject the bus exception
+entry during the initial pattern read, the source scan and two stages
+of comparison (CHAR.MIC pp.609–613,616–620). They check the packed
+R0–R3 state, discard temporary registers and execute REI with FPD set
+at a relocated instruction. The tests also cover an indexed MOVC3 destination and XOR2/3
 for all three integer widths (INTLOG.MIC p.219).
 
 

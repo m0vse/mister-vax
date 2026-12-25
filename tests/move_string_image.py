@@ -54,6 +54,16 @@ def move_string_program(u):
         0xa85: u(0xbca, 0x1c, msrc=2, spw=3, alp=0x364, size=3),
         0xa86: u(0xbca, 0x1c, msrc=2, spw=3, alp=0x364, size=3),
         0xa87: u(0xbca, 0x1c, msrc=2, spw=3, alp=0x364, size=3),
+        # MATCHC compare phase pp.610,613,619.
+        0xaa7: u(0xb8c, spw=2, rot=10, alp=0x370, data=0x90, but=16),
+        0xb8c: u(0xbcf, msrc=2, spw=3, alp=0x3a4, size=3, data=0x1b0),
+        0xb8d: u(0xbcf, msrc=2, spw=3, rot=22, alp=0x3e4, size=3, data=8),
+        0xbcf: u(0xbd0, msrc=2, spw=1, rot=22, alp=0x124, size=1, data=0x90),
+        0xbd0: u(0xaa6, spw=2, rot=10, alp=0x370, size=2, data=0x90),
+        0xb91: u(0xbd5, 0x23, msrc=18, rot=14, alp=0x370, size=2),
+        0xbd5: u(0xbd6, msrc=18, spw=2, rot=22, alp=0x1e5, size=1, data=8),
+        0xbd6: u(0xb90, msrc=1, spw=1, rot=22, alp=0x124, size=1, data=0x90),
+        0xb36: u(0xbd1, 0x18, msrc=6, spw=3, rot=22, alp=0x3e5, size=3, data=0x90),
         # MATCHC exception return pp.616,619–620,960.
         0xa8d: u(0xfe2, alp=0x364, size=3),
         0x348: u(0xb34, rot=22, alp=0x3e4, size=3, data=0x90, but=27),

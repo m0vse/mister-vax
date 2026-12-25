@@ -77,7 +77,7 @@ module string_tb;
     // results to the first match in the two byte strings.
     task match_strings(input string pattern, text, input integer offset, fault=0);
         reg [31:0] saved[0:3];
-        integer i,j,n,found,used,obj,src;
+        integer i,j,n,found,used,obj,src,compared;
         begin
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
@@ -96,18 +96,26 @@ module string_tb;
             cpu.scratch[32]='hffff0000|text.len(); cpu.scratch[33]=src;
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
             if(fault!=0) begin
-                // CHAR.MIC pp.616–620. Fault reading the first pattern
-                // byte or scanning the source for the first match.
+                // CHAR.MIC pp.609–613,616–620. Fault reading the first pattern
+                // byte, scanning the source, or comparing the matched prefix.
                 for(n=0;n<200 && !(fault==1 ? address=='hb9f :
-                    address=='hb74 && pc==src+4);n=n+1) tick();
+                    fault==2 ? address=='hb74 && pc==src+4 :
+                    fault==3 ? (address=='ha7b || address=='ha71) && pc==src+4 : address=='ha7a && pc==src+6);n=n+1) tick();
                 if(n==200) $fatal(1,"missing MATCHC fault %d",fault);
                 cpu.scratch[12]='h200;
-                enter(fault==1 ? 'hfc7 : 'hfc6);
+                enter(fault>2 ? address+14'd4 : fault==1 ? 'hfc7 : 'hfc6);
                 for(n=0;n<80 && address!=='hf52;n=n+1) tick();
                 for(i=0;i<4;i=i+1) saved[i]=cpu.scratch[24+i];
-                if(address!=='hf52 || saved[2]!==((fault==1 ? 'h03000000 : 'h43000000) | pattern.len()) ||
-                   saved[0]!==(fault==1 ? text.len() : ((pattern[0]<<16) | (text.len()-4))) ||
-                   saved[1]!==src+(fault==1 ? 0 : 4) || saved[3]!==obj)
+                // Compare phase saves the two residual counts in R0,
+                // the pattern length in R2<23:8> and both live pointers.
+                compared = fault==4 ? 1 : 0;
+                if(address!=='hf52 || (fault>2 ?
+                   (saved[2]!==('h83000008 | (pattern.len()<<8)) ||
+                    saved[0]!==(((text.len()-4)<<16) | (pattern.len()-compared)) ||
+                    saved[1]!==src+4+compared || saved[3]!==obj+compared) :
+                   (saved[2]!==((fault==1 ? 'h03000000 : 'h43000000) | pattern.len()) ||
+                    saved[0]!==(fault==1 ? text.len() : ((pattern[0]<<16) | (text.len()-4))) ||
+                    saved[1]!==src+(fault==1 ? 0 : 4) || saved[3]!==obj)))
                     $fatal(1,"MATCHC pack %h R0..3 %h %h %h %h",address,saved[0],saved[1],saved[2],saved[3]);
                 reset=1; tick(); reset=0;
                 ram[8]=ram[1]; ram[9]=ram[2]; ram[10]=0; ram[1]=2;
@@ -556,6 +564,8 @@ module string_tb;
         for(i=0;i<4;i=i+1) begin
             match_strings("XYZ","ABCDXYZQ",i,1);
             match_strings("XYZ","ABCDXYZQ",i,2);
+            match_strings("XYZ","ABCDXYZQ",i,3);
+            match_strings("XYZ","ABCDXYZQ",i,4);
             match_strings("","",i);
             match_strings("A","A",i);
             match_strings("A","XYZAA",i);
@@ -580,7 +590,7 @@ module string_tb;
         scan(1,0,4,130,3);
         scan(1,1,4,255,4);
         $display("PASS SCANC/SPANC zero, first, last, exhaustion and register/memory masks");
-        $display("PASS MATCHC empty strings, mismatches, overlap, register state and NZVC");
+        $display("PASS MATCHC empty strings, mismatches, overlap, four restart sites, R0-R3 and NZVC");
         for(i=0;i<4;i=i+1) begin
             for(integer k=0;k<2;k=k+1) begin
                 locate(k[0],0,i,0);

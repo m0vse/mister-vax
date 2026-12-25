@@ -1090,9 +1090,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && driven && !((rs==6'h31 || rs==6'h3d) && osr[7:4]!=5) &&
                  (word[70:69] == 2 ||
                  (word[70:69]==1 && word[30:25]==6'h1c && rs<48) ||
-                 // CHAR.MIC pp.602,609,622. Pack the low word of the
+                 // CHAR.MIC pp.602,609–610,613,622. Pack the low word of the
                  // length difference in R2 and sign-extend via TEMP2.
-                 (word[70:69]==1 && fpd && dsize==1 && ((rs==18 && (ms==2 || ms==10)) || (rs==2 && ms==10))) ||
+                 (word[70:69]==1 && fpd && dsize==1 && ((rs==18 && (ms==1 || ms==2 || ms==10)) || (rs==2 && ms==10))) ||
                  (word[70:69]==1 && rs==18 && crc && dsize==2) ||
                  (word[70:69]==1 && rs==6'h2e) ||
                  // R[TEMP0..7].SIZ includes the CVTDF exponent increment
