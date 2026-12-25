@@ -318,6 +318,48 @@ module string_tb;
                 $fatal(1,"indexed store PC %h SP %h result %h",pc,cpu.scratch[38],ram[32]);
         end
     endtask
+    task movtc(input integer src,dst,src_len,dst_len);
+        integer n,i,copied;
+        reg [7:0] expected;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; moving=1;
+            for(i=0;i<128;i=i+1) ram[i]='ha5a5a5a5;
+            ram[0]='h44440000; ram[1]={16'h1266,src_len[7:0],8'h2e};
+            ram[2]={16'h0068,dst_len[7:0],8'h67}; ram[3]=0;
+            cpu.scratch[30]=src; cpu.scratch[31]=240; cpu.scratch[32]=dst;
+            for(i=0;i<src_len;i=i+1) begin
+                ram[(src+i)>>2][8*((src+i)%4)+:8]=255-i;
+                // A translated fill byte must not stop MOVTC.
+                ram[(495-i)>>2][8*((495-i)%4)+:8]=i==2 ? 18 : 128+i;
+            end
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<1800 && address!=='h310;n=n+1) begin
+                if($test$plusargs("tc") && commit)
+                    $display("%h PC %h W %h VA %h R0..3 %h %h %h %h",address,pc,cpu.wbus,cpu.va,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+                if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
+                    $fatal(1,"MOVTC at %h PC %h",address,pc);
+                tick();
+            end
+            moving=0;
+            copied=src_len<dst_len ? src_len : dst_len;
+            flags=src_len<dst_len ? 9 : src_len==dst_len ? 4 : 0;
+            if(address!=='h310 || pc!==13 || cpu.nzvc!==flags || cpu.fpd!==0 ||
+               cpu.scratch[24]!==src_len-copied || cpu.scratch[25]!==src+copied ||
+               cpu.scratch[26]!==0 || cpu.scratch[27]!==240 ||
+               cpu.scratch[28]!==0 || cpu.scratch[29]!==dst+dst_len)
+                $fatal(1,"MOVTC %d/%d PC %h CC %h R0..5 %h %h %h %h %h %h",
+                       src_len,dst_len,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],
+                       cpu.scratch[26],cpu.scratch[27],cpu.scratch[28],cpu.scratch[29]);
+            for(i=32;i<224;i=i+1) begin
+                expected=i>=src && i<src+src_len ? 255-(i-src) : 165;
+                if(i>=dst && i<dst+dst_len)
+                    expected=i-dst>=copied || i-dst==2 ? 18 : 128+i-dst;
+                if(ram[i>>2][8*(i%4)+:8]!==expected)
+                    $fatal(1,"MOVTC byte %d got %h want %h",i,ram[i>>2][8*(i%4)+:8],expected);
+            end
+        end
+    endtask
     task translate(input integer src_len,dst_len,stop);
         integer n,i,copied;
         reg [3:0] flags;
@@ -359,6 +401,16 @@ module string_tb;
     initial begin
         indexed_store(0); indexed_store(1);
         $display("PASS MOVB and ROTL with indexed autoincrement deferred stack pointer");
+        movtc(129,65,15,15);
+        movtc(65,129,15,15);
+        movtc(65,65,15,15);
+        movtc(65,69,15,11);
+        movtc(69,65,11,15);
+        movtc(65,69,11,15);
+        movtc(65,129,0,15);
+        movtc(129,65,15,0);
+        movtc(65,129,0,0);
+        $display("PASS MOVTC translation, fill, overlap, truncation, empty strings and NZVC");
         translate(0,4,0);
         translate(4,0,0);
         translate(15,15,16);

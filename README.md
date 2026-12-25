@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 209 entries. For every accepted opcode, `make test`
+specifier found 210 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -241,12 +241,12 @@ dispatch after an exception also qualifies. The disk run alone observed
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 39 remaining single-byte opcodes at this checkpoint are listed
+The 38 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 22 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
-08–0A 20–26 2E 34–37
+08–0A 20–26 34–37
 40–47 4F 54–55 60–67 6F 74–75
 F8–F9
 ```
@@ -982,8 +982,14 @@ The disk regression checks each translated byte of `LNM$DIRECTORIES`
 and the destination pointer. CHAR.MIC pp.549,573–575,624 uses PC
 for table lookup and restores it after translation. CI also tests
 zero lengths, truncation and translated escape bytes. An escape sets
-V and leaves the matching byte unconsumed in the source. Restart
-during MOVTUC and the separate MOVTC instruction remain untested.
+V and leaves the matching byte unconsumed in the source.
+
+MOVTC (pp.546,559–560,568,573–575,623) uses the same table but
+continues through a translated fill byte. Its backward loop restores
+the source PC from TEMP13 and writes through TEMP4. Tests cover
+overlap in both directions, in-place translation, fill and truncation,
+including zero lengths. Fault restart for both instructions remains
+unverified.
 
 CI checks PCBB alignment, kernel-only access and readback
 (MPRCHM.MIC pp.860,864,876).

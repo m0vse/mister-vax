@@ -115,10 +115,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire scan_span = ir[7:1]==7'h15;
     wire matchc = ir==8'h39;
     wire locc_skpc = ir[7:1]==7'h1d;
-    // CHAR.MIC pp.549,624. MOVTUC inserts a table address before
+    // CHAR.MIC pp.549,623–624. MOVTC and MOVTUC insert a table address before
     // the destination length in the MOVC5/CMPC5 operand sequence.
-    wire movtuc = ir==8'h2f;
-    wire long_string = ir[7:1]==7'h16 || movtuc;
+    wire translate_string = ir[7:1]==7'h17;
+    wire long_string = ir[7:1]==7'h16 || translate_string;
     wire movc5 = ir==8'h2c;
     wire movc3 = ir==8'h28;
     wire cmpc3 = ir==8'h29;
@@ -324,7 +324,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                ((stream[7:0]==8'h9c || stream[7:0]==8'h58) && mov_source) ||
                                (stream[7:0]==8'hdb && direct_source) ||
                                (bit_opcode(stream[7:0]) && (mov_source || mode_offset==13)) ||
-                               ((stream[7:0]==8'h2f || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:0] == 8'h27 || stream[7:1] == 7'h15 || stream[7:1] == 7'h1c || stream[7:1] == 7'h1d || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
+                               ((stream[7:1]==7'h17 || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:0] == 8'h27 || stream[7:1] == 7'h15 || stream[7:1] == 7'h1c || stream[7:1] == 7'h1d || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5c || stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || (mode_offset==10 && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
@@ -385,7 +385,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       scan_span && but_code==6 ? (ird_count==2 ? mov_source : address_mode || mode_offset==13) :
                       matchc && but_code==6 ? (ird_count==1 ? mov_source : address_mode || mode_offset==13) :
                       locc_skpc && but_code==6 ? (ird_count==0 ? mov_source : address_mode || mode_offset==13) :
-                      long_string && but_code==6 && (ird_count==1 || (movtuc ? ird_count==3 : ird_count==2)) ? mov_source :
+                      long_string && but_code==6 && (ird_count==1 || (translate_string ? ird_count==3 : ird_count==2)) ? mov_source :
                       // OS.ADD immediate supplies the address of the
                       // inline byte to the string source (pp.1105–1106).
                       (long_string || string_three) && but_code==6 && ird_count==0 && mode_offset==2 ? 1'b1 :
@@ -452,7 +452,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               locc_skpc ? (ird_count==0 ? 11'h3b5 : 11'h30a) :
                               // CHAR.MIC p.547. Two IRDX entries lead into
                               // three successive specifier calls through the microstack.
-                              movtuc ? (ird_count==0 ? 11'h3b2 : 11'h3b3) :
+                              translate_string ? (ird_count==0 ? 11'h3b2 : 11'h3b3) :
                               long_string ? (ird_count==0 ? 11'h3af : 11'h3b1) :
                               string_three ? (ird_count==0 ? 11'h3ae : 11'h302) :
                               case_op ? (ird_count==0 ? {7'h10,mode_offset} :
@@ -1068,7 +1068,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         // SET V is a control strobe and does not drive WBUS.
-        else if (commit && (((ashl || ashq || multiply || divide || ediv || float_integer) && native) || mtpr || movtuc ||
+        else if (commit && (((ashl || ashq || multiply || divide || ediv || float_integer) && native) || mtpr || ir==8'h2f ||
                             (divp && word[32:25]==8'h47)) &&
                  word[30:25]==6'h07) nzvc[1] <= 1;
         else if (commit && driven) begin
@@ -1139,7 +1139,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             else if(locc_skpc && rs==16 && word[32:31]==1)
                 nzvc <= {1'b0,~|wbus[15:0],2'b00};
             // CHAR.MIC p.547 CCOP1 compares the original word lengths.
-            else if((movc5 || movtuc) && word[57:48]==0 && word[32:31]==1)
+            else if((movc5 || translate_string) && word[57:48]==0 && word[32:31]==1)
                 nzvc <= {mbus[15]!=rbus[15] ? mbus[15] : wbus[15],~|wbus[15:0],1'b0,wbus[31]};
             else if(movc3 && word[57:48]==10'h200 && word[32:31]==2)
                 nzvc <= {wbus[31],~|wbus,1'b0,d<rbus};

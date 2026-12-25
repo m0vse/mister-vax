@@ -1,4 +1,4 @@
-"""Control fixture for MOVC3, MOVC5 and MOVTUC."""
+"""Control fixture for MOVC3, MOVC5, MOVTC and MOVTUC."""
 
 
 def move_string_program(u):
@@ -83,6 +83,25 @@ def move_string_program(u):
         0xbea: u(0xbeb, msrc=10, spw=1, rot=22, alp=0x124, size=1, data=16),
         0xbeb: u(0x1, msrc=10, spw=3, rot=22, alp=0x3e4, size=3, data=16, but=2),
         0xb13: u(0xa50, 0x25, msrc=4, spw=3, rot=22, alp=0x3e4, size=3, data=0x98, but=14),
+        # CHAR.MIC pp.546,559–560,568,573–575. MOVTC.
+        0xa3e: u(0xa3c, lit=1, msrc=6, spw=3, rot=0x36, alp=0x370, size=3, data=4),
+        0xaf9: u(0xabb, rot=22, alp=0x3e6, size=3, data=0x98),
+        0xabb: u(0xabf, spw=2, rot=22, alp=0x324, size=3, data=0xa8),
+        0xabf: u(0x3f9, msrc=7, spw=2, rot=22, alp=0x124, size=3, data=0x98, but=4),
+        0xb39: u(0xad0, lit=1, msrc=12, spw=3, rot=0x30, alp=0x370, size=3, data=9),
+        0xad0: u(0xb12, msrc=26, spw=2, rot=22, alp=0x124, size=3, data=0x68),
+        0xb43: u(0xab1, msrc=10, rot=22, alp=0x124, size=3, but=27),
+        # MOVTC, including backward translation and fill.
+        0xaf4: u(0xafe, lit=1, msrc=12, spw=3, rot=0x30, alp=0x370, size=3, data=9),
+        0xafe: u(0xb03, lit=1, msrc=6, spw=3, rot=0x36, alp=0x370, size=3, data=3, misc=1),
+        0xabd: u(0xa66, 0x24, msrc=23, alp=0x150, data=0x3c, but=25),
+        0xa66: u(0xb1e, msrc=23, spw=2, rot=22, alp=0x124, data=0x64),
+        0xb1e: u(0xb4c, 0x2e, rot=22, alp=0x3e4, data=0x60, but=19, bus=24),
+        0xb4d: u(0xb50, spw=2, rot=0x39, alp=0x3d2, size=3, data=0x80, but=0x28),
+        0xb50: u(0xb24, 0x24, spw=2, rot=0x39, alp=0x3d0, size=3, data=0x68),
+        0xb24: u(0xabc, 0x25, msrc=4, spw=3, rot=2, size=3, data=0x1b0, but=11),
+        0xa6e: u(0xab1, msrc=10, rot=22, alp=0x124, size=3, but=27),
+        0xb12: u(0xabc, lit=1, msrc=6, spw=3, rot=0x36, alp=0x370, size=3, data=6, but=11, misc=11),
         # MOVTUC. CHAR.MIC pp.546,549,563,568,570,573–575.
         0x3b2: u(0x120, 0x23, msrc=18, alp=0x164, size=1, data=0x1b0, but=6),
         0x3b3: u(0xa68, msrc=10, spw=3, alp=0x3a4, size=3, data=0x1b0),
