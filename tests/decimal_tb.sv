@@ -1342,30 +1342,43 @@ module decimal_tb;
     endfunction
 
     task automatic cmpp_case(input [127:0] src, dst, input [3:0] flags,
-                             input [7:0] digits=3);
+                             input [7:0] digits=3, second=255);
         integer k;
         reg [127:0] left, right;
+        reg bad_length;
     begin
+        bad_length=digits>31 || (second!=255 && second>31);
         reset=1;tick();reset=0;
         ram[0]='h44440000; ram[1]={16'h6766,digits,8'h35}; ram[2]=0; ram[3]=0;
-        left='1; right={4{32'ha5a5a5a5}};
-        for(k=0;k<=digits/2;k=k+1) begin
-            left[8*k+:8]=src[8*k+:8];
-            right[8*k+:8]=dst[8*k+:8];
+        if(second!=255) begin
+            ram[1]={second,8'h66,digits,8'h37};
+            ram[2]='h67;
         end
+        left='1; right={4{32'ha5a5a5a5}};
+        for(k=0;k<16 && k<=digits/2;k=k+1) begin
+            left[8*k+:8]=src[8*k+:8];
+        end
+        for(k=0;k<16 && k<=(second==255 ? digits : second)/2;k=k+1)
+            right[8*k+:8]=dst[8*k+:8];
         {ram[19],ram[18],ram[17],ram[16]}=left;
         {ram[35],ram[34],ram[33],ram[32]}=right;
+        for(k=24;k<=27;k=k+1) cpu.scratch[k]='h55550000+k;
         cpu.scratch[30]=64;cpu.scratch[31]=128;
         enter('h81e);tick();enter('h817);cpu.nzvc=15;
-        for(n=0;n<250 && address!=='h310;n=n+1) begin
+        for(n=0;n<250 && address!==(bad_length ? 'hff8 : 'h310);n=n+1) begin
             if(unsupported || !cpu.present || parity_error || memory_write)
-                $fatal(1,"CMPP3 length %d at %h",digits,address);
+                $fatal(1,"CMPP length %d at %h",digits,address);
             tick();
         end
-        if(address!=='h310 || pc!==10 || {ram[35],ram[34],ram[33],ram[32]}!==right || cpu.nzvc!==flags ||
+        if(bad_length) begin
+            if(address!=='hff8 || cpu.fpd!==0 || pc!==(second==255 ? 8 : 9))
+                $fatal(1,"CMPP length fault %d %d at %h PC %h",digits,second,address,pc);
+            for(k=24;k<=27;k=k+1)
+                if(cpu.scratch[k]!==('h55550000+k)) $fatal(1,"CMPP changed register before fault");
+        end else if(cpu.fpd!==0 || address!=='h310 || pc!==(second==255 ? 10 : 11) || {ram[35],ram[34],ram[33],ram[32]}!==right || cpu.nzvc!==flags ||
            {ram[19],ram[18],ram[17],ram[16]}!==left || cpu.scratch[24]!==0 || cpu.scratch[25]!==64 ||
            cpu.scratch[26]!==0 || cpu.scratch[27]!==128)
-            $fatal(1,"CMPP3 len %d %h %h NZVC %h PC %h at %h",digits,src,dst,cpu.nzvc,pc,address);
+            $fatal(1,"CMPP len %d %h %h NZVC %h PC %h at %h",digits,src,dst,cpu.nzvc,pc,address);
     end
     endtask
 
@@ -1637,6 +1650,31 @@ module decimal_tb;
 
 
     initial begin
+        cmpp_case(0,0,0,32);
+        cmpp_case(0,0,0,32,3);
+        cmpp_case(0,0,0,3,32);
+        cmpp_case(0,0,0,63,63);
+        $display("PASS CMPP3/4 invalid lengths fault before register changes");
+        begin : compare_lengths
+            integer a,b;
+            reg [127:0] l,r;
+            for(a=0;a<32;a=a+1) begin
+                b=31-a;
+                l=128'h0c << (8*(a/2));
+                r=128'h0d << (8*(b/2));
+                cmpp_case(l,r,4,a,b);
+                cmpp_case(l,l,4,a,a);
+                if(a!=0 && b!=0) begin
+                    cmpp_case((128'h1d << (8*(a/2))),128'h1d << (8*(b/2)),4,a,b);
+                    cmpp_case(128'h1c << (8*(a/2)),128'h2c << (8*(b/2)),8,a,b);
+                end
+                if(a>0)
+                    cmpp_case(l | (a[0]?128'h10:128'h01),r,0,a,b);
+                if(b>0)
+                    cmpp_case(l,r | (b[0]?128'h10:128'h01),0,a,b);
+            end
+            $display("PASS CMPP4 186 equal and mixed-length signed comparisons");
+        end
         begin : compare_packed
             integer a,b;
             for(a=-9;a<=9;a=a+1)
