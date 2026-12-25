@@ -1266,7 +1266,13 @@ common prefix and padding on either side, including byte retries
 after a longword mismatch. SCANC and SPANC (CHAR.MIC pp.550–551,
 590–592) use the unsigned source byte to index the table. Tests check
 each table lookup, register and memory masks, first and last stops,
-zero and exhausted lengths, R0–R3, NZVC and FPD. MATCHC (CHAR.MIC pp.553–555, 578,
+zero and exhausted lengths, R0–R3, NZVC and FPD. Eight more cases
+inject exception entry before a source byte or during the corresponding
+table read. CHAR.MIC pp.614–615 uses FLAG2 to undo the source PC
+increment only for the latter. REI restores the scan from R0–R3
+and the test checks all subsequent table addresses.
+
+MATCHC (CHAR.MIC pp.553–555, 578,
 594 and 596–600) uses the shared search and comparison loops. Public
 tests exercise empty and unequal lengths, overlapping candidates and
 all four byte alignments. The restart cases inject the bus exception

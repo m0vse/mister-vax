@@ -40,10 +40,13 @@ module string_tb;
         begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
     endtask
     // CHAR.MIC pp.590–592. The stopping byte remains in the source.
-    task scan(input bit span, mem_mask, input integer length, input [7:0] mask, input integer used);
+    task scan(input bit span, mem_mask, input integer length, input [7:0] mask, input integer used,
+              input integer fault=0);
+        reg [31:0] saved[0:3];
         integer i,n,lookups;
+        bit injected;
         begin
-            lookups=0;
+            lookups=0; injected=0;
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
             ram[0]='h44440000;
@@ -56,6 +59,30 @@ module string_tb;
             cpu.scratch[32]=256; cpu.scratch[33]=mem_mask ? 128 : 'hffffff00|mask;
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
             for(n=0;n<500 && address!=='h310;n=n+1) begin
+                // CHAR.MIC pp.591,614–615. Enter IE.PACK at the second
+                // source byte or its table read. Only the latter has
+                // incremented PC, as indicated by FLAG2.
+                if(!injected && lookups==1 && ((fault==1 && address=='hb6b) ||
+                   (fault==2 && (address=='haed || address=='haee)))) begin
+                    injected=1;
+                    cpu.scratch[12]='h200;
+                    enter('hfc5);
+                    for(i=0;i<80 && address!=='hf52;i=i+1) tick();
+                    for(i=0;i<4;i=i+1) saved[i]=cpu.scratch[24+i];
+                    if(address!=='hf52 || saved[0][31:8]!=={length[15:0]-16'd1,mask} ||
+                       saved[0][2]!==(fault==2) ||
+                       saved[1]!==68 || saved[2]!==9 || saved[3]!==256)
+                        $fatal(1,"scan pack %h R0..3 %h %h %h %h",address,saved[0],saved[1],saved[2],saved[3]);
+                    reset=1; tick(); reset=0;
+                    // Resume at a relocated opcode. Only R0..R3 carry
+                    // the interrupted state and R2 supplies the exit PC.
+                    ram[8]=ram[1]; ram[9]=ram[2]; ram[1]=2;
+                    ram[96]=32; ram[97]='h08000004;
+                    for(i=0;i<36;i=i+1) cpu.scratch[i]=0;
+                    for(i=0;i<4;i=i+1) cpu.scratch[24+i]=saved[i];
+                    cpu.scratch[38]=384; cpu.status.ast_level=4;
+                    enter('h81e); tick(); enter('h817);
+                end
                 if(commit && (address=='haed || address=='haee)) begin
                     if(cpu.va!==(lookups==0 ? 511 : 256+lookups))
                         $fatal(1,"scan table lookup %d at %h",lookups,cpu.va);
@@ -66,6 +93,7 @@ module string_tb;
                 if(parity_error!==0 || unsupported===1 || !cpu.present) $fatal(1,"SCANC/SPANC at %h",address);
                 tick();
             end
+            if(injected!==(fault!=0)) $fatal(1,"missed scan fault %d",fault);
             if(lookups!=(used==length ? length : used+1)) $fatal(1,"scan table read count %d",lookups);
             if(address!=='h310 || pc!==11 || cpu.fpd!==0 || cpu.nzvc!==(used==length ? 4 : 0) ||
                cpu.scratch[24]!==length-used || cpu.scratch[25]!==67+used ||
@@ -581,6 +609,10 @@ module string_tb;
             match_strings("AAAAB","AAAAAAB",i);
             match_strings("ABCD","ABCEABCE",i);
         end
+        for(integer site=1;site<=2;site=site+1) begin
+            scan(0,0,4,1,3,site); scan(0,1,4,0,4,site);
+            scan(1,0,4,130,3,site); scan(1,1,4,255,4,site);
+        end
         scan(0,0,0,255,0);
         scan(1,1,0,255,0);
         scan(0,0,4,128,0);
@@ -589,7 +621,7 @@ module string_tb;
         scan(1,1,4,2,0);
         scan(1,0,4,130,3);
         scan(1,1,4,255,4);
-        $display("PASS SCANC/SPANC zero, first, last, exhaustion and register/memory masks");
+        $display("PASS SCANC/SPANC zero, first, last, exhaustion, masks and source/table restart");
         $display("PASS MATCHC empty strings, mismatches, overlap, four restart sites, R0-R3 and NZVC");
         for(i=0;i<4;i=i+1) begin
             for(integer k=0;k<2;k=k+1) begin
