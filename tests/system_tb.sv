@@ -909,6 +909,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                             $fatal(1,"EDITPC result %h CC %h R1 %h R3 %h R5 %h",ram['h54f9>>3][15:8],
                                    dut.cpu.nzvc,dut.cpu.scratch[25],dut.cpu.scratch[27],dut.cpu.scratch[29]);
                         $display("PASS SYSBOOT EDITPC 91 00 packed 3C to ASCII 33 at 54F9");
+                        // Table at 549E spans instruction bytes. Input 41 selects
+                        // entries 1 then E, giving 57088F9E then 539288F9.
+                        while(!(dut.cpu.native && dut.cpu.commit && pc=='h54ae)) tick();
+                        tick();
+                        if(dut.cpu.scratch[24]!=='h539288f9 || dut.cpu.scratch[25]!==0 ||
+                           dut.cpu.scratch[26]!==0 || dut.cpu.scratch[27]!=='h54f7 ||
+                           dut.cpu.nzvc!==0 || dut.cpu.fpd!==0 || dut.cpu.scratch[38]!=='h45d4)
+                            $fatal(1,"CRC R0 %h R3 %h CC %h",dut.cpu.scratch[24],dut.cpu.scratch[27],dut.cpu.nzvc);
+                        $display("PASS SYSBOOT CRC 41 using unaligned table 549E");
                     end
                 end
             end

@@ -179,8 +179,51 @@ module decimal_tb;
                 $fatal(1,"EDITPC digit %d sign %h PC %h CC %h output %h",digit,sign,pc,cpu.nzvc,ram[32]);
         end
     endtask
+    // Compare DEC's pair of nibble lookups to a bit-serial calculation.
+    task crc_stream(input integer length, offset, input [31:0] seed);
+        integer b, bitno;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h5857660b; ram[2]='h69;
+            for(i=0;i<16;i=i+1) begin
+                ram[16+i]=i;
+                for(b=0;b<4;b=b+1)
+                    ram[16+i]=(ram[16+i]>>1)^(ram[16+i][0] ? 32'hedb88320 : 0);
+            end
+            ram[16]='hdeadbeef; // Index zero must bypass memory (FLOAT.MIC p.423).
+            expected=seed;
+            for(b=0;b<length;b=b+1) begin
+                ram[32+((b+offset)>>2)][8*((offset+b)%4)+:8]=(b*23)&255;
+                expected=expected^((b*23)&255);
+                for(bitno=0;bitno<8;bitno=bitno+1)
+                    expected=(expected>>1)^(expected[0] ? 32'hedb88320 : 0);
+            end
+            cpu.scratch[30]=64; cpu.scratch[31]=seed;
+            cpu.scratch[32]='ha5a50000|length; cpu.scratch[33]=128+offset;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<2000 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"CRC at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || cpu.fpd!==0 ||
+               cpu.nzvc!=={expected[31],expected==0,2'b00} ||
+               cpu.scratch[24]!==expected || cpu.scratch[25]!==0 ||
+               cpu.scratch[26]!==0 || cpu.scratch[27]!==128+offset+length)
+                $fatal(1,"CRC len %d seed %h got %h expected %h CC %h R3 %h",
+                       length,seed,cpu.scratch[24],expected,cpu.nzvc,cpu.scratch[27]);
+        end
+    endtask
     integer j,k;
     initial begin
+        for(j=0;j<=17;j=j+1) begin
+            crc_stream(j,j%4,0);
+            crc_stream(j,j%4,32'hffffffff);
+        end
+        $display("PASS CRC 36 streams including zero length and implicit zero entry");
         for(j=0;j<=9;j=j+1)
             for(k=0;k<4;k=k+1) begin
                 edit_digit(j,12,k);

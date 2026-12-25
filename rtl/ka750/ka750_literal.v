@@ -162,7 +162,7 @@ module ka750_literal(
             driven = 1; wbus = -d;
         end else if (format_code == 0 && word[57:48] == 10'h170) begin
             driven = 1; wbus = rbus - xm;
-        end else if (format_code == 0 && (word[57:48] == 10'h034 || word[57:48] == 10'h0b4)) begin
+        end else if (format_code == 0 && (word[57:49] == 9'h01a || word[57:48] == 10'h0b4)) begin
             // INTLOG.MIC p.219, XOR2 and XOR3.
             driven = 1; wbus = mbus ^ (word[55] ? q : rbus);
         end else if (format_code == 0 && word[57:48] == 10'h030) begin

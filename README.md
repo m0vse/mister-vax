@@ -475,7 +475,13 @@ patterns and multi-digit edits remain unverified. The local extended run
 uses one reconstructed word at 13C0 from RNUM_D_ZLIT0 and SET FLAG0
 because that line of the p.791 scan is faint. At 164E the indistinct
 ALU field on p.846 is resolved using ANDNOT in the symbolic listing
-and parity. The next unimplemented dispatch is CRC at 54A6.
+and parity. FLOAT.MIC pp.421–423
+extend the run through CRC at 54A6. SYSBOOT uses instruction bytes
+at 549E as an unaligned lookup table. The byte 41 at 54F6 produces
+539288F9 in R0. CI compares 36 byte streams with a bit-serial
+reference and checks that index zero bypasses the table. Interrupt
+restart remains untested. The next unimplemented dispatch is MOVD
+at 54B4.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

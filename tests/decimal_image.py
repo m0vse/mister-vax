@@ -325,3 +325,37 @@ def edit_program(u):
         0x150e: u(0x150a, op=0, alp=0x138, rot=50, msrc=8, data=8, lit=1, size=3),
         0x150a: u(0x3f9, alp=0x370, rot=22, spw=2, data=160, size=3, but=4),
     }
+
+
+def crc_program(u):
+    """FLOAT.MIC pp.421–423, non-interrupting byte stream and nibble lookup."""
+    def copy(target, src, dest, size=3, cc=0, **kw):
+        return u(target, alp=0x124, rot=22, msrc=src, spw=2,
+                 size=size, data=8*dest+cc, **kw)
+
+    return {
+        0x381: copy(0x100, 18, 3, but=6),
+        0x224: copy(0x100, 18, 1, push=1, but=6),
+        0x225: u(0x120, alp=0x1e4, rot=22, msrc=18, spw=2, size=1, data=32, but=6, push=1),
+        0x226: copy(0x719, 3, 17, misc=29, push=1),
+        0x719: u(0x716, alp=0x370, rot=48, msrc=12, spw=3, size=3, lit=1, data=3),
+        0x716: u(1, alp=0x364, rot=59, lit=1, data=2, but=2),
+        0x227: copy(0x710, 26, 7),
+        0x710: copy(0x720, 18, 19, op=36),
+        0x720: u(0x711, op=5, alp=0x370, rot=48, lit=1, size=3),
+        0x711: copy(0x712, 1, 16, size=2, cc=2),
+        0x712: copy(0x6de, 4, 18, but=41),
+        0x6df: u(0x664, alp=0x3d0, rot=57, spw=1, data=144, size=2, misc=1, but=44),
+        0x664: u(0x715, alp=0x1e4, rot=22, msrc=23, spw=2, data=4),
+        0x715: u(0x668, alp=0x35, spw=3, size=3, data=128, misc=20),
+        0x668: u(0x66c, op=39, alp=0x370, rot=15, spw=2, size=3, data=16, misc=9, but=41, push=1),
+        0x66d: u(0x66c, op=37, alp=0x3d0, rot=41, msrc=2, size=3, data=136, push=1),
+        0x66c: u(2, alp=0x370, rot=9, msrc=18, spw=2, size=3, but=2),
+        0x66f: u(2, bus=16, alp=0x364, size=2, but=2),
+        0x66a: u(0x668, alp=0x34, msrc=18, spw=2, size=3, but=12),
+        0x669: copy(0x6df, 0, 16, size=2, cc=2),
+        0x666: copy(0x713, 26, 19, misc=28),
+        0x713: u(0x6de, alp=0x370, rot=22, spw=2, size=3, data=144),
+        0x6de: u(0x714, op=36, alp=0x3e4, rot=22, size=3, data=56, misc=28),
+        0x714: u(0x3f9, alp=0x370, rot=22, spw=2, size=3, data=136, but=4),
+    }
