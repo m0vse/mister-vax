@@ -106,6 +106,12 @@ module ka750_literal(
             driven = 1; wbus = q;
         end else if (format_code == 0 && word[57:48] == 10'h030) begin
             driven = 1; wbus = rbus - mbus - carry_in;
+        end else if (format_code == 0 && word[57:48] == 10'h3bc) begin
+            driven = 1; wbus = ~rbus & q;
+        end else if (format_code == 0 && word[57:48] == 10'h020) begin
+            driven = 1; wbus = mbus & rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h0a0) begin
+            driven = 1; wbus = mbus & q;
         end else if (format_code == 0 && word[57:48] == 10'h03c) begin
             driven = 1; wbus = ~mbus & rbus;
         end else if (format_code == 0 && word[57:48] == 10'h0b8) begin

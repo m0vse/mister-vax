@@ -75,7 +75,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         integer_math = is_bit_modify(opcode) || (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
     endfunction
     function automatic is_compare(input [7:0] opcode);
-        is_compare = opcode==8'h91 || opcode==8'hb1 || opcode==8'hd1;
+        is_compare = opcode[7] && opcode[6:5]!=3 &&
+                     (opcode[4:0]==5'h11 || opcode[4:0]==5'h13);
     endfunction
     wire compare = is_compare(ir);
     wire low_branch = ir[7:1]==7'h74;
@@ -144,7 +145,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire ipr_supported = current_mode == 0 &&
                          (mfpr ? (mdr == 32'h11 || (mdr >= 32'h1c && mdr <= 32'h1e) ||
                                   (mdr >= 32'h20 && mdr <= 32'h22)) :
-                          mtpr && (mdr == 32'h12 ||
+                          mtpr && ((mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
+                                   mdr == 32'h12 ||
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
@@ -189,6 +191,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               callg ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :
                               pushl ? 11'h206 :
                               low_branch ? (ir[0] ? 11'h39e : 11'h39d) :
+                              compare && ir[1] ? (ird_count==1 ? 11'h00a :
+                                         register_operand ? 11'h04e : {7'h10,mode_offset}) :
                               compare ? (ird_count==1 ? 11'h052 :
                                          register_operand ? 11'h06e : {7'h10,mode_offset}) :
                               bit_branch ? 11'h397 :
@@ -495,6 +499,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 nzvc[3:1] <= {wbus[31],~|wbus,rbus==32'h7fffffff};
             else if (sob && but_code == 6'h35)
                 nzvc[3:1] <= {wbus[31],~|wbus,rbus==32'h80000000};
+            // BIT shares CMP's source modes but preserves carry.
+            else if (compare && ir[1] && native)
+                nzvc[3:1] <= {result_sign,math_z,1'b0};
             // CMP computes src1 - src2, with the opposite operand
             // order to SUB. N and C report signed and unsigned less-than.
             else if (compare && native) begin

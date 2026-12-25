@@ -74,17 +74,17 @@ module txdb_tb;
         begin
             reset=1; tick(); reset=0; loader=1;
             ram[0]='h44440000; ram[1]='hda121eda; ram[2]='h00da2000;
-            ram[3]='h5311db22; ram[4]=0; ram[5]=0;
+            ram[3]='h5311db22; ram[4]='h001157da; ram[5]=0;
             writes=0; tape_writes=0;
             enter('h81e); tick(); enter('h817);
-            cpu.scratch[14]='h1fe00;
+            cpu.scratch[14]='h1fe00; cpu.scratch[31]='hee00;
             n=0;
             while(address!=='h310 && n<160) begin
                 if(parity_error!==0 || unsupported===1) $fatal(1,"IPR setup %h",address);
                 tick(); n=n+1;
             end
             if(address!=='h310 || cpu.ipl!==30 || cpu.scratch[27]!=='h1fe00 ||
-               writes!=2 || tape_writes!=0 || cpu.scbb!=='h1fe00)
+               writes!=2 || tape_writes!=0 || cpu.scbb!=='hee00)
                 $fatal(1,"loader IPL %h SCBB %h R3 %h writes %d",cpu.ipl,cpu.scbb,cpu.scratch[27],writes);
             loader=0;
         end
@@ -147,6 +147,9 @@ module txdb_tb;
         execute('h80008f3c,'h5a,0,'h8000,11,0);
         $display("PASS MOVZBL, MOVZWL, kernel MTPR TXDB data and NZVC");
         setup_loader();
+        check_ipr('h11,'h201,0,0);
+        check_ipr('h11,'h40000000,0,0);
+        check_ipr('h11,'h200,1,0);
         check_ipr('h12,'h1e,1,0);
         check_ipr('h20,'h40,0,0);
         check_ipr('h22,'h40,0,0);

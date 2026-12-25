@@ -369,6 +369,8 @@ def start_program(u):
         0x4d0: u(0x12e, msrc=18, rot=22, alp=0x125),
         0x4d1: u(1, 0x23, msrc=18, alp=0x47, but=1),
         0x12e: u(1, 0x23, msrc=27, alp=0x24, data=0x36 << 3, but=1),
+        0x0a: u(0x3f9, msrc=18, alp=0xa0, size=3, data=2, but=4),
+        0x4e: u(0x3f9, msrc=18, alp=0x20, size=3, data=(51<<3)|2, but=4),
         # AOBLSS and AOBLEQ with a register index.
         0x3a1: u(0x75e, msrc=23, rot=32, alp=0x166, data=(54<<3)|4, but=0x24),
         0x75f: u(0x756, spw=2, data=(51<<3)|2, rot=0x39, alp=0x3c0, size=3),

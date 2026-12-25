@@ -143,7 +143,8 @@ module arithmetic_tb;
             end
             shift=32-(8<<op[6:5]);
             x=a<<shift; y=b<<shift;
-            flags={x<y,x==y,1'b0,$unsigned(x)<$unsigned(y)};
+            flags=op[1] ? {x[31]&y[31],~|(x&y),2'b01} :
+                          {x<y,x==y,1'b0,$unsigned(x)<$unsigned(y)};
             if(address!=='h310 || pc!==(memory_rhs ? 10 : 9) || stores!=0 || loads!=memory_rhs ||
                cpu.scratch[26]!==a || cpu.scratch[27]!==b || ram[4]!==b || cpu.nzvc!==flags)
                 $fatal(1,"CMP %h mem %b %h %h NZVC %h expected %h PC %h",
@@ -398,6 +399,12 @@ module arithmetic_tb;
             sized(8'h88+(i<<5),j,0,0,0);
         end
         $display("PASS BIS/BIC2/3 byte, word and longword register and memory destinations");
+        for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
+            compare_op('h93+(i<<5),j,'h80808080,'hffffffff);
+            compare_op('h93+(i<<5),j,'hffff0000,'hffff0000);
+            compare_op('h93+(i<<5),j,'hff,'h0f);
+        end
+        $display("PASS BITB/W/L register and memory, carry preserved");
         crossing_field();
         for(i=0;i<2;i=i+1) begin
             add_branch(8'hf2+i,1,2);

@@ -482,12 +482,13 @@ stalls, trap priority and return to CCS with synthetic data.
 
 After PCSLOD returns, the ROM reinitializes TU58 and reads block zero.
 The local CON03 test verifies all 11,776 bytes of blocks 10–32 and the
-JMP @(SP)+ handoff to C000. This path has not yet exercised a real patch
+JMP @(SP)+ handoff to C000. The bootstrap then fills all 128 vectors
+with C895 and sets SCBB to EE00. This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
-The arithmetic tests cover register ASHL for every signed byte count
+The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every signed byte count
 (CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords
 (pp.440–443), register AOBLSS and AOBLEQ (pp.470–471), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
 EXTZV still needs the separate zero-width and full-width paths.
@@ -513,7 +514,8 @@ short literals, immediates and memory via OS.RED. The physical destination path 
 registers and selected aligned longword modes. MTPR uses the processor
 register selection and output paths on pp.855–856, 858–861,
 867–869, 871 and 873. CI uses a shorter synthetic dispatch. Kernel writes
-to TXDB (data only), CSTS, CSTD and IPL are enabled. RXCS and TXCS
+to TXDB (data only), CSTS, CSTD, IPL and SCBB are enabled. SCBB writes
+clear the low nine bits (pp.860, 864). RXCS and TXCS
 accept the interrupt-disable write of zero. Console interrupts remain
 unimplemented. Other IPR writes, console
 functions and privilege faults stop as unsupported pending trap handling.

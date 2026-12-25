@@ -434,6 +434,13 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     if(ram[('hc000+i)>>3][8*(i%8)+:8]!==sector_byte[70*512+i])
                         $fatal(1,"bootstrap byte %d",i);
                 $display("PASS CON03 block zero, 11776 bytes and JMP @(SP)+ to C000");
+                while(!(pc=='hc034 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scbb!=='hee00 || dut.cpu.scratch[31]!=='hee00)
+                    $fatal(1,"bootstrap SCBB %h R7 %h",dut.cpu.scbb,dut.cpu.scratch[31]);
+                for(i=0;i<128;i=i+1)
+                    if(ram[('hee00>>3)+i/2][32*(i%2)+:32]!=='hc895)
+                        $fatal(1,"vector %d got %h R6 %h",i,ram[('hee00>>3)+i/2],dut.cpu.scratch[30]);
+                $display("PASS bootstrap fills 128 exception vectors and loads SCBB");
             end
             $finish;
         end

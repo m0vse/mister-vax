@@ -212,6 +212,7 @@ module init_tb #(parameter CACHED=0);
         .data(rx_data), .valid(rx_valid), .*);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
         .memscr(32'b0),
+        .patch_lookup(), .patch_redirect(1'b0), .patch_slices(80'b0),
         .ird_count(), .*);
 
     reg seed=0, probe=0;
