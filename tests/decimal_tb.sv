@@ -243,6 +243,83 @@ module decimal_tb;
                 $fatal(1,"CVTLF %h got %h RAM %h R2 %h PC %h",src,cpu.scratch[25],ram[48],cpu.scratch[26],pc);
         end
     endtask
+    // Both sources use the same floating read routines. Vary them
+    // independently so a second read cannot silently overwrite the first.
+    task compare_sources(input bit dbl,input integer left_mode,right_mode);
+        integer at,side,mode,offset;
+        reg [7:0] specifier;
+        reg [31:0] value;
+        begin
+            reset=1; tick(); reset=0;
+            for(at=0;at<8;at=at+1) ram[at]=0;
+            ram[0]='h44440000; ram[1]=dbl ? 'h71 : 'h51;
+            at=5;
+            for(side=0;side<2;side=side+1) begin
+                mode=side ? right_mode : left_mode;
+                offset=64+8*side;
+                value=side ? 'h4100 : 'h4080;
+                cpu.scratch[26+2*side]=value; cpu.scratch[27+2*side]=0;
+                ram[offset/4]=value; ram[offset/4+1]=0;
+                case(mode)
+                    0: specifier=side ? 'h54 : 'h52;
+                    1: specifier=side ? 16 : 8;
+                    2: specifier='h8f;
+                    3: specifier=side ? 'h67 : 'h66;
+                    4: specifier='haf;
+                    default: specifier=side ? 'ha7 : 'ha6;
+                endcase
+                cpu.scratch[30+side]=mode==3 ? offset : offset-4;
+                ram[at/4][8*(at%4)+:8]=specifier; at=at+1;
+                if(mode==2) begin
+                    ram[at/4][8*(at%4)+:8]=value[7:0]; at=at+1;
+                    ram[at/4][8*(at%4)+:8]=value[15:8]; at=at+(dbl ? 7 : 3);
+                end else if(mode>=4) begin
+                    ram[at/4][8*(at%4)+:8]=mode==4 ? offset-at-1 : 4;
+                    at=at+1;
+                end
+            end
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error || memory_write)
+                    $fatal(1,"FP compare D %b modes %d %d at %h",dbl,left_mode,right_mode,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==at+2 || cpu.nzvc!==8)
+                $fatal(1,"FP compare D %b modes %d %d PC %h flags %h",dbl,left_mode,right_mode,pc,cpu.nzvc);
+        end
+    endtask
+    task compare_double(input [63:0] a,b,input [3:0] expected,input bit fault=0);
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='h00545271; ram[2]=0;
+            {cpu.scratch[27],cpu.scratch[26]}=a; {cpu.scratch[29],cpu.scratch[28]}=b;
+            enter('h81e); tick(); enter('h817); cpu.nzvc='hf;
+            for(n=0;n<120 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"CMPD at %h",address);
+                tick();
+            end
+            if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? (a[15:7]=='h100 ? 6 : 7) : 9) ||
+               cpu.nzvc!==expected || {cpu.scratch[27],cpu.scratch[26]}!==a || {cpu.scratch[29],cpu.scratch[28]}!==b)
+                $fatal(1,"CMPD %h %h uPC %h PC %h flags %h expected %h",a,b,address,pc,cpu.nzvc,expected);
+        end
+    endtask
+    task compare_float(input [31:0] a,b,input [3:0] expected,input bit fault=0);
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='h00545251; ram[2]=0;
+            cpu.scratch[26]=a; cpu.scratch[28]=b;
+            enter('h81e); tick(); enter('h817); cpu.nzvc='hf;
+            for(n=0;n<120 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"CMPF at %h",address);
+                tick();
+            end
+            if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? 7 : 9) ||
+               cpu.nzvc!==expected || cpu.scratch[26]!==a || cpu.scratch[28]!==b)
+                $fatal(1,"CMPF %h %h uPC %h PC %h flags %h expected %h",a,b,address,pc,cpu.nzvc,expected);
+        end
+    endtask
     task floating_test(input bit dbl, input [31:0] low, input bit literal=0);
         reg reserved;
         reg [3:0] expected;
@@ -918,6 +995,40 @@ module decimal_tb;
             floating_register(8'h50+32*j[1]+2*j[0],'hffff807f);
         end
         $display("PASS MOVF/D and MNEGF/D registers, signed operands, dirty zero and reserved operand");
+        compare_double('h4080,'h4100,8);
+        compare_double('h4100,'h4080,0);
+        compare_double('hc100,'hc080,8);
+        compare_double('hc080,'hc100,0);
+        compare_double('h4080,'hc080,0);
+        compare_double('hc080,'h4080,8);
+        compare_double(64'hffff0000_00004080,64'h00000001_00004080,8);
+        compare_double(64'h00000001_0000c080,64'hffff0000_0000c080,8);
+        compare_double(64'h80000000_00004080,64'h7fff0000_00004080,0);
+        compare_double(64'h01234567_ffffc080,64'h01234567_ffffc080,4);
+        compare_double(64'hffeeddcc_ffff0001,64'h11223344_0000007f,4);
+        compare_double('h4080,'h8000,15,1);
+        compare_double('h8000,'h4080,15,1);
+        $display("PASS CMPD signed magnitudes, trailing word order, dirty zeros and reserved operands");
+        compare_float('h4080,'h4100,8);
+        compare_float('h4100,'h4080,0);
+        compare_float('hc100,'hc080,8);
+        compare_float('hc080,'hc100,0);
+        compare_float('h4080,'hc080,0);
+        compare_float('hc080,'h4080,8);
+        compare_float('hffff4080,'h4080,0);
+        compare_float('h4080,'hffff4080,8);
+        compare_float('hffffc080,'hc080,8);
+        compare_float('hffffc080,'hffffc080,4);
+        compare_float('hff000036,'h07890001,4);
+        compare_float('hff000036,'h4080,8);
+        compare_float('hff000036,'hc080,0);
+        compare_float('h4080,'h8000,15,1);
+        compare_float('h8000,'h4080,15,1);
+        for(j=0;j<6;j=j+1) for(k=0;k<6;k=k+1) begin
+            compare_sources(0,j,k);
+            compare_sources(1,j,k);
+        end
+        $display("PASS CMPF signed magnitudes, fraction ties, dirty zeros and reserved operands");
         for(j=0;j<2;j=j+1) begin
             floating_test(j,0);
             floating_test(j,'hffff007f);

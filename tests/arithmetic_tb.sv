@@ -419,6 +419,27 @@ module arithmetic_tb;
                 $fatal(1,"ACBL memory PC %h data %h flags %h pointer %h",pc,ram[4],cpu.nzvc,cpu.scratch[25]);
         end
     endtask
+    task acb_displacement(input [7:0] opcode, input bit taken);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // ACB #2,#1,12(R4),+2. The modify cycle preserves adjacent bytes.
+            ram[0]='h44440000;
+            ram[1]={24'ha40102,opcode}; ram[2]='h0000020c; ram[3]=0;
+            ram[4]=(opcode=='h9d ? 'h55aacc00 : opcode=='h3d ? 'h55aa0000 : 0)
+                   | (taken ? 1 : 2);
+            cpu.scratch[28]=4;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"ACB displacement at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(taken ? 15 : 13) || loads!=1 || stores!=1 ||
+               ram[4]!==((opcode=='h9d ? 'h55aacc00 : opcode=='h3d ? 'h55aa0000 : 0) | (taken ? 2 : 3)) ||
+               cpu.nzvc!==1 || cpu.scratch[28]!==4)
+                $fatal(1,"ACB %h displacement PC %h data %h flags %h",opcode,pc,ram[4],cpu.nzvc);
+        end
+    endtask
     task acb_indexed(input [15:0] old_index);
         integer n;
         begin
@@ -469,7 +490,7 @@ module arithmetic_tb;
                        opcode,index,step,limit,pc,cpu.scratch[27],cpu.nzvc);
         end
     endtask
-    task indexed_counter(input [7:0] op, input [31:0] limit, old_count);
+    task memory_counter(input [7:0] op, input [31:0] limit, old_count,input bit disp=0);
         integer n;
         reg [31:0] result;
         reg taken;
@@ -479,6 +500,10 @@ module arithmetic_tb;
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000; ram[1]={24'h03cf42,op};
             ram[2]='h03cf4200; ram[3]='h100;
+            if(disp) begin
+                // Limit at 15(R2) and index at 19(R2), branch displacement +1.
+                ram[1]={24'ha20fa2,op}; ram[2]='h0113; ram[3]=0;
+            end
             ram[4]=limit; ram[5]=old_count; cpu.scratch[26]=1;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=1;
@@ -489,7 +514,7 @@ module arithmetic_tb;
             end
             result=old_count+1;
             taken=$signed(result)<$signed(limit) || (op[0] && result==limit);
-            if(address!=='h310 || pc!==(taken ? 17 : 16) || loads!==2 || stores!==1 ||
+            if(address!=='h310 || pc!==((disp ? 12 : 16)+taken) || loads!==2 || stores!==1 ||
                ram[4]!==limit || ram[5]!==result || cpu.scratch[26]!==1 ||
                cpu.nzvc!=={result[31],result==0,old_count==32'h7fffffff,1'b1})
                 $fatal(1,"memory AOB PC %h index %h Q %h flags %h",pc,ram[5],cpu.q,cpu.nzvc);
@@ -2395,6 +2420,11 @@ module arithmetic_tb;
         $display("PASS BVC and BVS taken and fall-through with preserved flags");
         acb_memory(0,5);
         acb_memory(1,3);
+        for(i=0;i<2;i=i+1) begin
+            acb_displacement('h9d,i[0]);
+            acb_displacement('h3d,i[0]);
+            acb_displacement('hf1,i[0]);
+        end
         acb_indexed(0);
         acb_indexed(1);
         acb_indexed('h7fff);
@@ -2481,10 +2511,12 @@ module arithmetic_tb;
             add_branch(8'hf2+i,0,-1);
             add_branch(8'hf2+i,'h7fffffff,0);
         end
-        indexed_counter(8'hf2,4,3);
-        indexed_counter(8'hf3,4,3);
-        indexed_counter(8'hf2,0,32'h7fffffff);
-        indexed_counter(8'hf3,0,32'hffffffff);
+        memory_counter(8'hf2,4,3,1);
+        memory_counter(8'hf3,4,3,1);
+        memory_counter(8'hf2,4,3);
+        memory_counter(8'hf3,4,3);
+        memory_counter(8'hf2,0,32'h7fffffff);
+        memory_counter(8'hf3,0,32'hffffffff);
         indexed_unary(8'hb6);
         indexed_unary(8'hb7);
         indexed_limit(8'hf2,4,0);

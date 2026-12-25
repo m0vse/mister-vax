@@ -134,10 +134,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer ub_probes=0, init_beats=0, sa_writes=0;
     integer br5_grants=0, br5_vectors=0;
     integer responses=0, read_words=0;
-    wire extended_run = $test$plusargs("vms_read");
+    wire date_run = $test$plusargs("vms_date");
+    wire extended_run = date_run || $test$plusargs("vms_read");
     wire driver_active = extended_run && sa_writes==8 && dut.running;
     always @(posedge clk) if(!reset && driver_active && dut.dma_done) begin
-        if(dut.server.state==dut.server.TRANSFER) begin
+        if(dut.server.state==dut.server.TRANSFER && responses<6) begin
             if(responses!=5 || read_words>=256 || disk_sector!=='h26001 ||
                dut.uda_address!==18'hd0+2*read_words || !dut.uda_write ||
                dut.packet_data!=={disk_bytes[2*read_words+1],disk_bytes[2*read_words]})
@@ -158,7 +159,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 5: if(dut.server.opcode!==33 || dut.server.buffer_address!=='h010000d0 ||
                       dut.server.transferred!==512 || read_words!=256)
                        $fatal(1,"VMS READ %h count %d",dut.server.buffer_address,dut.server.transferred);
-                default: $fatal(1,"unexpected response");
+                default: if(!date_run || responses>=50 || dut.server.opcode!==33 ||
+                            dut.server.transferred!==dut.server.byte_count)
+                             $fatal(1,"unexpected response %d opcode %h",responses,dut.server.opcode);
             endcase
             responses<=responses+1;
         end
@@ -299,7 +302,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(extended_run ? 600000000 : disk_file!=0 ? 105000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(date_run ? 1000000000 : extended_run ? 600000000 : disk_file!=0 ? 105000000 : LOAD_PCS ? 45000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -376,6 +379,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     localparam VMS_NL=40'h0d00000a0a;
     localparam VMS_TEXT={VMS_NL,"   VAX/VMS Version V4.6  6-Jul-1987 17:00",VMS_NL};
     localparam BANNER_END=BANNER_START+$bits(VMS_TEXT)/8;
+    localparam DATE_TEXT={CRLF,"PLEASE ENTER DATE AND TIME (DD-MMM-YYYY  HH:MM)  "};
+    localparam DATE_END=BANNER_END+$bits(DATE_TEXT)/8;
     reg [7:0] script_echo[0:SCRIPT_BYTES-1];
     integer script_len;
     integer flag_writes=0, slice_writes=0;
@@ -408,6 +413,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             end else if(LOAD_PCS && count>=BANNER_START && count<BANNER_END) begin
                 if(data!==VMS_TEXT[(BANNER_END-1-count)*8+:8])
                     $fatal(1,"VMS banner byte %d got %h",count-BANNER_START,data);
+            end else if(date_run && count>=BANNER_END && count<DATE_END) begin
+                if(data!==DATE_TEXT[(DATE_END-1-count)*8+:8])
+                    $fatal(1,"VMS date prompt byte %d got %h",count-BANNER_END,data);
             end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
@@ -1693,6 +1701,11 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                         while(responses<6) tick();
                                         if(br5_vectors<=3) $fatal(1,"missing MSCP ring interrupt");
                                         $display("PASS VMS SCC, Next Unit, ONLINE, GET UNIT STATUS and channel 1 READ LBN 26001");
+                                        if(date_run) begin
+                                            while(count<DATE_END) tick();
+                                            if(responses!=50) $fatal(1,"VMS date prompt after %d responses",responses);
+                                            $display("PASS VMS V4.6 date prompt after 45 successful DU0 reads");
+                                        end
                                     end
                                 end
                             end

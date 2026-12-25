@@ -65,12 +65,12 @@ dd-init: $(INIT_ROWS)
 
 dd-file: dd-init
 	test -n "$(TAPE)"
-	@test "$(VMS_READ)" != 1 || test -n "$(DISK)"
+	@test -z "$(filter 1,$(VMS_READ) $(VMS_DATE))" || test -n "$(DISK)"
 	@set -e; work=$$(mktemp -d /tmp/ka750-dd.XXXXXXXX); \
 	trap 'rm -rf "$$work"' EXIT; \
 	verilator --binary --timing -j 4 --top-module system_tb --Mdir "$$work" \
 	    -Wno-WIDTH -GFULL_ROM=1 -GLOAD_PCS=1 rtl/ka750/*.v tests/system_tb.sv; \
-	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR) $(VMS_READ)),+divisor) $(if $(filter 1,$(VMS_READ)),+vms_read))
+	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR) $(VMS_READ) $(VMS_DATE)),+divisor) $(if $(filter 1,$(VMS_READ)),+vms_read) $(if $(filter 1,$(VMS_DATE)),+vms_date))
 
 dd-rom: dd-init
 	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv

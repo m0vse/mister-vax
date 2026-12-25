@@ -230,19 +230,19 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 186 entries. Local tests and the VMS boot together
-observed all 186 dispatch and reach another native dispatch without
+specifier found 188 entries. Local tests and the VMS boot together
+observed all 188 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 62 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 39 are F/D floating-point operations. Extended
+The 60 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 37 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2A–2B 2E 34–37
-40–4D 4F 51 54–56 5C–5F 60–6F 71 74–76
+40–4D 4F 54–56 5C–5F 60–6F 74–76
 F8–F9
 ```
 
@@ -272,6 +272,14 @@ the first clear bit with (field + 1) AND NOT field. For sizes below
 zero result indicates exhaustion. BISPSW and BICPSW (MISQUE p.517)
 check mask bits 15–8 before changing the controls and condition codes.
 The invalid-mask cases stop at the reserved operand entry.
+
+CMPF and CMPD use the base CPU sequences on FLOAT.MIC pp.268–272.
+CHARTS.MIC p.50 note 2 specifies the carry test when the first
+16 bits tie. CMPD also compares the rotated trailing fraction when
+the leading longwords match. Tests include both signs, dirty zeros,
+reserved operands and all 36 pairings of register, short literal,
+immediate, register deferred, PC-relative and base displacement
+sources for each format. These operations work without the FP750.
 
 FLOAT.MIC pp.262–267 places MOVF/D, MNEGF/D and TSTF/D in the
 base processor. CI checks register operands, short literals, nonzero
@@ -587,7 +595,11 @@ mounted run. This includes the DIVISOR checks and retains the normal
 timer rate. It allows 600 million cycles for VMS to configure the
 controller, find DU0, bring it online and read LBN 26001 hex through
 channel 1. It compares all 256 DMA words with the mounted sector.
-The public packet tests use synthetic data. No VMS image is in CI.
+Set `VMS_DATE=1` to continue through the V4.6 date prompt. This
+local test checks the first six responses as above, then 44 further
+successful READ completions, matching each requested byte count.
+It compares the prompt byte for byte on the console UART. The
+public packet tests use synthetic data. No VMS image is in CI.
 
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
