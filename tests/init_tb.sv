@@ -28,6 +28,7 @@ module init_tb #(parameter CACHED=0);
         cold_writes <= cold_writes+1;
     end
     wire memory_request, memory_write, unsupported;
+    wire memory_read_lock, memory_write_unlock;
     wire prefetch;
     wire [7:0] ir, osr;
     wire [31:0] memory_address, memory_write_data;
