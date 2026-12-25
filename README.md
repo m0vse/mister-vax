@@ -230,18 +230,18 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 176 entries. Local tests and the VMS boot together
-observed all 176 dispatch and reach another native dispatch without
+specifier found 177 entries. Local tests and the VMS boot together
+observed all 177 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 72 remaining single-byte opcodes at this checkpoint are listed
+The 71 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 43 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
-08–0A 20–26 2A–2B 2E 34–37 3B
+08–0A 20–26 2A–2B 2E 34–37
 40–4D 4F 51–56 58 5C–5F 60–6F 71–76
 B8–B9 D9 EB F8–F9
 ```
@@ -608,7 +608,11 @@ cycle and enters 0014. IANDE.MIC pp.954–955 rewinds PC, services
 the transfer and reissues IRD1. SPICR holds the high count plus one.
 MPRCHM.MIC pp.866,877,880 implements ICCS writes and ICCS/ICR reads.
 CI exercises an interrupted INCL, single steps across a low-half
-carry and a full overflow, and reads back both registers. UBI
+carry and a full overflow, and reads back both registers. The interval
+interrupt at 003B takes priority over the console and software requests
+(KA750 TD pp.309,326,329 and IANDE.MIC pp.909,935). CI masks it at
+IPL 18, lowers IPL to 7, checks the SCBB+C0 interrupt frame on the
+ISP, acknowledges ICCS and resumes the interrupted INCL via REI. UBI
 interrupt arbitration and mid-instruction service remain open.
 
 The disk regression counts 20,000 SOBGTR iterations and checks the
@@ -1096,8 +1100,9 @@ MOVC5 uses the same copy loop with five operands and a fill loop
 longer destinations, overlapping copies, all four alignments, nonzero
 fill and empty strings. Interrupt restart remains untested.
 
-LOCC follows CHAR.MIC pp.552,554,594 with checks for empty input,
-matches at both ends and unsuccessful searches. EMUL reuses the
+LOCC and SKPC follow CHAR.MIC pp.552,554,586–587,594–595. CI checks
+empty input and each stop position through exhaustion at all four
+byte alignments, including NZVC, R0, R1 and preservation of R2. EMUL reuses the
 multiply loop with signed high-word correction (INTLOG.MIC pp.225–226).
 The regression checks both halves, NZVC, carry and borrow with register
 and memory destinations.
@@ -1156,8 +1161,8 @@ combinations and R2–R11 saved
 (CMT098 pp.488–497). RET restores the register mask, AP, FP and PC,
 then discards the count and three arguments (pp.498–503). POPR follows pp.512–514. A separate test covers
 sparse masks, bit 15, explicit SP restoration and preserved NZVC.
-SOBGEQ and SOBGTR support register, register-deferred and indexed
-memory counters (pp.472–473). The indexed tests use OS.MOD pp.1102–1103
+SOBGEQ and SOBGTR support register, register-deferred, long PC-relative
+and indexed memory counters (pp.472–473). The indexed tests use OS.MOD pp.1102–1103
 and shared base address calculation on pp.1094–1095. INCW and DECW
 also test a deferred base and preservation of the adjoining halfword.
 The packet routines also use TST and narrow clears (pp.208, 214).

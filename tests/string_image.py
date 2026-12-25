@@ -1,4 +1,4 @@
-"""Synthetic CHAR.MIC paths for the no-interrupt CMPC3 and LOCC tests."""
+"""Synthetic CHAR.MIC paths for the no-interrupt CMPC3 and LOCC/SKPC tests."""
 
 
 def string_program(u):
@@ -119,6 +119,11 @@ def string_program(u):
         0xb72: copy(0xaf5, 26, 17, misc=28, but=25),
         0xb73: u(0xb74, but=44),
         0xaf7: u(2, 0x24, misc=28, alp=0x3a4, data=54<<3),
+        # SKPC uses the CMPC5 fill loop (CHAR.MIC pp.586–587,595).
+        0xa47: u(0xafc, spw=2, rot=22, alp=0x300, size=1, data=0x81, but=0x28),
+        0xafc: u(0xad5, lit=1, rot=0x30, alp=0x300, size=3, data=4, but=27, push=1, misc=1),
+        0xafd: u(0x2, 0x24, alp=0x3a4, size=3, data=0x1b0, misc=28),
+        0xaff: u(0xafd, rot=22, alp=0x3e4, size=1, data=0x81),
         # Save length and both addresses, then use PC as the source pointer.
         0x3ae: u(0x120, spw=2, msrc=18, data=8, size=1, alp=0x1e6, rot=22, but=6),
         0x302: copy(0x120, 18, 2, push=1, but=6),

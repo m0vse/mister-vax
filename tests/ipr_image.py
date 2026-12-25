@@ -198,6 +198,8 @@ def ipr_program(u):
         0xf08: u(0x1, lit=1, msrc=25, spw=2, rot=0x30, alp=0x100, size=3, data=2, but=2),
         0xedc: u(0xf08, 0x25, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0, but=19, push=1),
         0xedd: u(0xef4, 0x2e, msrc=7, rot=22, alp=0x124, size=2, but=16, misc=5, bus=24),
+        0x03b: u(0xf6e, 0x25, lit=1, msrc=14, rot=0x30, alp=0x110, size=3, data=0xc0, misc=10),
+        0xf6e: u(0xeee, lit=1, msrc=8, spw=3, rot=0x34, alp=0x370, size=3, data=24),
         0xeee: u(0xeec, 0x7, alp=0x364, but=26, misc=8, bus=0),
         0xef4: u(0xf00, 0x3d, lit=1, rot=0x34, alp=0x370, size=3, data=29, but=23),
         0xf00: u(0xf02, lit=1, msrc=8, spw=3, rot=0x34, alp=0x124, size=3, data=31),

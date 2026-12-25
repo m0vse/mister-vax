@@ -527,6 +527,41 @@ module decimal_tb;
                     code,pc,cpu.scratch[38],ram[93],ram[94],ram[95],{cpu.psw_controls,cpu.nzvc});
         end
     endtask
+    task interval_interrupt;
+        integer entries;
+        begin
+            reset=1; tick(); reset=0; entries=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            // MTPR R2,NICR then transfer and single-step with IE set.
+            // INCL R4 at IPL 18, lower IPL to 7, INCL R4 and HALT.
+            ram[0]='h44440000; ram[1]='hda1952da; ram[2]='h57da1853;
+            ram[3]='hda54d618; ram[4]='h54d61207;
+            // SCBB+C0 selects ISP. Acknowledge IR via MTPR R8,ICCS and REI.
+            ram[48]=65; ram[16]='h021858da;
+            cpu.scratch[14]=0; cpu.scratch[38]=320; cpu.scratch[44]=384;
+            cpu.scratch[26]='hffffffff; cpu.scratch[27]='h50; cpu.scratch[28]=7;
+            cpu.scratch[31]='h60; cpu.scratch[32]='h80;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.ipl='h18; cpu.status.ast_level=4;
+            for(n=0;n<400 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"timer interrupt at %h PC %h",address,pc);
+                if(cpu.interval_vector && (cpu.ipl!==7 || cpu.scratch[28]!==8 || commit))
+                    $fatal(1,"timer priority IPL %h R4 %h",cpu.ipl,cpu.scratch[28]);
+                if(cpu.native && commit && pc==64) begin
+                    entries=entries+1;
+                    if(cpu.ipl!=='h18 || !cpu.interrupt_stack || !cpu.timer_irq ||
+                       cpu.scratch[38]!==376 || ram[94]!==18 || ram[95]!=='h70000)
+                        $fatal(1,"timer frame %h %h IPL %h",ram[94],ram[95],cpu.ipl);
+                end
+                tick();
+            end
+            if(entries!=1 || address!=='h310 || pc!==22 || cpu.scratch[28]!==9 ||
+               cpu.ipl!==7 || cpu.timer_irq || cpu.timer.ir || cpu.scratch[38]!==320 || cpu.interrupt_stack)
+                $fatal(1,"timer exit %h PC %h R4 %h entries %d",address,pc,cpu.scratch[28],entries);
+            $display("PASS interval overflow masked at IPL 18, SCBB+C0 interrupt, ICCS acknowledgement and REI");
+        end
+    endtask
     task interrupt_return(input on_isp);
         integer entries;
         begin
@@ -696,6 +731,7 @@ module decimal_tb;
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
+        interval_interrupt();
         interrupt_mode(1); interrupt_mode(2); interrupt_mode(3);
         $display("PASS nonkernel software interrupts preserve each process SP and return through REI");
         return_mode(0,1); return_mode(1,2); return_mode(2,3); return_mode(3,3);

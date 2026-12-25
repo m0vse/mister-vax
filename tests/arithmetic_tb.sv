@@ -1063,6 +1063,10 @@ module arithmetic_tb;
                 // SOBxxx 3(PC)[R2],+2
                 ram[1]={24'h03cf42,op};
                 ram[2]='h200;
+            end else if(mode==3) begin
+                // SOBxxx 6(PC),+2 with a longword displacement.
+                ram[1]={24'h0006ef,op};
+                ram[2]='h20000;
             end
             stores=0; loads=0;
             cpu.scratch[26]=mode==2 ? 1 : memory_dest ? 16 : index;
@@ -1075,7 +1079,7 @@ module arithmetic_tb;
             end
             result=index-1;
             taken=op[0] ? $signed(result)>0 : $signed(result)>=0;
-            if(address!=='h310 || pc!==((taken ? 11 : 9)+(mode==2 ? 3 : 0)) ||
+            if(address!=='h310 || pc!==((taken ? 11 : 9)+(mode==2 ? 3 : mode==3 ? 4 : 0)) ||
                cpu.scratch[26]!==(mode==2 ? 1 : memory_dest ? 16 : result) ||
                ram[4]!==(memory_dest ? result : index) || stores!=memory_dest || loads!=memory_dest ||
                cpu.nzvc!=={result[31],result==0,index==32'h80000000,1'b1})
@@ -1677,6 +1681,9 @@ module arithmetic_tb;
             cpu.scratch[29]='hdeadbeef; cpu.scratch[30]='hdeadbeef;
             cpu.scratch[54]='hfedc9876;
             enter('h81e); tick(); enter('h817);
+            // Keep overflow pending for ICCS readback. The interrupt
+            // and handler return are exercised separately in decimal_tb.
+            cpu.status.ipl='h18;
             for(n=0;n<300 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1 || cpu.present!==1)
                     $fatal(1,"timer at %h PC %h",address,pc);
@@ -2323,6 +2330,7 @@ module arithmetic_tb;
                 subtract_branch(8'hf4+i,values[j],0);
                 subtract_branch(8'hf4+i,values[j],1);
                 subtract_branch(8'hf4+i,values[j],2);
+                subtract_branch(8'hf4+i,values[j],3);
             end
         $display("PASS SOBGEQ and SOBGTR signed branch, wrap and preserved carry");
         for(i=0;i<4;i=i+1)
