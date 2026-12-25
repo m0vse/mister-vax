@@ -7,6 +7,25 @@ def multiply_program(u):
                  alp=0x80 if negative else 0xa4, but=4 if done else 0 if negative else 0x2d)
 
     program = {
+        # INDEX, MISQUE.MIC pp.508–509 and IANDE.MIC p.948.
+        0x318: u(0x100, msrc=7, spw=3, alp=0x3a4, size=3, data=0x1b0, but=6, push=1),
+        0x319: u(0x100, spw=2, alp=0x2c7, size=3, data=0x48, but=6, push=1),
+        0x31a: u(0x100, spw=2, alp=0x2c7, size=3, data=0x50, but=6, push=1),
+        0x31b: u(0x140, msrc=18, alp=18, size=3, data=0x38, but=6, push=1),
+        0x31c: u(0xca0, 0x6, spw=2, rot=22, alp=0x324, size=2, data=0x33),
+        0xca0: u(0x30, msrc=4, spw=3, alp=0x3a4, size=2, data=0x1b0, but=0x2d, push=1),
+        0xca3: u(0xca1, 0x2e, msrc=18, spw=2, alp=0xa4, size=2, data=0x18a, bus=26),
+        0xca4: u(0xca1, 0x2e, msrc=18, spw=2, alp=0x80, size=2, data=0x18a, bus=26),
+        0xca1: u(0xc99, msrc=7, size=2, data=0x48, but=0x2d),
+        0xc99: u(0xca5, msrc=7, alp=0x30, size=2, data=0x50, but=0x2d),
+        0xc9b: u(0xfba, alp=0x364, size=3, misc=11),
+        0xca5: u(0x3f9, alp=0x364, size=3, but=4),
+        0xca7: u(0xfba, alp=0x364, size=3, misc=11),
+        0xfba: u(0xf84, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=7, misc=11),
+        # IE.ARITH.TRP and common IE.TRAP, pp.948,912.
+        0xf84: u(0xecc, 0x25, lit=1, msrc=14, rot=0x30, alp=0x110, size=3, data=0x34, push=1, misc=2),
+        0xf85: u(0xfa7, 0x25, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0),
+        0xecc: u(0xee8, 0x4, msrc=8, spw=3, alp=0x364, size=3, but=26),
         # EMUL uses the same loop and adds the sign-extended third
         # operand in two carry-linked halves (INTLOG.MIC pp.225–226).
         4: u(0x100, push=1, spw=3, msrc=4, data=432, alp=0x3a4, but=6),

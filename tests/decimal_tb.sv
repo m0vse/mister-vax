@@ -1283,7 +1283,79 @@ module decimal_tb;
     end
     endtask
 
+    task automatic check_index(input signed [31:0] sub, low, high, scale, base,
+                               input bit mem, input integer sources=0);
+        integer n;
+        reg [31:0] result, actual;
+        reg outside_range;
+        begin
+            reset=1; tick(); reset=0; cpu.scratch[14]=0; cpu.scratch[38]=384;
+            ram[13]=176; ram[44]=0;
+            ram[93]=0; ram[94]=0; ram[95]=0;
+            ram[0]='h44440000; ram[1]='h5251500a; // INDEX R0,R1,R2,R3,R4,R5 or (R6)
+            ram[2]=mem ? 'h665453 : 'h555453; ram[3]=0;
+            cpu.scratch[24]=sub; cpu.scratch[25]=low; cpu.scratch[26]=high;
+            cpu.scratch[27]=scale; cpu.scratch[28]=base; cpu.scratch[30]=16;
+            if(sources==1) begin
+                // Read five consecutive longwords through (R7)+.
+                cpu.scratch[31]=64;
+                ram[1]='h8787870a; ram[2][15:0]='h8787;
+                ram[16]=sub; ram[17]=low; ram[18]=high; ram[19]=scale; ram[20]=base;
+            end else if(sources==2) begin
+                ram[1]={high[7:0],low[7:0],sub[7:0],8'h0a};
+                ram[2][15:0]={base[7:0],scale[7:0]};
+            end
+            result=(sub+base)*scale;
+            ram[4]=~result; cpu.scratch[29]=~result;
+            outside_range=sub<low || sub>high;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<160 && address!=='h310 && address!=='hf84;n=n+1) begin
+                if($test$plusargs("ix") && commit)
+                    $display("%h pc %h cnt %d osr %h mdr %h d %h q %h wb %h cc %h",address,pc,cpu.ird_count,cpu.osr,cpu.mdr,cpu.d,cpu.q,cpu.wbus,cpu.nzvc);
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"INDEX uPC %h PC %h",address,pc);
+                tick();
+            end
+            actual=mem ? ram[4] : cpu.scratch[29];
+            if(address!==(outside_range ? 'hf84 : 'h310) || pc!==(outside_range ? 11 : 13) ||
+               (outside_range && (cpu.scratch[11]!==7 || !cpu.flow.flag3)) ||
+               (sources==1 && cpu.scratch[31]!==84) ||
+               actual!==result || (mem ? cpu.scratch[29] : ram[4])!==~result || cpu.nzvc!=={result[31],~|result,2'b0})
+                $fatal(1,"INDEX %h uPC %h PC %h got %h want %h NZVC %h err %h",sub,address,pc,actual,result,cpu.nzvc,cpu.scratch[11]);
+            if(outside_range) begin
+                for(n=0;n<180 && address!=='h310;n=n+1) begin
+                    if($test$plusargs("ix") && commit)
+                        $display("trap %h pc %h VA %h W %h",address,pc,cpu.va,cpu.wbus);
+                    if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                        $fatal(1,"INDEX exception at %h",address);
+                    tick();
+                end
+                if(address!=='h310 || pc!==178 || cpu.scratch[38]!==372 ||
+                   ram[93]!==7 || ram[94]!==11 || ram[95]!=={28'b0,result[31],~|result,2'b0})
+                    $fatal(1,"INDEX trap PC %h SP %h frame %h %h %h",pc,cpu.scratch[38],ram[93],ram[94],ram[95]);
+            end
+        end
+    endtask
     initial begin
+        for(integer i=0;i<2;i=i+1) begin
+            check_index(3,1,5,4,2,i);
+            check_index(-2,-7,3,12,4,i,1);
+            check_index(4,-7,3,12,4,i,1);
+            check_index(6,2,6,7,8,i,2);
+            check_index(1,2,6,7,8,i,2);
+            check_index(-1,0,5,3,-4,i);
+            check_index(6,0,5,-7,4,i);
+            check_index(-4,-4,-1,-2,0,i);
+            check_index(-1,-4,-1,4,1,i);
+            check_index(0,0,0,0,123,i);
+            check_index('h80000000,1,2,1,0,i);
+            check_index('h7fffffff,-4,-2,2,1,i);
+            check_index('h80000000,'h80000000,'h7fffffff,1,0,i);
+            check_index('h7fffffff,'h80000000,'h7fffffff,-1,0,i);
+            check_index('h40000001,0,'h7fffffff,4,0,i);
+            check_index(-12345,-15000,12,-123456,77,i);
+        end
+        $display("PASS INDEX result, NZVC, signed bounds, range trap code and writeback");
         movp_case('h3d12,'h3d12,9,1);
         movp_case('h3c12,'h3c12,0,0);
         movp_case('h0c00,'h0c00,5,1);
