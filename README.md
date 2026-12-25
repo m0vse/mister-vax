@@ -532,8 +532,11 @@ resident translation. It follows SOBGTR and INCW through 80025DFC.
 MPRCHM.MIC pp.862,872 load VA from Q, write zero through the normal
 TB port and flush XB. The CI test seeds both groups and checks all
 512 entries after invalidating two addresses with the same index.
-The next MOVAL needs the operand stream across a 512-byte boundary
-at 80025DFF. The MSRC XB miss handler at 0022 remains open.
+MOVAL then reads a four-byte displacement starting at 80025DFF.
+MM.MIC pp.981–982,985 probe PC and PC+4, refill the second page
+and retry the operand fetch. The disk bench verifies the saved VA
+and MDR, displacement bytes and MOVAL destination, then stops at
+80025259. The next unimplemented instruction is INSQUE at 80025245.
 
 On POPR the initial SP+59 probe hits an inaccessible page.
 CMT098 pp.512–515,986,1009 count the actual register mask, then probe
@@ -546,8 +549,9 @@ frames with delayed memory responses. It checks the physical address
 sequence, nested microstack returns, M-bit writeback and MOVL retry.
 Access controls follow EK-GA750-RM-001 ACV table 3 and the probe
 and PTE check vectors in EK-KA750-TD-002 pp.2-135–136. Mapped XB
-requests are issued on demand. Speculative mapped prefetch, MSRC XB
-miss recovery, split transfers across mapped pages, general P0/P1
+requests are issued on demand. A MOVL immediate straddles two
+noncontiguous physical pages in the MSRC XB miss test.
+Speculative mapped prefetch, split data transfers across pages, general P0/P1
 writes and virtual memory exception recovery remain open.
 
 The CI decimal bench checks all three length fields, every alignment,

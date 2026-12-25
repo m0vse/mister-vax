@@ -1119,6 +1119,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                 if(dut.cpu.va!=='h80113e2e || wbus!==1 || dut.cpu.memory_lanes!==4'b1100)
                                     $fatal(1,"INCW VA %h result %h",dut.cpu.va,wbus);
                                 $display("PASS memory scan, CLRL, TBIS, indexed SOBGTR and INCW through 80025DFC");
+                                while(!(dut.cpu.commit && address=='h22 && pc=='h80025dff)) tick();
+                                while(!(dut.cpu.commit && address=='h409 && pc=='h80025dff)) tick();
+                                if(dut.cpu.va!=='h80113e2e || dut.cpu.mdr!==0 ||
+                                   dut.cpu.stream[31:0]!==32'hfffde139)
+                                    $fatal(1,"XB retry VA %h MDR %h bytes %h",
+                                           dut.cpu.va,dut.cpu.mdr,dut.cpu.stream[31:0]);
+                                while(!(dut.cpu.commit && address=='hee && pc=='h80025e09)) tick();
+                                if(dut.cpu.va!=='h8010f1bc || wbus!=='h801eebbc)
+                                    $fatal(1,"MOVAL destination %h value %h",dut.cpu.va,wbus);
+                                while(!(dut.cpu.native && dut.cpu.commit && pc=='h80025259)) tick();
+                                $display("PASS MOVAL operand across 80025E00 and execution through 80025259");
                             end
                         end
                     end

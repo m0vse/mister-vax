@@ -43,6 +43,16 @@ def mapping_program(u):
         0x1785: restore(0x166f, 38, 0x23),
         0x166f: mid(0x1783, 0x24, msrc=26, rot=22, alp=0x124),
         0x1783: restore(0, 15, but=3),
+        # MSRC XB operand miss. Probe PC then PC+4, refill and
+        # retry with the saved VA and MDR (MM.MIC pp.981-982,985).
+        0x22: save(0x1581, 27, 15),
+        0x1581: mid(0x176c, 0x25, msrc=26, alp=0x10, data=54<<3, push=1),
+        0x176c: mid(0x162e, alp=0x364, bus=31, size=0, but=30),
+        0x162e: save(0x15c0, 18, 38, but=11),
+        0x162f: save(0x176d, 18, 38, 0x22),
+        0x176d: mid(0x163e, alp=0x364, bus=31, size=0, but=30),
+        0x163e: mid(0x15c0, alp=0x364, but=11),
+        0x1584: restore(0, 38, 0x23, but=2),
         # POPR stack probe miss (CMT098 pp.513 and 1009).
         0xcbc: save(0x1628, 27, 15, push=1),
         0x1628: save(0x15c0, 18, 38, push=1),
