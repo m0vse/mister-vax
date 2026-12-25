@@ -91,6 +91,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     function automatic case_opcode(input [7:0] opcode);
         case_opcode = opcode[7] && opcode[6:5]!=3 && opcode[4:0]==15;
     endfunction
+    reg fpd;
+    wire cmpc3 = ir==8'h29;
     wire case_op = case_opcode(ir);
     wire extzv = ir == 8'hef;
     wire cmpzv = ir == 8'hed;
@@ -141,7 +143,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire mov_dest = mov_shared;
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
-    wire destination_load = irdx && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || case_op || zero_field || rotl || (arithmetic && ir[0]));
+    wire destination_load = irdx && !cmpc3 && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || case_op || zero_field || rotl || (arithmetic && ir[0]));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -179,13 +181,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:1] == 7'h6d ||
                                  bit_opcode(stream[7:0])) && direct_source) ||
-                               ((is_widen(stream[7:0]) || stream[7:0] == 8'h78 || stream[7:0] == 8'hef || stream[7:0] == 8'hed || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
+                               ((is_widen(stream[7:0]) || stream[7:0] == 8'h29 || stream[7:0] == 8'h78 || stream[7:0] == 8'hef || stream[7:0] == 8'hed || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && write1_mode) || (stream[7:1]==7'h6b && (first_reg || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
                                (stream[7:1]==7'h7a && first_reg)) :
-                      irdx ? jump || (case_op && mov_source) || (aob && register_operand) || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source :
+                      irdx ? cmpc3 || jump || (case_op && mov_source) || (aob && register_operand) || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source :
                                      (mode_offset==0 || mode_offset==6 || mode_offset==8) && stream[3:0]!=15)) ||
                              (procedure_call && (ird_count==1 || address_mode)) || pushl || low_branch || test_op ||
                              (compare && (ird_count==1 || mov_source || mode_offset==13)) ||
@@ -200,6 +202,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       but_code==7 && (compare || convert || jump || is_mova(ir) || is_pusha(ir) || procedure_call) ? mode_offset>=5 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15) :
                       ashl && but_code == 6 ? register_operand :
+                      cmpc3 && but_code==6 ? address_mode || mode_offset==9 || mode_offset==10 :
                       cmpzv && but_code == 6 ? mov_source :
                       extzv && but_code == 6 ? register_operand || mode_offset==1 :
                       !((convert || mfpr) && but_code == 6) || write1_mode;
@@ -212,6 +215,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                       (use_q ? 11'h23d : 11'h237);
     wire [10:0] next_operand = jump ? (ir[0] ? 11'h396 : 11'h3a4) :
                               ashl ? (ird_count==0 ? {7'h10,mode_offset} : 11'h092) :
+                              cmpc3 ? (ird_count==0 ? 11'h3ae : 11'h302) :
                               case_op ? (ird_count==0 ? {7'h10,mode_offset} :
                                          register_operand ? 11'h3a3 : 11'h2af) :
                               zero_field ? (ird_count==0 ? {7'h10,mode_offset} : cmpzv ? 11'h24f : 11'h20f) :
@@ -443,6 +447,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 scan pp.79,510-511. BUT/UVCTR=1E. Physical PRB.WR
     // asserts all four probe bits. Mapped probes require access checks.
     assign branch_mask = select_ipr ? {12'b0,current_mode} :
+                         but_code == 6'h0f ? {13'b0,fpd} :
                          but_code == 6'h1e && probe && !mme ? 14'hf :
                          but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
@@ -478,7 +483,20 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                         rs == 6'h32 ? {2'b10,rnum} : rs;
     wire [5:0] r_index = r_addr < 8 ? r_addr : r_addr < 48 ? r_addr + 6'd8 : 6'd0;
     wire [5:0] m_index = ms < 16 ? {1'b0,ms} : ms == 16 ? {2'b0,rnum} : 6'd0;
-    wire [31:0] mbus = ms == 5'h12 ? mdr : ms == 5'h17 ? stream : ms == 5'h1a ? pc : ms == 5'h1b ? va : scratch[m_index];
+    // CHAR.MIC pp.545,554–555. Save the instruction address before
+    // the string loop borrows PC for fetching source bytes.
+    reg [31:0] pcback;
+    always @(posedge clk) begin
+        if(reset) begin pcback <= 0; fpd <= 0; end
+        else if(commit) begin
+            if(native) pcback <= pc;
+            if(word[77:76]!=3 && word[75:71]==5'h1d) fpd <= 1;
+            if(word[77:76]!=3 && word[75:71]==5'h1c) fpd <= 0;
+        end
+    end
+    wire [31:0] mbus = ms == 5'h12 ? mdr : ms == 5'h17 ? stream :
+                        ms == 5'h19 ? pcback : ms == 5'h1a ? pc :
+                        ms == 5'h1b ? va : scratch[m_index];
     assign rbus = scratch[r_index];
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
@@ -539,6 +557,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 nzvc[3:1] <= {result_sign,math_z,1'b0};
             // CMP computes src1 - src2, with the opposite operand
             // order to SUB. N and C report signed and unsigned less-than.
+            // CMPC3 compares source and destination bytes on CCOP1.
+            // A longword mismatch is retried bytewise in CHAR.MIC.
+            else if(cmpc3 && word[32:31]==1 && word[30:25]==2)
+                nzvc <= word[57:48]==10'h300 ? 4'b0100 :
+                        {rbus[7]!=mbus[7] ? rbus[7] : wbus[7],~|wbus[7:0],1'b0,
+                         rbus[7]!=mbus[7] ? mbus[7] : wbus[7]};
             // CMPZV uses R[TEMP2] - MDR, reversing the sign inputs
             // relative to CMP's MDR - R or Q - MDR.
             else if ((cmpzv || (case_op && osr[7:4]!=5)) && native)
@@ -622,7 +646,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],stream_size,word[39:0]};
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
-        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:4],nzvc}),
+        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:4],nzvc}),
         .tu58_data(tu58_data),
         .but_code(but_code), .commit(commit), .wbus(wbus), .long_literal(long_literal),
         .driven(driven), .va(va), .d(d), .q(q), .step_count(step_count), .flag1(flag1),

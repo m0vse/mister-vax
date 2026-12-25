@@ -465,6 +465,14 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"indexed PUSHAB failed to push 2(R1)[R8]");
                 while(!(pc=='he5a5 && dut.cpu.native && dut.cpu.commit)) tick();
                 $display("PASS bootstrap CVTWL, indexed PUSHAB and deferred BBS");
+                while(!(pc=='he5a9 && dut.cpu.native && dut.cpu.commit)) tick();
+                while(!(pc=='he5ae && dut.cpu.native && dut.cpu.commit)) tick();
+                tick(); // IRD1 writes R2 on the same edge that dispatches BNEQ.
+                if(dut.cpu.fpd!==0 || dut.cpu.nzvc[2]!==0 ||
+                   dut.cpu.scratch[24]!==dut.cpu.scratch[26])
+                    $fatal(1,"CMPC3 exit %h R0 %h R2 %h",dut.cpu.nzvc,dut.cpu.scratch[24],dut.cpu.scratch[26]);
+                while(!(pc=='he850 && dut.cpu.native && dut.cpu.commit)) tick();
+                $display("PASS bootstrap CMPC3 mismatch, PC restoration and branch to E850");
             end
             $finish;
         end

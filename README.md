@@ -493,7 +493,8 @@ C0AC, indexed BITL at C0EB and BBCS at C0F7, checking bit 15 at C9D8
 when the branch reaches C110. Later it checks the stack before and
 after the two-argument CALLS at E530, then follows the CASEB at E5EE
 to E6FB. It checks the stack value pushed by 2(R1)[R8] and reaches
-E5A5 through the deferred BBS at E58B. This path has not yet exercised a real patch
+E5A5 through the deferred BBS at E58B. CMPC3 at E5A9 returns to E5AE
+and the mismatch path branches to E850. This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
@@ -505,6 +506,13 @@ Interlocked variants and mapped accesses are still unsupported.
 Indexed second operands for BIT and CMP use OS.RED and OS.BOA
 (pp.1092, 1094–1095). The tests check byte, word and longword scaling
 with register deferred and PC-relative deferred bases.
+
+The CMPC3 bench follows CHAR.MIC pp.545–546, 554–555 and 578–584
+with delayed reads. It checks empty strings, all four destination
+alignments, matching longwords, bytewise replay after a mismatch,
+signed and unsigned byte comparisons, PC restoration and R0–R3.
+The CPU saves PCBACK and sets and clears FPD while the instruction
+stream buffer fetches the source. Interrupt restart is still untested.
 
 The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every signed byte count
 (CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords

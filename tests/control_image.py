@@ -2,6 +2,7 @@
 import sys
 from ipr_image import ipr_program
 from pushr_image import pushr_program
+from string_image import string_program
 from power_image import power_program
 from xb_image import xb_program
 from console_image import console_program, parser_program, register_program, physical_program, start_program
@@ -96,6 +97,7 @@ def init_rows():
     program.update(xb_program(u))
     program.update(start_program(u))
     program.update(pushr_program(u))
+    program.update(string_program(u))
     program.update(ipr_program(u))
     for address, value in program.items():
         mark = ""

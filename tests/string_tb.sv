@@ -1,0 +1,77 @@
+// CHAR.MIC pp.545–546,554–555,578–584. Run CMPC3 through the normal
+// instruction fetch and CMI port with delayed memory responses.
+module string_tb;
+    reg clk=0, reset=1, external_enable=0;
+    reg [13:0] external_address;
+    wire [13:0] address;
+    wire [31:0] pc, memory_address;
+    wire memory_request, memory_write, parity_error, unsupported, commit;
+    reg [31:0] ram[0:127];
+    reg [1:0] delay_count=0;
+    wire memory_ready=memory_request && delay_count==2;
+    ka750_engine #(.IMAGE("build/init.hex")) cpu(
+        .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
+        .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
+        .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
+        .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
+        .memory_fault(1'b0), .memory_read_data(ram[memory_address[8:2]]),
+        .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
+        .pc(pc), .address(address), .commit(commit), .parity_error(parity_error), .unsupported(unsupported));
+    always @(posedge clk) begin
+        if(reset || memory_ready) delay_count<=0;
+        else if(memory_request) begin
+            if(memory_write || memory_address>=512) $fatal(1,"unexpected CMI access %h",memory_address);
+            delay_count<=delay_count+1'b1;
+        end
+    end
+    task tick;
+        begin #1 clk=1; #1 clk=0; #1; end
+    endtask
+    task enter(input [13:0] entry);
+        begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
+    endtask
+    task check(input integer len,offset,matched,input [7:0] lhs,rhs);
+        integer n,i,src,dst;
+        reg [3:0] flags;
+        reg saw_fpd;
+        begin
+            reset=1; tick(); reset=0; saw_fpd=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]='h68675629; // CMPC3 R6,(R7),(R8)
+            src=65; dst=256+offset;
+            for(i=0;i<=len;i=i+1) begin
+                ram[(src+i)>>2][8*((src+i)%4)+:8]=i==matched ? lhs : 8'h41+i;
+                ram[(dst+i)>>2][8*((dst+i)%4)+:8]=i==matched ? rhs : 8'h41+i;
+            end
+            cpu.scratch[30]=len; cpu.scratch[31]=src; cpu.scratch[32]=dst;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<2500 && address!=='h310;n=n+1) begin
+                if(cpu.fpd) saw_fpd=1;
+                if(parity_error!==0 || unsupported===1 || !cpu.present)
+                    $fatal(1,"CMPC3 at %h PC %h",address,pc);
+                tick();
+            end
+            flags=matched==len ? 4'h4 : {$signed(lhs)<$signed(rhs),2'b00,lhs<rhs};
+            if(!saw_fpd || address!=='h310 || pc!==10 || cpu.nzvc!==flags || cpu.fpd!==0 ||
+               cpu.scratch[24]!==len-matched || cpu.scratch[26]!==len-matched ||
+               cpu.scratch[25]!==src+matched || cpu.scratch[27]!==dst+matched)
+                $fatal(1,"len %d offset %d matched %d uPC %h PC %h NZVC %h want %h R0..3 %h %h %h %h",
+                       len,offset,matched,address,pc,cpu.nzvc,flags,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+        end
+    endtask
+    integer i;
+    initial begin
+        check(0,0,0,0,1);
+        for(i=0;i<4;i=i+1) begin
+            check(1,i,0,1,2);
+            check(3,i,3,3,0);
+            check(12,i,12,1,2);
+            check(12,i,2,'hff,1);
+            check(12,i,8,1,'hff);
+            check(12,i,11,7,6);
+        end
+        $display("PASS CMPC3 byte and longword loops, mismatches, NZVC, PC and R0-R3");
+        $finish;
+    end
+endmodule
