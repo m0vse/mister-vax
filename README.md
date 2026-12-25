@@ -796,8 +796,10 @@ between multiple UNIBUS devices and mid-instruction service remain open.
 The disk regression counts 20,000 SOBGTR iterations and checks the
 elapsed microseconds against the simulated clock. VMS stops the
 timer and divides the inline dividend 60000 by the measured count.
-DIV3 selects the dividend addressing mode on LOD INC BRA after
-IRDX (INTLOG.MIC pp.231–232). The disk bench checks the quotient
+DIV2 and DIV3 select the dividend addressing mode on LOD INC BRA after
+IRDX (INTLOG.MIC pp.231–232). The arithmetic bench puts the destination
+at the start of a fresh XB word for byte, word and longword inline
+divisors, including BACKUP’s DIVL2 #4096,R0. The disk bench checks the quotient
 at 80002C54. During adapter discovery VMS reads F30000, clears
 496 MAP entries and links a UI750 record at 80000ED0. The bench
 checks that R7 points to that record at 801417F4. It then checks

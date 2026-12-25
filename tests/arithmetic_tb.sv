@@ -194,6 +194,23 @@ module arithmetic_tb;
                 $fatal(1,"EMUL %h * %h + %h PC %h got %h want %h NZVC %h",x,y,z,pc,result,product,cpu.nzvc);
         end
     endtask
+    // DIVL2 #4096,R0. At 048E the previous XB word still looks
+    // like a literal. The register specifier is in the next fetch.
+    task divide_aligned(input [31:0] code, dividend, expected, input bit longword);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]=code; ram[2]=longword ? 4096 : 'h50; ram[3]='h50;
+            cpu.scratch[24]=dividend;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<160 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error) $fatal(1,"DIV2 immediate at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==(longword ? 15 : 11) || cpu.scratch[24]!==expected || cpu.nzvc!==0 || stores!=0)
+                $fatal(1,"DIV2 aligned uPC %h PC %h R0 %h CC %h",address,pc,cpu.scratch[24],cpu.nzvc);
+        end
+    endtask
     task divide_zero(input [7:0] opcode);
         integer n;
         begin
@@ -2819,6 +2836,9 @@ module arithmetic_tb;
         narrow_cases();
         indexed_bic_source();
         indexed_cases();
+        divide_aligned('h038f8601,'h12340035,'h12340011,0);
+        divide_aligned('h00038fa6,'h12340035,'h12340011,0);
+        divide_aligned('h8fc60101,'h1a535,'h1a,1);
         divide_cases();
         multiply_cases();
         for(i=0;i<2;i=i+1) begin

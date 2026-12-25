@@ -259,9 +259,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire indexed_table = osr[7:4]==4 && (word[13:0]==14'h410 || word[13:0]==14'h420 ||
                                             word[13:0]==14'h430);
     wire indexed_base = mode_offset==1 || (mode_offset>=4 && mode_offset<=11);
-    // DIV3 IRDX selects the entry only. The following LOD INC BRA
-    // validates the dividend against OS.RED, then the destination against OS.WRT1.
-    wire arithmetic_load = (divide && ir[0]) || ((divide || multiply) && ird_count==1) ? 1'b1 : second_source ?
+    // INTLOG.MIC pp.231–232,250. DIV2 and DIV3 IRDX only select an
+    // entry. Validate OS.MOD or OS.RED/WRT1 on LOD INC BRA, when
+    // the XB containing the next specifier is actually available.
+    wire modify_mode = (mode_offset==13 && stream[3:0]!=15) ||
+                       ((mode_offset==1 || mode_offset==10 || (mode_offset>=4 && mode_offset<=8)) && mov_dest);
+    wire arithmetic_load = divide || (multiply && ird_count==1) ? 1'b1 : second_source ?
                            // OS.RED 010D saves Q and loads the indexed base
                            // without incrementing CNT (CMT098 p.1092).
                            (mov_source || (mode_offset==13 && !multiply)) : memory_result ||
@@ -273,9 +276,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                       (mode_offset==13 && !multiply && !divide) || (mode_offset==1 && mov_dest) ||
                                       (ir==8'hc1 && mode_offset==11 && stream[3:0]!=15))) ||
                            // OS.MOD 011D (p.1103) consumes the index before the base.
-                           (modify && mode_offset==13 && stream[3:0]!=15) ||
-                           (modify ? (mode_offset==1 || mode_offset==10 || (mode_offset>=4 && mode_offset<=8)) && mov_dest :
-                                     register_operand);
+                           (modify ? modify_mode : register_operand);
     // MOVZ consumes the destination via LOD INC BRA at 01DE.
     // MTPR uses two OS.RED cycles followed by a no-load dispatch.
     // Check the complete IPR number and source after both reads have
@@ -383,6 +384,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       fmath && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
                       cmpd && but_code==6 ? float_source :
                       probe_op && but_code==6 ? address_mode :
+                      divide && !ir[0] && but_code==6 ? register_operand || modify_mode :
                       divide && ir[0] && but_code==6 ? (ird_count==0 ? mov_source : write1_mode) :
                       multiply && but_code==6 ? write1_mode :
                       // CMT098 pp.242-244. Only the short-count paths are recovered.
