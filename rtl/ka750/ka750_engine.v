@@ -1016,7 +1016,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [3:0] rbs_data, rbs_register;
     // The completed store retires the old instruction's backup
     // entries even when the next opcode still needs translation.
-    ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit), .fetch(decode_cycle),
+    // A branch can also push in an earlier cycle (BSBW at 076F).
+    // A fault at the new opcode belongs to the next instruction.
+    wire opcode_fault = trap && fetch_result && native;
+    ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit || opcode_fault), .fetch(decode_cycle),
         .clear_pointer(rs==6'h37), .ms(word[77:76]==3 ? 5'b0 : ms),
         .rnum(r_addr[3:0]), .size(register_size), .status(rbs_status), .value(rbs_data),
         .restored_register(rbs_register));
@@ -1029,7 +1032,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset) begin pcback <= 0; fpd <= 0; end
         // KA750 TD scan p.173. IRD1 captures PC+2 even when the XB
         // translation traps before the opcode can be dispatched.
-        else if(trap && fetch_result && native) pcback <= pc + 32'd2;
+        else if(opcode_fault) pcback <= pc + 32'd2;
         else if(commit) begin
             // IANDE.MIC subtracts two from PCBACK for the restart PC.
             if(native) pcback <= pc + 32'd2;

@@ -24,7 +24,7 @@ module mapping_tb;
     // After MAPEN the byte there must come from a different frame.
     integer stores, n, walks, fills, fetches, misses;
     reg [31:0] held;
-    bit fetch_jsb, xb_invalid, xb_length, fetch_fault, fetch_denied;
+    bit fetch_bsbw, fetch_jsb, fetch_call, xb_invalid, xb_length, fetch_fault, fetch_denied;
     bit read_fault, modify_fault, invalid_page, length_fault;
     integer fault_walks;
     reg [31:0] fault_va;
@@ -47,8 +47,8 @@ module mapping_tb;
         // to byte 1 of the longword, even though the CMI beat is aligned.
         'h8008: data='h44050351;
         'h800c: data='h65d000b3; // MOVL (R5),(R6), then HALT
-        'h8010: data=fetch_jsb ? 'h1602ba66 : 'h1702ba66; // POPR #2, JSB or JMP @#800011FD
-        'h8014: data='h0011fd9f;
+        'h8010: data=fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
+        'h8014: data=fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
         'h8018: data='hffffff80;
         // MOVL #12345678,R2 with the immediate split at 80001200.
         'h1020: data=fetch_denied ? 'h80000090 : fetch_fault ? 'h10000090 : 'h90000090;
@@ -87,8 +87,10 @@ module mapping_tb;
     reg [3:0] expected_trap[0:12];
     initial begin
         fetch_jsb=$test$plusargs("fetch_jsb");
+        fetch_bsbw=$test$plusargs("fetch_bsbw");
+        fetch_call=fetch_jsb || fetch_bsbw;
         fetch_denied=$test$plusargs("fetch_denied");
-        fetch_fault=fetch_jsb || fetch_denied || $test$plusargs("fetch_invalid");
+        fetch_fault=fetch_call || fetch_denied || $test$plusargs("fetch_invalid");
         xb_length=$test$plusargs("xb_length");
         xb_invalid=xb_length || $test$plusargs("xb_invalid");
         read_fault=$test$plusargs("read_fault");
@@ -152,10 +154,10 @@ module mapping_tb;
             expected_write[8]={4'hf,32'he1f4,fault_va};
             expected_write[9]={4'hf,32'he1f0,fault_code};
         end
-        if(fetch_jsb) begin
-            // CONTROL.MIC p.479. JSB @#800011FD at 80000A13
+        if(fetch_call) begin
+            // CMT098 pp.476,479. BSBW or JSB at 80000A13
             // pushes the return PC before the target fetch faults.
-            expected_write[6]={4'hf,32'he1fc,32'h80000a19};
+            expected_write[6]={4'hf,32'he1fc,fetch_bsbw ? 32'h80000a16 : 32'h80000a19};
             expected_write[7]={4'hf,32'he1f8,32'h0};
             expected_write[8]={4'hf,32'he1f4,32'h800011fd};
             expected_write[9]={4'hf,32'he1f0,fault_va};
@@ -234,15 +236,15 @@ module mapping_tb;
             if((fetch_fault || xb_invalid) && address=='hecd) begin
                 if(cpu.va!==fault_vector || cpu.scratch[6]!==fault_va || cpu.scratch[11]!==fault_code ||
                    cpu.pcback!=='h800011ff || (!fetch_fault && cpu.mdr!=='h800011fd) ||
-                   fills!=(fetch_fault ? 7 : 8) || stores!=(fetch_jsb ? 7 : 6) || walks!=fault_walks || misses!=(fetch_fault ? 9 : 10))
+                   fills!=(fetch_fault ? 7 : 8) || stores!=(fetch_call ? 7 : 6) || walks!=fault_walks || misses!=(fetch_fault ? 9 : 10))
                     $fatal(1,"XB %h VA %h code %h PCBACK %h MDR %h fills %d writes %d walks %d misses %d",cpu.va,cpu.scratch[6],cpu.scratch[11],cpu.pcback,cpu.mdr,fills,stores,walks,misses);
             end
             if((fetch_fault || xb_invalid) && address=='hef4) begin
-                if(stores!=(fetch_jsb ? 11 : 10) || walks!=fault_walks+1 ||
-                   cpu.scratch[38]!==(fetch_jsb ? 'h80000dec : 'h80000df0) ||
+                if(stores!=(fetch_call ? 11 : 10) || walks!=fault_walks+1 ||
+                   cpu.scratch[38]!==(fetch_call ? 'h80000dec : 'h80000df0) ||
                    cpu.scratch[5]!=='h80000a00 || fills!=(fetch_fault ? 7 : 8) || misses!=(fetch_fault ? 9 : 10))
                     $fatal(1,"XB fault frame SP %h vector %h writes %d",cpu.scratch[38],cpu.scratch[5],stores);
-                if(fetch_jsb) $display("PASS JSB return PC preserved across the target fetch fault frame");
+                if(fetch_call) $display("PASS subroutine return PC preserved across the target fetch fault frame");
                 else $display("PASS XB fault at %h, MOVL restart PC and frame for vector %h",fault_va,fault_vector);
                 $finish;
             end

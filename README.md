@@ -335,6 +335,12 @@ the saved PC at 80000DFC and four exception words below it. With
 the old ordering the missing target opcode prevented the push, so
 RSB later consumed a caller's data word as a return address.
 
+BSBW (CMT098 p.476) pushes at 076F before branching through 0723
+to 0722. The companion mapped regression verifies that a target
+fetch trap clears the backup pointer even without a successful
+opcode fetch. Otherwise DC616 rollback restores the old SP and
+the exception PSL overwrites the saved return PC.
+
 The REI tests include a user AST pending on a return from kernel
 mode. IANDE.MIC p.967 posts bit 2 of SISR and recomputes the software
 interrupt level on return to user mode. A return to supervisor mode
