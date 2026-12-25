@@ -67,3 +67,45 @@ S FA02
 The first bootstrap character is `@`. The TU58 directory starts at
 block 6. The disk units appear as DUA0 and DUA1. These steps exercise
 the DD entry directly while automatic boot remains under development.
+
+## Remote launch
+
+Install `ka750-ssh.sh` under `/media/fat/Scripts` and keep independent
+images under `/media/fat/_Computer` with names such as
+`VAX750-DEC_YYYYMMDD_HHMM.rbf`. MiSTer Main selects the last filename
+in lexical order with that prefix. Retain the date and time fields so
+that the newest image sorts last.
+
+After connecting with SSH, preview the slot assignments using `show`.
+Use `start` to reload the FPGA. Both accept a cartridge path and two
+optional disk paths relative to `games/VAX750`. A dash leaves a slot
+empty. With no arguments, the launcher selects the console cartridge
+and leaves both disks empty.
+
+```sh
+cd /media/fat/Scripts
+sh ka750-ssh.sh show Cartridges/console/CON03.TAP Disks/working-copy.dsk
+sh ka750-ssh.sh start Cartridges/console/CON03.TAP Disks/working-copy.dsk
+sh ka750-ssh.sh console
+```
+
+Press Ctrl-A followed by Ctrl-X to exit picocom. If the console prompt
+has already gone by, press Return. Use F12 for hot swaps. The launcher
+generates a new MGL for each start. Existing RDM diagnostic launchers
+and images remain separate.
+
+## Private disk regression
+
+With the recovered control store and DD ROM, the following command
+runs the wrapper at the hardware clock ratios. Use a 159,334,400-byte
+raw VAXVMS047A RD54 image. The model opens it read-only, rejects
+writes and fails if the guest touches DUA1.
+
+```sh
+(cd "$dir" && ../board-test/run-board +dd +tape="$CON03" +disk="$VAXVMS047A")
+```
+
+Use absolute media paths. The local run reached the VAX/VMS V4.6
+banner and the beginning of the date prompt after 661 DUA0 reads.
+This verifies the bootstrap on the installation media. Interactive
+installation and a login from the installed disk are separate tests.

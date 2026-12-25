@@ -35,9 +35,18 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
         $fclose(fd);
         loaded=1;
     end
-    assign sd_ack={2'b0,sending};
+    integer disk=0,reads=0;
+    reg [7:0] sector[0:511];
+    reg disk_active=0;
+    string disk_path;
+    initial if($value$plusargs("disk=%s",disk_path)) begin
+        disk=$fopen(disk_path,"rb");
+        if(!disk || $fseek(disk,0,2)!=0 || $ftell(disk)!=159334400)
+            $fatal(1,"expected a raw RD54 image");
+    end
+    assign sd_ack={1'b0,disk_active,sending && !disk_active};
     assign sd_buff_wr=sending;
-    assign sd_buff_dout=tape[{block_no,offset}];
+    assign sd_buff_dout=disk_active ? sector[offset] : tape[{block_no,offset}];
     assign sd_buff_addr={5'b0,offset};
     // CON03 directory, PCSLOD, PCS750, BOOT58, DUABOO.CMD and VMB.
     wire [31:0] expected_lba=sectors<4 ? 6+sectors :
@@ -46,9 +55,17 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
         sectors<93 ? 10+sectors-70 : sectors<97 ? 6+sectors-93 :
         sectors==97 ? 272 : sectors<102 ? 6+sectors-98 : 215+sectors-102;
     always @(posedge clk_sys) if(loaded) begin
+        if(|sd_wr || sd_rd[2]) $fatal(1,"unexpected write or DUA1 request");
         if(sending) begin
             offset<=offset+1'd1;
-            if(&offset) sending<=0;
+            if(&offset) begin sending<=0;disk_active<=0;end
+        end else if(sd_rd[1]) begin
+            if(!disk || sd_lba[1]>=311200 || sd_blk_cnt[1]!=0 ||
+               $fseek(disk,sd_lba[1]*512,0)!=0 || $fread(sector,disk)!=512)
+                $fatal(1,"invalid DUA0 read LBN %h",sd_lba[1]);
+            reads<=reads+1;
+            sending<=1;
+            disk_active<=1;
         end else if(sd_rd[0]) begin
             if(sd_lba[0]!==expected_lba || sd_blk_cnt[0]!==0 || sectors>=159)
                 $fatal(1,"CON03 request %d LBA %d expected %d",sectors,sd_lba[0],expected_lba);
@@ -83,11 +100,13 @@ module mister_tb;
     localparam BOOT={PROMPT,"D/G E 0200",CRLF,">>>","S FA02",CRLF,"@"};
     localparam B=$bits(BOOT)/8;
     localparam N=$bits(TEXT)/8;
+    reg [159:0] recent=0;
+    reg banner=0;
     reg stalled=0;
     reg [100:0] previous;
     always @(posedge clk) begin
         cycle<=cycle+1;
-        if(cycle>(dut.hps_io.loaded ? 550000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>(dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -105,6 +124,8 @@ module mister_tb;
         end
         if(dut.ready && beats!=128) $fatal(1,"early DDR handoff");
         if(dut.terminal.valid) begin
+            recent<={recent[151:0],dut.terminal.raw};
+            if(recent[119:0]=="VAX/VMS Version") banner<=1;
             if(n>=N+B && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
             else if(n>=N) begin
                 if(n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8])
@@ -185,6 +206,11 @@ module mister_tb;
                     if(ram[('h200+i)>>3][8*(i%8)+:8]!==dut.hps_io.tape[215*512+i])
                         $fatal(1,"VMB byte %d",i);
                 $display("PASS CON03 through PCS, DUABOO.CMD and VMB entry at board clock ratios");
+                if(dut.hps_io.disk) begin
+                    wait(recent=="PLEASE ENTER DATE AN");
+                    if(!banner || dut.hps_io.reads==0) $fatal(1,"missing disk bootstrap");
+                    $display("PASS VAX/VMS date prompt after %d DUA0 reads",dut.hps_io.reads);
+                end
             end
         end
         $finish;
