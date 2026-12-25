@@ -39,9 +39,9 @@ module arithmetic_tb;
                 $fatal(1,"narrow write lanes %b payload %h",lanes,payload);
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.ir==8'h7d ? 24 :
-                ((cpu.three_operand || cpu.clear_op) && cpu.osr==8'h9e) ||
+                ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
-                (cpu.unary && cpu.osr[7] && cpu.osr[4] && cpu.osr[6:5]!=0) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
+                (cpu.unary && cpu.osr[7] && cpu.osr[4] && (cpu.osr==8'h9e || cpu.osr[6:5]!=0)) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ir==8'h79 && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
                 if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
@@ -2005,6 +2005,32 @@ module arithmetic_tb;
         end
     endtask
 
+    task deferred_modify(input [7:0] op, input [7:0] result, input bit stack);
+        reg [31:0] expected;
+        reg [7:0] spec;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // INC/DEC or OP R1 with @(SP)+ or deferred PC-relative destination.
+            spec=stack ? 8'h9e : 8'hbf;
+            ram[0]='h44440000;
+            ram[1]=op[4] ? {8'b0,stack ? 8'd0 : 8'd9,spec,op} :
+                           {stack ? 8'd0 : 8'd8,spec,8'h51,op};
+            ram[2]=0; ram[3]=0; ram[4]=20;
+            ram[5]=op[6:5]==0 ? 'ha5a5a50a : op[6:5]==1 ? 'ha5a5000a : 10;
+            expected={ram[5][31:8],result};
+            cpu.scratch[38]=16; cpu.scratch[25]=3; cpu.scratch[26]=10;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"deferred result %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(10-stack-op[4]) || ram[4]!==20 || ram[5]!==expected ||
+               cpu.nzvc!==(op[3] ? 1 : 0) || cpu.scratch[38]!==(stack ? 20 : 16) || stores!=1 || loads!=2)
+                $fatal(1,"deferred %h PC %h result %h flags %h SP %h",op,pc,ram[5],cpu.nzvc,cpu.scratch[38]);
+        end
+    endtask
     task deferred_three(input [7:0] op, input [31:0] expected);
         integer n;
         begin
@@ -3113,6 +3139,16 @@ module arithmetic_tb;
             shift_long(0,i,0); shift_long(0,i,1); shift_long(0,i,-1);
             shift_long(0,i,'h81234567); shift_long(0,i,'h40000000);
         end
+        for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
+            deferred_modify('h96+(i<<5),11,j);
+            deferred_modify('h97+(i<<5),9,j);
+            deferred_modify('h80+(i<<5),13,j);
+            deferred_modify('h82+(i<<5),7,j);
+            deferred_modify('h88+(i<<5),11,j);
+            deferred_modify('h8a+(i<<5),8,j);
+            deferred_modify('h8c+(i<<5),9,j);
+        end
+        $display("PASS INC DEC ADD SUB BIS BIC XOR deferred modify all widths");
         deferred_three('h81,'ha5a5a50d);
         deferred_three('h83,'ha5a5a507);
         deferred_three('h89,'ha5a5a50b);

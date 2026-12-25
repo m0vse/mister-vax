@@ -270,7 +270,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // entry. Validate OS.MOD or OS.RED/WRT1 on LOD INC BRA, when
     // the XB containing the next specifier is actually available.
     wire modify_mode = (mode_offset==13 && stream[3:0]!=15) ||
-                       ((mode_offset==1 || mode_offset==10 || (mode_offset>=4 && mode_offset<=8)) && mov_dest);
+                       ((mode_offset==1 || mode_offset==11 || (mode_offset>=4 && mode_offset<=10)) && mov_dest);
     wire arithmetic_load = divide || (multiply && ird_count==1) ? 1'b1 : second_source ?
                            // OS.RED 010D saves Q and loads the indexed base
                            // without incrementing CNT (CMT098 p.1092).
@@ -358,7 +358,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || ((mode_offset==10 || mode_offset==11) && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
                                 (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
-                                (mode_offset>=4 && mode_offset<=10 && mov_dest))) ||
+                                (mode_offset>=4 && mode_offset<=11 && mov_dest))) ||
                                (stream[7:1]==7'h7a && (mode_offset==13 || write1_mode))) :
                       irdx ? (float_integer && (ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
                                        (mode_offset==8 && stream[3:0]!=15))) ||

@@ -687,6 +687,9 @@ def start_program(u):
         0x117: u(0x4c9, 0x25, msrc=23, size=2, data=(0x36 << 3) | 4, alp=0x24),
         # OS.MOD p.1103. Save the source before fetching the pointer.
         0x119: u(0x4ca, 0x20, msrc=23, spw=3, rot=0x20, alp=0x164, size=3, data=0x1b0),
+        # OS.MOD-READ.INC.4 (OSR.MIC pp.1103–1104).
+        0x11b: u(0x4cc, 0x25, msrc=18, spw=3, alp=0x47, size=3, data=0x198),
+        0x4cc: u(0x4cb, msrc=21, spw=2, rot=28, alp=0x3d0, size=2, data=0x198, bus=16),
         0x11a: u(0x4ca, 0x25, msrc=23, rot=32, data=51<<3, alp=0x150, size=3, spw=3),
         0x4ca: u(0x4cb, msrc=18, rot=22, alp=0x125, size=2, bus=16),
         0x4cb: u(0x11e, 0x25, msrc=18, alp=0x24, size=3, data=54<<3),
