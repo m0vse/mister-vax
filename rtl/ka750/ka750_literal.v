@@ -88,6 +88,10 @@ module ka750_literal(
             6'h13: shifter = {mbus[31:8],8'b0};
             // EK-KA750-TD-002 Fig. 2-101. BCDSWP reverses the
             // four bytes while preserving digit order within each byte.
+            // EK-KA750-TD-002 Fig. 2-102, CVTPN. The R bus supplies
+            // the zone nibbles and M supplies two packed source bytes.
+            6'h1b: shifter = {rbus[19:16],mbus[11:8],rbus[3:0],mbus[15:12],
+                               rbus[7:4],mbus[3:0],rbus[3:0],mbus[7:4]};
             6'h18: shifter = {mbus[7:0],mbus[15:8],mbus[23:16],mbus[31:24]};
             6'h15: shifter = rbus << 7; // FP.ADDDOP1.30, p.322
             6'h16: shifter = 0;

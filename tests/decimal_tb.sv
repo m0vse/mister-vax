@@ -1341,6 +1341,68 @@ module decimal_tb;
         pack3 = ((value < 0 ? -value : value) << 12) | (value < 0 ? 'hd00 : 'hc00);
     endfunction
 
+    task automatic packed_text_case(input [7:0] sl,dl, input signed [127:0] value,
+                           input [3:0] sign_code, input bit translated=0);
+        reg [127:0] src, magnitude;
+        reg [255:0] expected, actual;
+        reg [3:0] flags;
+        reg invalid, negative;
+        integer j,writes;
+        begin
+            reset=1;tick();reset=0;
+            ram[0]='h44440000;ram[1]={dl,8'h66,sl,8'h08};ram[2]='h67;ram[3]=0;
+            if(translated) begin
+                // Use a non-identity table indexed by the original digit/sign byte.
+                ram[1]={16'h6866,sl,8'h24};
+                ram[2]={16'b0,8'h67,dl};
+                for(j=0;j<256;j=j+1) ram[64+j/4][8*(j%4)+:8]=j^8'hb6;
+                cpu.scratch[32]=256;
+            end
+            invalid=sl>31 || dl>31;
+            src=ap_bytes(value,invalid ? 0 : sl);
+            if(!invalid) src[8*(sl/2)+:4]=sign_code;
+            {ram[19],ram[18],ram[17],ram[16]}=src;
+            for(j=31;j<41;j=j+1) ram[j]='ha5a5a5a5;
+            for(j=24;j<30;j=j+1) cpu.scratch[j]='h55550000+j;
+            cpu.scratch[30]=64;cpu.scratch[31]=128;
+            // CVTPS sets N and Z from the source, including on truncation.
+            magnitude=value<0 ? -value : value;
+            negative=(sign_code==11 || sign_code==13) && magnitude!=0;
+            expected={32{8'ha5}};
+            expected[7:0]=negative ? "-" : "+";
+            for(j=dl;j>0 && !invalid;j=j-1) begin
+                expected[8*j+:8]=48+magnitude%10;
+                magnitude=magnitude/10;
+            end
+            if(translated && !invalid) begin
+                expected={8'ha5,expected[255:8]};
+                if(dl) expected[8*(dl-1)+:8]=src[8*(sl/2)+:8]^8'hb6;
+            end
+            flags={negative,value==0,|magnitude,1'b0};
+            writes=0;
+            enter('h81e);tick();enter('h817);cpu.nzvc=15;
+            for(n=0;n<640 && address!==(invalid ? 'hff8 : 'h310);n=n+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"CVTPS/CVTPT at %h",address);
+                if(memory_ready && memory_write) begin
+                    writes=writes+1;
+                    if(memory_address<128 || memory_address>=160) $fatal(1,"CVTPS/CVTPT out of bounds");
+                end
+                tick();
+            end
+            for(j=0;j<8;j=j+1) actual[32*j+:32]=ram[32+j];
+            if(invalid) begin
+                if(address!=='hff8 || writes!=0 || cpu.fpd!==0) $fatal(1,"CVTPS/CVTPT length");
+                for(j=24;j<30;j=j+1)
+                    if(cpu.scratch[j]!==('h55550000+j)) $fatal(1,"CVTPS/CVTPT register changed on fault");
+            end else if(address!=='h310 || pc!==(translated?12:11) || cpu.fpd!==0 || cpu.nzvc!==flags ||
+                cpu.scratch[24]!==0 || cpu.scratch[25]!==64 || cpu.scratch[26]!==0 || cpu.scratch[27]!==128 ||
+                cpu.scratch[28]!=='h5555001c || cpu.scratch[29]!=='h5555001d ||
+                {ram[19],ram[18],ram[17],ram[16]}!==src || actual!==expected ||
+                ram[31]!=='ha5a5a5a5 || ram[40]!=='ha5a5a5a5)
+                $fatal(1,"CVTPS/CVTPT %h %d to %d at %h PC %h got %h CC %h expected %h CC %h",
+                    src,sl,dl,address,pc,actual,cpu.nzvc,expected,flags);
+        end
+    endtask
     // Decimal reference using binary arithmetic, independent of the BCD ALU.
     function automatic [127:0] ap_bytes(input signed [255:0] value, input integer len);
         reg [255:0] magnitude;
@@ -1866,6 +1928,26 @@ module decimal_tb;
 
 
     initial begin
+        for(integer translated=0;translated<2;translated=translated+1) begin
+            for(integer len=0;len<=31;len=len+1) begin
+                packed_text_case(len,len,0,13,translated);
+                packed_text_case(6,len,987600,13,translated);
+                if(len>=2) packed_text_case(len,len,80,12,translated);
+                packed_text_case(31,len,128'sd1234567890123456789012345678901,13,translated);
+                packed_text_case(1,len,7,12,translated);
+                packed_text_case(len,31,0,12,translated);
+                packed_text_case(len,0,0,13,translated);
+                if(len>0) packed_text_case(len,1,5,11,translated);
+            end
+            for(integer sign_code=10;sign_code<=15;sign_code=sign_code+1) begin
+                packed_text_case(5,5,12340,sign_code,translated);
+                packed_text_case(5,2,12300,sign_code,translated);
+                packed_text_case(4,7,0,sign_code,translated);
+            end
+            packed_text_case(32,1,0,12,translated);
+            packed_text_case(1,32,0,12,translated);
+        end
+        $display("PASS CVTPS/CVTPT 542 conversions and four invalid lengths");
         ap_case('h25,123,456,3,3,6);
         ap_case('h25,123456789,-987654321,9,9,18);
         ap_case('h25,-123456789,-987654321,9,9,17);

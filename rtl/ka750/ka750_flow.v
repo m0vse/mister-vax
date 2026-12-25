@@ -188,6 +188,8 @@ module ka750_flow #(
                 branch_mask[1:0] = {position==0,pl_high};
             else if (word[63:58]==6'h39)
                 branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
+            else if (word[63:58]==6'h1b)
+                branch_mask[1] = |wbus[3:0];
             else if (word[63:58]==6'h18)
                 // DEFIN.MIC SRKSTA during BCDSWP examines S<3:0>.
                 branch_mask[1:0] = {|mbus[27:24],mbus[27:24]!=11 && mbus[27:24]!=13};
@@ -206,6 +208,10 @@ module ka750_flow #(
             // DS.READ's BCD sign in ALUS for the source-sign branch.
             else if ((word[57:48]==10'h124 && word[70:69]==2) || word[57:48]==10'h370 ||
                      word[57:48]==10'h3e9)
+                branch_mask[1:0] = alus;
+            // DECIMAL.MIC pp.737,743 use the preceding BCD sign even
+            // when an earlier digit already cleared the zero flag.
+            else if (word[57:48]==10'h124 && word[32:31]==3)
                 branch_mask[1:0] = alus;
             else if (word[57:48]==10'h124 && flag2) branch_mask[1:0] = {alus[1],wbus[31]};
             else if (divfast || word[57:48]==10'h26a) branch_mask[1] = alus[1];

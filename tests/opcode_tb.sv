@@ -47,7 +47,7 @@ module opcode_tb;
                 end
             end
         end
-        if(accepted+missing!=248 || accepted<239)
+        if(accepted+missing!=248 || accepted<241)
             $fatal(1,"single-byte opcode coverage %0d, missing %0d",accepted,missing);
         $display("PASS IRD1 decode %0d/248 single-byte opcodes, %0d remaining",accepted,missing);
         if(unseen) $fatal(1,"%0d decoded instructions lack a subsequent dispatch",unseen);
