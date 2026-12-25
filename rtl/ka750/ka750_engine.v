@@ -103,7 +103,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [1:0] current_mode;
     wire mtpr = ir == 8'hda;
     wire mfpr = ir == 8'hdb;
-    wire bit_branch = ir[7:1] == 7'h70;
+    function automatic bit_opcode(input [7:0] opcode);
+        bit_opcode = opcode >= 8'he0 && opcode <= 8'he5;
+    endfunction
+    wire bit_branch = bit_opcode(ir);
     function automatic clear_opcode(input [7:0] opcode);
         clear_opcode = opcode==8'h94 || opcode==8'hb4 || opcode==8'hd4;
     endfunction
@@ -150,7 +153,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                    ((mdr == 32'h20 || mdr == 32'h22) && q == 0) ||
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
-    wire invalid_bit = bit_branch && but_code == 6'h28 && ms == 18 && |mdr[31:5];
+    wire update_bit = |ir[2:1];
+    wire bit_base = (register_operand && !update_bit) || mode_offset==5 ||
+                    ((mode_offset==6 || mode_offset==8) && stream[3:0]!=15);
+    wire invalid_bit = bit_branch && osr[7:4]==5 && but_code == 6'h28 && ms == 18 && |mdr[31:5];
     // OS.ADD is implemented for relative, displacement and deferred
     // register addresses. CALLG uses the same address modes twice.
     wire address_mode = mode_offset==5 || mode_offset==6 ||
@@ -161,7 +167,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:1] == 7'h6d ||
-                                 stream[7:1] == 7'h70) && direct_source) ||
+                                 bit_opcode(stream[7:0])) && direct_source) ||
                                ((stream[7:0] == 8'h78 || stream[7:0] == 8'hef || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
@@ -170,11 +176,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:1]==7'h7a && first_reg)) :
                       irdx ? jump || (aob && register_operand) || (ashl && (ird_count==1 || mov_source)) || (extzv && (ird_count==0 ? mov_source :
                                      (mode_offset==6 || mode_offset==8) && stream[3:0]!=15)) ||
-                             (procedure_call && (ird_count==1 || address_mode)) || pushl || low_branch || test_op || (compare && (ird_count==1 || mov_source)) || movz || mfpr || clear_op || (bit_branch && register_operand) || (mtpr && (ird_count == 1 || register_operand ||
+                             (procedure_call && (ird_count==1 || address_mode)) || pushl || low_branch || test_op ||
+                             (compare && (ird_count==1 || mov_source || mode_offset==13)) ||
+                             movz || mfpr || clear_op || (bit_branch && (ird_count==1 || bit_base)) ||
+                             (mtpr && (ird_count == 1 || register_operand ||
                                        mode_offset == 2 || mode_offset == 3)) ||
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (second_source ? mov_source : register_operand)) ||
                              (move && (mov_finish || (destination_load && mov_dest))) :
+                      // Indexed OS.RED loads the base specifier without
+                      // advancing the operand count (CMT098 pp.1092–1095).
+                      compare && but_code==7 ? mode_offset>=5 && mode_offset<=9 &&
+                          (mode_offset!=8 || stream[3:0]!=15) :
                       ashl && but_code == 6 ? register_operand :
                       extzv && but_code == 6 ? register_operand || mode_offset==1 :
                       !((movz || mfpr) && but_code == 6) || write1_mode;
@@ -195,7 +208,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                          register_operand ? 11'h04e : {7'h10,mode_offset}) :
                               compare ? (ird_count==1 ? 11'h052 :
                                          register_operand ? 11'h06e : {7'h10,mode_offset}) :
-                              bit_branch ? 11'h397 :
+                              // CMT098 pp.461–464. OS.VADD returns the memory
+                              // base via IRDX, preserving the original bit position.
+                              bit_branch ? (ird_count==1 ? 11'h287 :
+                                            register_operand ? 11'h397 : update_bit ? 11'h0df : 11'h0bf) :
                               mfpr ? (ird_count == 0 ? 11'h398 : 11'h0ee) :
                               test_op ? 11'h08e : clear_op ? 11'h221 :
                               movz ? (ird_count == 0 ? 11'h1de : 11'h0ee) :
@@ -246,9 +262,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // can proceed until translated access checks are implemented.
     // READ.LONG fetches the containing longword. The shifter still
     // needs the original VA byte offset (EK-KA750-TD-002 scan p.195).
-    wire aligned_read = word[24:20] == 5'h11;
+    // READ.LONG.MOD and WRITE.LONG also use that aligned address.
+    // The latter writes on the same microcycle as the next IRD1.
+    wire aligned_read = word[24:20] == 5'h11 || word[24:20] == 5'h15;
+    wire aligned_write = word[24:20] == 5'h19;
+    wire aligned_access = aligned_read || aligned_write;
     wire read_modify = word[24:20] == 5'h14;
-    wire [4:0] bus_op = aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
+    wire [4:0] bus_op = aligned_write ? 5'h18 : aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
                         (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
     wire probe = bus_op == 5'h1d || bus_op == 5'h1f;
     // CMT098 pp.975–978 and EK-KA750-TD-002 table 2-1. The
@@ -260,7 +280,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [1:0] saved_size;
     wire access_data = bus_op == 5'h10 || bus_op == 5'h18;
     wire crosses = dsize == 1 ? va[1:0] == 3 : dsize == 2 && va[1:0] != 0;
-    wire needs_split = !aligned_read && access_data && crosses && !mme && !split_active;
+    wire needs_split = !aligned_access && access_data && crosses && !mme && !split_active;
     wire unaligned = needs_split &&
                      recognized && (!stream_op || available);
     wire first_ref = split_active && (bus_op == 2 || bus_op == 12);
@@ -279,7 +299,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                           (first_ref ? store_mask[3:0] : store_mask[7:4]) : port_lanes;
     // CMT098 pp.440–443. Widths zero and 32 need separate paths.
     wire missing_field_path = extzv && !aligned_read && but_code == 6'h37 && |flow_mask[1:0];
-    assign unsupported = missing_field_path || (aligned_read && mme) ||
+    assign unsupported = missing_field_path || (aligned_access && mme) ||
                          (unsupported_memory && !needs_split) || ((probe || read_modify) && mme) || ((available || !stream_op) && !recognized);
     wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
     wire tb_ready, modified, trap;
@@ -352,7 +372,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             end
         end
     end
-    wire execute_enable = run && recognized && !((probe || read_modify) && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
+    wire execute_enable = run && recognized && !((probe || read_modify || aligned_access) && mme) && !inhibit && (!mapped || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
     wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
@@ -392,11 +412,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire retire;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
-        .bus_op(port_op), .wctrl(split_ref ? 6'h2e : word[30:25]), .size(split_ref || aligned_read ? 2'd2 : dsize),
+        .bus_op(port_op), .wctrl(split_ref || aligned_write ? 6'h2e : word[30:25]), .size(split_ref || aligned_access ? 2'd2 : dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
         .va(split_ref ? {va[31:2],2'b0} : mapped ? {8'b0,physical} :
-            aligned_read ? {va[31:2],2'b0} : va),
+            aligned_access ? {va[31:2],2'b0} : va),
         .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : wbus),
         .lanes(port_lanes), .driven(split_ref || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),

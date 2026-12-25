@@ -347,6 +347,54 @@ module arithmetic_tb;
                 $fatal(1,"directory op %h PC %h flags %h R3 %h loads %d",insn,pc,cpu.nzvc,cpu.scratch[27],loads);
         end
     endtask
+    task indexed_bit(input [7:0] op, input bit deferred);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; loads=0; stores=0;
+            // BIT R2,(R3)[R1] or BIT R2,@7(PC)[R1].
+            ram[0]='h44440000;
+            ram[1]={deferred ? 8'hbf : 8'h63,8'h41,8'h52,op};
+            ram[2]=deferred ? 7 : 0; ram[3]=0;
+            ram[4]=deferred ? 16 : 32'h80;
+            ram[5]=32'h80;
+            cpu.scratch[25]=4>>op[6:5]; cpu.scratch[26]='h80; cpu.scratch[27]=12;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<120 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"indexed BIT at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(deferred ? 11 : 10) || stores!=0 ||
+               loads!=(deferred ? 2 : 1) || cpu.nzvc!==(op==8'h93 ? 9 : 1))
+                $fatal(1,"indexed BIT %h PC %h NZVC %h loads %d",op,pc,cpu.nzvc,loads);
+        end
+    endtask
+    task memory_bit(input [7:0] op, input integer pos, input bit value);
+        integer n;
+        reg [7:0] displacement;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; loads=0; stores=0;
+            // BBS/BBC R1,disp(PC),+2. Choose the base so the bit
+            // lies in the longword at 16, even for negative positions.
+            displacement=8-(pos>>>5)*4;
+            ram[0]='h44440000; ram[1]={displacement,8'haf,8'h51,op};
+            ram[2]=2; ram[3]=0;
+            ram[4]={32{~value}}; ram[4][pos&31]=value;
+            expected=ram[4];
+            if(op[2:1]!=0) expected[pos&31]=op[1];
+            cpu.scratch[25]=pos;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'ha;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"BB at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(op[0]!=value ? 13 : 11) ||
+               cpu.nzvc!==4'ha || stores!=(op[2:1]!=0) || loads!=1 || ram[4]!==expected)
+                $fatal(1,"BB %h pos %d value %b PC %h flags %h loads %d",op,pos,value,pc,cpu.nzvc,loads);
+        end
+    endtask
     task branch_low(input [7:0] op, input bit low);
         integer n;
         begin
@@ -433,6 +481,15 @@ module arithmetic_tb;
         directory_op('h620418ef,11,15,1);
         $display("PASS EXTZV memory fields at byte and bit offsets");
         $display("PASS BRW both directions, MOVZBL deferred and MOVZWL displacement");
+        for(i=0;i<6;i=i+1) indexed_bit(8'h93+(i/2)*32,i[0]);
+        $display("PASS indexed BIT byte, word and longword scaling and PC deferred pointer");
+        for(i=0;i<12;i=i+1) begin
+            memory_bit(8'he0+i/2,7,i[0]);
+            memory_bit(8'he0+i/2,31,i[0]);
+            memory_bit(8'he0+i/2,32,i[0]);
+            memory_bit(8'he0+i/2,-1,i[0]);
+        end
+        $display("PASS memory bit branches, set/clear, signed bit positions, both outcomes and preserved flags");
         for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
         address_op('h9e,'haf,3);
         address_op('h3e,'h62,'h80000008);

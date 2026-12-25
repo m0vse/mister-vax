@@ -488,10 +488,20 @@ After PCSLOD returns, the ROM reinitializes TU58 and reads block zero.
 The local CON03 test verifies all 11,776 bytes of blocks 10–32 and the
 JMP @(SP)+ handoff to C000. The bootstrap then fills all 128 vectors
 with C895 and sets SCBB to EE00. Its first CALLS enters C05E with a 64-byte
-stack frame including the argument count. This path has not yet exercised a real patch
+stack frame including the argument count. The test follows the BBC at
+C0AC, indexed BITL at C0EB and BBCS at C0F7, checking bit 15 at C9D8
+when the branch reaches C110. This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
+
+CMT098 pp.461–463 and 1108–1109 describe memory bit branches. Tests
+exercise BBS, BBC, BBSS, BBCS, BBSC and BBCC with signed positions and
+both outcomes. The aligned physical read and write preserve adjacent bits.
+Interlocked variants and mapped accesses are still unsupported.
+Indexed second operands for BIT and CMP use OS.RED and OS.BOA
+(pp.1092, 1094–1095). The tests check byte, word and longword scaling
+with register deferred and PC-relative deferred bases.
 
 The arithmetic tests cover BITB/W/L (CMT098 p.208), register ASHL for every signed byte count
 (CMT098 pp.223, 240–241), memory EXTZV across one or two physical longwords

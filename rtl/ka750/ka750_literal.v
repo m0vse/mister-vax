@@ -59,6 +59,7 @@ module ka750_literal(
             6'h0f: shifter = {28'b0,mbus[3:0]};
             6'h13: shifter = {mbus[31:8],8'b0};
             6'h16: shifter = 0;
+            6'h17: shifter = rbus << word[41:40]; // ASL.SIZ
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h1d: shifter = $signed(mbus) >>> 3;
             6'h21: shifter = mm[left_index +: 32];

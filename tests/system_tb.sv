@@ -447,6 +447,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                    ram['hf5d0>>3][31:0]!=='hc05b || ram['hf5c0>>3][63:48]!=='h2ffc)
                     $fatal(1,"bootstrap CALLS frame %h PC %h",ram['hf5c0>>3],ram['hf5d0>>3]);
                 $display("PASS bootstrap CALLS to C05E with R2-R11 saved");
+                while(!(pc=='hc110 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(ram['hc9d8>>3][15]!==1) $fatal(1,"BBCS failed to set bit 15");
+                $display("PASS bootstrap memory BBC, indexed BITL and BBCS");
             end
             $finish;
         end
