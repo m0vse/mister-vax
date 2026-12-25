@@ -2590,6 +2590,25 @@ module arithmetic_tb;
                        cpu.scratch[15],cpu.software_level,cpu.scratch[25],pc);
         end
     endtask
+    // MPRCHM.MIC p.858. Source in Q, processor register number in MDR.
+    task memory_mtpr(input [31:0] instruction, input [7:0] extension, input integer endpc);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; loads=0; stores=0;
+            ram[0]='h44440000; ram[1]=instruction; ram[2]={24'b0,extension}; ram[3]=0;
+            ram[4]=11; ram[5]='h12;
+            cpu.scratch[26]=16; cpu.scratch[27]=1; cpu.scratch[28]=12;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"memory MTPR %h at %h",instruction,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==endpc || cpu.ipl!==11 || cpu.nzvc!==1 || loads!=2 || stores!=0)
+                $fatal(1,"memory MTPR %h PC %h IPL %h flags %h reads %d",instruction,pc,cpu.ipl,cpu.nzvc,loads);
+        end
+    endtask
     task round_trip_ipl(input [4:0] level);
         integer n;
         begin
@@ -3135,6 +3154,13 @@ module arithmetic_tb;
         indexed_increment_source('hb0,2,'h1234cdef);
         indexed_increment_source('hd0,4,'h89abcdef);
         $display("PASS MOVB/W/L indexed autoincrement and deferred autoincrement sources");
+        // (R2) and a PC-relative IPR number at address 20.
+        memory_mtpr('h0caf62da,0,10);
+        memory_mtpr('h0bcf62da,0,11);
+        memory_mtpr('h09ef62da,0,13);
+        // (R4)[R3],(R2)[R3]
+        memory_mtpr('h436443da,'h62,11);
+        $display("PASS MTPR memory value and PC-relative or indexed IPR number");
         deferred_widen();
         $display("PASS MOVZWL through autoincrement deferred SP");
         indexed_widen('h3c,'h8081); indexed_widen('h9a,'h81);
