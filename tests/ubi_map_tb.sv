@@ -49,6 +49,22 @@ module ubi_map_tb;
         end
         put(0,32'h82000009); put(1,32'h82000017);
         translate(511,23*512,0,1);
+        // Start a crossing lookup, then queue a CPU read and another
+        // DMA read. The crossing owns cycle two, then the CPU wins.
+        lookup=1; ub_address=511; tick();
+        address='hf30800; request=1; ub_address=512; #1;
+        if(lookup_ready || response || ready) $fatal(1,"lost crossing priority");
+        tick();
+        if(!response || !valid || physical!==23*512 || ready || lookup_ready)
+            $fatal(1,"crossing response during CPU request");
+        tick();
+        if(!ready || read_data!==32'h82000009 || lookup_ready || response)
+            $fatal(1,"CPU read during lookup contention");
+        tick(); request=0; #1;
+        if(!lookup_ready) $fatal(1,"DMA blocked after CPU read");
+        tick(); lookup=0;
+        if(!response || !valid || physical!==23*512+1) $fatal(1,"lost queued DMA read");
+        tick();
         put(1,32'h82200017);
         translate(511,0,0,0);
         put(2,0); translate(1024,0,0,0);
