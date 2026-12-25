@@ -15,7 +15,7 @@ module system_tb #(parameter FULL_ROM=0);
     integer delay_count=0, cycles=0, writes=0, reads=0;
     wire busy=cycles[1:0]==0;
     wire response=delay_count==1;
-    ka750_system #(.IMAGE("build/init.hex"), .BIT_CLOCKS(8)) dut(
+    ka750_system #(.IMAGE("build/init.hex"), .BIT_CLOCKS(8), .TAPE_FRAME_CLOCKS(160)) dut(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
@@ -35,6 +35,20 @@ module system_tb #(parameter FULL_ROM=0);
         upper_writes<=upper_writes+1;
     always @(posedge clk) if(!reset && pc=='hfa23 && dut.tape_break)
         break_ticks <= break_ticks+1;
+    integer sent=0, replies=0;
+    localparam [39:0] EXCHANGE=40'h1004040000;
+    always @(posedge clk) if (!reset) begin
+        if (dut.tape_tx_valid && dut.tape_tx_ready) begin
+            if (sent>=5 || dut.tape_tx_data!==EXCHANGE[8*sent+:8])
+                $fatal(1,"DD byte %d got %h",sent,dut.tape_tx_data);
+            sent<=sent+1;
+        end
+        if (dut.port_rx_valid && dut.port_rx_ready) begin
+            if (sent<4 || replies!=0 || dut.port_rx_data!==8'h10)
+                $fatal(1,"TU58 reply %h after %d bytes",dut.port_rx_data,sent);
+            replies<=replies+1;
+        end
+    end
     reg refetched=0;
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
@@ -71,12 +85,25 @@ module system_tb #(parameter FULL_ROM=0);
         "D/P FA04 200",CRLF,">>>","D/P FA08 3FBB575E",CRLF,">>>",
         "D/P FA0C 2F430",CRLF,">>>","D/P FD00 9A004353",CRLF,">>>","D/P FD04 DA5A408F",CRLF,">>>",
         "D/P FD08 1D0235A",CRLF,">>>","D/P FD0C FD103054",CRLF,">>>",
-        "D/P FA20 D41E01DA",CRLF,">>>","D/P FA24 451052",CRLF,">>>",
+        "D/P FA20 D41E01DA",CRLF,">>>","D/P FA24 B0451052",CRLF,">>>",
+        "D/P FA28 5204048F",CRLF,">>>",
+        "D/P FA2C 10D03E10",CRLF,">>>",
+        "D/P FA30 DB471052",CRLF,">>>",
+        "D/P FA34 4F10521D",CRLF,">>>",
+        "D/P FA38 0",CRLF,">>>",
         "D/P FA68 55AA",CRLF,">>>","D/P FA6C FAAF52A0",CRLF,">>>",
-        "D/P FA70 F6AF00D8",CRLF,">>>","D/P FA74 410",CRLF,">>>","D/P FA78 0",CRLF,">>>",
-        "S FA02",CRLF,"@",CRLF,"0000FA7B  06",CRLF,">>>",
+        "D/P FA70 F6AF00D8",CRLF,">>>","D/P FA74 189C0410",CRLF,">>>","D/P FA78 1EDB5252",CRLF,">>>",
+        "D/P FA7C 5107E151",CRLF,">>>",
+        "D/P FA80 1F52DAF9",CRLF,">>>",
+        "D/P FA84 DB51D405",CRLF,">>>",
+        "D/P FA88 7E1521C",CRLF,">>>",
+        "D/P FA8C 1DDBF952",CRLF,">>>",
+        "D/P FA90 D4021852",CRLF,">>>",
+        "D/P FA94 51528050",CRLF,">>>",
+        "D/P FA98 55100D8",CRLF,">>>",
+        "S FA02",CRLF,"@",CRLF,"0000FA39  06",CRLF,">>>",
         "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>",
-        "E/G E",CRLF,"      G      0000000E      0000F9D8",CRLF,">>>",
+        "E/G E",CRLF,"      G      0000000E      0000F9E0",CRLF,">>>",
         "E/P F9E4",CRLF,"      P      0000F9E4      0000FA0F",CRLF,">>>"};
     localparam N=(FULL_ROM ? $bits(ROM_TRANSCRIPT) : $bits(DEPOSIT_TRANSCRIPT))/8;
     localparam FIRST=$bits(COLD)/8;
@@ -161,14 +188,14 @@ module system_tb #(parameter FULL_ROM=0);
             command("S FA02",3);
             // ADWC at FA70 modifies a longword at FA6A across the
             // checksum and the first two bytes of the preceding instruction.
-            while(!(pc=='hfa7a && dut.cpu.native && dut.cpu.available)) tick();
-            if(count!=N || writes!=15 || checksum_writes!=2 || upper_writes!=1 || break_ticks!=1 || dut.tape_break ||
-               dut.cpu.scratch[31]!=='hf800 || dut.cpu.scratch[38]!=='hf9d8 ||
-               dut.cpu.scratch[26]!==0 || dut.cpu.scratch[28]!==1 ||
+            while(!(pc=='hfa38 && dut.cpu.native && dut.cpu.available)) tick();
+            if(count!=N || writes!=22 || sent!=5 || replies!=1 || checksum_writes!=4 || upper_writes!=2 || break_ticks!=1 || dut.tape_break ||
+               dut.cpu.scratch[31]!=='hf800 || dut.cpu.scratch[38]!=='hf9e0 ||
+               dut.cpu.scratch[26]!=='h10 || dut.cpu.scratch[28]!==1 ||
                ram['hf9e0>>3]!==64'h0000fa0f0000fd10 ||
-               ram['hf9d8>>3]!==64'h0000fa270000fa76 || ram['hfa68>>3]!==64'hfaaf52a000000000)
+               ram['hf9d8>>3]!==64'h0000fa380000fa76 || ram['hfa68>>3]!==64'hfaaf52a004040000)
                 $fatal(1,"DD ROM at %h writes %d stack %h %h",pc,writes,ram['hf9e0>>3],ram['hf9d8>>3]);
-            $display("PASS unmodified DD ROM from FA02 to FA7A, TXDB @, BREAK, checksum and four saved PCs");
+            $display("PASS unmodified DD ROM from FA02 to FA38, TXDB @, BREAK, checksum and TU58 CONTINUE");
             $finish;
         end
         command("D/P FA00 8FC34444",5);
@@ -180,20 +207,33 @@ module system_tb #(parameter FULL_ROM=0);
         command("D/P FD08 1D0235A",5);
         command("D/P FD0C FD103054",5);
         command("D/P FA20 D41E01DA",5);
-        command("D/P FA24 451052",5);
+        command("D/P FA24 B0451052",5);
+        command("D/P FA28 5204048F",5);
+        command("D/P FA2C 10D03E10",5);
+        command("D/P FA30 DB471052",5);
+        command("D/P FA34 4F10521D",5);
+        command("D/P FA38 0",5);
         command("D/P FA68 55AA",5);
         command("D/P FA6C FAAF52A0",5);
         command("D/P FA70 F6AF00D8",5);
-        command("D/P FA74 410",5);
-        command("D/P FA78 0",5);
+        command("D/P FA74 189C0410",5);
+        command("D/P FA78 1EDB5252",5);
+        command("D/P FA7C 5107E151",5);
+        command("D/P FA80 1F52DAF9",5);
+        command("D/P FA84 DB51D405",5);
+        command("D/P FA88 7E1521C",5);
+        command("D/P FA8C 1DDBF952",5);
+        command("D/P FA90 D4021852",5);
+        command("D/P FA94 51528050",5);
+        command("D/P FA98 55100D8",5);
         command("S FA02",22);
         command("E/G 7",42);
         command("E/G E",42);
         command("E/P F9E4",42);
         repeat(100) tick();
-        if (count!=N || writes!=30 || checksum_writes!=2 || upper_writes!=1 || ram['hfa68>>3]!==64'hfaaf52a0000055aa ||
-            pc!=='hfa7b || break_ticks!=1 || dut.tape_break) $fatal(1,"DD arithmetic");
-        $display("PASS serial START of DD through MOVZBL, MTPR TXDB @ and TU58 BREAK with R7, SP and return PC readback");
+        if (count!=N || writes!=50 || sent!=5 || replies!=1 || checksum_writes!=4 || upper_writes!=2 || ram['hfa68>>3]!==64'hfaaf52a0040455aa ||
+            pc!=='hfa39 || break_ticks!=1 || dut.tape_break) $fatal(1,"DD exchange");
+        $display("PASS serial START of DD through TU58 initialization with R7, SP and return PC readback");
         $finish;
     end
 endmodule

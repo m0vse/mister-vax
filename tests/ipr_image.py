@@ -1,4 +1,4 @@
-"""Synthetic MOVZ, CLRL and console/TU58 MTPR paths for public CI."""
+"""Synthetic MOVZ, CLRL and console/TU58 processor register paths for public CI."""
 
 
 def ipr_program(u):
@@ -15,6 +15,16 @@ def ipr_program(u):
                  rot=0x16, bus=0x1a, but=4),
         # Select the IPR from MDR. Dispatch directly on the six low bits
         # since CI only exercises the implemented kernel I/O registers.
+        0x398: u(0x39b, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
+        0x39b: u(0xe00, 0x27, msrc=1, rot=0x16, alp=0x124, but=8),
+        **{base+i: u(dest, op, lit=1, rot=0x34, alp=0x370, data=sel)
+           for base,dest,op in ((0xe1c,0xeb0,0x13),(0xe20,0xeb1,0x12))
+           for i,sel in enumerate((0x80,0,0x40))},
+        0xeb0: u(0xeb2, 0x1f, lit=1, msrc=2, spw=3, rot=0x3d, data=8, alp=0x364),
+        0xeb1: u(0xeb2, 0x1e, lit=1, msrc=2, spw=3, rot=0x3d, data=8, alp=0x364),
+        0xeb2: u(0xe98, lit=1, rot=0x3b, data=16, alp=0x364),
+        0xe98: u(0xe59, msrc=2, spw=2, data=2 << 3, rot=1, alp=0x370),
+        0xe59: u(0x140, msrc=2, alp=0x125, rot=0x16, but=6),
         0x390: u(0x393, 0x10, msrc=18, spw=2, data=8, rot=0x16, alp=0x124, but=0x1e),
         0x393: u(0xd9d, msrc=1, spw=3, data=0x36 << 3, alp=0x3a4),
         0xd9d: u(0xdc0, msrc=18, alp=0x124, rot=0x16, but=8),

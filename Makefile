@@ -49,6 +49,10 @@ dd-rom: $(INIT_ROWS)
 .PHONY: transport
 transport:
 	mkdir -p build
+	@set -e; for clocks in 3 160; do \
+		iverilog -g2012 -s serial_byte_tb -Pserial_byte_tb.FRAME=$$clocks -o build/serial_byte rtl/ka750/ka750_serial_byte.v tests/serial_byte_tb.sv; \
+		vvp build/serial_byte; \
+	done
 	iverilog -g2012 -s cartridge_tb -o build/cartridge rtl/ka750/*.v tests/cartridge_tb.sv
 	vvp build/cartridge
 	python3 -B tests/transport_vectors.py $(if $(TAPE),"$(TAPE)")

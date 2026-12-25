@@ -4,7 +4,8 @@
 `ifndef KA750_IMAGE
 `define KA750_IMAGE ""
 `endif
-module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434) (
+module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
+    parameter integer TAPE_FRAME_CLOCKS=13020) (
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
@@ -54,11 +55,24 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .rx_data(tape_rx_data), .rx_valid(tape_rx_valid), .rx_ready(tape_rx_ready),
         .mounted(tape_mounted), .request(tape_request), .address(tape_address),
         .ready(tape_ready), .data(tape_data), .active(tape_active));
+    // BREAK holds the outgoing line low while the transmitter still
+    // clocks out the fill bytes. Discard any reply interrupted by BREAK.
+    wire [7:0] port_rx_data, port_tx_data;
+    wire port_rx_valid, port_rx_ready, port_tx_valid, port_tx_ready;
+    wire link_reset = reset || io_init;
+    ka750_serial_byte #(.FRAME_CLOCKS(TAPE_FRAME_CLOCKS)) outgoing(
+        .clk(clk), .reset(link_reset), .in_data(tape_break ? 8'b0 : port_tx_data),
+        .in_valid(port_tx_valid), .in_ready(port_tx_ready),
+        .out_data(tape_tx_data), .out_valid(tape_tx_valid), .out_ready(tape_tx_ready));
+    ka750_serial_byte #(.FRAME_CLOCKS(TAPE_FRAME_CLOCKS)) incoming(
+        .clk(clk), .reset(link_reset || tape_break), .in_data(tape_rx_data),
+        .in_valid(tape_rx_valid), .in_ready(tape_rx_ready),
+        .out_data(port_rx_data), .out_valid(port_rx_valid), .out_ready(port_rx_ready));
     ka750_tu58 tape(.clk(clk), .reset(reset), .io_init(io_init), .trar(trar),
         .read_reg(tu58_read), .write_reg(tu58_write), .wbus(wbus), .read_data(tu58_data),
-        .irq(tape_irq), .rx_data(tape_rx_data), .rx_valid(tape_rx_valid),
-        .rx_ready(tape_rx_ready), .tx_data(tape_tx_data), .tx_valid(tape_tx_valid),
-        .tx_ready(tape_tx_ready), .start_break(tape_break));
+        .irq(tape_irq), .rx_data(port_rx_data), .rx_valid(port_rx_valid),
+        .rx_ready(port_rx_ready), .tx_data(port_tx_data), .tx_valid(port_tx_valid),
+        .tx_ready(port_tx_ready), .start_break(tape_break));
     wire restarting = reset || cpu_reset;
     wire rx_valid, rx_take;
     wire [7:0] rx_data;

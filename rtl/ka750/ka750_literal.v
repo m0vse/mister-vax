@@ -5,6 +5,7 @@ module ka750_literal(
     input wire [79:0] word,
     input wire [31:0] mbus, scratch_r, d, q,
     input wire [4:0] position,
+    input wire [5:0] field_length,
     output reg [31:0] long_literal,
     output reg [31:0] wbus,
     output wire [1:0] signed_sub_cc,
@@ -35,14 +36,18 @@ module ka750_literal(
     wire [63:0] mm = {mbus, mbus};
     wire [4:0] shift = {word[41:40] + 2'd1, 3'b0};
     wire [5:0] left_index = 6'd32 - {1'b0,position};
+    wire [31:0] extract_mask = ~(32'hffffffff << field_length);
     reg [31:0] shifter;
     reg shift_valid;
     always @* begin
         shifter = 0;
         shift_valid = 1;
-        if (short_lit) shifter = rotated;
+        if (format_code == 1 && rotate == 6'h2b)
+            shifter = {23'b0,immediate} << position;
+        else if (short_lit) shifter = rotated;
         else if (format_code != 0) shift_valid = 0;
         else case (rotate)
+            6'h01: shifter = mm[{1'b0,position} +: 32] & extract_mask;
             6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
             6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
             6'h0a: shifter = rr[{1'b0,shift} +: 32];
@@ -126,6 +131,8 @@ module ka750_literal(
             driven = 1; wbus = mbus ^ rbus;
         end else if (format_code == 0 && word[57:50] == 8'hed) begin
             driven = 1; wbus = rbus ^ q;
+        end else if (format_code == 0 && word[57:50] == 8'he8) begin
+            driven = 1; wbus = rbus & q;
         end else if (format_code == 0 && word[57:50] == 8'he9) begin
             driven = 1; wbus = rbus | q;
         end else if (format_code == 0 && word[57:50] == 8'h3d) begin

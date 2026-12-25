@@ -9,11 +9,13 @@ module txdb_tb;
     reg [31:0] ram[0:7];
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
+    integer polls;
+    wire [31:0] tape_status = polls<2 ? 32'hff40ffff : 32'hffc0ffff;
     ka750_engine #(.IMAGE("build/init.hex")) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
-        .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
+        .memscr(32'b0), .tu58_data(tape_status), .caer(4'b0), .memory_ready(memory_ready),
         .memory_fault(1'b0), .memory_read_data(ram[memory_address[4:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
@@ -85,6 +87,33 @@ module txdb_tb;
             end
         end
     endtask
+    // DD FA7A–FA84 with the register input and stack relocated for the
+    // small RAM. Status is busy twice, then ready. Ignore unrelated bits.
+    always @(posedge clk) if(!reset && cpu.tu58_read) begin
+        if(cpu.trar!==1) $fatal(1,"CSTS select %h",cpu.trar);
+        polls<=polls+1;
+    end
+    task poll;
+        begin
+            reset=1; tick(); reset=0;
+            polls=0; tape_writes=0; writes=0;
+            ram[0]='h44440000; ram[1]='he1511edb; ram[2]='hdaf95107;
+            ram[3]='h051f52; ram[4]=0; ram[5]=0; ram[6]=18;
+            cpu.scratch[26]='h5a; cpu.scratch[38]=24;
+            enter('h81e); tick(); enter('h817);
+            n=0;
+            while(address!=='h310 && n<350) begin
+                if($test$plusargs("trace") && commit)
+                    $display("%h pc %h wb %h mdr %h q %h osr %h R1 %h",address,pc,wbus,cpu.mdr,cpu.q,cpu.osr,cpu.scratch[25]);
+                if (parity_error!==0 || unsupported===1) $fatal(1,"at %h PC %h",address,pc);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==20 || cpu.scratch[38]!==28 ||
+               cpu.scratch[25]!=='hc0 || polls!=3 || tape_writes!=1 || writes!=0)
+                $fatal(1,"CSTS PC %h polls %d writes %d SP %h",pc,polls,tape_writes,cpu.scratch[38]);
+            $display("PASS MFPR CSTS, BBC busy/ready, one CSTD write and RSB");
+        end
+    endtask
     initial begin
         execute('h5a408f9a,'h235ada,0,'h40,13,1);
         execute('h5aff8f9a,'h235ada,0,'hff,13,1);
@@ -99,6 +128,7 @@ module txdb_tb;
         check_ipr('h23,'h15a,0,0);
         check_ipr('h123,'h5a,0,0);
         $display("PASS TU58 data write and unsupported IPR, mode and function interlocks");
+        poll();
         $finish;
     end
 endmodule

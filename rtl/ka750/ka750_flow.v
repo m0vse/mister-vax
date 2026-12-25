@@ -18,6 +18,7 @@ module ka750_flow(
     output wire [31:0] tb_address
 );
     reg [4:0] position;
+    reg [5:0] field_length;
     // PL_MSS captures the highest set bit for the PL*2 dispatch.
     function automatic [4:0] highest(input [31:0] bits);
         integer i;
@@ -47,7 +48,7 @@ module ka750_flow(
                   op == 6'h32 ? memscr : alu_bus;
 
     ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
-        .word(word), .psl_c(status_data[0]), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .long_literal(long_literal),
+        .word(word), .psl_c(status_data[0]), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .field_length(field_length), .long_literal(long_literal),
         .signed_sub_cc(signed_sub_cc), .wbus(alu_bus), .driven(alu_driven));
 
     // The branch sees the old flag and the decremented step count.
@@ -86,6 +87,7 @@ module ka750_flow(
             d <= 0;
             q <= 0;
             position <= 0;
+            field_length <= 0;
             flag0 <= 0;
             flag3 <= 0;
             noint <= 0;
@@ -102,6 +104,8 @@ module ka750_flow(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
+                if (word[77:76] == 1 && word[63:58] == 6'h3d)
+                    field_length <= word[36:31];
                 // OLIT0.PL_LIT loads position even when ALP output is disabled.
                 if (word[77:76] == 1 && word[63:58] == 6'h3b)
                     position <= word[35:31];
