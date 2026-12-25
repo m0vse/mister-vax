@@ -279,7 +279,7 @@ module arithmetic_tb;
                 $fatal(1,"quad clear %b stack %b PC %h flags %h",clear,stack_dest,pc,cpu.nzvc);
         end
     endtask
-    task move_quad(input bit memory_dest, input [63:0] data);
+    task move_quad(input bit memory_dest,register_src, input [63:0] data);
         integer n;
         reg [63:0] result;
         begin
@@ -288,6 +288,13 @@ module arithmetic_tb;
             ram[0]='h44440000;
             ram[1]={memory_dest ? 8'haf : 8'h52,8'd9,8'haf,8'h7d};
             ram[2]=memory_dest ? 15 : 0; ram[3]=0;
+            if(register_src) begin
+                // MOVQ R4,-8(R6) or MOVQ R4,R2
+                ram[1]=memory_dest ? 32'hf8a6547d : 32'h0052547d;
+                ram[2]=0;
+                cpu.scratch[30]=32;
+                {cpu.scratch[29],cpu.scratch[28]}=data;
+            end
             {ram[5],ram[4]}=data; {ram[7],ram[6]}=~data;
             {cpu.scratch[27],cpu.scratch[26]}=~data;
             enter('h81e); tick(); enter('h817);
@@ -299,9 +306,10 @@ module arithmetic_tb;
                 tick();
             end
             result=memory_dest ? {ram[7],ram[6]} : {cpu.scratch[27],cpu.scratch[26]};
-            if(address!=='h310 || pc!==(memory_dest ? 11 : 10) ||
+            if(address!=='h310 || pc!==(10+memory_dest-register_src) ||
                cpu.nzvc!=={data[63],~|data,2'b01} || result!==data ||
-               stores!=(memory_dest ? 2 : 0) || loads!=2 || {ram[5],ram[4]}!==data)
+               stores!=(memory_dest ? 2 : 0) || loads!=(register_src ? 0 : 2) || {ram[5],ram[4]}!==data ||
+               (register_src && {cpu.scratch[29],cpu.scratch[28]}!==data))
                 $fatal(1,"MOVQ mem %b PC %h got %h expected %h flags %h",memory_dest,pc,result,data,cpu.nzvc);
         end
     endtask
@@ -779,9 +787,12 @@ module arithmetic_tb;
         end
         $display("PASS BITB/W/L register and memory, carry preserved");
         for(i=0;i<2;i=i+1) begin
-            move_quad(i[0],0);
-            move_quad(i[0],1);
-            move_quad(i[0],64'hf7654321_12345678);
+            move_quad(i[0],1,0);
+            move_quad(i[0],1,64'h80000000_11223344);
+            move_quad(i[0],1,64'h00000000_00000001);
+            move_quad(i[0],0,0);
+            move_quad(i[0],0,1);
+            move_quad(i[0],0,64'hf7654321_12345678);
             find_first(i[0],0,6,'h38);
             find_first(i[0],0,6,'h40);
             find_first(i[0],0,32,'h80000000);

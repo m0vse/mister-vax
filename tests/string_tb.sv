@@ -68,6 +68,42 @@ module string_tb;
                        len,offset,matched,address,pc,cpu.nzvc,flags,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
+    task move_fill(input integer src_len,dst_len,src,dst);
+        integer n,i,copied;
+        reg [7:0] expected;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; moving=1;
+            for(i=0;i<512;i=i+1) ram[i>>2][8*(i%4)+:8]=i*37+13;
+            // MOVC5 R6,(R7),R9,R10,(R8)
+            ram[0]='h44440000; ram[1]='h5967562c; ram[2]='h0000685a; ram[3]=0;
+            cpu.scratch[30]='hffff0000|src_len; cpu.scratch[31]=src; cpu.scratch[32]=dst;
+            cpu.scratch[33]='h123456a5; cpu.scratch[34]='hffff0000|dst_len;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            for(n=0;n<2500 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1 || cpu.present!==1)
+                    $fatal(1,"MOVC5 at %h PC %h",address,pc);
+                tick();
+            end
+            moving=0;
+            copied=src_len<dst_len ? src_len : dst_len;
+            flags=src_len<dst_len ? 9 : src_len==dst_len ? 4 : 0;
+            if(address!=='h310 || pc!==12 || cpu.nzvc!==flags || cpu.fpd!==0 ||
+               cpu.scratch[24]!==src_len-copied || cpu.scratch[25]!==src+copied ||
+               cpu.scratch[26]!==0 || cpu.scratch[27]!==dst+dst_len ||
+               cpu.scratch[28]!==0 || cpu.scratch[29]!==0)
+                $fatal(1,"MOVC5 %d to %d uPC %h PC %h cc %h R0..3 %h %h %h %h",
+                       src_len,dst_len,address,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+            for(i=16;i<512;i=i+1) begin
+                expected=i*37+13;
+                if(i>=dst && i<dst+dst_len)
+                    expected=i<dst+copied ? (src+i-dst)*37+13 : 8'ha5;
+                if(ram[i>>2][8*(i%4)+:8]!==expected)
+                    $fatal(1,"MOVC5 %d to %d byte %d got %h want %h",src_len,dst_len,i,ram[i>>2][8*(i%4)+:8],expected);
+            end
+        end
+    endtask
     task move_chars(input integer len,src,dst);
         integer n,i;
         reg [7:0] expected;
@@ -140,6 +176,15 @@ module string_tb;
             check(12,i,8,1,'hff);
             check(12,i,11,7,6);
         end
+        for(i=0;i<4;i=i+1) begin
+            move_fill(0,32,64,256+i);
+            move_fill(0,i,64,256+i);
+            move_fill(9,17,65,256+i);
+            move_fill(17,9,65,256+i);
+            move_fill(12,12,65,256+i);
+            move_fill(13,18,96,97+i);
+        end
+        $display("PASS MOVC5 fill, truncation, overlap, NZVC and R0-R5");
         move_chars(0,128,64);
         for(i=0;i<4;i=i+1) begin
             move_chars(1,129,64+i);

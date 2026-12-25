@@ -518,8 +518,12 @@ interactive BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
-MOVQ supports PC-relative and displacement-deferred sources with PC-relative or register-pair
-destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
+VMB then clears its parameter block at address zero. The bench checks
+128 consecutive DDR3 longword writes, each byte of the cleared block
+and the subsequent saves of R0–R3 at offsets 1C through 2B.
+
+MOVQ supports register pairs, PC-relative and displacement-deferred sources with PC-relative or register-pair
+or register-relative destinations (CMT098 pp.211 and 1116–1118). The bench checks the two
 longword reads, both halves of the destination and combined NZVC flags.
 
 CMT098 pp.215 and 217 describe ADD3 and SUB3 with a memory destination.
@@ -533,6 +537,11 @@ MOVC3 follows CHAR.MIC pp.545–546,555,559–567,570. The test compares
 the whole data area after forward and backward copies, including
 overlapping ranges, empty inputs, source and destination alignment,
 restored PC, R0–R5 and NZVC. Interrupt restart is still untested.
+
+MOVC5 uses the same copy loop with five operands and a fill loop
+(CHAR.MIC pp.547–548,554,559,568–570). Tests include shorter and
+longer destinations, overlapping copies, all four alignments, nonzero
+fill and empty strings. Interrupt restart remains untested.
 
 LOCC follows CHAR.MIC pp.552,554,594 with checks for empty input,
 matches at both ends and unsuccessful searches. EMUL reuses the

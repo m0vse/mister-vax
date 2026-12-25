@@ -335,6 +335,9 @@ def start_program(u):
         0x151: u(0x4d3, 0x25, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3),
         0x4d3: u(1, spw=2, msrc=21, rot=28, alp=0x3d0, size=3, data=0x33 << 3, but=1),
         0x494: u(1, bus=0x10, msrc=18, spw=3, alp=0x125, rot=22, size=3, but=1),
+        # OS.QRED register pair. Save the low half before advancing RNUM.
+        0x170: u(0x4df, spw=3, msrc=1, data=51<<3, rot=22, alp=0x3e4),
+        0x4df: u(1, 0x23, spw=3, msrc=18, data=63<<3, alp=0x47, but=1),
         # PC-relative OS.QRED followed by MOVQ with either destination.
         0x17a: u(0x4e5, 0x25, msrc=23, spw=3, size=3, alp=0x150, rot=32, data=51<<3),
         0x4e5: u(0x4e6, msrc=18, size=2, rot=22, alp=0x125, bus=16),

@@ -94,6 +94,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         end
     end
     reg saw_sid_patch=0;
+    integer cleared=0;
+    always @(posedge clk) if(!reset && wr && !busy && dut.cpu.pcback=='h3c97 && dut.cpu.ir=='h2c) begin
+        if(location[20:0]!==cleared>>3 || lanes!==(cleared[2] ? 8'hf0 : 8'h0f))
+            $fatal(1,"MOVC5 DDR3 offset %h location %h lanes %h",cleared,location,lanes);
+        cleared<=cleared+4;
+    end
     reg refetched=0;
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
@@ -589,6 +595,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 if(!saw_sid_patch || dut.cpu.scbb!=='h7400 || dut.cpu.scratch[32]!==32'h020063ff)
                     $fatal(1,"VMB patch %b SCBB %h SID %h",saw_sid_patch,dut.cpu.scbb,dut.cpu.scratch[32]);
                 $display("PASS VMB.EXE SCBB setup and CON03 patch 2BF6 for MFPR SID");
+                while(!(pc=='h3c9f && dut.cpu.native && dut.cpu.commit)) tick();
+                if(cleared!=512) $fatal(1,"MOVC5 cleared %d bytes",cleared);
+                if(dut.cpu.scratch[35]!==0) $fatal(1,"VMB parameter block base %h",dut.cpu.scratch[35]);
+                for(i=0;i<64;i=i+1)
+                    if(ram[i]!==0) $fatal(1,"VMB MOVC5 offset %h = %h",8*i,ram[i]);
+                while(!(pc=='h3cb9 && dut.cpu.native && dut.cpu.commit)) tick();
+                for(i=0;i<4;i=i+1)
+                    if(ram[(28+4*i)>>3][32*((i+1)%2)+:32]!==dut.cpu.scratch[24+i])
+                        $fatal(1,"VMB parameter block R%d",i);
+                $display("PASS VMB MOVC5 512 bytes and MOVQ R0-R3");
             end
             $finish;
         end

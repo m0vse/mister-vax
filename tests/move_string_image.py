@@ -1,4 +1,4 @@
-"""MOVC3 control fixture for byte, aligned longword and backward copies."""
+"""MOVC3 and MOVC5 control fixture for byte, aligned longword and backward copies."""
 
 
 def move_string_program(u):
@@ -13,6 +13,40 @@ def move_string_program(u):
                  rot=57 if not size else 28, alp=0x3c0 if not size else 0x3d0, but=but)
 
     return {
+        # Five specifiers. Keep the shorter length in D and retain
+        # the difference in TEMP10 until the common copy loop exits.
+        0x3af: u(0x120, 0x23, msrc=18, data=54<<3, size=1, alp=0x164, but=6),
+        0x3b1: u(0xa40, spw=3, msrc=10, data=54<<3, alp=0x3a4),
+        0xa40: u(0x100, spw=2, data=16, msrc=18, alp=0x124, rot=22, push=1, but=6),
+        **{a: u(target, spw=2, data=reg<<3, msrc=18, alp=0x1e4,
+                size=size, rot=22, push=1, but=6)
+           for a,target,reg,size in ((0xa41,0x100,5,0),(0xa42,0x120,3,1))},
+        0xa43: u(0xa9a, push=1, msrc=10, rot=22, alp=0x127, misc=9),
+        0xa44: u(0xa61, msrc=10, spw=3, size=1, data=25, but=27),
+        0xa61: u(0xa63, msrc=3, rot=22, alp=0x127),
+        0xa63: u(0xa64, spw=3, msrc=6, lit=1, data=1, rot=54, alp=0x370),
+        0xaaf: u(0xab1, msrc=10, rot=22, alp=0x124, but=27),
+        0xab1: u(0xaad, spw=2, data=128, msrc=10, rot=22, alp=0x124),
+        0xab3: u(0xb03, spw=2, data=128, msrc=10, rot=22, alp=0x132, misc=1),
+        # Fill using the replicated byte in TEMP5. Alternate byte and
+        # aligned longword paths according to VA and remaining count.
+        0xb03: u(0xb44, 0x25, data=152, rot=22, alp=0x3e4, but=14),
+        0xb44: u(0xab5, size=2, data=128, rot=28, alp=0x3c0, but=27),
+        0xab5: u(0xb06, spw=3, msrc=9, lit=1, data=3, rot=48, alp=0x370),
+        0xb06: u(0xb08, spw=3, data=128, rot=22, alp=0x3e4),
+        0xb08: u(0xb0a, spw=2, msrc=9, alp=0x3c, data=128),
+        0xb0a: u(0xab8, 6, spw=2, size=2, data=130, rot=28, alp=0x3c0),
+        0xab8: u(0xb0f, 0x2e, msrc=5, rot=22, alp=0x124, bus=24, size=2),
+        0xb0f: u(0xa9e, 6, spw=2, size=2, data=130, rot=28, alp=0x3c2, but=45),
+        0xa9e: step(0xab8, 2),
+        0xa9f: step(0xb10, 2),
+        0xb10: u(0xb48, spw=3, lit=1, rot=48, alp=0x120, data=3, but=41),
+        0xb49: u(0xab7, spw=2, data=128, rot=22, alp=0x126),
+        0xab7: u(0xb45, spw=3, msrc=9, rot=22, alp=0x370),
+        0xb45: u(0xb04, 0x2e, msrc=5, rot=22, alp=0x124, bus=24),
+        0xb04: u(0xb46, spw=2, data=128, rot=57, alp=0x3d2, but=40),
+        0xb46: step(0xb44, 0, 14),
+        0xb47: step(0xaad, 0),
         # PC-relative deferred address, used by the final bootstrap JMP.
         0x129: u(0x4d2, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
         0x4d2: u(1, msrc=18, rot=22, alp=0x125, size=2, bus=16, but=1),
