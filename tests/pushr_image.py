@@ -23,12 +23,14 @@ def pushr_program(u):
         0xc49: u(0, but=4, data=sp, size=2, spw=2, rot=0x1c, alp=0x3d0),
     }
     # CALLG, CALLS and PUSHR share the mask scan. The frame sequence here
-    # covers aligned stacks and entry masks without IV or DV.
+    # includes the two alignment branches on PCALL.MIC p.488.
     rows.update({
         0x3a5: u(0xc1b, 0x25, msrc=18, alp=0x24, data=0x36 << 3, misc=8),
         0xc1b: u(0xc1e, msrc=18, alp=0xc7, spw=2, but=0x19),
         0xc1e: u(0xc1c, msrc=6, spw=3, size=1, bus=0x10, data=sp, rot=22, alp=0x3e6, but=0xe),
         0xc1f: u(0xc20, msrc=6, spw=3, size=1, bus=0x10, data=sp, rot=22, alp=0x3e6, but=0xe),
+        0xc1d: u(0xc1c, lit=1, msrc=2, spw=3, rot=0x30, alp=0x33a, size=3, data=3, misc=0),
+        0xc21: u(0xc20, lit=1, msrc=2, spw=3, rot=0x30, alp=0x33a, size=3, data=3, misc=0),
         0xc20: u(0xc23, 0x25, lit=1, rot=0x30, alp=0x300, data=72),
         0xc3f: u(0xc2b, 0x25, size=2, rot=28, alp=0x3c0, data=sp),
         0xc2b: u(0xc2d, 0x2e, bus=0x18, size=2, rot=22, alp=0x124),
@@ -50,6 +52,8 @@ def pushr_program(u):
         0xc42: u(0xc86, 0x2e, data=29 << 3, push=1, **write),
         0xc44: u(0xc45, 0x2e, data=28 << 3, **write),
         0xc45: u(0xc50, 0x25, but=0x10, **dec),
+        0xc50: u(0xc87, lit=1, rot=0x3b, alp=0x364, size=3, data=30, push=1),
+        0xc87: u(0x1, msrc=6, spw=2, rot=0x29, alp=0x3e4, size=3, data=0x20, but=2),
         0xc51: u(0xc85, 0x2e, msrc=4, bus=0x18, size=2, lit=1, rot=0x36, data=255, alp=0x138, push=1),
         0xc52: u(0xc37, 0x24, alp=0x3a4, data=0x36 << 3),
         0xc37: u(0xc39, msrc=27, spw=2, data=29 << 3, rot=22, alp=0x124),
@@ -85,7 +89,7 @@ def pushr_program(u):
         0xcc3: u(0xcb5, spw=2, msrc=18, rot=22, data=0x33 << 3, alp=0x124),
         0xcd3: u(0, but=4),
     })
-    # RET on aligned CALLG and CALLS frames. Each read uses the previous VA
+    # RET on CALLG and CALLS frames. Each read uses the previous VA
     # while the register write consumes the preceding response.
     rows.update({
         # PCALL.MIC pp.489,498,503. Retry the probe using the saved mask.
@@ -113,6 +117,10 @@ def pushr_program(u):
         0xc8e: u(0xc8f, 0x24, msrc=18, data=0x36 << 3, alp=0x24),
         0xc8f: u(0xc66, msrc=2, spw=2, rot=1, alp=0x370, data=6 << 3, but=0x29),
         0xc66: u(0xc58, msrc=2, rot=22, alp=0x124, but=0x1b),
+        0xc59: u(0xc91, 0x25, msrc=27, spw=2, rot=28, alp=0x110, data=0xf0),
+        0xc5a: u(0xc91, 0x25, msrc=27, spw=2, rot=28, alp=0x110, size=1, data=0xf0),
+        0xc5b: u(0xc90, lit=1, msrc=27, spw=3, rot=0x30, alp=0x110, size=3, data=3),
+        0xc90: u(0xc91, 0x25, spw=2, rot=22, alp=0x124, size=3, data=0xf0),
         0xc58: u(0xc91, spw=2, msrc=27, data=sp, rot=22, alp=0x124),
         0xc91: u(0xc80, msrc=2, lit=1, rot=0x32, data=32, alp=0x120, but=0x29),
         0xc80: u(0, 1, msrc=2, data=0x36 << 3, alp=0x24, but=4),

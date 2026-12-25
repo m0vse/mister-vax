@@ -7,8 +7,9 @@ module pushr_tb;
     wire [31:0] pc, memory_write_data, memory_address, wbus;
     wire memory_request, memory_write, parity_error, unsupported, commit;
     reg [31:0] ram[0:7];
-    reg testing_call=0;
-    reg [31:0] frame[0:15];
+    reg testing_call=0, general_call=0;
+    reg [31:0] frame[0:15], above;
+    reg [1:0] residue=0;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
     ka750_engine #(.IMAGE("build/init.hex")) cpu(
@@ -17,8 +18,9 @@ module pushr_tb;
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .br5_vector(9'b0), .br5_grant(),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
-        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(testing_call && memory_address[31:6]==('hf9c0>>6) ?
-            frame[15-memory_address[5:2]] : ram[memory_address[4:2]]),
+        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(testing_call && memory_address=='hfa00 ? above :
+            testing_call && memory_address[31:6]==('hf9c0>>6) ?
+            frame[15-memory_address[5:2]+general_call] : ram[memory_address[4:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .memory_write_data(memory_write_data), .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
         .unsupported(unsupported), .wbus(wbus));
@@ -30,9 +32,15 @@ module pushr_tb;
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) delay_count<=delay_count+1'b1;
         if(memory_ready && memory_write && testing_call) begin
-            if(memory_address!==32'hf9fc-4*saves) $fatal(1,"CALLS write %h",memory_address);
-            frame[saves]=memory_write_data;
-            saves=saves+1;
+            if(memory_address=='hfa00 && !general_call && residue!=0 && saves==1) begin
+                for(integer b=0;b<4;b=b+1)
+                    if(cpu.memory_lanes[b]) above[b*8+:8]=memory_write_data[b*8+:8];
+            end else begin
+                if(memory_address!==32'hf9fc-4*(saves-general_call)) $fatal(1,"CALLS write %h",memory_address);
+                for(integer b=0;b<4;b=b+1)
+                    if(cpu.memory_lanes[b]) frame[saves][b*8+:8]=memory_write_data[b*8+:8];
+                saves=saves+1;
+            end
         end else if(memory_ready && memory_write && return_pc!=0) begin
             if(memory_address!=='hf9fc || memory_write_data!==return_pc)
                 $fatal(1,"return PC %h at %h",memory_write_data,memory_address);
@@ -137,11 +145,12 @@ module pushr_tb;
         integer n, probes;
         begin
             reset=1; tick(); reset=0; testing_call=1; saves=0; probes=0;
-            // CALLS #3,10 with entry mask R2 through R11.
-            ram[0]='h44440000; ram[1]='h01cf03fb;
+            // CALLG (R0),10 or CALLS #3,10 with entry mask R2 through R11.
+            ram[0]='h44440000; ram[1]=general_call ? 'h01cf60fa : 'h01cf03fb;
             ram[2]={enables,30'h0ffc0000}; ram[3]=do_return ? 4 : 0; ram[4]=0;
             for(n=0;n<14;n=n+1) cpu.scratch[24+n]='hdead0000+n;
-            cpu.scratch[38]='hfa00;
+            cpu.scratch[38]='hfa00+residue;
+            above='1; frame[0]='1; saves=general_call ? 1 : 0;
             enter('h81e); tick(); enter('h817);
             for(n=0;n<500 && address!=='h310;n=n+1) begin
                 if(parity_error!==0 || unsupported===1) $fatal(1,"CALLS at %h",address);
@@ -165,14 +174,16 @@ module pushr_tb;
             if(!do_return && cpu.psw_controls!=={enables[1],1'b0,enables[0],1'b0})
                 $fatal(1,"CALLS mask %b PSW %h",enables,cpu.psw_controls);
             if(do_return) begin
-                if(address!=='h310 || pc!==11 || cpu.scratch[38]!=='hfa0c)
+                if(address!=='h310 || pc!==11 || cpu.scratch[38]!==(general_call ? 'hfa00 : 'hfa0c)+residue)
                     $fatal(1,"RET PC %h SP %h",pc,cpu.scratch[38]);
                 for(n=2;n<14;n=n+1)
                     if(cpu.scratch[24+n]!=='hdead0000+n) $fatal(1,"RET R%d %h",n,cpu.scratch[24+n]);
-            end else if(address!=='h310 || pc!==14 || saves!=16 || frame[0]!==3 ||
+            end else if(address!=='h310 || pc!==14 || saves!=16 ||
+               {above,frame[0]}!==(general_call ? 64'hffffffffffffffff :
+                  (~(64'hffffffff<<(8*residue)) | (64'd3<<(8*residue)))) ||
                frame[11]!==9 || frame[12]!=='hdead000d || frame[13]!=='hdead000c ||
-               frame[14][31:16]!=='h2ffc || frame[15]!==0 ||
-               cpu.scratch[36]!=='hf9fc || cpu.scratch[37]!=='hf9c0 || cpu.scratch[38]!=='hf9c0)
+               frame[14][31:16]!=={residue,!general_call,13'h0ffc} || frame[15]!==0 ||
+               cpu.scratch[36]!==(general_call ? 'hdead0000 : 'hf9fc+residue) || cpu.scratch[37]!==('hf9c0+4*general_call) || cpu.scratch[38]!==('hf9c0+4*general_call))
                 $fatal(1,"CALLS PC %h saves %d AP %h FP %h SP %h mask %h",pc,saves,cpu.scratch[36],cpu.scratch[37],cpu.scratch[38],frame[14]);
             for(n=1;n<=10;n=n+1)
                 if(frame[n]!=='hdead0000+12-n) $fatal(1,"CALLS save %d",n);
@@ -189,6 +200,14 @@ module pushr_tb;
         $display("PASS BSBB and BSBW forward and backward branches and return PCs");
         for(integer e=0;e<4;e=e+1) calls(0,e[1:0],0);
         calls(1,0,0); calls(1,0,1);
+        for(integer a=1;a<4;a=a+1) begin
+            residue=a[1:0]; calls(0,0,0); calls(1,0,0);
+        end
+        general_call=1;
+        for(integer a=0;a<4;a=a+1) begin
+            residue=a[1:0]; calls(0,0,0); calls(1,0,0);
+        end
+        $display("PASS CALLG, CALLS and RET at all four stack alignments");
         $display("PASS RET corrects the maximum probe for ten saved registers");
         $display("PASS RET restores R2-R11, AP, FP, PC and discards three arguments");
         $display("PASS CALLS argument count, register mask, frame, AP, FP and SP");

@@ -934,6 +934,10 @@ with mask 0FFC. PCALL.MIC p.489 line 20187 copies R[TEMP4] into
 M[TEMP5]. The earlier transcription selected a different ALU function
 despite passing parity. The CALLS regression checks all four IV/DV
 settings and the disk run verifies the mask at the final branch.
+The CALLG and CALLS tests also enter and return at all four stack
+alignments (PCALL.MIC pp.488,496–497,502). They check the two high
+bits of the saved mask, the argument pointer, preservation of adjacent
+bytes on a split argument count write, and the final SP after RET.
 
 CHMK #0050 follows at 80000682. MPRCHM.MIC pp.885–888 uses the
 target mode for write probes at KSP−1 and KSP−12 before changing
