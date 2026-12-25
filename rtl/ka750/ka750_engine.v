@@ -170,8 +170,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // FLOAT.MIC pp.318,320,325. D arithmetic enters OS.DRED first.
     wire acbd = ir==8'h6f;
     wire dadd = ir[7:2]==6'h18;
-    wire double_math = acbd || dadd;
-    wire decode_double_math = stream[7:0]==8'h6f || stream[7:2]==6'h18;
+    wire dmul = ir[7:1]==7'h32;
+    wire double_math = acbd || dadd || dmul;
+    wire decode_double_math = stream[7:0]==8'h6f || stream[7:2]==6'h18 || stream[7:1]==7'h32;
     wire cmpd = ir==8'h71;
     // FLOAT.MIC pp.292–294,429–430. SUBF flips the first sign before
     // fetching operand two and uses a separate zero/reserved check.
@@ -503,6 +504,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               cvtfd ? (ird_count==0 ? 11'h01f : 11'h0ad) :
                               // The third operand returns from OS.DMOD to 00A2 via the stack.
                               acbd ? (ird_count==0 ? 11'h359 : 11'h0a0) :
+                              // FLOAT.MIC pp.332,334. MULD2 modifies operand two,
+                              // MULD3 reads it and stores via OS.WRT1.
+                              dmul ? (ird_count==1 ? 11'h0c0 : ir[0] ? 11'h0c8 : 11'h0b8) :
                               dadd ? (ird_count==1 ? 11'h0a2 :
                                       ir[1] ? (ir[0] ? 11'h357 : 11'h356) :
                                               (ir[0] ? 11'h0b4 : 11'h0a8)) :
@@ -1323,7 +1327,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // FLOAT.MIC pp.262–264. CCOP2 uses the first word and preserves C.
             else if (cvtfd && word[32:31]==1 && rs==6'h31)
                 nzvc <= {wbus[15],~|wbus,2'b00};
-            else if ((dadd || fmath || cvtlf || exact_float || cvtdf) && word[32:31]==1 && rs==6'h31)
+            else if ((dadd || dmul || fmath || cvtlf || exact_float || cvtdf) && word[32:31]==1 && rs==6'h31)
                 nzvc <= {wbus[15],~|wbus[14:7],2'b00};
             // MNEGF/D use CCOP1 on the first longword and clear C.
             else if (float_move && ir[1] && word[32:31]==1 && rs==6'h31)

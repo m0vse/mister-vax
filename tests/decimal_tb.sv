@@ -1475,8 +1475,8 @@ module decimal_tb;
             end
         end
     endtask
-    // FLOAT.MIC pp.317–330. Each vector exercises both forms and destinations.
-    task dadd_case(input [7:0] op, input [63:0] a,b,result,input bit mem);
+    // FLOAT.MIC pp.317–342. Each vector exercises both forms and destinations.
+    task double_case(input [7:0] op, input [63:0] a,b,result,input bit mem);
         integer writes;
         begin
             reset=1; tick(); reset=0; writes=0;
@@ -1490,10 +1490,10 @@ module decimal_tb;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf;
             for(n=0;n<350 && address!=='h310;n=n+1) begin
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
-                    $fatal(1,"D add/sub at %h",address);
+                    $fatal(1,"D arithmetic at %h",address);
                 if(memory_ready && memory_write) begin
                     if(!mem || memory_address!==(op[0]?80:72)+4*writes || lanes!==15)
-                        $fatal(1,"D add/sub write at %h to %h",address,memory_address);
+                        $fatal(1,"D arithmetic write at %h to %h",address,memory_address);
                     writes=writes+1;
                 end
                 tick();
@@ -1513,8 +1513,33 @@ module decimal_tb;
 
     task dadd_pair(input [63:0] a,b,sum,difference);
         for(integer op='h60;op<='h63;op=op+1) begin
-            dadd_case(op,a,b,op[1]?difference:sum,1);
-            dadd_case(op,a,b,op[1]?difference:sum,0);
+            double_case(op,a,b,op[1]?difference:sum,1);
+            double_case(op,a,b,op[1]?difference:sum,0);
+        end
+    endtask
+
+    // Pack the VAX D format from most significant to least significant
+    // 16-bit words. The test oracle uses an exact 112-bit unsigned product.
+    function automatic [63:0] pack_d(input bit sign,input [7:0] exp,input [54:0] f);
+        pack_d={f[15:0],f[31:16],f[47:32],sign,exp,f[54:48]};
+    endfunction
+
+    task dmul_pair(input [63:0] a,b,result);
+        for(integer op='h64;op<='h65;op=op+1) begin
+            double_case(op,a,b,result,0);
+            double_case(op,a,b,result,1);
+        end
+    endtask
+
+    task dmul_fraction(input [54:0] a,b,input bit sa,sb);
+        reg [111:0] product;
+        reg [56:0] rounded;
+        begin
+            product={1'b1,a}*{1'b1,b};
+            rounded=product[111] ? {1'b0,product[111:56]}+product[55] :
+                                   {1'b0,product[110:55]}+product[54];
+            dmul_pair(pack_d(sa,129,a),pack_d(sb,129,b),
+                      pack_d(sa^sb,129+product[111]+rounded[56],rounded[54:0]));
         end
     endtask
 
@@ -1555,6 +1580,21 @@ module decimal_tb;
 
 
     initial begin
+        dmul_pair(0,'hc080,0);
+        dmul_pair('h4080,0,0);
+        dmul_pair('h4100,'h4140,'h41c0);
+        dmul_pair('h0080,'h4080,'h0080);
+        dmul_pair('h7f80,'hc080,'hff80);
+        // Exact, halfway, and near-maximal partial products.
+        dmul_fraction(0,0,0,0);
+        dmul_fraction(1,1,1,1);
+        dmul_fraction(1,55'h40000000000000,0,1);
+        dmul_fraction('1,'1,0,0);
+        dmul_fraction('1,1,1,0);
+        for(integer j=0;j<32;j=j+1)
+            dmul_fraction(55'h3985c7a034e03*j,55'h6623a7201ba75*j,j[0],j[1]);
+        $display("PASS MULD2/3 168 register and memory products with rounding and cross carries");
+
         // 1.0 and its next two representable D values. The least significant
         // fraction bit is bit 48 in VAX word order. A high-half tie must
         // compare the low half unsigned and account for both signs.

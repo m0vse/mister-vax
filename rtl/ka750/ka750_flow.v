@@ -320,12 +320,14 @@ module ka750_flow #(
                     alkc <= |wbus;
                 else if (word[77:76]==0 && word[57:48]==10'h030)
                     alkc <= alu_r < mbus;
-                else if (word[77:76]==0 && (op==6'h2e || op==6'h22)) begin
-                    if (word[57:48]==10'h090)
-                        alkc <= mbus[31]==q[31] ? q[31] : !wbus[31];
-                    else if (word[57:48]==10'h080)
-                        alkc <= mbus < q;
-                end
+                // FLOAT.MIC pp.341–342. The cross products accumulate
+                // through M+Q and D+R+ALKC before the final high word.
+                else if (word[77:76]==0 && word[57:48]==10'h090)
+                    alkc <= mbus[31]==q[31] ? q[31] : !wbus[31];
+                else if (add_alkc && !word[53])
+                    alkc <= d[31]==alu_r[31] ? d[31] : !wbus[31];
+                else if (word[77:76]==0 && (op==6'h2e || op==6'h22) && word[57:48]==10'h080)
+                    alkc <= mbus < q;
                 if (!read_aluf) arithmetic_loop <= fast || divfast;
                 if (divfast) begin
                     if (div_setup) alus[1] <= rem1[32];
