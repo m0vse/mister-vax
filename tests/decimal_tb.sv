@@ -1342,8 +1342,8 @@ module decimal_tb;
     endfunction
 
     // Decimal reference using binary arithmetic, independent of the BCD ALU.
-    function automatic [127:0] ap_bytes(input signed [127:0] value, input integer len);
-        reg [127:0] magnitude;
+    function automatic [127:0] ap_bytes(input signed [255:0] value, input integer len);
+        reg [255:0] magnitude;
         integer k;
         begin
             ap_bytes={16{8'ha5}};
@@ -1359,8 +1359,9 @@ module decimal_tb;
 
     task automatic ap_case(input [7:0] op, input signed [127:0] a,b,
                            input [7:0] la,lb,ld);
-        reg [127:0] left, right, dest, actual, magnitude, limit;
-        reg signed [127:0] result;
+        reg [127:0] left, right, dest, actual;
+        reg [255:0] magnitude, limit;
+        reg signed [255:0] result;
         reg [3:0] flags;
         reg invalid;
         integer k, writes;
@@ -1378,7 +1379,7 @@ module decimal_tb;
             for(k=48;k<52;k=k+1) ram[k]='ha5a5a5a5;
             for(k=24;k<30;k=k+1) cpu.scratch[k]='h55550000+k;
             cpu.scratch[30]=64;cpu.scratch[31]=128;cpu.scratch[32]=192;
-            result=op[1] ? b-a : b+a;
+            result=op==8'h25 ? b*a : op[1] ? b-a : b+a;
             magnitude=result<0 ? -result : result;
             limit=1;
             for(k=0;k<ld;k=k+1) limit=limit*10;
@@ -1386,26 +1387,26 @@ module decimal_tb;
             dest=ap_bytes(result,ld>31 ? 0 : ld);
             writes=0;
             enter('h81e);tick();enter('h817);cpu.nzvc=15;
-            for(n=0;n<640 && address!==(invalid ? 'hff8 : 'h310);n=n+1) begin
-                if(unsupported || !cpu.present || parity_error) $fatal(1,"ADDP/SUBP %h at %h",op,address);
+            for(n=0;n<3000 && address!==(invalid ? 'hff8 : 'h310);n=n+1) begin
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"packed arithmetic %h at %h",op,address);
                 if(memory_ready && memory_write) begin
                     writes=writes+1;
                     if(memory_address<(op[0]?192:128) || memory_address>=(op[0]?208:144))
-                        $fatal(1,"ADDP/SUBP write outside destination %h",memory_address);
+                        $fatal(1,"packed arithmetic write outside destination %h",memory_address);
                 end
                 tick();
             end
             actual=op[0] ? {ram[51],ram[50],ram[49],ram[48]} : {ram[35],ram[34],ram[33],ram[32]};
             if(invalid) begin
-                if(address!=='hff8 || writes!=0 || cpu.fpd!==0) $fatal(1,"ADDP/SUBP invalid length %h",op);
+                if(address!=='hff8 || writes!=0 || cpu.fpd!==0) $fatal(1,"packed arithmetic invalid length %h",op);
                 for(k=24;k<30;k=k+1)
-                    if(cpu.scratch[k]!==('h55550000+k)) $fatal(1,"ADDP/SUBP register changed on fault");
+                    if(cpu.scratch[k]!==('h55550000+k)) $fatal(1,"packed arithmetic register changed on fault");
             end else if(address!=='h310 || pc!==(op[0]?13:11) || cpu.fpd!==0 || cpu.nzvc!==flags ||
                 cpu.scratch[24]!==0 || cpu.scratch[25]!==64 || cpu.scratch[26]!==0 || cpu.scratch[27]!==128 ||
                 cpu.scratch[28]!==(op[0]?0:'h5555001c) || cpu.scratch[29]!==(op[0]?192:'h5555001d) ||
                 {ram[19],ram[18],ram[17],ram[16]}!==left || actual!==dest ||
                 (op[0] && {ram[35],ram[34],ram[33],ram[32]}!==right))
-                $fatal(1,"ADDP/SUBP %h %d %d lengths %d %d %d at %h got %h CC %h expected %h CC %h",
+                $fatal(1,"packed arithmetic %h %d %d lengths %d %d %d at %h got %h CC %h expected %h CC %h",
                     op,a,b,la,lb,ld,address,actual,cpu.nzvc,dest,flags);
         end
     endtask
@@ -1865,6 +1866,30 @@ module decimal_tb;
 
 
     initial begin
+        ap_case('h25,123,456,3,3,6);
+        ap_case('h25,123456789,-987654321,9,9,18);
+        ap_case('h25,-123456789,-987654321,9,9,17);
+        ap_case('h25,128'sd9999999999999999999999999999999,128'sd9999999999999999999999999999999,31,31,31);
+        ap_case('h25,128'sd1234567890123456789012345678901,-128'sd9876543210987654321098765432109,31,31,31);
+        ap_case('h25,128'sd10000000000000000,128'sd1000000000000000,17,16,31);
+        // Overflow above all four accumulator longwords, with and without
+        // a nonzero low product. Keep 62 decimal digits in the reference.
+        ap_case('h25,128'sd1000000000000000000000000000000,-100,31,3,31);
+        ap_case('h25,128'sd1000000000000000000000000000001,100,31,3,31);
+        ap_case('h25,-128'sd10000000000000001,128'sd10000000000000001,17,17,31);
+        ap_case('h25,0,-1,0,1,0);
+        ap_case('h25,-10,10,2,2,2);
+        ap_case('h25,-1,0,1,31,31);
+        ap_case('h25,0,0,32,1,1);
+        ap_case('h25,0,0,1,32,1);
+        ap_case('h25,0,0,1,1,32);
+        for(integer len=0;len<=31;len=len+1) begin
+            ap_case('h25,-1234567,7654321,7,7,len);
+            ap_case('h25,-128'sd1234567890123456789012345678901,1,31,1,len);
+            ap_case('h25,1,-128'sd1234567890123456789012345678901,1,31,len);
+            ap_case('h25,0,0,len,len,len);
+        end
+        $display("PASS MULP 140 products and three invalid lengths");
         for(integer op=32;op<36;op=op+1) begin
             for(integer sa=-1;sa<=1;sa=sa+2)
                 for(integer sb=-1;sb<=1;sb=sb+2) begin

@@ -69,7 +69,7 @@ module ka750_literal(
             6'h1a: shifter = {mbus[24:9],1'b0,rbus[7:0],mbus[31:25]};
             6'h05: shifter = mm[{1'b0,position} +: 32];
             6'h07: shifter = field_pair[{1'b0,field_length[4:0]} +: 32];
-            6'h08: shifter = {mbus[27:0],scratch_r[31:28]};
+            6'h08: shifter = {mbus[27:0],rbus[31:28]};
             6'h09: shifter = {mbus[3:0],scratch_r[31:4]};
             // DEFIN.MIC XZ.PTX, XZ.VPN and RL.MM.PTE.
             6'h0c: shifter = {9'b0,mbus[29:7]};
@@ -247,7 +247,7 @@ module ka750_literal(
             driven = 1; wbus = mbus | rbus;
         end else if (format_code == 0 && word[57:48] == 10'h01a) begin
             driven = 1; wbus = mr_sum >> 1;
-        end else if (format_code == 0 && word[57:48] == 10'h020) begin
+        end else if (format_code == 0 && word[57:50] == 8'h08) begin
             driven = 1; wbus = mbus & rbus;
         end else if (format_code == 0 && word[57:48] == 10'h190) begin
             driven = 1; wbus = xm + q;
@@ -361,6 +361,8 @@ module ka750_literal(
                 8'h40: begin driven = 1; wbus = mbus - shifter; end
                 8'h44: begin driven = 1; wbus = mbus + shifter; end
                 8'h4e: begin driven = 1; wbus = mbus & ~shifter; end
+                // DECIMAL.MIC p.676. Double the isolated leading digit.
+                8'h4b: begin driven = 1; wbus = (mbus & shifter) << 1; end
                 8'h48: begin driven = 1; wbus = mbus & shifter; end
                 8'h49: begin driven = 1; wbus = mbus | shifter; end
                 8'h4d: begin driven = 1; wbus = mbus ^ shifter; end

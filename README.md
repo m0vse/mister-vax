@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 238 entries. For every accepted opcode, `make test`
+specifier found 239 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -259,15 +259,23 @@ MOVP (DECIMAL.MIC pp.628–630) has six three-digit memory cases covering
 preferred and alternate signs, negative zero normalization, carry preservation,
 R0–R3 and neighboring bytes. Other lengths and fault restart remain unverified.
 
-The 10 remaining single-byte opcodes at this checkpoint are listed
+The 9 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 4 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
-08–09 24–26
+08–09 24 26
 54–55 74–75
 F8
 ```
+
+MULP (DECIMAL.MIC pp.666–677, 788–789, 810, 813) converts each
+eight-digit multiplier chunk to binary and accumulates packed partial
+products by doubling and adding. The test bench uses a 256-bit binary
+reference to check 140 products, including 31-by-31-digit multiplication,
+overflow beyond the accumulator and every destination length. It also
+checks three invalid lengths. These cases use register-deferred addresses
+with decimal overflow traps disabled.
 
 ADDP4, SUBP4, ADDP6 and SUBP6 share the DECIMAL.MIC routines
 on pp.640–641, 649–662 and 801–809. CI compares 472 signed results
