@@ -153,6 +153,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire cvtdf = ir==8'h76;
     wire cvtfd = ir==8'h56;
     wire cmpd = ir==8'h71;
+    // FLOAT.MIC pp.292–294,429–430. SUBF flips the first sign before
+    // fetching operand two and uses a separate zero/reserved check.
+    wire fadd = ir[7:2]==6'h10;
     wire cmpf = ir==8'h51;
     wire float_test = ir==8'h53 || ir==8'h73;
     wire movd = ir==8'h70 || ir==8'h72;
@@ -231,7 +234,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !chmx && !change_psw && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !chmx && !change_psw && !(fadd && ir[1]) && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -312,7 +315,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                   register_operand && (!cmpd || stream[3:0]<14));
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
-                               (((stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
+                               ((stream[7:2]==6'h10 || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (mode_offset==13 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
@@ -333,6 +336,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:1]==7'h7a && (mode_offset==13 || write1_mode))) :
                       irdx ? (float_integer && (ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
                                        (mode_offset==8 && stream[3:0]!=15))) ||
+                             (fadd && (ird_count==1 || (ir[0] ? float_source : write1_mode))) ||
                              cmpd || (cmpf && (ird_count==1 || float_source)) ||
                              (probe_op && (ird_count==1 || mov_source)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || mode_offset==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
@@ -367,6 +371,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                           (mode_offset!=8 || stream[3:0]!=15) :
                       exact_float && but_code==6 ? (write1_mode && (!ir[5] || mode_offset!=0 || stream[3:0]<14)) :
                       float_integer && but_code==6 ? write1_mode :
+                      fadd && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
                       cmpd && but_code==6 ? float_source :
                       probe_op && but_code==6 ? address_mode :
                       divide && ir[0] && but_code==6 ? (ird_count==0 ? mov_source : write1_mode) :
@@ -429,6 +434,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               cvtdf ? (ird_count==0 ? {7'h15,mode_offset} : 11'h341) :
                               cvtfd ? (ird_count==0 ? 11'h01f : 11'h0ad) :
                               cmpd ? (ird_count==0 ? 11'h331 : 11'h335) :
+                              fadd ? (ird_count==1 ? (ir[1] ? 11'h351 : 11'h088) : ir[1] ? (ir[0] ? 11'h349 : 11'h345) :
+                                      {ir[0] ? 7'h16 : 7'h11,mode_offset}) :
                               cmpf ? (ird_count==0 ? {7'h16,mode_offset} : 11'h0a6) :
                               float_test ? (ir[5] ? 11'h32d : 11'h329) :
                               float_move ? (movd ? (ir[1] ? 11'h062 : 11'h060) :
@@ -514,7 +521,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            reserved_op ? 11'h3b0 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
                            (stream[7:2]==6'h1c || stream[7:2]==6'h1a || stream[7:0]==8'h76) ? {7'h18,mode_offset} :
-                           (stream[7:2]==6'h14 || stream[7:2]==6'h12 || stream[7:0]==8'h56) ? {7'h16,mode_offset} :
+                           (stream[7:2]==6'h10 || stream[7:2]==6'h14 || stream[7:2]==6'h12 || stream[7:0]==8'h56) ? {7'h16,mode_offset} :
                            stream[7:0]==8'h7d ? {7'h17,mode_offset} :
                            address_op ? {7'h12,mode_offset} :
                            conditional ? {8'h0b,mode_offset[2:0]} :
@@ -1215,7 +1222,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // FLOAT.MIC pp.262–264. CCOP2 uses the first word and preserves C.
             else if (cvtfd && word[32:31]==1 && rs==6'h31)
                 nzvc <= {wbus[15],~|wbus,2'b00};
-            else if ((cvtlf || exact_float || cvtdf) && word[32:31]==1 && rs==6'h31)
+            else if ((fadd || cvtlf || exact_float || cvtdf) && word[32:31]==1 && rs==6'h31)
                 nzvc <= {wbus[15],~|wbus[14:7],2'b00};
             // MNEGF/D use CCOP1 on the first longword and clear C.
             else if (float_move && ir[1] && word[32:31]==1 && rs==6'h31)

@@ -429,6 +429,41 @@ module decimal_tb;
                 $fatal(1,"CMPD %h %h uPC %h PC %h flags %h expected %h",a,b,address,pc,cpu.nzvc,expected);
         end
     endtask
+    // FLOAT.MIC pp.290–309. R2,R4[,R6] or (R2),(R4)[,(R6)].
+    task float_add(input [7:0] opcode,input [31:0] a,b,result,
+                   input bit mem=0,input [13:0] stop_at='h310,input bit fu=0);
+        reg [31:0] expected_b,expected_dst;
+        integer writes;
+        begin
+            reset=1; tick(); reset=0; writes=0;
+            ram[0]='h44440000;
+            ram[1]={opcode[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mem ? 16'h6462 : 16'h5452,opcode};
+            ram[2]=0; ram[16]=a; ram[17]=b; ram[18]='hdeadbeef;
+            cpu.scratch[26]=mem ? 64 : a;
+            cpu.scratch[28]=mem ? 68 : b;
+            cpu.scratch[30]=mem ? 72 : 'hdeadbeef;
+            enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
+            for(n=0;n<200 && address!==stop_at;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"F %h at %h",opcode,address);
+                if(memory_ready && memory_write) begin
+                    writes=writes+1;
+                    if(memory_address!==(opcode[0] ? 72 : 68) || lanes!==15)
+                        $fatal(1,"F %h unexpected write %h lanes %b",opcode,memory_address,lanes);
+                end
+                tick();
+            end
+            expected_b=opcode[0] || stop_at!='h310 ? b : result;
+            expected_dst=opcode[0] && stop_at=='h310 ? result : 'hdeadbeef;
+            if(address!==stop_at || writes!=(mem && stop_at=='h310) ||
+               cpu.scratch[26]!==(mem ? 64 : a) || cpu.scratch[28]!==(mem ? 68 : expected_b) ||
+               cpu.scratch[30]!==(mem ? 72 : expected_dst) || ram[16]!==a ||
+               ram[17]!==(mem ? expected_b : b) || ram[18]!==(mem ? expected_dst : 32'hdeadbeef) ||
+               (stop_at=='h310 && (pc!==9+opcode[0] || cpu.nzvc!=={result[15],~|result,2'b0})))
+                $fatal(1,"F %h %h %h expected %h R4 %h R6 %h mem %h %h flags %h PC %h uPC %h",
+                       opcode,a,b,result,cpu.scratch[28],cpu.scratch[30],ram[17],ram[18],cpu.nzvc,pc,address);
+        end
+    endtask
     task compare_float(input [31:0] a,b,input [3:0] expected,input bit fault=0);
         begin
             reset=1; tick(); reset=0;
@@ -1118,6 +1153,28 @@ module decimal_tb;
         end
     endtask
     initial begin
+        for(integer j=0;j<4;j=j+1) begin
+            for(integer m=0;m<=1;m=m+1) begin
+                float_add('h40+j,'h4080,'h4080,j[1] ? 0 : 'h4100,m);
+                float_add('h40+j,'h4080,'h4100,j[1] ? 'h4080 : 'h4140,m);
+                float_add('h40+j,'h4100,'h4080,j[1] ? 'hc080 : 'h4140,m);
+                float_add('h40+j,'hc080,'h4080,j[1] ? 'h4100 : 0,m);
+                float_add('h40+j,'h12340020,'hc080,'hc080,m);
+                float_add('h40+j,'h4080,'h12340020,j[1] ? 'hc080 : 'h4080,m);
+                float_add('h40+j,'h8000,'h4080,0,m,'hff8);
+                float_add('h40+j,'h4080,'h8000,0,m,'hff8);
+                float_add('h40+j,j[1] ? 'hffff_ffff : 'hffff_7fff,'hffff_7fff,0,m,'hffb);
+                float_add('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m);
+                float_add('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m,'hffd,1);
+            end
+        end
+        // Wide exponent gap, below half an ULP, exact tie, rounding carry.
+        float_add('h40,'h53a36b9d,'h6d5baa4e,'h53a36b9d);
+        float_add('h40,'hffff347f,'h4080,'h4080);
+        float_add('h41,'h3480,'h4080,'h00014080);
+        float_add('h41,'h3480,'hffff40ff,'h4100);
+        float_add('h43,'h4080,'h00014080,'h3500);
+        $display("PASS ADDF2/3 and SUBF2/3 sign, alignment, rounding, dirty zero and faults");
         probe_range(0,0,0,2,2,0,1,2);
         probe_range(0,3,0,4,2,1,1,2);
         probe_range(0,0,3,2,4,1,0,1);

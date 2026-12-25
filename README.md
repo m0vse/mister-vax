@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 210 entries. For every accepted opcode, `make test`
+specifier found 214 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -241,13 +241,13 @@ dispatch after an exception also qualifies. The disk run alone observed
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 38 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 22 are F/D floating-point operations. Extended
+The 34 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 18 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 34–37
-40–47 4F 54–55 60–67 6F 74–75
+44–47 4F 54–55 60–67 6F 74–75
 F8–F9
 ```
 
@@ -923,6 +923,14 @@ the source. Tests exercise both register and memory operands, half
 ties, dirty zero, reserved operands, preservation of upper register
 bytes, signed boundaries and NZVC on overflow. Integer overflow traps
 with IV enabled remain unverified.
+
+ADDF2, ADDF3, SUBF2 and SUBF3 share the F-floating alignment and
+normalization routines (FLOAT.MIC pp.290–309,429–430). SUBF checks
+zero and reserved operands after flipping the sign of the first operand.
+Tests exercise register and register-deferred operands, both exponent
+orders, cancellation, rounding across an exponent boundary, and NZVC.
+Reserved operands, overflow and enabled underflow are checked at fault
+entry, before any destination write. Disabled underflow returns zero.
 
 CVTDF uses GETFPF (KA750 TD fig.2-97) and FPACK to round the
 D-floating operand to F (CMT098 pp.287–288,384,426). The register

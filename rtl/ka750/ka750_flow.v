@@ -148,7 +148,11 @@ module ka750_flow #(
             // CMT098 p.240. ASHL dispatches on the signed low byte.
             // CMT098 pp.443–445. The preceding signed ALU test
             // qualifies the position independently of a crossing field.
-            6'h21: branch_mask[1:0] = word[57:48]==10'h3a4 ? {alus[1],q[top_bit]} :
+            // FLOAT.MIC p.305. The normalized exponent is a signed
+            // word. Both zero and negative results enter FP.TESTPSL.
+            6'h21: branch_mask[1:0] = word[57:48]==10'h110 && word[63:58]==6'h20 ?
+                    {wbus[15],~|wbus[15:0]} :
+                    word[57:48]==10'h3a4 ? {alus[1],q[top_bit]} :
                     word[57:48]==10'h025 ?
                     {alus[1],wbus[31]} : alus;
             6'h36: if (word[57:48]==10'h39c)

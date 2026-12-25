@@ -341,6 +341,8 @@ module ka750_literal(
                 8'hc9: begin driven = 1; wbus = d | shifter; end
                 8'hc7: begin driven = 1; wbus = (d + shifter) << 1; end
                 8'hc4: begin driven = 1; wbus = d + shifter; end
+                // FLOAT.MIC p.300. Test 31 minus the exponent gap.
+                8'hcc: begin driven = 1; wbus = shifter - d; end
                 8'hc0: begin driven = 1; wbus = d - shifter; end
                 8'h40: begin driven = 1; wbus = mbus - shifter; end
                 8'h44: begin driven = 1; wbus = mbus + shifter; end
