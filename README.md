@@ -459,6 +459,9 @@ This extends the serial startup test through the second directory segment
 (blocks 8 and 9). It checks the guest's PCSLOD.EXE lookup, all 39 reads
 starting at block 174, every byte at 0200–4FFF, JMP (R5), the loader's
 BRW to 06C8 and the first filename and buffer address on the stack.
+PCSLOD uses JSB (CMT098 p.479) to call the ROM reader. The bench
+checks the repeated directory reads and all 11,264 bytes of PCS750.BIN
+(blocks 152–173) loaded at 08EE. It stops at 4CEE before MTPR to IPL.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
@@ -466,8 +469,8 @@ The arithmetic tests cover register ASHL for every signed byte count
 (CMT098 pp.223, 240–241), memory EXTZV within a single physical longword
 (pp.440–443), JMP (p.460) and the common PUSHAB/W/L stack write (p.212).
 EXTZV still needs the separate zero-width, full-width and crossing paths.
-The file test stops before the loader reads PCS750.BIN or patches the
-control store. It does not establish a BOOT58 prompt.
+The file test does not yet cover programming the patch control store
+or reaching the BOOT58 prompt.
 
 EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations
 clear all six status flags. PUSHR and CALLG share the register scan and

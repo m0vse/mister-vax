@@ -10,12 +10,15 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     wire [31:0] sd_lba;
     integer sector_index=0, sectors=0;
     // The CON03 fixture has two directory segments followed by the
-    // 39-block PCSLOD.EXE extent. Keep the expected LBAs independent
+    // 39-block PCSLOD.EXE extent. The loader reads both segments again
+    // before loading the 22 blocks of PCS750.BIN. Keep the expected LBAs independent
     // of the guest's directory parser.
-    localparam BLOCKS=LOAD_PCS ? 43 : 2;
+    localparam BLOCKS=LOAD_PCS ? 69 : 2;
     localparam DIR_BYTES=LOAD_PCS ? 2048 : 1024;
     reg [7:0] sector_byte[0:BLOCKS*512-1];
-    wire [31:0] expected_lba=sectors<4 ? 6+sectors : 174+sectors-4;
+    wire [31:0] expected_lba=sectors<4 ? 6+sectors :
+                             sectors<43 ? 174+sectors-4 :
+                             sectors<47 ? 6+sectors-43 : 152+sectors-47;
     string tape_path;
     always @(posedge clk) begin
         if(sd_rd && !sd_ack) begin
@@ -78,7 +81,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if (!reset) begin
         cycles <= cycles+1;
         if ({tape_error,tape_irq,((sd_rd || tape_active) && sent<19)} !== 0) $fatal(1,"unexpected tape activity");
-        if (cycles>(LOAD_PCS ? 6500000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
+        if (cycles>(LOAD_PCS ? 9000000 : 3000000) || unsupported===1 || present !== 1 || (parity_error !== 0 && address !== 'h17fd))
             $fatal(1,"startup uPC %h PC %h cycles %d serial %d",address,pc,cycles,count);
         if (delay_count!=0) delay_count <= delay_count-1;
         if ((rd || wr) && !busy) begin
@@ -150,7 +153,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     always @(posedge clk) if(!reset) begin
         if ({framing,overrun,bad,lost} !== 0) $fatal(1,"serial framing or overrun");
         if(valid) begin
-            if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
+            if(LOAD_PCS && count==N) begin
+                if(data!==8'h40 || sectors!=43) $fatal(1,"PCSLOD TXDB %h",data);
+            end else if(count>=N || data!==EXPECTED[(N-1-count)*8+:8])
                 $fatal(1,"serial byte %d got %h at %h",count,data,address);
             count <= count+1;
         end
@@ -224,6 +229,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $fatal(1,"expected a 256 KiB TU58 cartridge");
             if(LOAD_PCS && ($fseek(fd,174*512,0)!=0 || $fread(sector_byte,fd,2048,19968)!=19968))
                 $fatal(1,"missing PCSLOD image");
+            if(LOAD_PCS && ($fseek(fd,6*512,0)!=0 || $fread(sector_byte,fd,43*512,2048)!=2048 ||
+                            $fseek(fd,152*512,0)!=0 || $fread(sector_byte,fd,47*512,11264)!=11264))
+                $fatal(1,"missing PCS750.BIN image");
             $fclose(fd);
         end else if(LOAD_PCS) $fatal(1,"CON03 tape required");
         else for(i=0;i<1024;i=i+1) sector_byte[i]=(i*29+i/256+7)&255;
@@ -332,8 +340,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                         $fatal(1,"directory byte %d",i);
                 $display("PASS CON03 directory search, PCSLOD.EXE at block 174");
                 while(!(pc=='h200 && dut.cpu.native && dut.cpu.available)) tick();
-                if(sectors!=BLOCKS || sector_index!=BLOCKS*512 ||
-                   sent!=5+14*BLOCKS || replies!=1+542*BLOCKS)
+                if(sectors!=43 || sector_index!=43*512 || sent!=5+14*43 || replies!=1+542*43)
                     $fatal(1,"PCSLOD transfer length %d sent %d received %d",sector_index,sent,replies);
                 for(i=0;i<19968;i=i+1)
                     if(ram[('h200+i)>>3][8*(i%8)+:8]!==sector_byte[2048+i])
@@ -347,6 +354,14 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                    ram['h1c8>>3]!==64'h00000df6ecd6648b)
                     $fatal(1,"PCSLOD stack %h %h SP %h",ram['h1c0>>3],ram['h1c8>>3],dut.cpu.scratch[38]);
                 $display("PASS PCSLOD pushes filename and PC-relative buffer address");
+                while(!(pc=='h4cee && dut.cpu.native && dut.cpu.available)) tick();
+                if(sectors!=BLOCKS || sector_index!=BLOCKS*512 || count!=N+1 ||
+                   sent!=5+14*BLOCKS || replies!=1+542*BLOCKS)
+                    $fatal(1,"PCS transfer length %d sent %d received %d",sector_index,sent,replies);
+                for(i=0;i<11264;i=i+1)
+                    if(ram[('h8ee+i)>>3][8*((i+6)%8)+:8]!==sector_byte[47*512+i])
+                        $fatal(1,"PCS750.BIN byte %d",i);
+                $display("PASS PCS750.BIN 11264 bytes at 08EE, PC 4CEE");
             end
             $finish;
         end

@@ -392,6 +392,11 @@ def start_program(u):
         0x739: u(0, but=4),
         0x2a0: u(0x775, 0x25, rot=0x16, alp=0x3e4, data=30 << 3),
         0x775: u(0x396, bus=0x10, spw=2, rot=0x1c, alp=0x3d0, size=2, data=30 << 3),
+        # JSB. Preserve the return PC before redirecting instruction fetch.
+        0x3a4: u(0x772, msrc=26, spw=2, rot=22, alp=0x124),
+        0x772: u(0x773, 0x24, msrc=18, alp=0x24, data=54<<3),
+        0x773: u(0x774, 0x25, msrc=20, data=30<<3, size=2, spw=2, alp=0x3c0, rot=28),
+        0x774: u(0x3f9, 0x2e, bus=0x18, size=2, alp=0x124, rot=22, but=4),
         0x396: u(0x722, 0x24, msrc=18, alp=0x24, data=0x36 << 3),
         # ASHL. Load PL from the count and save the input before
         # branching on the signed count and checking discarded sign bits.

@@ -80,7 +80,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     endfunction
     wire ashl = ir == 8'h78;
     wire extzv = ir == 8'hef;
-    wire jump = ir == 8'h17;
+    wire jump = ir[7:1] == 7'h0b; // JSB and JMP
     wire callg = ir == 8'hfa;
     // CMT098 p.212. PUSHA uses OS.ADD, then shares PUSH's longword store.
     function automatic is_pusha(input [7:0] opcode);
@@ -141,7 +141,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // register addresses. CALLG uses the same address modes twice.
     wire address_mode = mode_offset==5 || mode_offset==6 ||
                         (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15);
-    wire address_op = stream[7:0]==8'h17 || stream[7:0]==8'hfa ||
+    wire address_op = stream[7:1]==7'h0b || stream[7:0]==8'hfa ||
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((address_op && address_mode) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
@@ -167,7 +167,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] math_target = ir == 8'hd8 ? (use_q ? 11'h231 : 11'h22e) :
                                       ir[1] ? (use_q ? 11'h25b : 11'h251) :
                                       (use_q ? 11'h23d : 11'h237);
-    wire [10:0] next_operand = jump ? 11'h396 :
+    wire [10:0] next_operand = jump ? (ir[0] ? 11'h396 : 11'h3a4) :
                               ashl ? (ird_count==0 ? {7'h10,mode_offset} : 11'h092) :
                               extzv ? (ird_count==0 ? {7'h10,mode_offset} : 11'h20f) :
                               callg ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :

@@ -171,6 +171,25 @@ module arithmetic_tb;
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
         end
     endtask
+    task jsb_return;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]='h00006216; ram[2]=5; ram[3]=0; ram[4]=0;
+            cpu.scratch[26]=8; cpu.scratch[38]=20;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=11;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"JSB at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==8 || cpu.nzvc!==11 || cpu.scratch[38]!==20 ||
+               ram[4]!==6 || loads!=1 || stores!=1)
+                $fatal(1,"JSB PC %h SP %h stack %h flags %h",pc,cpu.scratch[38],ram[4],cpu.nzvc);
+        end
+    endtask
     task push_address(input [7:0] op);
         integer n;
         begin
@@ -280,6 +299,8 @@ module arithmetic_tb;
     integer i,j,k;
     reg [31:0] values[0:5];
     initial begin
+        jsb_return();
+        $display("PASS JSB (R2) and RSB through the stack");
         push_address('h9f); push_address('h3f); push_address('hdf);
         $display("PASS PUSHAB/W/L PC-relative address and longword stack write");
         for(i=-128;i<=127;i=i+1) begin
