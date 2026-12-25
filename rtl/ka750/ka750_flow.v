@@ -275,6 +275,13 @@ module ka750_flow #(
                 // nibble encodes the sign and is excluded from the zero test.
                 if (driven && word[77:76]==0 && word[32:25]==8'h06)
                     alus <= {wbus[3:0]==4'hb || wbus[3:0]==4'hd, ~|wbus[31:4]};
+                // FLOAT.MIC pp.372–373. Compare the sign/exponent first,
+                // then the unsigned trailing fraction when those tie.
+                else if (word[77:76]==0 && (word[57:48]==10'h2b0 || word[57:48]==10'h280) &&
+                         (word[32:25]==8'hc6 || word[32:25]==8'h86))
+                    // Signed and unsigned ordering differ exactly when
+                    // the two most significant bits disagree.
+                    alus <= signed_sub_cc ^ {(!word[31] && (q[31] ^ d[31])),1'b0};
                 else if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0 || word[57:48]==10'h3a4))
                     alus <= {wbus[31],equal_result};
                 else if (decimal_op && word[32:25]==8'h86)
@@ -343,9 +350,15 @@ module ka750_flow #(
                     q <= mul_size==0 ? {24'b0,incoming,q[7:2]} :
                          mul_size==1 ? {16'b0,incoming,q[15:2]} : {incoming,q[31:2]};
                 end else if (driven && word[77:76] != 3) begin
+                    // FLOAT.MIC p.373. Load the rotated index and saved
+                    // limit fractions together before unsigned comparison.
+                    if (word[77:76]==0 && word[57:48]==10'h3d7) begin
+                        d <= wbus;
+                        q <= rbus;
+                    end
                     // EDIV reads the low dividend from TEMP1 while
                     // zeroing TEMP0. On exceptions recover it and clear D.
-                    if (word[77:76]==0 && word[57:48]==10'h05c)
+                    else if (word[77:76]==0 && word[57:48]==10'h05c)
                         q <= {q[30:0],mbus[31]};
                     else if (word[77:76]==0 && word[57:48]==10'h3c7)
                         q <= rbus;

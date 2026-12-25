@@ -627,6 +627,23 @@ def start_program(u):
         0x625: u(0x1, 0x5, lit=1, msrc=8, rot=0x30, alp=0x124, size=3, data=8, but=2),
         0x626: u(0x1, 0x5, lit=1, msrc=8, rot=0x30, alp=0x124, size=3, data=4, but=2),
         0x627: u(0x1, 0x5, lit=1, msrc=8, rot=0x30, alp=0x124, size=3, but=2),
+        # FLOAT.MIC pp.325,371–373. ACBD and the low fraction comparison.
+        0x0a0: u(0x5c4, msrc=1, spw=2, rot=16, alp=0x370, size=3, data=0x28, but=0x2a, push=1),
+        0x0a1: u(0x190, msrc=2, spw=3, alp=0x3a4, size=3, data=0x1b0, but=6, push=1),
+        0x359: u(0x628, msrc=9, spw=3, rot=22, alp=0x3e4, size=3, data=8),
+        0x628: u(0x180, msrc=18, spw=2, rot=14, alp=0x370, size=1, data=0x40, but=6, push=1),
+        0x629: u(0x61c, msrc=9, rot=16, alp=0x370, size=3, but=0x2a, push=1),
+        0x62a: u(0x6f5, 0x2e, msrc=2, spw=2, rot=22, alp=0x124, size=3, data=0x188, push=1, misc=12, bus=26),
+        0x62b: u(0x6c8, 0x2e, msrc=3, spw=2, rot=22, alp=0x124, size=2, data=0x1e8, but=16, bus=26),
+        0x6c8: u(0x6ca, 0x6, alp=0x2b0, size=2, data=3, but=0x28),
+        0x6c9: u(0x6ca, 0x6, alp=0x280, size=2, data=3, but=0x28),
+        0x6ca: u(0x619, alp=0x364, size=3, data=3, but=0x2d),
+        0x6cb: u(0x62c, msrc=3, rot=14, alp=0x3d7, size=1, data=0x40, but=20),
+        0x62c: u(0x6ca, 0x6, alp=0x2b0, size=2, data=2),
+        0x62d: u(0x6ca, 0x6, alp=0x280, size=2, data=2),
+        0x62e: u(0x6ca, 0x6, alp=0x280, size=2, data=2, misc=1),
+        0x62f: u(0x6ca, 0x6, alp=0x2b0, size=2, data=2, misc=1),
+        0x6f5: u(0x1, 0x22, alp=0x364, size=3, but=2),
         # FLOAT.MIC pp.305–309,318,320,323,325,327–330 and OSR pp.1122–1123.
         # D add/subtract, fraction alignment, normalization and OS.DMOD.
         0x356: u(0xa8, alp=0x364, size=3, misc=9),

@@ -168,7 +168,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire cvtdf = ir==8'h76;
     wire cvtfd = ir==8'h56;
     // FLOAT.MIC pp.318,320,325. D arithmetic enters OS.DRED first.
+    wire acbd = ir==8'h6f;
     wire dadd = ir[7:2]==6'h18;
+    wire double_math = acbd || dadd;
+    wire decode_double_math = stream[7:0]==8'h6f || stream[7:2]==6'h18;
     wire cmpd = ir==8'h71;
     // FLOAT.MIC pp.292–294,429–430. SUBF flips the first sign before
     // fetching operand two and uses a separate zero/reserved check.
@@ -194,7 +197,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire index_op = ir==8'h0a;
     wire emul = ir==8'h7a;
     wire ashq = ir==8'h79;
-    wire quad = (float_integer && ir[5] && ird_count==0) || (exact_float && ir[5]) || cvtdf || cvtfd || dadd || cmpd || movd || ir==8'h73 || movq || clrq || ediv || emul || ashq;
+    wire quad = (float_integer && ir[5] && ird_count==0) || (exact_float && ir[5]) || cvtdf || cvtfd || double_math || cmpd || movd || ir==8'h73 || movq || clrq || ediv || emul || ashq;
     function automatic is_negate(input [7:0] opcode);
         is_negate = opcode==8'h8e || opcode==8'hae || opcode==8'hce;
     endfunction
@@ -262,7 +265,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !chmx && !change_psw && !subf && !dadd && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !movp && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !chmx && !change_psw && !subf && !double_math && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !movp && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -348,7 +351,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 OS.FRED and OS.DRED (pp.1114–1115,1119–1121).
     // OS.FRED and OS.DRED share the pointer and auto modes. Only
     // the final transfer and direct register increment use F/D width.
-    wire float_compare_source = (native ? stream[7:2]==6'h18 || stream[7:0]==8'h71 || stream[7:0]==8'h51 : dadd || cmpd || cmpf) &&
+    wire float_compare_source = (native ? decode_double_math || stream[7:0]==8'h71 || stream[7:0]==8'h51 : double_math || cmpd || cmpf) &&
                                 (mode_offset==1 || mode_offset==7 || mode_offset==9 || mode_offset==10 ||
                                  ((mode_offset==4 || mode_offset==11) &&
                                   (native ? stream[11:8] : stream[3:0])!=15));
@@ -358,7 +361,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                   register_operand && (!cmpd || stream[3:0]<14));
     wire recognized = defer_fetch ? 1'b1 : invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
-                               ((stream[7:2]==6'h18 || stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
+                               ((decode_double_math || stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==2 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
@@ -383,7 +386,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                        (mode_offset==8 && stream[3:0]!=15))) ||
                              (acbf && (ird_count==0 ? float_source : write1_mode)) ||
                              (fmath && (ird_count==1 || (ir[0] ? float_source : write1_mode))) ||
-                             dadd || cmpd || (cmpf && (ird_count==1 || float_source)) ||
+                             double_math || cmpd || (cmpf && (ird_count==1 || float_source)) ||
                              (probe_op && (ird_count==1 || mov_source || mode_offset==13)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) ||
                              // OS.QRED p.1116. Both displacement entries
                              // converge on the quadword read at 04E3.
@@ -420,7 +423,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       float_integer && but_code==6 ? write1_mode :
                       acbf && but_code==6 ? (ird_count==0 ? float_source : write1_mode) :
                       fmath && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
-                      dadd && but_code==6 ? mode_offset==8 || (register_operand && stream[3:0]<14) :
+                      double_math && but_code==6 ? (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14) :
                       cmpd && but_code==6 ? float_source :
                       probe_op && but_code==6 ? address_mode || mode_offset==13 :
                       divide && !ir[0] && but_code==6 ? register_operand || modify_mode :
@@ -498,6 +501,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               // FLOAT.MIC pp.287,426. OS.WRT2 saves the low fraction in Q.
                               cvtdf ? (ird_count==0 ? {7'h15,mode_offset} : 11'h341) :
                               cvtfd ? (ird_count==0 ? 11'h01f : 11'h0ad) :
+                              // The third operand returns from OS.DMOD to 00A2 via the stack.
+                              acbd ? (ird_count==0 ? 11'h359 : 11'h0a0) :
                               dadd ? (ird_count==1 ? 11'h0a2 :
                                       ir[1] ? (ir[0] ? 11'h357 : 11'h356) :
                                               (ir[0] ? 11'h0b4 : 11'h0a8)) :
@@ -600,7 +605,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0]==8'hfc ? 11'h2c8 :
                            reserved_op ? 11'h3b0 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
-                           (stream[7:2]==6'h18 || stream[7:2]==6'h1c || stream[7:2]==6'h1a || stream[7:0]==8'h76) ? {7'h18,mode_offset} :
+                           (decode_double_math || stream[7:2]==6'h1c || stream[7:2]==6'h1a || stream[7:0]==8'h76) ? {7'h18,mode_offset} :
                            (stream[7:0]==8'h4f || float_math(stream[7:0]) || stream[7:2]==6'h14 || stream[7:2]==6'h12 || stream[7:0]==8'h56) ? {7'h16,mode_offset} :
                            stream[7:0]==8'h7d ? {7'h17,mode_offset} :
                            address_op ? {7'h12,mode_offset} :

@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 225 entries. For every accepted opcode, `make test`
+specifier found 226 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -259,13 +259,13 @@ MOVP (DECIMAL.MIC pp.628–630) has six three-digit memory cases covering
 preferred and alternate signs, negative zero normalization, carry preservation,
 R0–R3 and neighboring bytes. Other lengths and fault restart remain unverified.
 
-The 23 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 9 are F/D floating-point operations. Extended
+The 22 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 8 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–09 20–26 35–37
-54–55 64–67 6F 74–75
+54–55 64–67 74–75
 F8–F9
 ```
 
@@ -282,6 +282,12 @@ cases check both halves of register and memory results, condition codes,
 operand preservation and the two longword writes. They cover cancellation,
 rounding, exponent differences and borrow propagation. Floating exceptions,
 restart and other destination modes still need separate tests.
+
+ACBD (FLOAT.MIC pp.325,371–373) shares the D adder and ACBF branch
+exit. If the signed high halves compare equal, microcode compares the
+rotated low fractions as unsigned values. Tests exercise register and
+memory operands, both increment signs, zero, backward displacement,
+carry preservation and reserved operands in all three positions.
 
 ACBF (FLOAT.MIC pp.367–370) uses the F-floating adder and Q/D signed
 comparison. The decimal bench covers positive and negative steps,
@@ -791,7 +797,8 @@ disk copy and the recovered control words with supplemental CRC restart
 logic. The public CI tests exercise the relevant instruction paths
 independently of VMS. With idle time accelerated, entering the date and
 selecting DUA1: mounted the read-only VAXVMS047A distribution and
-reached both cluster setup questions. Two earlier DCL warnings about
+answered both cluster setup questions with N. The installer then
+reported `Restoring library saveset.` Two earlier DCL warnings about
 directory syntax and parameter delimiters remain unresolved. With a
 different bootstrap and clock, SIMH's 750 model reached the first
 cluster question on a separate copy without those warnings.

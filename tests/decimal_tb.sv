@@ -1518,7 +1518,69 @@ module decimal_tb;
         end
     endtask
 
+    task acbd_case(input [63:0] lim,step,idx,result,input bit taken,
+                   input bit mem=0,carry=1,input [15:0] displacement=4,input bit fault=0);
+        reg [13:0] stop_at;
+        integer writes;
+        begin
+            reset=1; tick(); reset=0; writes=0; stop_at=fault ? 'hff8 : 'h310;
+            ram[0]='h44440000; ram[1]=mem ? 'h6664626f : 'h5654526f;
+            ram[2]={16'b0,displacement}; ram[3]=0; ram[4]=0;
+            {ram[17],ram[16]}=lim; {ram[19],ram[18]}=step; {ram[21],ram[20]}=idx;
+            {cpu.scratch[27],cpu.scratch[26]}=mem ? 64 : lim;
+            {cpu.scratch[29],cpu.scratch[28]}=mem ? 72 : step;
+            {cpu.scratch[31],cpu.scratch[30]}=mem ? 80 : idx;
+            enter('h81e); tick(); enter('h817); cpu.nzvc={3'b111,carry};
+            for(n=0;n<350 && address!==stop_at;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"ACBD at %h",address);
+                if(memory_ready && memory_write) begin
+                    if(fault || !mem || memory_address!==80+4*writes || lanes!==15) $fatal(1,"ACBD write %h",memory_address);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if(address!==stop_at || writes!==(mem && !fault ? 2 : 0) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==(mem ? 64 : lim) ||
+               {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 72 : step) ||
+               {cpu.scratch[31],cpu.scratch[30]}!==(mem ? 80 : fault ? idx : result) ||
+               {ram[17],ram[16]}!==lim || {ram[19],ram[18]}!==step ||
+               {ram[21],ram[20]}!==(mem && !fault ? result : idx) ||
+               (!fault && (pc!==12+(taken ? {{16{displacement[15]}},displacement} : 0) ||
+               cpu.nzvc!=={result[15],~|result,1'b0,carry})))
+                $fatal(1,"ACBD expected %h R6 %h memory %h flags %h PC %h",result,
+                       {cpu.scratch[31],cpu.scratch[30]},{ram[21],ram[20]},cpu.nzvc,pc);
+        end
+    endtask
+
+
     initial begin
+        // 1.0 and its next two representable D values. The least significant
+        // fraction bit is bit 48 in VAX word order. A high-half tie must
+        // compare the low half unsigned and account for both signs.
+        for(integer m=0;m<2;m=m+1) begin
+            for(integer c=0;c<2;c=c+1) begin
+                acbd_case('h4140,'h4080,'h4080,'h4100,1,m,c,16'hfff6);
+                acbd_case('h4080,'h4080,'h4080,'h4100,0,m,c);
+                acbd_case('h4100,'hc080,'h4140,'h4100,1,m,c);
+                acbd_case('h4140,'hc080,'h4140,'h4100,0,m,c);
+                acbd_case(0,'h4080,'hc080,0,1,m,c);
+                acbd_case('hc080,'hc080,'h4080,0,1,m,c);
+                acbd_case('h4080,0,'h4080,'h4080,1,m,c);
+                acbd_case('h4080,'h2500,'h4080,64'h0001_0000_0000_4080,0,m,c);
+                acbd_case(64'h0001_0000_0000_4080,'h2500,'h4080,64'h0001_0000_0000_4080,1,m,c);
+                acbd_case(64'h0002_0000_0000_4080,'h2500,'h4080,64'h0001_0000_0000_4080,1,m,c);
+                acbd_case('hc080,'ha500,'hc080,64'h0001_0000_0000_c080,0,m,c);
+                acbd_case(64'h0002_0000_0000_c080,'ha500,'hc080,64'h0001_0000_0000_c080,1,m,c);
+                acbd_case(64'h0002_0000_0000_c080,'h2500,64'h0002_0000_0000_c080,64'h0001_0000_0000_c080,0,m,c);
+                acbd_case(64'h0002_0000_0000_4080,'ha500,64'h0002_0000_0000_4080,64'h0001_0000_0000_4080,0,m,c);
+                acbd_case(64'h0000_8000_0000_4080,0,64'h0000_7fff_0000_4080,64'h0000_7fff_0000_4080,1,m,c);
+            end
+            acbd_case('h8000,'h4080,'h4080,0,0,m,0,4,1);
+            acbd_case('h4080,'h8000,'h4080,0,0,m,0,4,1);
+            acbd_case('h4080,'h4080,'h8000,0,0,m,0,4,1);
+        end
+        $display("PASS ACBD 60 signed and low-fraction comparisons, 6 reserved operand faults");
         dadd_pair(64'h0000000000004080,64'h0000000000004080,64'h0000000000004100,64'h0000000000000000);
         dadd_pair(64'h0000000000004080,64'h0000000000004100,64'h0000000000004140,64'h0000000000004080);
         dadd_pair(64'h0000000000004100,64'h0000000000004080,64'h0000000000004140,64'h000000000000c080);
