@@ -96,9 +96,9 @@ module system_tb #(parameter FULL_ROM=0);
         "E/G 5",CRLF,"      G      00000005      00000000",CRLF,">>>",
         "E/G 6",CRLF,"      G      00000006      00005A5A",CRLF,">>>",
         "E/P 200",CRLF,"      P      00000200      005507D0",CRLF,">>>"};
-    localparam ROM_TRANSCRIPT={RESTARTED,"D/G E FA00",CRLF,">>>","S FA02",CRLF,"@"};
+    localparam ROM_TRANSCRIPT={RESTARTED,"D/G E 0200",CRLF,">>>","S FA02",CRLF,"@"};
     localparam DEPOSIT_TRANSCRIPT={RESTARTED,
-        "D/G E FA00",CRLF,">>>","D/P FA00 8FC34444",CRLF,">>>",
+        "D/G E 0200",CRLF,">>>","D/P FA00 8FC34444",CRLF,">>>",
         "D/P FA04 200",CRLF,">>>","D/P FA08 3FBB575E",CRLF,">>>",
         "D/P FA0C 2F430",CRLF,">>>","D/P FD00 9A004353",CRLF,">>>","D/P FD04 DA5A408F",CRLF,">>>",
         "D/P FD08 1D0235A",CRLF,">>>","D/P FD0C FD103054",CRLF,">>>",
@@ -129,9 +129,9 @@ module system_tb #(parameter FULL_ROM=0);
         "D/P FA94 51528050",CRLF,">>>",
         "D/P FA98 55100D8",CRLF,">>>",
         "S FA02",CRLF,"@",CRLF,"0000FD44  06",CRLF,">>>",
-        "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>",
-        "E/G E",CRLF,"      G      0000000E      0000F9D0",CRLF,">>>",
-        "E/P F9E4",CRLF,"      P      0000F9E4      0000FA0F",CRLF,">>>"};
+        "E/G 7",CRLF,"      G      00000007      00000000",CRLF,">>>",
+        "E/G E",CRLF,"      G      0000000E      000001D0",CRLF,">>>",
+        "E/P 01E4",CRLF,"      P      000001E4      0000FA0F",CRLF,">>>"};
     localparam N=(FULL_ROM ? $bits(ROM_TRANSCRIPT) : $bits(DEPOSIT_TRANSCRIPT))/8;
     localparam FIRST=$bits(COLD)/8;
     localparam [N*8-1:0] EXPECTED=FULL_ROM ? ROM_TRANSCRIPT : DEPOSIT_TRANSCRIPT;
@@ -170,17 +170,17 @@ module system_tb #(parameter FULL_ROM=0);
         begin
             if(sent!=19 || replies!=543 || sectors!=1 || sector_index!=512 ||
                dut.cpu.scratch[24]!==1 || dut.cpu.scratch[32]!==6 ||
-               dut.cpu.scratch[36]!=='hf9d0 || dut.cpu.scratch[37]!=='hf9bc ||
-               ram['hf9d0>>3]!==64'h0000000600000002 ||
-               ram['hf9c8>>3]!==64'h0000fd2f00000000 ||
-               ram['hf9c0>>3]!==0 || ram['hf9b8>>3]!==64'h000000000001ee00)
+               dut.cpu.scratch[36]!=='h01d0 || dut.cpu.scratch[37]!=='h01bc ||
+               ram['h01d0>>3]!==64'h0000000600000002 ||
+               ram['h01c8>>3]!==64'h0000fd2f00000000 ||
+               ram['h01c0>>3]!==0 || ram['h01b8>>3]!==64'h000000000000f600)
                 $fatal(1,"DD read PC %h R0 %h R8 %h frame %h %h %h sent %d replies %d",
-                       pc,dut.cpu.scratch[24],dut.cpu.scratch[32],ram['hf9b8>>3],
-                       ram['hf9c0>>3],ram['hf9c8>>3],sent,replies);
+                       pc,dut.cpu.scratch[24],dut.cpu.scratch[32],ram['h01b8>>3],
+                       ram['h01c0>>3],ram['h01c8>>3],sent,replies);
             for(n=0;n<512;n=n+1)
-                if(ram[('h1ee00+n)>>3][8*(n%8)+:8]!==sector_byte[n])
+                if(ram[('h0f600+n)>>3][8*(n%8)+:8]!==sector_byte[n])
                     $fatal(1,"DD sector 6 byte %d",n);
-            $display("PASS CALLG frame, TU58 READ command, status and all 512 bytes of block 6 at 1EE00");
+            $display("PASS CALLG frame, TU58 READ command, status and all 512 bytes of block 6 at 0F600");
         end
     endtask
     reg checked_first=0;
@@ -195,11 +195,11 @@ module system_tb #(parameter FULL_ROM=0);
             if(sent!=33 || replies!=1085 || sectors!=2 || sector_index!=1024 ||
                dut.cpu.scratch[24]!==1 || dut.cpu.scratch[32]!==7 ||
                dut.cpu.scratch[36]!==0 || dut.cpu.scratch[37]!==0 ||
-               dut.cpu.scratch[38]!=='hf9d0 || ram['hf9d0>>3]!==64'h0000000700000002 ||
-               ram['hf9d8>>3]!==64'h4d5c648b0001f000 || ram['hf9c8>>3]!==64'h0000fd4300000000)
+               dut.cpu.scratch[38]!=='h01d0 || ram['h01d0>>3]!==64'h0000000700000002 ||
+               ram['h01d8>>3]!==64'h4d5c648b0000f800 || ram['h01c8>>3]!==64'h0000fd4300000000)
                 $fatal(1,"DD return PC %h R0 %h SP %h sent %d rx %d",pc,dut.cpu.scratch[24],dut.cpu.scratch[38],sent,replies);
             for(n=0;n<1024;n=n+1)
-                if(ram[('h1ee00+n)>>3][8*(n%8)+:8]!==sector_byte[n])
+                if(ram[('h0f600+n)>>3][8*(n%8)+:8]!==sector_byte[n])
                     $fatal(1,"DD transfer byte %d",n);
             $display("PASS both TU58 reads, 1024 bytes, register restoration and RET to FD43");
         end
@@ -282,26 +282,28 @@ module system_tb #(parameter FULL_ROM=0);
         $display("PASS CPU reset clears R5 boot flags and preserves R6 and physical RAM across microverify");
         // DD header and SUBL3 #512,SP,R7 followed by PUSHR #63 and BSBW. Mount unit zero for the read.
         img_size=262144; img_mounted=1; tick(); img_mounted=0; tick();
-        command("D/G E FA00",5);
+        // CMT098 p.140, line 5590. With good RAM from zero, the second
+        // page starts at 0200. DD derives the workspace base in R7 from SP.
+        command("D/G E 0200",5);
         if(FULL_ROM) begin
             command("S FA02",3);
             // ADWC at FA70 modifies a longword at FA6A across the
             // checksum and the first two bytes of the preceding instruction.
             while(!(pc=='hfa38 && dut.cpu.native && dut.cpu.available)) tick();
             if(count!=N || writes!=22 || sent!=5 || replies!=1 || checksum_writes!=4 || upper_writes!=2 || break_ticks!=1 || dut.tape_break ||
-               dut.cpu.scratch[31]!=='hf800 || dut.cpu.scratch[38]!=='hf9e0 ||
+               dut.cpu.scratch[31]!=='h0000 || dut.cpu.scratch[38]!=='h01e0 ||
                dut.cpu.scratch[26]!=='h10 || dut.cpu.scratch[28]!==1 ||
-               ram['hf9e0>>3]!==64'h0000fa0f0000fd10 ||
-               ram['hf9d8>>3]!==64'h0000fa380000fa76 || ram['hfa68>>3]!==64'hfaaf52a004040000)
-                $fatal(1,"DD ROM at %h writes %d stack %h %h",pc,writes,ram['hf9e0>>3],ram['hf9d8>>3]);
+               ram['h01e0>>3]!==64'h0000fa0f0000fd10 ||
+               ram['h01d8>>3]!==64'h0000fa380000fa76 || ram['hfa68>>3]!==64'hfaaf52a004040000)
+                $fatal(1,"DD ROM at %h writes %d stack %h %h",pc,writes,ram['h01e0>>3],ram['h01d8>>3]);
             // FD1F computes the transfer address with a long displacement.
             // Check the arguments before the final PUSHL.
             while(!(pc=='hfd28 && dut.cpu.native && dut.cpu.commit)) tick();
-            if(writes!=26 || dut.cpu.scratch[38]!=='hf9d4 || dut.cpu.scratch[29]!==6 ||
-               ram['hf9d0>>3][63:32]!==6 || ram['hf9d8>>3]!==64'h4d5c648b0001ee00 ||
-               ram['hf9e0>>3]!==64'h0000fa0f00002305)
-                $fatal(1,"DD stack %h %h %h SP %h writes %d",ram['hf9d0>>3],ram['hf9d8>>3],
-                       ram['hf9e0>>3],dut.cpu.scratch[38],writes);
+            if(writes!=26 || dut.cpu.scratch[38]!=='h01d4 || dut.cpu.scratch[29]!==6 ||
+               ram['h01d0>>3][63:32]!==6 || ram['h01d8>>3]!==64'h4d5c648b0000f600 ||
+               ram['h01e0>>3]!==64'h0000fa0f00002305)
+                $fatal(1,"DD stack %h %h %h SP %h writes %d",ram['h01d0>>3],ram['h01d8>>3],
+                       ram['h01e0>>3],dut.cpu.scratch[38],writes);
             // At FAFC, TSTB and CMPW have accepted the drive's status
             // and 512-byte count. The next instruction is POPR.
             while(!(pc=='hfafc && dut.cpu.native && dut.cpu.available)) tick();
@@ -353,12 +355,12 @@ module system_tb #(parameter FULL_ROM=0);
         if (!checked_first) $fatal(1,"missing block 6 completion");
         command("E/G 7",42);
         command("E/G E",42);
-        command("E/P F9E4",42);
+        command("E/P 01E4",42);
         repeat(100) tick();
         check_return();
         if (count!=N || checksum_writes!=34 || upper_writes!=16 ||
             ram['hfa68>>3]!==64'hfaaf52a018160007 ||
-            ram['hf9e0>>3]!==64'h0000fa0f00002305 || pc!=='hfd44 || break_ticks!=1 || dut.tape_break)
+            ram['h01e0>>3]!==64'h0000fa0f00002305 || pc!=='hfd44 || break_ticks!=1 || dut.tape_break)
             $fatal(1,"DD exchange PC %h checksum %h",pc,ram['hfa68>>3]);
         $display("PASS serial DD block read with R7, SP and return PC readback");
         $finish;

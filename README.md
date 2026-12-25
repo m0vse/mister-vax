@@ -413,7 +413,10 @@ The TU58 entries in SIMH's [older KA750 ROM](https://github.com/simh/simh/blob/m
 and [newer KA750 ROM](https://github.com/simh/simh/blob/master/VAX/ka750_new.bin)
 start with ADDL2 #256,SP and SUBL3 #512,SP,R7 respectively.
 The serial test deposits short excerpts from the newer image, sets SP to
-FA00 and starts at FA02. The CPU saves R0–R5, calls the common routine
+0200 and starts at FA02. CMT098 p.140 line 5590 points SP at the
+second good page. With RAM starting at zero this gives R7=0, the file
+buffer at 0200 and the directory at F600. Using the ROM address for SP
+would cause the first file read to overwrite the executing routine. The CPU saves R0–R5, calls the common routine
 at FD03 and prints `@` through the console TXDB register. It branches
 back to FA20, pulses TU58 BREAK, clears R2 and calls FA6C. The checksum
 ADDW2 updates the upper word at FA6A. ADWC modifies the longword
@@ -421,18 +424,20 @@ spanning FA6A–FA6D and BSBB calls the transmit-status routine.
 The ROM polls CSTS, sends 00 00 04 04 10, drains CSRD and polls CSRS
 until the drive returns 10. Both tests check the exact exchange.
 CMPL and BEQL bypass the failure HALT. BLBS selects the return via
-FA5D. The ROM pushes two constants, computes 1EE00 with MOVAB and
-builds a two-argument list at F9D0. CALLG enters the subroutine at
+FA5D. The ROM pushes two constants, computes F600 with MOVAB and
+builds a two-argument list at 01D0. CALLG enters the subroutine at
 FDEA, which requests 512 bytes from TU58 unit zero, block 6. The bench
 checks both 14-byte commands, the saved frame including return PC FD2F,
-the completion status and every byte stored at 1EE00. POPR restores
+the completion status and every byte stored at F600. POPR restores
 R1, R2, R4 and R5. RET returns to FD2F, where the ROM checks R0,
 increments the block number in memory and advances the buffer by 512.
-The second read transfers block 7 to 1F000 and returns to FD43. CI
-preloads the read routine, substitutes HALT at FD43 and examines R7 (F800),
-SP (F9D0) and the first saved return PC (FA0F at F9E4). Separate BSBB
+The second read transfers block 7 to F800 and returns to FD43. CI
+preloads the read routine, substitutes HALT at FD43 and examines R7 (0),
+SP (01D0) and the first saved return PC (FA0F at 01E4). Separate BSBB
 and BSBW tests (CMT098 pp.476–478) cover forward and backward displacements
-and unchanged condition codes.
+and unchanged condition codes. The arithmetic bench exercises BRW in both
+directions (CMT098 pp.459–460), MOVZBL deferred and MOVZWL with a byte
+displacement as used by the directory search.
 
 For the unmodified 1024-byte ROM, run
 `make dd-rom BOOT_ROM=/path/to/ka750_new.bin INIT_ROWS=/path/to/listing.rows`.

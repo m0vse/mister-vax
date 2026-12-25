@@ -171,6 +171,25 @@ module arithmetic_tb;
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
         end
     endtask
+    task directory_op(input [31:0] insn, input [31:0] halt_pc, result, input [3:0] flags);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]=insn; ram[2]=0; ram[3]=0; ram[4]='hffcd80fe;
+            cpu.scratch[26]=16; cpu.scratch[27]='hdeadbeef;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hb;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"directory op %h at %h",insn,address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==halt_pc || cpu.nzvc!==flags ||
+               cpu.scratch[27]!==result || stores!=0 || loads!=(insn[7:0]!=8'h31))
+                $fatal(1,"directory op %h PC %h flags %h R3 %h loads %d",insn,pc,cpu.nzvc,cpu.scratch[27],loads);
+        end
+    endtask
     task branch_low(input [7:0] op, input bit low);
         integer n;
         begin
@@ -214,6 +233,11 @@ module arithmetic_tb;
     integer i,j,k;
     reg [31:0] values[0:5];
     initial begin
+        directory_op('h00000331,12,'hdeadbeef,4'hb);
+        directory_op('h00fffa31,3,'hdeadbeef,4'hb);
+        directory_op('h0053629a,9,'hfe,1);
+        directory_op('h5302a23c,10,'hffcd,1);
+        $display("PASS BRW both directions, MOVZBL deferred and MOVZWL displacement");
         for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
         address_op('h9e,'haf,3);
         address_op('h3e,'h62,'h80000008);

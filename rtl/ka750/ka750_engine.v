@@ -136,11 +136,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                         (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15);
     wire address_op = stream[7:0]==8'hfa || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((address_op && address_mode) ||
-                               conditional || stream[7:0] == 8'h10 || stream[7:0] == 8'h30 ||
+                               conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
-                               ((stream[7:0] == 8'h9c || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c || stream[7:1] == 7'h6d ||
+                               ((stream[7:0] == 8'h9c || stream[7:1] == 7'h6d ||
                                  stream[7:1] == 7'h70) && direct_source) ||
-                               ((stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
+                               ((stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
+                                 stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && write1_mode) || (stream[7:1]==7'h6b && (first_reg || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
@@ -175,6 +176,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            conditional ? {8'h0b,mode_offset[2:0]} :
                            clear_opcode(stream[7:0]) ? {7'h14,mode_offset} :
                            stream[7:0] == 8'h10 ? {8'h3f,mode_offset[2:0]} :
+                           stream[7:0] == 8'h31 ? {8'h13,mode_offset[2:0]} :
                            stream[7:0] == 8'h30 ? {8'h43,mode_offset[2:0]} :
                            stream[7:0] == 8'h11 ? {8'h0f,mode_offset[2:0]} :
                            stream[7:1] == 7'h6b ? {7'h11,mode_offset} :

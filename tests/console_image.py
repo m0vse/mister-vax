@@ -402,6 +402,9 @@ def start_program(u):
                  rot=0x39, alp=0x110, bus=0x1a, but=4),
         # Branch entries repeat across the specifier offset bits.
         **{0x58+i: u(0x722, 0x2f, but=0x2d) for i in range(8)},
+        # BRW uses the word displacement path without stacking a return PC.
+        **{0x98+i: u(0x730, 0x2f, msrc=23, spw=2, alp=0x1e4, rot=0x16, data=4) for i in range(8)},
+        0x730: u(0x723, 0x23, msrc=18, alp=0x124, rot=0xa, size=2),
         # CMT098 pp.476-478. Save the PC after consuming all displacement bytes.
         **{0x1f8+i: u(0x76e, 0x2f, msrc=26, spw=2, alp=0x124, rot=0x16) for i in range(8)},
         **{0x218+i: u(0x770, 0x2f, msrc=23, spw=2, alp=0x1e4, rot=0x16, data=4) for i in range(8)},
