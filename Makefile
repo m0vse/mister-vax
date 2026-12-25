@@ -55,6 +55,8 @@ init: $(INIT_ROWS)
 	vvp build/mapping +fetch_movw
 	vvp build/mapping +fetch_movreg
 	vvp build/mapping +fetch_bsbw
+	vvp build/mapping +ediv_probe
+	vvp build/mapping +ediv_denied
 	vvp build/mapping +push_flags
 	vvp build/mapping +fetch_denied
 	vvp build/mapping +read_fault

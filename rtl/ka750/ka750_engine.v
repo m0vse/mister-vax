@@ -1133,9 +1133,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             if(word[77:76]!=3 && word[75:71]==5'h1c) fpd <= 0;
         end
     end
+    // EK-KA750-TD-002 §§2.5.2.1 and 2.5.2.2, table 2-23.
+    // The ADD memory-address latch is transparent outside a reference
+    // or microtrap. MM.PRB.WRITE.SIZ (CMT098 p.1001) reads MA after
+    // restoring VA, with the data address selected and no bus cycle.
     assign mbus = ms == 5'h16 && ediv ? {28'b0,rnum} : ms == 5'h12 ? mdr : ms == 5'h13 ? wdr : ms == 5'h17 ? stream :
                         ms == 5'h19 ? pcback : ms == 5'h1a ? pc :
-                        ms == 5'h1b ? va : scratch[m_index];
+                        (ms == 5'h18 || ms == 5'h1b) ? va : scratch[m_index];
     assign rbus = scratch[r_index];
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];

@@ -60,7 +60,7 @@ module pushr_tb;
     task enter(input [13:0] entry);
         begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
     endtask
-    reg exact_probe=0, retried=0;
+    reg exact_probe=0, retried=0, deny_exact=0;
     task check(input [15:0] bits, input [7:0] spec);
         integer n,i;
         begin
@@ -84,11 +84,23 @@ module pushr_tb;
                 if(exact_probe && address=='h179a) begin
                     if(cpu.va!=='hf9f4) $fatal(1,"PUSHR exact probe %h",cpu.va);
                     retried=1;
+                    if(deny_exact) force cpu.branch_mask=14'h2;
+                end
+                if(deny_exact && address=='h16be) begin
+                    if(cpu.va!=='hf9f4 || memory_write || !commit)
+                        $fatal(1,"denied probe VA %h",cpu.va);
+                    tick();
+                    if(address!=='hf5d || cpu.scratch[47]!=='hf9f4 ||
+                       cpu.scratch[38]!=='hfa00 || sp!=='hfa00)
+                        $fatal(1,"write probe ACV at %h saved VA %h",address,cpu.scratch[47]);
+                    $display("PASS denied exact PUSHR probe saves VA before ACV without a write");
+                    disable check;
                 end
                 tick(); n=n+1;
                 release cpu.branch_mask;
                 #1;
             end
+            if(deny_exact) $fatal(1,"missing PUSHR probe denial");
             while(index>=0 && !mask[index]) index=index-1;
             if (index>=0 || address!=='h310 || pc!==(spec==8'h8f ? 10 : 8) ||
                 cpu.nzvc!==4'hb || cpu.scratch[38]!==sp)
@@ -199,7 +211,9 @@ module pushr_tb;
         end
     endtask
     initial begin
-        exact_probe=1; check('h106,'h8f); exact_probe=0;
+        exact_probe=1;
+        deny_exact=1; check('h106,'h8f); deny_exact=0;
+        retried=0; check('h106,'h8f); exact_probe=0;
         if(!retried) $fatal(1,"missing exact PUSHR probe");
         check('h3f,'h3f); check(0,0); check('h106,'h8f); check('h4000,'h8f);
         check('h7fff,'h8f); check('h8000,'h8f); check('h2284,'h50);

@@ -26,6 +26,7 @@ module mapping_tb;
     reg [31:0] held;
     bit fetch_movw, fetch_movreg, fetch_move, fetch_cmp, fetch_bit, fetch_tst, fetch_cc;
     bit push_flags, fetch_bsbw, fetch_jsb, fetch_call, xb_invalid, xb_length, fetch_fault, fetch_denied;
+    bit ediv_probe, ediv_denied, last_byte, saved_acv;
     bit second_fault, second_length, pop_fault, pop_invalid, rewound;
     bit read_fault, modify_fault, invalid_page, length_fault;
     integer fault_walks;
@@ -52,8 +53,9 @@ module mapping_tb;
         'h8008: data='h44050351;
         'h800c: data='h65d000b3; // MOVL (R5),(R6), then HALT
         // MOVL #1,R2 then PUSHL R1 at the very end of the XB word.
-        'h8010: data=pop_fault ? 'h1706ba66 : push_flags ? 'hd002ba66 : fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
-        'h8014: data=(fetch_cmp || fetch_bit) ? 'h0011fc9f : push_flags ? 'h51dd5201 : fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
+        // EDIV #10,R10,AP,(R9) probes the remainder before writing AP.
+        'h8010: data=ediv_probe ? 'h5a0a7b66 : pop_fault ? 'h1706ba66 : push_flags ? 'hd002ba66 : fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
+        'h8014: data=ediv_probe ? 'h0000695c : (fetch_cmp || fetch_bit) ? 'h0011fc9f : push_flags ? 'h51dd5201 : fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
         'h8018: data=push_flags ? 0 : 'hffffff80;
         // MOVL #12345678,R2 with the immediate split at 80001200.
         'h1020: data=fetch_denied ? 'h80000090 : fetch_fault ? 'h10000090 : 'h90000090;
@@ -76,8 +78,9 @@ module mapping_tb;
         'h1a008: data=0;
         'h141fc: data='h78aaaaaa;
         'h1028: data=second_fault ? 'h100000c0 : 'h900000c0;
+        'h16000: data=0;
         'h18000: data='hbb123456;
-        'h101c: data=pop_invalid ? 'h10000000 : 0;
+        'h101c: data=ediv_denied ? 'h800000b0 : ediv_probe ? 'h940000b0 : pop_invalid ? 'h10000000 : 0;
         'h220,'h224: data='h80000a00;
         'he1ec,'he1f0,'he1f4,'he1f8: data=0;
         'he1fc: data='hdeadcafe;
@@ -97,6 +100,8 @@ module mapping_tb;
     reg [67:0] expected_write[0:10];
     reg [3:0] expected_trap[0:12];
     initial begin
+        ediv_denied=$test$plusargs("ediv_denied");
+        ediv_probe=ediv_denied || $test$plusargs("ediv_probe");
         pop_invalid=$test$plusargs("pop_invalid");
         pop_fault=pop_invalid || $test$plusargs("pop_denied");
         push_flags=$test$plusargs("push_flags");
@@ -233,6 +238,16 @@ module mapping_tb;
             expected_write[9]={4'hf,32'he1f0,fault_va};
             expected_write[10]={4'hf,32'he1ec,fault_code};
         end
+        if(ediv_denied) begin
+            expected_read[13]='h220;
+            expected_write[6]={4'hf,32'he1f8,32'h0};
+            expected_write[7]={4'hf,32'he1f4,32'h80000a11};
+            expected_write[8]={4'hf,32'he1f0,32'h80000e01};
+            expected_write[9]={4'hf,32'he1ec,32'h4};
+        end else if(ediv_probe) begin
+            expected_write[6]={4'hf,32'h16000,32'h3};
+            expected_fetch[15]='h8014;
+        end
         if(push_flags) expected_write[6]={4'hf,32'he1fc,32'hdeadcafe};
         expected_fetch[0]='h6004; expected_fetch[1]='h6008; expected_fetch[2]='h600c;
         expected_fetch[3]='h8000; expected_fetch[4]='h8000;
@@ -275,7 +290,7 @@ module mapping_tb;
                 // The data miss handler flushes XB at PC 80000A03.
                 // The retried instruction must refetch the same longword.
                 if(memory_address!==expected_fetch[fetches])
-                    $fatal(1,"mapped fetch %h",memory_address);
+                    $fatal(1,"mapped fetch %h index %d",memory_address,fetches);
                 fetches<=fetches+1;
             end
         end
@@ -303,9 +318,33 @@ module mapping_tb;
         cpu.scratch[51]='h1fff80;
         cpu.scratch[52]='h1000; cpu.scratch[53]=(pt_fault && !pt_length) ? 12 : xb_length ? 9 : second_length ? 10 : 11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
         cpu.scratch[14]='h200; cpu.scratch[12]=0;
+        last_byte=0; saved_acv=0;
+        if(ediv_probe) begin
+            cpu.scratch[33]=ediv_denied ? 'h80000dfe : 'h80000e00;
+            cpu.scratch[34]=123;
+            cpu.scratch[35]=0;
+            cpu.scratch[36]='hfeedface;
+        end
         enter('h81e); tick(); enter('h817);
         for(n=0;n<850 && address!=='h310;n=n+1) begin
             if($test$plusargs("trace")) $display("%h pc %h va %h wb %h tb %b hit %b m %b",address,pc,cpu.va,wbus,cpu.tb_ready,cpu.hits,cpu.mme);
+            if(ediv_probe && commit && address=='h179a) begin
+                if(cpu.va!==(ediv_denied ? 'h80000e01 : 'h80000e03) || cpu.scratch[36]!=='hfeedface || stores!=6)
+                    $fatal(1,"EDIV trailing probe VA %h AP %h stores %d",cpu.va,cpu.scratch[36],stores);
+                last_byte=1;
+            end
+            if(ediv_denied && address=='hf5d) begin
+                if(!last_byte || cpu.scratch[47]!=='h80000e01 || stores!=6 ||
+                   cpu.scratch[36]!=='hfeedface || walks!=13)
+                    $fatal(1,"EDIV ACV address %h AP %h stores %d walks %d",cpu.scratch[47],cpu.scratch[36],stores,walks);
+                saved_acv=1;
+            end
+            if(ediv_denied && address=='hef4) begin
+                if(!saved_acv || cpu.scratch[36]!=='hfeedface || cpu.scratch[38]!=='h80000dec ||
+                   stores!=10 || walks!=14) $fatal(1,"incorrect EDIV ACV frame");
+                $display("PASS EDIV denied second page saves trailing VA and suppresses both results");
+                $finish;
+            end
             if(commit && (address=='hfa5 || address=='hfa4) && wbus[3]!==read_fault)
                 $fatal(1,"saved intent %h read %b",wbus,read_fault);
             if((fetch_fault || xb_invalid) && address=='hecd) begin
@@ -373,6 +412,12 @@ module mapping_tb;
             if(address!=='h310 || pc!=='h80000a1a || stores!=7 || cpu.scratch[38]!=='h80000dfc || cpu.nzvc[3:1]!==3'b100)
                 $fatal(1,"PUSHL deferred PC %h SP %h flags %h",pc,cpu.scratch[38],cpu.nzvc);
             $display("PASS mapped PUSHL flags survive deferred IRD1");
+            $finish;
+        end
+        if(ediv_probe) begin
+            if(ediv_denied || !last_byte || address!=='h310 || pc!=='h80000a18 || cpu.scratch[36]!==12 || stores!=7)
+                $fatal(1,"EDIV probe handoff PC %h AP %h writes %d",pc,cpu.scratch[36],stores);
+            $display("PASS mapped EDIV remainder probe and quotient writeback");
             $finish;
         end
         if(pop_fault || fetch_fault || xb_invalid || invalid_page || address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||

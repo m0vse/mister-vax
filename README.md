@@ -1623,6 +1623,12 @@ a register quotient and a separate run with the quotient at -44(SP).
 Thirteen additional EDIV cases exercise
 a register quotient with a memory remainder through MM.PRB.WRITE.SIZ.00
 (p.1001), including indexed, deferred, displacement and stack operands.
+Two mapped EDIV tests check the last byte after a translation miss
+and a write crossing into a protected page. They check that the quotient
+is still untouched during the probe and that a denied write stacks the
+faulting address, write code and restart PC. For this path, MA reads
+the data address selected from VA while the latch is transparent
+(EK-KA750-TD-002 §2.5.2.1 and CMT098 pp.1001–1002, 1005).
 The divide-by-zero handler remains open. MOVZBW shares the zero-extension sequence
 on pp.210 and 253.
 

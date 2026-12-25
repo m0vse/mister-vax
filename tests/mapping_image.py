@@ -72,11 +72,16 @@ def mapping_program(u):
         # TNV before taking the fault with the original VA.
         0x1619: restore(1, 38, 0x23, but=2),
         0x16a5: mid(0xf61, alp=0x364),
+        0x16bc: save(0x1618, 27, 15, push=1),
         0x16bd: mid(0xf61, alp=0x364),
+        0x161a: restore(2, 38, 0x23, but=2),
         0x161b: restore(3, 38, 0x23, but=2),
         0x16a7: mid(0x163c, spw=2, msrc=27, rot=57, alp=0x110, data=15<<3),
         0x163c: mid(0x179a, 0x25, spw=2, rot=28, alp=0x3d0, data=15<<3, size=2, push=1),
         0x179a: mid(0x16bc, alp=0x364, bus=29, size=0, but=30),
+        # CMT098 p.1005 MM.PRB.WRITE.NR saves the denied VA
+        # in R[MM.TEMP3] before entering IE.ACV.
+        0x16be: save(0xf5d, 27, 39),
         0x16bf: mid(1, alp=0x364, but=2),
         0x163d: mid(0x1793, spw=2, rot=28, alp=0x3c0, data=15<<3, size=2),
         0x1793: mid(1, 0x25, rot=57, alp=0x3c0, data=15<<3, but=2),
@@ -86,6 +91,7 @@ def mapping_program(u):
         0x1601: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=4),
         0x15c5: u(0x1, 0x25, rot=22, alp=0x3e4, size=3, data=0x78, but=2),
         0x15d5: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3),
+        0x15f0: mid(0x15c4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, data=4),
         0x15f1: u(0x15c5, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=4),
         0x15a3: u(0xfb0, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
         0xfb0: u(0xf5d, msrc=12, rot=22, alp=0x124, size=3, but=27),
