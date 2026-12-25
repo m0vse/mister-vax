@@ -691,6 +691,16 @@ clears temporary storage and restores R0–R5. It changes a previously
 copied source word to check for replay. Backward and unaligned fault
 restarts and other string instructions still need verification.
 
+EK-GA750-RM-001 p.37 and KA750 TD fig.2-61 define ADK saved mode
+(MEMSCAR 1). BUS<2:1> distinguishes a normal read from a modify
+read. The read intent survives the page-table walk. MM.MIC pp.982–983,
+997 and IANDE.MIC pp.944–946 select the translation or access fault.
+CI faults MOVL and ADDL2 on the same missing page, checking the
+second walk on modify, error codes 0 and 4 and the absence of PTE
+or operand writes. A P0 length violation instead stacks codes 1 and 5.
+The local disk test reaches TSTB at VA 7FFDD7E9, a CMPL length fault
+at VA zero and a subsequent CHMK service 36.
+
 The VMS interrupt path executes indexed SUBW2 at 8000D21F. It returns
 to kernel mode before CVTLF R7,R7 at 8001ED04. The CPU uses OS.RED,
 OS.WRT2 and FP.CVTLF (CMT098 pp.275–277,290,427). The rotator aligns

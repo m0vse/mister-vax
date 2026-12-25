@@ -705,7 +705,23 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                           (!lookup_data || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
-    wire [31:0] selected_scr = memscar == 4 ? {4'b0,caer,24'b0} :
+    // DC ADK saved mode, EK-GA750-RM-001 p.37, KA750 TD fig.2-61.
+    // Bit 3 samples BUS<2:1> only for operand reads with BUS<4>.
+    // READ.NOTRAP during a page walk must preserve the original intent
+    // for IE.READ.TNV (CMT098 pp.945–946), even on a translation miss.
+    reg [3:0] saved_mode;
+    always @(posedge clk) begin
+        if (reset || processor_init) saved_mode <= 0;
+        else if (memscr_write && memscar == 1) saved_mode <= wbus[27:24];
+        else if ((commit && (data_request || probe)) ||
+                 (trap && check_translation && !fetch_needed)) begin
+            saved_mode[2:0] <= {!mme || read_physical || write_physical,access_mode};
+            if (bus_op==5'h10 && word[24])
+                saved_mode[3] <= ~|word[22:21];
+        end
+    end
+    wire [31:0] selected_scr = memscar == 1 ? {4'b0,saved_mode,24'b0} :
+        memscar == 4 ? {4'b0,caer,24'b0} :
         memscar == 9 ? {4'b0,nxm,memscr[26:0]} :
         memscar == 8 ? {4'b0,bus_error,tb_error,memscr[25:0]} :
         memscar == 6 ? {7'b0,cache_disabled,24'b0} :

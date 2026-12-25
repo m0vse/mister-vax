@@ -122,6 +122,21 @@ def mapping_program(u):
         # with VA and MDR restored and the new page resident.
         0x2a: save(0x1591, 27, 15),
         0x1591: save(0x15c0, 18, 38, push=1, but=11),
+        # MM.MIC pp.982–983 and IANDE.MIC p.946. Saved read intent.
+        0x1592: u(0x3fc, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=1, but=26),
+        0x3fc: u(0xfa5, 0x32, spw=2, alp=0x364, size=3, data=0x70),
+        0xfa5: u(0xf37, rot=10, alp=0x370, size=2, data=0x70, but=8),
+        0xf37: u(0x15a1, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
+        0xf3f: u(0xfb5, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
+        # P0 length violation and IE.READ.ACV (pp.944–945,997).
+        0x1593: u(0x3fe, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=1, but=26),
+        0x3fe: u(0xfa4, 0x32, spw=2, alp=0x364, size=3, data=0x78),
+        0xfa4: u(0x1777, rot=10, alp=0x370, size=2, data=0x78, but=8),
+        0x1777: u(0x177f, lit=1, msrc=11, spw=3, rot=0x30, alp=0x124, size=3, data=4),
+        0x177f: u(0xf80, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
+        0xf80: u(0xf5d, msrc=12, rot=22, alp=0x124, size=3, but=27),
+        0xf5d: u(0xf50, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=0x20, but=15),
+        0x15d1: u(0x4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, data=1, but=2),
         0x1594: restore(0, 38, 0x23, but=2),
         0x15c0: save(0x15d8, 27, 39, push=1, but=27),
         0x15c6: check(0x15d4, 22),

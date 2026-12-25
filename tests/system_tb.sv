@@ -1556,6 +1556,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.va!=='h7ffe6000 || wbus!==4 || dut.cpu.scratch[38]!=='h7ffe9d28)
                                         $fatal(1,"MOVZWL VA %h value %h SP %h",dut.cpu.va,wbus,dut.cpu.scratch[38]);
                                     $display("PASS VMS MOVZWL through @(SP)+ to 7FFE6000");
+                                    while(!(dut.cpu.commit && address=='hfa5 && pc=='h800105a3)) tick();
+                                    if(wbus[3]!==1 || dut.cpu.va!=='h7ffdd7e9)
+                                        $fatal(1,"TSTB read intent %h VA %h",wbus,dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='hfa4 && pc=='h8001fbd9)) tick();
+                                    if(wbus[3]!==1 || dut.cpu.va!==0 || dut.cpu.scratch[11]!==1)
+                                        $fatal(1,"CMPL access violation %h VA %h error %h",wbus,dut.cpu.va,dut.cpu.scratch[11]);
+                                    while(!(dut.cpu.commit && address=='hec9 && pc=='h7ffee046)) tick();
+                                    if(wbus!=='h36 || dut.cpu.mdr!=='h8000fe08)
+                                        $fatal(1,"CHMK after access violation %h handler %h",wbus,dut.cpu.mdr);
+                                    $display("PASS VMS TSTB translation fault, CMPL length fault and CHMK service 36");
                                 end
                             end
                         end
