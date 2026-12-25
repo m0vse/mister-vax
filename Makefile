@@ -215,6 +215,9 @@ mister-test: build/synthetic.rows
 	cat $< build/board-test/gap.rows | python3 tools/cmt098.py - > build/board-test/store.hex
 	python3 tools/split_store.py build/board-test/store.hex
 	python3 mister/font.py build/board-test/glyph.hex
+	python3 mister/panel.py build/board-test/panel.hex
+	iverilog -g2012 -s panel_tb -o build/board-test/panel mister/front_panel.sv tests/panel_tb.sv
+	cd build/board-test && vvp panel
 	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i else 0x005507d04444))' > build/board-test/dd.hex
 	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
 	verilator --binary --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \

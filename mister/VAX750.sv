@@ -57,13 +57,14 @@ module emu (
     assign lba[2]=disk_lba;
 
     localparam [7:0] BASE=8'h30;
-    wire active,tx;
+    wire active,tx,mounted,dispatching,parity_error,present,unsupported;
+    wire cpu_reset=status[0] || buttons[1];
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
     assign UART_TXD=tx;
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20)) machine(
-        .clk(clk),.reset(reset),.cpu_reset(status[0] || buttons[1]),
+        .clk(clk),.reset(reset),.cpu_reset(cpu_reset),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action({1'b1,~status[4]}),
         .boot_device(~status[2:1]),.panel_locked(status[3]),.rx(UART_RXD),.tx(tx),
         .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
@@ -72,12 +73,15 @@ module emu (
         .disk_ack(ack[2:1]),.disk_wr(buff_wr),.disk_addr(addr),.disk_data(dout),
         .img_mounted(mount[0]),.img_size(size),.sd_ack(ack[0]),.sd_buff_wr(buff_wr),
         .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(lba[0]),.sd_blk_cnt(count[0]),
-        .sd_rd(rd[0]),.tape_active(active),
+        .sd_rd(rd[0]),.tape_active(active),.tape_mounted(mounted),
+        .dispatching(dispatching),.unsupported(unsupported),.parity_error(parity_error),.present(present),
         .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(DDRAM_BUSY),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
         .DDRAM_ADDR(DDRAM_ADDR),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(DDRAM_DOUT_READY),
         .DDRAM_RD(DDRAM_RD),.DDRAM_DIN(DDRAM_DIN),.DDRAM_BE(DDRAM_BE),.DDRAM_WE(DDRAM_WE));
     assign CLK_VIDEO=clk;
     assign CE_PIXEL=1;
     paper_console terminal(.clk(clk),.reset(reset),.tx(tx),
+        .mounted(mounted),.active(active),.running(dispatching),.cpu_reset(cpu_reset),
+        .fault(!present || parity_error || unsupported),.device(status[2:1]),.boot(status[4]),.secure(status[3]),
         .rgb({VGA_R,VGA_G,VGA_B}),.hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE));
 endmodule

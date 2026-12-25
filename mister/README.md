@@ -4,7 +4,12 @@ This target runs the independent KA750 CPU. Keep a known working core
 for RDM diagnostics. This target starts with the HALT action, 2 MiB
 of RAM and a 20 MHz system clock. The 80-column display mirrors the
 CPU UART. Input currently requires the HPS UART at 115200 baud, 8N1.
-The original panel graphics, keyboard and RDM are absent.
+The independent fascia sits above the 80×25 paper display. F12 selects
+boot device A–D, Boot or Halt, Local or Secure and CPU reset. RUN shows
+instruction dispatch. ERROR shows missing control store, parity or
+unsupported execution. The red TU58 lamp follows transport activity.
+The slot shows a generic TU58 label because the image interface supplies
+mount state and size without a filename. Keyboard and RDM are still absent.
 
 ## Build and test
 

@@ -2,6 +2,8 @@
 // before scrolling so that the visible sheet never needs a RAM copy.
 module paper_console #(parameter BIT_CLOCKS=174) (
     input wire clk,reset,tx,
+    input wire mounted,active,running,fault,cpu_reset,boot,secure,
+    input wire [1:0] device,
     output reg [23:0] rgb,
     output reg hs,vs,de
 );
@@ -58,7 +60,23 @@ module paper_console #(parameter BIT_CLOCKS=174) (
     reg [4:0] dots;
     reg [1:0] h,v,visible,cursor;
     reg [2:0] xpos,xdelay;
-    wire [4:0] scan=top+y[8:4];
+    // Retain 25 rows below the fascia. Each seven-dot glyph row
+    // takes two lines. Advance a row counter instead of dividing by 14.
+    reg [4:0] text_row;
+    reg [3:0] raster;
+    always @(posedge clk) begin
+        if(reset || y<50) begin text_row<=0; raster<=0; end
+        else if(x==799) begin
+            raster<=raster==13 ? 0 : raster+1'b1;
+            if(raster==13) text_row<=text_row+1'b1;
+        end
+    end
+    wire [4:0] scan=top+text_row;
+    reg [1:0] fascia;
+    wire [23:0] panel_rgb;
+    front_panel panel(.clk(clk),.reset(reset),.x(x),.y(y),.color(panel_rgb),
+        .mounted(mounted),.active(active),.running(running),.fault(fault),.cpu_reset(cpu_reset),
+        .device(device),.boot(boot),.secure(secure));
     wire ink=(xdelay>=1 && xdelay<=5 && dots[5-xdelay]) || cursor[1];
     always @(posedge clk) begin
         if(reset) begin x<=0;y<=0;end
@@ -70,13 +88,14 @@ module paper_console #(parameter BIT_CLOCKS=174) (
         h<={h[0],x>=656 && x<752};
         v<={v[0],y>=403 && y<406};
         visible<={visible[0],x<640 && y<400};
-        cursor<={cursor[0],x[9:3]==column && y[8:4]==row && y[3:0]==14};
+        fascia<={fascia[0],y<50};
+        cursor<={cursor[0],x[9:3]==column && text_row==row && raster==13};
         hs<=h[1];vs<=v[1];de<=visible[1];
-        rgb<=!visible[1] ? 0 : ink ? 24'h292821 : 24'hf4f0dc;
+        rgb<=!visible[1] ? 0 : fascia[1] ? panel_rgb : ink ? 24'h292821 : 24'hf4f0dc;
     end
     reg [2:0] line_delay;
     always @(posedge clk) begin
-        line_delay<=y[3:1];
+        line_delay<=raster[3:1];
         dots<=glyph[{character,line_delay}][4:0];
     end
 endmodule

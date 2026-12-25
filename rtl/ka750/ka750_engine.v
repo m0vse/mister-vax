@@ -38,7 +38,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [13:0] address,
     output wire [79:0] word,
     output wire [3:0] depth,
-    output wire present, parity_error, commit, driven,
+    output wire present, parity_error, commit, driven, dispatching,
     output wire [31:0] wbus, va, d, long_literal,
     output wire [4:0] step_count, ipl, software_level,
     output wire [2:0] ast_level,
@@ -83,6 +83,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_branch branch_decode(.opcode(stream[7:0]), .nzvc(nzvc), .conditional(conditional), .taken());
     ka750_branch branch_test(.opcode(ir), .nzvc(nzvc), .conditional(), .taken(branch_taken));
     wire native = but_code == 4;
+    assign dispatching = commit && native;
     wire irdx = but_code == 1 && ird_count < 2;
     wire unsupported_memory;
     wire [3:0] mode_offset;
