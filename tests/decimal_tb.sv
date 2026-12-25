@@ -396,6 +396,42 @@ module decimal_tb;
             end
         end
     endtask
+    task change_kernel(input [1:0] mode, input [15:0] code);
+        integer writes, probes;
+        reg [31:0] saved_psl;
+        begin
+            reset=1; tick(); reset=0; writes=0; probes=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            // CHMK #code. SCBB+40 points to the HALT at 80.
+            ram[0]='h44440000; ram[1]={code,16'h8fbc}; ram[16]=128;
+            cpu.scratch[14]=0; cpu.scratch[40]=384;
+            cpu.scratch[38]=mode==0 ? 384 : 448;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.mode=mode; cpu.nzvc=9; cpu.psw_controls=14;
+            saved_psl={6'b0,mode,16'b0,8'he9};
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"CHMK at %h",address);
+                if(commit && address=='h179b) begin
+                    if(cpu.va!==(probes==0 ? 383 : 372) || cpu.access_mode!==0 || !cpu.need_write)
+                        $fatal(1,"CHMK probe %h mode %h",cpu.va,cpu.access_mode);
+                    probes=probes+1;
+                end
+                if(memory_ready && memory_write) begin
+                    if(memory_address!==380-4*writes || lanes!==15)
+                        $fatal(1,"CHMK stack write %h",memory_address);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if(probes!=2 || writes!=3 || address!=='h310 || pc!==130 ||
+               cpu.scratch[38]!==372 || cpu.scratch[40+mode]!==(mode==0 ? 384 : 448) ||
+               cpu.current_mode!==0 || cpu.status.prior_mode!==mode || cpu.interrupt_stack ||
+               ram[93]!=={{16{code[15]}},code} || ram[94]!==8 || ram[95]!==saved_psl ||
+               cpu.nzvc!==0 || cpu.psw_controls!==0)
+                $fatal(1,"CHMK from %h code %h PC %h SP %h frame %h %h %h PSL %h",mode,
+                    code,pc,cpu.scratch[38],ram[93],ram[94],ram[95],{cpu.psw_controls,cpu.nzvc});
+        end
+    endtask
     task interrupt_return(input on_isp);
         integer entries;
         begin
@@ -453,6 +489,11 @@ module decimal_tb;
         convert_float('h7fffffff,'h5000,1); // rounding carries into exponent
         convert_float('h80000000,'hd000,0);
         $display("PASS CVTLF signed conversion, half ULP, exponent carry and in-place result");
+        change_kernel(0,'h50);
+        change_kernel(1,'h8000);
+        change_kernel(2,'h7fff);
+        change_kernel(3,'hffff);
+        $display("PASS CHMK process stacks, kernel probes, signed code and saved PC/PSL");
         indexed_subtract();
         load_context(1,0); load_context(0,0);
         load_context(1,1); load_context(1,2);

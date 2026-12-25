@@ -639,6 +639,20 @@ fig.2-98). CI checks half-ULP rounding in both directions, carry into
 the exponent, register and memory results and both signed limits.
 This is the base CPU path with the optional accelerator absent.
 
+At 8001ED9B, CALLG enters the VMS system service routine at 80000680
+with mask 0FFC. PCALL.MIC p.489 line 20187 copies R[TEMP4] into
+M[TEMP5]. The earlier transcription selected a different ALU function
+despite passing parity. The CALLS regression checks all four IV/DV
+settings and the disk run verifies the mask at the final branch.
+
+CHMK #0050 follows at 80000682. MPRCHM.MIC pp.885–888 uses the
+target mode for write probes at KSP−1 and KSP−12 before changing
+PSL (MM.MIC p.1006). The disk test checks the saved PC 80000686,
+service code, SCBB+40 dispatch to 8000FE08 and the handler's first
+load into R0. CI checks signed word arguments, frame order and
+previous mode for each of the four process stacks. Probe faults,
+interrupt-stack halts and other CHM instructions remain unverified.
+
 CI checks PCBB alignment, kernel-only access and readback
 (MPRCHM.MIC pp.860,864,876).
 

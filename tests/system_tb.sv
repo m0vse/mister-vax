@@ -1346,6 +1346,21 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(wbus!=='h0ffc0000 || dut.cpu.scratch[38]!=='h80000e80)
                                         $fatal(1,"VMS CALLG mask %h SP %h",wbus,dut.cpu.scratch[38]);
                                     $display("PASS VMS indexed SUBW2, CVTLF, patched BBSSI and CALLG entry mask");
+                                    while(!(dut.cpu.commit && address=='hed9 && pc=='h80000686)) tick();
+                                    if(wbus!=='h80000686 || dut.cpu.va!=='h80000e78)
+                                        $fatal(1,"VMS CHMK saved PC %h at %h",wbus,dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='hec9)) tick();
+                                    if(wbus!=='h50 || dut.cpu.va!=='h80000e74)
+                                        $fatal(1,"VMS CHMK code %h at %h",wbus,dut.cpu.va);
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h8000fe08)) tick();
+                                    if(dut.cpu.current_mode!==0 || dut.cpu.scratch[38]!=='h80000e74)
+                                        $fatal(1,"VMS CHMK handler mode or stack");
+                                    while(!(dut.cpu.commit && dut.cpu.native && pc=='h8000fe0b)) tick();
+                                    // MOVL (SP)+,R0 writes R0 on the next IRD1 edge.
+                                    tick();
+                                    if(dut.cpu.scratch[24]!=='h50)
+                                        $fatal(1,"VMS service code in R0 %h",dut.cpu.scratch[24]);
+                                    $display("PASS VMS CHMK service 0050 via SCBB+40 to 8000FE08");
                                 end
                             end
                         end
