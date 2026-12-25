@@ -673,6 +673,26 @@ destination LBN 267B3 (hexadecimal). These LBNs are specific to the
 image above. The regression ends at this checkpoint, before BACKUP
 completes its full copy and verification.
 
+### Restoring the VMS 4.6 base system
+
+The same distribution image contains an image save set named
+`[000000]REQUIRED.;1`. Its header identifies the original VMS046
+label. The VMS047 files contain updates for an existing system.
+With the distribution on DUA0 and a **blank disposable** 311200-sector
+DUA1, the following standalone BACKUP command overwrites DUA1.
+
+```
+BACKUP/IMAGE/VERIFY DUA0:[000000]REQUIRED./SAVE_SET DUA1:
+```
+
+In a local Verilator run with an accelerated idle timer, BACKUP printed
+`%BACKUP-I-STARTVERIFY` and `%BACKUP-I-PROCDONE` without errors.
+The resulting volume label is `VAXVMSRL4`. A separate writable copy
+booted as DU0 via the original DUABOO.CMD and reached the on-disk
+`VAX/VMS Version  KG  15-Jun-1987 10:00` banner. Installation and
+startup through a login prompt remain unverified. The restore is
+separate from the bounded, normal-clock `VMS_COPY` regression above.
+
 Add `DIVISOR=1` to the mounted `dd-file` run with the additional
 control words from pp.682–709, 735, 776–777, 787, 791–799 and 811–813. This checks the packed
 3C byte at 54F8, the normalized magnitude in RTEMP8–11 and one
@@ -1083,7 +1103,11 @@ clean. CI checks both cases with a read-only system page. The disk
 run checks the M-bit write and TB fill, followed by MOVB and ROTL
 through an indexed stack pointer in P0 code at 0D17 and 0D30
 (OS.WRT1/2 pp.1097–1099,1113). Speculative mapped prefetch,
-P1 write coverage and VM exception recovery remain open.
+successful P1 writes and full VM exception recovery remain open.
+The mapping tests exercise read, write and modify faults one page below
+P1LR (MM.MIC p.997). For invalid and inaccessible opcode pages, they
+also check that the fault frame saves the new PC after a JMP, even
+when the first IRD1 at that address traps (KA750 TD scan p.173).
 
 VFIELD.MIC pp.440,443–445 rotates the field sign bit to bit 31
 and loads the position latch with the negated width for the final

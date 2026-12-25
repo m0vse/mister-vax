@@ -416,7 +416,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // longword destination, including (SP) at 148.
                       (find_bit || extract_field) && but_code==6 ? write1_mode || mode_offset==1 :
                       !((convert || mfpr) && but_code == 6) || write1_mode ||
-                      (convert && (mov_dest || mode_offset==13));
+                      (convert && (mov_dest || mode_offset==13)) ||
+                      // MPRCHM p.884 calls OS.WRT1 (pp.1110–1111).
+                      (mfpr && mode_offset==1);
     wire use_q = (compare_field || case_op) ? 1'b0 : compare ? osr[7:4]!=5 : (ir[0] && !sbwc) || memory_result || (adawi && word[24:20]==5'h1b);
     wire [10:0] math_target = ir[4:1]==6 ? (three_memory ? 11'h08f : use_q ? 11'h279 : 11'h277) :
                                       bit_modify ? (three_memory ? (ir[1] ? 11'h0cf : 11'h0af) :

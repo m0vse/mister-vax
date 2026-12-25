@@ -206,6 +206,7 @@ def mapping_program(u):
         0x15d8: length(0x15d1, 41),
         0x15d9: length(0x15e1, 43),
         0x15d3: index(0x15f8, 40, 27),
+        0x15e3: u(0x4, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, data=1, but=2),
         0x15e1: index(0x15f8, 42, 27),
         0x15fa: restore(0x167c, 54, 2, size=0, bus=30, but=30),
         0x167c: save(0x178d, 27, 14, bus=31),

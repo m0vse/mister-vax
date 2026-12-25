@@ -44,6 +44,9 @@ init: $(INIT_ROWS)
 	vvp build/mapping +modify_fault
 	vvp build/mapping +read_fault +length_fault
 	vvp build/mapping +modify_fault +length_fault
+	vvp build/mapping +p1_length
+	vvp build/mapping +read_fault +p1_length
+	vvp build/mapping +modify_fault +p1_length
 	vvp build/mapping +reserved_va
 	vvp build/mapping +read_fault +reserved_va
 	vvp build/mapping +modify_fault +reserved_va

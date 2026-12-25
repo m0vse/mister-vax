@@ -93,7 +93,9 @@ module mapping_tb;
         read_fault=$test$plusargs("read_fault");
         modify_fault=$test$plusargs("modify_fault");
         fault_va=$test$plusargs("reserved_va") ? 32'hfffffff0 : 32'h208;
-        length_fault=$test$plusargs("length_fault") || $test$plusargs("reserved_va");
+        // The process stack grows down. Reject the page just below P1LR.
+        if($test$plusargs("p1_length")) fault_va='h7ffefe10;
+        length_fault=$test$plusargs("length_fault") || $test$plusargs("reserved_va") || $test$plusargs("p1_length");
         invalid_page=length_fault || $test$plusargs("invalid_pte") || read_fault || modify_fault;
         fault_code={29'd0,!read_fault,1'b0,length_fault};
         fault_vector=length_fault ? 'h220 : 'h224;
@@ -211,6 +213,7 @@ module mapping_tb;
         cpu.scratch[26]='h80000804;
         cpu.scratch[24]='h80000624;
         cpu.scratch[48]='h80000400; cpu.scratch[49]=length_fault ? 1 : 2; cpu.scratch[33]=fault_va;
+        cpu.scratch[51]='h1fff80;
         cpu.scratch[52]='h1000; cpu.scratch[53]=xb_length ? 9 : 11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
         cpu.scratch[14]='h200; cpu.scratch[12]=0;
         enter('h81e); tick(); enter('h817);
