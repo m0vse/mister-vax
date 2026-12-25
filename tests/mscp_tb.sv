@@ -222,6 +222,10 @@ module mscp_tb;
             ram['hfe]=48; ram['hff]=0;
             ram['h100]='hface; ram['h101]='h7654; ram['h102]=target;
             ram['h104]=op; ram['h105]=op==34 ? write_modifier : 0;
+            if(op==11) begin
+                // DAP with the minimum length or a padded VMS packet.
+                ram['hfe]=bytes; ram['h105]=start;
+            end
             if(op==8) begin
                 ram['hfe]=12; ram['h105]=release_modifier;
             end
@@ -261,6 +265,16 @@ module mscp_tb;
                ram['h184]!==((expected[4:0]==1 ? 0 : op)|'h80) || ram['h185]!==expected)
                 $fatal(1,"op %h response %h status %h want %h",op,ram['h184],ram['h185],expected);
             slot=1-slot;
+        end
+    endtask
+    task access_paths(input integer len, modifier, expected);
+        reg [1:0] before_online;
+        begin
+            before_online=server.online_units;
+            command(11,expected,len,modifier,0);
+            if(ram['h17e]!==12 || ram['h182]!==target || ram['h186]!=='hbad ||
+               server.online_units!==before_online || sectors!=0)
+                $fatal(1,"DAP length, unit, overrun, state or media transfer");
         end
     endtask
     task read_rct(input integer capacity);
@@ -378,8 +392,12 @@ module mscp_tb;
         command(4,'hc01,1,0,0);
         command(9,'h23,0,0,0);
         unit_status(0,0,'h23);
+        access_paths(12,0,'h23);
+        target=1; access_paths(12,0,3); target=0;
         mount=1; size=4*512; tick(); mount=0;
         unit_status(0,0,4);
+        access_paths(12,0,0);
+        access_paths(12,1,'ha01);
         unit_status(1,0,3);
         unit_status(1,1,4);
         unit_status(0,2,'ha01);
@@ -420,6 +438,9 @@ module mscp_tb;
         unit_status(1,1,4);
         command(9,0,0,0,0);
         if(ram['h192]!==6 || ram['h18a]!==2) $fatal(1,"DU1 capacity");
+        access_paths(12,0,0);
+        target=0; access_paths(36,0,0); target=1;
+        $display("PASS MSCP DETERMINE ACCESS PATHS on single-path units");
         read_rct(6);
         // MSCP §6.5. AVAILABLE preserves media, requires a new
         // ONLINE before I/O and is idempotent on an available unit.

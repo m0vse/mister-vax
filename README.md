@@ -570,8 +570,12 @@ buffering remain open.
 The server fetches ring descriptors and packets through the
 UI750. It returns the command slot after packet fetch and the response
 slot after writing the end message. It supports one outstanding
-operation, SCC, GET UNIT STATUS, AVAILABLE, ONLINE, aligned READ and aligned WRITE on
-DU0 and optional DU1.
+operation, SCC, GET UNIT STATUS, AVAILABLE, ONLINE, DETERMINE ACCESS
+PATHS, aligned READ and aligned WRITE on DU0 and optional DU1.
+For these single-path disks, DETERMINE ACCESS PATHS (AA-L619A-TK
+§6.8, pp.88–89) returns a 12-byte success response for present media.
+It leaves both drives' online states unchanged and sends no attention.
+
 GET UNIT STATUS distinguishes unknown units, absent media, available
 and online media. DU0 is always configured. Mounting an image adds
 DU1 and ejecting it removes DU1. Next Unit returns the lowest known
@@ -1074,7 +1078,13 @@ MOVTUC at 80019600.
 
 At 80019600 the kernel executes MOVTUC on a 15-byte logical name.
 The disk regression checks each translated byte of `LNM$DIRECTORIES`
-and the destination pointer. CHAR.MIC pp.549,573–575,624 uses PC
+and the destination pointer. On a restored system disk the translation
+table itself can fault. The restarted MOVTUC and MOVTC must unpack
+R0–R5 through 0328 (CHAR.MIC pp.604–607,623–624). The saved R0
+can now contain a table address, so decoding the operands again can
+direct a write into the table. The REI tests verify both the destination
+bytes and the unchanged translation table.
+CHAR.MIC pp.549,573–575,624 uses PC
 for table lookup and restores it after translation. CI also tests
 zero lengths, truncation and translated escape bytes. An escape sets
 V and leaves the matching byte unconsumed in the source.
