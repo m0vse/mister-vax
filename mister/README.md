@@ -11,8 +11,17 @@ glyph height, with 12- or 7-pixel character spacing. Both use the same
 81–132 in 80-column mode. This changes the local display only. Set the
 host terminal width separately when needed.
 
-F12 also selects
-boot device A–D, Boot or Halt, Local or Secure and CPU reset. RUN shows
+F12 also selects boot device A–D, CPU reset and both panel switches.
+
+* **Action** selects Halt, Boot, Restart then Halt or Restart then Boot.
+  The restart settings search for a restart parameter block before falling
+  back to the selected action. See EK-KA750-TD-002 p.108 and INIT.MIC.
+* **Key** selects Local, Secure, Off, Remote or Remote Secure. Off holds
+  the CPU in reset and preserves media. Both secure positions inhibit
+  INIT (EK-KA750-TD-002 p.67). Remote uses the existing UART and Remote
+  Secure also locks the panel. The four modem legends remain dark.
+
+RUN shows
 instruction dispatch. ERROR shows missing control store, parity or
 unsupported execution. The red TU58 lamp follows transport activity.
 The slot shows a generic TU58 label because the image interface supplies
@@ -40,7 +49,10 @@ mounts, stalled DDR and a serial input. It checks the initial prompt,
 cartridge ejection, a physical deposit, START and R5 after HALT.
 Separate runs issue B, B/800 and a reset with the Boot action. All check 256 ordered ROM reads,
 the full destination in DDR, 496 UNIBUS mappings, SP, R5 and execution
-of a synthetic MOVL followed by HALT.
+of a synthetic MOVL followed by HALT. Three more runs check a restart
+block at zero with entry PC 400 and SP 200, then both fallback paths
+after machine checks above 2 MiB. The pixel test transmits full lines at
+both pitches and checks glyph height, feed holes, perforations and scroll.
 
 The last three commands require private firmware inputs. Set
 `CONTROL_ROWS` to the recovered CMT098 listing rows accepted by
@@ -66,7 +78,12 @@ the low-memory test, sets up the UNIBUS map and copies the 1 KiB
 bootstrap from F20400–F207FF to FA00–FDFF. The ROM address range
 comes from the EK-KA750-TD-002 physical memory map. The readback,
 map loop and ROM copy in `tests/boot_gap.py` are reconstructed microcode
-for the gap after scan page 140. A failed readback stops at 0875.
+for the gap after scan page 140. The reconstructed loops use slots in
+1400–1435 to leave the original RPB search free. Include the RPB paths
+on pp.135–136 and 141–143 and the NXM return at 0EFD on p.925. Omit
+0BBD from the input rows because the reconstructed map loop needs a
+wrapper at 0BBD to preserve TEMP2 and adapt the return offset.
+A failed readback stops at 1435.
 The original failure handler remains unknown.
 
 At the console, use carriage return after each command.

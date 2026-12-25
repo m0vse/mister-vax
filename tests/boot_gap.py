@@ -23,17 +23,25 @@ def read(target, source, op=2, **fields):
     return u(target, op, msrc=source, rot=22, alp=0x124, **fields)
 
 
+# Keep reconstructed loops clear of the original RPB search (pp.141–143).
 # Compare the just-written longword with Q. Return -2 on success.
 # Stop on a mismatch until the original machine-check path is recovered.
 readback = {
     0x871: u(0x872, bus=16, size=2),
-    0x872: u(0x874, msrc=18, alp=0xf4, but=0x29),
-    0x874: u(0x3e, but=2),
-    0x875: u(0x875),
+    0x872: u(0x1434, msrc=18, alp=0xf4, but=0x29),
+    0x1434: u(0x3e, but=2),
+    0x1435: u(0x1435),
 }
 
 boot = {
     **readback,
+    # The map loop uses TEMP2 and returns at call site minus two.
+    # Adapt BO.RESTART (CMT098 p.136) to this convention. Save the
+    # verified restart PC in TEMP3 while mapping, then enter BO.IRD1.
+    0xbbd: read(0x1431, 5, spw=2, data=30 << 3),
+    0x1431: read(0x1432, 2, spw=2, data=3 << 3),
+    0x1432: u(0x839, push=1),
+    0x1430: read(0xba0, 3, spw=2, data=2 << 3),
     # Restore cache operation. Map the 248 KiB below the UNIBUS I/O
     # page to consecutive 512-byte frames via the standard UI750.
     0x7de: u(0x840, 0x30, lit=1, rot=0x32, alp=0x370, data=0),
@@ -51,20 +59,20 @@ boot = {
     0x83c: load(0x853, 0xf20400),
     0x853: save(0x854, 0),
     0x854: load(0x855, 0xfa00),
-    0x855: save(0x856, 2),
-    0x856: immediate(0x858, 1, 256, 0x370),
-    0x858: read(0x85a, 0, 0x25),
-    0x85a: u(0x85b, bus=16, size=2),
-    0x85b: read(0x85c, 2, 0x25),
-    0x85c: read(0x85d, 18, 0x2e, bus=24, size=2),
-    0x85d: immediate(0x85e, 0, 4),
-    0x85e: immediate(0x85f, 2, 4),
-    0x85f: immediate(0x858, 1, 1, 0x100, 0x28),
+    0x855: save(0x1416, 2),
+    0x1416: immediate(0x1418, 1, 256, 0x370),
+    0x1418: read(0x141a, 0, 0x25),
+    0x141a: u(0x141b, bus=16, size=2),
+    0x141b: read(0x141c, 2, 0x25),
+    0x141c: read(0x141d, 18, 0x2e, bus=24, size=2),
+    0x141d: immediate(0x141e, 0, 4),
+    0x141e: immediate(0x141f, 2, 4),
+    0x141f: immediate(0x1418, 1, 1, 0x100, 0x28),
     # Delay PC until the last write so prefetch sees the new header.
     # TEMP5 holds SP from 083E. Return to DEC device selection at 082F.
-    0x859: load(0x860, 0xfa00),
-    0x860: u(0x861, 0x24, rot=22, alp=0x3e4, data=0x35 << 3),
-    0x861: read(1, 5, spw=2, data=30 << 3, but=2),
+    0x1419: load(0x1420, 0xfa00),
+    0x1420: u(0x1421, 0x24, rot=22, alp=0x3e4, data=0x35 << 3),
+    0x1421: read(1, 5, spw=2, data=30 << 3, but=2),
 }
 
 if __name__ == '__main__':

@@ -1,15 +1,15 @@
-"""Generate a 640 by 48 indexed fascia ROM. Indices 8–15 are live controls."""
+"""Generate a 640 by 64 indexed fascia ROM. Indices 8–15 are live controls."""
 from math import hypot
 from pathlib import Path
 import sys
 
 out = Path(sys.argv[1])
 glyph = bytes.fromhex(out.with_name("glyph.hex").read_text())
-rom = bytearray(640 * 48)
+rom = bytearray(640 * 64)
 
 
 def rect(x, y, w, h, color):
-    assert 0 <= x <= x+w <= 640 and 0 <= y <= y+h <= 48
+    assert 0 <= x <= x+w <= 640 and 0 <= y <= y+h <= 64
     for j in range(y, y+h):
         rom[j*640+x:j*640+x+w] = bytes([color])*w
 
@@ -30,46 +30,62 @@ def disk(x, y, radius, color):
                 rect(x+i, y+j, 1, 1, color)
 
 
-rect(5, 2, 630, 44, 2)
-rect(7, 3, 626, 1, 4)
-rect(7, 5, 626, 39, 1)
+rect(4, 1, 632, 62, 2)
+rect(6, 2, 628, 1, 4)
+rect(6, 4, 628, 56, 1)
+rect(2, 61, 636, 2, 3)
 for i, ch in enumerate("digital"):
-    rect(17+8*i, 17, 7, 14, 5)
-    text(18+8*i, 20, ch, 1)
-text(82, 17, "VAX 11/750", 5, 2)
+    rect(12+8*i, 25, 7, 14, 5)
+    text(13+8*i, 28, ch, 1)
+text(75, 25, "VAX 11/750", 5, 2)
 
-# The 11/750 bezel encloses the drive, red activity lamp and cartridge.
-rect(153, 11, 123, 26, 2)
-rect(154, 12, 121, 24, 1)
-rect(170, 15, 101, 17, 0)
-rect(173, 17, 95, 13, 8)
-text(192, 20, "TU58 DATA", 9)
-disk(162, 23, 4, 0)
-disk(162, 23, 2, 10)
-for x, name in [(304, "POWER"), (343, "RUN"), (381, "ERROR"), (420, "RESET")]:
-    text(x-3*len(name), 10, name)
-    disk(x, 29, 8, 0)
-    disk(x, 29, 6, 3)
-    disk(x, 29, 5, 11)
+# Cartridge face, label, activity lamp and the RDM annunciators.
+rect(148, 18, 115, 27, 2)
+rect(151, 20, 110, 22, 0)
+rect(156, 24, 100, 14, 8)
+text(180, 27, "TU58 DATA", 9)
+text(156, 49, "TU58", 4)
+disk(141, 31, 4, 0)
+disk(141, 31, 2, 10)
+for i, label in enumerate(("REMOTE", "FAULT", "TEST", "CARRIER")):
+    text(269, 14+10*i, label, 3)
+for x, name in [(330, "POWER"), (364, "RUN"), (397, "ERROR"), (431, "RESET")]:
+    text(x-3*len(name), 14, name)
+    disk(x, 33, 8, 0)
+    disk(x, 33, 6, 3)
+    disk(x, 33, 5, 11)
 
-for x in (490, 546, 604):
-    disk(x, 28, 13, 0)
-    disk(x, 28, 11, 3 if x != 604 else 4)
-    disk(x, 28, 9, 2)
-text(475, 6, "BOOT", 4)
-text(511, 6, "BOOT", 12)
-text(511, 36, "HALT", 13)
-text(589, 6, "LOCAL", 12)
-text(566, 28, "SEC", 13)
+for x in (477, 535, 600):
+    disk(x, 34, 13, 0)
+    disk(x, 34, 11, 3 if x != 600 else 4)
+    disk(x, 34, 9, 2)
+text(465, 5, "BOOT", 4)
+text(459, 13, "DEVICE", 4)
+text(517, 5, "ACTION", 4)
+text(591, 5, "KEY", 4)
 for i, name in enumerate("ABCD"):
-    text(449, 6+10*i, name, 12+i)
-    rect(456, 9+10*i, 15 if i==0 else 18, 1, 12+i)
+    text(451, 19+10*i, name, 12+i)
+    rect(458, 22+10*i, 5, 1, 12+i)
     for j in range(8):
-        rect(481+j, 27+round((2*i-3)*(9-j)/4), 2, 2, 12+i)
-for i in range(9):
-    rect(545, 18+i, 2, 1, 12)
-    rect(545, 29+i, 2, 1, 13)
-    rect(603, 18+i, 2, 1, 12)
-    rect(594+i, 27, 1, 2, 13)
-disk(604, 28, 2, 5)
+        rect(468+j, 33+round((2*i-3)*(9-j)/4), 2, 2, 12+i)
+text(523, 14, "BOOT", 13)
+text(501, 24, "R/B", 15)
+text(501, 39, "HALT", 12)
+text(526, 49, "R/H", 14)
+text(585, 14, "LOCAL", 12)
+text(566, 24, "SEC", 13)
+text(566, 43, "OFF", 14)
+text(615, 24, "R/S", 6)
+text(615, 43, "REM", 15)
+for i in range(2,10):
+    rect(534, 33-i, 2, 2, 13)
+    rect(534, 33+i, 2, 2, 14)
+    rect(534-i, 33-i//2, 2, 2, 15)
+    rect(534-i, 33+i//2, 2, 2, 12)
+    rect(599, 33-i, 2, 2, 12)
+    rect(599-i, 33-i//2, 2, 2, 13)
+    rect(599-i, 33+i//2, 2, 2, 14)
+    rect(599+i, 33-i//2, 2, 2, 6)
+    rect(599+i, 33+i//2, 2, 2, 15)
+disk(600, 34, 2, 5)
 out.write_text("".join(f"{p:x}\n" for p in rom))

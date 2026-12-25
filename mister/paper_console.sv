@@ -2,8 +2,9 @@
 // changing pitch never clears the prompt or interrupts serial input.
 module paper_console #(parameter BIT_CLOCKS=566) (
     input wire clk,reset,tx,wide,
-    input wire mounted,active,running,fault,cpu_reset,boot,secure,
-    input wire [1:0] device,
+    input wire mounted,active,running,fault,cpu_reset,
+    input wire [2:0] key,
+    input wire [1:0] device,action,
     output reg [23:0] rgb,
     output reg hs,vs,de
 );
@@ -51,7 +52,7 @@ module paper_console #(parameter BIT_CLOCKS=566) (
                 if(row==24) begin
                     top<=top+1'd1;
                     clear_at<=line_start(next_line)+{12'b0,wrap};
-                    remaining<=wrap ? 131 : 132;
+                    remaining<=wrap ? 8'd131 : 8'd132;
                 end else row<=row+1'd1;
             end
         end
@@ -97,15 +98,28 @@ module paper_console #(parameter BIT_CLOCKS=566) (
     always @(posedge clk) begin
         if(reset || x<32 || x>=992) begin panel_x<=0;panel_phase<=0;end
         else begin
-            panel_phase<=panel_phase==2 ? 0 : panel_phase+1'b1;
+            panel_phase<=panel_phase==2 ? 2'd0 : panel_phase+1'b1;
             if(panel_phase!=0) panel_x<=panel_x+1'b1;
         end
     end
-    wire [9:0] panel_y=y-10'd10;
+    reg [8:0] panel_y;
+    reg [1:0] row_phase;
+    always @(posedge clk) begin
+        if(reset || y<6) begin panel_y<=0;row_phase<=0;end
+        else if(x==1343) begin
+            row_phase<=row_phase==2 ? 2'd0 : row_phase+1'b1;
+            if(row_phase!=0) panel_y<=panel_y+1'b1;
+        end
+    end
+    // Tractor feed strips with punched holes and dashed tear lines.
+    wire [9:0] edge_distance=x[9] ? ~x[9:0] : x[9:0];
+    wire hole=edge_distance>=8 && edge_distance<17 && y[5:0]>=24 && y[5:0]<33;
+    wire tear=(edge_distance==24 && y[3]) || (y==112 && x[3]);
+    reg [1:0] holes,perfs;
     wire [23:0] panel_rgb;
-    front_panel panel(.clk(clk),.reset(reset),.x(panel_x),.y(panel_y[9:1]),.color(panel_rgb),
+    front_panel panel(.clk(clk),.reset(reset),.x(panel_x),.y(panel_y),.color(panel_rgb),
         .mounted(mounted),.active(active),.running(running),.fault(fault),.cpu_reset(cpu_reset),
-        .device(device),.boot(boot),.secure(secure));
+        .device(device),.action(action),.key(key));
     wire ink=inside_text[1] && ((xdelay>=1 && xdelay<=5 && dots[5-xdelay]) || cursor[1]);
     wire [4:0] scan=top+text_row;
     always @(posedge clk) begin
@@ -120,10 +134,14 @@ module paper_console #(parameter BIT_CLOCKS=566) (
         h<={h[0],x>=1048 && x<1184};
         v<={v[0],y>=771 && y<777};
         visible<={visible[0],x<1024 && y<768};
-        fascia<={fascia[0],y<118};
+        fascia<={fascia[0],y<107};
+        holes<={holes[0],hole};
+        perfs<={perfs[0],tear};
         inside_text<={inside_text[0],in_text && raster<24};
         cursor<={cursor[0],cell_no==cursor_col && text_row==row && raster==23};
         hs<=h[1];vs<=v[1];de<=visible[1];
-        rgb<=!visible[1] ? 0 : fascia[1] ? panel_rgb : ink ? 24'h292821 : 24'hf4f0dc;
+        rgb<=!visible[1] ? 24'b0 : fascia[1] ? panel_rgb :
+             holes[1] ? 24'h22251f : perfs[1] ? 24'hbfb9a3 :
+             ink ? 24'h292821 : 24'hf4f0dc;
     end
 endmodule

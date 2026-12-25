@@ -6,7 +6,7 @@ module paper_tb;
     wire de,hs,vs;
     paper_console dut(.clk(clk),.reset(reset),.tx(tx),.wide(wide),
         .mounted(1'b1),.active(1'b0),.running(1'b0),.fault(1'b0),
-        .cpu_reset(1'b0),.boot(1'b0),.secure(1'b0),.device(2'b0),
+        .cpu_reset(1'b0),.action(2'b0),.key(3'b0),.device(2'b0),
         .rgb(rgb),.de(de),.hs(hs),.vs(vs));
     task tick;
         begin #1;clk=1;#1;clk=0;end
@@ -40,6 +40,12 @@ module paper_tb;
                     tick();
                     if(de) begin
                         count=count+1;
+                        if(y==152 && (x==14 || x==1013) && rgb!==24'h22251f)
+                            $fatal(1,"missing feed hole");
+                        if(y==152 && (x==26 || x==1001) && rgb!==24'hbfb9a3)
+                            $fatal(1,"missing perforations");
+                        if(y==112 && x==10 && rgb!==24'hbfb9a3)
+                            $fatal(1,"missing page seam");
                         if(y>=118 && y<144 && rgb===24'h292821) begin
                             if(x-2>=left && x-2<left+pitch) first=first+1;
                             else if(x-2>=1024-left-pitch && x-2<1024-left) last=last+1;

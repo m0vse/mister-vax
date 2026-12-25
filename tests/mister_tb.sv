@@ -164,6 +164,39 @@ module mister_tb;
     initial begin
         $readmemh("dd.hex",expected);
         repeat(8) @(negedge clk);
+        // In both secure positions INIT has no effect. OFF holds the
+        // processor in reset even when the button is released.
+        for(integer k=0;k<5;k=k+1) begin
+            dut.hps_io.status[9:7]=k;
+            dut.hps_io.status[0]=1;
+            @(negedge clk);
+            if(dut.secure!==(k==1 || k==4) || dut.cpu_reset===dut.secure)
+                $fatal(1,"key %d INIT",k);
+            dut.hps_io.status[0]=0;
+            @(negedge clk);
+            if(dut.cpu_reset!==(k==2)) $fatal(1,"key %d OFF",k);
+        end
+        dut.hps_io.status[9:7]=0;
+        if($test$plusargs("warm") || $test$plusargs("rh") || $test$plusargs("rb")) begin
+            dut.hps_io.status[5:4]=$test$plusargs("rb") ? 3 : 2;
+            // Self pointer zero, restart PC 400, zero checksum and warm flag.
+            if($test$plusargs("warm")) ram[0]=64'h0000040000000000;
+            reset=0;
+            wait(dut.machine.address=='h804 || dut.machine.address=='h805);
+            wait(dut.machine.address=='h831 || dut.machine.address=='h803 ||
+                 dut.machine.address=='h806 || dut.machine.address=='h80b);
+            if($test$plusargs("warm")) begin
+                if(dut.machine.address!='h831 || dut.machine.pc!='h400 ||
+                   dut.machine.cpu.scratch[38]!='h200)
+                    $fatal(1,"warm %h PC %h SP %h",dut.machine.address,dut.machine.pc,dut.machine.cpu.scratch[38]);
+                $display("PASS warm restart at 400 with SP 200");
+            end else begin
+                if(dut.machine.address!==($test$plusargs("rb") ? 'h806 : 'h803))
+                    $fatal(1,"wrong fallback after RPB search");
+                $display("PASS empty memory restart fallback %h",dut.machine.address);
+            end
+            $finish;
+        end
         reset=0;
         wait(!dut.reset);
         @(negedge clk);

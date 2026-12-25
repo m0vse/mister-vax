@@ -212,7 +212,8 @@ synth:
 mister-test: build/synthetic.rows
 	mkdir -p build/board-test
 	python3 -B tests/boot_gap.py > build/board-test/gap.rows
-	cat $< build/board-test/gap.rows | python3 tools/cmt098.py - > build/board-test/store.hex
+	python3 -B tests/restart_image.py > build/board-test/restart.rows
+	cat $< build/board-test/gap.rows build/board-test/restart.rows | python3 tools/cmt098.py - > build/board-test/store.hex
 	python3 tools/split_store.py build/board-test/store.hex
 	python3 mister/font.py build/board-test/glyph.hex
 	python3 mister/panel.py build/board-test/panel.hex
@@ -226,3 +227,4 @@ mister-test: build/synthetic.rows
 	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
 	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
 	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto
+	cd build/board-test && ./run-board +warm && ./run-board +rh && ./run-board +rb

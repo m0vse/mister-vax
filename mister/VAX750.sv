@@ -35,9 +35,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=566) (
         "S1,DSKIMG,Mount DUA0;",
         "S2,DSKIMG,Mount DUA1;",
         "O[2:1],Boot device,A,B,C,D;",
-        "O[3],Key,Local,Secure;",
-        "O[4],Power-on action,Halt,Boot;",
-        "O[5],Console columns,80,132;",
+        "O[9:7],Key,Local,Secure,Off,Remote,Remote Secure;",
+        "O[5:4],Power-on action,Halt,Boot,Restart then Halt,Restart then Boot;",
+        "O[6],Console columns,80,132;",
         "R[0],CPU reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(3),.WIDE(0),.BLKSZ(2)) hps_io(
@@ -59,15 +59,18 @@ module emu #(parameter VIDEO_BIT_CLOCKS=566) (
 
     localparam [7:0] BASE=8'h30;
     wire active,tx,mounted,dispatching,parity_error,present,unsupported;
-    wire cpu_reset=status[0] || buttons[1];
+    // EK-KA750-TD-002 §2.1.1.3. Both secure positions inhibit INIT.
+    wire [2:0] key=status[9:7];
+    wire secure=key==1 || key==4;
+    wire cpu_reset=key==2 || (!secure && (status[0] || buttons[1]));
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
     assign UART_TXD=tx;
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20)) machine(
         .clk(clk),.reset(reset),.cpu_reset(cpu_reset),
-        .aclo(1'b0),.panel_halt(1'b0),.panel_action({1'b1,~status[4]}),
-        .boot_device(~status[2:1]),.panel_locked(status[3]),.rx(UART_RXD),.tx(tx),
+        .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
+        .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
         .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
         .disk_mount(mount[2:1]),.disk_readonly(readonly),.disk_size(size),
         .disk_rd(rd[2:1]),.disk_send(wr[2:1]),.disk_out(disk_byte),.disk_sector(disk_lba),
@@ -82,9 +85,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=566) (
     assign CLK_VIDEO=video;
     assign CE_PIXEL=1;
     reg [2:0] video_reset=7;
-    reg [9:0] source,meta,indicators;
+    reg [12:0] source,meta,indicators;
     always @(posedge clk)
-        source<={mounted,active,dispatching,cpu_reset,!present || parity_error || unsupported,status[5:1]};
+        source<={mounted,active,dispatching,cpu_reset,!present || parity_error || unsupported,status[9:4],status[2:1]};
     always @(posedge video or negedge locked)
         if(!locked) video_reset<=7;
         else video_reset<={video_reset[1:0],RESET};
@@ -94,8 +97,8 @@ module emu #(parameter VIDEO_BIT_CLOCKS=566) (
     end
     paper_console #(.BIT_CLOCKS(VIDEO_BIT_CLOCKS)) terminal(
         .clk(video),.reset(|video_reset),.tx(tx),.wide(indicators[4]),
-        .mounted(indicators[9]),.active(indicators[8]),.running(indicators[7]),
-        .cpu_reset(indicators[6]),.fault(indicators[5]),.device(indicators[1:0]),
-        .boot(indicators[3]),.secure(indicators[2]),
+        .mounted(indicators[12]),.active(indicators[11]),.running(indicators[10]),
+        .cpu_reset(indicators[9]),.fault(indicators[8]),.device(indicators[1:0]),
+        .action(indicators[3:2]),.key(indicators[7:5]),
         .rgb({VGA_R,VGA_G,VGA_B}),.hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE));
 endmodule
