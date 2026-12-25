@@ -425,6 +425,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // INTLOG pp.222,232 call OS.WRT1 (p.1111). LOD BRA
                       // checks the base separately after scaling the index.
                       (multiply || divide) && but_code==6 ? write1_mode ||
+                          mode_offset==9 || mode_offset==10 ||
                           (mode_offset==13 && stream[3:0]!=15) :
                       // CMT098 pp.242-244. Only the short-count paths are recovered.
                       ashq && but_code==6 ? (q[7:0]<32 || q[7:0]>224) &&

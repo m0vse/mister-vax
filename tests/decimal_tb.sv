@@ -1359,6 +1359,30 @@ module decimal_tb;
     end
     endtask
 
+    task automatic muldiv_deferred(input [7:0] opcode, spec);
+        integer width, n;
+        reg [31:0] mask, expected;
+        begin
+            reset=1; tick(); reset=0;
+            width=1<<((spec[7:4]-11)/2);
+            // MULx3 or DIVx3 R0,R1,@12(AP) or PC-relative deferred.
+            ram[0]='h44440000; ram[1]={spec,16'h5150,opcode};
+            ram[2]=spec[3:0]==15 ? 64-8-width : 12; ram[3]=0;
+            cpu.scratch[24]=3; cpu.scratch[25]=-12; cpu.scratch[36]=52;
+            ram[16]=128; ram[32]='h12345678;
+            mask=opcode[6:5]==0 ? 'hff : opcode[6:5]==1 ? 'hffff : 'hffffffff;
+            expected=('h12345678 & ~mask) | ((opcode[1] ? -4 : -36) & mask);
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || !cpu.present)
+                    $fatal(1,"deferred %h %h at %h PC %h",opcode,spec,address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==10+width || cpu.nzvc!==8 || ram[32]!==expected ||
+               cpu.scratch[36]!==52 || ram[16]!==128)
+                $fatal(1,"deferred %h %h PC %h NZVC %h result %h expected %h",opcode,spec,pc,cpu.nzvc,ram[32],expected);
+        end
+    endtask
     // INTLOG.MIC pp.233–239. Read a displaced quadword, then
     // reload OSR for the remainder after writing the quotient.
     task automatic ediv_displaced(input [7:0] spec, input bit mem, input signed [63:0] dividend);
@@ -1452,6 +1476,12 @@ module decimal_tb;
         end
     endtask
     initial begin
+        for(integer op='h85;op<='hc5;op=op+32)
+            for(integer spec='hbc;spec<='hfc;spec=spec+32) begin
+                muldiv_deferred(op,spec); muldiv_deferred(op,spec+3);
+                muldiv_deferred(op+2,spec); muldiv_deferred(op+2,spec+3);
+            end
+        $display("PASS MUL3 and DIV3 with deferred AP and PC displacements");
         for(integer dst=0;dst<2;dst=dst+1) begin
             ediv_displaced('hae,dst,64'h1_01234567);
             ediv_displaced('hce,dst,-64'h1_01234567);

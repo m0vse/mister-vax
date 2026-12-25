@@ -1489,7 +1489,11 @@ FFF468 before MTPR IORESET at 481B.
 DIV2 and DIV3 (byte, word and longword) use nonrestoring division with two iterations
 per DIVFAST loop cycle (EK-KA750-TD-002 pp.272–275, CMT098 pp.231–232,
 237–239,250). The tests check signed truncation, overflow, memory
-destinations and the branch to IE.INT.DBZ. EDIV uses OS.QRED and
+destinations and the branch to IE.INT.DBZ. The three-operand multiply
+and divide tests also cover all 36 combinations of integer width,
+operation, deferred displacement width and AP or PC base (OS.WRT1
+p.1111). They check the result, untouched bytes and pointer, flags,
+AP and final PC. EDIV uses OS.QRED and
 the shared DIVFAST loop (CMT098 pp.233–239,251). CI covers a register
 pair, register-deferred or autoincrement dividend (OS.QRED p.1116), register or register-deferred
 quotient and register remainder. Twelve displaced dividend cases cover
