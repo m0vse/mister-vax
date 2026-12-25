@@ -976,6 +976,30 @@ module arithmetic_tb;
                 $fatal(1,"quad clear %b stack %b PC %h flags %h",clear,stack_dest,pc,cpu.nzvc);
         end
     endtask
+    task quad_source(input [7:0] spec);
+        integer n;
+        bit indirect;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            indirect=spec!='h7b;
+            ram[0]='h44440000; ram[1]={8'b0,8'h51,spec,8'h7d};
+            ram[2]=0; ram[3]=0;
+            if(spec=='hbf) ram[1]='h5109bf7d;
+            ram[4]=20;
+            if(indirect) {ram[6],ram[5]}=64'h87654321ffff1234;
+            else {ram[5],ram[4]}=64'h87654321ffff1234;
+            cpu.scratch[35]=spec=='h7b ? 24 : 16;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"MOVQ %h at %h",spec,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(spec=='hbf ? 10 : 9) || stores!=0 ||
+               loads!=2+indirect || {cpu.scratch[26],cpu.scratch[25]}!==64'h87654321ffff1234 ||
+               cpu.scratch[35]!==(spec=='h9b ? 20 : 16) || cpu.nzvc!==9)
+                $fatal(1,"MOVQ %h PC %h R11 %h loads %d result %h %h",spec,pc,cpu.scratch[35],loads,cpu.scratch[26],cpu.scratch[25]);
+        end
+    endtask
     task move_quad(input bit memory_dest, input [3:0] source_mode, input [63:0] data);
         integer n;
         reg [63:0] result;
@@ -2593,6 +2617,8 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        quad_source('h9b); quad_source('h7b); quad_source('hbf);
+        $display("PASS MOVQ deferred autoincrement, autodecrement and relative deferred");
         for(integer f='hea;f<='hef;f=f+1) begin
             field_base(f,'h88); field_base(f,'h78);
             field_base(f,'h98); field_base(f,'h9f);

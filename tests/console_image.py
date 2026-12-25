@@ -397,6 +397,11 @@ def start_program(u):
         # OS.QRED absolute (CMT098 p.1116).
         0x177: u(0x4e3, 0x25, msrc=23, spw=3, alp=0x24, size=2, data=(54<<3)|4),
         0x178: u(0x4e3, 0x25, msrc=0, spw=3, rot=22, alp=0x3e4, data=51<<3),
+        # OS.QRED, CMT098 pp.1116–1118.
+        0x174: u(0x4e3, 0x25, msrc=20, spw=2, rot=28, alp=0x3c0, size=3, data=0x198),
+        0x179: u(0x4e5, 0x20, msrc=23, spw=3, rot=0x20, alp=0x164, size=3, data=0x1b0),
+        0x17b: u(0x4e7, 0x25, msrc=18, spw=3, alp=0x47, size=3, data=0x198),
+        0x4e7: u(0x4e6, msrc=21, spw=2, rot=28, alp=0x3d0, size=2, data=0x198, bus=16),
         0x17a: u(0x4e5, 0x25, msrc=23, spw=3, size=3, alp=0x150, rot=32, data=51<<3),
         0x4e5: u(0x4e6, msrc=18, size=2, rot=22, alp=0x125, bus=16),
         0x4e6: u(0x17e, 0x25, msrc=18, size=3, alp=0x24, data=54<<3),
