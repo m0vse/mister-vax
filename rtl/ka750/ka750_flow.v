@@ -198,6 +198,10 @@ module ka750_flow #(
                          (word[77:76]==1 && word[63:58]==6'h30)))
                 branch_mask[1:0] = signed_sub_cc;
             else if (word[57:48]==10'h3c7) branch_mask[0] = alus[0];
+            // DECIMAL.MIC p.634. Saving TEMP6 in TEMP13 leaves
+            // DS.READ's BCD sign in ALUS for the source-sign branch.
+            else if ((word[57:48]==10'h124 && word[70:69]==2) || word[57:48]==10'h370)
+                branch_mask[1:0] = alus;
             else if (word[57:48]==10'h124 && flag2) branch_mask[1:0] = {alus[1],wbus[31]};
             else if (divfast || word[57:48]==10'h26a) branch_mask[1] = alus[1];
             else if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};

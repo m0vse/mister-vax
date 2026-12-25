@@ -1337,6 +1337,38 @@ module decimal_tb;
                 $fatal(1,"probe exit %h count %d NZVC %h prior %h",address,probes,cpu.nzvc,cpu.status.prior_mode);
         end
     endtask
+    function automatic [15:0] pack3(input integer value);
+        pack3 = ((value < 0 ? -value : value) << 12) | (value < 0 ? 'hd00 : 'hc00);
+    endfunction
+
+    task automatic cmpp_case(input [127:0] src, dst, input [3:0] flags,
+                             input [7:0] digits=3);
+        integer k;
+        reg [127:0] left, right;
+    begin
+        reset=1;tick();reset=0;
+        ram[0]='h44440000; ram[1]={16'h6766,digits,8'h35}; ram[2]=0; ram[3]=0;
+        left='1; right={4{32'ha5a5a5a5}};
+        for(k=0;k<=digits/2;k=k+1) begin
+            left[8*k+:8]=src[8*k+:8];
+            right[8*k+:8]=dst[8*k+:8];
+        end
+        {ram[19],ram[18],ram[17],ram[16]}=left;
+        {ram[35],ram[34],ram[33],ram[32]}=right;
+        cpu.scratch[30]=64;cpu.scratch[31]=128;
+        enter('h81e);tick();enter('h817);cpu.nzvc=15;
+        for(n=0;n<250 && address!=='h310;n=n+1) begin
+            if(unsupported || !cpu.present || parity_error || memory_write)
+                $fatal(1,"CMPP3 length %d at %h",digits,address);
+            tick();
+        end
+        if(address!=='h310 || pc!==10 || {ram[35],ram[34],ram[33],ram[32]}!==right || cpu.nzvc!==flags ||
+           {ram[19],ram[18],ram[17],ram[16]}!==left || cpu.scratch[24]!==0 || cpu.scratch[25]!==64 ||
+           cpu.scratch[26]!==0 || cpu.scratch[27]!==128)
+            $fatal(1,"CMPP3 len %d %h %h NZVC %h PC %h at %h",digits,src,dst,cpu.nzvc,pc,address);
+    end
+    endtask
+
     task automatic movp_case(input [15:0] src, expected, input [3:0] flags,
                              input carry);
     begin
@@ -1605,6 +1637,25 @@ module decimal_tb;
 
 
     initial begin
+        begin : compare_packed
+            integer a,b;
+            for(a=-9;a<=9;a=a+1)
+                for(b=-9;b<=9;b=b+1)
+                    cmpp_case(pack3(a),pack3(b),a<b ? 8 : a==b ? 4 : 0);
+            cmpp_case('h0d00,'h0c00,4);
+            cmpp_case('h0c00,'h0d00,4);
+            cmpp_case('h3b12,'h3d12,4);
+            cmpp_case('h3f12,'h3c12,4);
+            cmpp_case('h9c09,'h0c10,8);
+            cmpp_case('h9d09,'h0d10,0);
+            for(a=0;a<=31;a=a+1) begin
+                cmpp_case(128'h0c << (8*(a/2)),128'h0d << (8*(a/2)),4,a);
+                if(a>0) cmpp_case((128'h0d << (8*(a/2))) | (a[0] ? 128'h10 : 128'h01),
+                                   128'h0c << (8*(a/2)),8,a);
+                if(a>0) cmpp_case(128'h1c << (8*(a/2)),128'h2c << (8*(a/2)),8,a);
+            end
+            $display("PASS CMPP3 461 packed comparisons");
+        end
         ddiv_pair('h4080,0,0);
         ddiv_pair('h4100,'h4140,'h40c0);
         ddiv_pair('hc080,'h0080,'h8080);
