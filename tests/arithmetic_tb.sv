@@ -115,6 +115,7 @@ module arithmetic_tb;
             product=$signed(lhs)*$signed(rhs);
             if(op[4:0]==6) wide=$signed(lhs)/$signed(rhs);
             if(op[4:0]==4) wide=product[32:0];
+            if(op[4:0]==12) wide=(lhs^rhs)&mask[31:0];
             if(op[4:0]==10) wide=(lhs & ~rhs)&mask[31:0];
             if(op[4:0]==8) wide=(lhs|rhs)&mask[31:0];
             if(op==8'hd8) wide=wide+1'b1;
@@ -125,7 +126,7 @@ module arithmetic_tb;
                 flags[1:0]={product < -(64'sd1<<(bits-1)) || product >= (64'sd1<<(bits-1)),1'b0};
             if(op[4:0]==6)
                 flags[1:0]={lhs==(-32'd1<<(bits-1)) && rhs==32'hffffffff,1'b0};
-            if(op[4:1]==4 || op[4:1]==5) flags[1:0]=0;
+            if(op[4:1]==4 || op[4:1]==5 || op[4:1]==6) flags[1:0]=0;
             if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
                read_traps!=(offset+bits/8>4) || write_traps!=read_traps ||
                {ram[5],ram[4]}!==(memory_dest ? expected : original) ||
@@ -721,7 +722,7 @@ module arithmetic_tb;
             cpu.nzvc=7;
             n=0;
             while(address!=='h310 && n<100) begin
-                if(parity_error!==0 || unsupported===1) $fatal(1,"BIS/BIC3 at %h",address);
+                if(parity_error!==0 || unsupported===1) $fatal(1,"BIS/BIC/XOR3 at %h",address);
                 tick(); n=n+1;
             end
             mask=32'hffffffff>>(32-(8<<op[6:5]));
@@ -729,7 +730,7 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==(memory_dest ? 11 : 10) || cpu.nzvc!==9 ||
                (memory_dest ? ram[4] : cpu.scratch[28])!==expected ||
                loads!=0 || stores!=memory_dest)
-                $fatal(1,"BIS/BIC3 %h PC %h data %h reg %h flags %h",op,pc,ram[4],cpu.scratch[28],cpu.nzvc);
+                $fatal(1,"BIS/BIC/XOR3 %h PC %h data %h reg %h flags %h",op,pc,ram[4],cpu.scratch[28],cpu.nzvc);
         end
     endtask
     task jmp_stack;
@@ -1201,6 +1202,9 @@ module arithmetic_tb;
                 unary_or_rotate(8'h9c,j,32'h87654321);
                 unary_or_rotate(8'h9c,j,32'h400);
             end
+            bit_three(8'h8d+(i<<5),j);
+            sized(8'h8c+(i<<5),j,0,'h80808081,1);
+            sized(8'h8c+(i<<5),j,0,'h80808081,'h80808081);
             bit_three(8'h8b+(i<<5),j);
             sized(8'h8a+(i<<5),j,0,'h80808081,1);
             sized(8'h8a+(i<<5),j,0,1,1);
@@ -1208,7 +1212,7 @@ module arithmetic_tb;
             sized(8'h88+(i<<5),j,0,'h1,'h80808080);
             sized(8'h88+(i<<5),j,0,0,0);
         end
-        $display("PASS BIS/BIC2/3 byte, word and longword register and memory destinations");
+        $display("PASS BIS/BIC/XOR2/3 byte, word and longword register and memory destinations");
         for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
             compare_op('h93+(i<<5),j,'h80808080,'hffffffff);
             compare_op('h93+(i<<5),j,'hffff0000,'hffff0000);

@@ -38,7 +38,7 @@ module string_tb;
     task enter(input [13:0] entry);
         begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
     endtask
-    task check(input integer len,offset,matched,input [7:0] lhs,rhs);
+    task check(input integer len,offset,matched,input [7:0] lhs,rhs, input bit five, input integer extra);
         integer n,i,src,dst;
         reg [3:0] flags;
         reg saw_fpd;
@@ -46,6 +46,11 @@ module string_tb;
             reset=1; tick(); reset=0; saw_fpd=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
             ram[0]='h44440000; ram[1]='h68675629; // CMPC3 R6,(R7),(R8)
+            if(five) begin
+                // CMPC5 R6,(R7),R9,R10,(R8)
+                ram[1]='h5967562d; ram[2]='h685a;
+                cpu.scratch[33]=32; cpu.scratch[34]=len+extra;
+            end
             src=65; dst=256+offset;
             for(i=0;i<=len;i=i+1) begin
                 ram[(src+i)>>2][8*((src+i)%4)+:8]=i==matched ? lhs : 8'h41+i;
@@ -57,12 +62,12 @@ module string_tb;
             for(n=0;n<2500 && address!=='h310;n=n+1) begin
                 if(cpu.fpd) saw_fpd=1;
                 if(parity_error!==0 || unsupported===1 || !cpu.present)
-                    $fatal(1,"CMPC3 at %h PC %h",address,pc);
+                    $fatal(1,"CMPC at %h PC %h",address,pc);
                 tick();
             end
             flags=matched==len ? 4'h4 : {$signed(lhs)<$signed(rhs),2'b00,lhs<rhs};
-            if(!saw_fpd || address!=='h310 || pc!==10 || cpu.nzvc!==flags || cpu.fpd!==0 ||
-               cpu.scratch[24]!==len-matched || cpu.scratch[26]!==len-matched ||
+            if(!saw_fpd || address!=='h310 || pc!==(five ? 12 : 10) || cpu.nzvc!==flags || cpu.fpd!==0 ||
+               cpu.scratch[24]!==len-matched || cpu.scratch[26]!==len+extra-matched ||
                cpu.scratch[25]!==src+matched || cpu.scratch[27]!==dst+matched)
                 $fatal(1,"len %d offset %d matched %d uPC %h PC %h NZVC %h want %h R0..3 %h %h %h %h",
                        len,offset,matched,address,pc,cpu.nzvc,flags,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
@@ -104,7 +109,7 @@ module string_tb;
             end
         end
     endtask
-    task move_chars(input integer len,src,dst);
+    task move_chars(input integer len,src,dst, input bit indexed);
         integer n,i;
         reg [7:0] expected;
         begin
@@ -113,6 +118,11 @@ module string_tb;
             ram[0]='h44440000; ram[1]='h68675628; // MOVC3 R6,(R7),(R8)
             ram[2]=0; ram[3]=0;
             cpu.scratch[30]=len; cpu.scratch[31]=src; cpu.scratch[32]=dst;
+            if(indexed) begin
+                // MOVC3 R6,(R7),(R11)[R8]
+                ram[1][31:24]='h48; ram[2]='h6b;
+                cpu.scratch[32]=7; cpu.scratch[35]=dst-7;
+            end
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=15;
             for(n=0;n<2000 && address!=='h310;n=n+1) begin
@@ -123,7 +133,7 @@ module string_tb;
                 tick();
             end
             moving=0;
-            if(address!=='h310 || pc!==10 || cpu.nzvc!==4 || cpu.fpd!==0 ||
+            if(address!=='h310 || pc!==10+indexed || cpu.nzvc!==4 || cpu.fpd!==0 ||
                cpu.scratch[24]!==0 || cpu.scratch[25]!==src+len ||
                cpu.scratch[26]!==0 || cpu.scratch[27]!==dst+len ||
                cpu.scratch[28]!==0 || cpu.scratch[29]!==0)
@@ -167,14 +177,23 @@ module string_tb;
             locate(0,i,0); locate(12,i,0); locate(12,i,11); locate(12,i,12);
         end
         $display("PASS LOCC empty, first, last and absent with high-bit bytes");
-        check(0,0,0,0,1);
+        check(0,0,0,0,1,0,0);
+        check(0,0,0,0,1,1,0);
         for(i=0;i<4;i=i+1) begin
-            check(1,i,0,1,2);
-            check(3,i,3,3,0);
-            check(12,i,12,1,2);
-            check(12,i,2,'hff,1);
-            check(12,i,8,1,'hff);
-            check(12,i,11,7,6);
+            check(8,i,3,1,2,1,5);
+            check(8,i,3,1,2,1,-3);
+            check(1,i,0,1,2,0,0);
+            check(1,i,0,1,2,1,0);
+            check(3,i,3,3,0,0,0);
+            check(3,i,3,3,0,1,0);
+            check(12,i,12,1,2,0,0);
+            check(12,i,12,1,2,1,0);
+            check(12,i,2,'hff,1,0,0);
+            check(12,i,2,'hff,1,1,0);
+            check(12,i,8,1,'hff,0,0);
+            check(12,i,8,1,'hff,1,0);
+            check(12,i,11,7,6,0,0);
+            check(12,i,11,7,6,1,0);
         end
         for(i=0;i<4;i=i+1) begin
             move_fill(0,32,64,256+i);
@@ -185,17 +204,18 @@ module string_tb;
             move_fill(13,18,96,97+i);
         end
         $display("PASS MOVC5 fill, truncation, overlap, NZVC and R0-R5");
-        move_chars(0,128,64);
+        move_chars(0,128,64,0);
         for(i=0;i<4;i=i+1) begin
-            move_chars(1,129,64+i);
-            move_chars(7,128,64+i);
-            move_chars(16,65+i,256);
-            move_chars(19,96,97+i);
-            move_chars(21,97+i,96);
-            move_chars(12,80+i,80+i);
+            move_chars(1,129,64+i,0);
+            move_chars(7,128,64+i,0);
+            move_chars(7,128,64+i,1);
+            move_chars(16,65+i,256,0);
+            move_chars(19,96,97+i,0);
+            move_chars(21,97+i,96,0);
+            move_chars(12,80+i,80+i,0);
         end
         $display("PASS MOVC3 aligned, byte, overlapping and identical ranges, NZVC, R0-R5");
-        $display("PASS CMPC3 byte and longword loops, mismatches, NZVC, PC and R0-R3");
+        $display("PASS CMPC3/CMPC5 byte and longword loops, mismatches, NZVC, PC and R0-R3");
         $finish;
     end
 endmodule

@@ -334,20 +334,22 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         end
     endtask
     task disk_block(input [31:0] expected_lba_disk, input integer destination, bytes);
-        integer b, prior_reads;
-        reg [7:0] expected_bytes[0:1023];
+        integer b, block_offset, prior_reads;
+        reg [7:0] expected_bytes[0:511];
         begin
             prior_reads=disk_reads;
             end_packet('ha1,0);
-            if($fseek(disk_file,expected_lba_disk*512,0)!=0 ||
-               $fread(expected_bytes,disk_file,0,bytes)!=bytes)
+            if($fseek(disk_file,expected_lba_disk*512,0)!=0)
                 $fatal(1,"VMB expected disk bytes");
             if(disk_reads-prior_reads!=bytes/512 || disk_sector!==expected_lba_disk+bytes/512-1 ||
                ram['h9d0>>3][31:0]!==bytes)
                 $fatal(1,"VMB disk read %h count %h",disk_sector,ram['h9d0>>3]);
-            for(b=0;b<bytes;b=b+1)
-                if(ram[(destination+b)>>3][8*((destination+b)%8)+:8]!==expected_bytes[b])
-                    $fatal(1,"VMB disk %h mismatch at byte %d",disk_sector,b);
+            for(block_offset=0;block_offset<bytes;block_offset=block_offset+512) begin
+                if($fread(expected_bytes,disk_file)!=512) $fatal(1,"short expected sector");
+                for(b=0;b<512;b=b+1)
+                    if(ram[(destination+block_offset+b)>>3][8*((destination+b)%8)+:8]!==expected_bytes[b])
+                        $fatal(1,"VMB disk %h mismatch at byte %d",expected_lba_disk,block_offset+b);
+            end
             $display("PASS VMB READ LBN %h, all %0d bytes at %h",expected_lba_disk,bytes,destination);
         end
     endtask
@@ -820,6 +822,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     disk_block('h25ff6,'h50018,512);
                     disk_block('h25ff9,'h8600,512);
                     disk_block('h25fce,'h503ec,1024);
+                    disk_block('h25fff,'h8600,512);
+                    disk_block(6,'h503ec,512);
+                    disk_block('h26000,'h8600,512);
+                    disk_block('h10b,'h503ec,2048);
+                    disk_block('h26002,'h8600,512);
+                    disk_block('h5d,'h4600,93*512);
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h4600)) tick();
+                    if(dut.cpu.stream[7:0]!=='hd0 || dut.cpu.scratch[38]!=='h4600)
+                        $fatal(1,"SYSBOOT entry");
+                    while(!(dut.cpu.native && dut.cpu.commit && pc=='h4843)) tick();
+                    $display("PASS VMB entered SYSBOOT.EXE at 4600 and executed through PC 4843");
                 end
             end
             $finish;

@@ -516,6 +516,10 @@ def start_program(u):
         0x447: u(0x3f9, 7, data=1, but=4),
         # BIS2 and BIS3 share the Q path. BIS3 memory saves the
         # computed result while OS.WRT1 resolves the effective address.
+        0x277: u(0x3f9, msrc=18, spw=1, size=3, data=(51<<3)|2, alp=0x34, but=4),
+        0x279: u(0x3f9, 0x2e, msrc=18, spw=1, size=3, data=(49<<3)|2, alp=0xb4, bus=26, but=4),
+        0x8f: u(0x140, msrc=18, spw=1, size=3, data=10, alp=0xb4, but=0x18, push=1),
+        0x90: u(0x3f9, 0x2e, msrc=1, size=3, rot=22, alp=0x124, bus=24, but=4),
         0x27f: u(0x3f9, msrc=18, spw=1, size=3, data=(51<<3)|2, alp=0x24, but=4),
         0x28b: u(0x3f9, 0x2e, msrc=18, spw=1, size=3, data=(49<<3)|2, alp=0xa4, bus=26, but=4),
         # Save an arithmetic result while OS.WRT1 resolves its address.

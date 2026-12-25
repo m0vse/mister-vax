@@ -441,11 +441,16 @@ image wiring are pending.
 The optional local `make dd-file` argument `DISK=/path/to/VAXVMS047A.dsk`
 uses the 311200-sector VMS image with SHA-256
 `fe97b031b646df4436119c121d234f1fdf1b79abcca175adbd4d622a04a7814f`.
-The test compares VMB's first four READs against the image after DMA
+The test compares VMB's first ten READs against the image after DMA
 completion. LBN 1 (home block) and 25FF6 (INDEXF.SYS header) each
 land at physical 50018. LBN 25FF9 (000000.DIR header) lands at 8600.
 The 1024-byte directory read at 25FCE starts at 503EC and crosses two
-512-byte map boundaries. Addresses and block numbers are hex. Without
+512-byte map boundaries. VMB then follows SYS0.DIR and SYSEXE.DIR,
+reads the SYSBOOT.EXE header at 26002 and loads all 93 sectors
+(47,616 bytes) starting at LBN 5D into RAM at 4600. The bench checks
+the entry opcode, stack pointer and execution up to 4843. This is
+early SYSBOOT execution. VMS startup and installation remain open.
+Addresses and block numbers are hex. Without
 DISK it checks the no-volume ONLINE status. The image stays local.
 Public CI uses generated sector data, independent of DEC media.
 
@@ -456,8 +461,12 @@ autoincrement/decrement (CMT098 pp.448–451, 856, 875, 1105–1108,
 and insertions crossing into a second register. The directory path also
 uses MCOM (CMT098 p.210), short-count ASHQ (pp.240–244), and MOVQ
 with a register-deferred destination. ASHQ counts outside −31 through
-+31 stop before writing a result. The next instruction awaiting support
-in the VMS directory search is CMPC5 at PC 61A1.
++31 stop before writing a result. CMPC5 shares MOVC5 operand fetch
+and the CMPC3 comparison loop (CHAR.MIC pp.546–548, 578, 584–585).
+The recovered paths cover equal lengths and mismatches within the
+common prefix. Matching prefixes requiring fill comparisons remain
+open. The tests also cover an indexed MOVC3 destination and XOR2/3
+for all three integer widths (INTLOG.MIC p.219).
 
 
 ### TU58 transport

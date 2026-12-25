@@ -125,7 +125,7 @@ module ka750_literal(
             driven = 1; wbus = -mbus;
         end else if (rq_sub || qr_sub) begin
             driven = 1; wbus = lhs - rhs - carry_in;
-        end else if (format_code == 0 && word[57:48] == 10'h200) begin
+        end else if (format_code == 0 && (word[57:48] == 10'h200 || (word[57:48] == 10'h202 && source != 6'h36))) begin
             driven = 1; wbus = d - rbus;
         end else if (format_code == 0 && word[57:48] == 10'h210) begin
             driven = 1; wbus = dr_sum;
@@ -147,6 +147,9 @@ module ka750_literal(
             driven = 1; wbus = (mbus + shifter) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h170) begin
             driven = 1; wbus = rbus - xm;
+        end else if (format_code == 0 && (word[57:48] == 10'h034 || word[57:48] == 10'h0b4)) begin
+            // INTLOG.MIC p.219, XOR2 and XOR3.
+            driven = 1; wbus = mbus ^ (word[55] ? q : rbus);
         end else if (format_code == 0 && word[57:48] == 10'h030) begin
             driven = 1; wbus = rbus - mbus - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h3bc) begin

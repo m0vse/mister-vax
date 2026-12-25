@@ -135,7 +135,8 @@ module ka750_flow #(
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[57:48]==10'h124)
+            6'h2d: if (word[57:48]==10'h126) branch_mask[1:0] = {wbus[31],~|wbus};
+            else if (word[57:48]==10'h124)
                 branch_mask[1] = wbus[top_bit];
             else if (word[57:48]==10'h380 || word[57:48]==10'h3b0)
                 branch_mask[1:0] = signed_sub_cc;

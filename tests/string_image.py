@@ -10,6 +10,15 @@ def string_program(u):
                  rot=28 if size else 57, alp=0x3d0 if size else 0x3c0, **kw)
 
     return {
+        # CHAR.MIC pp.546,578,584–585. CMPC5 shares the operand
+        # fetch with MOVC5 and the common prefix loop with CMPC3.
+        0xa3d: u(0xb52, spw=2, rot=22, alp=0x300, size=2, data=129, but=0x28),
+        0xaca: u(0xb26, spw=3, msrc=12, lit=1, rot=48, alp=0x370, data=8),
+        0xb26: u(0xa88, spw=2, msrc=10, rot=22, alp=0x126, size=2, data=128, but=45),
+        0xa89: u(0xac8),
+        0xa62: copy(0xad1, 10, 4, size=3, but=27),
+        0xad1: u(0xb53, spw=2, misc=1, msrc=10, alp=0x10, size=3, data=128),
+        0xad3: u(0xac8, misc=1, alp=0x202, size=3, data=32),
         # LOCC, CHAR.MIC pp.552,554,594. Borrow the instruction stream
         # for byte reads, holding the return PC in Q until the exit.
         0x3b5: u(0x100, spw=2, msrc=18, data=40, rot=22, alp=0x1e4, but=6),
@@ -60,9 +69,9 @@ def string_program(u):
         0xb5c: advance(0xa70, 0, but=14),
         0xb5d: advance(0xb53, 0),
         # Restore the instruction stream from PCBACK and the saved byte count.
-        0xb5a: u(0xa60, 0x24, msrc=26, spw=2, data=136, rot=57, alp=0x110),
+        0xb5a: u(0xa60, 0x24, msrc=26, spw=2, data=136, rot=57, alp=0x110, but=23, size=3),
         0xa60: u(0xac8),
-        0xb53: copy(0xac8, 26, 17),
+        0xb53: copy(0xac8, 26, 17, but=23, size=3),
         0xac8: u(0xaaa, misc=28, spw=3, data=144, size=2, rot=10, alp=0x370, push=1),
         0xaaa: u(0xab0, spw=3, lit=1, rot=48, data=63, alp=0x120),
         0xab0: u(1, 0x24, msrc=25, alp=0x10, but=2),
