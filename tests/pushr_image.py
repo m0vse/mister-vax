@@ -87,7 +87,16 @@ def pushr_program(u):
     # RET on aligned CALLG and CALLS frames. Each read uses the previous VA
     # while the register write consumes the preceding response.
     rows.update({
-        0x2b8: u(0xc88, 0x25, spw=3, msrc=3, data=29 << 3, alp=0x3d0, rot=28, size=2),
+        # PCALL.MIC pp.489,498,503. Retry the probe using the saved mask.
+        0xc5d: u(0x7e5, msrc=18, spw=2, rot=1, alp=0x370, size=3, data=0x28, but=23),
+        0x7e5: u(0xc25, msrc=5, spw=2, rot=22, alp=0x1e4, size=1, data=0x28, but=23, misc=19),
+        0xc25: u(0xc95, lit=1, msrc=5, spw=3, rot=0x35, alp=0x138, size=3, data=15, misc=19),
+        0xc95: u(0xc62, msrc=5, rot=0x27, alp=0x24, size=3, data=0x1b0, but=0x37),
+        0xc62: u(0xc96, 0xc, msrc=5, spw=3, alp=0x364, size=3, misc=9),
+        0xc63: u(0xc95, lit=1, msrc=5, spw=3, rot=0x2b, alp=0x138, size=3, data=1, misc=19),
+        0xc96: u(0xc82, lit=1, msrc=5, spw=3, rot=0x30, alp=0x120, size=3, data=31, but=0x22),
+        0xc83: u(0xc8a, 0x25, msrc=27, rot=23, alp=0x100, size=2, data=0x28),
+        0x2b8: u(0xc88, 0x25, misc=22, spw=3, msrc=3, data=29 << 3, alp=0x3d0, rot=28, size=2),
         0xc88: u(0xc89, 0x25, bus=0x10, msrc=3, lit=1, rot=0x30, data=64, alp=0x110, size=2),
         0xc89: u(0xc60, msrc=18, lit=1, rot=0x32, data=32, alp=0x120, but=0x28),
         0xc60: u(0xc8a, 0x22, lit=1, rot=0x3d, data=12),

@@ -1535,6 +1535,27 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.fpd || dut.cpu.scratch[27]!=='h7ffd7300)
                                         $fatal(1,"MOVC5 exit FPD %b destination %h",dut.cpu.fpd,dut.cpu.scratch[27]);
                                     $display("PASS VMS MOVC5 FPD frame, REI and retry of page-crossing string copy");
+                                    while(!(dut.cpu.commit && address=='hc5d && pc=='h8002141e)) tick();
+                                    if(dut.cpu.va!=='h7ffe7e18 || wbus!=='hfc)
+                                        $fatal(1,"RET maximum probe %h mask %h",dut.cpu.va,wbus);
+                                    while(!(dut.cpu.commit && address=='h7e7)) tick();
+                                    if(dut.cpu.va!=='h7ffe7e00 || dut.cpu.scratch[38]!=='h7ffe7dac)
+                                        $fatal(1,"RET exact probe %h SP %h",dut.cpu.va,dut.cpu.scratch[38]);
+                                    while(!(dut.cpu.commit && address=='hf08)) tick();
+                                    if(wbus!=='h8002141c) $fatal(1,"RET stacked PC %h",wbus);
+                                    while(!(dut.cpu.commit && address=='hfe9)) tick();
+                                    if(wbus!=='h7ffe9e00) $fatal(1,"REI ESP %h",wbus);
+                                    while(!(dut.cpu.commit && address=='h3c7)) tick();
+                                    if(dut.cpu.current_mode!==1 || dut.cpu.scratch[38]!=='h7ffe9d8c)
+                                        $fatal(1,"CHME mode %h SP %h",dut.cpu.current_mode,dut.cpu.scratch[38]);
+                                    while(!(dut.cpu.commit && address=='hec9)) tick();
+                                    if(wbus!==3 || dut.cpu.va!=='h7ffe9d80 || dut.cpu.mdr!=='h8000fc58)
+                                        $fatal(1,"CHME code %h at %h",wbus,dut.cpu.va);
+                                    $display("PASS VMS RET exact probe fault, REI to executive stack and CHME frame");
+                                    while(!(dut.cpu.commit && address=='hee && pc=='h8001cb08)) tick();
+                                    if(dut.cpu.va!=='h7ffe6000 || wbus!==4 || dut.cpu.scratch[38]!=='h7ffe9d28)
+                                        $fatal(1,"MOVZWL VA %h value %h SP %h",dut.cpu.va,wbus,dut.cpu.scratch[38]);
+                                    $display("PASS VMS MOVZWL through @(SP)+ to 7FFE6000");
                                 end
                             end
                         end

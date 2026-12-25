@@ -230,20 +230,20 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 171 entries. Local tests and the VMS boot together
-observed all 171 dispatch and reach another native dispatch without
+specifier found 174 entries. Local tests and the VMS boot together
+observed all 174 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 77 remaining single-byte opcodes at this checkpoint are listed
+The 74 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 43 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 03 08–0A 20–26 2A–2B 2E 34–37 3B
 40–4D 4F 51–56 58 5C–5F 60–6F 71–76
-B8–B9 BD–BF D9 EB F8–F9 FC
+B8–B9 D9 EB F8–F9 FC
 ```
 
 The next program at 204 executes MOVL R5,R6, MOVL #42,R7 (decimal),
@@ -709,9 +709,28 @@ CHMK #0050 follows at 80000682. MPRCHM.MIC pp.885–888 uses the
 target mode for write probes at KSP−1 and KSP−12 before changing
 PSL (MM.MIC p.1006). The disk test checks the saved PC 80000686,
 service code, SCBB+40 dispatch to 8000FE08 and the handler's first
-load into R0. CI checks signed word arguments, frame order and
-previous mode for each of the four process stacks. Probe faults,
-interrupt-stack halts and other CHM instructions remain unverified.
+load into R0. CHME, CHMS and CHMU use the same word operand.
+The requested mode selects the SCB vector. The more privileged of
+the current and requested modes selects the stack and probes.
+CI checks all 16 combinations, including signed service codes,
+frame order, probe addresses and previous mode. Probe faults and
+interrupt-stack halts remain unverified.
+
+The disk run reaches RET at 8002141C. PCALL.MIC pp.489,498,503 first
+probes 7FFE7E18 and counts the six saved registers before probing
+7FFE7E00. The second miss stacks the original RET address. The run
+checks the executive SP at 7FFE9E00, CHME service 3 through vector
+8000FC58 and MOVZWL storing 4 to 7FFE6000 via @(SP)+. The synthetic
+RET test injects a miss after the maximum probe and checks a ten-register
+frame through restoration and argument removal.
+
+IANDE.MIC pp.914,968–969 saves the outgoing stack and reloads the
+stack selected by the restored PSL. The CPU tests interrupt executive,
+supervisor and user code and check the frame, return PC and SP. A
+separate REI test checks stack changes and preservation of inactive
+stack pointers. INTLOG.MIC p.210 and the write specifiers on pp.1110–1111
+cover widening conversions. Tests include MOVZWL through @(SP)+ and
+indexed absolute longword destinations for MOVZBL, MOVZWL, CVTBL and CVTWL.
 
 The handler executes PROBER #0,FP,(AP) at 8000FE27. The disk
 regression checks the translation miss at 8001EB63, the last byte at

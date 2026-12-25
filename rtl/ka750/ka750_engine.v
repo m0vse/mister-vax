@@ -133,7 +133,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     endfunction
     wire pushl = ir == 8'hdd || is_pusha(ir);
     wire probe_op = ir[7:1]==7'h06;
-    wire chmk = ir==8'hbc;
+    wire chmx = ir[7:2]==6'h2f;
     wire cvtlf = ir==8'h4e;
     wire movd = ir==8'h70;
     wire float_move = movd || ir==8'h50;
@@ -208,7 +208,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !chmk && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !matchc && !string_three && !long_string && !locc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (arithmetic && ir[0] && !multiply));
+    wire destination_load = irdx && !chmx && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !matchc && !string_three && !long_string && !locc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (arithmetic && ir[0] && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -277,7 +277,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire address_op = stream[7:1]==7'h07 || stream[7:0]==8'h0b || stream[7:1]==7'h0b || stream[7:0]==8'hfa ||
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
-                               ((stream[7:0]==8'h4e || stream[7:0]==8'hbc) && (mov_source || mode_offset==13)) ||
+                               ((stream[7:0]==8'h4e || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
                                ((stream[7:0]==8'h50 || stream[7:0]==8'h70) && mode_offset==3) ||
                                (stream[7:0]==8'h7d && (mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
@@ -295,7 +295,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                 (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
                                (stream[7:1]==7'h7a && (mode_offset==13 || first_reg || (mode_offset==8 && stream[11:8]!=15)))) :
-                      irdx ? (probe_op && (ird_count==1 || mov_source)) || chmk || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
+                      irdx ? (probe_op && (ird_count==1 || mov_source)) || chmx || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
                              (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || mov_source)) || (movq && (mov_finish || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
                              divp || crc || editpc || matchc || locc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
@@ -350,7 +350,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       find_set && but_code == 6 ? register_operand :
                       extract_field && but_code == 6 ? register_operand || mode_offset==1 || (mode_offset==4 && stream[3:0]!=15) :
                       !((convert || mfpr) && but_code == 6) || write1_mode ||
-                      (convert && mode_offset==1 && stream[3:0]!=15);
+                      (convert && (mov_dest || mode_offset==13));
     wire use_q = (compare_field || case_op) ? 1'b0 : compare ? osr[7:4]!=5 : ir[0] || memory_result;
     wire [10:0] math_target = ir[4:1]==6 ? (three_memory ? 11'h08f : use_q ? 11'h279 : 11'h277) :
                                       bit_modify ? (three_memory ? (ir[1] ? 11'h0cf : 11'h0af) :
@@ -366,7 +366,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // PR.PROBEX.SUB loads the base separately through OS.ADD.
     wire [10:0] next_operand = probe_op ? (ird_count==0 ? {7'h10,mode_offset} :
                                              ir[0] ? 11'h332 : 11'h32a) :
-                              chmk ? 11'h3c6 : movpsl ? 11'h3a9 :
+                              chmx ? 11'h3c6 + {9'b0,ir[1:0]} : movpsl ? 11'h3a9 :
                               ediv ? (ird_count==0 ? {7'h17,mode_offset} : 11'h064) :
                               emul ? (ird_count==0 ? {7'h10,mode_offset} : 11'h004) :
                               insert_field ? (ird_count==0 ? {7'h10,mode_offset} : 11'h280) :
@@ -623,7 +623,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire hit = |hits;
     wire need_write = !fetch_needed && (bus_op==5'h18 || (probe && !bus_op[1]) || read_modify);
     // MM.PRB.WRITE1 (p.1006) checks the target stack in the requested
-    // mode before CHMK changes PSL. BUS 1C and 1E take mode from WBUS.
+    // mode before CHMx changes PSL. BUS 1C and 1E take mode from WBUS.
     wire [1:0] access_mode = !fetch_needed && (pte_write || pte_read) ? 2'b0 :
                              !fetch_needed && probe && !bus_op[0] ? wbus[25:24] : current_mode;
     wire allowed = need_write ? writable(protection,access_mode) : readable(protection,access_mode);

@@ -581,6 +581,46 @@ module arithmetic_tb;
     endtask
     // BIS3 R0,R1,base[R2]. The index must survive a deferred base fetch.
     // Point all modes at byte 16 so the bus monitor checks every access.
+    task deferred_widen;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // MOVZWL #60,@(SP)+ fetches a longword pointer from the stack.
+            ram[0]='h44440000; ram[1]='h009e3c3c; ram[2]=0;
+            ram[4]=16; ram[5]='hcafebabe;
+            cpu.scratch[38]=16;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"deferred MOVZWL at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || stores!==1 || loads!==1 ||
+               ram[4]!==60 || ram[5]!=='hcafebabe || cpu.scratch[38]!==20)
+                $fatal(1,"deferred MOVZWL PC %h data %h SP %h",pc,ram[4],cpu.scratch[38]);
+        end
+    endtask
+    task indexed_widen(input [7:0] opcode, input [31:0] expected);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // Convert R1 into @#8[R0]. The destination is a longword.
+            ram[0]='h44440000; ram[1]={24'h9f4051,opcode}; ram[2]=8;
+            ram[3]=0; ram[4]='hdeadbeef; ram[5]='hcafebabe;
+            cpu.scratch[24]=2; cpu.scratch[25]='h12348081;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"indexed widen %h at %h",opcode,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==14 || stores!==1 || loads!==0 ||
+               ram[4]!==expected || ram[5]!=='hcafebabe || cpu.scratch[24]!==2 ||
+               cpu.nzvc!=={expected[31],2'b0,opcode==8'h3c || opcode==8'h9a})
+                $fatal(1,"widen %h PC %h word %h CC %h",opcode,pc,ram[4],cpu.nzvc);
+        end
+    endtask
     task indexed_write(input [7:0] opcode, spec);
         integer n, width, base, final_base, bytes;
         reg [31:0] mask;
@@ -2157,6 +2197,11 @@ module arithmetic_tb;
         directory_op('h620409ef,11,0,5);
         directory_op('h620418ef,11,15,1);
         $display("PASS EXTZV memory fields at byte and bit offsets");
+        deferred_widen();
+        $display("PASS MOVZWL through autoincrement deferred SP");
+        indexed_widen('h3c,'h8081); indexed_widen('h9a,'h81);
+        indexed_widen('h98,'hffffff81); indexed_widen('h32,'hffff8081);
+        $display("PASS indexed MOVZWL MOVZBL CVTBL CVTWL with absolute base");
         $display("PASS BRW both directions, MOVZBL deferred and MOVZWL displacement");
         for(i=0;i<6;i=i+1) indexed_bit(8'h93+(i/2)*32,i[0]);
         $display("PASS indexed BIT byte, word and longword scaling and PC deferred pointer");

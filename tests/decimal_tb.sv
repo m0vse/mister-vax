@@ -298,6 +298,35 @@ module decimal_tb;
                 $fatal(1,"REI saved PSL %h PC %h SP %h exit %h",saved,pc,cpu.scratch[38],address);
         end
     endtask
+    // IANDE.MIC pp.968–969. Save the outgoing mode's SP after popping
+    // the frame and select the target stack from the new PSL.
+    task return_mode(input [1:0] from_mode, input [1:0] to_mode);
+        integer slot;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]=2;
+            ram[96]=64; ram[97]={6'b0,to_mode,to_mode,22'b0};
+            cpu.scratch[38]=384;
+            for(slot=0;slot<4;slot=slot+1) cpu.scratch[40+slot]=128+32*slot;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=0;
+            cpu.status.ipl=0;
+            cpu.status.mode=from_mode;
+            cpu.status.ast_level=4;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
+                    $fatal(1,"REI %d to %d at %h",from_mode,to_mode,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==66 || cpu.status.mode!==to_mode ||
+               cpu.scratch[38]!==(from_mode==to_mode ? 392 : 128+32*to_mode))
+                $fatal(1,"REI %d to %d PC %h SP %h exit %h",from_mode,to_mode,pc,cpu.scratch[38],address);
+            for(slot=0;slot<4;slot=slot+1)
+                if(cpu.scratch[40+slot]!==(slot==from_mode ? 392 : 128+32*slot))
+                    $fatal(1,"REI stack %d changed to %h",slot,cpu.scratch[40+slot]);
+        end
+    endtask
     task deferred_add;
         begin
             reset=1; tick(); reset=0;
@@ -433,39 +462,42 @@ module decimal_tb;
             end
         end
     endtask
-    task change_kernel(input [1:0] mode, input [15:0] code);
-        integer writes, probes;
+    task change_mode(input [1:0] requested, input [1:0] mode, input [15:0] code);
+        integer writes, probes, slot;
+        reg [1:0] target;
         reg [31:0] saved_psl;
         begin
             reset=1; tick(); reset=0; writes=0; probes=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
-            // CHMK #code. SCBB+40 points to the HALT at 80.
-            ram[0]='h44440000; ram[1]={code,16'h8fbc}; ram[16]=128;
-            cpu.scratch[14]=0; cpu.scratch[40]=384;
-            cpu.scratch[38]=mode==0 ? 384 : 448;
+            // CHMx cannot reduce privilege. Its opcode still selects the vector.
+            target=mode<requested ? mode : requested;
+            ram[0]='h44440000; ram[1]={code,8'h8f,6'h2f,requested}; ram[16+requested]=128;
+            cpu.scratch[14]=0; for(slot=0;slot<4;slot=slot+1) cpu.scratch[40+slot]=256+16*slot;
+            cpu.scratch[40+target]=384;
+            cpu.scratch[38]=mode==target ? 384 : 448;
             enter('h81e); tick(); enter('h817);
             cpu.status.mode=mode; cpu.nzvc=9; cpu.psw_controls=14;
             saved_psl={6'b0,mode,16'b0,8'he9};
             for(n=0;n<180 && address!=='h310;n=n+1) begin
-                if(unsupported || parity_error || !cpu.present) $fatal(1,"CHMK at %h",address);
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"CHMx at %h",address);
                 if(commit && address=='h179b) begin
-                    if(cpu.va!==(probes==0 ? 383 : 372) || cpu.access_mode!==0 || !cpu.need_write)
-                        $fatal(1,"CHMK probe %h mode %h",cpu.va,cpu.access_mode);
+                    if(cpu.va!==(probes==0 ? 383 : 372) || cpu.access_mode!==target || !cpu.need_write)
+                        $fatal(1,"CHMx probe %h mode %h",cpu.va,cpu.access_mode);
                     probes=probes+1;
                 end
                 if(memory_ready && memory_write) begin
                     if(memory_address!==380-4*writes || lanes!==15)
-                        $fatal(1,"CHMK stack write %h",memory_address);
+                        $fatal(1,"CHMx stack write %h",memory_address);
                     writes=writes+1;
                 end
                 tick();
             end
             if(probes!=2 || writes!=3 || address!=='h310 || pc!==130 ||
-               cpu.scratch[38]!==372 || cpu.scratch[40+mode]!==(mode==0 ? 384 : 448) ||
-               cpu.current_mode!==0 || cpu.status.prior_mode!==mode || cpu.interrupt_stack ||
+               cpu.scratch[38]!==372 || cpu.scratch[40+mode]!==(mode==target ? 384 : 448) ||
+               cpu.current_mode!==target || cpu.status.prior_mode!==mode || cpu.interrupt_stack ||
                ram[93]!=={{16{code[15]}},code} || ram[94]!==8 || ram[95]!==saved_psl ||
                cpu.nzvc!==0 || cpu.psw_controls!==0)
-                $fatal(1,"CHMK from %h code %h PC %h SP %h frame %h %h %h PSL %h",mode,
+                $fatal(1,"CHMx from %h code %h PC %h SP %h frame %h %h %h PSL %h",mode,
                     code,pc,cpu.scratch[38],ram[93],ram[94],ram[95],{cpu.psw_controls,cpu.nzvc});
         end
     endtask
@@ -497,6 +529,35 @@ module decimal_tb;
                cpu.scratch[38]!==(on_isp ? 384 : 320) || cpu.interrupt_stack!==on_isp)
                 $fatal(1,"interrupt return %h PC %h R1 %h",address,pc,cpu.scratch[25]);
             cpu.scratch[15]=0;
+        end
+    endtask
+    task interrupt_mode(input [1:0] mode);
+        integer entries;
+        begin
+            reset=1; tick(); reset=0; entries=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            // Interrupt before the first increment. Vector A0 selects ISP and REI at 40.
+            ram[0]='h44440000; ram[1]='h51d651d6; ram[40]=65; ram[16]=2;
+            cpu.scratch[38]=320; cpu.scratch[14]=0; cpu.scratch[44]=384;
+            cpu.scratch[25]=9;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.interrupt_stack=0; cpu.status.ast_level=4;
+            cpu.status.ipl=0; cpu.status.mode=mode; cpu.status.prior_mode=mode;
+            cpu.scratch[15]='h100; cpu.status.software_level=8;
+            for(n=0;n<250 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"mode interrupt at %h",address);
+                if(cpu.native && commit && pc==64) begin
+                    entries=entries+1;
+                    if(cpu.ipl!==8 || cpu.scratch[38]!==376 || !cpu.interrupt_stack ||
+                       cpu.status.mode!==0 || cpu.status.prior_mode!==0 ||
+                       cpu.scratch[40+mode]!==320 || ram[94]!==4 || ram[95]!=={6'b0,mode,mode,22'b0})
+                        $fatal(1,"mode %d interrupt frame %h %h PSL %h SP %h",mode,ram[94],ram[95],cpu.status.prior_mode,cpu.scratch[40+mode]);
+                end
+                tick();
+            end
+            if(entries!=1 || address!=='h310 || pc!==10 || cpu.scratch[25]!==11 ||
+               cpu.status.mode!==mode || cpu.scratch[38]!==320 || cpu.interrupt_stack)
+                $fatal(1,"mode %d interrupt return %h PC %h R1 %h entries %d",mode,address,pc,cpu.scratch[25],entries);
         end
     endtask
     task read_psl(input [7:0] dest);
@@ -583,11 +644,23 @@ module decimal_tb;
         convert_float('h7fffffff,'h5000,1); // rounding carries into exponent
         convert_float('h80000000,'hd000,0);
         $display("PASS CVTLF signed conversion, half ULP, exponent carry and in-place result");
-        change_kernel(0,'h50);
-        change_kernel(1,'h8000);
-        change_kernel(2,'h7fff);
-        change_kernel(3,'hffff);
-        $display("PASS CHMK process stacks, kernel probes, signed code and saved PC/PSL");
+        change_mode(0,0,'h50);
+        change_mode(1,0,'h50);
+        change_mode(2,0,'h50);
+        change_mode(3,0,'h50);
+        change_mode(0,1,'h8000);
+        change_mode(1,1,'h8000);
+        change_mode(2,1,'h8000);
+        change_mode(3,1,'h8000);
+        change_mode(0,2,'h7fff);
+        change_mode(1,2,'h7fff);
+        change_mode(2,2,'h7fff);
+        change_mode(3,2,'h7fff);
+        change_mode(0,3,'hffff);
+        change_mode(1,3,'hffff);
+        change_mode(2,3,'hffff);
+        change_mode(3,3,'hffff);
+        $display("PASS all 16 CHMx mode combinations, stack probes, signed code and saved PC/PSL");
         indexed_subtract();
         load_context(1,0); load_context(0,0);
         load_context(1,1); load_context(1,2);
@@ -597,6 +670,10 @@ module decimal_tb;
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
+        interrupt_mode(1); interrupt_mode(2); interrupt_mode(3);
+        $display("PASS nonkernel software interrupts preserve each process SP and return through REI");
+        return_mode(0,1); return_mode(1,2); return_mode(2,3); return_mode(3,3);
+        $display("PASS REI kernel, executive, supervisor and user stack selection");
         return_frame('h041c0005,'h310);
         return_frame('h041f0005,'hf6a);
         return_frame('h041c0105,'hf7a);

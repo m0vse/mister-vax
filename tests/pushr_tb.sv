@@ -132,10 +132,10 @@ module pushr_tb;
                 $fatal(1,"BSB %h %h PC %h saves %d",op,displacement,pc,saves);
         end
     endtask
-    task calls(input bit do_return, input [1:0] enables);
-        integer n;
+    task calls(input bit do_return, input [1:0] enables, input bit retry_probe);
+        integer n, probes;
         begin
-            reset=1; tick(); reset=0; testing_call=1; saves=0;
+            reset=1; tick(); reset=0; testing_call=1; saves=0; probes=0;
             // CALLS #3,10 with entry mask R2 through R11.
             ram[0]='h44440000; ram[1]='h01cf03fb;
             ram[2]={enables,30'h0ffc0000}; ram[3]=do_return ? 4 : 0; ram[4]=0;
@@ -146,10 +146,21 @@ module pushr_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"CALLS at %h",address);
                 if(commit && address=='hc53 && wbus!=={enables,30'h0ffc0000})
                     $fatal(1,"CALLS entry mask %h",wbus);
+                if(retry_probe && address=='hc8a && commit) begin
+                    probes=probes+1;
+                    if(probes==1) begin
+                        // Inject a failed maximum probe at the return from MM.PRB.
+                        if(cpu.va!=='hfa08 || cpu.step_count!==14)
+                            $fatal(1,"RET maximum VA %h step %d",cpu.va,cpu.step_count);
+                        tick(); enter('hc5d);
+                    end else if(cpu.va!=='hfa00 || cpu.step_count!==2)
+                        $fatal(1,"RET precise VA %h step %d",cpu.va,cpu.step_count);
+                end
                 if(do_return && cpu.native && commit && pc==12)
                     for(integer r=2;r<12;r=r+1) cpu.scratch[24+r]=0;
                 tick();
             end
+            if(retry_probe && probes!=2) $fatal(1,"RET probes %d",probes);
             if(!do_return && cpu.psw_controls!=={enables[1],1'b0,enables[0],1'b0})
                 $fatal(1,"CALLS mask %b PSW %h",enables,cpu.psw_controls);
             if(do_return) begin
@@ -175,8 +186,9 @@ module pushr_tb;
         branch('h10,6,12); branch('h10,'hfa,0);
         branch('h30,9,16); branch('h30,'hfff9,0);
         $display("PASS BSBB and BSBW forward and backward branches and return PCs");
-        for(integer e=0;e<4;e=e+1) calls(0,e[1:0]);
-        calls(1,0);
+        for(integer e=0;e<4;e=e+1) calls(0,e[1:0],0);
+        calls(1,0,0); calls(1,0,1);
+        $display("PASS RET corrects the maximum probe for ten saved registers");
         $display("PASS RET restores R2-R11, AP, FP, PC and discards three arguments");
         $display("PASS CALLS argument count, register mask, frame, AP, FP and SP");
         $finish;

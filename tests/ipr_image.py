@@ -87,6 +87,12 @@ def ipr_program(u):
         0x1753: u(0x1, 0x25, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0, but=2, bus=0),
         0x160c: u(0x1, spw=3, rot=22, alp=0x3e4, size=3, data=0x128, but=2, bus=23),
         0xf18: u(0xf86, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x100, but=0x2f),
+        0xfe9: u(0x232, msrc=9, spw=3, rot=22, alp=0x3e4, size=3, data=0x108),
+        0xfea: u(0x232, msrc=9, spw=3, rot=22, alp=0x3e4, size=3, data=0x110),
+        0xfeb: u(0x232, msrc=9, spw=3, rot=22, alp=0x3e4, size=3, data=0x118, but=16),
+        0xf19: u(0xf86, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x108, but=0x2f),
+        0xf1a: u(0xf86, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x110, but=0x2f),
+        0xf1b: u(0xf86, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x118, but=0x2f),
         0xfe8: u(0x232, msrc=9, spw=3, rot=22, alp=0x3e4, size=3, data=0x100),
         0x232: u(0x3f9, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0xf0, but=4),
         # MISQUE.MIC p.516. Read PSL, mask reserved bits and store.
@@ -130,8 +136,15 @@ def ipr_program(u):
         0x1599: u(0x173e, 0x35, msrc=2, rot=14, alp=0x370),
         0x159b: u(0x173e, 0x35, msrc=7, rot=14, alp=0x370),
         0x173e: u(0x1, 0x25, msrc=18, alp=0x24, size=3, data=0x1b0, but=2),
-        # CHMK from process stacks, stack probes and the shared
+        # CHMx from process stacks, stack probes and the shared
         # exception frame (pp.885–888,915,917,1006).
+        0x3c7: u(0xebc, lit=1, msrc=29, spw=2, rot=0x30, alp=0x370, size=3, data=1),
+        0x3c8: u(0xebc, lit=1, msrc=29, spw=2, rot=0x30, alp=0x370, size=3, data=2),
+        0x3c9: u(0xebc, lit=1, msrc=29, spw=2, rot=0x30, alp=0x370, size=3, data=3),
+        0xebc: u(0xebd, 0x4, lit=1, spw=3, rot=0x3b, alp=0x364, size=3, data=24),
+        0xebd: u(0xebe, lit=1, rot=0x3d, alp=0x364, size=3, data=2),
+        0xebe: u(0xe61, msrc=7, rot=2, alp=0x100, size=2, but=27),
+        0xe61: u(0xebf, msrc=29, spw=2, rot=1, alp=0x370, size=3, data=16),
         0x3c6: u(0xe63, lit=1, msrc=29, spw=2, rot=0x30, alp=0x370, size=3),
         0xe63: u(0xebf, msrc=7, spw=2, rot=22, alp=0x124, size=3, data=16),
         # Relocate the stack selection rows to avoid CI's MFPR dispatch.
@@ -165,6 +178,11 @@ def ipr_program(u):
         0xed9: u(0x1, 0x2e, msrc=7, rot=22, alp=0x124, size=2, but=2, misc=5, bus=24),
         # IANDE.MIC pp.912–917. Interrupt-stack vector, no parameters.
         0xef1: u(0xeeb, 0x10, msrc=9, spw=3, rot=22, alp=0x3e4, size=3, data=0xf0, but=30, misc=1),
+        0xf29: u(0xf0a, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x108),
+        0xf2a: u(0xf0e, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x110),
+        0xf2b: u(0xed5, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x118),
+        0xf0a: u(0xed5, lit=1, msrc=8, spw=3, rot=0x3c, alp=0x120, size=3, data=0x7f),
+        0xf0e: u(0xed5, lit=1, msrc=8, spw=3, rot=0x3c, alp=0x120, size=3, data=0xbf),
         0xf28: u(0xf16, msrc=9, spw=2, rot=22, alp=0x124, size=3, data=0x100),
         0xf16: u(0xed5, lit=1, msrc=8, spw=3, rot=0x3c, alp=0x120, size=3, data=0x3f, but=23),
         0xed5: u(0xed7, msrc=10, spw=2, rot=22, alp=0x124, size=3, data=0xf0),
