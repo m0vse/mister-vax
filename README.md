@@ -237,9 +237,23 @@ reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
 test benches. This check needs no VMS image or private ROM. A handler
 dispatch after an exception also qualifies. The disk run alone observed
-152 through
-the ACBW in the page-fault handler. These observations do not establish
+152 through the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
+
+Addressing coverage is tracked separately. These focused destination
+checks in `tests/arithmetic_tb.sv` cover 29 opcode and destination
+combinations in 45 executions. They are a subset of the suite.
+
+| Family | Destinations exercised | Combinations | Executions |
+| --- | --- | ---: | ---: |
+| ADD3, SUB3, BIS3, BIC3, XOR3 at byte, word and longword widths | `@(SP)+` | 15 | 15 |
+| CLRB, CLRW, CLRL, CLRQ | `@(SP)+` | 4 | 4 |
+| ASHL | Deferred byte, word and long displacements off AP and PC, `(AP)+`, `@(AP)+` | 8 | 8 |
+| EMUL | `-(SP)`, `(SP)+` with nine operand triples each | 2 | 18 |
+
+For the deferred stack destinations the pointer consumes four bytes
+regardless of result width. The direct EMUL stack destinations move SP
+by eight bytes. The tests check memory, register updates and NZVC.
 
 The 29 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 13 are F/D floating-point operations. Extended
