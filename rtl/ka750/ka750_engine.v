@@ -389,8 +389,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:0]==8'hdd && mode_offset==13) ||
                                ((stream[7:0]==8'h9c || stream[7:0]==8'h58) && mov_source) ||
                                (stream[7:0]==8'hdb && direct_source) ||
-                               (bit_opcode(stream[7:0]) && (mov_source || mode_offset==13)) ||
-                               ((stream[7:1]==7'h17 || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:0]==8'h0a || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:1]==7'h1a || stream[7:1]==7'h04 || stream[7:2]==6'h08 || stream[7:1]==7'h12 || stream[7:1] == 7'h13 || stream[7:0]==8'hf9 || stream[7:1]==7'h1b || stream[7:1] == 7'h15 || stream[7:1] == 7'h1c || stream[7:1] == 7'h1d || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
+                               ((bit_opcode(stream[7:0]) || stream[7:1]==7'h1d) && (mov_source || mode_offset==13)) ||
+                               ((stream[7:1]==7'h17 || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:0]==8'h0a || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:1]==7'h1a || stream[7:1]==7'h04 || stream[7:2]==6'h08 || stream[7:1]==7'h12 || stream[7:1] == 7'h13 || stream[7:0]==8'hf9 || stream[7:1]==7'h1b || stream[7:1] == 7'h15 || stream[7:1] == 7'h1c || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5c || stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || ((mode_offset==10 || mode_offset==11) && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
@@ -472,7 +472,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       packed_lengths && but_code==6 ? (ird_count[0] ? mov_source : address_mode || mode_offset==13) :
                       scan_span && but_code==6 ? (ird_count==2 ? mov_source : address_mode || mode_offset==13) :
                       matchc && but_code==6 ? (ird_count==1 ? mov_source : address_mode || mode_offset==13) :
-                      locc_skpc && but_code==6 ? (ird_count==0 ? mov_source : address_mode || mode_offset==13) :
+                      locc_skpc && but_code==6 ? (mode_offset==13 || (ird_count==0 ? mov_source : address_mode)) :
                       // CHAR.MIC p.547 calls OS.RED for the fill and
                       // second length. Index mode enters 010D, then
                       // the base specifier is checked by LOD BRA.

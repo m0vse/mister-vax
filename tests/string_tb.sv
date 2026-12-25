@@ -442,7 +442,7 @@ module string_tb;
                 $fatal(1,"locate resume %h PC %h CC %h R0 %h R1 %h",address,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25]);
         end
     endtask
-    task locate(input bit skip, input integer len,offset,matched);
+    task locate(input bit skip, input integer len,offset,matched, input integer indexed=0);
         integer n,i,src;
         begin
             reset=1; tick(); reset=0;
@@ -454,6 +454,29 @@ module string_tb;
                 ram[(src+i)>>2][8*((src+i)%4)+:8]=((i==matched) ^ skip) ? 8'h80 : 8'hff;
             cpu.scratch[29]='hdeadbe80; cpu.scratch[30]='hbbbb0000 | len; cpu.scratch[31]=src;
             cpu.scratch[26]='h55aa;
+            if(indexed==1) begin
+                // LOCC/SKPC (R2)[R0],R1,(R7). Both R0 and R1 must
+                // be sampled before the search writes its results.
+                ram[1]=skip ? 'h5162403b : 'h5162403a;
+                ram[2]='h67;
+                ram[32]='h11802233;
+                cpu.scratch[24]=3;
+                cpu.scratch[25]=len;
+                cpu.scratch[26]=127;
+            end else if(indexed==2) begin
+                // Length is a word at (R2)[R0], scaled by two.
+                ram[1]=skip ? 'h6240553b : 'h6240553a;
+                ram[2]='h67;
+                ram[33]='hfeed0000 | len;
+                cpu.scratch[24]=2;
+                cpu.scratch[26]=128;
+            end else if(indexed==3) begin
+                // String address (R7)[R1] uses an unscaled byte index.
+                ram[1]=skip ? 'h4156553b : 'h4156553a;
+                ram[2]='h67;
+                cpu.scratch[25]=5;
+                cpu.scratch[31]=src-5;
+            end
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=15;
             for(n=0;n<2500 && address!=='h310;n=n+1) begin
@@ -461,8 +484,8 @@ module string_tb;
                     $fatal(1,"LOCC/SKPC at %h PC %h",address,pc);
                 tick();
             end
-            if(address!=='h310 || pc!==10 || cpu.nzvc!==(matched==len ? 4 : 0) || cpu.fpd!==0 ||
-               cpu.scratch[24]!==(len>matched ? len-matched : 0) || cpu.scratch[25]!==src+(matched>len ? len : matched) || cpu.scratch[26]!=='h55aa)
+            if(address!=='h310 || pc!==10+(indexed!=0) || cpu.nzvc!==(matched==len ? 4 : 0) || cpu.fpd!==0 ||
+               cpu.scratch[24]!==(len>matched ? len-matched : 0) || cpu.scratch[25]!==src+(matched>len ? len : matched) || cpu.scratch[26]!==(indexed==1 ? 127 : indexed==2 ? 128 : 'h55aa))
                 $fatal(1,"LOCC/SKPC len %d offset %d matched %d PC %h NZVC %h R0 %h R1 %h",
                        len,offset,matched,pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25]);
         end
@@ -643,6 +666,10 @@ module string_tb;
         $display("PASS MATCHC empty strings, mismatches, overlap, four restart sites, R0-R3 and NZVC");
         for(i=0;i<4;i=i+1) begin
             for(integer k=0;k<2;k=k+1) begin
+                for(integer operand=1;operand<=3;operand=operand+1) begin
+                    locate(k[0],12,i,7,operand);
+                    locate(k[0],12,i,12,operand);
+                end
                 locate(k[0],0,i,0);
                 for(integer j=0;j<=12;j=j+1) locate(k[0],12,i,j);
             end
