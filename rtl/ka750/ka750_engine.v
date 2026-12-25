@@ -100,7 +100,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire case_op = case_opcode(ir);
     wire extzv = ir == 8'hef;
     wire cmpzv = ir == 8'hed;
-    wire zero_field = extzv || cmpzv;
+    wire find_set = ir == 8'hea;
+    wire zero_field = extzv || cmpzv || find_set;
     wire jump = ir[7:1] == 7'h0b; // JSB and JMP
     wire procedure_call = ir[7:1] == 7'h7d;
     // CMT098 p.212. PUSHA uses OS.ADD, then shares PUSH's longword store.
@@ -185,7 +186,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:1] == 7'h6d ||
                                  bit_opcode(stream[7:0])) && direct_source) ||
-                               ((is_widen(stream[7:0]) || stream[7:0] == 8'h29 || stream[7:0] == 8'h78 || stream[7:0] == 8'hef || stream[7:0] == 8'hed || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
+                               ((is_widen(stream[7:0]) || stream[7:0] == 8'h29 || stream[7:0] == 8'h78 || stream[7:0] == 8'hea || stream[7:0] == 8'hef || stream[7:0] == 8'hed || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && write1_mode) || (stream[7:1]==7'h6b && (first_reg || mode_offset==1 ||
@@ -208,6 +209,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       ashl && but_code == 6 ? register_operand :
                       cmpc3 && but_code==6 ? address_mode || mode_offset==9 || mode_offset==10 :
                       cmpzv && but_code == 6 ? mov_source :
+                      find_set && but_code == 6 ? register_operand :
                       extzv && but_code == 6 ? register_operand || mode_offset==1 :
                       !((convert || mfpr) && but_code == 6) || write1_mode;
     wire use_q = (cmpzv || case_op) ? 1'b0 : compare ? osr[7:4]!=5 : ir[0] || memory_result;
@@ -222,7 +224,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               cmpc3 ? (ird_count==0 ? 11'h3ae : 11'h302) :
                               case_op ? (ird_count==0 ? {7'h10,mode_offset} :
                                          register_operand ? 11'h3a3 : 11'h2af) :
-                              zero_field ? (ird_count==0 ? {7'h10,mode_offset} : cmpzv ? 11'h24f : 11'h20f) :
+                              zero_field ? (ird_count==0 ? {7'h10,mode_offset} : cmpzv ? 11'h24f : find_set ? 11'h0ef : 11'h20f) :
                               procedure_call ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :
                               pushl ? 11'h206 :
                               low_branch ? (ir[0] ? 11'h39e : 11'h39d) :
@@ -323,7 +325,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign memory_lanes = split_ref && data_write ?
                           (first_ref ? store_mask[3:0] : store_mask[7:4]) : port_lanes;
     // CMT098 pp.440–443. Widths zero and 32 need separate paths.
-    wire missing_field_path = zero_field && !aligned_read && but_code == 6'h37 && |flow_mask[1:0];
+    wire missing_field_path = zero_field && !aligned_read && but_code == 6'h37 &&
+                              (flow_mask[0] || (flow_mask[1] && !find_set));
     assign unsupported = missing_field_path || (aligned_access && mme) ||
                          (unsupported_memory && !needs_split) || ((probe || read_modify) && mme) || ((available || !stream_op) && !recognized);
     wire mapped = mme && (bus_op == 5'h10 || bus_op == 5'h18);
@@ -555,6 +558,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 nzvc[1] <= |wbus;
             else if (ashl && word[70:69]==2 && rs==6'h31 && word[32:31]==1)
                 nzvc <= {wbus[31],~|wbus,2'b00};
+            // CMT098 p.439. Test the isolated bit before adding
+            // the starting position. Z means no bit was found.
+            else if (find_set && word[63:58]==6'h27 && word[32:31]==1)
+                nzvc <= {1'b0,~|wbus,2'b00};
             else if (extzv && native)
                 nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
             else if (test_op && native)

@@ -496,13 +496,20 @@ to E6FB. It checks the stack value pushed by 2(R1)[R8] and reaches
 E5A5 through the deferred BBS at E58B. CMPC3 at E5A9 returns to E5AE
 and the mismatch path branches to E850. The test checks MULL2 at E855,
 then follows PC-relative EXTZV, indexed CMPB, register BBCC and the
-indexed CALLG at E795 to C2EF. A longer local run stops at FFS at C282.
+indexed CALLG at E795 to C2EF. The next CALLG reaches C282,
+where FFS selects a bit from C9D8. The test checks that BBCC clears it
+before CASEB reaches C813. A longer local run stops at MOVQ at C84E.
 This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
-The multiply bench exercises signed MULB2, MULW2 and MULL2 with register and memory
+The arithmetic bench covers FFS (CMT098 pp.438–439 and 442–443)
+for nonempty register and memory fields through 32 bits, including
+crossing fields and searches with no set bit. The current destination
+must be a register. Zero-length fields remain unsupported.
+
+The arithmetic bench also exercises signed MULB2, MULW2 and MULL2 with register and memory
 operands, including both signs, zero, minimum integers and overflow.
 The fast loop performs two add/shift iterations per microcycle, following
 EK-KA750-TD-002 pp.267–270 and CMT098 pp.222–223 and 228–230.

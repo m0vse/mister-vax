@@ -227,6 +227,31 @@ module arithmetic_tb;
                        op,reg_limit,selector,limit,pc,cpu.nzvc,flags);
         end
     endtask
+    task find_first(input bit memory_base, input [7:0] pos,size, input [63:0] data);
+        integer n,expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={memory_base ? 8'h62 : 8'h52,size,pos,8'hea};
+            ram[2]='h54; ram[3]=0;
+            {ram[5],ram[4]}=data;
+            cpu.scratch[26]=memory_base ? 16 : ram[4];
+            cpu.scratch[27]=ram[5]; cpu.scratch[28]='hfeedface;
+            expected=pos;
+            while(expected<pos+size && !data[expected]) expected=expected+1;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'hf;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"FFS at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || cpu.nzvc!==(expected==pos+size ? 4 : 0) ||
+               stores!=0 || loads!=(memory_base ? (pos+size>32 ? 2 : 1) : 0) ||
+               cpu.scratch[28]!==expected)
+                $fatal(1,"FFS mem %b pos %d size %d PC %h got %h expected %h flags %h",
+                       memory_base,pos,size,pc,cpu.scratch[28],expected,cpu.nzvc);
+        end
+    endtask
     task compare_field(input bit memory_base, input [7:0] pos, input [31:0] rhs);
         integer n;
         reg [31:0] field;
@@ -608,11 +633,17 @@ module arithmetic_tb;
         end
         $display("PASS BITB/W/L register and memory, carry preserved");
         for(i=0;i<2;i=i+1) begin
+            find_first(i[0],0,6,'h38);
+            find_first(i[0],0,6,'h40);
+            find_first(i[0],0,32,'h80000000);
+            find_first(i[0],12,7,'h7000f);
+            find_first(i[0],28,9,64'h12_00000001);
+            find_first(i[0],28,9,64'h20_00000001);
             compare_field(i[0],0,'h98);
             compare_field(i[0],12,'hffffffff);
             compare_field(i[0],28,'h101);
         end
-        $display("PASS CMPZV register and memory, crossing fields and signed/unsigned flags");
+        $display("PASS FFS and CMPZV register and memory, crossing fields and signed/unsigned flags");
         for(i=0;i<6;i=i+1) begin
             case_branch(8'h8f+(i/2)*32,i[0],9,4,4,1);
             case_branch(8'h8f+(i/2)*32,i[0],9,5,9,1);

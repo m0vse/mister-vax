@@ -63,6 +63,8 @@ module ka750_literal(
             6'h17: shifter = rbus << word[41:40]; // ASL.SIZ
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h1d: shifter = $signed(mbus) >>> 3;
+            6'h20: shifter = {27'b0,position};
+            6'h22: shifter = {26'b0,field_length};
             6'h21: shifter = mm[left_index +: 32];
             6'h2a: shifter = $signed(mbus) >>> (6'd32-{1'b0,position});
             6'h29: shifter = mbus << position;
@@ -101,7 +103,10 @@ module ka750_literal(
         driven = 0;
         wbus = 0;
         // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
-        if (format_code == 0 && word[57:48] == 10'h1e0 && rotate==6'h39) begin
+        // VF.FFS isolates the least set bit with (-field) AND field.
+        if (format_code == 0 && word[57:48] == 10'h3f0 && rotate==6'h16) begin
+            driven = 1; wbus = -rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h1e0 && rotate==6'h39) begin
             driven = 1; wbus = sx;
         end else if (format_code == 0 && word[57:48] == 10'h171) begin
             driven = 1; wbus = rbus - sx;

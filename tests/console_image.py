@@ -496,6 +496,14 @@ def start_program(u):
            for i in range(2)},
         **{base+i: u(target, msrc=2, spw=3, rot=2 if i==0 else 0, alp=0x370, data=51<<3, but=6)
            for base,target in ((0x256,0x140),(0x25e,0x100)) for i in range(2)},
+        # Variable-field search. Isolate the low bit and use PL_MSS.
+        0xef: u(0x17e8, msrc=18, misc=8, rot=45, alp=0x166, data=54<<3, but=55, push=1, size=3),
+        0x17ea: u(0x228, 0x27, misc=11, msrc=1, spw=3, rot=47, alp=0x3a4, data=54<<3, but=36),
+        0xf0: u(0x17e4, msrc=3, spw=3, rot=22, alp=0x3f0, data=16),
+        0x17e4: u(0x267, msrc=3, spw=3, alp=0x20, data=16),
+        0x267: u(0x26c, msrc=3, rot=39, alp=0x24, size=3, data=(54<<3)|1, but=40),
+        **{0x26c+i: u(0, 0x2e, bus=26, msrc=1, spw=2, rot=32+2*i,
+                       alp=0x110, size=3, data=49<<3, but=4) for i in range(2)},
         0x20f: u(0x17e8, msrc=18, misc=8, rot=0x2d, alp=0x166, data=54<<3, but=0x37, push=1, size=3),
         0x210: u(0x3f9, 0x2e, msrc=2, spw=2, size=3, data=(49<<3)|2, rot=22, alp=0x124, bus=26, but=4),
         0x17e8: u(0x228, 0x27, msrc=1, spw=3, rot=0x2f, alp=0x3a4, data=54<<3, but=0x24),

@@ -246,6 +246,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     endtask
     integer i,fd,j;
     reg [31:0] multiplier;
+    integer first_set;
     reg [79:0] expected_row;
     integer byte_base;
     task check_patch;
@@ -486,6 +487,17 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 if(dut.cpu.scratch[38]!=='hf49c)
                     $fatal(1,"indexed CALLG stack %h",dut.cpu.scratch[38]);
                 $display("PASS bootstrap MULL2, PC-relative EXTZV, indexed CMPB, BBCC and indexed CALLG");
+                while(!(pc=='hc282 && dut.cpu.native && dut.cpu.commit)) tick();
+                first_set=0;
+                while(first_set<6 && !ram['hc9d8>>3][first_set]) first_set=first_set+1;
+                while(!(pc=='hc289 && dut.cpu.native && dut.cpu.commit)) tick();
+                tick();
+                if(first_set>=6 || dut.cpu.scratch[24]!==first_set || dut.cpu.nzvc!==0)
+                    $fatal(1,"FFS R0 %h expected %d",dut.cpu.scratch[24],first_set);
+                while(!(pc=='hc813 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(ram['hc9d8>>3][first_set]!==0)
+                    $fatal(1,"BBCC did not clear bit %d",first_set);
+                $display("PASS bootstrap FFS bit %d, BBCC and CASEB to C813",first_set);
             end
             $finish;
         end
