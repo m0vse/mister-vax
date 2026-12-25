@@ -30,13 +30,25 @@ def parse(line):
     return int(page), address, raw
 
 
-def recover(lines, survey):
+# The scan makes B and 8 easy to confuse, and they differ by two bits.
+# Both misreadings pass PROM parity. Check the symbolic listing as well
+# when building the board image, leaving partial and synthetic rows usable.
+def check_decimal(address, word):
+    if address == 0x1074 and (word & 0x3fff) != 0x107b:
+        raise ValueError("CMT098 pp.643–644: CMPP4 must continue at 107B")
+    if address == 0x13c3 and ((word >> 42) & 63) != 0x2c:
+        raise ValueError("CMT098 p.793: DS.READ byte path requires IP.TS")
+
+
+def recover(lines, survey, board=False):
     rows = defaultdict(list)
     for number, line in enumerate(lines, 1):
         if not line.strip() or line.startswith('#'):
             continue
         try:
             page, address, word = parse(line)
+            if board:
+                check_decimal(address, word)
         except ValueError as exc:
             if survey:
                 continue
@@ -62,8 +74,10 @@ if __name__ == '__main__':
     parser.add_argument("listing", type=argparse.FileType("r"))
     parser.add_argument("--survey", action="store_true",
                         help="report OCR candidates only, never generate a ROM")
+    parser.add_argument("--board", action="store_true",
+                        help="check transcription against known DECIMAL.MIC fields")
     args = parser.parse_args()
     try:
-        recover(args.listing, args.survey)
+        recover(args.listing, args.survey, args.board)
     except ValueError as error:
         parser.error(str(error))

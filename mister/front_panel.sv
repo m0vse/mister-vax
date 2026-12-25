@@ -13,8 +13,8 @@ module front_panel(
     wire [14:0] line={y[5:0],9'b0}+{2'b0,y[5:0],7'b0};
     reg [3:0] pixel;
     reg [9:0] col;
-    // Stretch short pulses for visibility at a 20 MHz system clock.
-    reg [20:0] run_hold, tape_hold, reset_hold;
+    // Stretch short pulses for visibility at a 65 MHz pixel clock.
+    reg [22:0] run_hold, tape_hold, reset_hold;
     always @(posedge clk) begin
         if(reset || cpu_reset) run_hold<=0;
         else if(running) run_hold<='1;

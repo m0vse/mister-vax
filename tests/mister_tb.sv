@@ -1,5 +1,6 @@
 // Clock and HPS boundary models. Everything inside emu is production RTL.
-module pll(input wire refclk,rst, output wire outclk_0,locked);
+module pll(input wire refclk,rst, output wire outclk_0,outclk_1,locked);
+    assign outclk_1=refclk;
     assign outclk_0=refclk;
     assign locked=!rst;
 endmodule
@@ -89,7 +90,7 @@ module mister_tb;
     reg [63:0] ram[0:262143];
     reg [63:0] expected[0:127];
     reg [17:0] last_read;
-    emu dut(.CLK_50M(clk),.RESET(reset),.UART_RXD(rx),.UART_TXD(tx),
+    emu #(.VIDEO_BIT_CLOCKS(174)) dut(.CLK_50M(clk),.RESET(reset),.UART_RXD(rx),.UART_TXD(tx),
         .DDRAM_BUSY(busy),.DDRAM_ADDR(addr),.DDRAM_BE(be),.DDRAM_BURSTCNT(burst),
         .DDRAM_DIN(data),.DDRAM_DOUT(ram[last_read]),.DDRAM_DOUT_READY(delay_count==1),
         .DDRAM_RD(rd),.DDRAM_WE(wr));
@@ -177,8 +178,8 @@ module mister_tb;
         @(negedge clk);
         if(dut.machine.tape_mounted!==1 || dut.machine.disk.media!==3 ||
            dut.machine.disk.protection!==2) $fatal(1,"wrong drive selection");
-        if(dut.terminal.paper[320]!==62 || dut.terminal.paper[321]!==62 ||
-           dut.terminal.paper[322]!==62) $fatal(1,"missing video prompt");
+        if(dut.terminal.paper[528]!==62 || dut.terminal.paper[529]!==62 ||
+           dut.terminal.paper[530]!==62) $fatal(1,"missing video prompt");
         dut.hps_io.img_size=0;dut.hps_io.img_mounted=1;
         @(negedge clk);
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||

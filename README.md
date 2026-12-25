@@ -4,7 +4,7 @@ This branch starts a new VAX-11/750 implementation from DEC hardware
 descriptions and observed machine behaviour. The CPU tests run without
 external RTL, ROMs or operating system media. The experimental
 [MiSTer wrapper](mister/README.md) connects the CPU to DDR3, the HPS
-UART, a paper-style output display, one TU58 and two MSCP drives.
+UART, a live front panel above a paper-style console, one TU58 and two MSCP drives.
 The system is still under development.
 
 ## Running the checks
@@ -232,7 +232,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 243 entries. For every accepted opcode, `make test`
+specifier now requires all 248 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -240,6 +240,13 @@ test benches. This check needs no VMS image or private ROM. A handler
 dispatch after an exception also qualifies. The disk run alone observed
 152 through the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
+
+The packed-decimal shift tests exercise left and right shifts, rounding,
+overflow, zero sign normalization, register results and destination bounds.
+The F and D tests split EMOD results across register and memory destinations
+and evaluate POLY with positive, negative and zero arguments. They also
+check reserved degrees and a nonzero D low fraction. These use the CPU
+microcode paths without an FP750 accelerator.
 
 Addressing coverage is tracked separately. These focused destination
 checks in `tests/arithmetic_tb.sv` cover 29 opcode and destination
@@ -1386,7 +1393,9 @@ the corrective low-word store on CMT098 page 242. CMPC5 shares MOVC5 operand fet
 and the CMPC3 comparison loop (CHAR.MIC pp.546–548, 578, 584–589).
 The recovered paths cover equal lengths, mismatches within the
 common prefix and padding on either side, including byte retries
-after a longword mismatch. SCANC and SPANC (CHAR.MIC pp.550–551,
+after a longword mismatch. CMPC5 also resumes through CS.CMP.UNPACK
+after a fault on a longword read following a single byte comparison
+(CHAR.MIC pp.608–614). SCANC and SPANC (CHAR.MIC pp.550–551,
 590–592) use the unsigned source byte to index the table. Tests check
 each table lookup, register and memory masks, first and last stops,
 zero and exhausted lengths, R0–R3, NZVC and FPD. Eight more cases

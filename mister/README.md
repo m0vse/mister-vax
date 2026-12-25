@@ -2,9 +2,16 @@
 
 This target runs the independent KA750 CPU. Keep a known working core
 for RDM diagnostics. This target starts with the HALT action, 2 MiB
-of RAM and a 20 MHz system clock. The 80-column display mirrors the
+of RAM and a 20 MHz system clock. The 1024×768 display mirrors the
 CPU UART. Input currently requires the HPS UART at 115200 baud, 8N1.
-The independent fascia sits above the 80×25 paper display. F12 selects
+The front panel stays above 25 lines of paper. F12 → Console columns
+selects 80 (default) or 132. Both show full lines at the same 21-pixel
+glyph height, with 12- or 7-pixel character spacing. Both use the same
+5×7 ASCII artwork. Switching pitch preserves the paper, hiding columns
+81–132 in 80-column mode. This changes the local display only. Set the
+host terminal width separately when needed.
+
+F12 also selects
 boot device A–D, Boot or Halt, Local or Secure and CPU reset. RUN shows
 instruction dispatch. ERROR shows missing control store, parity or
 unsupported execution. The red TU58 lamp follows transport activity.

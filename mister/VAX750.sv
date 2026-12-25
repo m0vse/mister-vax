@@ -1,4 +1,4 @@
-module emu (
+module emu #(parameter VIDEO_BIT_CLOCKS=566) (
     `include "sys/emu_ports.vh"
 );
     assign ADC_BUS='Z;
@@ -12,8 +12,8 @@ module emu (
     assign VIDEO_ARX=4;
     assign VIDEO_ARY=3;
 
-    wire clk,locked;
-    pll pll(.refclk(CLK_50M),.rst(1'b0),.outclk_0(clk),.locked(locked));
+    wire clk,locked,video;
+    pll pll(.refclk(CLK_50M),.rst(1'b0),.outclk_0(clk),.outclk_1(video),.locked(locked));
     reg [3:0] startup=4'hf;
     always @(posedge clk or negedge locked)
         if(!locked) startup<=4'hf;
@@ -37,6 +37,7 @@ module emu (
         "O[2:1],Boot device,A,B,C,D;",
         "O[3],Key,Local,Secure;",
         "O[4],Power-on action,Halt,Boot;",
+        "O[5],Console columns,80,132;",
         "R[0],CPU reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(3),.WIDE(0),.BLKSZ(2)) hps_io(
@@ -78,10 +79,23 @@ module emu (
         .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(DDRAM_BUSY),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
         .DDRAM_ADDR(DDRAM_ADDR),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(DDRAM_DOUT_READY),
         .DDRAM_RD(DDRAM_RD),.DDRAM_DIN(DDRAM_DIN),.DDRAM_BE(DDRAM_BE),.DDRAM_WE(DDRAM_WE));
-    assign CLK_VIDEO=clk;
+    assign CLK_VIDEO=video;
     assign CE_PIXEL=1;
-    paper_console terminal(.clk(clk),.reset(reset),.tx(tx),
-        .mounted(mounted),.active(active),.running(dispatching),.cpu_reset(cpu_reset),
-        .fault(!present || parity_error || unsupported),.device(status[2:1]),.boot(status[4]),.secure(status[3]),
+    reg [2:0] video_reset=7;
+    reg [9:0] source,meta,indicators;
+    always @(posedge clk)
+        source<={mounted,active,dispatching,cpu_reset,!present || parity_error || unsupported,status[5:1]};
+    always @(posedge video or negedge locked)
+        if(!locked) video_reset<=7;
+        else video_reset<={video_reset[1:0],RESET};
+    always @(posedge video) begin
+        meta<=source;
+        indicators<=meta;
+    end
+    paper_console #(.BIT_CLOCKS(VIDEO_BIT_CLOCKS)) terminal(
+        .clk(video),.reset(|video_reset),.tx(tx),.wide(indicators[4]),
+        .mounted(indicators[9]),.active(indicators[8]),.running(indicators[7]),
+        .cpu_reset(indicators[6]),.fault(indicators[5]),.device(indicators[1:0]),
+        .boot(indicators[3]),.secure(indicators[2]),
         .rgb({VGA_R,VGA_G,VGA_B}),.hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE));
 endmodule

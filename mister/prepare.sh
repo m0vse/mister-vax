@@ -13,10 +13,11 @@ tar xf "$out/template.tar" -C "$out"
 mv "$out/Template.qsf" "$out/VAX750.qsf"
 echo 'PROJECT_REVISION = "VAX750"' >"$out/VAX750.qpf"
 cp -R rtl/ka750 "$out/rtl/"
+cp mister/clocks.v "$out/rtl/pll.v"
 cp mister/*.sv "$out/"
 python3 mister/font.py "$out/glyph.hex"
 python3 mister/panel.py "$out/panel.hex"
-python3 tools/cmt098.py "$2" >"$out/store.hex"
+python3 tools/cmt098.py --board "$2" >"$out/store.hex"
 python3 tools/split_store.py "$out/store.hex"
 python3 - "$out" "$3" <<'PY'
 import hashlib,sys

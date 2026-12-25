@@ -1,0 +1,69 @@
+// Drive the actual 20 MHz UART cadence in units of 65 MHz pixel clocks.
+// Each pair of bits takes 1131 pixels, including the half-cycle residue.
+module paper_tb;
+    reg clk=0,reset=1,tx=1,wide=0;
+    wire [23:0] rgb;
+    wire de,hs,vs;
+    paper_console dut(.clk(clk),.reset(reset),.tx(tx),.wide(wide),
+        .mounted(1'b1),.active(1'b0),.running(1'b0),.fault(1'b0),
+        .cpu_reset(1'b0),.boot(1'b0),.secure(1'b0),.device(2'b0),
+        .rgb(rgb),.de(de),.hs(hs),.vs(vs));
+    task tick;
+        begin #1;clk=1;#1;clk=0;end
+    endtask
+    task send(input [7:0] data);
+        integer i;
+        reg [9:0] frame;
+        begin
+            frame={1'b1,data,1'b0};
+            for(i=0;i<10;i=i+1) begin
+                tx=frame[i];
+                repeat(565+(i%2)) tick();
+            end
+        end
+    endtask
+    integer n,x,y,left,pitch,count,lines,first,last;
+    initial begin
+        for(n=0;n<2;n=n+1) begin
+            wide=n!=0;reset=1;repeat(5)tick();reset=0;
+            left=wide ? 50 : 32;
+            pitch=wide ? 7 : 12;
+            send("H");
+            repeat(wide ? 130 : 78) send(" ");
+            send("H");send(13);send(10);
+            if(dut.row!==1 || dut.column!==0) $fatal(1,"double wrap");
+            while(dut.x!=0 || dut.y!=0) tick();
+            count=0;lines=0;
+            for(y=0;y<806;y=y+1) begin
+                first=0;last=0;
+                for(x=0;x<1344;x=x+1) begin
+                    tick();
+                    if(de) begin
+                        count=count+1;
+                        if(y>=118 && y<144 && rgb===24'h292821) begin
+                            if(x-2>=left && x-2<left+pitch) first=first+1;
+                            else if(x-2>=1024-left-pitch && x-2<1024-left) last=last+1;
+                            else $fatal(1,"ink outside end cells x=%d",x-2);
+                        end
+                    end
+                end
+                if(y>=118 && y<139) begin
+                    if(first!=(wide ? 1 : 2)*((y>=127 && y<130) ? 5 : 2) || last!=first)
+                        $fatal(1,"pitch %d row %d ink %d %d",pitch,y,first,last);
+                    lines=lines+1;
+                end else if(first+last!=0) $fatal(1,"extra glyph row");
+            end
+            if(count!=1024*768 || lines!=21) $fatal(1,"frame dimensions");
+            repeat(23)send(10);
+            repeat(wide ? 132 : 80)send("A");
+            send("Z");
+            if(dut.row!==24 || dut.top!==1 || dut.column!==1 ||
+               dut.paper[25*132]!==90 || dut.paper[25*132+1]!==32)
+                $fatal(1,"scroll on wrap");
+            wide=!wide;repeat(2)tick();
+            if(dut.paper[25*132]!==90 || dut.column!==1) $fatal(1,"switch erased text");
+        end
+        $display("PASS XGA 80/132, equal height, first and last glyphs, CRLF and scrolling");
+        $finish;
+    end
+endmodule

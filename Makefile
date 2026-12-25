@@ -218,6 +218,8 @@ mister-test: build/synthetic.rows
 	python3 mister/panel.py build/board-test/panel.hex
 	iverilog -g2012 -s panel_tb -o build/board-test/panel mister/front_panel.sv tests/panel_tb.sv
 	cd build/board-test && vvp panel
+	iverilog -g2012 -s paper_tb -o build/board-test/paper mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v tests/paper_tb.sv
+	cd build/board-test && vvp paper
 	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i else 0x005507d04444))' > build/board-test/dd.hex
 	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
 	verilator --binary --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
