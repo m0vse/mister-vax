@@ -382,7 +382,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              (acbf && (ird_count==0 ? float_source : write1_mode)) ||
                              (fmath && (ird_count==1 || (ir[0] ? float_source : write1_mode))) ||
                              cmpd || (cmpf && (ird_count==1 || float_source)) ||
-                             (probe_op && (ird_count==1 || mov_source || mode_offset==13)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || mode_offset==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
+                             (probe_op && (ird_count==1 || mov_source || mode_offset==13)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) ||
+                             // OS.QRED p.1116. Both displacement entries
+                             // converge on the quadword read at 04E3.
+                             (ediv && (ird_count==1 || mode_offset==1 || mode_offset==5 || mode_offset==6 ||
+                              (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
                              (index_op && (ird_count==1 || mov_source)) || (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || mov_source)) || (movq && (mov_finish || mode_offset==13 || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
                              divp || crc || movp || editpc || scan_span || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||

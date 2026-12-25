@@ -1359,6 +1359,45 @@ module decimal_tb;
     end
     endtask
 
+    // INTLOG.MIC pp.233–239. Read a displaced quadword, then
+    // reload OSR for the remainder after writing the quotient.
+    task automatic ediv_displaced(input [7:0] spec, input bit mem, input signed [63:0] dividend);
+        integer width, disp, at, n;
+        reg [95:0] code;
+        reg signed [63:0] quotient, remainder;
+        begin
+            reset=1; tick(); reset=0;
+            width=1<<((spec[7:4]-10)/2);
+            disp=spec[3:0]==15 ? 128-(7+width) : 20;
+            code={72'b0,spec,16'h527b};
+            code[24+:32]=disp;
+            at=3+width;
+            if(mem) begin
+                code[8*at+:16]='hd4ae; // -44(SP)
+                at=at+2;
+            end else begin
+                code[8*at+:8]='h54; at=at+1;
+            end
+            code[8*at+:8]='h53;
+            ram[0]='h44440000; {ram[3],ram[2],ram[1]}=code; ram[4]=0;
+            {ram[33],ram[32]}=dividend;
+            cpu.scratch[38]=108; cpu.scratch[26]=11;
+            cpu.scratch[27]='hdead; cpu.scratch[28]='hbad; ram[16]='hbad;
+            quotient=dividend/11; remainder=dividend%11;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"EDIV %h mem %b at %h PC %h",spec,mem,address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==at+7 || cpu.scratch[38]!==108 ||
+               {ram[33],ram[32]}!==dividend || cpu.scratch[27]!==remainder[31:0] ||
+               cpu.scratch[28]!==(mem ? 'hbad : quotient[31:0]) ||
+               ram[16]!==(mem ? quotient[31:0] : 'hbad) ||
+               cpu.nzvc!=={quotient[31],~|quotient[31:0],2'b00})
+                $fatal(1,"EDIV %h mem %b PC %h NZVC %h R3 %h R4 %h store %h",spec,mem,pc,cpu.nzvc,cpu.scratch[27],cpu.scratch[28],ram[16]);
+        end
+    endtask
     task automatic check_index(input signed [31:0] sub, low, high, scale, base,
                                input bit mem, input integer sources=0);
         integer n;
@@ -1413,6 +1452,15 @@ module decimal_tb;
         end
     endtask
     initial begin
+        for(integer dst=0;dst<2;dst=dst+1) begin
+            ediv_displaced('hae,dst,64'h1_01234567);
+            ediv_displaced('hce,dst,-64'h1_01234567);
+            ediv_displaced('hee,dst,123);
+            ediv_displaced('haf,dst,-123);
+            ediv_displaced('hcf,dst,64'h1_01234567);
+            ediv_displaced('hef,dst,-64'h1_01234567);
+        end
+        $display("PASS EDIV displaced quadword via SP and PC with register and displaced quotient");
         for(integer i=0;i<2;i=i+1) begin
             check_index(3,1,5,4,2,i);
             check_index(-2,-7,3,12,4,i,1);
