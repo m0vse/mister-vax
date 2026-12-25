@@ -156,9 +156,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // FLOAT.MIC pp.292–294,429–430. SUBF flips the first sign before
     // fetching operand two and uses a separate zero/reserved check.
     function automatic float_math(input [7:0] code);
-        float_math = code[7:2]==6'h10 || code[7:1]==7'h22;
+        float_math = code[7:3]==5'h08;
     endfunction
     wire fmath = float_math(ir);
+    wire subf = ir[7:1]==7'h21;
+    // FLOAT.MIC pp.292,294,311,316. The four pairs share OS.MOD
+    // or OS.FRED, then enter separate routines on the second IRDX.
+    wire [10:0] fmath_entry = ir[2] ? (ir[1] ? 11'h095 : 11'h081) :
+                                      (ir[1] ? 11'h351 : 11'h088);
     wire cmpf = ir==8'h51;
     wire float_test = ir==8'h53 || ir==8'h73;
     wire movd = ir==8'h70 || ir==8'h72;
@@ -237,7 +242,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !chmx && !change_psw && !(fmath && ir[1]) && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !chmx && !change_psw && !subf && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !divp && !crc && !editpc && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -437,7 +442,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               cvtdf ? (ird_count==0 ? {7'h15,mode_offset} : 11'h341) :
                               cvtfd ? (ird_count==0 ? 11'h01f : 11'h0ad) :
                               cmpd ? (ird_count==0 ? 11'h331 : 11'h335) :
-                              fmath ? (ird_count==1 ? (ir[2] ? 11'h081 : ir[1] ? 11'h351 : 11'h088) : ir[1] ? (ir[0] ? 11'h349 : 11'h345) :
+                              fmath ? (ird_count==1 ? fmath_entry :
+                                      subf ? (ir[0] ? 11'h349 : 11'h345) :
                                       {ir[0] ? 7'h16 : 7'h11,mode_offset}) :
                               cmpf ? (ird_count==0 ? {7'h16,mode_offset} : 11'h0a6) :
                               float_test ? (ir[5] ? 11'h32d : 11'h329) :

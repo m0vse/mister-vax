@@ -429,7 +429,7 @@ module decimal_tb;
                 $fatal(1,"CMPD %h %h uPC %h PC %h flags %h expected %h",a,b,address,pc,cpu.nzvc,expected);
         end
     endtask
-    // FLOAT.MIC pp.290–314. R2,R4[,R6] or (R2),(R4)[,(R6)].
+    // FLOAT.MIC pp.290–316. R2,R4[,R6] or (R2),(R4)[,(R6)].
     task float_math_case(input [7:0] opcode,input [31:0] a,b,result,
                    input bit mem=0,input [13:0] stop_at='h310,input bit fu=0);
         reg [31:0] expected_b,expected_dst;
@@ -444,7 +444,7 @@ module decimal_tb;
             cpu.scratch[30]=mem ? 72 : 'hdeadbeef;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
             for(n=0;n<200 && address!==stop_at;n=n+1) begin
-                if(commit && address==14'h084) iterations=iterations+1;
+                if(commit && (address==14'h084 || address==14'h5c0)) iterations=iterations+1;
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
                     $fatal(1,"F %h at %h",opcode,address);
                 if(memory_ready && memory_write) begin
@@ -454,8 +454,8 @@ module decimal_tb;
                 end
                 tick();
             end
-            if(opcode[2] && stop_at!='hff8 && iterations!==((|a[14:7] && |b[14:7]) ? 14 : 0))
-                $fatal(1,"MULF setup and iteration count %0d",iterations);
+            if(opcode[2] && stop_at!='hff8 && stop_at!='hffc && iterations!==((|a[14:7] && |b[14:7]) ? 14 : 0))
+                $fatal(1,"MULF/DIVF setup and iteration count %0d",iterations);
             expected_b=opcode[0] || stop_at!='h310 ? b : result;
             expected_dst=opcode[0] && stop_at=='h310 ? result : 'hdeadbeef;
             if(address!==stop_at || writes!=(mem && stop_at=='h310) ||
@@ -1195,6 +1195,23 @@ module decimal_tb;
             end
         end
         $display("PASS MULF2/3 signed products, rounding, zero, reserved operands and range faults");
+        for(integer j=0;j<2;j=j+1) begin
+            for(integer m=0;m<=1;m=m+1) begin
+                float_math_case('h46+j,'h4080,'h4080,'h4080,m);
+                float_math_case('h46+j,'h40c0,'hc100,'haaabc0aa,m);
+                float_math_case('h46+j,'hc100,'hc080,'h4000,m);
+                float_math_case('h46+j,'h23853011,'hfe04ed97,'h0b51fe06,m);
+                float_math_case('h46+j,'h4080,'h12340001,0,m);
+                float_math_case('h46+j,'h0,'h4100,0,m,'hffc);
+                float_math_case('h46+j,'h12340001,'h0,0,m,'hffc);
+                float_math_case('h46+j,'h8000,'h4100,0,m,'hff8);
+                float_math_case('h46+j,'h4100,'h8000,0,m,'hff8);
+                float_math_case('h46+j,'h4000,'hffff7fff,0,m,'hffb);
+                float_math_case('h46+j,'h4100,'h80,0,m);
+                float_math_case('h46+j,'h4100,'h80,0,m,'hffd,1);
+            end
+        end
+        $display("PASS DIVF2/3 signed quotient, rounding, zero, reserved operands and range faults");
         probe_range(0,0,0,2,2,0,1,2);
         probe_range(0,3,0,4,2,1,1,2);
         probe_range(0,0,3,2,4,1,0,1);

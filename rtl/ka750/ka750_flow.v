@@ -58,7 +58,8 @@ module ka750_flow #(
     // Each following pair of B clocks shifts two quotient bits into Q.
     // Keep the shifted-out sign separately for the next add/subtract.
     wire divfast = word[77:76]==0 && (word[57:48]==10'h26c || word[57:48]==10'h27c);
-    wire div_setup = word[32:25]==8'h86 && but_code==6'h12;
+    reg arithmetic_loop;
+    wire div_setup = !arithmetic_loop;
     reg div_negative;
     // INTLOG.MIC pp.233-239. PL=63/32 marks positive/negative
     // dividends. Overflow and divide by zero replace PL with 1/0.
@@ -72,7 +73,6 @@ module ka750_flow #(
                                         {q[29:0],~rem1[32],~rem2[32]};
     // KA750 TD p.268. The first multiply cycle clears D and ALKC.
     // MULF preloads STEPC separately, before the first MULFAST.
-    reg mul_loop;
     reg [1:0] mul_size;
     reg alkc;
     wire [31:0] magnitude = word[52] ? rbus : -rbus;
@@ -239,7 +239,7 @@ module ka750_flow #(
         if (reset) begin
             div_negative <= 0;
             pl_high <= 0;
-            mul_loop <= 0;
+            arithmetic_loop <= 0;
             mul_size <= 0;
             alkc <= 0;
             second <= 0;
@@ -309,7 +309,7 @@ module ka750_flow #(
                     else if (word[57:48]==10'h080)
                         alkc <= mbus < q;
                 end
-                if (!read_aluf && !divfast) mul_loop <= fast;
+                if (!read_aluf) arithmetic_loop <= fast || divfast;
                 if (divfast) begin
                     if (div_setup) alus[1] <= rem1[32];
                     else if (but_code==2) alus[1] <= rem2[32];
@@ -323,7 +323,7 @@ module ka750_flow #(
                     d <= wbus;
                     q <= word[41:40]==0 ? {{24{mbus[7]}},mbus[7:0]} :
                          word[41:40]==1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
-                end else if (fast && !mul_loop) begin
+                end else if (fast && !arithmetic_loop) begin
                     d <= 0;
                     mul_size <= word[75:73]==3'b101 ? word[72:71] : word[41:40];
                     alkc <= 0;
@@ -340,8 +340,10 @@ module ka750_flow #(
                     else if (word[77:76]==0 && word[57:48]==10'h3c7)
                         q <= rbus;
                     else if (word[77:76]==0 && word[57:48]==10'h057) begin
+                        // Q_M D_R. Integer DIV selects R[ZERO], DIVF
+                        // loads the unpacked dividend (FLOAT.MIC p.316).
                         q <= mbus;
-                        d <= 0;
+                        d <= word[39:34]==6'h36 ? 0 : rbus;
                     end
                     // CMT098 p.513, Q_SEXT.M with an independent
                     // literal on WBUS for the step counter.

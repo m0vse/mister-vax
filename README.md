@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 216 entries. For every accepted opcode, `make test`
+specifier found 218 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -241,13 +241,13 @@ dispatch after an exception also qualifies. The disk run alone observed
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 32 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 16 are F/D floating-point operations. Extended
+The 30 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 14 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 34–37
-46–47 4F 54–55 60–67 6F 74–75
+4F 54–55 60–67 6F 74–75
 F8–F9
 ```
 
@@ -937,6 +937,11 @@ selects the setup cycle even when STEPC was loaded before the loop
 (KA750 TD pp.267–268, FLOAT.MIC pp.311–314). For nonzero operands
 the CPU executes one setup and 13 pairs of multiply iterations. Tests
 check this count, signs, rounding, both zero paths and fault entry.
+
+DIVF2 and DIVF3 execute the DIVFAST loop using a separate setup
+cycle and a longword quotient (KA750 TD pp.272–275, FLOAT.MIC p.316).
+The tests check both operand forms, quotient rounding, zero divisors,
+reserved operands, range faults and the disabled-underflow result.
 
 CVTDF uses GETFPF (KA750 TD fig.2-97) and FPACK to round the
 D-floating operand to F (CMT098 pp.287–288,384,426). The register
