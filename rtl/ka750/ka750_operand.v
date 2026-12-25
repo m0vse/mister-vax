@@ -69,7 +69,7 @@ module ka750_operand(
             8'h9f: sizes[1:0] = B;
             8'he0,8'he1: sizes[3:0] = {B,L};
             8'hdb,8'hda,8'hd8,8'hd9,8'hde: sizes[3:0] = {L,L};
-            8'hdd,8'hdf,8'hf6: sizes[1:0] = L;
+            8'he8,8'he9,8'hdd,8'hdf,8'hf6: sizes[1:0] = L;
             8'hf7: sizes[3:0] = {W,L};
             default: known = 0;
         endcase

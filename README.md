@@ -420,8 +420,10 @@ ADDW2 updates the upper word at FA6A. ADWC modifies the longword
 spanning FA6A–FA6D and BSBB calls the transmit-status routine.
 The ROM polls CSTS, sends 00 00 04 04 10, drains CSRD and polls CSRS
 until the drive returns 10. Both tests check the exact exchange.
-CI deposits a HALT at FA38 for console examination of R7 (F800),
-SP (F9E0 with two BSBW frames outstanding) and the first saved
+CMPL and BEQL bypass the failure HALT. BLBS selects the return via
+FA5D. The ROM pushes two constants, computes 1EE00 with MOVAB and
+builds a two-argument list at F9D0. CI deposits HALT in place of CALLG
+at FD2A for console examination of R7 (F800), SP (F9D0) and the first saved
 return PC (FA0F at F9E4). Separate BSBB and BSBW tests (CMT098 pp.476–478)
 cover forward and backward displacements and unchanged condition codes.
 
@@ -430,8 +432,17 @@ For the unmodified 1024-byte ROM, run
 This test preloads the image in simulated DDR3, starts it through the
 serial console and checks the four saved return PCs, register values,
 serial byte, BREAK, checksum stores and R2 (10) on return to the CMPL
-at FA38. Execution stops before the comparison. The automatic BO.BOOT_SUB ROM copy
-and reading a tape block from VAX code are still open.
+at FA38. It continues through the push of R5 at FD26 and checks DDR3
+when that write retires at FD28. The following push shares its final
+microinstruction with the decode of CALLG, which is still unsupported.
+The automatic BO.BOOT_SUB ROM copy and reading a tape block from VAX
+code are still open.
+
+CMT098 scan pp.208, 210, 212, 466 and 1105–1106 cover CMP, MOVA,
+PUSHL, BLBS/BLBC and address calculation. Tests exercise signed and
+unsigned comparisons at all three widths, both low-bit branch outcomes
+and MOVA with register deferred, displacement and PC-relative sources.
+Other MOVA source modes are still unsupported.
 
 CMT098 pp.210, 214, 248, 253 and 1110–1111 describe MOVZBL, MOVZWL,
 CLRL and OS.WRT1. Zero-extension sources currently cover registers,

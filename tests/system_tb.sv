@@ -90,7 +90,17 @@ module system_tb #(parameter FULL_ROM=0);
         "D/P FA2C 10D03E10",CRLF,">>>",
         "D/P FA30 DB471052",CRLF,">>>",
         "D/P FA34 4F10521D",CRLF,">>>",
-        "D/P FA38 0",CRLF,">>>",
+        "D/P FA38 135210D1",CRLF,">>>",
+        "D/P FA3C 54E80001",CRLF,">>>",
+        "D/P FA40 9E58D41C",CRLF,">>>",
+        "D/P FA5C A0205FE",CRLF,">>>",
+        "D/P FD10 23058FDD",CRLF,">>>",
+        "D/P FD14 8FDD0000",CRLF,">>>",
+        "D/P FD18 4D5C648B",CRLF,">>>",
+        "D/P FD1C 9E5506D0",CRLF,">>>",
+        "D/P FD20 F600E7",CRLF,">>>",
+        "D/P FD24 55DD7E00",CRLF,">>>",
+        "D/P FD28 2DD",CRLF,">>>",
         "D/P FA68 55AA",CRLF,">>>","D/P FA6C FAAF52A0",CRLF,">>>",
         "D/P FA70 F6AF00D8",CRLF,">>>","D/P FA74 189C0410",CRLF,">>>","D/P FA78 1EDB5252",CRLF,">>>",
         "D/P FA7C 5107E151",CRLF,">>>",
@@ -101,9 +111,9 @@ module system_tb #(parameter FULL_ROM=0);
         "D/P FA90 D4021852",CRLF,">>>",
         "D/P FA94 51528050",CRLF,">>>",
         "D/P FA98 55100D8",CRLF,">>>",
-        "S FA02",CRLF,"@",CRLF,"0000FA39  06",CRLF,">>>",
+        "S FA02",CRLF,"@",CRLF,"0000FD2B  06",CRLF,">>>",
         "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>",
-        "E/G E",CRLF,"      G      0000000E      0000F9E0",CRLF,">>>",
+        "E/G E",CRLF,"      G      0000000E      0000F9D0",CRLF,">>>",
         "E/P F9E4",CRLF,"      P      0000F9E4      0000FA0F",CRLF,">>>"};
     localparam N=(FULL_ROM ? $bits(ROM_TRANSCRIPT) : $bits(DEPOSIT_TRANSCRIPT))/8;
     localparam FIRST=$bits(COLD)/8;
@@ -195,7 +205,15 @@ module system_tb #(parameter FULL_ROM=0);
                ram['hf9e0>>3]!==64'h0000fa0f0000fd10 ||
                ram['hf9d8>>3]!==64'h0000fa380000fa76 || ram['hfa68>>3]!==64'hfaaf52a004040000)
                 $fatal(1,"DD ROM at %h writes %d stack %h %h",pc,writes,ram['hf9e0>>3],ram['hf9d8>>3]);
-            $display("PASS unmodified DD ROM from FA02 to FA38, TXDB @, BREAK, checksum and TU58 CONTINUE");
+            // FD1F computes the transfer address with a long displacement.
+            // Stop before the final PUSHL shares IRD1 with CALLG.
+            while(!(pc=='hfd28 && dut.cpu.native && dut.cpu.commit)) tick();
+            if(writes!=26 || dut.cpu.scratch[38]!=='hf9d4 || dut.cpu.scratch[29]!==6 ||
+               ram['hf9d0>>3][63:32]!==6 || ram['hf9d8>>3]!==64'h4d5c648b0001ee00 ||
+               ram['hf9e0>>3]!==64'h0000fa0f00002305)
+                $fatal(1,"DD stack %h %h %h SP %h writes %d",ram['hf9d0>>3],ram['hf9d8>>3],
+                       ram['hf9e0>>3],dut.cpu.scratch[38],writes);
+            $display("PASS unmodified DD ROM through TU58 CONTINUE and bootstrap argument setup at FD28");
             $finish;
         end
         command("D/P FA00 8FC34444",5);
@@ -212,7 +230,17 @@ module system_tb #(parameter FULL_ROM=0);
         command("D/P FA2C 10D03E10",5);
         command("D/P FA30 DB471052",5);
         command("D/P FA34 4F10521D",5);
-        command("D/P FA38 0",5);
+        command("D/P FA38 135210D1",5);
+        command("D/P FA3C 54E80001",5);
+        command("D/P FA40 9E58D41C",5);
+        command("D/P FA5C A0205FE",5);
+        command("D/P FD10 23058FDD",5);
+        command("D/P FD14 8FDD0000",5);
+        command("D/P FD18 4D5C648B",5);
+        command("D/P FD1C 9E5506D0",5);
+        command("D/P FD20 F600E7",5);
+        command("D/P FD24 55DD7E00",5);
+        command("D/P FD28 2DD",5);
         command("D/P FA68 55AA",5);
         command("D/P FA6C FAAF52A0",5);
         command("D/P FA70 F6AF00D8",5);
@@ -231,8 +259,9 @@ module system_tb #(parameter FULL_ROM=0);
         command("E/G E",42);
         command("E/P F9E4",42);
         repeat(100) tick();
-        if (count!=N || writes!=50 || sent!=5 || replies!=1 || checksum_writes!=4 || upper_writes!=2 || ram['hfa68>>3]!==64'hfaaf52a0040455aa ||
-            pc!=='hfa39 || break_ticks!=1 || dut.tape_break) $fatal(1,"DD exchange");
+        if (count!=N || writes!=65 || sent!=5 || replies!=1 || checksum_writes!=4 || upper_writes!=2 || ram['hfa68>>3]!==64'hfaaf52a0040455aa ||
+            ram['hf9d0>>3]!==64'h0000000600000002 || ram['hf9d8>>3]!==64'h4d5c648b0001ee00 ||
+            ram['hf9e0>>3]!==64'h0000fa0f00002305 || pc!=='hfd2b || break_ticks!=1 || dut.tape_break) $fatal(1,"DD exchange");
         $display("PASS serial START of DD through TU58 initialization with R7, SP and return PC readback");
         $finish;
     end

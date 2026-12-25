@@ -121,9 +121,80 @@ module arithmetic_tb;
                        op,memory_dest,offset,ram[4],cpu.scratch[27],cpu.nzvc,expected,flags,pc);
         end
     endtask
+    task compare_op(input [7:0] op, input bit memory_rhs, input [31:0] a,b);
+        integer n,shift;
+        reg signed [31:0] x,y;
+        reg [3:0] flags;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={memory_rhs ? 16'h08af : 16'h0053,8'h52,op};
+            ram[2]=0; ram[3]=0; ram[4]=b;
+            cpu.scratch[26]=a; cpu.scratch[27]=b;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=15;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"CMP %h at %h",op,address);
+                tick(); n=n+1;
+            end
+            shift=32-(8<<op[6:5]);
+            x=a<<shift; y=b<<shift;
+            flags={x<y,x==y,1'b0,$unsigned(x)<$unsigned(y)};
+            if(address!=='h310 || pc!==(memory_rhs ? 10 : 9) || stores!=0 || loads!=memory_rhs ||
+               cpu.scratch[26]!==a || cpu.scratch[27]!==b || ram[4]!==b || cpu.nzvc!==flags)
+                $fatal(1,"CMP %h mem %b %h %h NZVC %h expected %h PC %h",
+                       op,memory_rhs,a,b,cpu.nzvc,flags,pc);
+        end
+    endtask
+    task branch_low(input [7:0] op, input bit low);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={16'h0002,8'h52,op};
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[26]={31'h7fffffff,low};
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'ha;
+            n=0;
+            while(address!=='h310 && n<80) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"BLB at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==(op[0]!=low ? 11 : 9) || cpu.nzvc!==4'ha)
+                $fatal(1,"BLB %h low %b PC %h flags %h",op,low,pc,cpu.nzvc);
+        end
+    endtask
+    task address_op(input [7:0] op, spec, input [31:0] expected);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={spec==8'h62 ? 16'h0053 : 16'h53fc,spec,op};
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[26]='h80000008;
+            cpu.scratch[27]=0;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=7;
+            n=0;
+            while(address!=='h310 && n<80) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"MOVA at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==(spec==8'h62 ? 9 : 10) || stores!=0 || loads!=0 ||
+               cpu.scratch[27]!==expected || cpu.nzvc!=={expected[31],3'b001})
+                $fatal(1,"MOVA %h spec %h PC %h R3 %h flags %h",op,spec,pc,cpu.scratch[27],cpu.nzvc);
+        end
+    endtask
     integer i,j,k;
     reg [31:0] values[0:5];
     initial begin
+        for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
+        address_op('h9e,'haf,3);
+        address_op('h3e,'h62,'h80000008);
+        address_op('hde,'ha2,'h80000004);
+        $display("PASS BLBS/BLBC both outcomes and MOVA effective addresses without operand reads");
         check_op('hc3,'hfa00,512);
         check_op('hc0,'hfa00,256);
         values[0]=0; values[1]=1; values[2]='h7fffffff;
@@ -132,6 +203,9 @@ module arithmetic_tb;
             for(j=0;j<6;j=j+1)
                 for(k=0;k<6;k=k+1) check_op('hc0+i,values[j],values[k]);
         $display("PASS DD boot arithmetic and 144 ADDL2/3 SUBL2/3 NZVC cases");
+        for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1)
+            for(k=0;k<36;k=k+1) compare_op('h91+i*32,j,values[k/6],values[k%6]);
+        $display("PASS 216 CMPB/W/L register and PC-relative signed and unsigned comparisons");
         for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
             sized(8'h80+i*32+j*2,0,0,32'hffffffff,1);
             for(k=0;k<4;k=k+1) begin

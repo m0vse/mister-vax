@@ -357,6 +357,21 @@ def start_program(u):
         0x35: u(0x1767, bus=10),
         0x1767: u(0x1768, 0x24, msrc=26, data=0x36 << 3, alp=0x24),
         0x1768: u(0, 0x25, lit=1, msrc=27, rot=0x30, alp=0x100, data=4, but=2, misc=0x1b),
+        # PUSHL and OS.ADD displacement, PC-relative and register deferred.
+        0x206: u(0x42f, 0x25, msrc=20, spw=2, size=2, rot=28, alp=0x3c0, data=30 << 3),
+        0x42f: u(0, 0x2e, msrc=18, size=2, rot=22, alp=0x124, data=2, bus=0x18, but=4),
+        0x125: u(0x4d0, 0x20, msrc=23, spw=3, rot=32, alp=0x164, size=3, data=0x36 << 3),
+        0x126: u(0x4d1, msrc=23, spw=3, rot=32, alp=0x150, size=3, data=0x33 << 3),
+        0x128: u(1, 0x23, msrc=18, spw=3, alp=0x47, data=0x33 << 3, but=1),
+        0x4d0: u(0x12e, msrc=18, rot=22, alp=0x125),
+        0x4d1: u(1, 0x23, msrc=18, alp=0x47, but=1),
+        0x12e: u(1, 0x23, msrc=27, alp=0x24, data=0x36 << 3, but=1),
+        # CMP and BLBS/BLBC (INTLOG and CONTRL).
+        0x052: u(0, msrc=18, size=3, data=1, alp=0xb0, but=4),
+        0x06e: u(0, msrc=18, size=3, data=(0x33 << 3) | 1, alp=0, but=4),
+        **{0x39d+i: u(0x74e, msrc=18, lit=1, rot=0x30, alp=0x120, data=1, but=0x28+i) for i in range(2)},
+        0x74e: u(0x722, 0x2c, msrc=23, data=(0x36 << 3) | 4, rot=0x22, alp=0x150),
+        0x74f: u(0x722, msrc=23, data=4),
         # VAX register bit branches, RSB and rotate.
         0x397: u(0x734, msrc=18, lit=1, rot=0x30, alp=0x138, data=31, but=0x28),
         0x735: u(0x750, msrc=18, rot=0x2f, alp=0x24, data=0x36 << 3),
