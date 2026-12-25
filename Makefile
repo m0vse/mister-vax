@@ -128,6 +128,8 @@ transport:
 	vvp build/transport
 
 test: control_banks init transport
+	iverilog -g2012 -s tx_holding_tb -o build/tx_hold tests/tx_holding_tb.sv rtl/ka750/ka750_console.v rtl/ka750/ka750_receiver.v
+	vvp build/tx_hold
 	iverilog -g2012 -s opcode_tb -o build/opcode rtl/ka750/*.v tests/opcode_tb.sv
 	vvp build/opcode +coverage
 	iverilog -g2012 -s bcd_tb -o build/bcd rtl/ka750/ka750_bcd.v tests/bcd_tb.sv
@@ -202,3 +204,16 @@ synth:
 	done
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_system; synth -top ka750_system -run begin:fine; check -assert; stat'
+
+# Use the same emu ports as the board project. No DEC media in CI.
+.PHONY: mister-test
+mister-test: build/synthetic.rows
+	mkdir -p build/board-test
+	python3 tools/cmt098.py $< > build/board-test/store.hex
+	python3 tools/split_store.py build/board-test/store.hex
+	python3 mister/font.py build/board-test/glyph.hex
+	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708))' > build/board-test/dd.hex
+	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
+	verilator --binary --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
+	cp "$$obj/Vmister_tb" build/board-test/run-board
+	cd build/board-test && ./run-board

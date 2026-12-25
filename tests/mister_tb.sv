@@ -1,0 +1,142 @@
+// Clock and HPS boundary models. Everything inside emu is production RTL.
+module pll(input wire refclk,rst, output wire outclk_0,locked);
+    assign outclk_0=refclk;
+    assign locked=!rst;
+endmodule
+module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
+    input wire clk_sys,ioctl_wait,
+    input wire [15:0] status_menumask,
+    inout wire [45:0] HPS_BUS,
+    output wire [1:0] buttons,
+    output reg [127:0] status=0,
+    output reg [2:0] img_mounted=0,
+    output reg [63:0] img_size=0,
+    output reg img_readonly=0,
+    input wire [31:0] sd_lba[3],
+    input wire [5:0] sd_blk_cnt[3],
+    input wire [2:0] sd_rd,sd_wr,
+    output wire [2:0] sd_ack,
+    output wire sd_buff_wr,
+    output wire [7:0] sd_buff_dout,
+    input wire [7:0] sd_buff_din[3],
+    output wire [13:0] sd_buff_addr
+);
+    assign {buttons,sd_ack,sd_buff_wr,sd_buff_dout,sd_buff_addr}='0;
+endmodule
+module mister_tb;
+    reg clk=0,reset=1,rx=1;
+    always #1 clk=~clk;
+    integer cycle=0,beats=0,delay_count=0,n=0;
+    wire busy=cycle%7<3;
+    wire [28:0] addr;
+    wire [7:0] be,burst;
+    wire [63:0] data;
+    wire rd,wr,tx;
+    reg [63:0] ram[0:262143];
+    reg [63:0] expected[0:127];
+    reg [17:0] last_read;
+    emu dut(.CLK_50M(clk),.RESET(reset),.UART_RXD(rx),.UART_TXD(tx),
+        .DDRAM_BUSY(busy),.DDRAM_ADDR(addr),.DDRAM_BE(be),.DDRAM_BURSTCNT(burst),
+        .DDRAM_DIN(data),.DDRAM_DOUT(ram[last_read]),.DDRAM_DOUT_READY(delay_count==1),
+        .DDRAM_RD(rd),.DDRAM_WE(wr));
+    localparam CRLF=16'h0d0a;
+    localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
+    localparam TEXT={PROMPT,"D/P 200 5507D0",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
+                     "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>"};
+    localparam BOOT={PROMPT,"D/G E 0200",CRLF,">>>","S FA02",CRLF,"@"};
+    localparam B=$bits(BOOT)/8;
+    localparam N=$bits(TEXT)/8;
+    reg stalled=0;
+    reg [100:0] previous;
+    always @(posedge clk) begin
+        cycle<=cycle+1;
+        if(cycle>10000000) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(delay_count!=0) delay_count<=delay_count-1;
+        if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
+        stalled<=wr && busy;
+        previous<={addr,be,data};
+        if((wr || rd) && !busy) begin
+            if(rd===wr || burst!==1 || addr[28:18]!==11'h180 || delay_count!=0)
+                $fatal(1,"DDR address/command %h",addr);
+            if(beats<128) begin
+                if(!wr || be!==255 || {14'b0,addr[17:0]}!=='h1f40+beats || data!==expected[beats])
+                    $fatal(1,"wrong bootstrap beat %d",beats);
+                beats<=beats+1;
+            end
+            if(rd) begin last_read<=addr[17:0];delay_count<=5;end
+            else for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[17:0]][8*i+:8]<=data[8*i+:8];
+        end
+        if(dut.ready && beats!=128) $fatal(1,"early DDR handoff");
+        if(dut.terminal.valid) begin
+            if(n>=N) begin
+                if(n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8])
+                    $fatal(1,"DD serial byte %d got %h",n,dut.terminal.raw);
+            end else if(dut.terminal.raw!==TEXT[8*(N-1-n)+:8])
+                $fatal(1,"serial byte %d got %h",n,dut.terminal.raw);
+            n<=n+1;
+        end
+    end
+    task automatic command(input string line, input integer extra);
+        integer start;
+        reg [7:0] ch;
+        begin
+            start=n;
+            for(integer i=0;i<=line.len();i=i+1) begin
+                ch=i==line.len() ? 8'd13 : line[i];
+                rx=0; repeat(174) @(negedge clk);
+                for(integer j=0;j<8;j=j+1) begin
+                    rx=ch[j];repeat(174) @(negedge clk);
+                end
+                rx=1;repeat(174) @(negedge clk);
+                while(n<start+i+1) @(negedge clk);
+            end
+            while(n<start+line.len()+extra) @(negedge clk);
+        end
+    endtask
+    initial begin
+        $readmemh("dd.hex",expected);
+        repeat(8) @(negedge clk);
+        reset=0;
+        wait(dut.ready);
+        @(negedge clk);
+        dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
+        @(negedge clk);
+        dut.hps_io.img_size=159334400;dut.hps_io.img_mounted=2;
+        @(negedge clk);
+        dut.hps_io.img_readonly=1;dut.hps_io.img_mounted=4;
+        @(negedge clk);
+        dut.hps_io.img_mounted=0;
+        wait(n==$bits(PROMPT)/8);
+        @(negedge clk);
+        if(dut.machine.tape_mounted!==1 || dut.machine.disk.media!==3 ||
+           dut.machine.disk.protection!==2) $fatal(1,"wrong drive selection");
+        if(dut.terminal.paper[320]!==62 || dut.terminal.paper[321]!==62 ||
+           dut.terminal.paper[322]!==62) $fatal(1,"missing video prompt");
+        dut.hps_io.img_size=0;dut.hps_io.img_mounted=1;
+        @(negedge clk);
+        if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
+           dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
+        dut.hps_io.img_mounted=0;
+        command("D/P 200 5507D0",5);
+        command("S 200",21);
+        command("E/G 5",42);
+        if(n!=N || ram[64][31:0]!==32'h5507d0) $fatal(1,"console execution");
+        $display("PASS MiSTer DDR stalls, three drives, paper prompt, serial deposit, START and R5 examine");
+        if($test$plusargs("dd")) begin
+            dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
+            @(negedge clk);
+            dut.hps_io.img_mounted=0;
+            dut.hps_io.status=1;
+            repeat(4) @(negedge clk);
+            dut.hps_io.status=0;
+            wait(n==N+$bits(PROMPT)/8);
+            command("D/G E 0200",5);
+            command("S FA02",3);
+            wait(dut.rd!=0);
+            if(dut.rd!==1 || dut.lba[0]!==6 || dut.count[0]!==0 || dut.wr!==0 || n!=N+B)
+                $fatal(1,"DD directory request %b LBA %d serial %d",dut.rd,dut.lba[0],n);
+            $display("PASS DD bootstrap requested TU58 directory block 6 at board serial rates");
+        end
+        $finish;
+    end
+endmodule

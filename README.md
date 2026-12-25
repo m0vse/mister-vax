@@ -1,10 +1,11 @@
 # KA750 for MiSTer
 
 This branch starts a new VAX-11/750 implementation from DEC hardware
-descriptions and observed machine behaviour. It builds without external
-RTL, submodules, ROMs or operating system media. The partial CPU can power up, load a short program through its serial
-console and execute it from simulated external memory. There is no
-complete CPU or MiSTer image here yet.
+descriptions and observed machine behaviour. The CPU tests run without
+external RTL, ROMs or operating system media. The experimental
+[MiSTer wrapper](mister/README.md) connects the CPU to DDR3, the HPS
+UART, a paper-style output display, one TU58 and two MSCP drives.
+The system is still under development.
 
 ## Running the checks
 
@@ -525,10 +526,9 @@ implements single-beat transfers on [MiSTer's DDRAM port](https://github.com/MiS
 using the [system wrapper's waitrequest and readdatavalid signals](https://github.com/MiSTer-devel/Template_MiSTer/blob/master/sys/sys_top.v).
 The FPGA keeps only one transaction in flight. It selects a 32-bit half
 of a 64-bit beat using address bit 2 and write byte enables. An accepted
-read is drained on CPU reset. The base page in simulation is a fixture.
-A board wrapper must reserve a 16 MiB-aligned DDR window, connect the
-clock and reset, and handle address faults. No board image uses this
-bridge yet.
+read is drained on CPU reset. The board wrapper uses the first 2 MiB of the core DDR3
+window at 30000000 hex. The direct DDR port and controller retain
+the configured bounds checks.
 
 The MS750 controller at F20000–F2000B uses the L0011 map from
 EK-MS750-TD-001 §§3.6 and 3.19 and tables 3-3, 3-4, 3-6 and 3-7.
@@ -763,7 +763,7 @@ an RD54 (model 13, media 25644036, as in
 This is a protocol model. The RD54 profile with the UDA50 port is a
 simulation choice. Controller serial 1, a 60-second reported timeout
 and two initial credits are implementation choices. Host timeout
-enforcement, attention messages and physical MiSTer image wiring are pending.
+enforcement, attention messages and verification on a physical MiSTer are pending.
 
 The adapter samples the shared `disk_size` and `disk_readonly` on each
 unit's `disk_mount` pulse. Bits 0 and 1 of the mount, read, write
@@ -1432,10 +1432,9 @@ cartridge's VAX instructions. CI uses generated data only.
 
 The system exposes one sector port following the
 [MiSTer template hps_io interface](https://github.com/MiSTer-devel/Template_MiSTer/blob/d6324f2/sys/hps_io.sv)
-with WIDE=0 and BLKSZ=2. The board wrapper must connect one drive's
-mount notification, size, read request, LBA, sector count and ACK,
-plus the shared byte buffer. Tie the corresponding write request and
-write data to zero. The core does not yet include the menu wrapper.
+with WIDE=0 and BLKSZ=2. The board wrapper connects drive zero to
+the cartridge and ties its write request and write data to zero.
+Drives one and two use the shared disk buffer with separate ACKs.
 
 Only one 512-byte sector is buffered. The adapter checks the entire
 64-bit size, drains an outstanding ACK on replacement and rejects

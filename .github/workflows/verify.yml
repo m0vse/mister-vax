@@ -10,3 +10,16 @@ jobs:
       - uses: actions/checkout@v6
       - run: sudo apt-get -o Acquire::Retries=2 update && sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends iverilog verilator yosys
       - run: make test lint synth
+  board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: MiSTer-devel/Template_MiSTer
+          ref: d6324f239f43d3b357ddcd82326e10533e32af6e
+          path: build/template
+          persist-credentials: false
+      - run: sudo apt-get -o Acquire::Retries=2 update && sudo apt-get install -y verilator
+      - run: make mister-test
