@@ -542,9 +542,14 @@ buffering remain open.
 The server fetches ring descriptors and packets through the
 UI750. It returns the command slot after packet fetch and the response
 slot after writing the end message. It supports one outstanding
-operation, SCC, GET UNIT STATUS, ONLINE, aligned READ and aligned WRITE on DU0.
+operation, SCC, GET UNIT STATUS, ONLINE, aligned READ and aligned WRITE on
+DU0 and optional DU1.
 GET UNIT STATUS distinguishes unknown units, absent media, available
-and online media. Next Unit wraps to DU0. The flat image reports
+and online media. DU0 is always configured. Mounting an image adds
+DU1 and ejecting it removes DU1. Next Unit returns the lowest known
+unit at or above the requested number, wrapping to DU0. The unit
+serials are 1 and 2. Each drive has independent capacity, protection
+and online state. The flat image reports
 17 sectors per track, 15 tracks per group, one group per cylinder
 and no replacement tables. Read-only mounts report hardware write
 protection and reject WRITE with status 2006. Ring and packet access failures set SA. A data-buffer
@@ -569,7 +574,7 @@ See [DEC MSCP Basic Disk Functions](https://bitsavers.trailing-edge.com/pdf/dec/
 §§4.16–4.17, 5.3–5.6, 6.12, 6.13, 6.16, 6.18–6.19 and appendices A–C.
 
 The disk port uses a separate byte-wide image interface. A mount pulse
-latches the raw image capacity in 512-byte sectors. DU0 identifies as
+latches the raw image capacity in 512-byte sectors. Both drives identify as
 an RD54 (model 13, media 25644036, as in
 [SIMH's RQ definitions](https://github.com/simh/simh/blob/master/PDP11/pdp11_rq.c)).
 This is a protocol model. The RD54 profile with the UDA50 port is a
@@ -577,7 +582,10 @@ simulation choice. Controller serial 1, a 60-second reported timeout
 and two initial credits are implementation choices. Host timeout
 enforcement, attention messages and physical MiSTer image wiring are pending.
 
-The adapter samples `disk_readonly` at mount. For writes it gathers
+The adapter samples the shared `disk_size` and `disk_readonly` on each
+unit's `disk_mount` pulse. Bits 0 and 1 of the mount, read, write
+request and acknowledgement ports correspond to DU0 and DU1. The two
+units share one sector RAM, LBA and data bus. For writes it gathers
 host words via UI750 DMA and offers the sector on `disk_send` and
 `disk_out` for MiSTer's sd_wr and sd_buff_din. Short final writes
 zero-fill the tail following [SIMH's RQ convention](https://github.com/simh/simh/blob/master/PDP11/pdp11_rq.c#L2292-L2299).
@@ -587,7 +595,9 @@ retries once on mismatch unless Suppress Error Recovery is set.
 Force Error requires metadata unavailable in a flat image and is
 rejected. An acknowledgement cannot establish filesystem durability.
 Changing media interrupts a transfer and can leave partial writes.
-CI tests a disposable four-sector image. The local VMS boot fixture
+CI copies one sector from a protected source into a disposable
+four-sector image and checks the readback. It also exercises a remount
+of the other unit during a read. The local VMS boot fixture
 always opens its source image read-only.
 
 The optional local `make dd-file` argument `DISK=/path/to/VAXVMS047A.dsk`

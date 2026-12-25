@@ -13,12 +13,14 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
     input wire [31:0] memscr,
-    input wire disk_mount, disk_readonly,
+    input wire [1:0] disk_mount,
+    input wire disk_readonly,
     input wire [63:0] disk_size,
-    output wire disk_rd, disk_send,
+    output wire [1:0] disk_rd, disk_send,
     output wire [7:0] disk_out,
     output wire [31:0] disk_sector,
-    input wire disk_ack, disk_wr,
+    input wire [1:0] disk_ack,
+    input wire disk_wr,
     input wire [13:0] disk_addr,
     input wire [7:0] disk_data,
     input wire img_mounted,
@@ -148,14 +150,15 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign uda_dma = init_dma || packet_dma;
     assign uda_address = running ? packet_address : init_address;
     assign uda_write = running ? packet_write : init_write;
-    wire disk_present, disk_ready, disk_failed, disk_fetch;
+    wire [1:0] disk_media;
+    wire disk_drive, disk_ready, disk_failed, disk_fetch;
     wire [31:0] disk_blocks, disk_lba;
     wire disk_protected, disk_stage_ready, disk_flush, disk_stage;
     wire [15:0] disk_word, disk_stage_data;
     wire [7:0] disk_index;
     ka750_disk disk(.clk(clk), .reset(reset), .mount(disk_mount), .size(disk_size),
         .readonly(disk_readonly), .send(disk_send), .out_byte(disk_out),
-        .blocks(disk_blocks), .present(disk_present), .fetch(disk_fetch), .lba(disk_lba),
+        .blocks(disk_blocks), .media(disk_media), .drive(disk_drive), .fetch(disk_fetch), .lba(disk_lba),
         .stage(disk_stage), .stage_data(disk_stage_data), .stage_ready(disk_stage_ready),
         .flush(disk_flush), .protected_media(disk_protected),
         .index(disk_index), .word_data(disk_word), .ready(disk_ready), .failed(disk_failed),
@@ -163,7 +166,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_mscp server(
         // AA-L621A-TK p.37. IE controls initialization only.
         .irq_enable(|uda_vector), .irq_ack(br5_grant), .ring_irq(ring_irq),
-        .present(disk_present), .blocks(disk_blocks), .ready(disk_ready), .failed(disk_failed),
+        .media(disk_media), .drive(disk_drive), .blocks(disk_blocks), .ready(disk_ready), .failed(disk_failed),
         .fetch(disk_fetch), .lba(disk_lba),
         .stage(disk_stage), .stage_data(disk_stage_data), .stage_ready(disk_stage_ready),
         .flush(disk_flush), .protected_media(disk_protected), .index(disk_index), .word_data(disk_word),

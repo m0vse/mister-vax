@@ -1,6 +1,6 @@
 // MSCP disk server. AA-L621A-TK §§4.1–4.2,7 and
 // AA-L619A-TK §§4.16,5.6,6.13,6.16,6.18–6.19, appendices A–C.
-// One outstanding command, unit zero. All offsets are bytes.
+// One outstanding command, DU0 and optional DU1. All offsets are bytes.
 module ka750_mscp(
     input wire clk, running, poll, irq_enable, irq_ack,
     output reg ring_irq,
@@ -11,7 +11,9 @@ module ka750_mscp(
     output reg [15:0] payload,
     input wire done, fault,
     input wire [15:0] data,
-    input wire present, ready, failed, protected_media, stage_ready,
+    input wire [1:0] media,
+    output wire drive,
+    input wire ready, failed, protected_media, stage_ready,
     input wire [31:0] blocks,
     input wire [15:0] word_data,
     output wire fetch, flush, stage,
@@ -30,7 +32,10 @@ module ka750_mscp(
     reg [5:0] offset;
     reg [15:0] length, unit_number, opcode, version, flags, modifier;
     reg [31:0] reference;
-    reg first, repoll, available, word_pending;
+    reg first, repoll, word_pending;
+    reg [1:0] online_units;
+    wire available=online_units[drive];
+    wire present=media[drive];
     reg [31:0] byte_count, transferred, buffer_address;
     reg [15:0] status;
     wire read_op = opcode==33;
@@ -60,10 +65,16 @@ module ka750_mscp(
     reg [17:0] previous_high;
     wire scc = opcode==4;
     wire online = opcode==9;
-    // AA-L619A-TK §6.12. DU0 is the only known unit. Next Unit
+    // AA-L619A-TK §6.12. DU0 is fixed. DU1 exists while mounted. Next Unit
     // wraps to unit zero if no unit at or above the request exists.
     wire gus = opcode==3;
-    wire [15:0] unit_reply = gus && modifier[0] ? 16'b0 : unit_number;
+    wire known = unit_number==0 || (unit_number==1 && media[1]);
+    wire [15:0] selected_unit = gus && modifier[0] && !known ? 16'b0 : unit_number;
+    assign drive=selected_unit[0];
+    // Freeze end-message identity across a hot swap during response DMA.
+    reg [15:0] unit_reply;
+    reg [31:0] reply_blocks;
+    reg reply_protected;
     // The subcode of an invalid command names the offending field.
     wire [15:0] check_status = length<12 ? 16'h0001 :
                          !scc && !online && !gus && !disk_op ? 16'h0801 :
@@ -71,7 +82,7 @@ module ka750_mscp(
                          (scc && modifier!=0) || (gus && |modifier[15:1]) ? 16'h0a01 :
                          scc && version!=0 ? 16'h0c01 :
                          scc && |(flags & 16'hff0e) ? 16'h0e01 :
-                         scc ? 0 : unit_reply!=0 ? 3 : !present ? 16'h23 :
+                         scc ? 0 : selected_unit!=0 && !known ? 3 : !present ? 16'h23 :
                          online ? 0 : !available ? 4 : gus ? 0 :
                          write_op && protected_media ? 16'h2006 :
                          // Force Error needs persistent per-sector metadata.
@@ -122,9 +133,9 @@ module ka750_mscp(
             16: if(disk_op) payload=reported[15:0];
             18: if(scc) payload=flags & 16'h00f0;
                 else if(disk_op) payload=reported[31:16];
-                else if(identify && protected_media) payload=16'h2000;
+                else if(identify && reply_protected) payload=16'h2000;
             20: if(scc) payload=60;
-            24: if(scc || identify) payload=1; // local serial
+            24: if(scc || identify) payload=identify ? unit_reply+16'd1 : 16'd1;
             30: if(scc) payload=16'h0102; // mass storage class, UDA50
                 else if(identify) payload=16'h020d;
             // DU, RD54 media encoding (MSCP §4.17).
@@ -133,8 +144,8 @@ module ka750_mscp(
             36: if(gus) payload=unit_reply;
             // GUS returns the RD54 geometry instead of ONLINE's
             // capacity. The flat image has no replacement tables.
-            40: if(identify) payload=gus ? 16'd17 : blocks[15:0];
-            42: if(identify) payload=gus ? 16'd15 : blocks[31:16];
+            40: if(identify) payload=gus ? 16'd17 : reply_blocks[15:0];
+            42: if(identify) payload=gus ? 16'd15 : reply_blocks[31:16];
             44: if(gus && identify) payload=1;
             default: payload=0;
         endcase
@@ -144,7 +155,7 @@ module ka750_mscp(
         // Keep that word on the bus until it retires, discarding its result.
         word_pending<=running && state==TRANSFER && request && !done && !fault;
         if(!running || irq_ack) ring_irq<=0;
-        if(!running || !present) available<=0;
+        online_units<=running ? online_units & media : 2'b0;
         if(!running) begin
             state<=IDLE;
             ci<=0;
@@ -237,7 +248,10 @@ module ka750_mscp(
                 end
                 RELEASE: begin
                     status<=check_status;
-                    if(online && check_status==0) available<=1;
+                    unit_reply<=selected_unit;
+                    reply_blocks<=blocks;
+                    reply_protected<=protected_media;
+                    if(online && check_status==0) online_units[drive]<=1;
                     ci<=(ci+7'd1)&((7'd1<<command_log)-7'd1);
                     response_event<=0;
                     previous_high<=cmd_slot-18'd2+(ci==0 ? (18'd4<<command_log) : 18'd0);

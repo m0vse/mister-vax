@@ -55,7 +55,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
     integer disk_file=0, disk_pos=0, disk_reads=0;
     reg [7:0] disk_bytes[0:511];
     reg disk_ack=0;
-    wire disk_rd;
+    wire [1:0] disk_rd, disk_send;
     wire [31:0] disk_sector;
     reg [63:0] disk_size=0;
     string disk_name;
@@ -66,7 +66,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         if(!disk_size || disk_size[8:0]!=0) $fatal(1,"disk size");
     end
     always @(posedge clk) begin
-        if(disk_rd && !disk_ack) begin
+        if(disk_send!=0 || disk_rd[1]) $fatal(1,"unexpected VMS disk request");
+        if(disk_rd[0] && !disk_ack) begin
             if(!disk_file || $fseek(disk_file,disk_sector*512,0)!=0 ||
                $fread(disk_bytes,disk_file)!=512) $fatal(1,"disk sector %h",disk_sector);
             disk_reads<=disk_reads+1;
@@ -82,9 +83,9 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),
         .rx(rx), .tx(tx), .framing(framing), .overrun(overrun), .pc(pc),
-        .disk_readonly(1'b1), .disk_send(), .disk_out(),
-        .disk_mount(!reset && cycles==3), .disk_size(disk_size),
-        .disk_rd(disk_rd), .disk_sector(disk_sector), .disk_ack(disk_ack), .disk_wr(disk_ack),
+        .disk_readonly(1'b1), .disk_send(disk_send), .disk_out(),
+        .disk_mount({1'b0,!reset && cycles==3}), .disk_size(disk_size),
+        .disk_rd(disk_rd), .disk_sector(disk_sector), .disk_ack({1'b0,disk_ack}), .disk_wr(disk_ack),
         .disk_addr(disk_pos[13:0]), .disk_data(disk_bytes[disk_pos[8:0]]),
         .memscr(32'b0), .img_mounted(img_mounted), .img_size(img_size),
         .sd_blk_cnt(), .memscar(), .memscr_write(), .io_init(), .DDRAM_CLK(),

@@ -1,8 +1,11 @@
 // Word DMA fixture. All descriptors and packet addresses are UNIBUS bytes.
 module mscp_tb;
-    reg clk=0, reset=1, running=0, poll=0, mount=0, ack=0, wr=0;
+    reg clk=0, reset=1, running=0, poll=0, wr=0;
+    reg [1:0] mount=0, ack=0;
+    wire [1:0] media, rd, send;
+    wire drive;
     reg readonly=1;
-    wire protected_media, stage_ready, stage, flush, send;
+    wire protected_media, stage_ready, stage, flush;
     wire [15:0] stage_data;
     wire [7:0] out_byte;
     reg [63:0] size=0;
@@ -10,7 +13,7 @@ module mscp_tb;
     reg [2:0] command_log=1, response_log=1;
     reg irq_enable=0, irq_ack=0;
     wire ring_irq;
-    wire request, writing, ready, failed, present, fetch, rd;
+    wire request, writing, ready, failed, fetch;
     wire [31:0] lba, sector, blocks;
     wire [17:0] address;
     wire [15:0] payload, word_data;
@@ -29,7 +32,7 @@ module mscp_tb;
     always @(posedge clk) begin
         cycles<=cycles+1;
         if(done && writing) ram[address[17:1]]<=payload;
-        if(cycles>90000) $fatal(1,"MSCP timeout at %h state %h err %h",address,server.state,error);
+        if(cycles>160000) $fatal(1,"MSCP timeout at %h state %h err %h",address,server.state,error);
     end
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
@@ -37,15 +40,20 @@ module mscp_tb;
     function automatic [7:0] pattern(input integer block, pos);
         pattern=block*37+pos+(pos>>8);
     endfunction
+    reg replace_peer=0;
     task supply(input integer n);
         begin
-            if(sector!==sectors+1) $fatal(1,"LBA %h",sector);
+            if(rd!==1 || sector!==sectors+1) $fatal(1,"LBA %h",sector);
             sectors=sectors+1;
             repeat(3) tick();
             ack=1;
             for(i=0;i<n;i=i+1) begin
                 addr=i; disk_byte=pattern(sector,i); wr=1; tick();
-                if(i==7) begin wr=0; tick(); end
+                if(i==7) begin
+                    wr=0;
+                    if(replace_peer) mount=2;
+                    tick(); mount=0; replace_peer=0;
+                end
             end
             ack=0; wr=0; tick();
         end
@@ -53,20 +61,21 @@ module mscp_tb;
     // A disposable four-sector image. Do not accept a path to user media.
     integer image, writes, corrupt, tear;
     reg [7:0] block_data[0:511];
-    reg file_mode=0;
+    reg file_mode=0, target=0;
+    wire [1:0] target_mask=target ? 2'b10 : 2'b01;
     reg [15:0] write_modifier=0, buffer_high=0;
     task storage(input bit sending);
         integer pos, length, saved;
         begin
             saved=sector;
             repeat(4) begin
-                if(sector!==saved || send!==sending || rd===sending || !ram['h81+slot*2][15])
+                if(sector!==saved || send!==(sending ? target_mask : 0) || rd!==(sending ? 0 : target_mask) || !ram['h81+slot*2][15])
                     $fatal(1,"unstable sector request, LBA %h",sector);
                 tick();
             end
             if(saved>=4 || $fseek(image,512*saved,0)!=0) $fatal(1,"seek %h",saved);
             if(!sending && $fread(block_data,image)!=512) $fatal(1,"image read");
-            ack=1; addr=0; tick();
+            ack=target_mask; addr=0; tick();
             length=tear==1 ? 511 : 512;
             for(pos=0;pos<length;pos=pos+1) begin
                 addr=pos;
@@ -79,7 +88,7 @@ module mscp_tb;
                     block_data[pos]=out_byte;
                 end
                 if(pos==8 && tear==2) begin
-                    mount=1; readonly=1; tick(); mount=0;
+                    mount=target ? 2 : 1; readonly=1; tick(); mount=0;
                     if(send || rd) $fatal(1,"stale request during remount");
                 end
                 if(pos%17==0) tick();
@@ -116,12 +125,31 @@ module mscp_tb;
             if(!image) $fatal(1,"open scratch image");
             for(p=0;p<2048;p=p+1) $fwrite(image,"%c",8'ha5);
             $fflush(image);
-            readonly=0; mount=1; tick(); mount=0;
+            readonly=0; mount=target ? 2 : 1; tick(); mount=0;
             readonly=1; // img_readonly is only valid on the mount pulse.
             check_write(512,1,4,0,0);
             command(9,0,0,0,0);
-            if(ram['h187]!==0) $fatal(1,"ONLINE reported protected writable media");
-            unit_status(0,0,0);
+            if(ram['h187]!==0 || ram['h192]!==4 || ram['h182]!==target || ram['h18a]!==target+1) $fatal(1,"ONLINE reported protected writable media");
+            unit_status(target,0,0);
+            if(target) begin
+                unit_status(0,1,0);
+                unit_status(1,1,0);
+                unit_status(2,1,0);
+                unit_status(2,0,3);
+                // Alternate drives at the same LBA, using the DMA buffer
+                // from the protected source as the input to the target.
+                target=0; file_mode=0;
+                command(34,'h2006,512,1,0);
+                command(33,0,512,1,0);
+                target=1; file_mode=1;
+                check_write(512,1,0,512,1);
+                for(p=0;p<256;p=p+1) ram['h200+p]=0;
+                command(33,0,512,1,0);
+                for(p=0;p<256;p=p+1)
+                    if(ram['h200+p]!=={pattern(1,2*p+1),pattern(1,2*p)})
+                        $fatal(1,"DU0 to DU1 copy at %d",p);
+                $display("PASS DU0 to DU1 sector copy, distinct IDs and Next Unit enumeration");
+            end
             check_write(0,1,0,0,0);
             check_write(514,3,'hc01,0,0);
             check_write(512,4,'h1c01,0,0);
@@ -174,7 +202,7 @@ module mscp_tb;
             ram[cmd]='h200; ram[cmd+1]='h8000;
             ram[rsp]='h300; ram[rsp+1]='h8000;
             ram['hfe]=48; ram['hff]=0;
-            ram['h100]='hface; ram['h101]='h7654; ram['h102]=0;
+            ram['h100]='hface; ram['h101]='h7654; ram['h102]=target;
             ram['h104]=op; ram['h105]=op==34 ? write_modifier : 0;
             if(op==3) begin
                 ram['hfe]=12;
@@ -191,7 +219,7 @@ module mscp_tb;
                 if(error) $fatal(1,"port %h",error);
                 if(tear==3 && request && address=='h408) begin
                     stall=1; tick();
-                    mount=1; readonly=0; tick(); mount=0;
+                    mount=target ? 2 : 1; readonly=0; tick(); mount=0;
                     repeat(5) begin
                         if(!request || address!='h408 || writing || stage || send)
                             $fatal(1,"abandoned DMA during remount");
@@ -200,7 +228,7 @@ module mscp_tb;
                     stall=0;
                     tear=0;
                 end
-                if(file_mode && (rd || send)) storage(send);
+                if(file_mode && (rd || send)) storage(|send);
                 else if(send) $fatal(1,"unexpected image write");
                 else if(rd) supply(short_sector ? 511 : 512);
                 if(writing && address=='h2fc && ram[cmd+1]!=='h4000)
@@ -218,7 +246,7 @@ module mscp_tb;
         reg [15:0] reply;
         begin
             gus_unit=unit_number; gus_modifier=modifier;
-            reply=modifier[0] ? 0 : unit_number;
+            reply=modifier[0] && (unit_number>1 || (unit_number==1 && !media[1])) ? 0 : unit_number;
             ram['h198]='hbad;
             command(3,expected,0,0,0);
             if(ram['h182]!==reply || ram['h198]!=='hbad)
@@ -227,7 +255,7 @@ module mscp_tb;
                 if(ram['h17e]!==48 || ram['h190]!==reply || ram['h197]!==0)
                     $fatal(1,"GUS length, shadow unit or RCT");
                 if(expected==0 || expected==4) begin
-                    if(ram['h18d]!=='h020d || ram['h18a]!==1 || ram['h187]!==(file_mode ? 0 : 'h2000) ||
+                    if(ram['h18d]!=='h020d || ram['h18a]!==reply+1 || ram['h187]!==((file_mode && reply==target) ? 0 : 'h2000) ||
                        {ram['h18f],ram['h18e]}!==32'h25644036 || ram['h192]!==17 ||
                        ram['h193]!==15 || ram['h194]!==1)
                         $fatal(1,"GUS identity or geometry");
@@ -350,6 +378,26 @@ module mscp_tb;
                 $fatal(1,"word %d got %h",i,ram['h200+i]);
         buffer_high=0;
         $display("PASS UNIBUS buffer descriptor channel byte and reserved bits");
+        target=1;
+        size=6*512; mount=2; tick(); mount=0; tick();
+        unit_status(1,1,4);
+        command(9,0,0,0,0);
+        if(ram['h192]!==6 || ram['h18a]!==2) $fatal(1,"DU1 capacity");
+        target=0;
+        command(33,'h1c01,512,4,0);
+        // Replacing DU1 must not abort an active DU0 sector transfer.
+        size=4*512;
+        replace_peer=1;
+        command(33,0,512,1,0);
+        if(replace_peer || server.online_units!==1) $fatal(1,"cross-drive remount");
+        target=1;
+        writable_image();
+        size=0; mount=2; tick(); mount=0;
+        unit_status(1,1,0);
+        unit_status(1,0,3);
+        target=0;
+        command(34,'h2006,512,1,0);
+        size=4*512;
         writable_image();
         bad_address='h10a+slot*4;
         poll=1; tick(); poll=0;
