@@ -158,6 +158,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     function automatic float_math(input [7:0] code);
         float_math = code[7:3]==5'h08;
     endfunction
+    // FLOAT.MIC pp.367–370. Limit and step use OS.FRED.
+    wire acbf = ir==8'h4f;
     wire fmath = float_math(ir);
     wire subf = ir[7:1]==7'h21;
     // FLOAT.MIC pp.292,294,311,316. The four pairs share OS.MOD
@@ -323,7 +325,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                   register_operand && (!cmpd || stream[3:0]<14));
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && (mode_offset==0 || mode_offset==4 || mode_offset==8) && stream[11:8]!=15) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
-                               ((float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
+                               ((stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
@@ -344,6 +346,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:1]==7'h7a && (mode_offset==13 || write1_mode))) :
                       irdx ? (float_integer && (ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
                                        (mode_offset==8 && stream[3:0]!=15))) ||
+                             (acbf && (ird_count==0 ? float_source : write1_mode)) ||
                              (fmath && (ird_count==1 || (ir[0] ? float_source : write1_mode))) ||
                              cmpd || (cmpf && (ird_count==1 || float_source)) ||
                              (probe_op && (ird_count==1 || mov_source)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) || (ediv && (ird_count==1 || mode_offset==1 || (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
@@ -376,6 +379,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                           (mode_offset!=8 || stream[3:0]!=15) :
                       exact_float && but_code==6 ? (write1_mode && (!ir[5] || mode_offset!=0 || stream[3:0]<14)) :
                       float_integer && but_code==6 ? write1_mode :
+                      acbf && but_code==6 ? (ird_count==0 ? float_source : write1_mode) :
                       fmath && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
                       cmpd && but_code==6 ? float_source :
                       probe_op && but_code==6 ? address_mode :
@@ -439,6 +443,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               cvtdf ? (ird_count==0 ? {7'h15,mode_offset} : 11'h341) :
                               cvtfd ? (ird_count==0 ? 11'h01f : 11'h0ad) :
                               cmpd ? (ird_count==0 ? 11'h331 : 11'h335) :
+                              acbf ? (ird_count==0 ? {7'h16,mode_offset} : 11'h0e0) :
                               fmath ? (ird_count==1 ? fmath_entry :
                                       subf ? (ir[0] ? 11'h349 : 11'h345) :
                                       {ir[0] ? 7'h16 : 7'h11,mode_offset}) :
@@ -527,7 +532,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            reserved_op ? 11'h3b0 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
                            (stream[7:2]==6'h1c || stream[7:2]==6'h1a || stream[7:0]==8'h76) ? {7'h18,mode_offset} :
-                           (float_math(stream[7:0]) || stream[7:2]==6'h14 || stream[7:2]==6'h12 || stream[7:0]==8'h56) ? {7'h16,mode_offset} :
+                           (stream[7:0]==8'h4f || float_math(stream[7:0]) || stream[7:2]==6'h14 || stream[7:2]==6'h12 || stream[7:0]==8'h56) ? {7'h16,mode_offset} :
                            stream[7:0]==8'h7d ? {7'h17,mode_offset} :
                            address_op ? {7'h12,mode_offset} :
                            conditional ? {8'h0b,mode_offset[2:0]} :

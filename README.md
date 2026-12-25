@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 218 entries. For every accepted opcode, `make test`
+specifier found 219 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -241,15 +241,21 @@ dispatch after an exception also qualifies. The disk run alone observed
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 30 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 14 are F/D floating-point operations. Extended
+The 29 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 13 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 34–37
-4F 54–55 60–67 6F 74–75
+54–55 60–67 6F 74–75
 F8–F9
 ```
+
+ACBF (FLOAT.MIC pp.367–370) uses the F-floating adder and Q/D signed
+comparison. The decimal bench covers positive and negative steps,
+both-negative comparisons, equality, carry preservation, register and
+memory destinations, forward and backward displacements, and reserved
+operand entry before writeback.
 
 The time-of-year clock (TODR, IPR 1B) follows MP01024 L0004 sheets
 UBI 1 and 2. E39 routes WBUS 16 to counter select 1 and WBUS 17

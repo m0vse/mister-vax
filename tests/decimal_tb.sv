@@ -429,6 +429,38 @@ module decimal_tb;
                 $fatal(1,"CMPD %h %h uPC %h PC %h flags %h expected %h",a,b,address,pc,cpu.nzvc,expected);
         end
     endtask
+    // FLOAT.MIC pp.367–370. Loop displacement follows the index.
+    task acbf_case(input [31:0] lim,step,idx,result,input bit taken,
+                   input bit mem=0,carry=1,fault=0,input [15:0] displacement=4);
+        integer writes;
+        reg [13:0] stop_at;
+        begin
+            reset=1; tick(); reset=0; writes=0; stop_at=fault ? 'hff8 : 'h310;
+            ram[0]='h44440000; ram[1]=mem ? 'h6664624f : 'h5654524f;
+            ram[2]={16'b0,displacement}; ram[3]=0; ram[4]=0;
+            ram[16]=lim; ram[17]=step; ram[18]=idx;
+            cpu.scratch[26]=mem ? 64 : lim;
+            cpu.scratch[28]=mem ? 68 : step;
+            cpu.scratch[30]=mem ? 72 : idx;
+            enter('h81e); tick(); enter('h817); cpu.nzvc={3'b111,carry};
+            for(n=0;n<250 && address!==stop_at;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"ACBF at %h",address);
+                if(memory_ready && memory_write) begin
+                    writes=writes+1;
+                    if(memory_address!==72 || lanes!==15) $fatal(1,"ACBF write %h",memory_address);
+                end
+                tick();
+            end
+            if(address!==stop_at || writes!==(mem && !fault ? 1 : 0) ||
+               ram[16]!==lim || ram[17]!==step || ram[18]!==(mem && !fault ? result : idx) ||
+               cpu.scratch[26]!==(mem ? 64 : lim) || cpu.scratch[28]!==(mem ? 68 : step) ||
+               cpu.scratch[30]!==(mem ? 72 : fault ? idx : result) ||
+               (!fault && (pc!==12+(taken ? {{16{displacement[15]}},displacement} : 0) ||
+                           cpu.nzvc!=={result[15],~|result,1'b0,carry})))
+                $fatal(1,"ACBF expected %h R6 %h memory %h flags %h PC %h",result,cpu.scratch[30],ram[18],cpu.nzvc,pc);
+        end
+    endtask
     // FLOAT.MIC pp.290–316. R2,R4[,R6] or (R2),(R4)[,(R6)].
     task float_math_case(input [7:0] opcode,input [31:0] a,b,result,
                    input bit mem=0,input [13:0] stop_at='h310,input bit fu=0);
@@ -1156,6 +1188,29 @@ module decimal_tb;
         end
     endtask
     initial begin
+        acbf_case('h4140,'h4080,'h4080,'h4100,1);
+        acbf_case('h4140,'h4080,'h4080,'h4100,1,0,1,0,16'hfff6);
+        acbf_case('h4080,'h4080,'h4080,'h4100,0);
+        acbf_case('h4100,'h4080,'h4080,'h4100,1);
+        acbf_case('h4080,'hc080,'h4140,'h4100,1);
+        acbf_case('h4140,'hc080,'h4140,'h4100,0);
+        acbf_case('hc140,'hc080,'hc080,'hc100,1);
+        acbf_case('hc080,'hc080,'hc080,'hc100,0);
+        acbf_case('hc100,'h4080,'hc140,'hc100,1);
+        acbf_case('hc140,'h4080,'hc140,'hc100,0);
+        acbf_case(0,'h4080,'hc080,0,1);
+        acbf_case('hc080,'h4080,'hc080,0,0);
+        acbf_case(0,'hc080,'h4080,0,1);
+        acbf_case('h4140,'h4080,'h4080,'h4100,1,1,0);
+        acbf_case('hc080,'hc080,'hc080,'hc100,0,1,0);
+        acbf_case('h4080,0,'h4080,'h4080,1,1,0);
+        acbf_case('h4080,'h4080,'h4080,'h4100,0,1,1);
+        acbf_case('h4080,'h4080,'hc100,'hc080,1,0,0);
+        acbf_case('hc080,'hc080,'h4100,'h4080,1,0,0);
+        acbf_case('h8000,'h4080,'h4080,0,0,1,0,1);
+        acbf_case('h4080,'h8000,'h4080,0,0,0,1,1);
+        acbf_case('h4080,'h4080,'h8000,0,0,1,1,1);
+        $display("PASS ACBF signed bounds, equality, carry, zero, memory and reserved operands");
         for(integer j=0;j<4;j=j+1) begin
             for(integer m=0;m<=1;m=m+1) begin
                 float_math_case('h40+j,'h4080,'h4080,j[1] ? 0 : 'h4100,m);

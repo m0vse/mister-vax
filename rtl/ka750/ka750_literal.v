@@ -125,8 +125,13 @@ module ka750_literal(
     wire ms_sub = word[57:50] == 8'h40;
     wire qr_sub = format_code==0 && word[57:49]==9'h1d8;
     wire rq_sub = format_code==0 && word[57:48]==10'h380;
-    wire [31:0] lhs = qr_sub ? q : rq_sub ? rbus : mr_sub || xm_sub || ms_sub ? mbus : d;
-    wire [31:0] rhs = qr_sub ? rbus : rq_sub ? q : mr_sub || xm_sub ? rbus : shifter;
+    // FLOAT.MIC p.368. The sign of the increment selects the
+    // subtraction order, with the operands swapped on p.369 if both
+    // floating-point values are negative.
+    wire qd_sub = format_code==0 && word[57:48]==10'h2b0;
+    wire dq_sub = format_code==0 && word[57:48]==10'h280;
+    wire [31:0] lhs = qd_sub || qr_sub ? q : rq_sub ? rbus : mr_sub || xm_sub || ms_sub ? mbus : d;
+    wire [31:0] rhs = qd_sub ? d : dq_sub ? q : qr_sub ? rbus : rq_sub ? q : mr_sub || xm_sub ? rbus : shifter;
     assign signed_sub_cc = word[41:40] == 0 ?
         { $signed(lhs[7:0]) < $signed(rhs[7:0]), lhs[7:0] == rhs[7:0] } :
         word[41:40] == 1 ?
@@ -182,8 +187,8 @@ module ka750_literal(
             driven = 1; wbus = shifter - mbus;
         end else if (short_lit && word[57:50] == 8'h4c) begin
             driven = 1; wbus = shifter - mbus;
-        end else if (format_code == 0 && word[57:48]==10'h280) begin
-            driven = 1; wbus = d - q;
+        end else if (qd_sub || dq_sub) begin
+            driven = 1; wbus = lhs - rhs;
         end else if (rq_sub || qr_sub) begin
             driven = 1; wbus = lhs - rhs - carry_in;
         end else if (format_code == 0 && (word[57:48] == 10'h200 || (word[57:48] == 10'h202 && source != 6'h36))) begin

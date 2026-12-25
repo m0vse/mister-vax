@@ -154,7 +154,8 @@ module ka750_flow #(
             // qualifies the position independently of a crossing field.
             // FLOAT.MIC p.305. The normalized exponent is a signed
             // word. Both zero and negative results enter FP.TESTPSL.
-            6'h21: branch_mask[1:0] = word[57:48]==10'h110 && word[63:58]==6'h20 ?
+            6'h21: branch_mask[1:0] = word[57:48]==10'h2b0 || word[57:48]==10'h280 ?
+                    signed_sub_cc : word[57:48]==10'h110 && word[63:58]==6'h20 ?
                     {wbus[15],~|wbus[15:0]} :
                     word[57:48]==10'h3a4 ? {alus[1],q[top_bit]} :
                     word[57:48]==10'h025 ?
