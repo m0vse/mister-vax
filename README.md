@@ -703,8 +703,16 @@ READ.NOTRAP, advances VA by four and issues READ.SECOND. The second
 page requires a separate translation. CI checks that a nested PTE
 read preserves the first byte and that both physical reads occur
 exactly once. The VMS disk test reads 8001E881 at 8001EBFF.
-Speculative mapped prefetch, writes across pages, general P0/P1
-writes and virtual memory exception recovery remain open.
+VMS then writes P0 page zero at 80021804. MM.MIC pp.988–992
+probes the system page containing the process PTE. When the system
+page is modified, the loaded PCS path at 2A4C uses BUS 0E to update
+the process PTE from B0000C43 to B4000C43. Otherwise the CPU computes
+its physical address and updates it directly, leaving the system PTE
+clean. CI checks both cases with a read-only system page. The disk
+run checks the M-bit write and TB fill, followed by MOVB and ROTL
+through an indexed stack pointer in P0 code at 0D17 and 0D30
+(OS.WRT1/2 pp.1097–1099,1113). Speculative mapped prefetch, writes
+across pages, P1 write coverage and VM exception recovery remain open.
 
 The CI decimal bench checks all three length fields, every alignment,
 the six packed sign codes, shifting across longword boundaries, leading

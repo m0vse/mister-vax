@@ -23,11 +23,12 @@ module mapping_tb;
     // After MAPEN the byte there must come from a different frame.
     integer stores, n, walks, fills, fetches, misses;
     reg [31:0] held;
+    wire dirty_system_page=$test$plusargs("modified_spte");
     always @* case(memory_address)
         0: data='h44440000;
         4: data='hff3801da;
         8: data='hffffffff;
-        'h1008: data='h90000020; // SPTE for P0BR = 80000400
+        'h1008: data=dirty_system_page ? 'h9c000020 : 'h98000020; // SPTE for P0BR = 80000400
         'h4000: data='h90000030; // P0 page zero
         // JMP @#80000A01, then MOVL (R0),R1 in a system frame.
         'h6004: data='h17ffffff;
@@ -50,8 +51,11 @@ module mapping_tb;
         'h14000: data='h52123456;
         // MOVL (R7),R8 at 80001204. Only its first byte belongs to
         // the instruction page. A nested miss must not lose that byte.
-        'h14004: data='h005867d0;
-        'h14008: data=0;
+        // MOVL R8,(R9) stores the assembled value through P0.
+        'h14004: data='hd05867d0;
+        'h14008: data='h00006958;
+        'h4004: data='h900000d0;
+        'h1a008: data=0;
         'h141fc: data='h78aaaaaa;
         'h1028: data='h900000c0;
         'h18000: data='hbb123456;
@@ -69,13 +73,18 @@ module mapping_tb;
         'ha024: data='h12345678;
         default: data='hx;
     endcase
-    reg [31:0] expected_read[0:18], expected_fetch[0:22];
-    reg [67:0] expected_write[0:5];
-    reg [3:0] expected_trap[0:11];
+    reg [31:0] expected_read[0:20], expected_fetch[0:23];
+    reg [67:0] expected_write[0:7];
+    reg [3:0] expected_trap[0:12];
     initial begin
         {expected_trap[0],expected_trap[1],expected_trap[2],expected_trap[3],
          expected_trap[4],expected_trap[5],expected_trap[6],expected_trap[7]}=32'h99abab15;
         expected_trap[8]=9; expected_trap[9]=2;
+        expected_trap[12]=11;
+        expected_read[19]='h4004; expected_read[20]='h1008;
+        expected_write[6]={4'hf,32'h4004,32'h940000d0};
+        expected_write[7]={4'hf,32'h1a008,32'h12345678};
+        expected_fetch[23]='h14008;
         expected_trap[10]=1; expected_trap[11]=10;
         expected_read[16]='h141fc; expected_read[17]='h1028; expected_read[18]='h18000;
         expected_fetch[21]='h14004; expected_fetch[22]='h14008;
@@ -157,19 +166,20 @@ module mapping_tb;
         cpu.scratch[27]='h80000628; cpu.scratch[28]=2;
         cpu.scratch[26]='h80000804;
         cpu.scratch[24]='h80000624;
-        cpu.scratch[48]='h80000400; cpu.scratch[49]=1;
+        cpu.scratch[48]='h80000400; cpu.scratch[49]=2; cpu.scratch[33]='h208;
         cpu.scratch[52]='h1000; cpu.scratch[53]=11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
         enter('h81e); tick(); enter('h817);
-        for(n=0;n<600 && address!=='h310;n=n+1) begin
+        for(n=0;n<850 && address!=='h310;n=n+1) begin
             if($test$plusargs("trace")) $display("%h pc %h va %h wb %h tb %b hit %b m %b",address,pc,cpu.va,wbus,cpu.tb_ready,cpu.hits,cpu.mme);
             if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
                 $fatal(1,"mapping stopped at %h PC %h",address,pc);
             tick();
         end
-        if(address!=='h310 || pc!=='h80001209 || cpu.mme!==1 || misses!=12 || fills!=10 ||
-           stores!=6 || walks!=19 || fetches!=23 || cpu.scratch[32]!=='h12345678 || cpu.scratch[26]!=='h12345678 || cpu.depth!==0 || cpu.scratch[25]!=='hdeadcafe || cpu.scratch[38]!=='h80000e00)
+        if(address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||
+           stores!=8 || walks!=(dirty_system_page ? 20 : 21) || fetches!=24 || cpu.scratch[32]!=='h12345678 || cpu.scratch[26]!=='h12345678 || cpu.depth!==0 || cpu.scratch[25]!=='hdeadcafe || cpu.scratch[38]!=='h80000e00)
             $fatal(1,"map %h PC %h miss %d fills %d walk %d fetch %d depth %d MDR %h",
                    address,pc,misses,fills,walks,fetches,cpu.depth,cpu.mdr);
+        $display("PASS P0 M-bit writeback through read-only system page, M=%b",dirty_system_page);
         $display("PASS MOVL across discontiguous pages with a READ.SECOND TB miss");
         $display("PASS MAPEN, BUT XB miss, system and process PTE reads, translated JMP and MOVL read/write retries with M update");
         $display("PASS indexed deferred INSV into a translated, nonzero byte lane");

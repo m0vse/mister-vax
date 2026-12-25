@@ -210,6 +210,31 @@ module string_tb;
         end
     endtask
     integer i;
+    // OS.WRT2 pp.1099,1113. MOVB R0,@(SP)+[R1] reads a
+    // longword pointer before applying the byte-scaled index.
+    // ROTL #24,R0,@(SP)+[R1] uses OS.WRT1 and a longword index.
+    task indexed_store(input rotate);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; moving=1;
+            ram[0]='h44440000; ram[1]='h9e415090; ram[2]=0; ram[3]=0;
+            if(rotate) begin ram[1]='h4150189c; ram[2]='h9e; end
+            ram[34]='hdeadbeef; ram[64]=128; ram[32]='h11223344;
+            cpu.scratch[24]='h12345680; cpu.scratch[25]=2;
+            cpu.scratch[38]=256;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported!==0 || cpu.present!==1)
+                    $fatal(1,"indexed store at %h",address);
+                tick();
+            end
+            moving=0;
+            if(address!=='h310 || pc!==(rotate ? 11 : 10) || cpu.scratch[38]!==260 ||
+               ram[64]!==128 || ram[32]!==(rotate ? 'h11223344 : 'h11803344) ||
+               ram[34]!==(rotate ? 'h80123456 : 'hdeadbeef) || cpu.scratch[25]!==2)
+                $fatal(1,"indexed store PC %h SP %h result %h",pc,cpu.scratch[38],ram[32]);
+        end
+    endtask
     task translate(input integer src_len,dst_len,stop);
         integer n,i,copied;
         reg [3:0] flags;
@@ -249,6 +274,8 @@ module string_tb;
         end
     endtask
     initial begin
+        indexed_store(0); indexed_store(1);
+        $display("PASS MOVB and ROTL with indexed autoincrement deferred stack pointer");
         translate(0,4,0);
         translate(4,0,0);
         translate(15,15,16);

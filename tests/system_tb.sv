@@ -1402,6 +1402,30 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                                     if(dut.cpu.va!=='h8001ebff || wbus!=='h8001e881)
                                         $fatal(1,"VMS cross-page MOVL at %h data %h",dut.cpu.va,wbus);
                                     $display("PASS VMS MOVL across pages at 8001EBFF returned 8001E881");
+                                    // MOVC3 into the first P0 page. The loaded PCS
+                                    // patch must set M in memory before installing
+                                    // the translation and restarting the data write.
+                                    while(!(address=='h2a4c && pc=='h80021804 &&
+                                            dut.memory_ready && dut.memory_write)) tick();
+                                    if(dut.cpu.va!=='h8012128c || dut.cpu.mdr!=='hb0000c43 ||
+                                       dut.memory_lanes!==15 || dut.memory_write_data!=='hb4000c43 ||
+                                       dut.memory_address[8:0]!=='h8c)
+                                        $fatal(1,"VMS process PTE write %h at %h",dut.memory_write_data,dut.memory_address);
+                                    while(!(dut.cpu.commit && address=='h1770 && pc=='h80021804)) tick();
+                                    if(!dut.cpu.tb_write || wbus!=='h188768 || dut.cpu.va!==0)
+                                        $fatal(1,"VMS P0 TB fill %h",wbus);
+                                    $display("PASS VMS PCS process PTE M-bit writeback and P0 translation");
+                                    while(!(dut.cpu.commit && address=='h4c6 && pc=='hd17)) tick();
+                                    if(dut.cpu.va!=='h80000e90 || wbus!=='h80000e94)
+                                        $fatal(1,"VMS MOVB indexed SP %h",wbus);
+                                    while(!(dut.cpu.commit && address=='hee && pc=='hd17)) tick();
+                                    if(dut.cpu.va!=='h801196e3 || wbus[7:0]!=='h87)
+                                        $fatal(1,"VMS MOVB store %h at %h",wbus,dut.cpu.va);
+                                    while(!(dut.cpu.commit && address=='h4a3 && pc=='hd30)) tick();
+                                    if(dut.cpu.va!=='h801123b4 || wbus!=='h01000000 ||
+                                       dut.cpu.scratch[38]!=='h80000e94)
+                                        $fatal(1,"VMS ROTL store %h at %h",wbus,dut.cpu.va);
+                                    $display("PASS VMS P0 indexed MOVB and ROTL stores through @(SP)+");
                                 end
                             end
                         end

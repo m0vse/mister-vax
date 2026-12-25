@@ -218,7 +218,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.WRT1 saves the scaled index before LOD BRA replaces OSR.
     // CMT098 pp.1096–1097,1111. Register, literal and nested indexes
     // cannot serve as bases. PC immediate has a separate exception path.
-    wire indexed_write = ((arithmetic && ir[0] && ird_count==2) || clear_op) && osr[7:4]==4;
+    // OS.WRT2 p.1099 also accepts @(Rn)+ as the base after
+    // loading the index. READ.INC advances the pointer by four.
+    wire indexed_write = ((move && ird_count==1 && mode_offset==11) ||
+                          ((rotl || (arithmetic && ir[0])) && ird_count==2) || clear_op) && osr[7:4]==4;
     wire indexed_base = mode_offset==1 || (mode_offset>=4 && mode_offset<=11);
     // DIV3 IRDX selects the entry only. The following LOD INC BRA
     // validates the dividend against OS.RED, then the destination against OS.WRT1.
@@ -306,7 +309,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              (mtpr && (ird_count == 1 || register_operand ||
                                        mode_offset == 2 || mode_offset == 3)) ||
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
-                             (rotl && (second_source ? mov_source : write1_mode)) ||
+                             (rotl && (second_source ? mov_source : write1_mode || mode_offset==13)) ||
                              ((move || negate || narrow) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
                       but_code==7 && insert_field ? (mode_offset>=4 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15)) :
@@ -515,7 +518,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // EK-KA750-TD-002 pp.2-135,2-137. WRITE.PHY bypasses
     // translation and writes the unrotated PTE in a full CMI beat.
     wire write_physical = word[77:76]!=3 && word[24:20]==8;
-    wire aligned_write = word[24:20] == 5'h19 || write_physical;
+    // MM.MIC pp.988–989. After probing the SPTE in kernel mode,
+    // WRITE.LONG.NOTRAP updates M in the translated process PTE.
+    // DEFIN.MIC BUS=0E suppresses ACV. The preceding probe
+    // required read access, even when the SPTE is read-only.
+    wire pte_write = word[77:76]!=3 && word[24:20]==5'h0e;
+    wire aligned_write = word[24:20] == 5'h19 || write_physical || pte_write;
     wire aligned_access = aligned_read || aligned_write;
     wire read_modify = read_lock || word[24:21] == 4'ha;
     wire [4:0] bus_op = aligned_write || write_unlock ? 5'h18 : aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
@@ -610,7 +618,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire need_write = !fetch_needed && (bus_op==5'h18 || (probe && !bus_op[1]) || read_modify);
     // MM.PRB.WRITE1 (p.1006) checks the target stack in the requested
     // mode before CHMK changes PSL. BUS 1C and 1E take mode from WBUS.
-    wire [1:0] access_mode = !fetch_needed && probe && !bus_op[0] ? wbus[25:24] : current_mode;
+    wire [1:0] access_mode = !fetch_needed && (pte_write || pte_read) ? 2'b0 :
+                             !fetch_needed && probe && !bus_op[0] ? wbus[25:24] : current_mode;
     wire allowed = need_write ? writable(protection,access_mode) : readable(protection,access_mode);
     wire fetch_bad = fetch_result && ((|group_faults) || &hits);
     wire fetch_miss = fetch_result && !hit;
@@ -657,7 +666,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // With mapping off no TB lookup is required. Keep the unaligned
     // request below parity and deferred bus errors in DC628 priority.
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
-        .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed),
+        .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed && !pte_write),
         .bus_error(mdr_fault && ms == 5'h12 && word[77:76] != 3),
         .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? 3'd1 : 3'd0), .select_xb(ms==5'h17), .xb_active({1'b0,fetch_result}),
         .xb_bad_translation({1'b0,fetch_bad}), .xb_bus_error(2'b0), .xb_unaligned(2'b0),

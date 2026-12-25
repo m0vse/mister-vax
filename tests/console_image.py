@@ -335,6 +335,8 @@ def start_program(u):
         # OS.RED index and OS.BOA, CMT098 pp.1092,1094–1095.
         # OS.WRT2 saves the source in Q across the deferred pointer read.
         0x15d: u(0x420, msrc=18, spw=3, data=51<<3, alp=0x47, but=7),
+        0x42b: u(0x4c6, 0x25, rot=22, alp=0x3e4, size=3, data=0x198),
+        0x4c6: u(0x42e, msrc=21, spw=2, rot=28, alp=0x3d0, size=2, data=0x198, bus=16),
         0x429: u(0x4c5, 0x20, msrc=23, rot=32, alp=0x164, data=54<<3),
         0x4c5: u(0x42e, size=2, bus=16),
         0x42e: u(1, 0x25, msrc=18, rot=23, size=3, alp=0x110, but=1),
