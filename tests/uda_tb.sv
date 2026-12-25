@@ -1,5 +1,6 @@
 // Word bus fixture for UDA50 initialization, through UI750 to CMI.
 module uda_tb;
+    reg irq_ack=0;
     reg clk=0, reset=1, request=0, writing=0, cpu_busy=0;
     reg [31:0] address=0, write_data=0;
     reg [3:0] lanes=0;
@@ -73,11 +74,23 @@ module uda_tb;
         put('hfff468,0,3); status('h900);
         sa('hc123); status('hc123); sa('ha55a); status('ha55a);
         put('hfff468,1,3); status('h900);
+        // VMS selects 16 slots per ring and BR5 vector 1FC.
+        sa('ha4ff); status('h10a4);
+        if(!init_irq || vector!=='h1fc || command_log!=4 || response_log!=4)
+            $fatal(1,"VMS initialization vector");
+        irq_ack=1; tick(); irq_ack=0;
+        if(init_irq) $fatal(1,"repeat VMS step 2 interrupt");
+        put('hfff468,0,3); status('h900);
         // One command and two response descriptors, vector 0154 octal.
         sa('h819b); status('h1081);
         if(!init_irq || vector!=='o154 || command_log!=0 || response_log!=1)
             $fatal(1,"step one");
-        sa('hddfd); status('h209b); sa('h8003); status(0);
+        irq_ack=1; tick(); irq_ack=0;
+        status('h1081);
+        if(init_irq) $fatal(1,"repeat grant");
+        sa('hddfd); status('h209b);
+        if(!init_irq) $fatal(1,"step 3 grant");
+        sa('h8003); status(0);
         sa(0); ip_read(0);
         if(ring_base!=='h3ddfc) $fatal(1,"ring base");
         cpu_busy=1; repeat(6) begin tick(); if(owner) $fatal(1,"preempted CPU"); end

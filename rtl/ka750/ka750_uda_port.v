@@ -11,6 +11,7 @@ module ka750_uda_port #(parameter [7:0] VERSION=0) (
     output reg [17:0] dma_address,
     input wire dma_done, dma_fault,
     input wire [10:0] port_error,
+    input wire irq_ack,
     output wire running, poll, init_irq,
     output wire [8:0] vector,
     output reg [17:0] ring_base,
@@ -36,7 +37,13 @@ module ka750_uda_port #(parameter [7:0] VERSION=0) (
     assign poll = running && ip && !writing;
     assign dma = (state==TEST_DMA || state==CLEAR) && !reset && !hard_init;
     assign dma_write = state==CLEAR;
-    assign init_irq = config_word[7] && |vector && !reset && !hard_init &&
+    // One interrupt per initialization step. The next SA write can
+    // request another grant without dropping IE between the steps.
+    reg acknowledged;
+    always @(posedge clk)
+        if(reset || hard_init || sa_write) acknowledged <= 0;
+        else if(irq_ack && init_irq) acknowledged <= 1;
+    assign init_irq = !acknowledged && config_word[7] && |vector && !reset && !hard_init &&
                       (state==STEP2 || state==STEP3 || state==STEP4);
     assign read_data = {status,16'b0};
     always @* begin

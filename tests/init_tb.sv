@@ -212,6 +212,7 @@ module init_tb #(parameter CACHED=0);
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(.take(rx_take),
         .data(rx_data), .valid(rx_valid), .*);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(
+        .br5_vector(9'b0), .br5_grant(),
         .memscr(32'b0),
         .patch_lookup(), .patch_redirect(1'b0), .patch_slices(80'b0),
         .memory_nxm(memory_fault), .ird_count(), .*);

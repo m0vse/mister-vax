@@ -450,8 +450,16 @@ noncontiguous pages, RAM stalls, bus errors and reset during DMA.
 
 See [UNIBUS Port Description](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L621A-TK_UnibusPortDescription_1982.pdf#page=36)
 and [UDA50 User's Guide](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/EK-UDA50-UG-002_UDA50_Users_Guide_Oct82.pdf#page=46).
-The version byte defaults to zero as a placeholder. Interrupt delivery
-and full BDP buffering remain open.
+The UDA50 uses the factory BR5 priority plug (EK-UDA50-UG-002
+section 2.3.4). The port requests one interrupt per enabled initialization
+step. UI750 pp.71–74 and KA750 TD pp.191,197,205 describe the grant
+stall and CMI write vector. The model uses two stall cycles with a
+single requester. Microvector 003A issues the grant, reads MEMSCR 2
+and adds the word in MDR to SCBB (IANDE.MIC pp.909,937–938). CI
+checks the A4FF configuration, vector 1FC plus UBI offset 200, masking
+at IPL 15, the saved frame, handler IPL and REI. The version byte
+defaults to zero. Passive release, other BR levels, packet completion
+interrupts and full BDP buffering remain open.
 
 ### MSCP disk bootstrap
 
@@ -612,8 +620,8 @@ carry and a full overflow, and reads back both registers. The interval
 interrupt at 003B takes priority over the console and software requests
 (KA750 TD pp.309,326,329 and IANDE.MIC pp.909,935). CI masks it at
 IPL 18, lowers IPL to 7, checks the SCBB+C0 interrupt frame on the
-ISP, acknowledges ICCS and resumes the interrupted INCL via REI. UBI
-interrupt arbitration and mid-instruction service remain open.
+ISP, acknowledges ICCS and resumes the interrupted INCL via REI. Arbitration
+between multiple UNIBUS devices and mid-instruction service remain open.
 
 The disk regression counts 20,000 SOBGTR iterations and checks the
 elapsed microseconds against the simulated clock. VMS stops the

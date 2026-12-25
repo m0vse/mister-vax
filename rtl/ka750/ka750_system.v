@@ -94,12 +94,20 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [12:0] patch_lookup;
     wire [79:0] patch_slices;
     wire patch_redirect;
+    // EK-UDA50-UG-002 section 2.3.4, factory level 5 priority plug.
+    wire init_irq, br5_grant;
+    wire [8:0] uda_vector;
+    reg [8:0] br5_request;
+    always @(posedge clk)
+        if(restarting || io_init || br5_grant || !init_irq) br5_request <= 0;
+        else br5_request <= uda_vector;
     ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US)) cpu(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
         .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
         .rx_valid(rx_valid), .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(),
+        .br5_vector(br5_request), .br5_grant(br5_grant),
         .memscr(memscr), .memscar(memscar), .memscr_write(memscr_write),
         .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),
         .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
@@ -161,8 +169,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
         .selected(uda_selected), .ready(uda_ready), .read_data(uda_data),
         .dma(init_dma), .dma_write(init_write), .dma_address(init_address),
-        .dma_done(dma_done), .dma_fault(dma_fault), .running(running), .poll(poll), .port_error(port_error), .init_irq(),
-        .vector(), .ring_base(ring_base), .command_log(command_log), .response_log(response_log));
+        .dma_done(dma_done), .dma_fault(dma_fault), .running(running), .poll(poll), .port_error(port_error), .init_irq(init_irq),
+        .irq_ack(br5_grant), .vector(uda_vector), .ring_base(ring_base), .command_log(command_log), .response_log(response_log));
     wire lookup, lookup_ready, translated, mapped;
     wire [23:0] physical;
     wire [1:0] path;

@@ -7,25 +7,28 @@ module decimal_tb;
     wire [3:0] lanes;
     integer lane;
     wire memory_request, memory_write, parity_error, unsupported, commit;
-    reg [31:0] ram[0:127];
+    reg [31:0] ram[0:255];
+    reg [8:0] br5_vector=0;
+    wire br5_grant;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
     ka750_engine #(.IMAGE("build/init.hex")) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
+        .br5_vector(br5_vector), .br5_grant(br5_grant),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
-        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(ram[memory_address[8:2]]),
+        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(ram[memory_address[9:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .memory_write_data(payload), .memory_lanes(lanes),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error), .unsupported(unsupported));
     always @(posedge clk) begin
         if(memory_ready && memory_write)
             for(lane=0;lane<4;lane=lane+1)
-                if(lanes[lane]) ram[memory_address[8:2]][8*lane+:8]<=payload[8*lane+:8];
+                if(lanes[lane]) ram[memory_address[9:2]][8*lane+:8]<=payload[8*lane+:8];
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) begin
-            if(memory_address>=512) $fatal(1,"unexpected CMI access %h",memory_address);
+            if(memory_address>=1024 || (memory_address>=512 && memory_address!='h3fc)) $fatal(1,"unexpected CMI access %h",memory_address);
             delay_count<=delay_count+1'b1;
         end
     end
@@ -527,6 +530,44 @@ module decimal_tb;
                     code,pc,cpu.scratch[38],ram[93],ram[94],ram[95],{cpu.psw_controls,cpu.nzvc});
         end
     endtask
+    task unibus_interrupt;
+        integer grants, entries;
+        begin
+            reset=1; tick(); reset=0; grants=0; entries=0;
+            for(i=0;i<256;i=i+1) ram[i]=0;
+            // Mask BR5 for INCL R4, then lower IPL to 7 and repeat.
+            ram[0]='h44440000; ram[1]='h07da54d6; ram[2]='h0054d612;
+            // UDA50 configuration A4FF selects vector 1FC. The UBI
+            // adds 200 to give the SCB offset 3FC (UI750 Fig.3-25).
+            ram[255]=65; ram[16]=2; // REI on ISP
+            cpu.scratch[14]=0; cpu.scratch[38]=320; cpu.scratch[44]=384;
+            cpu.scratch[28]=7;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.ipl='h15; cpu.status.ast_level=4;
+            br5_vector='h1fc;
+            for(n=0;n<400 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"BR5 at %h PC %h MDR %h VA %h",address,pc,cpu.mdr,cpu.va);
+                if(br5_grant) begin
+                    grants=grants+1;
+                    if(address!=='hf77 || cpu.ipl!==7 || cpu.scratch[28]!==8)
+                        $fatal(1,"BR5 grant at %h IPL %h",address,cpu.ipl);
+                end
+                if(cpu.native && commit && pc==64) begin
+                    entries=entries+1;
+                    if(cpu.ipl!=='h15 || !cpu.interrupt_stack || cpu.vector_written ||
+                       cpu.scratch[38]!==376 || ram[94]!==9 || ram[95]!=='h70000)
+                        $fatal(1,"BR5 frame %h %h IPL %h",ram[94],ram[95],cpu.ipl);
+                end
+                tick();
+                if(grants!=0) br5_vector=0;
+            end
+            if(grants!=1 || entries!=1 || address!=='h310 || pc!==13 || cpu.scratch[28]!==9 ||
+               cpu.ipl!==7 || cpu.scratch[38]!==320 || cpu.interrupt_stack)
+                $fatal(1,"BR5 exit %h PC %h R4 %h entries %d",address,pc,cpu.scratch[28],entries);
+            $display("PASS BR5 masked at IPL 15, write vector SCBB+3FC, interrupt frame and REI");
+        end
+    endtask
     task interval_interrupt;
         integer entries;
         begin
@@ -731,6 +772,7 @@ module decimal_tb;
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
+        unibus_interrupt();
         interval_interrupt();
         interrupt_mode(1); interrupt_mode(2); interrupt_mode(3);
         $display("PASS nonkernel software interrupts preserve each process SP and return through REI");

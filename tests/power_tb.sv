@@ -37,6 +37,7 @@ module power_tb;
         .panel_locked(1'b0), .aclo(aclo), .tx(tx), .rx_valid(1'b0), .rx_data(8'b0),
         .memory_nxm(1'b0), .memory_fault(parity_fault), .caer(caer), .caer_write(caer_write),
         .force_parity(force_parity), .memory_lanes(memory_lanes),
+        .br5_vector(9'b0), .br5_grant(),
         .memscr(32'b0), .tu58_data(32'h00800000), .ird_count(),
         .prefetch(prefetch), .ir(ir), .osr(osr), .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),

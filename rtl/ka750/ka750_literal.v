@@ -309,10 +309,9 @@ module ka750_literal(
         end else if (format_code == 0 && word[57:50] == 8'h09) begin
             driven = 1;
             wbus = mbus | rbus;
-        end else if (format_code == 0 && word[57:50] == 8'h54 &&
-                     word[41:40] == 0 && !word[63]) begin
-            driven = 1;
-            wbus = {24'b0,mbus[7:0]} + rbus;
+        end else if (format_code == 0 && word[57:50] == 8'h54 && !word[63]) begin
+            // IANDE.MIC p.938 uses ZEXT(MDR)+R[TEMP7] with word size.
+            driven = 1; wbus = xm + rbus + carry_in;
         end else if (shift_valid) begin
             case (word[57:50])
                 8'h71: begin driven = 1; wbus = shifter; end

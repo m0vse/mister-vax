@@ -41,6 +41,7 @@ module boot_device_tb;
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(boot_device), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
+        .br5_vector(9'b0), .br5_grant(),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0),
         .va(va), .prefetch(prefetch), .cache_disabled(cache_disabled),
         .memory_ready(ready), .memory_nxm(1'b0), .memory_fault(1'b0),

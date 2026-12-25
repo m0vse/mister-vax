@@ -15,6 +15,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire rx_valid,
     input wire [7:0] rx_data,
     output wire rx_take, tx, tx_ready,
+    input wire [8:0] br5_vector,
+    output wire br5_grant,
     input wire [31:0] memscr, tu58_data,
     output wire tu58_read, memscr_write,
     output wire memory_request, memory_write, unsupported,
@@ -500,9 +502,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // KA750 TD pp.309,326,329 and IANDE.MIC pp.909,935.
     // TOK service and the maskable IPL 18 interrupt are separate.
     wire interval_vector = int_check && timer_irq && ipl < 5'h18;
-    wire console_vector = int_check && !interval_vector && console_irq && ipl < 5'h14;
-    wire software_vector = int_check && !interval_vector && !console_vector && software_level > ipl;
-    wire int_vector = software_vector || console_vector || interval_vector;
+    // UI750 pp.71–74. A nonzero vector requests BR5 (IPL 15).
+    wire ubi_vector = int_check && !interval_vector && |br5_vector && ipl < 5'h15;
+    wire console_vector = int_check && !interval_vector && !ubi_vector && console_irq && ipl < 5'h14;
+    wire software_vector = int_check && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
+    wire int_vector = software_vector || console_vector || ubi_vector || interval_vector;
     wire service_vector = timer_vector || int_vector;
     wire run = active_cycle && !service_vector;
     always @(posedge clk) begin
@@ -711,7 +715,26 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             end
         end
     end
-    wire execute_enable = run && recognized && !inhibit &&
+    // KA750 TD pp.191,197,205 and IANDE.MIC pp.937–938. Stall
+    // the grant microinstruction during CMI address and data phases.
+    // The single BR5 source holds its vector until write-vector.
+    reg [1:0] grant_phase;
+    reg vector_written;
+    wire granting = bus_op==5'h0f;
+    wire grant_wait = granting && grant_phase!=2;
+    assign br5_grant = commit && granting && |br5_vector;
+    always @(posedge clk) begin
+        if(reset || external_enable || processor_init) begin
+            grant_phase <= 0;
+            vector_written <= 0;
+        end else begin
+            if(run && grant_wait) grant_phase <= grant_phase+1'b1;
+            else if(commit) grant_phase <= 0;
+            if(commit && granting) vector_written <= |br5_vector;
+            else if(memscr_write && memscar==2) vector_written <= wbus[24];
+        end
+    end
+    wire execute_enable = run && !grant_wait && recognized && !inhibit &&
                           (!lookup_data || tb_ready) && (!stream_op || available);
     assign force_parity = word[75:71] == 5'h1f;
     assign caer_write = memscr_write && memscar == 4;
@@ -731,6 +754,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         end
     end
     wire [31:0] selected_scr = memscar == 1 ? {4'b0,saved_mode,24'b0} :
+        memscar == 2 ? {7'b0,vector_written,24'b0} :
         memscar == 4 ? {4'b0,caer,24'b0} :
         memscar == 9 ? {4'b0,nxm,memscr[26:0]} :
         memscar == 8 ? {4'b0,bus_error,tb_error,memscr[25:0]} :
@@ -905,7 +929,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
-        if (commit && word[30:25] == 6'h27) mdr <= 0;
+        if (br5_grant) mdr <= {22'b0,1'b1,br5_vector};
+        else if (commit && word[30:25] == 6'h27) mdr <= 0;
         else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};
         // CMT098 0496/04DD save the previous MDR in Q on the same
@@ -1166,7 +1191,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .external_enable(external_enable), .external_address(external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(dispatch),
         .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
-        .vector_bits(interval_vector ? 4'h3 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : vector_bits),
+        .vector_bits(interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
@@ -1186,8 +1211,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_tok timer(.clk(clk), .reset(reset || processor_init), .usec(usec), .commit(commit),
         .wctrl(word[30:25]), .wbus(wbus), .data(timer_data), .drive(timer_drive),
         .service(timer_service), .interrupt_req(timer_irq));
-    assign wbus = timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
-    assign driven = timer_drive || rbs_output || flow_driven;
+    wire read_grant_ipl = word[30:25]==6'h33 && granting;
+    assign wbus = read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
+    assign driven = read_grant_ipl || timer_drive || rbs_output || flow_driven;
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:8],psw_controls,nzvc}),
