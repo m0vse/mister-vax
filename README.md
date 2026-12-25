@@ -231,19 +231,19 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 201 entries. Local tests and the VMS boot together
-observed all 201 dispatch and reach another native dispatch without
+specifier found 209 entries. Local tests and the VMS boot together
+observed all 209 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 47 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 30 are F/D floating-point operations. Extended
+The 39 remaining single-byte opcodes at this checkpoint are listed
+in hexadecimal. 22 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2E 34–37
-40–4B 4F 54–55 60–6B 6F 74–75
+40–47 4F 54–55 60–67 6F 74–75
 F8–F9
 ```
 
@@ -894,6 +894,15 @@ source before OS.WRT1 changes the operand width. D-floating conversion
 preserves the low fraction in MDR and writes the second longword through
 FP.WRITE.SEC. Tests cover register and memory combinations, including
 both signs of 16777217, which is exact in D and needs rounding in F.
+
+CVTFB/W/L and CVTDB/W/L truncate towards zero. CVTRFL and CVTRDL
+double the discarded fraction and add the resulting carry to the
+magnitude before applying the sign (CMT098 pp.279–285,296,305,322,
+362–366,426–427). D-floating fetches the destination after checking
+the source. Tests exercise both register and memory operands, half
+ties, dirty zero, reserved operands, preservation of upper register
+bytes, signed boundaries and NZVC on overflow. Integer overflow traps
+with IV enabled remain unverified.
 
 CVTDF uses GETFPF (KA750 TD fig.2-97) and FPACK to round the
 D-floating operand to F (CMT098 pp.287–288,384,426). The register

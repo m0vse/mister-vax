@@ -163,7 +163,7 @@ module ka750_flow #(
                 branch_mask[1:0] = {|mbus[27:24],mbus[27:24]!=11 && mbus[27:24]!=13};
             else if (word[63:58]==6'h29)
                 branch_mask[1] = position==0;
-            else if (word[63:58]==6'h2d)
+            else if (word[63:58]==6'h2d || word[63:58]==6'h2f)
                 branch_mask[1:0] = wbus>32 ? 3 : wbus==32 ? 2 : wbus==0 ? 1 : 0;
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
@@ -286,6 +286,10 @@ module ka750_flow #(
                 // CS.M3 compares addresses. WB_ALUF returns the borrow on WBUS<30>.
                 else if (word[77:76]==1 && word[57:48]==10'h081)
                     alkc <= mbus < q;
+                // FLOAT.MIC p.284 doubles the discarded fraction.
+                // The following MDR addition consumes the carry as the round bit.
+                else if (word[77:76]==0 && word[57:48]==10'h010)
+                    alkc <= mbus[31]==rbus[31] ? mbus[31] : !wbus[31];
                 else if (word[77:76]==0 && word[57:48]==0)
                     alkc <= mbus < rbus;
                 else if (word[77:76]==0 && word[57:48]==10'h030)
@@ -321,7 +325,9 @@ module ka750_flow #(
                 end else if (driven && word[77:76] != 3) begin
                     // EDIV reads the low dividend from TEMP1 while
                     // zeroing TEMP0. On exceptions recover it and clear D.
-                    if (word[77:76]==0 && word[57:48]==10'h3c7)
+                    if (word[77:76]==0 && word[57:48]==10'h05c)
+                        q <= {q[30:0],mbus[31]};
+                    else if (word[77:76]==0 && word[57:48]==10'h3c7)
                         q <= rbus;
                     else if (word[77:76]==0 && word[57:48]==10'h057) begin
                         q <= mbus;

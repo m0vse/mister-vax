@@ -317,6 +317,37 @@ module decimal_tb;
                 $fatal(1,"FP compare D %b modes %d %d PC %h flags %h",dbl,left_mode,right_mode,pc,cpu.nzvc);
         end
     endtask
+    task float_to_integer(input [7:0] op,input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
+                      input [3:0] flags, input [13:0] stop=14'h310);
+        reg [31:0] mask, result;
+        begin
+            mask=op[1] ? 'hffffffff : op[0] ? 'hffff : 'hff;
+            result=('hbad & ~mask) | (expected & mask);
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000;
+            ram[1]={8'b0,mem_dst ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,op};
+            ram[2]=0; {ram[33],ram[32]}=src;
+            cpu.scratch[14]=0; cpu.scratch[38]=384;
+            ram[6]=160; ram[13]=176; ram[40]=0; ram[44]=0;
+            ram[93]=0; ram[94]=0; ram[95]=0;
+            {cpu.scratch[27],cpu.scratch[26]}=mem_src ? 128 : src;
+            cpu.scratch[28]=mem_dst ? 64 : 'hbad; cpu.scratch[29]='hfeed;
+            ram[16]='hbad; ram[17]='hfeed;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<150 && address!=='h310 && address!=='hff8 && address!=='hffb;n=n+1) begin
+                if(unsupported!==0 || !cpu.present || parity_error || (memory_write && (!mem_dst || stop!='h310)))
+                    $fatal(1,"float to integer at %h",address);
+                tick();
+            end
+            if(address!==stop || pc!==(stop=='h310 ? 9 : op[5] ? 6 : 7) ||
+               cpu.nzvc!==(stop=='h310 ? flags : 15) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==(mem_src ? 128 : src) || {ram[33],ram[32]}!==src ||
+               cpu.scratch[28]!==(mem_dst ? 64 : result) || cpu.scratch[29]!=='hfeed ||
+               ram[16]!==(mem_dst ? result : 'hbad) || ram[17]!=='hfeed)
+                $fatal(1,"op %h src %h NZVC %h want %h PC %h reg %h memory %h want %h",
+                       op,src,cpu.nzvc,flags,pc,cpu.scratch[28],ram[16],result);
+        end
+    endtask
     task narrow_float(input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
                       input [13:0] stop=14'h310);
         begin
@@ -1158,6 +1189,32 @@ module decimal_tb;
             floating_test(j,'h8000,1);
         end
         $display("PASS TSTF and TSTD register, literal, dirty zero and reserved operand");
+        for(j=0;j<8;j=j+1) begin : conversions
+            reg [7:0] op;
+            integer mode;
+            op={2'b01,j[2],3'b010,j[1:0]};
+            for(mode=0;mode<4;mode=mode+1) begin
+                float_to_integer(op,'h40c0,j[1:0]==3 ? 2 : 1,mode[0],mode[1],0);
+                float_to_integer(op,'hc0c0,j[1:0]==3 ? -2 : -1,mode[0],mode[1],8);
+                float_to_integer(op,'h4000,j[1:0]==3 ? 1 : 0,mode[0],mode[1],j[1:0]==3 ? 0 : 4);
+                float_to_integer(op,'hbfff,0,mode[0],mode[1],4);
+                float_to_integer(op,64'hffffffff_ffff007f,0,mode[0],mode[1],4);
+                float_to_integer(op,'h8000,'hbad,mode[0],mode[1],15,'hff8);
+                float_to_integer(op,'h4400,128,mode[0],mode[1],j[1:0]==0 ? 10 : 0);
+                float_to_integer(op,'hc400,-128,mode[0],mode[1],8);
+                float_to_integer(op,'h4800,32768,mode[0],mode[1],j[1:0]==0 ? 6 : j[1:0]==1 ? 10 : 0);
+                float_to_integer(op,'h5000,'h80000000,mode[0],mode[1],j[1] ? 10 : 6);
+                float_to_integer(op,'hd000,'h80000000,mode[0],mode[1],j[1] ? 8 : 6);
+            end
+        end
+        // With exponent 192 the first 32 integer bits have shifted
+        // out. The low D fraction still contributes to the stored result.
+        float_to_integer('h4a,'h6000,0,0,0,6);
+        float_to_integer('h6a,64'h01000000_00006000,65536,1,1,2);
+        // Only the second longword distinguishes the two sides of a tie.
+        float_to_integer('h6b,64'h00008000_00004c00,8388609,0,0,0);
+        float_to_integer('h6b,64'hffff7fff_00004c00,8388608,1,1,0);
+        $display("PASS CVTFB/W/L CVTDB/W/L CVTRFL CVTRDL registers, memory, rounding and overflow");
         for(j=0;j<4;j=j+1) begin
             narrow_float(64'hffff7fff_00004080,'h4080,j[0],j[1]);
             narrow_float(64'h00008000_00004080,'h00014080,j[0],j[1]);
