@@ -10,7 +10,12 @@ def pushr_program(u):
     rows = {
         0x3a6: u(0xca2, data=sp, spw=3, alp=0x3e4, rot=0x16),
         0xca2: u(0xca8, 0x25, lit=1, data=60, rot=0x30, alp=0x100),
-        0xca8: u(0xc90, bus=0x1d, but=0x1e, msrc=18, size=1, spw=2,
+        # MISQUE.MIC pp.510-511. Retry with the exact stack footprint.
+        0xc9d: u(0xcc7, msrc=18, spw=2, rot=22, alp=0x1e4, size=1, misc=23),
+        0xc9e: u(0xcc7, msrc=18, spw=2, rot=22, alp=0x1e4, size=1, misc=23),
+        0xca9: u(0x179a, 0x25, alp=0x30, size=3, data=0xf0, push=1),
+        0xcaa: u(0xcb1, but=0x2d, msrc=18, size=1, alp=0x12d),
+        0xca8: u(0xc9c, push=1, bus=0x1d, but=0x1e, msrc=18, size=1, spw=2,
                  data=2 << 3, alp=0x1e4, rot=0x16),
         0xc9f: u(0xcb1, but=0x2d, msrc=18, size=1, alp=0x12d),
         0xcb3: u(0xccd, 0x25, **dec),

@@ -60,6 +60,7 @@ module pushr_tb;
     task enter(input [13:0] entry);
         begin external_enable=1; external_address=entry; tick(); external_enable=0; #1; end
     endtask
+    reg exact_probe=0, retried=0;
     task check(input [15:0] bits, input [7:0] spec);
         integer n,i;
         begin
@@ -78,7 +79,15 @@ module pushr_tb;
                 if ($test$plusargs("trace") && commit)
                     $display("uPC %h PC %h wb %h mdr %h mask %h",address,pc,wbus,cpu.mdr,cpu.branch_mask);
                 if (parity_error!==0 || unsupported===1) $fatal(1,"uPC %h PC %h",address,pc);
+                // Supply a no-access response to the conservative probe only.
+                if(exact_probe && address=='hca8) force cpu.branch_mask=14'h2;
+                if(exact_probe && address=='h179a) begin
+                    if(cpu.va!=='hf9f4) $fatal(1,"PUSHR exact probe %h",cpu.va);
+                    retried=1;
+                end
                 tick(); n=n+1;
+                release cpu.branch_mask;
+                #1;
             end
             while(index>=0 && !mask[index]) index=index-1;
             if (index>=0 || address!=='h310 || pc!==(spec==8'h8f ? 10 : 8) ||
@@ -190,6 +199,8 @@ module pushr_tb;
         end
     endtask
     initial begin
+        exact_probe=1; check('h106,'h8f); exact_probe=0;
+        if(!retried) $fatal(1,"missing exact PUSHR probe");
         check('h3f,'h3f); check(0,0); check('h106,'h8f); check('h4000,'h8f);
         check('h7fff,'h8f); check('h8000,'h8f); check('h2284,'h50);
         $display("PASS PUSHR masks, write order, saved SP and NZVC");

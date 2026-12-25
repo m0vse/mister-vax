@@ -1490,4 +1490,9 @@ The register scan and descending stores are on pp.490–495 and 497.
 The delayed-memory regression checks short literal, immediate and register
 masks, including the empty mask, bit 15, the original SP, and unchanged
 NZVC. CI uses a synthetic loop that rescans after each write. The local DEC
-listing also exercises the consecutive-register path. Mapped probes and word-sized memory sources for PUSHR remain unsupported.
+listing also exercises the consecutive-register path. For the fallback on
+pp.510–511 and 515, the bench injects a denied initial 60-byte probe.
+With mask 0106 it checks a second write probe at SP minus 12, followed
+by the three stores in descending register order. This isolates the
+retry logic. Full mapped fault handling and word-sized memory sources
+for PUSHR still need coverage.
