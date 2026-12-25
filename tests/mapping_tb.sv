@@ -25,6 +25,7 @@ module mapping_tb;
     integer stores, n, walks, fills, fetches, misses;
     reg [31:0] held;
     bit push_flags, fetch_bsbw, fetch_jsb, fetch_call, xb_invalid, xb_length, fetch_fault, fetch_denied;
+    bit second_fault, second_length, pop_fault, pop_invalid, rewound;
     bit read_fault, modify_fault, invalid_page, length_fault;
     integer fault_walks;
     reg [31:0] fault_va;
@@ -48,7 +49,7 @@ module mapping_tb;
         'h8008: data='h44050351;
         'h800c: data='h65d000b3; // MOVL (R5),(R6), then HALT
         // MOVL #1,R2 then PUSHL R1 at the very end of the XB word.
-        'h8010: data=push_flags ? 'hd002ba66 : fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
+        'h8010: data=pop_fault ? 'h1706ba66 : push_flags ? 'hd002ba66 : fetch_bsbw ? 'h3002ba66 : fetch_jsb ? 'h1602ba66 : 'h1702ba66;
         'h8014: data=push_flags ? 'h51dd5201 : fetch_bsbw ? 'h000007e7 : 'h0011fd9f;
         'h8018: data=push_flags ? 0 : 'hffffff80;
         // MOVL #12345678,R2 with the immediate split at 80001200.
@@ -65,9 +66,9 @@ module mapping_tb;
         'h4004: data=invalid_page ? 'h68000000 : 'h900000d0;
         'h1a008: data=0;
         'h141fc: data='h78aaaaaa;
-        'h1028: data='h900000c0;
+        'h1028: data=second_fault ? 'h100000c0 : 'h900000c0;
         'h18000: data='hbb123456;
-        'h101c: data=0;
+        'h101c: data=pop_invalid ? 'h10000000 : 0;
         'h220,'h224: data='h80000a00;
         'he1ec,'he1f0,'he1f4,'he1f8: data=0;
         'he1fc: data='hdeadcafe;
@@ -87,6 +88,8 @@ module mapping_tb;
     reg [67:0] expected_write[0:10];
     reg [3:0] expected_trap[0:12];
     initial begin
+        pop_invalid=$test$plusargs("pop_invalid");
+        pop_fault=pop_invalid || $test$plusargs("pop_denied");
         push_flags=$test$plusargs("push_flags");
         fetch_jsb=$test$plusargs("fetch_jsb");
         fetch_bsbw=$test$plusargs("fetch_bsbw");
@@ -95,7 +98,9 @@ module mapping_tb;
         fetch_fault=fetch_call || fetch_denied || $test$plusargs("fetch_invalid");
         xb_length=$test$plusargs("xb_length");
         xb_invalid=xb_length || $test$plusargs("xb_invalid");
-        read_fault=$test$plusargs("read_fault");
+        second_length=$test$plusargs("second_length");
+        second_fault=second_length || $test$plusargs("second_invalid");
+        read_fault=second_fault || $test$plusargs("read_fault");
         modify_fault=$test$plusargs("modify_fault");
         fault_va=$test$plusargs("reserved_va") ? 32'hfffffff0 : 32'h208;
         // The process stack grows down. Reject the page just below P1LR.
@@ -156,6 +161,31 @@ module mapping_tb;
             expected_write[8]={4'hf,32'he1f4,fault_va};
             expected_write[9]={4'hf,32'he1f0,fault_code};
         end
+        if(second_fault) begin
+            // MOVL (R7),R8 reads one byte from page 9, then faults on
+            // page 10. MM.MIC p.983 restores the original unaligned VA.
+            fault_walks=second_length ? 17 : 18;
+            fault_code=second_length ? 1 : 0;
+            fault_vector=second_length ? 'h220 : 'h224;
+            // IE.PACK.DONE uses MM.TEMP3 (p.962), which retains
+            // the failing second address even after VA is rewound.
+            fault_va='h80001403;
+            expected_read[fault_walks]=fault_vector;
+            expected_write[7]={4'hf,32'he1f8,32'h80001204};
+            expected_write[8]={4'hf,32'he1f4,fault_va};
+            expected_write[9]={4'hf,32'he1f0,fault_code};
+        end
+        if(pop_fault) begin
+            // POPR #6 requires two longwords. The exact probe is now
+            // on the guard page. Reject it before restoring R1 or R2.
+            fault_vector=pop_invalid ? 'h224 : 'h220;
+            fault_va='h80000e02;
+            expected_read[13]='h101c; expected_read[14]=fault_vector;
+            expected_write[6]={4'hf,32'he1f8,32'h0};
+            expected_write[7]={4'hf,32'he1f4,32'h80000a11};
+            expected_write[8]={4'hf,32'he1f0,fault_va};
+            expected_write[9]={4'hf,32'he1ec,32'h0};
+        end
         if(fetch_call) begin
             // CMT098 pp.476,479. BSBW or JSB at 80000A13
             // pushes the return PC before the target fetch faults.
@@ -174,7 +204,7 @@ module mapping_tb;
         expected_fetch[12]='h8010; expected_fetch[13]='h8010; expected_fetch[14]='h8010;
     end
     always @(posedge clk) if(!reset) begin
-        if(commit && address=='hcb2 && cpu.va!=='h80000dfe)
+        if(commit && address=='hcb2 && cpu.va!==(pop_fault ? fault_va : 'h80000dfe))
             $fatal(1,"incorrect exact stack probe %h STEPC %h",cpu.va,cpu.step_count);
         if(cpu.trap) begin
             if(cpu.vector_bits!==expected_trap[misses]) $fatal(1,"unexpected microtrap %h",cpu.vector_bits);
@@ -229,7 +259,7 @@ module mapping_tb;
         cpu.scratch[24]='h80000624;
         cpu.scratch[48]='h80000400; cpu.scratch[49]=length_fault ? 1 : 2; cpu.scratch[33]=fault_va;
         cpu.scratch[51]='h1fff80;
-        cpu.scratch[52]='h1000; cpu.scratch[53]=xb_length ? 9 : 11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
+        cpu.scratch[52]='h1000; cpu.scratch[53]=xb_length ? 9 : second_length ? 10 : 11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
         cpu.scratch[14]='h200; cpu.scratch[12]=0;
         enter('h81e); tick(); enter('h817);
         for(n=0;n<850 && address!=='h310;n=n+1) begin
@@ -251,7 +281,26 @@ module mapping_tb;
                 else $display("PASS XB fault at %h, MOVL restart PC and frame for vector %h",fault_va,fault_vector);
                 $finish;
             end
-            if(invalid_page && address=='hecd) begin
+            if(pop_fault && address=='hef4) begin
+                if(stores!=10 || walks!=15 || cpu.scratch[38]!=='h80000dec ||
+                   cpu.scratch[25]!=='h12345678 || cpu.scratch[26]!=='h80000804)
+                    $fatal(1,"POPR fault SP %h R1 %h R2 %h stores %d walks %d",cpu.scratch[38],cpu.scratch[25],cpu.scratch[26],stores,walks);
+                $display("PASS POPR exact probe fault vector %h before register restore",fault_vector);
+                $finish;
+            end
+            if(second_fault && commit && (address=='h3fc || address=='h3fe)) begin
+                rewound=1;
+                if(cpu.va!=='h800013ff || cpu.flow.stack_flag!==0 ||
+                   address!==(second_length ? 'h3fe : 'h3fc))
+                    $fatal(1,"READ.SECOND rollback at %h VA %h",address,cpu.va);
+            end
+            if(second_fault && address=='hecd) begin
+                if(cpu.va!==fault_vector || cpu.scratch[6]!==fault_va || cpu.scratch[11]!==fault_code ||
+                   !rewound || cpu.pcback!=='h80001206 || cpu.flow.stack_flag!==0 ||
+                   fills!=9 || stores!=6 || walks!=fault_walks || misses!=12)
+                    $fatal(1,"second read vector %h VA %h code %h PCBACK %h fills %d writes %d walks %d misses %d",cpu.va,cpu.scratch[6],cpu.scratch[11],cpu.pcback,fills,stores,walks,misses);
+            end
+            if(!second_fault && invalid_page && address=='hecd) begin
                 if(cpu.va!==fault_vector || cpu.scratch[6]!==fault_va || cpu.scratch[11]!==fault_code ||
                    cpu.pcback!=='h80001209 || cpu.mdr!=='h12345678 ||
                    fills!=10 || stores!=6 || walks!=fault_walks || misses!=13)
@@ -259,7 +308,7 @@ module mapping_tb;
             end
             if(invalid_page && address=='hef4) begin
                 if(stores!=10 || walks!=fault_walks+1 || cpu.scratch[38]!=='h80000df0 ||
-                   cpu.scratch[5]!=='h80000a00 || fills!=10 || misses!=13)
+                   cpu.scratch[5]!=='h80000a00 || fills!=(second_fault ? 9 : 10) || misses!=(second_fault ? 12 : 13))
                     $fatal(1,"fault frame %h vector %h writes %d",cpu.scratch[38],cpu.scratch[5],stores);
                 $display("PASS mapped fault frame and suppressed writes, vector %h code %h",fault_vector,fault_code);
                 $finish;
@@ -274,7 +323,7 @@ module mapping_tb;
             $display("PASS mapped PUSHL flags survive deferred IRD1");
             $finish;
         end
-        if(fetch_fault || xb_invalid || invalid_page || address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||
+        if(pop_fault || fetch_fault || xb_invalid || invalid_page || address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||
            stores!=8 || walks!=(dirty_system_page ? 20 : 21) || fetches!=24 || cpu.scratch[32]!=='h12345678 || cpu.scratch[26]!=='h12345678 || cpu.depth!==0 || cpu.scratch[25]!=='hdeadcafe || cpu.scratch[38]!=='h80000e00)
             $fatal(1,"map %h PC %h miss %d fills %d walk %d fetch %d depth %d MDR %h",
                    address,pc,misses,fills,walks,fetches,cpu.depth,cpu.mdr);

@@ -44,6 +44,10 @@ init: $(INIT_ROWS)
 	vvp build/mapping +push_flags
 	vvp build/mapping +fetch_denied
 	vvp build/mapping +read_fault
+	vvp build/mapping +second_invalid
+	vvp build/mapping +second_length
+	vvp build/mapping +pop_invalid
+	vvp build/mapping +pop_denied
 	vvp build/mapping +modify_fault
 	vvp build/mapping +read_fault +length_fault
 	vvp build/mapping +modify_fault +length_fault

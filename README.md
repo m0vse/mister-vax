@@ -1176,7 +1176,12 @@ The following MOVL starts at 800013FF. MM.MIC p.975 issues
 READ.NOTRAP, advances VA by four and issues READ.SECOND. The second
 page requires a separate translation. CI checks that a nested PTE
 read preserves the first byte and that both physical reads occur
-exactly once. The VMS disk test reads 8001E881 at 8001EBFF.
+exactly once. On an invalid second page or length violation, 03FD
+or 03FF clears STACK FLAG and rolls VA back to 800013FF (p.983).
+The exception frame uses the failing address 80001403 saved in MM.TEMP3
+(p.962). POPR tests also check that an exact probe into an invalid or
+inaccessible page faults before either register changes (p.513).
+The VMS disk test reads 8001E881 at 8001EBFF.
 VMS then writes P0 page zero at 80021804. MM.MIC pp.988–992
 probes the system page containing the process PTE. When the system
 page is modified, the loaded PCS path at 2A4C uses BUS 0E to update

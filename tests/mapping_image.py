@@ -109,6 +109,11 @@ def mapping_program(u):
         0xedb: u(0xf28, 0x10, msrc=10, spw=3, rot=22, alp=0x3e4, size=3, data=0x100, but=30),
         0x12ff: u(0x1, 0x25, msrc=20, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0, but=2),
         # POPR stack probe miss (CMT098 pp.513 and 1009).
+        0xcac: save(0x1628, 27, 15, push=1),
+        0xcad: u(0xf61, alp=0x364, size=3),
+        0xcae: u(0xf5d, msrc=27, spw=2, rot=22, alp=0x124, size=3, data=0x138),
+        0xcbd: mid(0xcc7, msrc=18, spw=2, rot=22, alp=0x1e4, misc=23, size=1),
+        0x1629: restore(1, 38, 0x23, but=2),
         0xcbc: save(0x1628, 27, 15, push=1),
         0x1628: save(0x15c0, 18, 38, push=1),
         # An inaccessible page above the stack forces a second
@@ -135,6 +140,9 @@ def mapping_program(u):
         0x1591: save(0x15c0, 18, 38, push=1, but=11),
         # MM.MIC pp.982–983 and IANDE.MIC p.946. Saved read intent.
         0x1592: u(0x3fc, 0x34, lit=1, rot=0x32, alp=0x370, size=3, data=1, but=26),
+        # MM.MIC p.983. Undo READ.SECOND's VA+4 and clear STACK FLAG.
+        0x3fd: u(0x3fc, 0x25, lit=1, msrc=27, rot=0x30, alp=0x100, size=3, data=4, misc=5),
+        0x3ff: u(0x3fe, 0x25, lit=1, msrc=27, rot=0x30, alp=0x100, size=3, data=4, misc=5),
         0x3fc: u(0xfa5, 0x32, spw=2, alp=0x364, size=3, data=0x70),
         0xfa5: u(0xf37, rot=10, alp=0x370, size=2, data=0x70, but=8),
         0xf37: u(0x15a1, 0x23, rot=22, alp=0x3e4, size=3, data=0x130),
