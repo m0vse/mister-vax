@@ -343,6 +343,28 @@ module arithmetic_tb;
                 $fatal(1,"MUL3 %h PC %h mem %h R3 %h want %h flags %h",op,pc,ram[4],cpu.scratch[27],expected,cpu.nzvc);
         end
     endtask
+    task indexed_product_quotient(input [7:0] op);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // MUL3/DIV3 R1,R2,(R3)[R4]. The base follows in a fresh XB.
+            ram[0]='h44440000; ram[1]={24'h445251,op}; ram[2]='h63;
+            ram[4]='hdeadbeef;
+            cpu.scratch[25]=3; cpu.scratch[26]=12;
+            cpu.scratch[27]=16-(2<<op[6:5]); cpu.scratch[28]=2;
+            expected=(ram[4] & (32'hffffffff << (8<<op[6:5]))) | (op[1] ? 4 : 36);
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported!==0 || !cpu.present)
+                    $fatal(1,"indexed op %h at %h",op,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || loads!=0 || stores!=1 || ram[4]!==expected ||
+               cpu.nzvc!==0 || cpu.scratch[27]!==16-(2<<op[6:5]) || cpu.scratch[28]!==2)
+                $fatal(1,"indexed op %h PC %h mem %h want %h CC %h",op,pc,ram[4],expected,cpu.nzvc);
+        end
+    endtask
     task multiply_cases;
         reg [7:0] opcode;
         reg signed [31:0] minimum;
@@ -350,6 +372,8 @@ module arithmetic_tb;
         begin
             for(i=0;i<3;i=i+1) begin
                 opcode=8'h84+(i<<5);
+                indexed_product_quotient(opcode+1);
+                indexed_product_quotient(opcode+3);
                 minimum=-(1<<((8<<i)-1));
                 multiply_three(opcode+1,0,-4,3);
                 multiply_three(opcode+1,1,minimum,-1);
