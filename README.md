@@ -230,21 +230,30 @@ PC for console entry. Unknown opcodes stall and assert unsupported.
 CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. A kernel-mode IRD1 sweep accepting any first
-specifier found 178 entries. Local tests and the VMS boot together
-observed all 178 dispatch and reach another native dispatch without
+specifier found 182 entries. Local tests and the VMS boot together
+observed all 182 dispatch and reach another native dispatch without
 reset or external entry. The disk run alone observed 152 through
 the ACBW in the page-fault handler. These observations do not establish
 complete addressing-mode, result, fault or restart coverage.
 
-The 70 remaining single-byte opcodes at this checkpoint are listed
+The 66 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 43 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
 08–0A 20–26 2A–2B 2E 34–37
 40–4D 4F 51–56 5C–5F 60–6F 71–76
-B8–B9 D9 EB F8–F9
+F8–F9
 ```
+
+The arithmetic bench checks SBWC (INTLOG p.218) with both values of
+the incoming borrow and with register, aligned and split destinations.
+FFC (VIELD pp.438–439) shares the FFS extraction path and isolates
+the first clear bit with (field + 1) AND NOT field. For sizes below
+32 the position is compared with the field length. At size 32 a
+zero result indicates exhaustion. BISPSW and BICPSW (MISQUE p.517)
+check mask bits 15–8 before changing the controls and condition codes.
+The invalid-mask cases stop at the reserved operand entry.
 
 The next program at 204 executes MOVL R5,R6, MOVL #42,R7 (decimal),
 MOVL #9234ABCD,R8 (hex) and HALT. The bench checks all three results,

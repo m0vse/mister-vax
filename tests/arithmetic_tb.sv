@@ -109,7 +109,7 @@ module arithmetic_tb;
         end
     endtask
     task sized(input [7:0] op, input bit memory_dest, input integer offset,
-               input [31:0] lhs,rhs);
+               input [31:0] lhs,rhs, input bit carry=1);
         integer n,bits;
         reg [63:0] mask,expected,original;
         reg signed [63:0] product;
@@ -129,7 +129,7 @@ module arithmetic_tb;
             ram[2]=0; ram[3]=0; {ram[5],ram[4]}=original;
             cpu.scratch[26]=rhs; cpu.scratch[27]=original[31:0];
             enter('h81e); tick(); enter('h817);
-            cpu.nzvc=op==8'hd8 ? 1 : 0;
+            cpu.nzvc=op[7:1]==7'h6c ? {3'b0,carry} : 0;
             n=0;
             while(address!=='h310 && n<100) begin
                 if($test$plusargs("trace") && commit)
@@ -145,10 +145,12 @@ module arithmetic_tb;
             if(op[4:0]==10) wide=(lhs & ~rhs)&mask[31:0];
             if(op[4:0]==8) wide=(lhs|rhs)&mask[31:0];
             if(op[4:1]==11) wide=op[0] ? {1'b0,lhs&mask[31:0]}-1 : {1'b0,lhs&mask[31:0]}+1;
-            if(op==8'hd8) wide=wide+1'b1;
+            if(op==8'hd8 && carry) wide=wide+1'b1;
+            if(op==8'hd9) wide={1'b0,lhs}-{1'b0,rhs}-{32'b0,carry};
             expected=(original & ~(mask<<(8*offset))) | ((wide[31:0]&mask)<<(8*offset));
             flags={wide[bits-1],(wide[31:0]&mask)==0,
                    (lhs[bits-1]^wide[bits-1]) && (lhs[bits-1]^rhs[bits-1]^!op[1]),wide[bits]};
+            if(op==8'hd9) flags[1]=(lhs[31]^rhs[31]) && (lhs[31]^wide[31]);
             if(op[4:0]==4)
                 flags[1:0]={product < -(64'sd1<<(bits-1)) || product >= (64'sd1<<(bits-1)),1'b0};
             if(op[4:0]==6)
@@ -937,29 +939,29 @@ module arithmetic_tb;
                 $fatal(1,"MOVQ mem %b PC %h got %h expected %h flags %h",memory_dest,pc,result,data,cpu.nzvc);
         end
     endtask
-    task find_first(input bit memory_base, input [7:0] pos,size, input [63:0] data);
+    task find_first(input bit memory_base, input [7:0] pos,size, input [63:0] data, input bit clear_bit=0);
         integer n,expected;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000;
-            ram[1]={memory_base ? 8'h62 : 8'h52,size,pos,8'hea};
+            ram[1]={memory_base ? 8'h62 : 8'h52,size,pos,clear_bit ? 8'heb : 8'hea};
             ram[2]='h54; ram[3]=0;
             {ram[5],ram[4]}=data;
             cpu.scratch[26]=memory_base ? 16 : ram[4];
             cpu.scratch[27]=ram[5]; cpu.scratch[28]='hfeedface;
             expected=pos;
-            while(expected<pos+size && !data[expected]) expected=expected+1;
+            while(expected<pos+size && data[expected]==clear_bit) expected=expected+1;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=4'hf;
             for(n=0;n<150 && address!=='h310;n=n+1) begin
-                if(parity_error!==0 || unsupported===1) $fatal(1,"FFS at %h",address);
+                if(parity_error!==0 || unsupported===1) $fatal(1,"find bit %b at %h",clear_bit,address);
                 tick();
             end
             if(address!=='h310 || pc!==11 || cpu.nzvc!==(expected==pos+size ? 4 : 0) ||
                stores!=0 || loads!=(memory_base ? (pos+size>32 ? 2 : 1) : 0) ||
                cpu.scratch[28]!==expected)
-                $fatal(1,"FFS mem %b pos %d size %d PC %h got %h expected %h flags %h",
-                       memory_base,pos,size,pc,cpu.scratch[28],expected,cpu.nzvc);
+                $fatal(1,"find bit %b mem %b pos %d size %d PC %h got %h expected %h flags %h",
+                       clear_bit,memory_base,pos,size,pc,cpu.scratch[28],expected,cpu.nzvc);
         end
     endtask
     task compare_field(input bit sign_extend, input bit memory_base, input [7:0] pos, input [31:0] rhs);
@@ -1998,6 +2000,31 @@ module arithmetic_tb;
     endtask
     integer i,j,k;
     reg [31:0] values[0:5];
+    task change_status(input bit clear_bits, input [15:0] mask, input [7:0] initial_psw);
+        integer n;
+        reg [7:0] expected;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={16'b0,8'h52,clear_bits ? 8'hb9 : 8'hb8};
+            ram[2]=0;
+            cpu.scratch[26]={16'hffff,mask};
+            enter('h81e); tick(); enter('h817);
+            {cpu.psw_controls,cpu.nzvc}=initial_psw;
+            expected=|mask[15:8] ? initial_psw :
+                     clear_bits ? initial_psw & ~mask[7:0] : initial_psw | mask[7:0];
+            for(n=0;n<60 && address!=='h310 && address!=='hff8;n=n+1) begin
+                if(unsupported===1 || parity_error!==0 || !cpu.present)
+                    $fatal(1,"PSW mask %h at %h",mask,address);
+                tick();
+            end
+            if(address!==((|mask[15:8]) ? 'hff8 : 'h310) ||
+               {cpu.psw_controls,cpu.nzvc}!==expected || loads!=0 || stores!=0 ||
+               cpu.scratch[26]!=={16'hffff,mask} || (!(|mask[15:8]) && pc!==8))
+                $fatal(1,"PSW clear %b mask %h at %h PC %h got %h expected %h",
+                       clear_bits,mask,address,pc,{cpu.psw_controls,cpu.nzvc},expected);
+        end
+    endtask
     task extended_divide(input signed [63:0] dividend, input signed [31:0] divisor,
                          input bit registers=0, input bit stack=0);
         reg signed [63:0] quotient;
@@ -2039,6 +2066,14 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        for(i=0;i<2;i=i+1) begin
+            change_status(i,0,'h5a);
+            change_status(i,'ha5,'h3c);
+            change_status(i,'hff,'h81);
+            change_status(i,'h101,'ha0);
+            change_status(i,'h800f,'h5a);
+        end
+        $display("PASS BISPSW and BICPSW masks, controls, NZVC and reserved operand entry");
         software_request(0,5,5);
         software_request('h804,2,11);
         software_request('h804,7,11);
@@ -2115,6 +2150,13 @@ module arithmetic_tb;
             move_quad(i[0],0,0);
             move_quad(i[0],0,1);
             move_quad(i[0],0,64'hf7654321_12345678);
+            find_first(i[0],0,6,'h7,1);
+            find_first(i[0],0,6,'h3f,1);
+            find_first(i[0],0,32,'h7fffffff,1);
+            find_first(i[0],0,32,'hffffffff,1);
+            find_first(i[0],12,7,0,1);
+            find_first(i[0],28,9,64'h1e_ffffffff,1);
+            find_first(i[0],28,9,64'h1f_ffffffff,1);
             find_first(i[0],0,6,'h38);
             find_first(i[0],0,6,'h40);
             find_first(i[0],0,32,'h80000000);
@@ -2129,7 +2171,7 @@ module arithmetic_tb;
             compare_field(1,i[0],28,'hffffff0f);
             compare_field(1,i[0],29,'h7fffffff);
         end
-        $display("PASS CLRQ, MOVQ, FFS, CMPV and CMPZV register and memory, crossing fields and signed/unsigned flags");
+        $display("PASS CLRQ, MOVQ, FFS, FFC, CMPV and CMPZV register and memory, crossing fields and signed/unsigned flags");
         for(i=0;i<6;i=i+1) begin
             case_branch(8'h8f+(i/2)*32,i[0],9,4,4,1);
             case_branch(8'h8f+(i/2)*32,i[0],9,5,9,1);
@@ -2360,13 +2402,20 @@ module arithmetic_tb;
             end
         end
         for(i=0;i<2;i=i+1) begin
+            for(j=0;j<2;j=j+1) begin
+                sized('hd9,i,0,0,0,j);
+                sized('hd9,i,0,32'h80000000,0,j);
+                sized('hd9,i,0,32'h7fffffff,32'hffffffff,j);
+                sized('hd9,i,0,32'hffffffff,32'hffffffff,j);
+            end
             sized('hd8,i,0,32'hffffffff,0);
             sized('hd8,i,0,32'h7fffffff,0);
             sized('hd8,i,0,32'hffff0000,32'hffff);
         end
+        sized('hd9,1,2,3,5);
         sized('hd8,1,2,32'hffffffff,0);
         $display("PASS unaligned read and write microtraps, split lane masks and single retry");
-        $display("PASS ADWC with carry on register and aligned memory destinations");
+        $display("PASS ADWC and SBWC with register, aligned and split memory destinations");
         $display("PASS ADD/SUB byte, word and longword register and PC-relative modify with NZVC");
         $finish;
     end
