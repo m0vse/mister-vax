@@ -441,6 +441,12 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     if(ram[('hee00>>3)+i/2][32*(i%2)+:32]!=='hc895)
                         $fatal(1,"vector %d got %h R6 %h",i,ram[('hee00>>3)+i/2],dut.cpu.scratch[30]);
                 $display("PASS bootstrap fills 128 exception vectors and loads SCBB");
+                while(!(pc=='hc05e && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[36]!=='hf5fc || dut.cpu.scratch[37]!=='hf5c0 ||
+                   dut.cpu.scratch[38]!=='hf5c0 || ram['hf5f8>>3][63:32]!==0 ||
+                   ram['hf5d0>>3][31:0]!=='hc05b || ram['hf5c0>>3][63:48]!=='h2ffc)
+                    $fatal(1,"bootstrap CALLS frame %h PC %h",ram['hf5c0>>3],ram['hf5d0>>3]);
+                $display("PASS bootstrap CALLS to C05E with R2-R11 saved");
             end
             $finish;
         end

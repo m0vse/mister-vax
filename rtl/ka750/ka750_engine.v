@@ -90,7 +90,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire ashl = ir == 8'h78;
     wire extzv = ir == 8'hef;
     wire jump = ir[7:1] == 7'h0b; // JSB and JMP
-    wire callg = ir == 8'hfa;
+    wire procedure_call = ir[7:1] == 7'h7d;
     // CMT098 p.212. PUSHA uses OS.ADD, then shares PUSH's longword store.
     function automatic is_pusha(input [7:0] opcode);
         is_pusha = opcode==8'h9f || opcode==8'h3f || opcode==8'hdf;
@@ -164,13 +164,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  stream[7:1] == 7'h70) && direct_source) ||
                                ((stream[7:0] == 8'h78 || stream[7:0] == 8'hef || stream[7:0] == 8'h9a || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
-                                 stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
+                                 stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
                                (clear_opcode(stream[7:0]) && write1_mode) || (stream[7:1]==7'h6b && (first_reg || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
                                (stream[7:1]==7'h7a && first_reg)) :
                       irdx ? jump || (aob && register_operand) || (ashl && (ird_count==1 || mov_source)) || (extzv && (ird_count==0 ? mov_source :
                                      (mode_offset==6 || mode_offset==8) && stream[3:0]!=15)) ||
-                             (callg && (ird_count==1 || address_mode)) || pushl || low_branch || test_op || (compare && (ird_count==1 || mov_source)) || movz || mfpr || clear_op || (bit_branch && register_operand) || (mtpr && (ird_count == 1 || register_operand ||
+                             (procedure_call && (ird_count==1 || address_mode)) || pushl || low_branch || test_op || (compare && (ird_count==1 || mov_source)) || movz || mfpr || clear_op || (bit_branch && register_operand) || (mtpr && (ird_count == 1 || register_operand ||
                                        mode_offset == 2 || mode_offset == 3)) ||
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (second_source ? mov_source : register_operand)) ||
@@ -188,7 +188,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] next_operand = jump ? (ir[0] ? 11'h396 : 11'h3a4) :
                               ashl ? (ird_count==0 ? {7'h10,mode_offset} : 11'h092) :
                               extzv ? (ird_count==0 ? {7'h10,mode_offset} : 11'h20f) :
-                              callg ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :
+                              procedure_call ? (ird_count==0 ? {7'h12,mode_offset} : 11'h3a5) :
                               pushl ? 11'h206 :
                               low_branch ? (ir[0] ? 11'h39e : 11'h39d) :
                               compare && ir[1] ? (ird_count==1 ? 11'h00a :

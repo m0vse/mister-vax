@@ -7,6 +7,8 @@ module pushr_tb;
     wire [31:0] pc, memory_write_data, memory_address, wbus;
     wire memory_request, memory_write, parity_error, unsupported, commit;
     reg [31:0] ram[0:7];
+    reg testing_call=0;
+    reg [31:0] frame[0:15];
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
     ka750_engine #(.IMAGE("build/init.hex")) cpu(
@@ -25,7 +27,11 @@ module pushr_tb;
     always @(posedge clk) begin
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) delay_count<=delay_count+1'b1;
-        if(memory_ready && memory_write && return_pc!=0) begin
+        if(memory_ready && memory_write && testing_call) begin
+            if(memory_address!==32'hf9fc-4*saves) $fatal(1,"CALLS write %h",memory_address);
+            frame[saves]=memory_write_data;
+            saves=saves+1;
+        end else if(memory_ready && memory_write && return_pc!=0) begin
             if(memory_address!=='hf9fc || memory_write_data!==return_pc)
                 $fatal(1,"return PC %h at %h",memory_write_data,memory_address);
             saves=saves+1;
@@ -125,6 +131,29 @@ module pushr_tb;
                 $fatal(1,"BSB %h %h PC %h saves %d",op,displacement,pc,saves);
         end
     endtask
+    task calls;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; testing_call=1; saves=0;
+            // CALLS #3,10 with entry mask R2 through R11.
+            ram[0]='h44440000; ram[1]='h01cf03fb;
+            ram[2]='h0ffc0000; ram[3]=0; ram[4]=0;
+            for(n=0;n<14;n=n+1) cpu.scratch[24+n]='hdead0000+n;
+            cpu.scratch[38]='hfa00;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<500 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"CALLS at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==14 || saves!=16 || frame[0]!==3 ||
+               frame[11]!==9 || frame[12]!=='hdead000d || frame[13]!=='hdead000c ||
+               frame[14][31:16]!=='h2ffc || frame[15]!==0 ||
+               cpu.scratch[36]!=='hf9fc || cpu.scratch[37]!=='hf9c0 || cpu.scratch[38]!=='hf9c0)
+                $fatal(1,"CALLS PC %h saves %d AP %h FP %h SP %h mask %h",pc,saves,cpu.scratch[36],cpu.scratch[37],cpu.scratch[38],frame[14]);
+            for(n=1;n<=10;n=n+1)
+                if(frame[n]!=='hdead0000+12-n) $fatal(1,"CALLS save %d",n);
+        end
+    endtask
     initial begin
         check('h3f,'h3f); check(0,0); check('h106,'h8f); check('h4000,'h8f);
         check('h7fff,'h8f); check('h8000,'h8f); check('h2284,'h50);
@@ -134,6 +163,8 @@ module pushr_tb;
         branch('h10,6,12); branch('h10,'hfa,0);
         branch('h30,9,16); branch('h30,'hfff9,0);
         $display("PASS BSBB and BSBW forward and backward branches and return PCs");
+        calls();
+        $display("PASS CALLS argument count, register mask, frame, AP, FP and SP");
         $finish;
     end
 endmodule

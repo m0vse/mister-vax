@@ -483,7 +483,8 @@ stalls, trap priority and return to CCS with synthetic data.
 After PCSLOD returns, the ROM reinitializes TU58 and reads block zero.
 The local CON03 test verifies all 11,776 bytes of blocks 10–32 and the
 JMP @(SP)+ handoff to C000. The bootstrap then fills all 128 vectors
-with C895 and sets SCBB to EE00. This path has not yet exercised a real patch
+with C895 and sets SCBB to EE00. Its first CALLS enters C05E with a 64-byte
+stack frame including the argument count. This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
@@ -497,7 +498,9 @@ EK-GA750-RM-001 scan p.261 specifies that both IRD1 decode operations
 clear all six status flags. PUSHR and CALLG share the register scan and
 use FLAG3 to choose their exit (CMT098 pp.488–497 and 509–511).
 The tested CALLG and RET path uses an aligned stack and a zero procedure
-mask (RET on pp.498–503). POPR follows pp.512–514. A separate test covers
+mask (RET on pp.498–503). CALLS tests check aligned entry with a
+short literal argument count, PC-relative destination and R2–R11 saved
+(CMT098 pp.488–497). POPR follows pp.512–514. A separate test covers
 sparse masks, bit 15, explicit SP restoration and preserved NZVC.
 SOBGEQ and SOBGTR support register indexes (pp.472–473).
 The packet routines also use TST and narrow clears (pp.208, 214).
