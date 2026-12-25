@@ -284,7 +284,12 @@ and records completion across a CPU pause. Partial writes merge on
 a cache hit and preserve conflicting lines on a miss (§2.5.5). The
 same mask selects bytes in either half of the 64-bit DDR3 beat. For the forced parity write
 with ALPCTL/NOP the model assumes zero for undriven data. The test
-only observes the parity status. Unsupported sizes and alignments stall pending trap integration.
+only observes the parity status. Crossing physical word and longword references use the DC628
+unaligned vectors 0021 and 0025 (CMT098 pp.975–978). The first and
+second transfers follow BUS 02/06 or 0C/0A. The handler restores VA and
+retries with bus cycles inhibited as specified in EK-KA750-TD-002 table
+2-1. Tests count the transfers and check the surrounding bytes at every
+offset. Mapped crossings, write unlock and fault recovery remain open.
 CMI arbitration and ECC remain open.
 
 The isolated console bench supplies a sample TU58 CSR and checks the
@@ -406,16 +411,19 @@ start with ADDL2 #256,SP and SUBL3 #512,SP,R7 respectively.
 The serial test deposits short excerpts from the newer image, sets SP to
 FA00 and starts at FA02. The CPU saves R0–R5, calls the common routine
 at FD03 and prints `@` through the console TXDB register. It branches
-back to FA20, pulses TU58 BREAK, clears R2 and calls FA6C. The checksum ADDW2 updates the upper word at FA6A. A HALT at FA70
-allows console examination of R7 (F800), SP (F9DC) and the first saved
+back to FA20, pulses TU58 BREAK, clears R2 and calls FA6C. The checksum
+ADDW2 updates the upper word at FA6A. ADWC modifies the longword
+spanning FA6A–FA6D and BSBB calls the transmit-status routine.
+A HALT at FA7A
+allows console examination of R7 (F800), SP (F9D8) and the first saved
 return PC (FA0F at F9E4). Separate BSBB and BSBW tests (CMT098 pp.476–478)
 cover forward and backward displacements and unchanged condition codes.
 
 For the unmodified 1024-byte ROM, run
 `make dd-rom BOOT_ROM=/path/to/ka750_new.bin INIT_ROWS=/path/to/listing.rows`.
 This test preloads the image in simulated DDR3, starts it through the
-serial console and checks the three saved return PCs, register values,
-serial byte, BREAK and checksum store up to the ADWC reference at FA6A. The automatic BO.BOOT_SUB ROM copy
+serial console and checks the four saved return PCs, register values,
+serial byte, BREAK and checksum stores up to the MFPR at FA7A. The automatic BO.BOOT_SUB ROM copy
 and reading a tape block from VAX code are still open.
 
 CMT098 pp.210, 214, 248, 253 and 1110–1111 describe MOVZBL, MOVZWL,
@@ -433,5 +441,4 @@ The register scan and descending stores are on pp.490–495 and 497.
 The delayed-memory regression checks short literal, immediate and register
 masks, including the empty mask, bit 15, the original SP, and unchanged
 NZVC. CI uses a synthetic loop that rescans after each write. The local DEC
-listing also exercises the consecutive-register path. Mapped probes,
-unaligned stacks and word-sized memory sources remain unsupported.
+listing also exercises the consecutive-register path. Mapped probes and word-sized memory sources for PUSHR remain unsupported.

@@ -347,6 +347,16 @@ def start_program(u):
         0x22e: u(0, msrc=18, spw=2, size=3, data=0x33 << 3, rot=3, alp=0x10, but=4),
         0x231: u(0x45f, 0x2e, msrc=18, size=3, rot=3, alp=0x90, bus=0x18, misc=12),
         0x45f: u(0, msrc=18, size=3, rot=3, alp=0x90, but=4),
+        # Unaligned read/write trap handlers. Issue both CMI references
+        # and replay the original microinstruction with BUS suppressed.
+        0x21: u(0x17fa, 0x24, msrc=26, rot=0x16, alp=0x124),
+        0x17fa: u(0x1520, 0x22, bus=2, misc=13),
+        0x1520: u(0x1768, bus=6, misc=5),
+        0x25: u(0x1766, bus=12, push=1),
+        0x1766: u(0x10, 0x22, msrc=27, rot=0x16, alp=0x124, but=2),
+        0x35: u(0x1767, bus=10),
+        0x1767: u(0x1768, 0x24, msrc=26, data=0x36 << 3, alp=0x24),
+        0x1768: u(0, 0x25, lit=1, msrc=27, rot=0x30, alp=0x100, data=4, but=2, misc=0x1b),
         0x110: u(1, 0x23, msrc=18, spw=3, data=0x33 << 3, alp=0x47, size=3, but=1),
         0x243: u(0, 0x2e, msrc=18, spw=1, data=(0x31 << 3) | 1, size=3,
                  rot=0x39, alp=0x100, bus=0x1a, but=4),

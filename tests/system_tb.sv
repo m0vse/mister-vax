@@ -28,9 +28,11 @@ module system_tb #(parameter FULL_ROM=0);
         .DDRAM_BUSY(busy), .DDRAM_ADDR(location), .DDRAM_BURSTCNT(burst),
         .DDRAM_DOUT(ram[location[17:0]]), .DDRAM_DOUT_READY(response),
         .DDRAM_RD(rd), .DDRAM_DIN(payload), .DDRAM_BE(lanes), .DDRAM_WE(wr));
-    integer lane, count=0, break_ticks=0, checksum_writes=0;
+    integer lane, count=0, break_ticks=0, checksum_writes=0, upper_writes=0;
     always @(posedge clk) if(wr && !busy && location[17:0]==('hfa68>>3) && lanes==8'h0c)
         checksum_writes<=checksum_writes+1;
+    always @(posedge clk) if(wr && !busy && location[17:0]==('hfa68>>3) && lanes==8'h30)
+        upper_writes<=upper_writes+1;
     always @(posedge clk) if(!reset && pc=='hfa23 && dut.tape_break)
         break_ticks <= break_ticks+1;
     reg refetched=0;
@@ -71,9 +73,10 @@ module system_tb #(parameter FULL_ROM=0);
         "D/P FD08 1D0235A",CRLF,">>>","D/P FD0C FD103054",CRLF,">>>",
         "D/P FA20 D41E01DA",CRLF,">>>","D/P FA24 451052",CRLF,">>>",
         "D/P FA68 55AA",CRLF,">>>","D/P FA6C FAAF52A0",CRLF,">>>",
-        "D/P FA70 0",CRLF,">>>","S FA02",CRLF,"@",CRLF,"0000FA71  06",CRLF,">>>",
+        "D/P FA70 F6AF00D8",CRLF,">>>","D/P FA74 410",CRLF,">>>","D/P FA78 0",CRLF,">>>",
+        "S FA02",CRLF,"@",CRLF,"0000FA7B  06",CRLF,">>>",
         "E/G 7",CRLF,"      G      00000007      0000F800",CRLF,">>>",
-        "E/G E",CRLF,"      G      0000000E      0000F9DC",CRLF,">>>",
+        "E/G E",CRLF,"      G      0000000E      0000F9D8",CRLF,">>>",
         "E/P F9E4",CRLF,"      P      0000F9E4      0000FA0F",CRLF,">>>"};
     localparam N=(FULL_ROM ? $bits(ROM_TRANSCRIPT) : $bits(DEPOSIT_TRANSCRIPT))/8;
     localparam FIRST=$bits(COLD)/8;
@@ -152,20 +155,20 @@ module system_tb #(parameter FULL_ROM=0);
         repeat(100) tick();
         if (count!=$bits(RESTARTED)/8 || writes!=2) $fatal(1,"reset transcript or writes");
         $display("PASS CPU reset clears R5 boot flags and preserves R6 and physical RAM across microverify");
-        // DD header and SUBL3 #512,SP,R7 followed by PUSHR #63 and BSBW. Stop after the checksum ADDW2.
+        // DD header and SUBL3 #512,SP,R7 followed by PUSHR #63 and BSBW. Stop at the transmit-status poll.
         command("D/G E FA00",5);
         if(FULL_ROM) begin
             command("S FA02",3);
-            // ADWC at FA70 modifies a longword at FA6A. Observe the
-            // requested crossing before the unaligned microtrap.
-            while(!(pc=='hfa74 && dut.cpu.read_modify && dut.va=='hfa6a)) tick();
-            if(count!=N || writes!=12 || checksum_writes!=1 || break_ticks!=1 || dut.tape_break ||
-               dut.cpu.scratch[31]!=='hf800 || dut.cpu.scratch[38]!=='hf9dc ||
+            // ADWC at FA70 modifies a longword at FA6A across the
+            // checksum and the first two bytes of the preceding instruction.
+            while(!(pc=='hfa7a && dut.cpu.native && dut.cpu.available)) tick();
+            if(count!=N || writes!=15 || checksum_writes!=2 || upper_writes!=1 || break_ticks!=1 || dut.tape_break ||
+               dut.cpu.scratch[31]!=='hf800 || dut.cpu.scratch[38]!=='hf9d8 ||
                dut.cpu.scratch[26]!==0 || dut.cpu.scratch[28]!==1 ||
                ram['hf9e0>>3]!==64'h0000fa0f0000fd10 ||
-               ram['hf9d8>>3][63:32]!=='hfa27)
+               ram['hf9d8>>3]!==64'h0000fa270000fa76 || ram['hfa68>>3]!==64'hfaaf52a000000000)
                 $fatal(1,"DD ROM at %h writes %d stack %h %h",pc,writes,ram['hf9e0>>3],ram['hf9d8>>3]);
-            $display("PASS unmodified DD ROM from FA02 through ADDW2, ADWC reference at FA6A, TXDB @, BREAK and three saved PCs");
+            $display("PASS unmodified DD ROM from FA02 to FA7A, TXDB @, BREAK, checksum and four saved PCs");
             $finish;
         end
         command("D/P FA00 8FC34444",5);
@@ -180,14 +183,16 @@ module system_tb #(parameter FULL_ROM=0);
         command("D/P FA24 451052",5);
         command("D/P FA68 55AA",5);
         command("D/P FA6C FAAF52A0",5);
-        command("D/P FA70 0",5);
+        command("D/P FA70 F6AF00D8",5);
+        command("D/P FA74 410",5);
+        command("D/P FA78 0",5);
         command("S FA02",22);
         command("E/G 7",42);
         command("E/G E",42);
         command("E/P F9E4",42);
         repeat(100) tick();
-        if (count!=N || writes!=25 || checksum_writes!=1 || ram['hfa68>>3]!==64'hfaaf52a0000055aa ||
-            pc!=='hfa71 || break_ticks!=1 || dut.tape_break) $fatal(1,"DD arithmetic");
+        if (count!=N || writes!=30 || checksum_writes!=2 || upper_writes!=1 || ram['hfa68>>3]!==64'hfaaf52a0000055aa ||
+            pc!=='hfa7b || break_ticks!=1 || dut.tape_break) $fatal(1,"DD arithmetic");
         $display("PASS serial START of DD through MOVZBL, MTPR TXDB @ and TU58 BREAK with R7, SP and return PC readback");
         $finish;
     end

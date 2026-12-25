@@ -21,12 +21,20 @@ module arithmetic_tb;
         .memory_lanes(lanes), .memory_write_data(payload),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
         .unsupported(unsupported), .wbus(wbus));
-    integer stores,lane;
+    integer stores,lane,loads,read_traps,write_traps;
+    always @(posedge clk) if(!reset) begin
+        if(cpu.trap && cpu.vector_bits==1) read_traps<=read_traps+1;
+        if(cpu.trap && cpu.vector_bits==5) write_traps<=write_traps+1;
+        if(memory_ready && !memory_write && !cpu.prefetch) begin
+            if(memory_address!==16+loads*4) $fatal(1,"read address %h",memory_address);
+            loads<=loads+1;
+        end
+    end
     always @(posedge clk) begin
         if(memory_ready && memory_write) begin
-            if(memory_address!==16) $fatal(1,"unexpected store %h",memory_address);
+            if(memory_address!==16+stores*4) $fatal(1,"unexpected store %h",memory_address);
             for(lane=0;lane<4;lane=lane+1)
-                if(lanes[lane]) ram[4][8*lane+:8]<=payload[8*lane+:8];
+                if(lanes[lane]) ram[memory_address[4:2]][8*lane+:8]<=payload[8*lane+:8];
             stores<=stores+1;
         end
         if(reset || memory_ready) delay_count<=0;
@@ -77,20 +85,20 @@ module arithmetic_tb;
     task sized(input [7:0] op, input bit memory_dest, input integer offset,
                input [31:0] lhs,rhs);
         integer n,bits;
-        reg [31:0] mask,expected,original;
+        reg [63:0] mask,expected,original;
         reg [32:0] wide;
         reg [3:0] flags;
         reg [7:0] spec;
         begin
-            reset=1; tick(); reset=0; stores=0;
+            reset=1; tick(); reset=0; stores=0; loads=0; read_traps=0; write_traps=0;
             bits=8<<op[6:5];
             mask=32'hffffffff>>(32-bits);
-            original=(32'ha55ac33c & ~(mask<<(8*offset))) | ((lhs & mask)<<(8*offset));
+            original=(64'hf198736ba55ac33c & ~(mask<<(8*offset))) | ((lhs & mask)<<(8*offset));
             spec=memory_dest ? 8'haf : 8'h53;
             ram[0]='h44440000;
             ram[1]={memory_dest ? 8'd8+offset[7:0] : 8'b0,spec,8'h52,op};
-            ram[2]=0; ram[3]=0; ram[4]=original;
-            cpu.scratch[26]=rhs; cpu.scratch[27]=original;
+            ram[2]=0; ram[3]=0; {ram[5],ram[4]}=original;
+            cpu.scratch[26]=rhs; cpu.scratch[27]=original[31:0];
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=op==8'hd8 ? 1 : 0;
             n=0;
@@ -100,14 +108,15 @@ module arithmetic_tb;
                 if(parity_error!==0 || unsupported===1) $fatal(1,"op %h at %h",op,address);
                 tick(); n=n+1;
             end
-            wide=op[1] ? {1'b0,lhs&mask}-{1'b0,rhs&mask} : {1'b0,lhs&mask}+{1'b0,rhs&mask};
+            wide=op[1] ? {1'b0,lhs&mask[31:0]}-{1'b0,rhs&mask[31:0]} : {1'b0,lhs&mask[31:0]}+{1'b0,rhs&mask[31:0]};
             if(op==8'hd8) wide=wide+1'b1;
             expected=(original & ~(mask<<(8*offset))) | ((wide[31:0]&mask)<<(8*offset));
             flags={wide[bits-1],(wide[31:0]&mask)==0,
                    (lhs[bits-1]^wide[bits-1]) && (lhs[bits-1]^rhs[bits-1]^!op[1]),wide[bits]};
-            if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=memory_dest ||
-               ram[4]!==(memory_dest ? expected : original) ||
-               cpu.scratch[27]!==(memory_dest ? original : expected) || cpu.nzvc!==flags)
+            if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
+               read_traps!=(offset+bits/8>4) || write_traps!=read_traps ||
+               {ram[5],ram[4]}!==(memory_dest ? expected : original) ||
+               cpu.scratch[27]!==(memory_dest ? original[31:0] : expected[31:0]) || cpu.nzvc!==flags)
                 $fatal(1,"op %h memory %b offset %d got %h %h flags %h expected %h %h PC %h",
                        op,memory_dest,offset,ram[4],cpu.scratch[27],cpu.nzvc,expected,flags,pc);
         end
@@ -125,7 +134,7 @@ module arithmetic_tb;
         $display("PASS DD boot arithmetic and 144 ADDL2/3 SUBL2/3 NZVC cases");
         for(i=0;i<3;i=i+1) for(j=0;j<2;j=j+1) begin
             sized(8'h80+i*32+j*2,0,0,32'hffffffff,1);
-            for(k=0;k<=4-(1<<i);k=k+1) begin
+            for(k=0;k<4;k=k+1) begin
                 sized(8'h80+i*32+j*2,1,k,32'hffffffff,1);
                 sized(8'h80+i*32+j*2,1,k,0,1);
                 sized(8'h80+i*32+j*2,1,k,(32'h80<<((8<<i)-8))-1,1);
@@ -137,6 +146,8 @@ module arithmetic_tb;
             sized('hd8,i,0,32'h7fffffff,0);
             sized('hd8,i,0,32'hffff0000,32'hffff);
         end
+        sized('hd8,1,2,32'hffffffff,0);
+        $display("PASS unaligned read and write microtraps, split lane masks and single retry");
         $display("PASS ADWC with carry on register and aligned memory destinations");
         $display("PASS ADD/SUB byte, word and longword register and PC-relative modify with NZVC");
         $finish;
