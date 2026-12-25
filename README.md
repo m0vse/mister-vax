@@ -457,7 +457,11 @@ including the 15 sectors of VAXVMSSYS.PAR at BA. It checks that
 MTPR R0,TBCK at 5430 sets V in physical mode (MPRCHM.MIC pp.862,
 873 and EK-KA750-TD-002 p.2-135), then checks the MATCHC at 5471
 through its two PC-relative operands, result registers and flags.
-Mapped probes and the subsequent DIVP at 5480 remain open. This is
+At 5480 the bench checks the six DIVP operands and restart state
+before the divisor read (DECIMAL.MIC pp.649–650, 681–682, 956). The separate
+decimal bench checks word lengths 0–31 and reserved-operand faults
+for each of the three length fields. Packed division itself and
+mapped probes remain open. This is
 early SYSBOOT execution. VMS startup and installation remain open.
 Addresses and block numbers are hex. Without
 DISK it checks the no-volume ONLINE status. The image stays local.

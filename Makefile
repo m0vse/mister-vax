@@ -9,7 +9,7 @@ control_banks: build/control.hex
 	python3 tools/split_store.py $<
 
 INIT_ROWS ?= build/synthetic.rows
-build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py tests/string_image.py tests/multiply_image.py tests/divide_image.py tests/insert_image.py tests/move_string_image.py tests/ipr_image.py
+build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py tests/string_image.py tests/multiply_image.py tests/divide_image.py tests/decimal_image.py tests/insert_image.py tests/move_string_image.py tests/ipr_image.py
 	mkdir -p build
 	python3 -B $< --init > $@
 
@@ -32,6 +32,8 @@ init: $(INIT_ROWS)
 	vvp build/pushr
 	iverilog -g2012 -s string_tb -o build/string rtl/ka750/*.v tests/string_tb.sv
 	vvp build/string
+	iverilog -g2012 -s decimal_tb -o build/decimal rtl/ka750/*.v tests/decimal_tb.sv
+	vvp build/decimal
 	iverilog -g2012 -s txdb_tb -o build/txdb rtl/ka750/*.v tests/txdb_tb.sv
 	vvp build/txdb
 	python3 -B tests/boot_readback.py

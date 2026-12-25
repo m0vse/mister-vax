@@ -866,6 +866,16 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                         $fatal(1,"SYSBOOT MATCHC NZVC %h FPD %b R0–3 %h %h %h %h",dut.cpu.nzvc,dut.cpu.fpd,
                                dut.cpu.scratch[24],dut.cpu.scratch[25],dut.cpu.scratch[26],dut.cpu.scratch[27]);
                     $display("PASS SYSBOOT read VAXVMSSYS.PAR, executed TBCK and MATCHC");
+                    // DIVP #1,54F8,#1,54F7,#1,54F9. Check the saved state
+                    // before the first divisor read, including PC-PCBACK.
+                    while(!(address=='h11fc && dut.cpu.commit)) tick();
+                    if(pc!=='h548d || dut.cpu.fpd!==1 || dut.cpu.nzvc!==1 ||
+                       dut.cpu.scratch[24]!=='h0b000000 || dut.cpu.scratch[25]!=='h54f8 ||
+                       dut.cpu.scratch[27]!=='h54f7 || dut.cpu.scratch[29]!=='h54f9 ||
+                       dut.cpu.scratch[4]!==1 || dut.cpu.scratch[5]!==1 || dut.cpu.scratch[6]!==0)
+                        $fatal(1,"DIVP setup PC %h CC %h R0/1/3/5 %h %h %h %h",pc,dut.cpu.nzvc,
+                               dut.cpu.scratch[24],dut.cpu.scratch[25],dut.cpu.scratch[27],dut.cpu.scratch[29]);
+                    $display("PASS SYSBOOT DIVP operand fetch and restart setup");
                 end
             end
             $finish;

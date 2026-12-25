@@ -159,6 +159,10 @@ module ka750_literal(
             driven = 1; wbus = rbus - mbus - carry_in;
         end else if (format_code == 0 && word[57:48] == 10'h3bc) begin
             driven = 1; wbus = ~rbus & q;
+        end else if (format_code == 0 && word[57:48] == 10'h026) begin
+            driven = 1; wbus = mbus | rbus;
+        end else if (format_code == 0 && word[57:48] == 10'h01a) begin
+            driven = 1; wbus = mr_sum >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h020) begin
             driven = 1; wbus = mbus & rbus;
         end else if (format_code == 0 && word[57:48] == 10'h0a0) begin
@@ -257,6 +261,7 @@ module ka750_literal(
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 8'hd9, 8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hd8: begin driven = 1; wbus = ~shifter; end
+                8'hce: begin driven = 1; wbus = d & ~shifter; end
                 8'hcd: begin driven = 1; wbus = d ^ shifter; end
                 8'hc9: begin driven = 1; wbus = d | shifter; end
                 8'hc7: begin driven = 1; wbus = (d + shifter) << 1; end

@@ -10,7 +10,7 @@ def divide_program(u):
         # Enter OS.MOD with R[TEMP3] and a width-dependent step count.
         **{entry: u(0x110, 6, misc=20+i, spw=2, msrc=18, rot=57,
                     alp=0x1e0, but=6, size=3, data=3*8+3)
-           for i, entry in enumerate((0x289, 0x2bf, 0x2c9))},
+           for i, entry in enumerate((0x2b9, 0x2bf, 0x2c9))},
         0x309: u(0x456, spw=3, msrc=18, rot=32, alp=0x157, but=45, size=3, data=54*8+3),
         0x456: u(0x448, 6, push=True, spw=3, msrc=1, alp=0x3a4, but=33, size=3, data=54*8+1),
         0x457: store(0xfb8, 0xa4, misc=12),
