@@ -1999,7 +1999,7 @@ module arithmetic_tb;
     integer i,j,k;
     reg [31:0] values[0:5];
     task extended_divide(input signed [63:0] dividend, input signed [31:0] divisor,
-                         input bit registers=0);
+                         input bit registers=0, input bit stack=0);
         reg signed [63:0] quotient;
         reg [31:0] expected, remainder, actual;
         reg overflow;
@@ -2008,6 +2008,11 @@ module arithmetic_tb;
             reset=1; tick(); reset=0; stores=0; loads=0;
             ram[0]='h44440000; ram[1]={registers ? 16'h5450 : 16'h6767,divisor==10 ? 8'h0a : 8'h52,8'h7b};
             ram[2]='h53; ram[3]=0;
+            if(stack) begin
+                // EDIV R2,(SP)+,R1,R0
+                ram[1]='h518e527b; ram[2]='h50;
+                cpu.scratch[38]=16;
+            end
             {ram[5],ram[4]}=dividend;
             cpu.scratch[31]=16; cpu.scratch[27]=32'hbad;
             cpu.scratch[26]=divisor; {cpu.scratch[25],cpu.scratch[24]}=dividend;
@@ -2023,12 +2028,14 @@ module arithmetic_tb;
                     $fatal(1,"EDIV uPC %h PC %h",address,pc);
                 tick();
             end
-            actual=registers ? cpu.scratch[28] : ram[4];
+            actual=stack ? cpu.scratch[25] : registers ? cpu.scratch[28] : ram[4];
             if(address!==(divisor==0 ? 'hfb8 : 'h310) || actual!==expected ||
-               cpu.scratch[27]!==remainder || stores!=(registers ? 0 : 1) || loads!=(registers ? 0 : 2) ||
+               (stack ? cpu.scratch[24] : cpu.scratch[27])!==remainder ||
+               (stack && (cpu.scratch[38]!==24 || ram[4]!==dividend[31:0])) ||
+               stores!=((registers || stack) ? 0 : 1) || loads!=(registers ? 0 : 2) ||
                ram[5]!==dividend[63:32] ||
                (divisor!=0 && cpu.nzvc!=={expected[31],~|expected,overflow,1'b0}))
-                $fatal(1,"EDIV %d / %d got %h rem %h nzvc %h want %h rem %h",dividend,divisor,actual,cpu.scratch[27],cpu.nzvc,expected,remainder);
+                $fatal(1,"EDIV %d / %d got %h rem %h nzvc %h want %h rem %h",dividend,divisor,actual,stack ? cpu.scratch[24] : cpu.scratch[27],cpu.nzvc,expected,remainder);
         end
     endtask
     initial begin
@@ -2044,6 +2051,8 @@ module arithmetic_tb;
         console_status();
         absolute_bit(0); absolute_bit(1);
         $display("PASS SISR/SIRR priority, software and console IPL masking, SCB vector addresses and CSR readback");
+        extended_divide(64'h100000002,255,0,1);
+        extended_divide(-123,17,0,1);
         extended_divide(123,10);
         extended_divide(0,10);
         extended_divide(-123,10);

@@ -470,7 +470,11 @@ buffering remain open.
 The server fetches ring descriptors and packets through the
 UI750. It returns the command slot after packet fetch and the response
 slot after writing the end message. It supports one outstanding
-operation, SCC, ONLINE and aligned READ on DU0. WRITE returns hardware
+operation, SCC, GET UNIT STATUS, ONLINE and aligned READ on DU0.
+GET UNIT STATUS distinguishes unknown units, absent media, available
+and online media. Next Unit wraps to DU0. The flat image reports
+17 sectors per track, 15 tracks per group, one group per cylinder
+and no replacement tables. WRITE returns hardware
 write protection. Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
 
@@ -486,7 +490,7 @@ failure and acknowledgement concurrent with a new interrupt. See
 §§4.1.1–2, 4.2.3 and the step 1 vector field on scan p.37.
 
 See [DEC MSCP Basic Disk Functions](https://bitsavers.trailing-edge.com/pdf/dec/disc/uda50/AA-L619A-TK_MSCP_BasicDiscFnsV1.2_Apr82.pdf#page=111)
-§§4.16–4.17, 5.6, 6.13, 6.16, 6.19 and appendices A–C.
+§§4.16–4.17, 5.6, 6.12, 6.13, 6.16, 6.19 and appendices A–C.
 
 The disk port uses a separate byte-wide image interface. A mount pulse
 latches the raw image capacity in 512-byte sectors. DU0 identifies as
@@ -1107,7 +1111,7 @@ per DIVFAST loop cycle (EK-KA750-TD-002 pp.272–275, CMT098 pp.231–232,
 237–239,250). The tests check signed truncation, overflow, memory
 destinations and the branch to IE.INT.DBZ. EDIV uses OS.QRED and
 the shared DIVFAST loop (CMT098 pp.233–239,251). CI covers a register
-pair or register-deferred dividend, register or register-deferred
+pair, register-deferred or autoincrement dividend (OS.QRED p.1116), register or register-deferred
 quotient and register remainder. The memory remainder probe and
 divide-by-zero handler remain open. MOVZBW shares the zero-extension sequence
 on pp.210 and 253.

@@ -48,15 +48,19 @@ module ka750_mscp(
     reg [17:0] previous_high;
     wire scc = opcode==4;
     wire online = opcode==9;
+    // AA-L619A-TK §6.12. DU0 is the only known unit. Next Unit
+    // wraps to unit zero if no unit at or above the request exists.
+    wire gus = opcode==3;
+    wire [15:0] unit_reply = gus && modifier[0] ? 16'b0 : unit_number;
     // The subcode of an invalid command names the offending field.
     wire [15:0] check_status = length<12 ? 16'h0001 :
-                         !scc && !online && !disk_op ? 16'h0801 :
+                         !scc && !online && !gus && !disk_op ? 16'h0801 :
                          ((scc && length<28) || ((online || disk_op) && length<32)) ? 16'h0001 :
-                         scc && modifier!=0 ? 16'h0a01 :
+                         (scc && modifier!=0) || (gus && |modifier[15:1]) ? 16'h0a01 :
                          scc && version!=0 ? 16'h0c01 :
                          scc && |(flags & 16'hff0e) ? 16'h0e01 :
-                         scc ? 0 : unit_number!=0 ? 3 : !present ? 16'h23 :
-                         online ? 0 : !available ? 4 : !read_op ? 16'h2006 :
+                         scc ? 0 : unit_reply!=0 ? 3 : !present ? 16'h23 :
+                         online ? 0 : !available ? 4 : gus ? 0 : !read_op ? 16'h2006 :
                          buffer_address[0] ? 16'h29 : byte_count[0] ? 16'h49 :
                          |buffer_address[31:18] ? 16'h69 :
                          lba>=blocks ? 16'h1c01 :
@@ -65,7 +69,8 @@ module ka750_mscp(
     wire [3:0] resume_poll = response_event ? CMD_HI : after_command;
     wire notify = desc_high[14] && irq_enable;
     wire invalid = status[4:0]==1;
-    wire [5:0] end_length = invalid ? 12 : online ? 44 : disk_op ? 32 : 28;
+    wire [5:0] end_length = invalid ? 12 : gus ? 48 : online ? 44 : disk_op ? 32 : 28;
+    wire identify = (online || gus) && (status==0 || status==4);
     assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD;
     assign writing = state==RELEASE || state==SEND || state==RETURN_RSP || state==TRANSFER || state==INDICATE;
     always @* begin
@@ -90,22 +95,26 @@ module ka750_mscp(
             2: payload=first ? 2 : 1;
             4: payload=reference[15:0];
             6: payload=reference[31:16];
-            8: payload=unit_number;
+            8: payload=unit_reply;
             12: payload=invalid ? 16'h80 : 16'h80|opcode;
             14: payload=status;
             16: if(disk_op) payload=transferred[15:0];
             18: if(scc) payload=flags & 16'h00f0;
                 else if(disk_op) payload=transferred[31:16];
-                else if(online && status==0) payload=16'h2000;
+                else if(identify) payload=16'h2000;
             20: if(scc) payload=60;
-            24: if(scc || (online && status==0)) payload=1; // local serial
+            24: if(scc || identify) payload=1; // local serial
             30: if(scc) payload=16'h0102; // mass storage class, UDA50
-                else if(online && status==0) payload=16'h020d;
+                else if(identify) payload=16'h020d;
             // DU, RD54 media encoding (MSCP §4.17).
-            32: if(online && status==0) payload=16'h4036;
-            34: if(online && status==0) payload=16'h2564;
-            40: if(online && status==0) payload=blocks[15:0];
-            42: if(online && status==0) payload=blocks[31:16];
+            32: if(identify) payload=16'h4036;
+            34: if(identify) payload=16'h2564;
+            36: if(gus) payload=unit_reply;
+            // GUS returns the RD54 geometry instead of ONLINE's
+            // capacity. The flat image has no replacement tables.
+            40: if(identify) payload=gus ? 16'd17 : blocks[15:0];
+            42: if(identify) payload=gus ? 16'd15 : blocks[31:16];
+            44: if(gus && identify) payload=1;
             default: payload=0;
         endcase
     end

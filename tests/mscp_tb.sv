@@ -45,6 +45,7 @@ module mscp_tb;
             ack=0; wr=0; tick();
         end
     endtask
+    reg [15:0] gus_unit=0, gus_modifier=0;
     task command(input [15:0] op, expected, input integer bytes, start, input bit short_sector);
         integer cmd,rsp;
         begin
@@ -54,6 +55,11 @@ module mscp_tb;
             ram['hfe]=48; ram['hff]=0;
             ram['h100]='hface; ram['h101]='h7654; ram['h102]=0;
             ram['h104]=op; ram['h105]=0;
+            if(op==3) begin
+                ram['hfe]=12;
+                ram['h102]=gus_unit;
+                ram['h105]=gus_modifier;
+            end
             ram['h106]=bytes; ram['h107]=0;
             ram['h108]='h400; ram['h109]=0;
             ram['h10e]=start; ram['h10f]=0;
@@ -72,6 +78,28 @@ module mscp_tb;
                ram['h184]!==((expected[4:0]==1 ? 0 : op)|'h80) || ram['h185]!==expected)
                 $fatal(1,"op %h response %h status %h want %h",op,ram['h184],ram['h185],expected);
             slot=1-slot;
+        end
+    endtask
+    task unit_status(input [15:0] unit_number, modifier, expected);
+        reg [15:0] reply;
+        begin
+            gus_unit=unit_number; gus_modifier=modifier;
+            reply=modifier[0] ? 0 : unit_number;
+            ram['h198]='hbad;
+            command(3,expected,0,0,0);
+            if(ram['h182]!==reply || ram['h198]!=='hbad)
+                $fatal(1,"GUS unit or end overrun");
+            if(expected[4:0]!=1) begin
+                if(ram['h17e]!==48 || ram['h190]!==reply || ram['h197]!==0)
+                    $fatal(1,"GUS length, shadow unit or RCT");
+                if(expected==0 || expected==4) begin
+                    if(ram['h18d]!=='h020d || ram['h18a]!==1 || ram['h187]!=='h2000 ||
+                       {ram['h18f],ram['h18e]}!==32'h25644036 || ram['h192]!==17 ||
+                       ram['h193]!==15 || ram['h194]!==1)
+                        $fatal(1,"GUS identity or geometry");
+                end else if(ram['h18d]!==0 || ram['h18a]!==0 || ram['h192]!==0)
+                    $fatal(1,"GUS returned stale identity");
+            end
         end
     endtask
     // Test independently of the polling boot driver. Descriptors are
@@ -150,12 +178,22 @@ module mscp_tb;
         if(ram['h17e]!==28 || ram['h17f]!==2 || ram['h18d]!=='h0102) $fatal(1,"SCC");
         command(4,'hc01,1,0,0);
         command(9,'h23,0,0,0);
+        unit_status(0,0,'h23);
         mount=1; size=4*512; tick(); mount=0;
+        unit_status(0,0,4);
+        unit_status(1,0,3);
+        unit_status(1,1,4);
+        unit_status(0,2,'ha01);
         command(33,4,512,1,0);
         command(9,0,0,0,0);
         if(ram['h17e]!==44 || ram['h17f]!==1 || ram['h192]!==4 || ram['h187]!=='h2000 ||
            ram['h18d]!=='h020d || {ram['h18f],ram['h18e]}!==32'h25644036)
             $fatal(1,"ONLINE capacity or protection");
+        unit_status(0,0,0);
+        unit_status(0,1,0);
+        unit_status('hffff,1,0);
+        unit_status(1,0,3);
+        $display("PASS MSCP GET UNIT STATUS, Next Unit wrap, available, online, offline and geometry");
         command(34,'h2006,512,1,0);
         command(33,'h1c01,512,4,0);
         command(33,'hc01,1024,3,0);
