@@ -429,6 +429,9 @@ def start_program(u):
         0x747: u(0x738, 0x2c, msrc=23, data=(0x36 << 3) | 4, rot=0x22, alp=0x150, but=0x19),
         0x738: u(0, but=4),
         0x739: u(0, but=4),
+        # CONTRL.MIC p.465. Both branch outcomes update the base.
+        **{a: u(0, but=4, spw=2, data=51<<3, alp=0x3a4 if a<0x73c else 0x3b8)
+           for a in range(0x73a,0x73e)},
         0x2a0: u(0x775, 0x25, rot=0x16, alp=0x3e4, data=30 << 3),
         0x775: u(0x396, bus=0x10, spw=2, rot=0x1c, alp=0x3d0, size=2, data=30 << 3),
         # JSB. Preserve the return PC before redirecting instruction fetch.

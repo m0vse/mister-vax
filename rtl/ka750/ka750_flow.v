@@ -47,11 +47,23 @@ module ka750_flow(
     assign commit = execute && (!clear_tb || second);
     assign clear_cache = commit && driven && op == 6'h2d;
 
+    // EK-KA750-TD-002 pp.267–270. Fold the setup shift and TOG
+    // into Q[0]. Each MULFAST cycle after setup performs two B clocks.
+    // D holds the upper product, ALKC the last bit shifted into Q.
+    wire fast = word[77:76]==0 && (word[57:48]==10'h279 || word[57:48]==10'h269);
+    reg [1:0] mul_size;
+    reg alkc;
+    wire [31:0] magnitude = word[52] ? rbus : -rbus;
+    wire [32:0] first = {1'b0,d} + (q[0] ? {1'b0,magnitude} : 0);
+    wire [32:0] last = {1'b0,first[32:1]} + (q[1] ? {1'b0,magnitude} : 0);
+    wire [1:0] incoming = {last[0],first[0]};
+    wire add_alkc = word[77:76]==0 && word[57:48]==10'h210 && word[63:58]==1;
     wire [31:0] alu_bus;
     wire alu_driven;
     wire [1:0] signed_sub_cc;
-    assign driven = op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
-    assign wbus = op == 4 ? status_data :
+    assign driven = add_alkc || op == 6'h1f || op == 4 || op == 6'h1e || op == 6'h32 || alu_driven;
+    assign wbus = add_alkc ? d + {31'b0,alkc} :
+                  op == 4 ? status_data :
                   op == 6'h1e ? console_data :
                   op == 6'h1f ? tu58_data :
                   op == 6'h32 ? memscr : alu_bus;
@@ -81,7 +93,9 @@ module ka750_flow(
             // CMT098 pp.443–445. The preceding signed ALU test
             // qualifies the position independently of a crossing field.
             6'h21: branch_mask[1:0] = alus;
-            6'h36: branch_mask[1:0] = {alus[0],{1'b0,position}+field_length>32};
+            6'h36: if (word[57:48]==10'h39c)
+                branch_mask[1:0] = equal_result ? 2 : 0;
+            else branch_mask[1:0] = {alus[0],{1'b0,position}+field_length>32};
             6'h37: if (word[63:58]==6'h39)
                 branch_mask[1:0] = {~mbus[7], mbus[7] ? mbus[7:0]<8'he1 : mbus[7:0]>=32};
             else if (word[63:58]==6'h2d)
@@ -89,7 +103,11 @@ module ka750_flow(
             else if (word[24:20]==5'h11)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
-            6'h2d: if (word[63:58]==6'h29 && word[57:48]==10'h371)
+            6'h2d: if (word[57:48]==10'h3a4)
+                branch_mask[1:0] = {alus[1],wbus[top_bit]};
+            else if (word[57:48]==10'h0a4)
+                branch_mask[1] = wbus[top_bit];
+            else if (word[63:58]==6'h29 && word[57:48]==10'h371)
                 branch_mask[1:0] = {wbus[31],~|wbus};
             else if (word[77:76] == 0 && word[57:48] == 10'h12d && word[41:40] == 1)
                 branch_mask[1:0] = {wbus[15],~|wbus[15:0]};
@@ -105,6 +123,8 @@ module ka750_flow(
 
     always @(posedge clk) begin
         if (reset) begin
+            mul_size <= 0;
+            alkc <= 0;
             second <= 0;
             va <= 0;
             d <= 0;
@@ -128,7 +148,7 @@ module ka750_flow(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
-                if (word[32:25]==8'hc6 && word[57:48]==10'h118)
+                if (word[32:25]==8'hc6 && (word[57:48]==10'h118 || word[57:48]==10'h1e0))
                     alus <= {wbus[31],equal_result};
                 else if (word[32:25]==8'h86)
                     alus <= {left_sign!=right_sign ? right_sign : wbus[top_bit],equal_result};
@@ -141,7 +161,16 @@ module ka750_flow(
                 // OLIT0.PL_LIT loads position even when ALP output is disabled.
                 if (word[77:76] == 1 && word[63:58] == 6'h3b)
                     position <= word[35:31];
-                if (driven && word[77:76] != 3) begin
+                if (fast && word[75:73]==3'b101) begin
+                    d <= 0;
+                    mul_size <= word[72:71];
+                    alkc <= 0;
+                end else if (fast) begin
+                    d <= last[32:1];
+                    alkc <= last[0];
+                    q <= mul_size==0 ? {24'b0,incoming,q[7:2]} :
+                         mul_size==1 ? {16'b0,incoming,q[15:2]} : {incoming,q[31:2]};
+                end else if (driven && word[77:76] != 3) begin
                     // CMT098 p.513, Q_SEXT.M with an independent
                     // literal on WBUS for the step counter.
                     if (word[77:76] == 1 && word[57:48] == 10'h1c7)

@@ -101,7 +101,15 @@ module ka750_literal(
         driven = 0;
         wbus = 0;
         // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
-        if (format_code == 0 && word[57:48] == 10'h047) begin
+        if (format_code == 0 && word[57:48] == 10'h1e0 && rotate==6'h39) begin
+            driven = 1; wbus = sx;
+        end else if (format_code == 0 && word[57:48] == 10'h171) begin
+            driven = 1; wbus = rbus - sx;
+        end else if (format_code == 0 && word[57:48] == 10'h3b8) begin
+            driven = 1; wbus = rbus & ~q;
+        end else if (format_code == 0 && word[57:48] == 10'h39c) begin
+            driven = 1; wbus = rq_sum << 1;
+        end else if (format_code == 0 && word[57:48] == 10'h047) begin
             driven = 1; wbus = rbus;
         end else if ((format_code == 0 && word[57:48] == 10'h0c7) ||
                      (format_code <= 1 && word[57:48] == 10'h2c7)) begin

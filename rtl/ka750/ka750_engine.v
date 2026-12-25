@@ -71,8 +71,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         is_bit_modify = opcode[7] && opcode[6:5]!=3 && opcode[4:2]==3'b010;
     endfunction
     wire bit_modify = is_bit_modify(ir);
+    function automatic mul2(input [7:0] opcode);
+        mul2 = opcode[7] && opcode[6:5]!=3 && opcode[4:0]==4;
+    endfunction
+    wire multiply = mul2(ir);
     function automatic integer_math(input [7:0] opcode);
-        integer_math = is_bit_modify(opcode) || (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
+        integer_math = mul2(opcode) || is_bit_modify(opcode) || (opcode[7] && opcode[6:5]!=3 && opcode[4:2]==0) || opcode==8'hd8;
     endfunction
     function automatic is_compare(input [7:0] opcode);
         is_compare = opcode[7] && opcode[6:5]!=3 &&
@@ -148,7 +152,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
                        mode_offset >= 4 && mode_offset <= 8 && mov_dest;
-    wire arithmetic_load = second_source ? mov_source : memory_result ||
+    wire arithmetic_load = multiply && ird_count==1 ? 1'b1 : second_source ? mov_source : memory_result ||
                            (bit_modify && ir[0] && write1_mode) ||
                            (modify ? (mode_offset==1 || (mode_offset>=4 && mode_offset<=8)) && mov_dest :
                                      register_operand);
@@ -166,7 +170,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                    (mdr == 32'h23 && q[31:8] == 0) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
     wire update_bit = |ir[2:1];
-    wire bit_base = (register_operand && !update_bit) || mode_offset==5 || mode_offset==9 ||
+    wire bit_base = register_operand || mode_offset==5 || mode_offset==9 ||
                     ((mode_offset==6 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15);
     wire invalid_bit = bit_branch && osr[7:4]==5 && but_code == 6'h28 && ms == 18 && |mdr[31:5];
     // OS.ADD is implemented for relative, displacement and deferred
@@ -176,7 +180,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire address_op = stream[7:1]==7'h0b || stream[7:0]==8'hfa ||
                       is_pusha(stream[7:0]) || is_mova(stream[7:0]);
     wire recognized = invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((address_op && (address_mode || mode_offset==13)) ||
-                               ((is_widen(stream[7:0]) || stream[7:0]==8'h9a || stream[7:0]==8'h3c) && mode_offset==13) ||
+                               ((is_compare(stream[7:0]) || is_widen(stream[7:0]) || stream[7:0]==8'h9a || stream[7:0]==8'h3c) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0] == 8'h9c || stream[7:1] == 7'h6d ||
@@ -188,8 +192,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                 (mode_offset>=4 && mode_offset<=8 && mov_dest))) ||
                                (stream[7:1]==7'h7a && first_reg)) :
                       irdx ? cmpc3 || jump || (case_op && mov_source) || (aob && register_operand) || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source :
-                                     (mode_offset==0 || mode_offset==6 || mode_offset==8) && stream[3:0]!=15)) ||
-                             (procedure_call && (ird_count==1 || address_mode)) || pushl || low_branch || test_op ||
+                                     mode_offset==5 || ((mode_offset==0 || mode_offset==6 || mode_offset==8) && stream[3:0]!=15))) ||
+                             (procedure_call && (ird_count==1 || address_mode || mode_offset==13)) || pushl || low_branch || test_op ||
                              (compare && (ird_count==1 || mov_source || mode_offset==13)) ||
                              convert || mfpr || clear_op || (bit_branch && (ird_count==1 || bit_base)) ||
                              (mtpr && (ird_count == 1 || register_operand ||
@@ -237,6 +241,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               aob ? 11'h3a1 :
                               sob ? 11'h3a2 : stack_mask ? (ir[0] ? 11'h3a6 : 11'h3a7) : second_source ? {7'h10,mode_offset} :
                               rotl ? 11'h211 :
+                              // CMT098 pp.222,254. Both register and memory
+                              // forms need Q and MDR before entering IL.MUL2.
+                              multiply ? (ird_count==0 ? {7'h11,mode_offset} : 11'h297) :
                               modify ? {7'h11,mode_offset} :
                               arithmetic ? math_target : unary ? (ir[0] ? 11'h265 : 11'h243) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
@@ -537,11 +544,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
         // SET V is a control strobe and does not drive WBUS.
-        else if (commit && ashl && native && word[30:25]==6'h07) nzvc[1] <= 1;
+        else if (commit && (ashl || multiply) && native && word[30:25]==6'h07) nzvc[1] <= 1;
         else if (commit && driven) begin
             if (word[30:25] == 0 || word[30:25] == 1) nzvc <= wbus[3:0];
             // CMT098 pp.240–241. Overflow writes the result first and
             // follows IL.MULSETV (p.223), even when the result is zero.
+            else if (multiply && word[24:20]==5'h1a)
+                nzvc <= {result_sign,math_z,2'b00};
+            else if (multiply && native && word[57:48]==10'h224)
+                nzvc[1] <= |wbus;
             else if (ashl && word[70:69]==2 && rs==6'h31 && word[32:31]==1)
                 nzvc <= {wbus[31],~|wbus,2'b00};
             else if (extzv && native)

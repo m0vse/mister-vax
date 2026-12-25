@@ -494,12 +494,21 @@ when the branch reaches C110. Later it checks the stack before and
 after the two-argument CALLS at E530, then follows the CASEB at E5EE
 to E6FB. It checks the stack value pushed by 2(R1)[R8] and reaches
 E5A5 through the deferred BBS at E58B. CMPC3 at E5A9 returns to E5AE
-and the mismatch path branches to E850. This path has not yet exercised a real patch
+and the mismatch path branches to E850. The test checks MULL2 at E855,
+then follows PC-relative EXTZV, indexed CMPB, register BBCC and the
+indexed CALLG at E795 to C2EF. A longer local run stops at FFS at C282.
+This path has not yet exercised a real patch
 redirect or reached the BOOT58 prompt.
 The offsets are expectations for this cartridge only. Neither the disk
 contents nor the bootstrap are included in the CI fixture.
 
-CMT098 pp.461–463 and 1108–1109 describe memory bit branches. Tests
+The multiply bench exercises signed MULB2, MULW2 and MULL2 with register and memory
+operands, including both signs, zero, minimum integers and overflow.
+The fast loop performs two add/shift iterations per microcycle, following
+EK-KA750-TD-002 pp.267–270 and CMT098 pp.222–223 and 228–230.
+Integer overflow traps and three-operand multiplication remain untested.
+
+CMT098 pp.461–465 and 1108–1109 describe register and memory bit branches. Tests
 exercise BBS, BBC, BBSS, BBCS, BBSC and BBCC with signed positions and
 both outcomes. The aligned physical read and write preserve adjacent bits.
 Interlocked variants and mapped accesses are still unsupported.

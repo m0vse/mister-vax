@@ -86,6 +86,7 @@ module arithmetic_tb;
                input [31:0] lhs,rhs);
         integer n,bits;
         reg [63:0] mask,expected,original;
+        reg signed [63:0] product;
         reg [32:0] wide;
         reg [3:0] flags;
         reg [7:0] spec;
@@ -109,12 +110,16 @@ module arithmetic_tb;
                 tick(); n=n+1;
             end
             wide=op[1] ? {1'b0,lhs&mask[31:0]}-{1'b0,rhs&mask[31:0]} : {1'b0,lhs&mask[31:0]}+{1'b0,rhs&mask[31:0]};
+            product=$signed(lhs)*$signed(rhs);
+            if(op[4:0]==4) wide=product[32:0];
             if(op[4:0]==10) wide=(lhs & ~rhs)&mask[31:0];
             if(op[4:0]==8) wide=(lhs|rhs)&mask[31:0];
             if(op==8'hd8) wide=wide+1'b1;
             expected=(original & ~(mask<<(8*offset))) | ((wide[31:0]&mask)<<(8*offset));
             flags={wide[bits-1],(wide[31:0]&mask)==0,
                    (lhs[bits-1]^wide[bits-1]) && (lhs[bits-1]^rhs[bits-1]^!op[1]),wide[bits]};
+            if(op[4:0]==4)
+                flags[1:0]={product < -(64'sd1<<(bits-1)) || product >= (64'sd1<<(bits-1)),1'b0};
             if(op[4:1]==4 || op[4:1]==5) flags[1:0]=0;
             if(address!=='h310 || pc!==(memory_dest ? 10 : 9) || stores!=(memory_dest ? 1+(offset+bits/8>4) : 0) || loads!=stores ||
                read_traps!=(offset+bits/8>4) || write_traps!=read_traps ||
@@ -122,6 +127,32 @@ module arithmetic_tb;
                cpu.scratch[27]!==(memory_dest ? original[31:0] : expected[31:0]) || cpu.nzvc!==flags)
                 $fatal(1,"op %h memory %b offset %d got %h %h flags %h expected %h %h PC %h",
                        op,memory_dest,offset,ram[4],cpu.scratch[27],cpu.nzvc,expected,flags,pc);
+        end
+    endtask
+    task multiply_cases;
+        reg [7:0] opcode;
+        reg signed [31:0] minimum;
+        integer i;
+        begin
+            for(i=0;i<3;i=i+1) begin
+                opcode=8'h84+(i<<5);
+                minimum=-(1<<((8<<i)-1));
+                sized(opcode,0,0,4,3);
+                sized(opcode,0,0,-4,3);
+                sized(opcode,0,0,4,-3);
+                sized(opcode,0,0,-4,-3);
+                sized(opcode,0,0,minimum,1);
+                sized(opcode,0,0,1,minimum);
+                sized(opcode,0,0,minimum,-1);
+                sized(opcode,0,0,minimum,2);
+                sized(opcode,0,0,minimum,0);
+                sized(opcode,0,0,minimum,minimum);
+                sized(opcode,0,0,minimum+1,3);
+                sized(opcode,0,0,minimum+1,-3);
+                sized(opcode,1,0,-4,3);
+                sized(opcode,1,3,minimum,-1);
+            end
+            $display("PASS MULB2/MULW2/MULL2 signs, truncation, overflow, memory and NZVC");
         end
     endtask
     task compare_op(input [7:0] op, input bit memory_rhs, input [31:0] a,b);
@@ -470,6 +501,28 @@ module arithmetic_tb;
                 $fatal(1,"indexed BIT %h PC %h NZVC %h loads %d",op,pc,cpu.nzvc,loads);
         end
     endtask
+    task register_bit(input [7:0] op, input integer pos, input bit value);
+        integer n;
+        reg [31:0] expected;
+        begin
+            reset=1; tick(); reset=0; loads=0; stores=0;
+            ram[0]='h44440000; ram[1]={8'h02,8'h54,8'h51,op};
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[25]=pos;
+            expected={32{~value}}; expected[pos]=value;
+            cpu.scratch[28]=expected;
+            if(op[2:1]!=0) expected[pos]=op[1];
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=4'ha;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"register BB at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(op[0]!=value ? 12 : 10) ||
+               cpu.nzvc!==4'ha || stores!=0 || loads!=0 || cpu.scratch[28]!==expected)
+                $fatal(1,"BB %h pos %d value %b PC %h R4 %h",op,pos,value,pc,cpu.scratch[28]);
+        end
+    endtask
     task memory_bit(input [7:0] op, input integer pos, input bit value);
         integer n;
         reg [7:0] displacement;
@@ -570,6 +623,7 @@ module arithmetic_tb;
         widen('h98,0); widen('h98,'h80); widen('h98,'h7f);
         widen('h99,0); widen('h99,'h80); widen('h99,'h7f);
         widen('h32,0); widen('h32,'h8000); widen('h32,'h7fff);
+        multiply_cases();
         indexed_push(); deferred_bit();
         $display("PASS CVTBL/BW/WL signs, indexed PUSHAB and deferred BBS");
         crossing_field();
@@ -603,12 +657,15 @@ module arithmetic_tb;
         for(i=0;i<6;i=i+1) indexed_bit(8'h93+(i/2)*32,i[0]);
         $display("PASS indexed BIT byte, word and longword scaling and PC deferred pointer");
         for(i=0;i<12;i=i+1) begin
+            register_bit(8'he0+i/2,0,i[0]);
+            register_bit(8'he0+i/2,11,i[0]);
+            register_bit(8'he0+i/2,31,i[0]);
             memory_bit(8'he0+i/2,7,i[0]);
             memory_bit(8'he0+i/2,31,i[0]);
             memory_bit(8'he0+i/2,32,i[0]);
             memory_bit(8'he0+i/2,-1,i[0]);
         end
-        $display("PASS memory bit branches, set/clear, signed bit positions, both outcomes and preserved flags");
+        $display("PASS register and memory bit branches, set/clear, signed bit positions, both outcomes and preserved flags");
         for(i=0;i<4;i=i+1) branch_low(8'he8+i/2,i[0]);
         address_op('h9e,'haf,3);
         address_op('h3e,'h62,'h80000008);

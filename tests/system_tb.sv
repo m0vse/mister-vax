@@ -245,6 +245,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
         end
     endtask
     integer i,fd,j;
+    reg [31:0] multiplier;
     reg [79:0] expected_row;
     integer byte_base;
     task check_patch;
@@ -473,6 +474,18 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                     $fatal(1,"CMPC3 exit %h R0 %h R2 %h",dut.cpu.nzvc,dut.cpu.scratch[24],dut.cpu.scratch[26]);
                 while(!(pc=='he850 && dut.cpu.native && dut.cpu.commit)) tick();
                 $display("PASS bootstrap CMPC3 mismatch, PC restoration and branch to E850");
+                while(!(pc=='he855 && dut.cpu.native && dut.cpu.commit)) tick();
+                multiplier=(dut.cpu.scratch[28] >> 11) & 63;
+                while(!(pc=='he858 && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[25] !== (multiplier << 2))
+                    $fatal(1,"MULL2 R1 %h field %h",dut.cpu.scratch[25],multiplier);
+                while(!(pc=='he5b0 && dut.cpu.native && dut.cpu.commit)) tick();
+                while(!(pc=='he77c && dut.cpu.native && dut.cpu.commit)) tick();
+                while(!(pc=='he795 && dut.cpu.native && dut.cpu.commit)) tick();
+                while(!(pc=='hc2ef && dut.cpu.native && dut.cpu.commit)) tick();
+                if(dut.cpu.scratch[38]!=='hf49c)
+                    $fatal(1,"indexed CALLG stack %h",dut.cpu.scratch[38]);
+                $display("PASS bootstrap MULL2, PC-relative EXTZV, indexed CMPB, BBCC and indexed CALLG");
             end
             $finish;
         end
