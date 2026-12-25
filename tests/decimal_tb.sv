@@ -1341,6 +1341,104 @@ module decimal_tb;
         pack3 = ((value < 0 ? -value : value) << 12) | (value < 0 ? 'hd00 : 'hc00);
     endfunction
 
+    task automatic cvtpl_case(input [7:0] digits, input [127:0] packed_bytes,
+                              input [31:0] result, input bit mem, overflow=0, post=0);
+        integer writes;
+        begin
+            reset=1;tick();reset=0;
+            ram[0]='h44440000; ram[1]={mem ? (post ? 8'h87 : 8'h67) : 8'h58,post ? 8'h86 : 8'h66,digits,8'h36};
+            ram[2]=0; ram[3]=0;
+            {ram[19],ram[18],ram[17],ram[16]}=packed_bytes;
+            ram[32]='hdeadbeef;
+            for(n=24;n<28;n=n+1) cpu.scratch[n]='h55550000+n;
+            cpu.scratch[30]=64; cpu.scratch[31]=128; cpu.scratch[32]='h12345678;
+            writes=0;
+            enter('h81e);tick();enter('h817);cpu.nzvc=15;
+            for(n=0;n<640 && address!==(digits>31 ? 'hff8 : 'h310);n=n+1) begin
+                if(commit && $test$plusargs("cvtpl"))
+                    $display("%h W %h M %h D %h step %h flags %b %b %h pc %h",
+                             address,cpu.wbus,cpu.mbus,cpu.d,cpu.flow.step_count,
+                             cpu.flow.flag0,cpu.flow.flag1,cpu.flow.alus,pc);
+                if(unsupported || !cpu.present || parity_error) $fatal(1,"CVTPL at %h",address);
+                if(memory_ready && memory_write) begin
+                    if(!mem || memory_address!==128 || lanes!==15 || payload!==result)
+                        $fatal(1,"CVTPL write %h at %h",payload,memory_address);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if(digits>31) begin
+                if(address!=='hff8 || pc!==7 || cpu.fpd!==0 || writes!=0)
+                    $fatal(1,"CVTPL length %d at %h PC %h",digits,address,pc);
+                for(n=24;n<28;n=n+1)
+                    if(cpu.scratch[n]!==('h55550000+n)) $fatal(1,"CVTPL register changed on fault");
+            end else if(address!=='h310 || pc!==10 || cpu.fpd!==0 || cpu.nzvc!=={result[31],~|result,overflow,1'b0} ||
+               cpu.scratch[24]!==0 || cpu.scratch[25]!==64 || cpu.scratch[26]!==0 || cpu.scratch[27]!==0 ||
+               cpu.scratch[30]!==64+post || cpu.scratch[31]!==128+4*(post && mem) ||
+               {ram[19],ram[18],ram[17],ram[16]}!==packed_bytes ||
+               writes!==mem || ram[32]!==(mem ? result : 32'hdeadbeef) || cpu.scratch[32]!==(mem ? 32'h12345678 : result))
+                $fatal(1,"CVTPL %h expected %h got %h / %h CC %h R0..3 %h %h %h %h at %h",packed_bytes,result,cpu.scratch[32],ram[32],cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27],address);
+        end
+    endtask
+
+    // DECIMAL.MIC pp.734–735. Enter with the architected register
+    // state for a fault on the final store. Only that store may repeat.
+    task automatic cvtpl_resume(input [31:0] result, input [3:0] flags);
+        integer writes;
+        bit restored;
+        begin
+            restored=0;
+            reset=1;tick();reset=0;
+            ram[0]='h44440000; ram[1]='h67660336; ram[2]=0; ram[3]=0;
+            ram[32]=~result;
+            cpu.scratch[24]=128; cpu.scratch[25]=64;
+            cpu.scratch[26]=8; cpu.scratch[27]=result;
+            cpu.scratch[30]=64; cpu.scratch[31]=144;
+            writes=0;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(address=='h722 && !restored) begin
+                    cpu.fpd=1; cpu.nzvc=flags; restored=1;
+                end
+                if(commit && $test$plusargs("cvtpl")) $display("%h pc %h W %h FPD %b",address,pc,cpu.wbus,cpu.fpd);
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"CVTPL restart at %h",address);
+                if(memory_ready && memory_request && memory_address>=64) begin
+                    if(!memory_write || memory_address!==128 || lanes!==15 || payload!==result)
+                        $fatal(1,"CVTPL restart unexpected access %h",memory_address);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if(!restored || address!=='h310 || pc!==10 || cpu.fpd!==0 || cpu.nzvc!==flags ||
+               cpu.scratch[24]!==0 || cpu.scratch[25]!==64 || cpu.scratch[26]!==0 ||
+               cpu.scratch[27]!==0 || writes!=1 || ram[32]!==result)
+                $fatal(1,"CVTPL restart PC %h CC %h writes %d at %h",pc,cpu.nzvc,writes,address);
+        end
+    endtask
+
+    task automatic cvtpl_value(input integer digits,input [103:0] magnitude,input [3:0] sign);
+        reg [127:0] field;
+        reg [103:0] rest;
+        reg [31:0] result;
+        reg negative, overflow;
+        integer j;
+        begin
+            negative=sign==11 || sign==13;
+            result=negative ? -magnitude[31:0] : magnitude[31:0];
+            overflow=magnitude>(negative ? 104'd2147483648 : 104'd2147483647);
+            field='0; rest=magnitude;
+            field[8*(digits/2)+:4]=sign;
+            for(j=1;j<=digits;j=j+1) begin
+                field[8*(digits/2-j/2)+4*(j%2)+:4]=rest%10;
+                rest=rest/10;
+            end
+            if(rest!=0) $fatal(1,"insufficient digits");
+            cvtpl_case(digits,field,result,0,overflow);
+            cvtpl_case(digits,field,result,1,overflow);
+        end
+    endtask
+
     task automatic cmpp_case(input [127:0] src, dst, input [3:0] flags,
                              input [7:0] digits=3, second=255);
         integer k;
@@ -1650,6 +1748,33 @@ module decimal_tb;
 
 
     initial begin
+        cvtpl_resume(-123,8);
+        cvtpl_resume(0,6);
+        cvtpl_case(32,0,0,0);
+        cvtpl_case(63,0,0,1);
+        cvtpl_case(3,'h3d12,-123,1,0,1);
+        cvtpl_value(3,123,12);
+        cvtpl_value(3,123,13);
+        cvtpl_value(10,104'd2147483647,12);
+        cvtpl_value(10,104'd2147483648,13);
+        cvtpl_value(10,104'd2147483648,12);
+        cvtpl_value(10,104'd2147483649,13);
+        cvtpl_value(10,104'd4294967296,12);
+        cvtpl_value(31,104'd9999999999999999999999999999999,13);
+        cvtpl_value(31,104'd9999999999999999999999999999999,12);
+        cvtpl_value(31,0,13);
+        cvtpl_value(0,0,12);
+        begin : cvtpl_lengths
+            integer len,sgn;
+            reg [103:0] mag;
+            mag=0;
+            for(len=0;len<=31;len=len+1) begin
+                for(sgn=10;sgn<=15;sgn=sgn+1)
+                    cvtpl_value(len,mag,sgn);
+                mag=mag*10+(len%9)+1;
+            end
+        end
+        $display("PASS CVTPL 407 results, two invalid lengths and two FPD restarts");
         cmpp_case(0,0,0,32);
         cmpp_case(0,0,0,32,3);
         cmpp_case(0,0,0,3,32);

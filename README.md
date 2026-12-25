@@ -231,7 +231,7 @@ CMT098 CHARTS.MIC p.38 lists 248 distinct single-byte instructions
 after excluding reserved slots 57, 59–5B, 77 and escape prefixes FD–FF.
 Aliases share an opcode. The kernel-mode IRD1 sweep in
 `tests/opcode_tb.sv` (part of `make test`) accepting any first
-specifier found 232 entries. For every accepted opcode, `make test`
+specifier found 233 entries. For every accepted opcode, `make test`
 also requires a dispatch followed by another committed IRD1 without
 reset or external entry. A separate simulation root in
 `tests/native_coverage.sv` combines observations across the synthetic
@@ -259,15 +259,24 @@ MOVP (DECIMAL.MIC pp.628–630) has six three-digit memory cases covering
 preferred and alternate signs, negative zero normalization, carry preservation,
 R0–R3 and neighboring bytes. Other lengths and fault restart remain unverified.
 
-The 16 remaining single-byte opcodes at this checkpoint are listed
+The 15 remaining single-byte opcodes at this checkpoint are listed
 in hexadecimal. 4 are F/D floating-point operations. Extended
 instructions on p.39 are outside this count.
 
 ```
-08–09 20–26 36
+08–09 20–26
 54–55 74–75
 F8–F9
 ```
+
+CVTPL (DECIMAL.MIC pp.730–735) reads packed bytes, rotates out each
+digit and forms the signed longword using shifts and adds. The bench
+checks 407 results across lengths 0–31, all six sign codes, register
+and memory destinations, postincrement and signed overflow. Two
+invalid lengths fault before conversion. Two additional tests enter
+with FPD and saved R0–R3 to check that only the destination write
+repeats. These do not exercise the entire page-fault handler or
+the integer overflow trap with IV enabled.
 
 CMPP3 (DECIMAL.MIC pp.628,633–638) shares MOVP operand setup. It
 saves each operand's sign before subtracting the packed magnitudes.

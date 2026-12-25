@@ -219,7 +219,7 @@ module ka750_literal(
             driven = 1; wbus = mr_sum >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h318) begin
             driven = shift_valid; wbus = (d + shifter) >> 1;
-        end else if (format_code == 0 && word[57:48] == 10'h118) begin
+        end else if (format_code <= 1 && word[57:48] == 10'h118) begin
             driven = 1; wbus = (mbus + shifter) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h332) begin
             // CHAR.MIC p.585. The second source has residual bytes.
