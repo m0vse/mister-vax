@@ -12,17 +12,43 @@ module ka750_fp_arithmetic(
 );
     reg [31:0] first, second, first_hi, second_hi;
     reg [1:0] received;
-    reg launch, converted;
+    reg launch, converted, literal_next;
+    // CMT098 OS.FIDRED 01B3 and MP01269 FPA15. LITNXT sends
+    // the previous MDR and marks the next MBUS operand as a
+    // six-bit short literal. It occupies both halves of a D value.
+    wire [31:0] short_value = {16'b0,1'b0,5'b10000,mbus[5:0],4'b0};
     // Count accepted longwords only. The paired order carries the
     // last word of A on MBUS and the first word of B on WBUS.
     always @(posedge clk) begin
         if(reset) begin
             received<=0;
+            literal_next<=0;
             converted<=0;
             launch<=0;
         end else if(advance) begin
             launch<=0;
-            if(to_int && commit && order==1) begin
+            if(commit && (order==1 || order==2 || order==3))
+                literal_next<=order==2;
+            if(precision_d && commit && literal_next && (order==1 || order==2 || order==3)) begin
+                if(received==0) begin
+                    first<=short_value;
+                    first_hi<=0;
+                    if(order==3) second<=wbus;
+                    received<=order==3 ? 3 : 2;
+                end else begin
+                    second<=short_value;
+                    second_hi<=0;
+                    launch<=1;
+                    received<=0;
+                end
+            end else if(precision_d && commit && order==2) begin
+                // A literal in operand two follows a normal first
+                // operand. At instruction entry MDR is still stale.
+                if(received==1) begin
+                    first_hi<=mbus;
+                    received<=2;
+                end
+            end else if(to_int && commit && order==1) begin
                 if(received==0) first<=mbus;
                 else first_hi<=mbus;
                 launch<=!precision_d || received==1;

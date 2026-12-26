@@ -215,7 +215,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     endfunction
     wire fp_d_entry = fp_d_op(stream[7:0]) &&
                       ((mode_offset==0 && stream[11:8]<14) ||
-                       (mode_offset==8 && stream[11:8]!=15));
+                       (mode_offset==8 && stream[11:8]!=15) ||
+                       ((stream[7:3]==5'h0c || stream[7:0]==8'h71) &&
+                        mode_offset!=0 && mode_offset!=8));
     wire fp_to_int = WITH_FP_CVT && float_integer;
     wire fp_int_overflow;
     wire fp_from_int = WITH_FP_CVT && integer_float(ir);
@@ -231,11 +233,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk)
         if(reset || external_enable) fp_candidate<=0;
         else if(commit && native) fp_candidate<=mode_offset==0 || mode_offset==8;
-    wire fp_d_first = fp_candidate && fp_d_op(ir) && ird_count==0 &&
-                      ((osr[7:4]==5 && osr[3:0]<14) || (osr[7:4]==6 && osr[3:0]!=15)) &&
-                      ((stream[7:4]==5 && stream[3:0]<((cvtdf || fp_to_int) ? 15 : 14)) || (stream[7:4]==6 && stream[3:0]!=15));
-    wire fp_simple_source = fp_candidate && (osr[7:4]==5 || osr[7:4]==6);
+    // OS.FIDRED (1127-29) completes the low word on IRDX.
+    // Short literals need the separate LITNXT order.
     wire float_source, mov_dest;
+    wire fp_d_math = fp_d_op(ir) && (double_math || cmpd);
+    wire fp_d_pair = fp_d_math && ird_count==0 &&
+                     (ir[0] ? float_source : (mov_dest || mode_offset==13)) &&
+                     (mode_offset!=0 || stream[3:0]<14);
+    wire fp_d_first = fp_d_pair || (fp_candidate && fp_d_op(ir) && ird_count==0 &&
+                      ((osr[7:4]==5 && osr[3:0]<14) || (osr[7:4]==6 && osr[3:0]!=15)) &&
+                      ((stream[7:4]==5 && stream[3:0]<((cvtdf || fp_to_int) ? 15 : 14)) || (stream[7:4]==6 && stream[3:0]!=15)));
+    wire fp_simple_source = fp_candidate && (osr[7:4]==5 || osr[7:4]==6);
     wire fp_first = fp_d_first ||
                     (fp_f_math && ird_count==0 && (ir[0] ? float_source : (mov_dest || mode_offset==13))) ||
                     (fp_simple_source && fp_f_op(ir) && ird_count==0 &&
@@ -578,6 +586,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               fp_from_int && fp_selected && ird_count==1 ? (ir[5] ? 11'h1db : 11'h0e7) :
                               fp_convert && fp_first ? 11'h36d :
                               fp_convert && fp_selected && ird_count==1 ? (cvtdf ? 11'h36e : 11'h1ec) :
+                              fp_d_pair && !register_operand ? {ir[0] ? 7'h1b : 7'h1c,mode_offset} :
                               fp_f_math && fp_first && !register_operand ? {ir[0] ? 7'h16 : 7'h11,mode_offset} :
                               // FLOAT.MIC p.403. CMPD shares the final MBUS
                               // transfer and CCOP2 read with CMPF.
@@ -760,7 +769,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // FLOAT.MIC, depending on the next specifier. Wait for a valid XB
     // byte in both cases, consuming it only if IRDX actually loads it.
     wire fp_inspect = irdx && ird_count==0 &&
-                      (fp_f_math || (fp_simple_source && (fp_d_op(ir) || fp_f_op(ir))));
+                      (fp_d_math || fp_f_math || (fp_simple_source && (fp_d_op(ir) || fp_f_op(ir))));
     wire consume_stream = ms == 5'h17 || decode || operand;
     wire stream_op = consume_stream || fp_inspect;
     wire [1:0] operand_size;

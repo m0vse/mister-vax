@@ -304,8 +304,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     // Both sources use the same floating read routines. Vary them
     // independently so a second read cannot silently overwrite the first.
     task floating_sources(input bit dbl,input integer left_mode,right_mode,input integer operation=-1,input bit modify=0);
-        reg [31:0] answer;
-        bit accelerated;
+        reg [31:0] answer, answer_hi;
         integer at,side,mode,offset,answers,writes;
         integer after_reg[0:1];
         reg [7:0] specifier;
@@ -367,6 +366,13 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     at=at+1;
                 end
             end
+            // Carry nonzero low fraction bits through both D writes.
+            answer_hi=0;
+            if(dbl && modify) begin
+                cpu.scratch[29]=32'h00020000;
+                ram[19]=32'h00020000;
+                answer_hi=operation==1 ? 32'h00040000 : 32'h00020000;
+            end
             if(operation>=0) begin
                 if(!modify) begin
                     ram[at/4][8*(at%4)+:8]='h58;
@@ -384,17 +390,18 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 if(commit && cpu.fp_read) answers=answers+1;
                 if(memory_write && memory_ready) begin
                     writes=writes+1;
-                    if(!modify || memory_address!==72 || lanes!==15 || payload!==answer)
+                    if(!modify || memory_address!==72+4*(writes-1) || lanes!==15 || payload!==(writes==1 ? answer : answer_hi))
                         $fatal(1,"FP modify %d %d %d address %h data %h",operation,left_mode,right_mode,memory_address,payload);
                 end
                 if(unsupported || !cpu.present || parity_error || (!modify && memory_write))
                     $fatal(1,"FP op %d D %b modes %d %d at %h",operation,dbl,left_mode,right_mode,address);
                 tick();
             end
-            if(modify && (writes!=(right_mode!=0) || (right_mode==0 ? cpu.scratch[28] : ram[18])!==answer))
+            if(modify && (writes!=(right_mode==0 ? 0 : dbl ? 2 : 1) ||
+               (right_mode==0 ? cpu.scratch[28] : ram[18])!==answer ||
+               (dbl && (right_mode==0 ? cpu.scratch[29] : ram[19])!==answer_hi)))
                 $fatal(1,"FP modify op %d modes %d %d writes %d at %h",operation,left_mode,right_mode,writes,address);
-            accelerated=FP_ARITH && (!dbl || ((left_mode==0 || left_mode==3) && (right_mode==0 || right_mode==3)));
-            if(answers!=(accelerated ? (dbl && operation>=0 ? 2 : 1) : 0))
+            if(answers!=(FP_ARITH ? (dbl && operation>=0 ? 2 : 1) : 0))
                 $fatal(1,"op %d D %b modes %d %d FPA answers %d",operation,dbl,left_mode,right_mode,answers);
             if(address!=='h310 || pc!==at+2 || cpu.nzvc!==(operation<0 ? 8 : 0) ||
                cpu.scratch[30]!==after_reg[0] || cpu.scratch[31]!==after_reg[1] ||
@@ -2612,6 +2619,33 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         end
     endtask
 
+    // A zero specifier means 0.5. Check both input positions against
+    // the expanded register encoding, then two successive LITNXT orders.
+    task short_double(input [5:0] literal, input integer position);
+        integer reads;
+        begin
+            reset=1; tick(); reset=0; reads=0;
+            ram[0]='h44440000;
+            ram[1]={8'h58,position==0 ? 8'h52 : {2'b0,literal},
+                         position==1 ? 8'h52 : {2'b0,literal},8'h61};
+            ram[2]=0; ram[3]=0;
+            cpu.scratch[26]=32'h4000+16*literal;
+            cpu.scratch[27]=0;
+            cpu.scratch[32]='1; cpu.scratch[33]='1;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error || memory_write)
+                    $fatal(1,"ADDD3 literal %h at %h",literal,address);
+                if(commit && cpu.fp_read) reads=reads+1;
+                tick();
+            end
+            if(address!=='h310 || pc!==10 || reads!=2 || cpu.nzvc!==0 ||
+               cpu.scratch[32]!==32'h4080+16*literal || cpu.scratch[33]!==0)
+                $fatal(1,"ADDD3 literal %h position %d result %h:%h",
+                       literal,position,cpu.scratch[33],cpu.scratch[32]);
+        end
+    endtask
+
     // Two NOPs put the next specifier in a different XB longword.
     task split_compare(input bit dbl, immediate);
         integer answers;
@@ -2632,7 +2666,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 tick();
             end
             if(address!=='h310 || pc!==11+(immediate ? (dbl ? 8 : 4) : 0) ||
-               cpu.nzvc!==8 || answers!=((!dbl || !immediate) && FP_ARITH))
+               cpu.nzvc!==8 || answers!=FP_ARITH)
                 $fatal(1,"split compare D %b immediate %b PC %h flags %h answers %d",dbl,immediate,pc,cpu.nzvc,answers);
         end
     endtask
@@ -2834,14 +2868,20 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     initial if(FP_ARITH) begin
         fp_memory_cases();
         mixed_arithmetic();
+        for(integer l=0;l<64;l++)
+            for(integer pos=0;pos<3;pos++) short_double(l[5:0],pos);
+        $display("PASS 192 FP750 D short literal combinations");
         for(integer op=0;op<4;op=op+1)
             for(integer left=0;left<13;left=left+1)
                 for(integer right=0;right<13;right=right+1) begin
-                    if(right!=1 && right!=2) floating_sources(0,left,right,op,1);
+                    if(right!=1 && right!=2) begin
+                        floating_sources(0,left,right,op,1);
+                        floating_sources(1,left,right,op,1);
+                    end
                     floating_sources(0,left,right,op);
                     floating_sources(1,left,right,op);
                 end
-        $display("PASS FP750 and CPU arithmetic across 1352 F/D source pairs and 572 F modify pairs");
+        $display("PASS FP750 and CPU arithmetic across 1352 F/D source pairs and 1144 F/D modify pairs");
         integer_cases();
         format_cases();
         compare_cases();

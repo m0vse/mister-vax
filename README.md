@@ -426,12 +426,20 @@ OS.DRED (pp.1114–1115,1119–1121) read immediate, register-deferred,
 PC-relative and displaced sources. D-format memory reads save the
 low longword in TEMP1 before MDR receives the high longword. The optional
 FP750 uses the OS.FRED and OS.MOD transfers in CMT098 pp.1091–1097,
-1102–1104 and 1114–1115 to send F operands before MDR is overwritten. CI checks
-all 169 pairs of 13 source modes for each of ADDF3, SUBF3, MULF3,
-DIVF3 and CMPF. The two-operand forms also exercise 11 writable
-modes with each source, including indexed and deferred addressing.
-D arithmetic still uses CPU microcode outside the accelerated register
-and register-deferred pairs.
+1102–1104 and 1114–1115 to send F operands before MDR is overwritten.
+For D arithmetic include OS.FIDRED and OS.FIDMOD on scans 1127–1131,
+the indirect and increment returns on 1124 and shared OS.QRED and
+OS.DMOD routines. Order 2 at 01B3 marks the following MBUS transfer
+as a short literal (MP01269 FPA15). It can also deliver the high
+longword of the preceding operand.
+
+CI checks all 169 source pairs for add, subtract, multiply, divide and
+compare in each precision. Two-operand arithmetic exercises 11 writable
+modes per source, including indexed and deferred addressing. The D
+tests check both writes, including nonzero low fraction bits. A further
+192 ADDD3 cases cover every short literal in either or both positions.
+The arithmetic controller still uses decoded operations in place of
+the unrecovered FP750 control PROMs.
 
 MPRCHM pp.855–859 and 875–876 route MFPR and MTPR through the
 shared SELECT.IPR subroutine. The tests read, replace and read back
@@ -984,7 +992,7 @@ pp.262–264, 291, 1114–1115, 1118–1119 and 1121. The CPU expands
 short literal zero to floating 0.5 (4000 in the first word) at 54B4
 and 54BD. CI checks all 64 short literals for each instruction
 with register destinations. This exercises the CPU shifter only.
-FP750 arithmetic and other addressing modes remain outstanding.
+See the FP750 section above for separate arithmetic coverage.
 CMT098's location index (pp.1401–1402) places MS.NOP at 0300
 (line 20914, p.506) and the FD entry at 03C0 (line 39205, p.964).
 Older local scans with NOP at 03C0 must be corrected before adding FD.

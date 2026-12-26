@@ -296,7 +296,7 @@ def init_rows():
                            bus=0x1a, lit=2, alp=0x364, but=4)
     # OS.FIDRED and OS.FIDMOD. Reuse the quad fetch routines with
     # the FPA orders enabled on both halves (scan pp.1127-1131).
-    for addr in (0x4e3, 0x4e4, 0x4ee):
+    for addr in (0x4e3, 0x4e4, 0x4e5, 0x4ee):
         program[addr] = add_parity((program[addr] & ((1<<78)-1)) | (1<<16))
     interface = {
         0x1b0: u(0x4f3, misc=8, msrc=18, spw=3, alp=0x47, data=0x198, size=3, fpa=1),
@@ -304,6 +304,14 @@ def init_rows():
         0x1b8: u(0x4e3, 0x25, misc=0, spw=3, rot=22, alp=0x3e4, data=0x198, size=3),
         0x1c8: u(0x4f7, 0x25, spw=3, rot=22, alp=0x3e4, data=0x198, size=3),
         0x4f7: u(0x4ee, 0x22, msrc=18, spw=3, alp=0x125, rot=22, size=3, bus=20, fpa=1),
+        0x1b3: u(1, 0x2f, misc=9, msrc=18, rot=22, alp=0x125, size=3, but=1, fpa=2),
+        0x1b2: u(0x4f4, misc=8, msrc=23, spw=2, rot=22, alp=0x124, data=4, size=3),
+        0x4f4: u(0x4f5, msrc=18, rot=22, alp=0x125, size=3, fpa=1),
+        0x4f5: u(0x4f6, 0x23, msrc=23, alp=0x24, data=0x1b4, size=2),
+        0x4f6: u(1, alp=0x364, size=3, but=1, fpa=1),
+        0x4f8: u(0x4f1, msrc=18, rot=22, alp=0x125, size=2, bus=16, fpa=1),
+        0x4f1: u(0x19e, 0x25, msrc=18, alp=0x24, data=0x1b0, size=3),
+        0x4f2: u(0x4f1, msrc=21, spw=2, rot=28, alp=0x3d0, size=2, data=0x198, bus=16),
         # FLOAT.MIC p.404. Write result words, then request CC_FPA.
         0x36d: u(0x140, msrc=18, alp=0x364, size=3, fpa=1, but=6),
         0x36e: u(0x1ed, 0x2e, lit=2, spw=2, size=3, data=0x188, bus=26, fpa=4),
@@ -330,6 +338,18 @@ def init_rows():
     for addr in (0xed,0xfd,0x1db):
         interface[addr] = u(0xf2, 0x2e, spw=1, data=0x189, size=3, fpa=4,
                             bus=26, lit=2, but=0x24)
+    # OS.FIDRED and OS.FIDMOD reuse OS.QRED address generation.
+    # Read clears FLAG0. Modify keeps it and checks write access.
+    for mode in (1,4,5,6,7,9,10,11,13):
+        base = program[0x170+mode] & ((1 << 78)-1)
+        if mode in (1,11,13):
+            base |= 1 << 16
+        interface[0x1b0+mode] = add_parity(base & ~(31 << 71))
+        target = {1:0x4ed, 9:0x4f8, 10:0x4f8, 11:0x4f2, 13:0x430}.get(mode,0x4f7)
+        modify = (base & ~0x3fff) | target
+        interface[0x1c0+mode] = add_parity(modify)
+    interface[0x1be] = u(0x4e4, 0x22, size=3, alp=0x364, bus=16)
+    interface[0x1ce] = u(0x4ee, 0x22, size=3, alp=0x364, bus=20)
     assert not program.keys() & interface.keys()
     program.update(interface)
     emit_rows(program)
