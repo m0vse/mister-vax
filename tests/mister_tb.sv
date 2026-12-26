@@ -185,6 +185,8 @@ module mister_tb;
     longint cycle=0;
     integer beats=0,delay_count=0,n=0;
     wire login=$test$plusargs("login");
+    wire autogen=$test$plusargs("vms552params");
+    reg quiet=0;
     wire installing=$test$plusargs("kit=");
     wire restore=$test$plusargs("restore");
     reg library_seen=0, optional_seen=0;
@@ -298,6 +300,7 @@ module mister_tb;
     wire auto_boot=$test$plusargs("auto");
     localparam B=$bits(BOOT)/8;
     localparam N=$bits(TEXT)/8;
+    reg [343:0] phase_message=0;
     reg [159:0] recent=0;
     reg banner=0;
     wire progress=$test$plusargs("progress");
@@ -343,7 +346,7 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>(installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>(autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -371,6 +374,7 @@ module mister_tb;
             end
         end
         if(dut.terminal.valid) begin
+            if(autogen) phase_message<={phase_message[335:0],dut.terminal.raw};
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
             if(net_test) begin
@@ -390,7 +394,9 @@ module mister_tb;
             end else if(dut.hps_io.mba_test) begin
                 if(n>=M || dut.terminal.raw!==MBA[8*(M-1-n)+:8])
                     $fatal(1,"MBA byte %d got %h expected %h",n,dut.terminal.raw,MBA[8*(M-1-n)+:8]);
-            end else if(n>=N+boot_length && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
+            end else if(n>=N+boot_length && dut.hps_io.loaded) begin
+                if(!quiet) $write("%c",dut.terminal.raw);
+            end
             else if(n>=N) begin
                 if(named ? (n>=N+NAMED_LEN ||
                             dut.terminal.raw!==named_text[8*(N+NAMED_LEN-1-n)+:8]) :
@@ -540,6 +546,63 @@ module mister_tb;
         end
     endtask
 `endif
+    // The VMS installer disables echo for account setup. Use unique
+    // disposable values only inside the nonpersistent disk overlay.
+    task automatic hidden_line(input string line);
+        reg [7:0] ch;
+        begin
+            repeat(30000) @(negedge clk);
+            for(integer i=0;i<=line.len();i++) begin
+                ch=i==line.len() ? 8'd13 : line[i];
+                rx=0; repeat(174) @(negedge clk);
+                for(integer j=0;j<8;j++) begin
+                    rx=ch[j]; repeat(174) @(negedge clk);
+                end
+                rx=1; repeat(8000) @(negedge clk);
+            end
+        end
+    endtask
+    task automatic run_autogen;
+        integer random_fd, bytes_read, baseline;
+        reg [79:0] token;
+        begin
+            repeat(30000) @(negedge clk);
+            command("NO",1);
+            random_fd=$fopen("/dev/urandom","rb");
+            if(!random_fd) $fatal(1,"missing random source");
+            quiet=1;
+            for(integer account=0;account<3;account++) begin
+                case(account)
+                    0: wait(recent[87:0]=="for SYSTEM:");
+                    1: wait(recent[95:0]=="for SYSTEST:");
+                    2: wait(recent[79:0]=="for FIELD:");
+                endcase
+                bytes_read=$fread(token,random_fd);
+                if(bytes_read!=10) $fatal(1,"short random read");
+                hidden_line($sformatf("%020X",token));
+                wait(recent[135:0]=="for verification:");
+                hidden_line($sformatf("%020X",token));
+                token=0;
+            end
+            $fclose(random_fd);
+            $display("PASS VMS standalone account prompts");
+            wait(recent[95:0]=="Keys? (Y/N):" || recent[87:0]=="kit? (Y/N):");
+            if(recent[87:0]=="kit? (Y/N):") begin
+                repeat(30000) @(negedge clk);
+                command("NO",1);
+                wait(recent[95:0]=="Keys? (Y/N):");
+            end
+            quiet=0;
+            repeat(30000) @(negedge clk);
+            command("NO",1);
+            wait(recent[127:0]=="Running AUTOGEN ");
+            wait(recent[119:0]=="SETPARAMS phase");
+            baseline=dut.hps_io.writes;
+            wait(phase_message=="SETPARAMS phase has successfully completed.");
+            if(dut.hps_io.writes<=baseline) $fatal(1,"SETPARAMS did not write system disk");
+            $display("PASS AUTOGEN SETPARAMS on the restored V5.5-2 disk");
+        end
+    endtask
     // VMS2055 on read-only CD. Never write either host file.
     task automatic install_cd;
         integer before_kit, before_verify, before_writes;
@@ -578,12 +641,14 @@ module mister_tb;
                 wait(recent[159:0]=="library files? (Y/N)");
                 if(dut.hps_io.kit_reads<=before_kit) $fatal(1,"no CD access after mount");
                 $display("PASS BI55-2 installer mounted DUA1 distribution CD");
-                if($test$plusargs("vms552files")) begin
+                if(autogen || $test$plusargs("vms552files")) begin
                     repeat(30000) @(negedge clk);
-                    command("YES",1);
+                    if($test$plusargs("vms552files")) command("YES",1);
+                    else command("NO",1);
                     wait(recent[159:0]=="ptional files? (Y/N)");
                     repeat(30000) @(negedge clk);
-                    command("YES",1);
+                    if($test$plusargs("vms552files")) command("YES",1);
+                    else command("NO",1);
                     wait(recent[159:0]=="ndows support? (Y/N)");
                     repeat(30000) @(negedge clk);
                     command("NO",1);
@@ -592,12 +657,17 @@ module mister_tb;
                     before_writes=dut.hps_io.writes;
                     before_kit=dut.hps_io.kit_reads;
                     command("YES",1);
-                    wait(recent[159:0]=="library save set ...");
-                    wait(recent[159:0]=="ptional save set ...");
+                    if($test$plusargs("vms552files")) begin
+                        wait(recent[159:0]=="library save set ...");
+                        wait(recent[159:0]=="ptional save set ...");
+                    end
                     wait(recent[159:0]=="luster member? (Y/N)");
-                    if(dut.hps_io.kit_reads<=before_kit || dut.hps_io.writes<=before_writes)
-                        $fatal(1,"missing VMS saveset transfers");
-                    $display("PASS VMS library and optional files through cluster question");
+                    if($test$plusargs("vms552files")) begin
+                        if(dut.hps_io.kit_reads<=before_kit || dut.hps_io.writes<=before_writes)
+                            $fatal(1,"missing VMS saveset transfers");
+                        $display("PASS VMS library and optional files through cluster question");
+                    end
+                    if(autogen) run_autogen();
                 end
             end
         end
@@ -644,8 +714,8 @@ module mister_tb;
     endtask
     initial begin
         @(negedge clk);
-        if($test$plusargs("vms552files") && (!dut.hps_io.cdkit || dut.hps_io.bootcd))
-            $fatal(1,"vms552files requires a restored +cdkit DUA0 boot");
+        if((autogen || $test$plusargs("vms552files")) && (!dut.hps_io.cdkit || dut.hps_io.bootcd))
+            $fatal(1,"vms552params/vms552files requires a restored +cdkit DUA0 boot");
         if(dut.hps_io.bootcd && !dut.hps_io.cdkit) $fatal(1,"bootcd needs cdkit");
         if(dut.hps_io.cdkit && (!installing || !direct || restore || dut.hps_io.iso))
             $fatal(1,"cdkit needs +direct +kit and excludes +iso and +restore");

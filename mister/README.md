@@ -240,8 +240,16 @@ prompts, accepts the system volume label and checks for CD reads
 after selecting DUA1 and confirming the mount. Add `+vms552files` to
 the second command to select VMS library and optional files, decline
 DECwindows, confirm the choices and wait for both restores and the
-cluster question. Neither run configures a cluster or creates accounts. These optional runs require user-supplied media and are separate
-from the public synthetic CI tests.
+cluster question.
+
+Add `+vms552params` to the second command for a standalone installation
+through AUTOGEN SETPARAMS. This selects the base system by default.
+Combine it with `+vms552files` to include the library and optional files.
+The test declines cluster membership and license registration. It uses
+random temporary account values in the disposable overlay, suppresses
+serial logging during account setup and checks for disk writes and the
+SETPARAMS completion message. It does not save a bootable disk. These
+optional runs require local media and are separate from public CI.
 
 ### Panel settings
 
