@@ -35,7 +35,7 @@ module ka750_fp_sequencer(
         .cpu_wr_sll(cpu_wr_sll), .ustart(ustart),
         .opcode_addr(opcode_addr), .opcode_enable(opcode_enable));
 
-    // E19 byte 3 bits 4:1 feed FPA20. E36 clocks independently
+    // E19 byte 3 bits 4:1 feed FPA20. E56 clocks independently
     // through E54/E59. D5:D0 are WBUS OPERAND L, FLOATING OPERAND L,
     // DIV H, IR04 H, IR02 H, IR01 H.
     ka750_fp_clock timing(

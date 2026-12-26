@@ -5,7 +5,7 @@ module ka750_fp_sign(
     input wire [7:0] mbus_exp_l,
     input wire latched_mbus15_l, sll,
     input wire [15:7] wbus,
-    input wire [5:0] opcode, // physical E36 outputs
+    input wire [5:0] opcode, // physical E56 outputs
     input wire [5:0] sign_control, // E23 D5:0
     input wire csbus63, nsbus63, fs, fda_gen_and_ageb, wr_dis_dirty0_l,
     input wire [3:1] sign_data,
@@ -20,7 +20,7 @@ module ka750_fp_sign(
     always @(posedge clk)
         if (b_fall && sync_phase1) mbus_zero <= (&mbus_exp_l) && !sll;
     wire mbus_sign = !latched_mbus15_l && !sll;
-    // E55/E65. E36 D5 is WBUS OPERAND L.
+    // E55/E65. E56 D5 is WBUS OPERAND L.
     wire wbus_zero = !(|wbus[14:7]) && !opcode[5];
 
     // E41/E46 and E69. D10 is open on sheet 16. Model its TTL input as high.

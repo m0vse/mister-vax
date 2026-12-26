@@ -229,8 +229,29 @@ appears open on FPA16 and is modelled as TTL high pending confirmation.
 
 `ka750_fp_control` accepts the ten 512×8 control ROMs as an 80-bit
 word in physical pin order. Byte zero is E15 and bit zero is D0.
-The other PROM inputs are E32 D5:0, E36 D5:0, E37 D7:0 and E41 D3:1.
+The other PROM inputs are E32 D5:0, E56 D5:0, E37 D7:0 and E41 D3:1.
 The caller supplies the B and M clock edges and synchronized phase.
 Diagnostic control-store disable and the remaining arithmetic datapath
 are outstanding. No original FP750 PROM data has been verified.
 The MiSTer still reports the accelerator absent.
+
+For raw programmer reads of the fourteen control and sign PROMs, use
+`python3 tools/fp750_proms.py build/l0001-chips build/l0001`. Keep
+private files under `build/`. Name each file by socket (for example
+`E15.bin`), with one byte per address in ascending order and D0 at
+bit zero. Use physical levels, including active-low signals. The loader
+checks lengths and assembles five hex files. It cannot verify provenance
+or detect a swapped chip of the same size.
+
+| Function | Sockets in order | DEC parts (MP01269 PDF p.10) | Bytes per socket |
+| --- | --- | --- | --- |
+| Store bytes 0–9 | E15 E16 E17 E19 E20 E22 E23 E21 E18 E24 | 23-043D2-00 through 23-052D2-00 | 512 |
+| Opcode | E56 | 23-053D2-00 | 512 |
+| IRD | E32 | 23-074B1-00 | 256 |
+| Branch | E37 | 23-328A1-00 | 32 |
+| Sign | E41 | 23-626A2-00 | 256 |
+
+The packed-image test uses synthetic socket files to fetch INIT at
+03F, dispatch through E32, load a sign via E41, branch using E37 and
+check every byte of the destination control word. This covers the
+control subset only. Other L0001 PROMs are outside this loader.

@@ -24,7 +24,7 @@ module ka750_fp_interface(
     // E28 74S64 followed by E33. A stalled FP read blocks dispatch.
     assign ustart = !mseq_init_l || cpufpa[3] ||
                     (ird1 && utrap_l && (fpa_stall_l || order_l[4]));
-    // E31 74S157 selects only A2:0. E54/E59 qualify the E36 opcode
+    // E31 74S157 selects only A2:0. E54/E59 qualify the E56 opcode
     // ROM clock. Supply the enable separately for use at the B phase.
     assign opcode_addr = {cpufpa[3], xbuf[7:3], cpufpa[3] ? cpufpa[2:0] : xbuf[2:0]};
     assign opcode_enable = ustart && m_clk_enable;

@@ -190,6 +190,9 @@ fp-test:
 	vvp build/fp_seq
 	iverilog -g2012 -s fp_control_tb -o build/fp_control rtl/ka750/ka750_fp*.v tests/fp_control_tb.sv
 	vvp build/fp_control
+	python3 tests/fp_prom_image.py build/fp-test/chips
+	python3 tools/fp750_proms.py build/fp-test/chips build/fp-test
+	cd build/fp-test && vvp ../fp_control +prom
 
 lint:
 	verilator --lint-only --top-module ka750_fp_control rtl/ka750/ka750_fp*.v

@@ -33,9 +33,43 @@ module fp_control_tb;
                 $fatal(1,"branch %h got %h want %h",selector,store_addr,want);
         end
     endtask
+    reg [79:0] rom[0:511];
+    reg [5:0] op[0:511],ird[0:255];
+    reg [7:0] branches[0:31];
+    reg [3:0] signs[0:255];
+    task fetch(input [8:0] want);
+        begin
+            #1;
+            opcode_data=op[opcode_addr];
+            ird_l=ird[ird_addr];
+            butctrl=branches[butctrl_addr];
+            sign_data=signs[sign_addr][3:1];
+            #1;
+            if(store_addr!==want) $fatal(1,"ROM fetch %h expected %h",store_addr,want);
+            store_data=rom[store_addr];
+            tick();
+        end
+    endtask
     integer i,j;
     initial begin
         m_clk_l_rise=1; tick(); m_clk_l_rise=0;
+        if($test$plusargs("prom")) begin
+            $readmemh("fp_store.hex",rom);
+            $readmemh("fp_opcode.hex",op);
+            $readmemh("fp_ird.hex",ird);
+            $readmemh("fp_butctrl.hex",branches);
+            $readmemh("fp_sign.hex",signs);
+            b_fall=1;
+            fetch(9'h03f);
+            mseq_init_l=1; #1; butctrl=branches[butctrl_addr]; #1;
+            if(store_addr!==9'h120 || opcode!==5) $fatal(1,"initial word %h opcode %h addr %h ctrl %h",uword,opcode,store_addr,butctrl);
+            ird1=1; fetch(9'h1d5);
+            ird1=0; fetch(9'h100);
+            fetch(9'h091);
+            if(uword!==80'h19181716151413121110) $fatal(1,"socket order");
+            $display("PASS FP750 packed socket reads through INIT, IRD, sign and branch");
+            $finish;
+        end
         b_fall=1; tick(); mseq_init_l=1;
         // The MBUS latch precedes the sign register by one B edge.
         for(i=0;i<512;i=i+1) begin
@@ -57,7 +91,7 @@ module fp_control_tb;
         if(exa_eq_z!==0 || signx!==1) $fatal(1,"phase hold");
         sync_phase1=1; tick(); tick();
         if(res_op!==1) $fatal(1,"negative zero");
-        // E36 WBUS inhibit, then non-floating operand. Sign register
+        // E56 WBUS inhibit, then non-floating operand. Sign register
         // updates happen on the cycle following the new opcode.
         wbus=9'h100; opcode_data=6'h20; ird1=1; tick(); ird1=0; tick();
         if(!exa_eq_z || exb_eq_z!==0) $fatal(1,"WBUS inhibit");

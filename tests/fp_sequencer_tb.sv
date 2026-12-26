@@ -117,7 +117,7 @@ module fp_sequencer_tb;
                 end
             end
         end
-        if(opcode!==6'h1b) $fatal(1,"E36 opcode update");
+        if(opcode!==6'h1b) $fatal(1,"E56 opcode update");
         // Return to FPCLK=1, no override. Check a real stalled data
         // cycle, a normal data cycle and a disabled NOP on the same bus.
         butctrl=8'h48;
@@ -129,7 +129,7 @@ module fp_sequencer_tb;
         store_data=80'h0200a03f; tick(0,1); address(15);
         ird1=1; opcode_data=6'h33; mem_stall=1;
         tick(0,1);
-        if(opcode!==6'h33 || uword!==80'h0200a030) $fatal(1,"E36 independent enable");
+        if(opcode!==6'h33 || uword!==80'h0200a030) $fatal(1,"E56 independent enable");
         mem_stall=0; tick(0,1);
         if(uword!==store_data) $fatal(1,"M start");
         $display("PASS FPA17-19 ROM timing, NEXT, IRD, CPU entry, stall, E38 and branch sources");
