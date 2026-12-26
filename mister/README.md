@@ -310,7 +310,10 @@ and the original operand routines. Tests include both halves of D
 writeback and consecutive D/F/D instructions sharing a memory
 destination. A separate bench checks 4,096 add/subtract cases against
 exact 313-bit integer sums, covering all nonzero exponent gaps and
-clock stalls. The default MiSTer build leaves the accelerator disabled.
+clock stalls. The integer conversion bench checks 10,240 F/D inputs
+across all exponents and 6,912 signed byte, word and longword inputs.
+It stalls the accelerator clock and checks both halves of D results.
+The default MiSTer build leaves the accelerator disabled.
 
 ### Experimental arithmetic build
 
