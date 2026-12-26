@@ -1401,6 +1401,28 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"indexed %h uPC %h PC %h R4 %h R5 %h R6 %h R7 %h",op,address,pc,cpu.scratch[28],cpu.scratch[29],cpu.scratch[30],cpu.scratch[31]);
         end
     endtask
+    // PATCH.EXE 16D10. CMPZV #0,#8,table[R0],values[R1].
+    // OS.VADD scales by one, OS.RED by four. Both use long PC displacements.
+    task patch_cmp(input bit sign_extend, input [31:0] rhs, input [3:0] flags);
+        begin
+            reset=1;tick();reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]=sign_extend ? 'h400800ec : 'h400800ed;
+            ram[2]='h000073ef;
+            ram[3]='hadef4100;
+            ram[32]='hab123456;ram[50]=rhs;
+            cpu.scratch[24]=3;cpu.scratch[25]=2;
+            enter('h81e);tick();enter('h817);
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present || memory_write===1 && memory_request)
+                    $fatal(1,"PATCH CMP PC %h IR %h uPC %h",pc,cpu.ir,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==21 || cpu.nzvc!==flags || cpu.scratch[24]!==3 || cpu.scratch[25]!==2)
+                $fatal(1,"PATCH CMP PC %h field %h cc %h expected %h",pc,cpu.scratch[2],cpu.nzvc,flags);
+        end
+    endtask
     task patch_ashl(input bit second);
         begin
             reset=1; tick(); reset=0;
@@ -3168,6 +3190,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         indexed_result('h79,1,12);           // ASHQ
         indexed_result('h7a,4,32'h369c0007); // EMUL
         indexed_result('h3d,2,3);            // ACBW
+        patch_cmp(0,'hab,4);
+        patch_cmp(0,'hac,9);
+        patch_cmp(1,'hffffffab,4);
+        patch_cmp(1,'hab,8);
         patch_ashl(0); patch_ashl(1);
         stacked_psl();
         read_psl('hae); read_psl('h51); read_psl('h61); read_psl('h7e);
