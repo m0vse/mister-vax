@@ -421,7 +421,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
                                (address_op && (address_mode || mode_offset==13)) ||
-                               (((stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || stream[7:1]==7'h06 || stream[7:0]==8'hda || case_opcode(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
+                               (((stream[7:0]==8'h78 || stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || stream[7:1]==7'h06 || stream[7:0]==8'hda || case_opcode(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                (stream[7:0]==8'hdd && mode_offset==13) ||
@@ -453,7 +453,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                  mode_offset==6 || ((mode_offset==1 || mode_offset==8) && stream[3:0]!=15) ||
                                  (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
                                  (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)))
-                             || (ashl && (ird_count==1 || mov_source)) || (zero_field && (ird_count==0 ? mov_source || mode_offset==13 :
+                             || (ashl && (ird_count==1 || mov_source || mode_offset==13)) || (zero_field && (ird_count==0 ? mov_source || mode_offset==13 :
                                      bit_base)) ||
                              ((remove_interlocked || remque) && (ird_count==1 || mov_dest || mode_offset==13)) ||
                              ((procedure_call || insert_interlocked || insque) && (ird_count==1 || address_mode || mode_offset==13)) || pushl || low_branch || test_op ||

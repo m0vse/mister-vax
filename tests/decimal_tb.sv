@@ -1340,6 +1340,33 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end
         end
     endtask
+    task patch_ashl(input bit second);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            // CLRL R0, ASHL byte_table[R6],long_table[R0],R1.
+            // Both table bases are long PC-relative displacements.
+            // PATCH.EXE at 16DD0 clears R0. Repeat with INCL to
+            // check that the second index scales by four, the first by one.
+            ram[1]=second ? 'h467850d6 : 'h467850d4;
+            ram[2]={24'd87,8'hef};
+            ram[3]='hb5ef4000;
+            ram[4]={8'h51,24'b0};
+            ram[26]='h00020000;
+            ram[5]=0;
+            ram[50]=3; ram[61]=5;
+            cpu.scratch[30]=6;cpu.scratch[24]=10;
+            enter('h81e);tick();enter('h817);
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"PATCH ASHL PC %h IR %h uPC %h",pc,cpu.ir,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==22 || cpu.scratch[25]!==(second ? 20 : 12) || cpu.nzvc!==0)
+                $fatal(1,"PATCH ASHL PC %h result %h cc %h",pc,cpu.scratch[25],cpu.nzvc);
+        end
+    endtask
     // VMS V4.6 at 8000AE52. Save the old stack top, replace its
     // original slot with the PSL, then change only the saved IPL.
     task stacked_psl;
@@ -3008,6 +3035,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         status_modes('hdf,2,352,0,0);
         status_modes('hff,4,350,0,0);
         status_modes('h42,1,'h61,372,372);
+        patch_ashl(0); patch_ashl(1);
         stacked_psl();
         read_psl('hae); read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
