@@ -440,7 +440,13 @@ alone. A memory second operand uses successive MBUS transfers.
 
 The CPU interface shares one set of eight fraction slices, the carry
 chain and a rounder. Add/subtract aligns the smaller operand with eight
-extra bits and tracks discarded bits for a borrow. Divide uses restoring
+extra bits and tracks discarded bits for a borrow. Right alignment
+follows the four DC637 lanes on FPA03 (MP01269, scan 14). E98,
+E83, E89 and E105 each receive every fourth CSBUS bit. The high
+four shift bits select a multiple of four, then S1 and S0 select the
+fine position. All exponent gaps take one enabled alignment clock.
+The internal logic and combined sticky result are inferred. The
+standalone test checks each input bit at all 256 gaps. Divide uses restoring
 subtraction with 25 or 57 quotient bits including the rounding bit.
 These are functional controls. Original PROM sequencing and timing
 remain unknown. FPAWAIT holds writeback until the answer is valid.
@@ -541,8 +547,9 @@ E69 D10 and E142 D03 appear open and are modelled as TTL high.
 `ka750_fp_control` accepts the ten 512×8 control ROMs as an 80-bit
 word in physical pin order. Byte zero is E15 and bit zero is D0.
 The caller supplies the B edge, M enable and synchronized phase.
-The coarse shifter, general rounding and fraction register controls
-remain incomplete. The DC641 exponent ALU, DC642 quick aligner and
+Left shifts, general rounding and fraction register controls remain
+incomplete. The PROM-level bench still accepts external ABUS and sticky
+pins while the arithmetic path implements right alignment. The DC641 exponent ALU, DC642 quick aligner and
 DC643 condition-code logic remain at their pin boundaries. FPA18 E13 disables the ten PROM
 outputs while the clocked addresses continue to update. The simulation
 assumes high TTL inputs when undriven, without an external fixture. No original FP750 PROM data

@@ -20,6 +20,9 @@ module ka750_fp_add(
     localparam IDLE=0, ALIGN=1, SUM=2, NORMALIZE=3, DONE=4, FIX=5, SIGN=6;
     reg [2:0] state;
     reg [7:0] gap;
+    wire [63:0] aligned;
+    wire discarded;
+    ka750_fp_coarse shifter(.csbus(small_frac),.gap(gap),.aligned(aligned),.sticky(discarded));
     reg [63:0] magnitude;
     wire [7:0] ea=first[14:7], eb=second[14:7];
     // Shift the binary point to exponent 192, keeping the last
@@ -93,19 +96,9 @@ module ka750_fp_add(
                     // Eight extra bits retain the rounding position.
                     // A discarded nonzero tail borrows one bit when
                     // subtracting. Never round the operand separately.
-                    if(gap>=64) begin
-                        sticky<=|small_frac;
-                        small_frac<=0;
-                        state<=SUM;
-                    end else if(gap>=8) begin
-                        sticky<=sticky || |small_frac[7:0];
-                        small_frac<=small_frac>>8;
-                        gap<=gap-8'd8;
-                    end else begin
-                        sticky<=sticky || |(small_frac[7:0] & ((8'd1<<gap[2:0])-1'b1));
-                        small_frac<=small_frac>>gap[2:0];
-                        state<=SUM;
-                    end
+                    sticky<=discarded;
+                    small_frac<=aligned;
+                    state<=SUM;
                 end
                 SUM: begin
                     magnitude<=fov ? {1'b1,fpbus[63:1]} : fpbus;

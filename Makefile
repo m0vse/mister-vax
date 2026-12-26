@@ -196,6 +196,8 @@ fp-test:
 	vvp build/fp_carry
 	iverilog -g2012 -s fp_fraction_tb -o build/fp_fraction rtl/ka750/ka750_fp_fraction.v rtl/ka750/ka750_fp_carry.v tests/fp_fraction_tb.sv
 	vvp build/fp_fraction
+	iverilog -g2012 -s fp_coarse_tb -o build/fp_coarse rtl/ka750/ka750_fp_coarse.v tests/fp_coarse_tb.sv
+	vvp build/fp_coarse
 	iverilog -g2012 -s fp_add_tb -o build/fp_add rtl/ka750/ka750_fp*.v tests/fp_add_tb.sv
 	vvp build/fp_add
 	iverilog -g2012 -s fp_muldiv_tb -o build/fp_muldiv rtl/ka750/ka750_fp*.v tests/fp_muldiv_tb.sv
