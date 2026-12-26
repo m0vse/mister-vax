@@ -160,6 +160,27 @@ module mister_tb;
     localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
     localparam TEXT={PROMPT,"D/P 200 5507D0",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
                      "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>"};
+    // ADDD3 R2,R4,R6 / SUBD2 R4,R6 / MULF2 R4,R6 / DIVF2 R4,R6 / HALT.
+    // R2:R3 starts four D ulps above 1, R4:R5 is 2. The F instructions
+    // must leave R7 intact. Check every accepted result, including R7.
+    wire fp_test=$test$plusargs("fp");
+    localparam FP_TEXT={PROMPT,"D/G 2 4080",CRLF,">>>","D/G 3 40000",CRLF,">>>",
+        "D/G 4 4100",CRLF,">>>","D/G 5 0",CRLF,">>>",
+        "D/P 200 56545261",CRLF,">>>","D/P 204 44565462",CRLF,">>>",
+        "D/P 208 54465654",CRLF,">>>","D/P 20C 56",CRLF,">>>",
+        "S 200",CRLF,CRLF,"0000020E  06",CRLF,">>>",
+        "E/G 6",CRLF,"      G      00000006      00004080",CRLF,">>>",
+        "E/G 7",CRLF,"      G      00000007      00040000",CRLF,">>>"};
+    localparam FP_LEN=$bits(FP_TEXT)/8;
+    localparam [191:0] FP_WORDS={32'h4140,32'h20000,32'h4080,32'h40000,32'h4100,32'h4080};
+    integer fp_reads=0;
+    always @(posedge clk) begin
+        if(fp_test && dut.machine.cpu.fp_read && dut.machine.cpu.commit) begin
+            if(fp_reads>=6 || dut.machine.cpu.wbus!==FP_WORDS[32*(5-fp_reads)+:32])
+                $fatal(1,"FP750 WBUS word %d got %h",fp_reads,dut.machine.cpu.wbus);
+            fp_reads<=fp_reads+1;
+        end
+    end
     localparam MBA={PROMPT,"D/P F28004 1",CRLF,">>>","D/P F28400 11",CRLF,">>>",
         "D/P F28800 80000002",CRLF,">>>","D/P F2800C 0",CRLF,">>>",
         "D/P F28010 FE00",CRLF,">>>","D/P F28400 39",CRLF,">>>",
@@ -207,7 +228,10 @@ module mister_tb;
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(dut.hps_io.mba_test) begin
+            if(fp_test) begin
+                if(n>=FP_LEN || dut.terminal.raw!==FP_TEXT[8*(FP_LEN-1-n)+:8])
+                    $fatal(1,"FP serial byte %d got %h expected %h",n,dut.terminal.raw,FP_TEXT[8*(FP_LEN-1-n)+:8]);
+            end else if(dut.hps_io.mba_test) begin
                 if(n>=M || dut.terminal.raw!==MBA[8*(M-1-n)+:8])
                     $fatal(1,"MBA byte %d got %h expected %h",n,dut.terminal.raw,MBA[8*(M-1-n)+:8]);
             end else if(n>=N+boot_length && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
@@ -329,6 +353,22 @@ module mister_tb;
             if(n!=M || dut.hps_io.sectors!=1 || ram[128][31:0]!==32'h5509d0)
                 $fatal(1,"DBA0 DMA execution");
             $display("PASS DBA0 RM80 sector through RH750 map, DDR and console START");
+            $finish;
+        end
+        if(fp_test) begin
+            command("D/G 2 4080",5);
+            command("D/G 3 40000",5);
+            command("D/G 4 4100",5);
+            command("D/G 5 0",5);
+            command("D/P 200 56545261",5);
+            command("D/P 204 44565462",5);
+            command("D/P 208 54465654",5);
+            command("D/P 20C 56",5);
+            command("S 200",21);
+            command("E/G 6",42);
+            command("E/G 7",42);
+            if(n!=FP_LEN || fp_reads!=6) $fatal(1,"FP console execution, reads %d",fp_reads);
+            $display("PASS MiSTer FP750 ADDD3 SUBD2 MULF2 DIVF2 via serial console, DDR and HALT");
             $finish;
         end
         command("D/P 200 5507D0",5);

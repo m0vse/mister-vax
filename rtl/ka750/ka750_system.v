@@ -5,7 +5,8 @@
 `define KA750_IMAGE ""
 `endif
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
-    parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50) (
+    parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50,
+    parameter WITH_FP_ARITH=0) (
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
@@ -133,7 +134,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         end else if(mba_irq) br5_request<=10'h150;
         else if((init_irq || ring_irq) && |uda_vector) br5_request<={1'b1,uda_vector};
     end
-    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US)) cpu(
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US),
+                   .WITH_FP_MULF(WITH_FP_ARITH), .WITH_FP_MULD(WITH_FP_ARITH),
+                   .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH)) cpu(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),

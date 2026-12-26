@@ -18,6 +18,13 @@ cp mister/*.sv "$out/"
 python3 mister/font.py "$out/glyph.hex"
 python3 mister/panel.py "$out/panel.hex"
 python3 tools/cmt098.py --board "$2" >"$out/store.hex"
+case "${KA750_FP_ARITH:-0}" in
+    0) ;;
+    1) python3 tools/check_fp_store.py "$out/store.hex"
+       echo >>"$out/VAX750.qsf"
+       echo 'set_global_assignment -name VERILOG_MACRO "KA750_FP_ARITH=1"' >>"$out/VAX750.qsf" ;;
+    *) echo 'KA750_FP_ARITH must be 0 or 1' >&2; exit 2 ;;
+esac
 python3 tools/split_store.py "$out/store.hex"
 python3 - "$out" "$3" <<'PY'
 import hashlib,sys

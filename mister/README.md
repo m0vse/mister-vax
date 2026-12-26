@@ -293,7 +293,47 @@ and the original operand routines. Tests include both halves of D
 writeback and consecutive D/F/D instructions sharing a memory
 destination. A separate bench checks 4,096 add/subtract cases against
 exact 313-bit integer sums, covering all nonzero exponent gaps and
-clock stalls. The accelerator stays off in the MiSTer build.
+clock stalls. The default MiSTer build leaves the accelerator disabled.
+
+### Experimental arithmetic build
+
+Use the same private inputs as the normal board build, including the
+FLOAT.MIC interface and OS.FIDRED / OS.FIDMOD words. The preparation
+script checks the relevant bus orders and waits before enabling the
+arithmetic paths. It leaves the console's FPA presence and ACCS
+reporting unchanged because this subset cannot run the full FP750
+diagnostic.
+
+```sh
+make mister-test
+dir=$(KA750_FP_ARITH=1 sh mister/prepare.sh build/template build/board.rows "$DD_ROM")
+(cd "$dir" && ../board-test/run-fp +fp)
+(cd "$dir" && quartus_sh --flow compile VAX750)
+```
+
+To repeat the board test at the halted console, enter the commands
+below. They overwrite R2–R7 and physical addresses 200–20F (hex).
+Use a fresh session before booting an operating system.
+
+```text
+D/G 2 4080
+D/G 3 40000
+D/G 4 4100
+D/G 5 0
+D/P 200 56545261
+D/P 204 44565462
+D/P 208 54465654
+D/P 20C 56
+S 200
+E/G 6
+E/G 7
+```
+
+The program executes ADDD3, SUBD2, MULF2, DIVF2 and HALT. Expect
+`0000020E  06`, R6 = `00004080` and R7 = `00040000`. Only the RTL
+test can also check the six transfers from the accelerator. Matching
+console output alone cannot distinguish hardware acceleration from
+the CPU microcode routines.
 
 The tests use synthetic PROM contents. They check the seven 8×8
 multipliers and 64-bit partial product register, BBUS selection, short

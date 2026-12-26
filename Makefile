@@ -242,6 +242,13 @@ synth:
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine -chparam WITH_FP_MULF 1 -chparam WITH_FP_ADD 1 -chparam WITH_FP_DIV 1; synth -top ka750_engine -run begin:fine; check -assert; stat'
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_system; synth -top ka750_system -run begin:fine; check -assert; stat'
 
+define build_board
+	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
+	verilator --binary $(1) --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
+	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
+	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/$(2)
+endef
+
 # Use the same emu ports as the board project. No DEC media in CI.
 .PHONY: mister-test
 mister-test: build/synthetic.rows
@@ -260,12 +267,12 @@ mister-test: build/synthetic.rows
 	iverilog -g2012 -s paper_tb -o build/board-test/paper mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v tests/paper_tb.sv
 	cd build/board-test && vvp paper
 	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i else 0x005507d04444))' > build/board-test/dd.hex
-	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
-	verilator --binary --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
-	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
-	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
+	$(call build_board,,run-board)
 	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto && ./run-board +reboot
 	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +mba && ./run-board +warm && ./run-board +rh && ./run-board +rb
+	python3 tools/check_fp_store.py build/board-test/store.hex
+	$(call build_board,-DKA750_FP_ARITH=1,run-fp)
+	cd build/board-test && ./run-fp +fp && ./run-fp +flags && ./run-fp +mba
 
 .PHONY: panel-preview
 panel-preview:
