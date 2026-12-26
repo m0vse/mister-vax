@@ -290,8 +290,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire narrow = is_narrow(ir);
     wire signed_widen = is_widen(ir);
     wire convert = signed_widen || ir[7:1] == 7'h4d || ir == 8'h3c;
-    wire direct_source = mode_offset == 0 ? stream[11:8] != 15 :
-                         mode_offset == 2 || mode_offset == 3;
     wire stack_mask = ir[7:1] == 7'h5d;
     function automatic acb_op(input [7:0] opcode);
         acb_op = opcode==8'h9d || opcode==8'h3d || opcode==8'hf1;
@@ -428,7 +426,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                (stream[7:0]==8'hdd && mode_offset==13) ||
                                ((stream[7:0]==8'h9c || stream[7:0]==8'h58) && mov_source) ||
-                               (stream[7:0]==8'hdb && direct_source) ||
+                               (stream[7:0]==8'hdb && (mov_source || mode_offset==13)) ||
                                ((bit_opcode(stream[7:0]) || stream[7:1]==7'h1d) && (mov_source || mode_offset==13)) ||
                                ((stream[7:1]==7'h17 || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:0]==8'h0a || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:1]==7'h1a || stream[7:1]==7'h04 || stream[7:2]==6'h08 || stream[7:1]==7'h12 || stream[7:1] == 7'h13 || stream[7:1]==7'h7c || stream[7:1]==7'h1b || stream[7:1] == 7'h15 || stream[7:1] == 7'h1c || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5c || stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
@@ -536,10 +534,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // VFIELD.MIC pp.438–445 uses OS.WRT1 for the
                       // longword destination, including (SP) at 148.
                       (find_bit || extract_field) && but_code==6 ? write1_mode || mode_offset==1 :
-                      !((convert || mfpr) && but_code == 6) || write1_mode ||
-                      (convert && (mov_dest || mode_offset==13)) ||
-                      // MPRCHM p.884 calls OS.WRT1 (pp.1110–1111).
-                      (mfpr && mode_offset==1);
+                      // CMT098 MPRCHM.MIC pp.870,879. MFPR takes a
+                      // longword register number and calls OS.WRT1 for dst.
+                      !((convert || mfpr) && but_code == 6) || mov_dest || mode_offset==13;
     wire use_q = (compare_field || case_op) ? 1'b0 : compare ? osr[7:4]!=5 : (ir[0] && !sbwc) || memory_result || (adawi && word[24:20]==5'h1b);
     wire [10:0] math_target = ir[4:1]==6 ? (three_memory ? 11'h08f : use_q ? 11'h279 : 11'h277) :
                                       bit_modify ? (three_memory ? (ir[1] ? 11'h0cf : 11'h0af) :

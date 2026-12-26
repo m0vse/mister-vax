@@ -1307,21 +1307,37 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     // OS.WRT1. R1 holds the base and R2 the index. Every case targets
     // byte 380, optionally through the pointer at 360.
-    task psl_modes(input [7:0] spec, input integer extra, arg, base, after_base);
+    task status_modes(input [7:0] spec, input integer extra, arg, base, after_base);
+        reg [63:0] code;
+        reg [31:0] displacement;
         begin
-            reset=1;tick();reset=0;
-            for(i=0;i<128;i=i+1) ram[i]=0;
-            ram[0]='h44440000;
-            ram[1]={arg[15:0],spec,8'hdc};
-            ram[2]={16'b0,arg[31:16]};
-            ram[90]=380;
-            cpu.scratch[38]=384; cpu.scratch[25]=base; cpu.scratch[26]=2;
-            enter('h81e);tick();enter('h817);
-            cpu.status.interrupt_stack=1;cpu.status.ipl=21;cpu.nzvc=9;
-            for(n=0;n<100 && address!=='h310 && !unsupported && !parity_error && cpu.present;n=n+1) tick();
-            if(address!=='h310 || pc!==8+extra || cpu.nzvc!==9 || ram[95]!=='h04150009 ||
-               ram[90]!==380 || cpu.scratch[25]!==after_base)
-                $fatal(1,"MOVPSL destination %h at %h pc %h va %h r1 %h memory %h",spec,address,pc,cpu.va,cpu.scratch[25],ram[95]);
+            // MOVPSL dst, MFPR src,R3 (src contains #IPL), MFPR #IPL,dst.
+            for(integer form=0;form<3;form++) begin
+                reset=1; tick(); reset=0;
+                for(i=0;i<128;i=i+1) ram[i]=0;
+                displacement=arg;
+                if(form==2 && spec[3:0]==15 && spec[7:4]>=10)
+                    displacement=arg-1; // Extra byte before PC-relative dst.
+                case(form)
+                    0: code={16'b0,displacement,spec,8'hdc};
+                    1: code={16'b0,displacement,spec,8'hdb} | (64'h53 << (16+8*extra));
+                    default: code={8'b0,displacement,spec,8'h12,8'hdb};
+                endcase
+                ram[0]='h44440000;
+                {ram[2],ram[1]}=code;
+                ram[90]=380;
+                ram[95]=form==1 ? 18 : 0;
+                cpu.scratch[38]=384; cpu.scratch[25]=base; cpu.scratch[26]=2;
+                cpu.scratch[27]=0;
+                enter('h81e);tick();enter('h817);
+                cpu.status.interrupt_stack=1;cpu.status.ipl=21;cpu.nzvc=9;
+                for(n=0;n<120 && address!=='h310 && !unsupported && !parity_error && cpu.present;n=n+1) tick();
+                if(address!=='h310 || pc!==8+extra+(form==0 ? 0 : 1) || cpu.nzvc!==(form==0 ? 9 : 1) ||
+                   ram[95]!==(form==0 ? 'h04150009 : form==1 ? 18 : 21) ||
+                   cpu.scratch[27]!==(form==1 ? 21 : 0) || ram[90]!==380 || cpu.scratch[25]!==after_base)
+                    $fatal(1,"status form %d spec %h at %h pc %h va %h r1 %h ram %h r3 %h cc %h",
+                           form,spec,address,pc,cpu.va,cpu.scratch[25],ram[95],cpu.scratch[27],cpu.nzvc);
+            end
         end
     endtask
     // VMS V4.6 at 8000AE52. Save the old stack top, replace its
@@ -2976,20 +2992,22 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         save_context(0,0); save_context(0,8); save_context(1,12);
         $display("PASS SVPCTX register image, stack switch, retained KSP and IPL minimum");
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
-        psl_modes('h81,0,0,380,384);
-        psl_modes('h91,0,0,360,364);
-        psl_modes('h9f,4,380,0,0);
-        psl_modes('ha1,1,4,376,376);
-        psl_modes('hc1,2,4,376,376);
-        psl_modes('he1,4,4,376,376);
-        psl_modes('hb1,1,4,356,356);
-        psl_modes('hd1,2,4,356,356);
-        psl_modes('hf1,4,4,356,356);
-        psl_modes('hcf,2,372,0,0);
-        psl_modes('hef,4,370,0,0);
-        psl_modes('hdf,2,352,0,0);
-        psl_modes('hff,4,350,0,0);
-        psl_modes('h42,1,'h61,372,372);
+        status_modes('h61,0,0,380,380);
+        status_modes('h71,0,0,384,380);
+        status_modes('h81,0,0,380,384);
+        status_modes('h91,0,0,360,364);
+        status_modes('h9f,4,380,0,0);
+        status_modes('ha1,1,4,376,376);
+        status_modes('hc1,2,4,376,376);
+        status_modes('he1,4,4,376,376);
+        status_modes('hb1,1,4,356,356);
+        status_modes('hd1,2,4,356,356);
+        status_modes('hf1,4,4,356,356);
+        status_modes('hcf,2,372,0,0);
+        status_modes('hef,4,370,0,0);
+        status_modes('hdf,2,352,0,0);
+        status_modes('hff,4,350,0,0);
+        status_modes('h42,1,'h61,372,372);
         stacked_psl();
         read_psl('hae); read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
