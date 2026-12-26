@@ -86,7 +86,12 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     end
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
-    assign UART_TXD=tx;
+    wire [31:0] pc;
+    wire [7:0] ir;
+    wire [13:0] micro_address;
+    fault_report diagnostics(.clk(clk),.reset(reset || cpu_reset),.guest_tx(tx),
+        .present(present),.parity_error(parity_error),.unsupported(unsupported),
+        .pc(pc),.ir(ir),.address(micro_address),.serial_tx(UART_TXD));
     keyboard local_input(.clk(clk),.reset(reset || cpu_reset),.osd(OSD_STATUS),
         .key(ps2_key),.valid(key_valid),.data(key_data),.take(key_take));
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
@@ -104,6 +109,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .img_mounted(mount[0]),.img_size(size),.sd_ack(ack[0]),.sd_buff_wr(buff_wr),
         .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(lba[0]),.sd_blk_cnt(count[0]),
         .sd_rd(rd[0]),.tape_active(active),.tape_mounted(mounted),
+        .pc(pc),.ir(ir),.address(micro_address),
         .dispatching(dispatching),.unsupported(unsupported),.parity_error(parity_error),.present(present),
         .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(DDRAM_BUSY),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
         .DDRAM_ADDR(DDRAM_ADDR),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(DDRAM_DOUT_READY),

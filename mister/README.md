@@ -590,3 +590,23 @@ E/G 5
 ```
 
 Expect adapter status 00002000, halt at 00000404 and R5 equal to 00000009.
+
+
+### Serial fault report
+
+If the panel ERROR signal stays asserted and the guest transmitter
+stays idle for 2^20 clocks (about 52 ms at 20 MHz), the MiSTer sends
+one diagnostic line over the host UART. For example,
+
+```
+KA750 U PC=89ABCDEF IR=F0 uPC=0299
+```
+
+The letter identifies a missing control word (`M`), a parity error
+(`P`) or an unsupported operation (`U`), in priority order. The
+hexadecimal fields capture the PC, instruction register and control
+store address at the start of the fault. The PC may already point
+past the opcode. The diagnostic does not modify the guest console
+registers, interrupt state or paper display. A reset, recovery or
+guest transmission cancels the report and rearms detection. An idle
+guest, a short fault pulse or a software loop alone produces no report.
