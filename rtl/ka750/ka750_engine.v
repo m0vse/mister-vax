@@ -5,7 +5,7 @@
 `define KA750_IMAGE ""
 `endif
 module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0,
-    parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0) (
+    parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF) (
     input wire clk, reset, advance, external_enable,
     input wire [13:0] external_address,
     input wire patch_redirect,
@@ -202,14 +202,19 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // FLOAT.MIC pp.367–370. Limit and step use OS.FRED.
     wire acbf = ir==8'h4f;
     wire fmath = float_math(ir);
-    // CMT098 pp.400,429–430 (scan). Select the optional FPA IRD
-    // entries only for the implemented MULF register and (Rn) forms.
-    wire fp_opcode = WITH_FP_MULF && ir[7:1]==7'h22;
-    wire fp_first = fp_opcode && ird_count==0 &&
+    // CMT098 pp.400-402,429-430. OS.FIDRED sends the first D
+    // longword on the IRDX cycle. The initial Q order is discarded.
+    wire fp_d_entry = WITH_FP_MULD && stream[7:1]==7'h32 &&
+                      ((mode_offset==0 && stream[11:8]<14) ||
+                       (mode_offset==8 && stream[11:8]!=15));
+    wire fp_d_first = WITH_FP_MULD && dmul && ird_count==0 &&
+                      ((osr[7:4]==5 && osr[3:0]<14) || (osr[7:4]==6 && osr[3:0]!=15)) &&
+                      ((stream[7:4]==5 && stream[3:0]<14) || (stream[7:4]==6 && stream[3:0]!=15));
+    wire fp_first = fp_d_first || (WITH_FP_MULF && ir[7:1]==7'h22 && ird_count==0 &&
                     (osr[7:4]==5 || osr[7:4]==6) &&
-                    (stream[7:4]==5 || stream[7:4]==6) && stream[3:0]!=15;
+                    (stream[7:4]==5 || stream[7:4]==6) && stream[3:0]!=15);
     reg fp_selected;
-    wire fp_read = WITH_FP_MULF && fp_selected && word[19:16]==4 && word[77:76]==2;
+    wire fp_read = (WITH_FP_MULF || WITH_FP_MULD) && fp_selected && word[19:16]==4 && word[77:76]==2;
     wire fp_valid, fp_reserved, fp_overflow, fp_underflow;
     wire [31:0] fp_result;
     wire subf = ir[7:1]==7'h21;
@@ -296,7 +301,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && !subf && !double_math && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && !subf && (!double_math || fp_d_first) && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -523,6 +528,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // PRLDSV.MIC p.906. OS.RED reads the mode and length.
     // PR.PROBEX.SUB loads the base separately through OS.ADD.
     wire [10:0] next_operand =
+                              fp_d_first ? (register_operand ? (ir[0] ? 11'h367 : 11'h0ec) :
+                                            (ir[0] ? 11'h1b8 : 11'h1c8)) :
+                              WITH_FP_MULD && dmul && fp_selected && ird_count==1 ? (ir[0] ? 11'h1da : 11'h35e) :
                               fp_first ? (register_operand ? (ir[0] ? 11'h0dc : 11'h35c) :
                                           (ir[0] ? 11'h108 : 11'h118)) :
                               WITH_FP_MULF && fp_selected && ird_count==1 ? (ir[0] ? 11'h0e6 : 11'h35d) :
@@ -672,6 +680,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0]==8'hfc ? 11'h2c8 :
                            reserved_op ? 11'h3b0 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
+                           fp_d_entry ? {7'h1b,mode_offset} :
                            WITH_FP_MULF && stream[7:1]==7'h22 &&
                            (mode_offset==0 || mode_offset==8) ? {7'h10,mode_offset} :
                            (decode_double_math || stream[7:1]==7'h3a || stream[7:2]==6'h1c || stream[7:2]==6'h1a || stream[7:0]==8'h76) ? {7'h18,mode_offset} :
@@ -740,8 +749,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk)
         if(reset || external_enable || fp_redirect || (commit && native)) fp_selected<=0;
         else if(commit && irdx && ird_count==0) fp_selected<=fp_first;
-    generate if(WITH_FP_MULF) begin: accelerator
-        ka750_fp_mulf unit(.clk(clk),.reset(reset || external_enable || !fp_selected),
+    generate if(WITH_FP_MULF || WITH_FP_MULD) begin: accelerator
+        ka750_fp_mulf unit(.clk(clk),.reset(reset || external_enable || !(fp_selected || (irdx && fp_d_first))),
+            .precision_d(WITH_FP_MULD && dmul),.high_half(word[39:34]==6'h3d),
             .advance(advance),.commit(commit),.order(word[19:16]),.mbus(mbus),.wbus(wbus),
             .valid(fp_valid),.reserved(fp_reserved),.overflow(fp_overflow),
             .underflow(fp_underflow),.result(fp_result));

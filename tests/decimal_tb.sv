@@ -1883,21 +1883,37 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
         end
     endtask
     // FLOAT.MIC pp.317–349. Each vector exercises both forms and destinations.
-    task double_case(input [7:0] op, input [63:0] a,b,result,input bit mem,input [13:0] stop_at='h310);
-        bit success;
+    task double_case(input [7:0] op, input [63:0] a,b,result,input bit mem,input [13:0] stop_at='h310,
+                     input bit fu=0,input bit other_a=0,input bit other_b=0);
+        bit success,ma,mb;
         integer steps;
-        integer writes;
+        integer writes,answers,waits,orders;
         begin
+            answers=0; waits=0; orders=0;
+            ma=mem^other_a; mb=mem^other_b;
             reset=1; tick(); reset=0; writes=0; steps=0; success=stop_at=='h310;
             ram[0]='h44440000;
-            ram[1]={op[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mem ? 16'h6462 : 16'h5452,op};
+            ram[1]={op[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mb ? 8'h64 : 8'h54,ma ? 8'h62 : 8'h52,op};
             ram[2]=0; ram[3]=0;
             {ram[17],ram[16]}=a; {ram[19],ram[18]}=b; {ram[21],ram[20]}='1;
-            {cpu.scratch[27],cpu.scratch[26]}=mem ? 64 : a;
-            {cpu.scratch[29],cpu.scratch[28]}=mem ? 72 : b;
+            {cpu.scratch[27],cpu.scratch[26]}=ma ? 64 : a;
+            {cpu.scratch[29],cpu.scratch[28]}=mb ? 72 : b;
             {cpu.scratch[31],cpu.scratch[30]}=mem ? 80 : 64'hffffffffffffffff;
-            enter('h81e); tick(); enter('h817); cpu.nzvc='hf;
+            enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
             for(n=0;n<350 && address!==stop_at;n=n+1) begin
+                if(FP_MULF && op[7:1]==7'h32) begin
+                    if(commit && cpu.fp_selected && cpu.word[19:16]!=0 && !cpu.fp_read)
+                        orders=orders+1;
+                    if(cpu.fp_read && !cpu.fp_valid) begin
+                        waits=waits+1;
+                        if(commit || memory_write) $fatal(1,"D FPAWAIT side effect");
+                    end
+                    if(cpu.fp_read && commit) begin
+                        if(cpu.wbus!==(answers ? result[63:32] : result[31:0]))
+                            $fatal(1,"MULD half %d got %h expected %h",answers,cpu.wbus,result);
+                        answers=answers+1;
+                    end
+                end
                 if(commit && (address=='h6aa || address=='h6ac)) steps=steps+1;
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
                     $fatal(1,"D arithmetic at %h",address);
@@ -1908,11 +1924,14 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
                 end
                 tick();
             end
+            if(FP_MULF && op[7:1]==7'h32 &&
+               (orders!=(mb ? 3 : 2) || answers!=(success ? 2 : 0) || (!op[0] && waits==0)))
+                $fatal(1,"MULD orders %d answers %d waits %d",orders,answers,waits);
             if(op[2:1]==3 && success && steps!==((|b[14:7]) ? 58 : 0))
                 $fatal(1,"DIVD quotient steps %0d",steps);
             if(address!==stop_at || (success && pc!==(op[0]?10:9)) || writes!==(mem && success ? 2:0) ||
-               {cpu.scratch[27],cpu.scratch[26]}!==(mem ? 64 : a) ||
-               {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 72 : op[0] || !success ? b : result) ||
+               {cpu.scratch[27],cpu.scratch[26]}!==(ma ? 64 : a) ||
+               {cpu.scratch[29],cpu.scratch[28]}!==(mb ? 72 : op[0] || !success ? b : result) ||
                {cpu.scratch[31],cpu.scratch[30]}!==(mem ? 80 : op[0] && success ? result : 64'hffffffffffffffff) ||
                {ram[17],ram[16]}!==a || {ram[19],ram[18]}!==(mem && !op[0] && success ? result : b) ||
                {ram[21],ram[20]}!==(mem && op[0] && success ? result : 64'hffffffffffffffff) ||
@@ -2100,40 +2119,78 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
         end
     endtask
 
-    task chained_mulf;
+    task chained_mulf(input bit use_d);
         integer answers, writes;
         begin
             reset=1; tick(); reset=0;
             // MULF3 (R2),R4,(R6) / MULF2 R3,(R6) / MULF3 (R6),R4,R6
-            ram[0]='h44440000; ram[1]='h66546245; ram[2]='h45665344;
+            // In D/F/D mode the middle instruction changes the exponent
+            // in the first longword only. Preserve the low fraction.
+            ram[0]='h44440000;
+            ram[1]=use_d ? 'h66546265 : 'h66546245;
+            ram[2]=use_d ? 'h65665344 : 'h45665344;
             ram[3]='h00565466; ram[4]=0;
-            ram[16]='h40c0; ram[18]='hdeadbeef;
+            ram[16]='h40c0; ram[17]='h12345678; ram[18]='hdeadbeef; ram[19]=0;
             cpu.scratch[26]=64; cpu.scratch[27]='h4100;
-            cpu.scratch[28]='hc100; cpu.scratch[30]=72;
+            cpu.scratch[28]='hc100; cpu.scratch[29]=0; cpu.scratch[30]=72;
             enter('h81e); tick(); enter('h817);
             answers=0; writes=0;
             for(n=0;n<250 && address!=='h310;n=n+1) begin
                 if(unsupported || parity_error || !cpu.present) $fatal(1,"MULF chain %h",address);
                 if(commit && cpu.fp_read) answers=answers+1;
                 if(memory_ready && memory_write) begin
-                    if(memory_address!==72 || lanes!==15 ||
-                       payload!==(writes==0 ? 32'hc140 : 32'hc1c0))
+                    if(memory_address!==((use_d && writes==1) ? 76 : 72) || lanes!==15 ||
+                       payload!==(writes==0 ? 32'hc140 : (use_d && writes==1) ? 32'h12345678 : 32'hc1c0))
                         $fatal(1,"chained MULF write %d %h",writes,payload);
                     writes=writes+1;
                 end
                 tick();
             end
-            if(address!=='h310 || answers!=3 || writes!=2 || ram[18]!=='hc1c0 ||
+            if(address!=='h310 || answers!=(use_d ? 5 : 3) || writes!=(use_d ? 3 : 2) ||
+               ram[18]!=='hc1c0 || (use_d && (ram[19]!=='h12345678 || cpu.scratch[31]!==ram[19])) ||
                cpu.scratch[30]!=='h4240 || cpu.nzvc!==0 || pc!==17)
                 $fatal(1,"MULF chain answers %d writes %d R6 %h PC %h",answers,writes,cpu.scratch[30],pc);
-            $display("PASS consecutive FP750 MULF memory and register dependencies");
+            $display("PASS consecutive FP750 memory and register dependencies D/F/D=%b",use_d);
+        end
+    endtask
+
+    task dmul_cases;
+        begin
+            dmul_pair(0,'hc080,0);
+            dmul_pair('h4080,0,0);
+            dmul_pair('h4100,'h4140,'h41c0);
+            dmul_pair('h0080,'h4080,'h0080);
+            dmul_pair('h7f80,'hc080,'hff80);
+            // Exact, halfway, and near-maximal partial products.
+            dmul_fraction(0,0,0,0);
+            dmul_fraction(1,1,1,1);
+            dmul_fraction(1,55'h40000000000000,0,1);
+            dmul_fraction('1,'1,0,0);
+            dmul_fraction('1,1,1,0);
+            for(integer j=0;j<32;j=j+1)
+                dmul_fraction(55'h3985c7a034e03*j,55'h6623a7201ba75*j,j[0],j[1]);
+            $display("PASS MULD2/3 168 register and memory products with rounding and cross carries");
         end
     endtask
 
     initial if(FP_MULF) begin
-        chained_mulf();
+        dmul_cases();
+        for(integer op='h64;op<='h65;op=op+1) begin
+            for(integer m=0;m<2;m=m+1) begin
+                double_case(op,'h8000,'h4080,0,m,'hff8);
+                double_case(op,'h4080,'h8000,0,m,'hff8);
+                double_case(op,'h7f80,'h4100,0,m,'hffb);
+                double_case(op,'h0080,'h4000,0,m,'hffd,1);
+                double_case(op,'h0080,'h4000,0,m);
+                for(integer b=0;b<=(op[0]?1:0);b=b+1)
+                    for(integer a=0;a<2;a=a+1)
+                        double_case(op,64'h34561234abcd4080,'h4100,64'h34561234abcd4100,m,'h310,0,a,b);
+            end
+        end
+        chained_mulf(0);
+        chained_mulf(1);
         mulf_cases();
-        $display("PASS FP750 CPU MULF2/3 FPAWAIT, bus orders and fault suppression");
+        $display("PASS FP750 CPU MULF2/3 and MULD2/3 FPAWAIT, bus orders and fault suppression");
         $finish;
     end else begin
         poly_case(0,0,'h4100,'h4080);
@@ -2377,20 +2434,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
         ddiv_pair('h8000,'h4080,0,'hff8);
         ddiv_pair('h4080,'h8000,0,'hff8);
         $display("PASS DIVD2/3 160 rounded quotients and 16 fault cases");
-        dmul_pair(0,'hc080,0);
-        dmul_pair('h4080,0,0);
-        dmul_pair('h4100,'h4140,'h41c0);
-        dmul_pair('h0080,'h4080,'h0080);
-        dmul_pair('h7f80,'hc080,'hff80);
-        // Exact, halfway, and near-maximal partial products.
-        dmul_fraction(0,0,0,0);
-        dmul_fraction(1,1,1,1);
-        dmul_fraction(1,55'h40000000000000,0,1);
-        dmul_fraction('1,'1,0,0);
-        dmul_fraction('1,1,1,0);
-        for(integer j=0;j<32;j=j+1)
-            dmul_fraction(55'h3985c7a034e03*j,55'h6623a7201ba75*j,j[0],j[1]);
-        $display("PASS MULD2/3 168 register and memory products with rounding and cross carries");
+        dmul_cases();
 
         // 1.0 and its next two representable D values. The least significant
         // fraction bit is bit 48 in VAX word order. A high-half tie must

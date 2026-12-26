@@ -293,6 +293,32 @@ def init_rows():
                               alp=0x3c0 if pair else 0x364)
         program[store] = u(0, 0x2e, spw=1, data=0x189, size=3, fpa=4,
                            bus=0x1a, lit=2, alp=0x364, but=4)
+    # OS.FIDRED and OS.FIDMOD. Reuse the quad fetch routines with
+    # the FPA orders enabled on both halves (scan pp.1127-1131).
+    for addr in (0x4e3, 0x4e4, 0x4ee):
+        program[addr] = add_parity((program[addr] & ((1<<78)-1)) | (1<<16))
+    interface = {
+        0x1b0: u(0x4f3, msrc=18, spw=3, alp=0x47, data=0x198, size=3, fpa=1),
+        0x4f3: u(1, 0x23, rot=22, alp=0x3e4, data=0x1f8, size=3, but=1, fpa=1),
+        0x1b8: u(0x4e3, 0x25, spw=3, rot=22, alp=0x3e4, data=0x198, size=3),
+        0x1c8: u(0x4f7, 0x25, spw=3, rot=22, alp=0x3e4, data=0x198, size=3),
+        0x4f7: u(0x4ee, 0x22, msrc=18, spw=3, alp=0x125, rot=22, size=3, bus=20, fpa=1),
+        # FLOAT.MIC pp.401-402. Advance VA only for a memory result.
+        0xf2: u(0xf3, 0x22, size=3, alp=0x364),
+        0xf3: u(0, 0x2e, spw=2, data=0x1e8, size=2, fpa=4, bus=26, lit=2, but=4),
+    }
+    for three, reg, wb, mem in ((False,0xec,0x35f,0x35e),(True,0x367,0xfc,0x1da)):
+        interface[reg] = u(wb, push=not three, msrc=18, size=3, fpa=3,
+                           data=0x198, rot=22, alp=0x3c0)
+        interface[wb] = u(0x140 if three else 1, push=three, but=6 if three else 2,
+                          size=3, fpa=6, data=0x1f8, rot=22, alp=0x3c0)
+        interface[mem] = u(0x140 if three else reg+1, push=three, but=6 if three else 0,
+                           msrc=18, size=3, alp=0x364, fpa=1)
+    for addr in (0xed,0xfd,0x1db):
+        interface[addr] = u(0xf2, 0x2e, spw=1, data=0x189, size=3, fpa=4,
+                            bus=26, lit=2, but=0x24)
+    assert not program.keys() & interface.keys()
+    program.update(interface)
     emit_rows(program)
 
 
