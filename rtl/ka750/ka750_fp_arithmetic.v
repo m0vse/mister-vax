@@ -1,8 +1,10 @@
-// Experimental F/D arithmetic interface. FLOAT.MIC pp.400-402 send FPA_M
+// Experimental F/D arithmetic interface. FLOAT.MIC pp.400-404 send FPA_M
 // and FPA_WB separately or together, then one or two FPA reads.
 // Use decoded arithmetic controls until the E15..24 ROMs are recovered.
 module ka750_fp_arithmetic(
-    input wire clk, reset, advance, commit, precision_d, high_half, add_sub, subtract, divide, compare,
+    input wire clk, reset, advance, commit, precision_d, high_half, add_sub, subtract, divide, compare, convert, from_int, to_int,
+    output wire int_overflow,
+    input wire [1:0] int_size,
     input wire [3:0] order,
     input wire [31:0] mbus, wbus,
     output wire valid, compare_zero, reserved, divzero, overflow, underflow,
@@ -10,16 +12,36 @@ module ka750_fp_arithmetic(
 );
     reg [31:0] first, second, first_hi, second_hi;
     reg [1:0] received;
-    reg launch;
+    reg launch, converted;
     // Count accepted longwords only. The paired order carries the
     // last word of A on MBUS and the first word of B on WBUS.
     always @(posedge clk) begin
         if(reset) begin
             received<=0;
+            converted<=0;
             launch<=0;
         end else if(advance) begin
             launch<=0;
-            if(commit && order==3) begin
+            if(to_int && commit && order==1) begin
+                if(received==0) first<=mbus;
+                else first_hi<=mbus;
+                launch<=!precision_d || received==1;
+                received<=received+1'b1;
+            end else if(from_int && commit && order==1) begin
+                case(int_size)
+                    0: first<={{24{mbus[7]}},mbus[7:0]};
+                    1: first<={{16{mbus[15]}},mbus[15:0]};
+                    default: first<=mbus;
+                endcase
+                launch<=1;
+            end else if(convert && commit && order==1) begin
+                // OS.FIDRED supplies the first D word. FI.CVTDFD
+                // supplies the second D word or the only F word.
+                if(received==0) first<=mbus;
+                else first_hi<=mbus;
+                converted<=!precision_d || received==1;
+                received<=received+1'b1;
+            end else if(commit && order==3) begin
                 if(precision_d) first_hi<=mbus;
                 else first<=mbus;
                 second<=wbus;
@@ -50,7 +72,8 @@ module ka750_fp_arithmetic(
     wire mul_valid,add_valid,div_valid,add_negative,add_zero;
     wire signed [9:0] add_exp,div_exp;
     wire [56:0] add_norm,div_norm,remainder;
-    wire mul_start=launch && !add_sub && !divide;
+    wire [31:0] integer_result;
+    wire mul_start=launch && !to_int && !add_sub && !divide;
     ka750_fp_divide divider(.clk(clk),.reset(reset),.advance(advance),.start(launch && divide),
         .precision_d(precision_d),.first(first[15:7]),.second(second[15:7]),
         .nsbus(nsbus),.csbus(csbus),.fpbus(fpbus),.fs(fs),.remainder(remainder),
@@ -61,8 +84,9 @@ module ka750_fp_arithmetic(
         .multiply_valid(mul_valid),.fraction_product(product));
     ka750_fp_product partials(.clk(clk),.fp_clk_l_rise(advance),.ldppr(busy),.ppoen(busy),
         .nsbus(nsbus[63:8]),.mier(mier),.ppr(ppr),.bbus_oe());
-    ka750_fp_add adder(.clk(clk),.reset(reset),.advance(advance),.start(launch && add_sub),
-        .subtract(subtract),.first(first[15:7]),.second(second[15:7]),
+    ka750_fp_add adder(.clk(clk),.reset(reset),.advance(advance),.start(launch && (add_sub || to_int)),
+        .to_int(to_int),.int_size(int_size),.int_overflow(int_overflow),.integer_result(integer_result),
+        .from_int(from_int),.integer_data(first),.subtract(subtract),.first(first[15:7]),.second(second[15:7]),
         .nsbus(nsbus),.csbus(csbus),.fpbus(fpbus),.fs(fs),.fov(fov),
         .big(big),.small_frac(small_frac),.difference(difference),.sticky(sticky),
         .valid(add_valid),.negative(add_negative),.zero(add_zero),
@@ -79,19 +103,25 @@ module ka750_fp_arithmetic(
     wire [56:0] mul_norm=product[111] ? product[111:55] : product[110:54];
     wire signed [9:0] mul_exp=$signed({2'b0,ea})+$signed({2'b0,eb})-
                               10'sd129+$signed({9'b0,product[111]});
-    assign reserved=(first[15] && ea==0) || (second[15] && eb==0);
+    assign reserved=!from_int && ((first[15] && ea==0) || (!convert && !to_int && second[15] && eb==0));
     assign divzero=divide && ea==0 && !reserved;
-    assign valid=divide ? div_valid : add_sub ? add_valid : mul_valid;
+    assign valid=convert ? converted : divide ? div_valid : (add_sub || to_int) ? add_valid : mul_valid;
     wire [63:0] packed_words;
-    ka750_fp_round packer(.norm(divide ? div_norm : add_sub ? add_norm : mul_norm),
-        .base_exp(divide ? div_exp : add_sub ? add_exp : mul_exp),
-        .negative(add_sub ? add_negative : first[15]^second[15]),
-        .zero(add_sub ? add_zero : (ea==0 || eb==0)),.single_precision(!precision_d),
-        .result(packed_words),.overflow(overflow),.underflow(underflow));
+    wire pack_overflow, pack_underflow;
+    assign overflow=!to_int && pack_overflow;
+    assign underflow=!to_int && pack_underflow;
+    ka750_fp_round packer(.norm(convert ? nsbus[63:7] : divide ? div_norm : add_sub ? add_norm : mul_norm),
+        .base_exp(convert ? $signed({2'b0,ea}) : divide ? div_exp : add_sub ? add_exp : mul_exp),
+        .negative(convert ? first[15] : add_sub ? add_negative : first[15]^second[15]),
+        .zero(convert ? ea==0 : add_sub ? add_zero : (ea==0 || eb==0)),.single_precision(convert ? precision_d : !precision_d),
+        .result(packed_words),.overflow(pack_overflow),.underflow(pack_underflow));
     // FI.CMPD.100 samples WBUS15 and FPA Z. SUB computes B-A,
     // so a positive, nonzero difference means A<B. Compare before
     // packing: tiny differences and sums beyond the exponent range
     // still order the operands without arithmetic traps.
     assign compare_zero=add_zero;
-    assign result=compare ? {16'b0,!add_negative && !add_zero,15'b0} : precision_d && high_half ? packed_words[63:32] : packed_words[31:0];
+    wire [3:0] convert_cc={packed_words[15],~|packed_words[14:7],2'b00};
+    assign result=to_int ? integer_result : compare ? {16'b0,!add_negative && !add_zero,15'b0} :
+                  convert && order==5 ? {28'b0,convert_cc} :
+                  high_half ? packed_words[63:32] : packed_words[31:0];
 endmodule

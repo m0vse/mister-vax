@@ -136,7 +136,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     end
     ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US),
                    .WITH_FP_MULF(WITH_FP_ARITH), .WITH_FP_MULD(WITH_FP_ARITH),
-                   .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH)) cpu(
+                   .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
+                   .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),

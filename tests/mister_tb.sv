@@ -170,23 +170,28 @@ module mister_tb;
     localparam ACCS_TEXT={PROMPT,"D/P 200 5828DB",CRLF,">>>","S 200",CRLF,CRLF,
         "00000204  06",CRLF,">>>","E/G 8",CRLF,"      G      00000008      0000000",ACCS_BIT,CRLF,">>>"};
     localparam ACCS_LEN=$bits(ACCS_TEXT)/8;
-    // ADDD3 R2,R4,R6 / SUBD2 R4,R6 / MULF2 R4,R6 / DIVF2 R4,R6 / HALT.
+    // ADDD3 R2,R4,R6 / SUBD2 R4,R6 / MULF2 R4,R6 / DIVF2 R4,R6.
+    // CVTDF R6,R8 / CVTFD R8,R8 / CVTRDL R8,R10 / CVTLD R10,R10 / HALT.
     // R2:R3 starts four D ulps above 1, R4:R5 is 2. The F instructions
     // must leave R7 intact. Check every accepted result, including R7.
     wire fp_test=$test$plusargs("fp");
     localparam FP_TEXT={PROMPT,"D/G 2 4080",CRLF,">>>","D/G 3 40000",CRLF,">>>",
         "D/G 4 4100",CRLF,">>>","D/G 5 0",CRLF,">>>",
         "D/P 200 56545261",CRLF,">>>","D/P 204 44565462",CRLF,">>>",
-        "D/P 208 54465654",CRLF,">>>","D/P 20C 56",CRLF,">>>",
-        "S 200",CRLF,CRLF,"0000020E  06",CRLF,">>>",
+        "D/P 208 54465654",CRLF,">>>","D/P 20C 58567656",CRLF,">>>",
+        "D/P 210 6B585856",CRLF,">>>","D/P 214 5A6E5A58",CRLF,">>>","D/P 218 5A",CRLF,">>>",
+        "S 200",CRLF,CRLF,"0000021A  06",CRLF,">>>",
         "E/G 6",CRLF,"      G      00000006      00004080",CRLF,">>>",
-        "E/G 7",CRLF,"      G      00000007      00040000",CRLF,">>>"};
+        "E/G 7",CRLF,"      G      00000007      00040000",CRLF,">>>",
+        "E/G A",CRLF,"      G      0000000A      00004080",CRLF,">>>"};
     localparam FP_LEN=$bits(FP_TEXT)/8;
-    localparam [191:0] FP_WORDS={32'h4140,32'h20000,32'h4080,32'h40000,32'h4100,32'h4080};
+    localparam [447:0] FP_WORDS={32'h4140,32'h20000,32'h4080,32'h40000,32'h4100,32'h4080,
+        32'h4080,32'b0,32'h4080,32'b0,32'b0,32'd1,32'h4080,32'b0};
+    localparam FP_COUNT=$bits(FP_WORDS)/32;
     integer fp_reads=0;
     always @(posedge clk) begin
         if((fp_test || accs_test) && dut.machine.cpu.fp_read && dut.machine.cpu.commit) begin
-            if(fp_reads>=6 || dut.machine.cpu.wbus!==FP_WORDS[32*(5-fp_reads)+:32])
+            if(fp_reads>=FP_COUNT || dut.machine.cpu.wbus!==FP_WORDS[32*(FP_COUNT-1-fp_reads)+:32])
                 $fatal(1,"FP750 WBUS word %d got %h",fp_reads,dut.machine.cpu.wbus);
             fp_reads<=fp_reads+1;
         end
@@ -384,12 +389,16 @@ module mister_tb;
             command("D/P 200 56545261",5);
             command("D/P 204 44565462",5);
             command("D/P 208 54465654",5);
-            command("D/P 20C 56",5);
+            command("D/P 20C 58567656",5);
+            command("D/P 210 6B585856",5);
+            command("D/P 214 5A6E5A58",5);
+            command("D/P 218 5A",5);
             command("S 200",21);
             command("E/G 6",42);
             command("E/G 7",42);
-            if(n!=FP_LEN || fp_reads!=6) $fatal(1,"FP console execution, reads %d",fp_reads);
-            $display("PASS MiSTer FP750 ADDD3 SUBD2 MULF2 DIVF2 via serial console, DDR and HALT");
+            command("E/G A",42);
+            if(n!=FP_LEN || fp_reads!=FP_COUNT) $fatal(1,"FP console execution, reads %d",fp_reads);
+            $display("PASS MiSTer FP750 ADDD3 SUBD2 MULF2 DIVF2 CVTDF CVTFD CVTRDL CVTLD via serial console, DDR and HALT");
             $finish;
         end
         command("D/P 200 5507D0",5);

@@ -6,7 +6,7 @@
 `endif
 module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0,
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
-    parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0) (
+    parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
     input wire clk, reset, advance, external_enable,
     input wire [13:0] external_address,
     input wire patch_redirect,
@@ -203,27 +203,34 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // FLOAT.MIC pp.367–370. Limit and step use OS.FRED.
     wire acbf = ir==8'h4f;
     wire fmath = float_math(ir);
-    // CMT098 pp.400-402,428-430. OS.FIDRED sends the first D
+    // CMT098 pp.400-404,426-430. OS.FIDRED sends the first D
     // longword on the IRDX cycle. The initial Q order is discarded.
     function automatic fp_d_op(input [7:0] code);
         fp_d_op = (WITH_FP_MULD && code[7:1]==7'h32) || (WITH_FP_ADD && (code[7:2]==6'h18 || code==8'h71)) ||
-                  (WITH_FP_DIV && code[7:1]==7'h33);
+                  (WITH_FP_DIV && code[7:1]==7'h33) || (WITH_FP_CVT && (code==8'h76 || code[7:2]==6'h1a));
     endfunction
     function automatic fp_f_op(input [7:0] code);
         fp_f_op = (WITH_FP_MULF && code[7:1]==7'h22) || (WITH_FP_ADD && (code[7:2]==6'h10 || code==8'h51)) ||
-                  (WITH_FP_DIV && code[7:1]==7'h23);
+                  (WITH_FP_DIV && code[7:1]==7'h23) || (WITH_FP_CVT && (code==8'h56 || integer_float(code) || code[7:2]==6'h12));
     endfunction
     wire fp_d_entry = fp_d_op(stream[7:0]) &&
                       ((mode_offset==0 && stream[11:8]<14) ||
                        (mode_offset==8 && stream[11:8]!=15));
+    wire fp_to_int = WITH_FP_CVT && float_integer;
+    wire fp_int_overflow;
+    wire fp_from_int = WITH_FP_CVT && integer_float(ir);
+    wire fp_convert = WITH_FP_CVT && (cvtdf || cvtfd);
     wire fp_d_first = fp_d_op(ir) && ird_count==0 &&
                       ((osr[7:4]==5 && osr[3:0]<14) || (osr[7:4]==6 && osr[3:0]!=15)) &&
-                      ((stream[7:4]==5 && stream[3:0]<14) || (stream[7:4]==6 && stream[3:0]!=15));
+                      ((stream[7:4]==5 && stream[3:0]<((cvtdf || fp_to_int) ? 15 : 14)) || (stream[7:4]==6 && stream[3:0]!=15));
     wire fp_first = fp_d_first || (fp_f_op(ir) && ird_count==0 &&
                     (osr[7:4]==5 || osr[7:4]==6) &&
                     (stream[7:4]==5 || stream[7:4]==6) && stream[3:0]!=15);
     reg fp_selected;
-    wire fp_read = (WITH_FP_MULF || WITH_FP_MULD || WITH_FP_ADD || WITH_FP_DIV) && fp_selected && word[19:16]==4 && word[77:76]==2;
+    localparam FP_ENABLED = WITH_FP_MULF || WITH_FP_MULD || WITH_FP_ADD || WITH_FP_DIV || WITH_FP_CVT;
+    // FLOAT.MIC p.404. CC_FPA uses order 5 following the data read(s).
+    wire fp_read = FP_ENABLED && fp_selected && word[77:76]==2 &&
+                   (word[19:16]==4 || (fp_convert && word[19:16]==5));
     wire fp_valid, fp_reserved, fp_divzero, fp_overflow, fp_underflow;
     wire [31:0] fp_result;
     wire subf = ir[7:1]==7'h21;
@@ -312,7 +319,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+    wire destination_load = irdx && !((fp_convert || fp_from_int || fp_to_int) && fp_first) && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -471,6 +478,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       acbf && but_code==6 ? (ird_count==0 ? float_source : write1_mode) :
                       poly && but_code==6 ? (ird_count==0 ? mov_source : address_mode || mode_offset==13) :
                       emod && but_code==6 ? (ird_count==0 ? mov_source : ird_count==1 ? float_source : write1_mode) :
+                      fp_selected && fp_convert && but_code==6 ?
+                          (mode_offset==8 && stream[3:0]!=15) || (register_operand && (!cvtfd || stream[3:0]<14)) :
                       fmath && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
                       double_math && but_code==6 ? (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14) :
                       cmpd && but_code==6 ? float_source :
@@ -539,6 +548,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // PRLDSV.MIC p.906. OS.RED reads the mode and length.
     // PR.PROBEX.SUB loads the base separately through OS.ADD.
     wire [10:0] next_operand =
+                              // FI.CVTDFD sends MDR and loads the destination via OS.WRT1.
+                              // FLOAT.MIC pp.426-428 share the three-operand
+                              // arithmetic memory entry and result transfer.
+                              fp_to_int && fp_first ? 11'h0e6 :
+                              fp_to_int && fp_selected && ird_count==1 ? 11'h0e7 :
+                              fp_from_int && fp_first ? (ir[5] ? 11'h1da : 11'h0e6) :
+                              fp_from_int && fp_selected && ird_count==1 ? (ir[5] ? 11'h1db : 11'h0e7) :
+                              fp_convert && fp_first ? 11'h36d :
+                              fp_convert && fp_selected && ird_count==1 ? (cvtdf ? 11'h36e : 11'h1ec) :
                               // FLOAT.MIC p.403. CMPD shares the final MBUS
                               // transfer and CCOP2 read with CMPF.
                               fp_compare && fp_first ? (register_operand ? (cmpd ? 11'h1e6 : 11'h36b) :
@@ -771,16 +789,19 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk)
         if(reset || external_enable || fp_redirect || (commit && native)) fp_selected<=0;
         else if(commit && irdx && ird_count==0) fp_selected<=fp_first;
-    generate if(WITH_FP_MULF || WITH_FP_MULD || WITH_FP_ADD || WITH_FP_DIV) begin: accelerator
+    generate if(FP_ENABLED) begin: accelerator
         ka750_fp_arithmetic unit(.clk(clk),.reset(reset || external_enable || !(fp_selected || (irdx && fp_d_first))),
-            .divide(WITH_FP_DIV && ir[2:1]==3),.divzero(fp_divzero),
-            .add_sub(WITH_FP_ADD && !ir[2]),.subtract(ir[1] || fp_compare),
+            .to_int(fp_to_int),.int_overflow(fp_int_overflow),
+            .from_int(fp_from_int),.int_size(ir[1:0]),
+            .convert(fp_convert),.divide(WITH_FP_DIV && ir[2:1]==3 && !fp_convert && !fp_from_int),.divzero(fp_divzero),
+            .add_sub((WITH_FP_ADD && !ir[2]) || fp_from_int),.subtract(ir[1] || fp_compare),
             .compare(fp_compare),.compare_zero(fp_compare_zero),.precision_d(ir[5]),.high_half(word[39:34]==6'h3d),
             .advance(advance),.commit(commit),.order(word[19:16]),.mbus(mbus),.wbus(wbus),
             .valid(fp_valid),.reserved(fp_reserved),.overflow(fp_overflow),
             .underflow(fp_underflow),.result(fp_result));
     end else begin: no_accelerator
         assign fp_compare_zero=0;
+        assign fp_int_overflow=0;
         assign {fp_valid,fp_reserved,fp_divzero,fp_overflow,fp_underflow,fp_result}=37'b0;
     end endgenerate
     always @(posedge clk) begin
@@ -1439,7 +1460,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // INTLOG.MIC p.209. CCOP1 samples the truncated result.
             // CCOP2 tests the full sign-extension XOR, stripped to 16 bits for CVTWB.
             else if (float_integer && word[32:31]==1 && rs==6'h31)
-                nzvc <= {result_sign,math_z,2'b00};
+                nzvc <= {result_sign,math_z,fp_read && fp_int_overflow,1'b0};
             else if (narrow && word[32:31]==1 && but_code==6'h22)
                 nzvc <= {result_sign,math_z,2'b00};
             else if (narrow && native && word[32:31]==2)

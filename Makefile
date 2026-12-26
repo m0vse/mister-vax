@@ -220,7 +220,7 @@ lint:
 	verilator --lint-only --top-module ka750_cached_port rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_receiver rtl/ka750/ka750_receiver.v
 	verilator --lint-only --top-module ka750_engine rtl/ka750/*.v
-	verilator --lint-only --top-module ka750_engine "-GWITH_FP_MULF=1'b1" "-GWITH_FP_ADD=1'b1" "-GWITH_FP_DIV=1'b1" rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_engine "-GWITH_FP_MULF=1'b1" "-GWITH_FP_ADD=1'b1" "-GWITH_FP_DIV=1'b1" "-GWITH_FP_CVT=1'b1" rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_flow rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_cache rtl/ka750/ka750_cache.v
 	verilator --lint-only --top-module ka750_literal rtl/ka750/ka750_literal.v
@@ -239,7 +239,7 @@ synth:
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'
-	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine -chparam WITH_FP_MULF 1 -chparam WITH_FP_ADD 1 -chparam WITH_FP_DIV 1; synth -top ka750_engine -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine -chparam WITH_FP_MULF 1 -chparam WITH_FP_ADD 1 -chparam WITH_FP_DIV 1 -chparam WITH_FP_CVT 1; synth -top ka750_engine -run begin:fine; check -assert; stat'
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_system; synth -top ka750_system -run begin:fine; check -assert; stat'
 
 define build_board

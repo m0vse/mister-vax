@@ -12,7 +12,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     wire br5_grant;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
-    ka750_engine #(.IMAGE(IMAGE), .WITH_FP_MULF(FP_ARITH), .WITH_FP_ADD(FP_ARITH), .WITH_FP_DIV(FP_ARITH)) cpu(
+    ka750_engine #(.IMAGE(IMAGE), .WITH_FP_MULF(FP_ARITH), .WITH_FP_ADD(FP_ARITH), .WITH_FP_DIV(FP_ARITH), .WITH_FP_CVT(FP_ARITH)) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
@@ -246,7 +246,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     task exact_conversion(input [7:0] opcode, input [31:0] src, input [63:0] expected,
                           input bit mem_src,mem_dst);
         reg [63:0] result;
+        integer answers;
         begin
+            answers=0;
             reset=1; tick(); reset=0;
             ram[0]='h44440000;
             ram[1]={8'b0,mem_dst ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,opcode};
@@ -261,8 +263,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     $display("%h op %h PC %h W %h MDR %h T2 %h size %d mask %h",address,opcode,pc,cpu.wbus,cpu.mdr,cpu.scratch[2],cpu.operand_size,cpu.branch_mask);
                 if(unsupported!==0 || !cpu.present || parity_error || (memory_write && !mem_dst))
                     $fatal(1,"integer float %h at %h",opcode,address);
+                if(commit && cpu.fp_read) answers=answers+1;
                 tick();
             end
+            if(answers!=(FP_ARITH ? (opcode[5] ? 2 : 1) : 0)) $fatal(1,"exact_conversion FP reads %d",answers);
             if(address!=='h310 || pc!==9 || cpu.nzvc!=={expected[15],expected==0,2'b00} ||
                cpu.scratch[26]!==(mem_src ? 128 : src) || ram[32]!==src ||
                {cpu.scratch[29],cpu.scratch[28]}!==(mem_dst ? 64'hfeed_00000040 : result) ||
@@ -271,7 +275,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         end
     endtask
     task convert_float(input [31:0] src, expected, input mem_dest);
+        integer answers;
         begin
+            answers=0;
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
             // Convert R0 to R1 or (R1), then convert R2 in place.
@@ -285,8 +291,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 if(commit && address=='h100 && pc==9 &&
                    cpu.nzvc!=={src[31],src==0,2'b00})
                     $fatal(1,"CVTLF %h flags %h",src,cpu.nzvc);
+                if(commit && cpu.fp_read) answers=answers+1;
                 tick();
             end
+            if(answers!=(FP_ARITH ? 2 : 0)) $fatal(1,"convert_float FP reads %d",answers);
             if(address!=='h310 || pc!==12 || cpu.scratch[24]!==src ||
                cpu.scratch[25]!==(mem_dest ? 192 : expected) ||
                ram[48]!==(mem_dest ? expected : 0) || cpu.scratch[26]!=='h4140 || cpu.nzvc!==0)
@@ -393,7 +401,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     task float_to_integer(input [7:0] op,input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
                       input [3:0] flags, input [13:0] stop=14'h310);
         reg [31:0] mask, result;
+        reg [15:0] orders;
         begin
+            orders=0;
             mask=op[1] ? 'hffffffff : op[0] ? 'hffff : 'hff;
             result=('hbad & ~mask) | (expected & mask);
             reset=1; tick(); reset=0;
@@ -410,9 +420,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             for(n=0;n<150 && address!=='h310 && address!=='hff8 && address!=='hffb;n=n+1) begin
                 if(unsupported!==0 || !cpu.present || parity_error || (memory_write && (!mem_dst || stop!='h310)))
                     $fatal(1,"float to integer at %h",address);
+                if(commit && cpu.fp_read) orders={orders[11:0],cpu.word[19:16]};
                 tick();
             end
-            if(address!==stop || pc!==(stop=='h310 ? 9 : op[5] ? 6 : 7) ||
+            if(orders!==(FP_ARITH ? (stop=='h310 ? 4'h4 : 0) : 0)) $fatal(1,"float_to_integer FP orders %h",orders);
+            if(address!==stop || pc!==(stop=='h310 ? 9 : !FP_ARITH && op[5] ? 6 : 7) ||
                cpu.nzvc!==(stop=='h310 ? flags : 15) ||
                {cpu.scratch[27],cpu.scratch[26]}!==(mem_src ? 128 : src) || {ram[33],ram[32]}!==src ||
                cpu.scratch[28]!==(mem_dst ? 64 : result) || cpu.scratch[29]!=='hfeed ||
@@ -423,7 +435,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     task narrow_float(input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
                       input [13:0] stop=14'h310);
+        reg [15:0] orders;
         begin
+            orders=0;
             reset=1; tick(); reset=0;
             ram[0]='h44440000;
             ram[1]={8'b0,mem_dst ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,8'h76};
@@ -440,8 +454,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     $display("%h PC %h W %h MDR %h T1 %h Q %h D %h",address,pc,cpu.wbus,cpu.mdr,cpu.scratch[1],cpu.q,cpu.d);
                 if(unsupported!==0 || !cpu.present || parity_error || (memory_write && (!mem_dst || stop!='h310)))
                     $fatal(1,"CVTDF at %h",address);
+                if(commit && cpu.fp_read) orders={orders[11:0],cpu.word[19:16]};
                 tick();
             end
+            if(orders!==(FP_ARITH ? (stop=='h310 ? 8'h45 : 0) : 0)) $fatal(1,"narrow_float FP orders %h",orders);
             if(address!==stop || pc!==(stop=='h310 ? 9 : 7) ||
                cpu.nzvc!==(stop=='h310 ? {expected[15],expected==0,2'b00} : 15) ||
                {cpu.scratch[27],cpu.scratch[26]}!==(mem_src ? 128 : src) || {ram[33],ram[32]}!==src ||
@@ -463,13 +479,16 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end
         end
     endtask
-    task widen_float(input [31:0] src,input bit mem);
+    task widen_float(input [31:0] src,input bit mem,mem_src);
         reg [31:0] expected;
         reg fault;
+        reg [15:0] orders;
         begin
+            orders=0;
             reset=1; tick(); reset=0;
-            ram[0]='h44440000; ram[1]=mem ? 'h00645256 : 'h00545256; ram[2]=0;
-            cpu.scratch[26]=src; cpu.scratch[28]=mem ? 64 : 'hbad; cpu.scratch[29]='hfeed;
+            ram[0]='h44440000; ram[1]={8'b0,mem ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,8'h56}; ram[2]=0;
+            ram[32]=src;
+            cpu.scratch[26]=mem_src ? 128 : src; cpu.scratch[28]=mem ? 64 : 'hbad; cpu.scratch[29]='hfeed;
             ram[16]='hbad; ram[17]='hfeed;
             fault=src[15:7]=='h100;
             expected=|src[14:7] ? src : 0;
@@ -477,10 +496,12 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             for(n=0;n<120 && address!=='h310 && address!=='hff8;n=n+1) begin
                 if(unsupported || !cpu.present || parity_error || (memory_write && (!mem || fault)))
                     $fatal(1,"CVTFD at %h",address);
+                if(commit && cpu.fp_read) orders={orders[11:0],cpu.word[19:16]};
                 tick();
             end
+            if(orders!==(FP_ARITH ? (fault ? 0 : 12'h445) : 0)) $fatal(1,"widen_float FP orders %h",orders);
             if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? 7 : 9) ||
-               cpu.nzvc!==(fault ? 15 : {expected[15],expected==0,2'b00}) || cpu.scratch[26]!==src ||
+               cpu.nzvc!==(fault ? 15 : {expected[15],expected==0,2'b00}) || cpu.scratch[26]!==(mem_src ? 128 : src) || ram[32]!==src ||
                {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 64'hfeed_00000040 : fault ? 64'hfeed_00000bad : {32'b0,expected}) ||
                {ram[17],ram[16]}!==((mem && !fault) ? {32'b0,expected} : 64'hfeed_00000bad))
                 $fatal(1,"CVTFD %h mem %b flags %h PC %h reg %h %h memory %h %h",src,mem,cpu.nzvc,pc,cpu.scratch[28],cpu.scratch[29],ram[16],ram[17]);
@@ -2334,7 +2355,82 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         end
     endtask
 
+    task format_cases;
+        begin
+            for(integer m=0;m<4;m=m+1) begin
+                widen_float('h12344080,m[1],m[0]);
+                widen_float('hffffc000,m[1],m[0]);
+                widen_float('hffff007f,m[1],m[0]);
+                widen_float('h8000,m[1],m[0]);
+                narrow_float(64'hffff7fff_00004080,'h4080,m[0],m[1]);
+                narrow_float(64'h00008000_00004080,'h00014080,m[0],m[1]);
+                narrow_float(64'h00008000_0000c080,'h0001c080,m[0],m[1]);
+                narrow_float(64'hffff8000_ffff40ff,'h4100,m[0],m[1]);
+                narrow_float(64'hffffffff_ffff007f,0,m[0],m[1]);
+                narrow_float(64'h00000000_00008000,'hbad,m[0],m[1],'hff8);
+                narrow_float(64'h00008000_ffff7fff,'hbad,m[0],m[1],'hffb);
+            end
+            $display("PASS CVTFD and CVTDF register/memory combinations, rounding, reserved and overflow");
+        end
+    endtask
+
+    task integer_cases;
+        integer j;
+        begin
+            for(j=0;j<8;j=j+1) begin : conversions
+                reg [7:0] op;
+                integer mode;
+                op={2'b01,j[2],3'b010,j[1:0]};
+                for(mode=0;mode<4;mode=mode+1) begin
+                    float_to_integer(op,'h40c0,j[1:0]==3 ? 2 : 1,mode[0],mode[1],0);
+                    float_to_integer(op,'hc0c0,j[1:0]==3 ? -2 : -1,mode[0],mode[1],8);
+                    float_to_integer(op,'h4000,j[1:0]==3 ? 1 : 0,mode[0],mode[1],j[1:0]==3 ? 0 : 4);
+                    float_to_integer(op,'hbfff,0,mode[0],mode[1],4);
+                    float_to_integer(op,64'hffffffff_ffff007f,0,mode[0],mode[1],4);
+                    float_to_integer(op,'h8000,'hbad,mode[0],mode[1],15,'hff8);
+                    float_to_integer(op,'h4400,128,mode[0],mode[1],j[1:0]==0 ? 10 : 0);
+                    float_to_integer(op,'hc400,-128,mode[0],mode[1],8);
+                    float_to_integer(op,'h4800,32768,mode[0],mode[1],j[1:0]==0 ? 6 : j[1:0]==1 ? 10 : 0);
+                    float_to_integer(op,'h5000,'h80000000,mode[0],mode[1],j[1] ? 10 : 6);
+                    float_to_integer(op,'hd000,'h80000000,mode[0],mode[1],j[1] ? 8 : 6);
+                end
+            end
+            // With exponent 192 the first 32 integer bits have shifted
+            // out. The low D fraction still contributes to the stored result.
+            float_to_integer('h4a,'h6000,0,0,0,6);
+            float_to_integer('h6a,64'h01000000_00006000,65536,1,1,2);
+            // Only the second longword distinguishes the two sides of a tie.
+            float_to_integer('h6b,64'h00008000_00004c00,8388609,0,0,0);
+            float_to_integer('h6b,64'hffff7fff_00004c00,8388608,1,1,0);
+            $display("PASS CVTFB/W/L CVTDB/W/L CVTRFL CVTRDL registers, memory, rounding and overflow");
+            for(j=0;j<4;j=j+1) begin
+                exact_conversion('h4c,'hffff0000,0,j[0],j[1]);
+                exact_conversion('h4c,'h12345680,'hc400,j[0],j[1]);
+                exact_conversion('h4d,'hffff0101,'h80004480,j[0],j[1]);
+                exact_conversion('h4d,'h00008000,'hc800,j[0],j[1]);
+                exact_conversion('h6c,'hffffff7f,'h43fe,j[0],j[1]);
+                exact_conversion('h6d,'hfffd,'hc140,j[0],j[1]);
+                exact_conversion('h6e,0,0,j[0],j[1]);
+                exact_conversion('h6e,'h80000000,'hd000,j[0],j[1]);
+                exact_conversion('h6e,'h01000001,64'h00008000_00004c80,j[0],j[1]);
+                exact_conversion('h6e,-32'sh01000001,64'h00008000_0000cc80,j[0],j[1]);
+                exact_conversion('h6e,'h7fffffff,64'h0000fe00_ffff4fff,j[0],j[1]);
+            end
+            $display("PASS CVTBF CVTWF CVTBD CVTWD CVTLD exact fractions, sign extension, registers and memory");
+            convert_float(0,0,0);
+            convert_float(1,'h4080,0);
+            convert_float(-3,'hc140,1);
+            convert_float(257,'h80004480,0);
+            convert_float('h01000001,'h00014c80,0); // half ULP rounds away from zero
+            convert_float(-32'sh01000001,'h0001cc80,0);
+            convert_float('h7fffffff,'h5000,1); // rounding carries into exponent
+            convert_float('h80000000,'hd000,0);
+            $display("PASS CVTLF signed conversion, half ULP, exponent carry and in-place result");
+        end
+    endtask
     initial if(FP_ARITH) begin
+        integer_cases();
+        format_cases();
         compare_cases();
         compare_double(64'h80,64'h0001000000000080,8);
         compare_double('hff80,'h7f80,8);
@@ -2748,12 +2844,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             delayed_destination(op,0); delayed_destination(op,1);
         end
         $display("PASS CVTDB/W/L and CVTRDL with stale XB before destination load");
-        for(j=0;j<2;j=j+1) begin
-            widen_float('h12344080,j);
-            widen_float('hffffc000,j);
-            widen_float('hffff007f,j);
-            widen_float('h8000,j);
-        end
+        format_cases();
         compare_cases();
         for(j=0;j<12;j=j+1) for(k=0;k<12;k=k+1) begin
             compare_sources(0,j,k);
@@ -2769,63 +2860,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             floating_test(j,'h8000,1);
         end
         $display("PASS TSTF and TSTD register, literal, dirty zero and reserved operand");
-        for(j=0;j<8;j=j+1) begin : conversions
-            reg [7:0] op;
-            integer mode;
-            op={2'b01,j[2],3'b010,j[1:0]};
-            for(mode=0;mode<4;mode=mode+1) begin
-                float_to_integer(op,'h40c0,j[1:0]==3 ? 2 : 1,mode[0],mode[1],0);
-                float_to_integer(op,'hc0c0,j[1:0]==3 ? -2 : -1,mode[0],mode[1],8);
-                float_to_integer(op,'h4000,j[1:0]==3 ? 1 : 0,mode[0],mode[1],j[1:0]==3 ? 0 : 4);
-                float_to_integer(op,'hbfff,0,mode[0],mode[1],4);
-                float_to_integer(op,64'hffffffff_ffff007f,0,mode[0],mode[1],4);
-                float_to_integer(op,'h8000,'hbad,mode[0],mode[1],15,'hff8);
-                float_to_integer(op,'h4400,128,mode[0],mode[1],j[1:0]==0 ? 10 : 0);
-                float_to_integer(op,'hc400,-128,mode[0],mode[1],8);
-                float_to_integer(op,'h4800,32768,mode[0],mode[1],j[1:0]==0 ? 6 : j[1:0]==1 ? 10 : 0);
-                float_to_integer(op,'h5000,'h80000000,mode[0],mode[1],j[1] ? 10 : 6);
-                float_to_integer(op,'hd000,'h80000000,mode[0],mode[1],j[1] ? 8 : 6);
-            end
-        end
-        // With exponent 192 the first 32 integer bits have shifted
-        // out. The low D fraction still contributes to the stored result.
-        float_to_integer('h4a,'h6000,0,0,0,6);
-        float_to_integer('h6a,64'h01000000_00006000,65536,1,1,2);
-        // Only the second longword distinguishes the two sides of a tie.
-        float_to_integer('h6b,64'h00008000_00004c00,8388609,0,0,0);
-        float_to_integer('h6b,64'hffff7fff_00004c00,8388608,1,1,0);
-        $display("PASS CVTFB/W/L CVTDB/W/L CVTRFL CVTRDL registers, memory, rounding and overflow");
-        for(j=0;j<4;j=j+1) begin
-            narrow_float(64'hffff7fff_00004080,'h4080,j[0],j[1]);
-            narrow_float(64'h00008000_00004080,'h00014080,j[0],j[1]);
-            narrow_float(64'h00008000_0000c080,'h0001c080,j[0],j[1]);
-            narrow_float(64'hffff8000_ffff40ff,'h4100,j[0],j[1]);
-            narrow_float(64'hffffffff_ffff007f,0,j[0],j[1]);
-            narrow_float(64'h00000000_00008000,'hbad,j[0],j[1],'hff8);
-            narrow_float(64'h00008000_ffff7fff,'hbad,j[0],j[1],'hffb);
-            exact_conversion('h4c,'hffff0000,0,j[0],j[1]);
-            exact_conversion('h4c,'h12345680,'hc400,j[0],j[1]);
-            exact_conversion('h4d,'hffff0101,'h80004480,j[0],j[1]);
-            exact_conversion('h4d,'h00008000,'hc800,j[0],j[1]);
-            exact_conversion('h6c,'hffffff7f,'h43fe,j[0],j[1]);
-            exact_conversion('h6d,'hfffd,'hc140,j[0],j[1]);
-            exact_conversion('h6e,0,0,j[0],j[1]);
-            exact_conversion('h6e,'h80000000,'hd000,j[0],j[1]);
-            exact_conversion('h6e,'h01000001,64'h00008000_00004c80,j[0],j[1]);
-            exact_conversion('h6e,-32'sh01000001,64'h00008000_0000cc80,j[0],j[1]);
-            exact_conversion('h6e,'h7fffffff,64'h0000fe00_ffff4fff,j[0],j[1]);
-        end
-        $display("PASS CVTDF rounding, dirty zeros, reserved operand and overflow fault frames");
-        $display("PASS CVTBF CVTWF CVTBD CVTWD CVTLD exact fractions, sign extension, registers and memory");
-        convert_float(0,0,0);
-        convert_float(1,'h4080,0);
-        convert_float(-3,'hc140,1);
-        convert_float(257,'h80004480,0);
-        convert_float('h01000001,'h00014c80,0); // half ULP rounds away from zero
-        convert_float(-32'sh01000001,'h0001cc80,0);
-        convert_float('h7fffffff,'h5000,1); // rounding carries into exponent
-        convert_float('h80000000,'hd000,0);
-        $display("PASS CVTLF signed conversion, half ULP, exponent carry and in-place result");
+        integer_cases();
         change_mode(0,0,'h50);
         change_mode(1,0,'h50);
         change_mode(2,0,'h50);

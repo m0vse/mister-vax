@@ -274,8 +274,9 @@ subtract and compare, `WITH_FP_DIV` for divide and `WITH_FP_MULF` for multiply.
 `WITH_FP_MULD` follows `WITH_FP_MULF` unless overridden. Together these
 select the FPA IRD paths for the 16 F/D arithmetic opcodes 40–47 and
 60–67 and the CMPF and CMPD opcodes 51 and 71 with register or
-register-deferred sources. See CMT098 scan
-pp. 400–403, 426, 428–430, 1127–1131 and EK-KA750-TD-002 pp. 2-16–17.
+register-deferred sources. WITH_FP_CVT adds the 16 conversion opcodes
+48–4E, 56, 68–6E and 76, bringing the total to 34. See CMT098 scan
+pp. 400–404, 426–430, 1127–1131 and EK-KA750-TD-002 pp. 2-16–17.
 For double precision, OS.FIDRED supplies the first longword. A register
 second operand uses a combined MBUS/WBUS transfer followed by WBUS
 alone. A memory second operand uses successive MBUS transfers.
@@ -287,6 +288,12 @@ subtraction with 25 or 57 quotient bits including the rounding bit.
 These are functional controls. Original PROM sequencing and timing
 remain unknown. FPAWAIT holds writeback until the answer is valid.
 The CPU reads one or two longwords on WBUS and updates NZVC.
+CVTFD and CVTDF read condition codes separately after the data words.
+Signed byte, word and longword inputs use the common normalizer.
+The reverse path shifts the fraction to the integer boundary and retains
+a guard bit for CVTRFL and CVTRDL. Integer overflow sets V while N and Z
+reflect the stored width. Tests check the transfer orders, both sides
+of a rounding tie and suppression of writes for reserved operands.
 Comparison uses the unrounded difference to set N and Z. A difference
 outside the representable range cannot trigger a range trap on compare.
 If the second operand needs CPU microcode, the register path preserves
@@ -298,7 +305,7 @@ division by zero, overflow and enabled underflow. The full FPA trap
 circuitry and translation fault restart remain unverified.
 
 CI uses synthetic CPU control words. The CPU arithmetic cases also
-passed locally with the interface words from CMT098 scan pp. 400–403
+passed locally with the interface words from CMT098 scan pp. 400–404
 and the original operand routines. Tests include both halves of D
 writeback and consecutive D/F/D instructions sharing a memory
 destination. A separate bench checks 4,096 add/subtract cases against
@@ -334,7 +341,7 @@ E/G 8
 ```
 
 To repeat the arithmetic test at the halted console, enter the commands
-below. They overwrite R2–R7 and physical addresses 200–20F (hex).
+below. They overwrite R2–R11 and physical addresses 200–21B (hex).
 Use a fresh session before booting an operating system.
 
 ```text
@@ -345,15 +352,19 @@ D/G 5 0
 D/P 200 56545261
 D/P 204 44565462
 D/P 208 54465654
-D/P 20C 56
+D/P 20C 58567656
+D/P 210 6B585856
+D/P 214 5A6E5A58
+D/P 218 5A
 S 200
 E/G 6
 E/G 7
+E/G A
 ```
 
-The program executes ADDD3, SUBD2, MULF2, DIVF2 and HALT. Expect
-`0000020E  06`, R6 = `00004080` and R7 = `00040000`. Only the RTL
-test can also check the six transfers from the accelerator. Matching
+The program executes ADDD3, SUBD2, MULF2, DIVF2, CVTDF, CVTFD, CVTRDL,
+CVTLD and HALT. Expect `0000021A  06`, R6 = `00004080`, R7 = `00040000`
+and R10 = `00004080`. The RTL test checks all 14 accelerator transfers. Matching
 console output alone cannot distinguish hardware acceleration from
 the CPU microcode routines.
 

@@ -303,6 +303,13 @@ def init_rows():
         0x1b8: u(0x4e3, 0x25, misc=0, spw=3, rot=22, alp=0x3e4, data=0x198, size=3),
         0x1c8: u(0x4f7, 0x25, spw=3, rot=22, alp=0x3e4, data=0x198, size=3),
         0x4f7: u(0x4ee, 0x22, msrc=18, spw=3, alp=0x125, rot=22, size=3, bus=20, fpa=1),
+        # FLOAT.MIC p.404. Write result words, then request CC_FPA.
+        0x36d: u(0x140, msrc=18, alp=0x364, size=3, fpa=1, but=6),
+        0x36e: u(0x1ed, 0x2e, lit=2, spw=2, size=3, data=0x188, bus=26, fpa=4),
+        0x1ec: u(0x1f2, 0x2e, lit=2, spw=2, size=3, data=0x188, bus=26, fpa=4, push=1, but=0x24),
+        0x1ed: u(0, 5, lit=2, size=3, fpa=5, but=4),
+        0x1f2: u(0x1f3, 0x22, size=3, alp=0x364),
+        0x1f3: u(1, 0x2e, lit=2, spw=2, size=2, data=0x1e8, bus=26, fpa=4, but=2),
         # FLOAT.MIC p.403. The FPA compare returns flags only.
         0x36b: u(0x1e7, msrc=18, size=3, fpa=3, data=0x198, rot=22, alp=0x3c0),
         0x36c: u(0x1e7, msrc=18, size=3, fpa=1, alp=0x364),
