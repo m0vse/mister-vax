@@ -1104,6 +1104,12 @@ The disk test checks the initial read and all 66 clear writes via
 the UBI map, then follows MOVQ at 80149AA0 across VA 80002DFE.
 The second page requires a PTE update at physical 001FC25C.
 
+TXDB function 0F02 requests a boot. MPRCHM.MIC p.869 clears RNUM at
+0E33 and enters BO.BOOT.CLR.FLAGS at 0823 (INIT.MIC p.135), which
+clears R5 before BO.BOOT selects microverify. The board regression
+deposits the instruction in RAM and uses START, with no external reset.
+It checks the DD copy, UNIBUS mappings, stack and boot flags.
+
 At 80142B58 VMS writes 0F03 and later 0F04 to TXDB. MPRCHM.MIC
 pp.861,869–870 treats the former as a no-op. The latter writes zero
 to TU58 register 3 to clear cold start. Neither prints a character.
@@ -1792,7 +1798,7 @@ short literals, immediates and memory via OS.RED. The physical destination path 
 registers and selected aligned longword modes. MTPR uses the processor
 register selection and output paths on pp.855–856, 858–861,
 867–869, 871 and 873. CI uses a shorter synthetic dispatch. Kernel writes
-to TXDB (data and ID 0F functions 0, 1, 3 and 4), CSTS, CSTD,
+to TXDB (data and ID 0F functions 0 through 4), CSTS, CSTD,
 IPL, PCBB, SIRR, SISR and SCBB are enabled. SCBB writes
 clear the low nine bits (pp.860, 864). RXCS and TXCS
 accept 00 and 40 hex to disable or enable interrupts. MFPR reads

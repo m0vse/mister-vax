@@ -49,7 +49,8 @@ The first test uses synthetic control words and a generated pattern for
 the boot ROM. It drives the board wrapper with a model of HPS image
 mounts, stalled DDR and a serial input. It checks the initial prompt,
 cartridge ejection, a physical deposit, START and R5 after HALT.
-Separate runs issue B, B/800 and a reset with the Boot action. All check 256 ordered ROM reads,
+Separate runs issue B, B/800, a reset with the Boot action and a software
+reboot via TXDB function 0F02. All check 256 ordered ROM reads,
 the full destination in DDR, 496 UNIBUS mappings, SP, R5 and execution
 of a synthetic MOVL followed by HALT. Three more runs check a restart
 block at zero with entry PC 400 and SP 200, then both fallback paths

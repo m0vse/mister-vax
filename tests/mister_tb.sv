@@ -106,7 +106,12 @@ module mister_tb;
     localparam FLAGS={PROMPT,"B/800",CRLF,"%%",CRLF,"@"};
     localparam F=$bits(FLAGS)/8;
     wire flags=$test$plusargs("flags");
-    wire [31:0] boot_length=auto_boot ? A : flags ? F : B;
+    // MTPR #0F02,#23 from RAM must reach DD with no external reset.
+    localparam REBOOT={"D/P 200 F028FDA",CRLF,">>>","D/P 204 230000",CRLF,">>>",
+                       "S 200",CRLF,CRLF,"%%",CRLF,"@"};
+    localparam R=$bits(REBOOT)/8;
+    wire reboot=$test$plusargs("reboot");
+    wire [31:0] boot_length=reboot ? R : auto_boot ? A : flags ? F : B;
     localparam AUTO_BOOT={CRLF,"%%",CRLF,CRLF,"%%",CRLF,"@"};
     localparam A=$bits(AUTO_BOOT)/8;
     wire auto_boot=$test$plusargs("auto");
@@ -139,7 +144,8 @@ module mister_tb;
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
             if(n>=N+boot_length && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
             else if(n>=N) begin
-                if(auto_boot ? (n>=N+A || dut.terminal.raw!==AUTO_BOOT[8*(N+A-1-n)+:8]) :
+                if(reboot ? (n>=N+R || dut.terminal.raw!==REBOOT[8*(N+R-1-n)+:8]) :
+                   auto_boot ? (n>=N+A || dut.terminal.raw!==AUTO_BOOT[8*(N+A-1-n)+:8]) :
                    flags ? (n>=N+F || dut.terminal.raw!==FLAGS[8*(N+F-1-n)+:8]) :
                            (n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8]))
                     $fatal(1,"DD serial byte %d got %h",n,dut.terminal.raw);
@@ -230,14 +236,20 @@ module mister_tb;
             dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
             @(negedge clk);
             dut.hps_io.img_mounted=0;
-            dut.hps_io.requested[4]=auto_boot;
-            dut.hps_io.requested[0]=1;
-            repeat(4) @(negedge clk);
-            dut.hps_io.requested[0]=0;
-            if(!auto_boot) begin
-                wait(n==N+$bits(PROMPT)/8);
-                if(flags) command("B/800",3);
-                else command("B",3);
+            if(reboot) begin
+                command("D/P 200 F028FDA",5);
+                command("D/P 204 230000",5);
+                command("S 200",3);
+            end else begin
+                dut.hps_io.requested[4]=auto_boot;
+                dut.hps_io.requested[0]=1;
+                repeat(4) @(negedge clk);
+                dut.hps_io.requested[0]=0;
+                if(!auto_boot) begin
+                    wait(n==N+$bits(PROMPT)/8);
+                    if(flags) command("B/800",3);
+                    else command("B",3);
+                end
             end
             while(!(dut.machine.address=='h831 && dut.machine.cpu.commit)) @(negedge clk);
             if(beats!=256 || dut.machine.pc!=='hfa02 ||

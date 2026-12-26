@@ -351,7 +351,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                    // MPRCHM.MIC pp.869-870. ID 0F functions 0,1,3
                                    // have no effect. 4 clears cold start. 2 enters BO.BOOT.
                                    (mdr == 32'h23 && (q[31:8]==0 ||
-                                    (q[31:8]==15 && q[7:0]<=4 && q[7:0]!=2))) || mdr == 32'h1e || mdr == 32'h1f));
+                                    (q[31:8]==15 && q[7:0]<=4))) || mdr == 32'h1e || mdr == 32'h1f));
     // Register bit bases are only valid for positions 0 through 31.
     wire update_bit = |ir[2:1];
     // OS.VADD (CMT098 pp.1108–1109) uses byte increments for bit

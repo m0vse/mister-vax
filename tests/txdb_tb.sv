@@ -152,7 +152,22 @@ module txdb_tb;
         execute('h235ada,0,'hf00,'hf00,9,0);
         execute('h235ada,0,'hf01,'hf01,9,0);
         execute('h235ada,0,'hf03,'hf03,9,0);
-        check_ipr('h23,'hf02,0,0);
+        check_ipr('h23,'hf02,1,0);
+        reset=1; tick(); reset=0;
+        ram[0]='h44440000; ram[1]='h235ada; ram[2]=0; ram[3]=0;
+        cpu.scratch[34]='hf02; cpu.scratch[29]='hffffffff;
+        writes=0; tape_writes=0;
+        enter('h81e); tick(); enter('h817);
+        n=0;
+        while(address!=='h806 && n<100) begin
+            if(parity_error!==0 || unsupported===1) $fatal(1,"TXDB reboot uPC %h",address);
+            tick(); n=n+1;
+        end
+        if(address!=='h806 || cpu.rnum!==0 || cpu.scratch[29]!==0 || writes!=0 || tape_writes!=0)
+            $fatal(1,"reboot uPC %h RNUM %h R5 %h",address,cpu.rnum,cpu.scratch[29]);
+        tick();
+        if(address!=='h80c) $fatal(1,"reboot bypassed verify at %h",address);
+        $display("PASS TXDB 0F02 enters BO.BOOT through verify without UART or tape writes");
         tape_writes=0;
         execute('h235ada,0,'hf04,'hf04,9,0);
         if(tape_writes!=1) $fatal(1,"cold-start register write count");
