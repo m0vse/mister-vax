@@ -267,14 +267,9 @@ MOVP (DECIMAL.MIC pp.628–630) has six three-digit memory cases covering
 preferred and alternate signs, negative zero normalization, carry preservation,
 R0–R3 and neighboring bytes. Other lengths and fault restart remain unverified.
 
-The 5 remaining single-byte opcodes at this checkpoint are listed
-in hexadecimal. 4 are F/D floating-point operations. Extended
-instructions on p.39 are outside this count.
-
-```
-54–55 74–75
-F8
-```
+The decimal bench exercises EMODF, POLYF, EMODD, POLYD and ASHP
+(54–55, 74–75 and F8 hex). Extended instructions on CMT098 p.39 are
+outside the single-byte count.
 
 CVTSP and CVTTP (DECIMAL.MIC pp.738–741, 744–752, 759–760,
 764–765) use the CVTNP rotator in KA750 Technical Description
@@ -1451,6 +1446,7 @@ The system exposes one sector port following the
 with WIDE=0 and BLKSZ=2. The board wrapper connects drive zero to
 the cartridge and ties its write request and write data to zero.
 Drives one and two use the shared disk buffer with separate ACKs.
+Drive three connects DBA0 through its own [RH750 buffer and map](mister/README.md#rh750-and-dba0).
 
 Only one 512-byte sector is buffered. The adapter checks the entire
 64-bit size, drains an outstanding ACK on replacement and rejects

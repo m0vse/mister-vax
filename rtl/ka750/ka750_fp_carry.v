@@ -15,15 +15,16 @@ module ka750_fp_carry(
     wire muxci_l = !(hwdif_l ? ffadif : alu_cin);
     assign bt = !(hwdif_l ? ffadif : bcompl);
 
-    wire [8:0] carry;
-    assign carry[0] = !muxci_l;
+    // Compute the entire vector in one block. Each byte depends
+    // only on its predecessor, starting at the low-order end.
+    reg [8:0] carry;
+    integer i;
+    always @* begin
+        carry[0] = !muxci_l;
+        for (i=0; i<8; i=i+1)
+            carry[i+1] = !g_l[i] || (!p_l[i] && carry[i]);
+    end
     assign c_l = ~carry[7:0];
-    genvar i;
-    generate
-        for (i=0; i<8; i=i+1) begin: frac
-            assign carry[i+1] = !g_l[i] || (!p_l[i] && carry[i]);
-        end
-    endgenerate
     // E90 SB H is inverted BT. FOV is carry with SB low. E64/E67
     // form FS from the strapped carry outputs and SB, leaving pin 8 open.
     assign fov = carry[8] && bt;
@@ -32,10 +33,12 @@ module ka750_fp_carry(
 
     // E49 drives E120. All generate inputs are high, and the final
     // increment carry out is unused on FPA07.
-    assign ic_l[0] = !(add_sub && fs && sticky_l && sge64_l);
+    wire inhibit = !(add_sub && fs && sticky_l && sge64_l);
+    assign ic_l[0] = inhibit;
+    genvar j;
     generate
-        for (i=1; i<8; i=i+1) begin: incr
-            assign ic_l[i] = ic_l[i-1] || ip_l[i-1];
+        for (j=1; j<8; j=j+1) begin: incr
+            assign ic_l[j] = inhibit || (|ip_l[j-1:0]);
         end
     endgenerate
 
