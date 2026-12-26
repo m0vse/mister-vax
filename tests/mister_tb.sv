@@ -283,7 +283,7 @@ module mister_tb;
             // console firmware folds to upper case and echoes on TX.
             local_key('h24); local_key('h4a); local_key('h34);
             local_key('h29); local_key('h2e); local_key('h5a);
-            wait(n==N);
+            while(n<N) @(negedge clk);
             $display("PASS local keyboard E/G 5 after serial deposit and START");
         end else command("E/G 5",42);
         if(n!=N || ram[64][31:0]!==32'h5507d0) $fatal(1,"console execution");
@@ -292,6 +292,8 @@ module mister_tb;
             dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
             @(negedge clk);
             dut.hps_io.img_mounted=0;
+            @(negedge clk);
+            if(!dut.machine.tape_mounted) $fatal(1,"TU58 remount missed clock edge");
             if(reboot) begin
                 command("D/P 200 F028FDA",5);
                 command("D/P 204 230000",5);

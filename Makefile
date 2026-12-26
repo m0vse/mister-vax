@@ -229,4 +229,4 @@ mister-test: build/synthetic.rows
 	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
 	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
 	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto && ./run-board +reboot
-	cd build/board-test && ./run-board +keyboard && ./run-board +warm && ./run-board +rh && ./run-board +rb
+	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +warm && ./run-board +rh && ./run-board +rb
