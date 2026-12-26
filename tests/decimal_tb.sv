@@ -303,7 +303,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     // Both sources use the same floating read routines. Vary them
     // independently so a second read cannot silently overwrite the first.
-    task compare_sources(input bit dbl,input integer left_mode,right_mode);
+    task floating_sources(input bit dbl,input integer left_mode,right_mode,input integer operation=-1);
+        reg [31:0] answer;
+        bit accelerated;
         integer at,side,mode,offset,answers;
         integer after_reg[0:1];
         reg [7:0] specifier;
@@ -311,7 +313,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         begin
             reset=1; tick(); reset=0;
             for(at=0;at<8;at=at+1) ram[at]=0;
-            ram[0]='h44440000; ram[1]=dbl ? 'h71 : 'h51;
+            ram[0]='h44440000; ram[1]=operation<0 ? (dbl ? 'h71 : 'h51) : (dbl ? 'h61 : 'h41)+operation*2;
             // A previous TEMP1 value must never supply the operand
             // when OS.FIDRED falls back to the CPU comparison path.
             cpu.scratch[1]='hffff7fff;
@@ -355,19 +357,30 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     at=at+1;
                 end
             end
+            if(operation>=0) begin
+                ram[at/4][8*(at%4)+:8]='h58;
+                at=at+1;
+                cpu.scratch[32]='hbad; cpu.scratch[33]='hface;
+                case(operation)
+                    0: answer='h4140;
+                    1: answer='h4080;
+                    default: answer='h4100;
+                endcase
+            end
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
-            for(n=0;n<180 && address!=='h310;n=n+1) begin
+            for(n=0;n<400 && address!=='h310;n=n+1) begin
                 if(commit && cpu.fp_read) answers=answers+1;
                 if(unsupported || !cpu.present || parity_error || memory_write)
-                    $fatal(1,"FP compare D %b modes %d %d at %h",dbl,left_mode,right_mode,address);
+                    $fatal(1,"FP op %d D %b modes %d %d at %h",operation,dbl,left_mode,right_mode,address);
                 tick();
             end
-            if(answers!=(FP_ARITH && (left_mode==0 || left_mode==3) &&
-                                      (right_mode==0 || right_mode==3)))
-                $fatal(1,"compare D %b modes %d %d FPA answers %d",dbl,left_mode,right_mode,answers);
-            if(address!=='h310 || pc!==at+2 || cpu.nzvc!==8 ||
-               cpu.scratch[30]!==after_reg[0] || cpu.scratch[31]!==after_reg[1])
-                $fatal(1,"FP compare D %b modes %d %d PC %h flags %h",dbl,left_mode,right_mode,pc,cpu.nzvc);
+            accelerated=FP_ARITH && (left_mode==0 || left_mode==3) && (right_mode==0 || right_mode==3);
+            if(answers!=(accelerated ? (dbl && operation>=0 ? 2 : 1) : 0))
+                $fatal(1,"op %d D %b modes %d %d FPA answers %d",operation,dbl,left_mode,right_mode,answers);
+            if(address!=='h310 || pc!==at+2 || cpu.nzvc!==(operation<0 ? 8 : 0) ||
+               cpu.scratch[30]!==after_reg[0] || cpu.scratch[31]!==after_reg[1] ||
+               (operation>=0 && (cpu.scratch[32]!==answer || cpu.scratch[33]!== (dbl ? 0 : 'hface))))
+                $fatal(1,"op %d D %b modes %d %d PC %h flags %h R8 %h R9 %h at %h",operation,dbl,left_mode,right_mode,pc,cpu.nzvc,cpu.scratch[32],cpu.scratch[33],address);
         end
     endtask
     // OS.QRED2 (04E4) dispatches to the D conversion before LOD.INC
@@ -589,17 +602,19 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     // FLOAT.MIC pp.290–316. R2,R4[,R6] or (R2),(R4)[,(R6)].
     task float_math_case(input [7:0] opcode,input [31:0] a,b,result,
-                   input bit mem=0,input [13:0] stop_at='h310,input bit fu=0);
+                   input bit mem=0,input [13:0] stop_at='h310,input bit fu=0,input bit other_a=0,input bit other_b=0);
+        bit ma,mb;
         reg [31:0] expected_b,expected_dst;
         integer writes,iterations,waits,orders,answers;
         begin
+            ma=mem^other_a; mb=mem^other_b;
             waits=0; orders=0; answers=0;
             reset=1; tick(); reset=0; writes=0; iterations=0;
             ram[0]='h44440000;
-            ram[1]={opcode[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mem ? 16'h6462 : 16'h5452,opcode};
+            ram[1]={opcode[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mb ? 8'h64 : 8'h54,ma ? 8'h62 : 8'h52,opcode};
             ram[2]=0; ram[16]=a; ram[17]=b; ram[18]='hdeadbeef;
-            cpu.scratch[26]=mem ? 64 : a;
-            cpu.scratch[28]=mem ? 68 : b;
+            cpu.scratch[26]=ma ? 64 : a;
+            cpu.scratch[28]=mb ? 68 : b;
             cpu.scratch[30]=mem ? 72 : 'hdeadbeef;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
             for(n=0;n<200 && address!==stop_at;n=n+1) begin
@@ -623,16 +638,16 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 tick();
             end
             if(FP_ARITH) begin
-                if(iterations!=0 || orders!=(mem ? 2 : 1) || answers!=(stop_at=='h310) ||
+                if(iterations!=0 || orders!=(mb ? 2 : 1) || answers!=(stop_at=='h310) ||
                    (!opcode[0] && waits==0)) $fatal(1,"F orders %d answers %d waits %d",orders,answers,waits);
             end else if(opcode[2] && stop_at!='hff8 && stop_at!='hffc && iterations!==((|a[14:7] && |b[14:7]) ? 14 : 0))
                 $fatal(1,"MULF/DIVF setup and iteration count %0d",iterations);
             expected_b=opcode[0] || stop_at!='h310 ? b : result;
             expected_dst=opcode[0] && stop_at=='h310 ? result : 'hdeadbeef;
             if(address!==stop_at || writes!=(mem && stop_at=='h310) ||
-               cpu.scratch[26]!==(mem ? 64 : a) || cpu.scratch[28]!==(mem ? 68 : expected_b) ||
+               cpu.scratch[26]!==(ma ? 64 : a) || cpu.scratch[28]!==(mb ? 68 : expected_b) ||
                cpu.scratch[30]!==(mem ? 72 : expected_dst) || ram[16]!==a ||
-               ram[17]!==(mem ? expected_b : b) || ram[18]!==(mem ? expected_dst : 32'hdeadbeef) ||
+               ram[17]!==(mb ? expected_b : b) || ram[18]!==(mem ? expected_dst : 32'hdeadbeef) ||
                (stop_at=='h310 && (pc!==9+opcode[0] || cpu.nzvc!=={result[15],~|result,2'b0})))
                 $fatal(1,"F %h %h %h expected %h R4 %h R6 %h mem %h %h flags %h PC %h uPC %h",
                        opcode,a,b,result,cpu.scratch[28],cpu.scratch[30],ram[17],ram[18],cpu.nzvc,pc,address);
@@ -2428,7 +2443,36 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             $display("PASS CVTLF signed conversion, half ULP, exponent carry and in-place result");
         end
     endtask
+    // A=2, B=8 distinguishes operand reversal for subtraction and division.
+    task mixed_arithmetic;
+        reg [31:0] answer;
+        begin
+            for(integer op=0;op<8;op=op+1) begin
+                case(op[2:1])
+                    0: answer='h4220;
+                    1: answer='h41c0;
+                    2: answer='h4280;
+                    3: answer='h4180;
+                endcase
+                for(integer dst=0;dst<2;dst=dst+1)
+                    for(integer a=0;a<2;a=a+1)
+                        for(integer b=0;b<=(op[0]?1:0);b=b+1) begin
+                            float_math_case('h40+op,'h4100,'h4200,answer,dst,'h310,0,a,b);
+                            double_case('h60+op,'h4100,'h4200,answer,dst,'h310,0,a,b);
+                        end
+            end
+            $display("PASS FP750 all 96 register and register-deferred arithmetic combinations");
+        end
+    endtask
     initial if(FP_ARITH) begin
+        mixed_arithmetic();
+        for(integer op=0;op<4;op=op+1)
+            for(integer left=0;left<12;left=left+1)
+                for(integer right=0;right<12;right=right+1) begin
+                    floating_sources(0,left,right,op);
+                    floating_sources(1,left,right,op);
+                end
+        $display("PASS FP750 and CPU arithmetic across 1152 F/D source pairs");
         integer_cases();
         format_cases();
         compare_cases();
@@ -2438,8 +2482,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         compare_float('h80,'h10080,8);
         for(integer left=0;left<12;left=left+1)
             for(integer right=0;right<12;right=right+1) begin
-                compare_sources(0,left,right);
-                compare_sources(1,left,right);
+                floating_sources(0,left,right);
+                floating_sources(1,left,right);
             end
         fdiv_cases();
         ddiv_cases();
@@ -2847,8 +2891,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         format_cases();
         compare_cases();
         for(j=0;j<12;j=j+1) for(k=0;k<12;k=k+1) begin
-            compare_sources(0,j,k);
-            compare_sources(1,j,k);
+            floating_sources(0,j,k);
+            floating_sources(1,j,k);
         end
         $display("PASS CMPF signed magnitudes, fraction ties, dirty zeros and reserved operands");
         for(j=0;j<2;j=j+1) begin

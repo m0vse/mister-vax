@@ -416,8 +416,12 @@ Comparison uses the unrounded difference to set N and Z. A difference
 outside the representable range cannot trigger a range trap on compare.
 If the second operand needs CPU microcode, the register path preserves
 the low half from TEMP0 in TEMP1 for OS.DRED (pp. 1119–1121, 1127–1129).
-Both comparison opcodes run through all 144 source-mode pairs in the
-bench, including checks for which pairs use the accelerator. Faults
+The CPU fallback also clears the FPA register marker FLAG0 before
+FLOAT.MIC uses it to select addition or subtraction. Both comparison
+opcodes and the eight three-operand F/D arithmetic instructions run through
+144 source-mode pairs each, including checks for which pairs use the
+accelerator. A separate bench compares 4,096 F/D multiply and divide
+results against integer products and quotients with remainder. Faults
 suppress stores and redirect to the CPU routines for reserved operands,
 division by zero, overflow and enabled underflow. The full FPA trap
 circuitry and translation fault restart remain unverified.

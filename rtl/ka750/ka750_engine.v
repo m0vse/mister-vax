@@ -405,11 +405,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 OS.FRED and OS.DRED (pp.1114–1115,1119–1121).
     // OS.FRED and OS.DRED share the pointer and auto modes. Only
     // the final transfer and direct register increment use F/D width.
-    wire float_compare_source = (native ? decode_double_math || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h71 || stream[7:0]==8'h51 : double_math || emod || poly || cmpd || cmpf) &&
+    wire float_read_mode = (native ? decode_double_math || float_math(stream[7:0]) || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h71 || stream[7:0]==8'h51 : double_math || fmath || emod || poly || cmpd || cmpf) &&
                                 (mode_offset==1 || mode_offset==7 || mode_offset==9 || mode_offset==10 ||
                                  ((mode_offset==4 || mode_offset==11) &&
                                   (native ? stream[11:8] : stream[3:0])!=15));
-    wire float_source = float_compare_source || mode_offset==2 || mode_offset==3 || mode_offset==5 ||
+    wire float_source = float_read_mode || mode_offset==2 || mode_offset==3 || mode_offset==5 ||
                         mode_offset==6 || (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15) ||
                         (native ? first_reg && (!stream[5] || stream[11:8]<14) :
                                   register_operand && (!cmpd || stream[3:0]<14));
@@ -481,6 +481,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       fp_selected && fp_convert && but_code==6 ?
                           (mode_offset==8 && stream[3:0]!=15) || (register_operand && (!cvtfd || stream[3:0]<14)) :
                       fmath && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
+                      // FLOAT.MIC pp.320,334,346. LOD INC BRA to OS.DRED
+                      // reads operand two before the separate OS.WRT1 call.
+                      double_math && but_code==6 && word[10:0]==11'h180 ?
+                          float_source && (!register_operand || stream[3:0]<14) :
                       double_math && but_code==6 ? (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14) :
                       cmpd && but_code==6 ? float_source :
                       probe_op && but_code==6 ? address_mode || mode_offset==13 :
@@ -804,6 +808,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         assign fp_int_overflow=0;
         assign {fp_valid,fp_reserved,fp_divzero,fp_overflow,fp_underflow,fp_result}=37'b0;
     end endgenerate
+    // OS.FIDRED sets FLAG0 for the FPA register path. On fallback
+    // OS.DRED would leave it clear (CMT098 scans 1119,1127,1129).
+    wire fp_d_fallback=fp_inspect && fp_d_op(ir) && !fp_d_first && address==14'h4f3;
     always @(posedge clk) begin
         if(reset || external_enable || service_vector || trap) but_service <= 0;
         else if(advance) but_service <= commit && native && !defer_fetch;
@@ -1269,7 +1276,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         // TEMP0 on MBUS while loading MDR with the high longword.
         // If the second mode needs the CPU path, preserve that low
         // word in TEMP1 as OS.DRED-REG would have done (p.1121).
-        if (commit && fp_inspect && fp_d_op(ir) && !fp_d_first && address==14'h4f3)
+        if (commit && fp_d_fallback)
             scratch[1] <= mbus;
         else if (commit && driven && word[70:69] == 3)
             scratch[m_index] <= wbus;
@@ -1565,7 +1572,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
     // size bits as data, and control store parity covers the raw word.
-    wire [79:0] datapath_word = word[77:76] == 3 ? word : {word[79:42],stream_size,word[39:0]};
+    wire [4:0] datapath_misc = fp_d_fallback ? 5'h00 : word[75:71];
+    wire [79:0] datapath_word = word[77:76] == 3 ? word :
+        {word[79:76],datapath_misc,word[70:42],stream_size,word[39:0]};
     wire [31:0] flow_wbus;
     wire flow_driven;
     // KA750 TD pp.2-244–246. CCS 14 supplies a free-running 1 MHz
