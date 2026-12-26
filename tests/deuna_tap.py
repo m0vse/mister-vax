@@ -62,7 +62,7 @@ def test(binary):
         # Both ends are private to this disposable test namespace.
         ip("link", "add", "eth0", "type", "veth", "peer", "name", "peer0")
         ip("link", "add", "link", "eth0", "name", "vaxlan0", "address",
-           "02:56:00:07:50:01", "type", "macvlan", "mode", "bridge")
+           "02:56:00:07:50:01", "type", "macvlan", "mode", "private")
         for dev in ("eth0", "vaxlan0"):
             ip("link", "set", dev, "up")
         args.append("--macvlan")
@@ -99,6 +99,8 @@ def test(binary):
             # Ignore unsolicited IPv6 packets from the new interface.
             actual = []
 
+            probe = frame(guest + guest + bytes.fromhex("9000 0800"))
+
             def received():
                 length = read(8)
                 if not length:
@@ -108,10 +110,18 @@ def test(binary):
                 write(8, 0)
                 if packet[12:14] == b"\x86\xdd":
                     return False
+                check(packet != probe, "self-addressed VMS probe echoed")
                 check(packet == reply, "unexpected ARP payload, padding or FCS")
                 actual.append(packet)
                 return True
 
+            if lan:
+                # VMS probes for a duplicate station before enabling DE0.
+                # A bridge-mode macvlan reflects this back to the guest.
+                transmit(probe)
+                for _ in range(20):
+                    check(not received(), "self-addressed probe echoed")
+                    time.sleep(0.002)
             transmit(request[:-1] + bytes([request[-1] ^ 1]))
             for _ in range(20):
                 check(not received(), "forwarded bad FCS")

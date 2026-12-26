@@ -35,7 +35,8 @@ case "${1:-}" in
             # Create directly in the namespace so cleanup also handles
             # a failed setup. Never move or readdress the parent NIC.
             peer sysctl -qw net.ipv6.conf.default.disable_ipv6=1 2>/dev/null || :
-            ip link add link eth0 name vaxlan0 netns "$ns" address 02:56:00:07:50:01 type macvlan mode bridge
+            # Bridge mode reflects the VMS self-addressed 9000 probe.
+            ip link add link eth0 name vaxlan0 netns "$ns" address 02:56:00:07:50:01 type macvlan mode private
             peer ip link set dev vaxlan0 up
             ip netns exec "$ns" "$helper" --macvlan &
             pid=$!

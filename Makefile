@@ -277,6 +277,7 @@ dual-disk-test:
 
 mister-test: build/synthetic.rows dual-disk-test
 	sh tests/launcher.sh
+	python3 -I tests/autonet.py
 	python3 -I tests/paste.py
 	mkdir -p build/board-test
 	python3 -B tests/boot_gap.py > build/board-test/gap.rows

@@ -835,13 +835,32 @@ marker, reset, fault, 14-bit microaddress, instruction byte and PC,
 from most to least significant bit. Samples update independently of UCX.
 A read across an update can pair adjacent samples of slots 4 and 5.
 
-### Optional LAN connection
+### Automatic LAN connection with stock MiSTer Main
+
+Copy `ka750-autonet.py`, `ka750-net.sh` and the ARM `ka750-tap` executable
+to `/media/fat/Scripts/`. Back up `/media/fat/linux/user-startup.sh` and
+append the [startup block](ka750-startup.sh) once. To enable it immediately
+without restarting other startup services, run `sh ka750-startup.sh start`
+from a copy of the block. Main and the RBF need no modifications.
+
+The watcher reads Main's `/tmp/RBFNAME` every 250 ms. It starts LAN mode
+for VAX750, retries if the mailbox is still starting, and stops its child
+when you switch cores. It leaves a manually started LAN or TAP alone.
+Check `sh /media/fat/Scripts/ka750-net.sh status` and the logs in
+`/tmp/ka750-autonet.log` and `/tmp/ka750-lan.log`. To use the isolated
+peer, first run `python3 -I /media/fat/Scripts/ka750-autonet.py stop`.
+Remove the marked VAX750 LAN block to disable automatic startup permanently.
+
+### Manual LAN connection
 
 The isolated peer is the default. For a separate Ethernet LAN with an
 available address for VMS, stop the isolated helper with Ctrl-C, then run
 `sh /media/fat/Scripts/ka750-net.sh lan` on MiSTer. Leave the session open.
 This creates a temporary macvlan named vaxlan0 in the same dedicated
 namespace, using the DEUNA station address 02:56:00:07:50:01.
+The helper uses macvlan private mode to reach the physical LAN. Bridge
+mode reflects the VMS self-addressed Ethernet probe (type 0x9000) back
+to XEA0 and UCX rejects DE0 with SYSTEM-F-IVADDR during startup.
 It requires Linux macvlan support and an Ethernet port that accepts
 multiple MAC addresses. The helper leaves eth0, its routes and the
 MiSTer IP unchanged. Use only one core with this station address.
