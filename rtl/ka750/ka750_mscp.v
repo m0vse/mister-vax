@@ -98,6 +98,14 @@ module ka750_mscp(
     // transfers complete. The flat-image model has no spindle delay.
     wire release_unit = opcode==8;
     wire online = opcode==9;
+    wire set_unit = opcode==10;
+    wire characteristics = online || set_unit;
+    // AA-L619A-TK §§4.13, 6.17. MD.SWP copies UF.WPS only on a
+    // successful SET UNIT or first ONLINE. An already online unit
+    // keeps its characteristics even when another ONLINE requests changes.
+    reg [1:0] software_wp;
+    wire change_wp = modifier[2] && (set_unit || (online && !available));
+    wire next_wp = change_wp ? flags[12] : software_wp[drive];
     // AA-L619A-TK §6.8 and table A-1. Each mounted RD54 has
     // one path. DAP succeeds without changing state or issuing
     // an attention to another controller.
@@ -111,17 +119,19 @@ module ka750_mscp(
     // Freeze end-message identity across a hot swap during response DMA.
     reg [15:0] unit_reply;
     reg [31:0] reply_blocks;
-    reg reply_protected;
+    reg [1:0] reply_protected;
     // The subcode of an invalid command names the offending field.
     wire [15:0] check_status = length<12 ? 16'h0001 :
-                         !scc && !online && !release_unit && !gus && !dap && !disk_op ? 16'h0801 :
-                         ((scc && length<28) || ((online || disk_op) && length<32)) ? 16'h0001 :
+                         !scc && !characteristics && !release_unit && !gus && !dap && !disk_op ? 16'h0801 :
+                         ((scc && length<28) || ((characteristics || disk_op) && length<32)) ? 16'h0001 :
                          ((scc || dap) && modifier!=0) || (gus && |modifier[15:1]) || (release_unit && |modifier[15:2]) ? 16'h0a01 :
+                         set_unit && |(modifier & 16'hfffb) ? 16'h0a01 :
                          scc && version!=0 ? 16'h0c01 :
                          scc && |(flags & 16'hff0e) ? 16'h0e01 :
                          scc ? 0 : selected_unit!=0 && !known ? 3 : !present ? 16'h23 :
-                         (online || release_unit || dap) ? 0 : !available ? 4 : gus ? 0 :
+                         (online || release_unit || dap) ? 0 : !available ? 4 : (gus || set_unit) ? 0 :
                          write_op && protected_media ? 16'h2006 :
+                         write_op && software_wp[drive] ? 16'h1006 :
                          // Force Error needs persistent per-sector metadata.
                          write_op && |(modifier & ~(erase ? 16'h8100 : 16'hc300)) ? 16'h0a01 :
                          !erase && buffer_address[0] ? 16'h29 : !erase && byte_count[0] ? 16'h49 :
@@ -137,8 +147,8 @@ module ka750_mscp(
     wire [4:0] resume_poll = response_event ? CMD_HI : after_command;
     wire notify = desc_high[14] && irq_enable;
     wire invalid = status[4:0]==1;
-    wire [5:0] end_length = invalid || release_unit || dap ? 12 : gus ? 48 : online ? 44 : disk_op ? 32 : 28;
-    wire identify = (online || gus) && (status==0 || status==4);
+    wire [5:0] end_length = invalid || release_unit || dap ? 12 : gus ? 48 : characteristics ? 44 : disk_op ? 32 : 28;
+    wire identify = (characteristics || gus) && (status==0 || status==4);
     assign request = running && state!=IDLE && state!=FAILED && state!=SECTOR && state!=NEXT_WORD &&
                      state!=FLUSH && state!=VERIFY &&
                      (state!=TRANSFER || (!erase && (word_pending || (present && available && (!filling || stage_ready)))));
@@ -171,7 +181,7 @@ module ka750_mscp(
             16: if(disk_op) payload=reported[15:0];
             18: if(scc) payload=flags & 16'h00f0;
                 else if(disk_op) payload=reported[31:16];
-                else if(identify && reply_protected) payload=16'h2000;
+                else if(identify) payload={2'b0,reply_protected,12'b0};
             20: if(scc) payload=60;
             24: if(scc || identify) payload=identify ? unit_reply+16'd1 : 16'd1;
             30: if(scc) payload=16'h0102; // mass storage class, UDA50
@@ -195,6 +205,7 @@ module ka750_mscp(
         // Keep that word on the bus until it retires, discarding its result.
         word_pending<=running && state==TRANSFER && request && !done && !fault;
         if(!running || irq_ack) ring_irq<=0;
+        software_wp<=running ? software_wp & media : 2'b0;
         online_units<=running ? online_units & media : 2'b0;
         if(!running) begin
             state<=IDLE;
@@ -290,7 +301,9 @@ module ka750_mscp(
                     status<=check_status;
                     unit_reply<=selected_unit;
                     reply_blocks<=blocks;
-                    reply_protected<=protected_media;
+                    reply_protected<={protected_media,check_status==0 ? next_wp : software_wp[drive]};
+                    if(check_status==0 && (change_wp || release_unit))
+                        software_wp[drive]<=!release_unit && flags[12];
                     if((online || release_unit) && check_status==0) online_units[drive]<=online;
                     ci<=(ci+7'd1)&((7'd1<<command_log)-7'd1);
                     response_event<=0;

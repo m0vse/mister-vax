@@ -739,8 +739,17 @@ clean control block and no pending replacement. A full-block WRITE
 updates a separate bank per drive only after the entire DMA succeeds.
 Compare reads the stored data back. The RCT survives AVAILABLE and
 ONLINE, but is volatile across media changes and core reloads.
-Persistent RCT updates and software write protection remain unimplemented. Read-only mounts
-report hardware write protection and reject WRITE and ERASE with status 2006. Ring and packet access failures set SA. A data-buffer
+Persistent RCT updates remain unimplemented.
+
+Each DU drive accepts software write protection via SET UNIT CHARACTERISTICS
+(opcode 0A) or its first ONLINE. Modifier 0004 copies unit flag 1000.
+Repeated ONLINE leaves the setting alone. AVAILABLE releases the lock.
+GET UNIT STATUS reports both protection flags. Software protection rejects
+WRITE and ERASE with status 1006 before data DMA, including RCT writes.
+A read-only mount retains hardware flag 2000 and status 2006 even if the
+guest clears software protection (AA-L619A-TK §§4.13, 6.17 and Appendix A).
+
+Ring and packet access failures set SA. A data-buffer
 fault reports the byte count transferred in the MSCP end message.
 The UNIBUS buffer descriptor uses bits 17–0 for DMA, reserves bits
 23–18 and selects the adapter channel in bits 31–24 (UNIBUS Port
@@ -896,6 +905,14 @@ headers and reaches OPCOM. The UART reports operator _OPA0: initializing
 disk copy and the recovered control words with supplemental CRC restart
 logic. The public CI tests exercise the relevant instruction paths
 independently of VMS.
+
+The V4.6 base kit prints `KG` even after the installer reboots.
+The transcript on the distribution image records the change to
+`VAX/VMS Version V4.6  6-Jul-1987 17:00` after the mandatory VMSMUP046
+update and another reboot. The kit includes `VMSMUP046.A`. Back up the
+installed disk first. With the distribution mounted on DUA1, the SYSTEM
+account can run `@SYS$UPDATE:VMSINSTAL VMSMUP DUA1:`. This update is
+separate from the later V4.7 upgrade.
 
 The local V4.6 installation simulation booted a private copy of the
 restored REQUIRED saveset on DUA0: with the VAXVMS047A distribution

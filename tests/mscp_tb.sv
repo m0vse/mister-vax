@@ -128,6 +128,7 @@ module mscp_tb;
                 $fatal(1,"ERASE %d LBA %d status %h bytes %h sectors %d",bytes,start,expected,ram['h186],writes);
         end
     endtask
+    reg [15:0] gus_unit=0, gus_modifier=0, release_modifier=0;
     task writable_image;
         integer p;
         begin
@@ -140,6 +141,26 @@ module mscp_tb;
             readonly=1; // img_readonly is only valid on the mount pulse.
             check_erase(512,1,4,0,0);
             check_write(512,1,4,0,0);
+            command(10,4,'h1000,4,0);
+            command(9,0,'h1000,4,0);
+            if(ram['h187]!=='h1000) $fatal(1,"ONLINE did not set UF.WPS");
+            command(9,0,0,4,0);
+            command(10,0,0,0,0);
+            if(ram['h187]!=='h1000 || ram['h17e]!==44 || ram['h192]!==4)
+                $fatal(1,"repeated ONLINE or unmodified SUC cleared UF.WPS");
+            check_write(512,1,'h1006,0,0);
+            check_erase(512,1,'h1006,0,0);
+            command(10,'ha01,0,5,0);
+            gus_unit=target; gus_modifier=0;
+            command(3,0,0,0,0);
+            if(ram['h187]!=='h1000) $fatal(1,"GUS missing UF.WPS");
+            if(target) unit_status(0,0,0);
+            command(10,0,0,4,0);
+            if(ram['h187]!==0) $fatal(1,"SUC failed to clear UF.WPS");
+            command(10,0,'h1000,4,0);
+            check_write(512,4,'h1006,0,0);
+            command(8,0,0,0,0);
+            $display("PASS DU%0d MSCP software write protection and unit characteristics",target);
             command(9,0,0,0,0);
             if(ram['h187]!==0 || ram['h192]!==4 || ram['h182]!==target || ram['h18a]!==target+1) $fatal(1,"ONLINE reported protected writable media");
             unit_status(target,0,0);
@@ -242,7 +263,6 @@ module mscp_tb;
             $display("PASS MSCP image WRITE, reopen, partial tail, compare retry, faults and remount");
         end
     endtask
-    reg [15:0] gus_unit=0, gus_modifier=0, release_modifier=0;
     task command(input [15:0] op, expected, input integer bytes, start, input bit short_sector);
         integer cmd,rsp;
         begin
@@ -252,6 +272,9 @@ module mscp_tb;
             ram['hfe]=48; ram['hff]=0;
             ram['h100]='hface; ram['h101]='h7654; ram['h102]=target;
             ram['h104]=op; ram['h105]=(op==34 || op==18) ? write_modifier : 0;
+            if(op==9 || op==10) begin
+                ram['hfe]=32; ram['h105]=start;
+            end
             if(op==11) begin
                 // DAP with the minimum length or a padded VMS packet.
                 ram['hfe]=bytes; ram['h105]=start;
@@ -264,7 +287,7 @@ module mscp_tb;
                 ram['h102]=gus_unit;
                 ram['h105]=gus_modifier;
             end
-            ram['h106]=bytes; ram['h107]=0;
+            ram['h106]=bytes; ram['h107]=(op==9 || op==10) ? bytes : 0;
             ram['h108]=op==18 ? 0 : 'h400; ram['h109]=op==18 ? 0 : buffer_high;
             ram['h10e]=start; ram['h10f]=0;
             ram['h186]='hbad;
@@ -444,6 +467,10 @@ module mscp_tb;
         unit_status('hffff,1,0);
         unit_status(1,0,3);
         $display("PASS MSCP GET UNIT STATUS, Next Unit wrap, available, online, offline and geometry");
+        command(10,0,'h1000,4,0);
+        if(ram['h187]!=='h3000) $fatal(1,"combined hardware and software protection");
+        command(10,0,0,4,0);
+        if(ram['h187]!=='h2000) $fatal(1,"SUC bypassed hardware protection");
         command(34,'h2006,512,1,0);
         read_rct(4);
         command(33,'hc01,1024,3,0);
