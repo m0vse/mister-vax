@@ -10,19 +10,23 @@ module ka750_fp_coarse(
 );
     wire [63:0] coarse;
     wire [3:0] lost;
-    genvar lane, bitno, stage;
+    genvar lane, bitno;
     generate for(lane=0;lane<4;lane=lane+1) begin: fcs
-        wire [15:0] path[0:4];
+        // Separate nets also expose the acyclic stages to Verilator 5.020.
+        wire [15:0] pins_in, by1, by2, by4, by8;
         wire [3:0] dropped;
         for(bitno=0;bitno<16;bitno=bitno+1) begin: pins
-            assign path[0][bitno]=csbus[4*bitno+lane];
-            assign coarse[4*bitno+lane]=path[4][bitno];
+            assign pins_in[bitno]=csbus[4*bitno+lane];
+            assign coarse[4*bitno+lane]=by8[bitno];
         end
-        for(stage=0;stage<4;stage=stage+1) begin: shift
-            localparam integer DIST=1<<stage;
-            assign path[stage+1]=gap[stage+2] ? path[stage]>>DIST : path[stage];
-            assign dropped[stage]=gap[stage+2] && |path[stage][DIST-1:0];
-        end
+        assign by1=gap[2] ? pins_in>>1 : pins_in;
+        assign by2=gap[3] ? by1>>2 : by1;
+        assign by4=gap[4] ? by2>>4 : by2;
+        assign by8=gap[5] ? by4>>8 : by4;
+        assign dropped[0]=gap[2] && pins_in[0];
+        assign dropped[1]=gap[3] && |by1[1:0];
+        assign dropped[2]=gap[4] && |by2[3:0];
+        assign dropped[3]=gap[5] && |by4[7:0];
         assign lost[lane]=|dropped;
     end endgenerate
     // S1:0 select the fine bit position. ABUS 64..66 are zero
