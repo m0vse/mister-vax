@@ -7,14 +7,22 @@ games=$root/games/VAX750
 case "${1:-}" in
     console) exec picocom -b 115200 --flow n /dev/ttyS1 ;;
     start|show) ;;
-    *) echo "usage: $0 start|show [cartridge|- [DUA0|- [DUA1|-]]] or console" >&2; exit 2 ;;
+    *) echo "usage: $0 start|show [cartridge|- [DUA0|- [DUA1|- [DBA0|-]]]] or console" >&2; exit 2 ;;
 esac
-[ "$#" -le 4 ] || exit 2
+[ "$#" -le 5 ] || exit 2
 action=$1
 shift
 tape=${1:-Cartridges/console/CON03.TAP}
 disk0=${2:--}
 disk1=${3:--}
+mba=${4:--}
+if [ "$mba" != - ]; then
+    for other in "$disk0" "$disk1"; do
+        if [ "$other" != - ] && [ "$games/$other" -ef "$games/$mba" ]; then
+            echo "DBA0 cannot share a disk with DUA0 or DUA1" >&2; exit 1
+        fi
+    done
+fi
 if [ "$disk0" != - ] && [ "$disk1" != - ] && [ "$games/$disk0" -ef "$games/$disk1" ]; then
     echo "Select different images for DUA0 and DUA1" >&2; exit 1
 fi
@@ -32,9 +40,14 @@ slot() {
     esac
     path="$games/$2"
     if [ ! -f "$path" ] || [ ! -r "$path" ]; then echo "Cannot read $path" >&2; exit 1; fi
-    bytes=$(stat -c %s "$path")
+    bytes=$(stat -c %s "$path" 2>/dev/null || stat -f %z "$path")
     if [ "$1" = 0 ]; then
         [ "$bytes" = 262144 ] || { echo "Expected a 256 KiB TU58 image" >&2; exit 1; }
+    elif [ "$1" = 3 ]; then
+        case "$bytes" in
+            67420160|87960576|124214272|174423040|256196608|516096000) ;;
+            *) echo "DBA0 requires a raw RM03, RP04, RM80, RP06, RM05 or RP07 image" >&2; exit 1 ;;
+        esac
     else
         [ "$bytes" -gt 0 ] && [ $((bytes%512)) = 0 ] || { echo "Expected a raw sector image" >&2; exit 1; }
     fi
@@ -46,6 +59,7 @@ launcher() {
     slot 0 "$tape"
     slot 1 "$disk0"
     slot 2 "$disk1"
+    slot 3 "$mba"
     echo '</mistergamedescription>'
 }
 if [ "$action" = show ]; then launcher; exit; fi

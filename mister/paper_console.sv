@@ -113,8 +113,8 @@ module paper_console #(parameter BIT_CLOCKS=522) (
     end
     // Tractor feed strips with punched holes and dashed tear lines.
     wire [9:0] edge_distance=x[9] ? ~x[9:0] : x[9:0];
-    wire hole=edge_distance>=8 && edge_distance<17 && y[5:0]>=24 && y[5:0]<33;
-    wire tear=(edge_distance==24 && y[3]) || (y==112 && x[3]);
+    wire hole=edge_distance>=8 && edge_distance<17 && raster>=8 && raster<17 && !text_row[0];
+    wire tear=(edge_distance==24 && y[3]) || ((y==112 || y==766) && x[3]);
     reg [1:0] holes,perfs;
     wire [23:0] panel_rgb;
     front_panel panel(.clk(clk),.reset(reset),.x(panel_x),.y(panel_y),.color(panel_rgb),
@@ -141,7 +141,7 @@ module paper_console #(parameter BIT_CLOCKS=522) (
         cursor<={cursor[0],cell_no==cursor_col && text_row==row && raster==23};
         hs<=h[1];vs<=v[1];de<=visible[1];
         rgb<=!visible[1] ? 24'b0 : fascia[1] ? panel_rgb :
-             holes[1] ? 24'h22251f : perfs[1] ? 24'hbfb9a3 :
+             holes[1] ? 24'h22251f : perfs[1] ? 24'ha49e88 :
              ink ? 24'h292821 : 24'hf4f0dc;
     end
 endmodule

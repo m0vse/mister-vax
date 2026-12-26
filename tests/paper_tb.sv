@@ -42,11 +42,11 @@ module paper_tb;
                     if(vs) vcount=vcount+1;
                     if(de) begin
                         count=count+1;
-                        if(y==152 && (x==14 || x==1013) && rgb!==24'h22251f)
+                        if((y==130 || y==754) && (x==14 || x==1013) && rgb!==24'h22251f)
                             $fatal(1,"missing feed hole");
-                        if(y==152 && (x==26 || x==1001) && rgb!==24'hbfb9a3)
+                        if(y==152 && (x==26 || x==1001) && rgb!==24'ha49e88)
                             $fatal(1,"missing perforations");
-                        if(y==112 && x==10 && rgb!==24'hbfb9a3)
+                        if((y==112 || y==766) && x==10 && rgb!==24'ha49e88)
                             $fatal(1,"missing page seam");
                         if(y>=118 && y<144 && rgb===24'h292821) begin
                             if(x-2>=left && x-2<left+pitch) first=first+1;

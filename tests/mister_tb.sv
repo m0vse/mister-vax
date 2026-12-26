@@ -4,23 +4,23 @@ module pll(input wire refclk,rst, output wire outclk_0,outclk_1,locked);
     assign outclk_0=refclk;
     assign locked=!rst;
 endmodule
-module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
+module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
     input wire clk_sys,ioctl_wait,
     input wire [15:0] status_menumask,
     inout wire [45:0] HPS_BUS,
     output wire [1:0] buttons,
     output reg [127:0] status=0,
     output reg [10:0] ps2_key=0,
-    output reg [2:0] img_mounted=0,
+    output reg [VDNUM-1:0] img_mounted=0,
     output reg [63:0] img_size=0,
     output reg img_readonly=0,
-    input wire [31:0] sd_lba[3],
-    input wire [5:0] sd_blk_cnt[3],
-    input wire [2:0] sd_rd,sd_wr,
-    output wire [2:0] sd_ack,
+    input wire [31:0] sd_lba[VDNUM],
+    input wire [5:0] sd_blk_cnt[VDNUM],
+    input wire [VDNUM-1:0] sd_rd,sd_wr,
+    output wire [VDNUM-1:0] sd_ack,
     output wire sd_buff_wr,
     output wire [7:0] sd_buff_dout,
-    input wire [7:0] sd_buff_din[3],
+    input wire [7:0] sd_buff_din[VDNUM],
     output wire [13:0] sd_buff_addr
 );
     assign buttons=0;
@@ -54,31 +54,51 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
     reg [31:0] write_lba;
     integer writes=0, readbacks=0;
     wire installed=$test$plusargs("login");
+    wire dbboot=$test$plusargs("dbboot");
+    wire [1:0] unit_no=dbboot ? 3 : 1;
+    wire [31:0] blocks=dbboot ? 340670 : 311200;
     string disk_path;
     initial if($value$plusargs("disk=%s",disk_path)) begin
         disk=$fopen(disk_path,"rb");
-        if(!disk || $fseek(disk,0,2)!=0 || $ftell(disk)!=159334400)
-            $fatal(1,"expected a raw RD54 image");
+        if(!disk || $fseek(disk,0,2)!=0 || $ftell(disk)!=($test$plusargs("dbboot") ? 174423040 : 159334400))
+            $fatal(1,"expected raw RP06 for DB or RD54 for DU");
     end
-    assign sd_ack={1'b0,disk_active,sending && !disk_active};
+    wire mba_test=$test$plusargs("mba");
+    assign sd_ack={(mba_test && sending) || (dbboot && disk_active),1'b0,!dbboot && disk_active,!mba_test && sending && !disk_active};
     assign sd_buff_wr=sending && !receiving;
-    assign sd_buff_dout=disk_active ? sector[offset] : tape[{block_no,offset}];
+    // MOVL #9,R5 followed by HALT at the beginning of DBA0 sector 0.
+    assign sd_buff_dout=mba_test ? (offset==0 ? 8'hd0 : offset==1 ? 8'h09 :
+                                  offset==2 ? 8'h55 : 8'h00) : disk_active ? sector[offset] : tape[{block_no,offset}];
     assign sd_buff_addr={5'b0,offset};
     // CON03 directory, PCSLOD, PCS750, BOOT58, DUABOO.CMD and VMB.
     wire [31:0] expected_lba=sectors<4 ? 6+sectors :
         sectors<43 ? 174+sectors-4 : sectors<47 ? 6+sectors-43 :
         sectors<69 ? 152+sectors-47 : sectors==69 ? 0 :
-        sectors<93 ? 10+sectors-70 : sectors<97 ? 6+sectors-93 :
+        sectors<93 ? 10+sectors-70 :
+        dbboot ? (sectors<95 ? 6+sectors-93 : sectors==95 ? 82 :
+                  sectors<100 ? 6+sectors-96 : 215+sectors-100) :
+        sectors<97 ? 6+sectors-93 :
         sectors==97 ? 272 : sectors<102 ? 6+sectors-98 : 215+sectors-102;
-    always @(posedge clk_sys) if(loaded) begin
-        if(sd_wr[0] || sd_wr[2] || sd_rd[2] || (sd_wr[1] && !installed))
+    always @(posedge clk_sys) if(mba_test) begin
+        if(|sd_wr || |sd_rd[2:0]) $fatal(1,"wrong DMA device");
+        if(sending) begin
+            offset<=offset+1'b1;
+            if(&offset) sending<=0;
+        end else if(sd_rd[3]) begin
+            if(sd_lba[3]!=0 || sd_blk_cnt[3]!=0 || sectors!=0) $fatal(1,"DBA0 sector");
+            sending<=1; sectors<=sectors+1;
+        end
+    end else if(loaded) begin
+        if(sd_wr[dbboot ? 1 : 3] || sd_rd[dbboot ? 1 : 3])
+            $fatal(1,"unexpected disk controller");
+        if(sd_wr[0] || sd_wr[2] || sd_rd[2] || (sd_wr[unit_no] && !installed))
             $fatal(1,"unexpected write or DUA1 request");
         if(receiving) begin
             // The core has a registered RAM port. Sample on the second
             // clock at each address and drop ACK after all 512 bytes.
             sample_byte<=!sample_byte;
             if(sample_byte) begin
-                transfer[8*offset+:8]=sd_buff_din[1];
+                transfer[8*offset+:8]=sd_buff_din[unit_no];
                 offset<=offset+1'd1;
                 if(&offset) begin
                     overlay[write_lba]=transfer;
@@ -90,25 +110,25 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
         end else if(sending) begin
             offset<=offset+1'd1;
             if(&offset) begin sending<=0;disk_active<=0;end
-        end else if(sd_wr[1]) begin
-            if(!disk || sd_lba[1]>=311200 || sd_blk_cnt[1]!=0 || |sd_rd)
-                $fatal(1,"invalid DUA0 write LBN %h",sd_lba[1]);
-            write_lba<=sd_lba[1];
+        end else if(sd_wr[unit_no]) begin
+            if(!disk || sd_lba[unit_no]>=blocks || sd_blk_cnt[unit_no]!=0 || |sd_rd)
+                $fatal(1,"invalid disk write LBN %h",sd_lba[unit_no]);
+            write_lba<=sd_lba[unit_no];
             receiving<=1;
             disk_active<=1;
-        end else if(sd_rd[1]) begin
-            if(!disk || sd_lba[1]>=311200 || sd_blk_cnt[1]!=0)
-                $fatal(1,"invalid DUA0 read LBN %h",sd_lba[1]);
-            if(overlay.exists(sd_lba[1])) begin
-                for(integer i=0;i<512;i=i+1) sector[i]=overlay[sd_lba[1]][8*i+:8];
+        end else if(sd_rd[unit_no]) begin
+            if(!disk || sd_lba[unit_no]>=blocks || sd_blk_cnt[unit_no]!=0)
+                $fatal(1,"invalid disk read LBN %h",sd_lba[unit_no]);
+            if(overlay.exists(sd_lba[unit_no])) begin
+                for(integer i=0;i<512;i=i+1) sector[i]=overlay[sd_lba[unit_no]][8*i+:8];
                 readbacks<=readbacks+1;
-            end else if($fseek(disk,sd_lba[1]*512,0)!=0 || $fread(sector,disk)!=512)
-                $fatal(1,"short DUA0 read LBN %h",sd_lba[1]);
+            end else if($fseek(disk,sd_lba[unit_no]*512,0)!=0 || $fread(sector,disk)!=512)
+                $fatal(1,"short disk read LBN %h",sd_lba[unit_no]);
             reads<=reads+1;
             sending<=1;
             disk_active<=1;
         end else if(sd_rd[0]) begin
-            if(sd_lba[0]!==expected_lba || sd_blk_cnt[0]!==0 || sectors>=159)
+            if(sd_lba[0]!==expected_lba || sd_blk_cnt[0]!==0 || sectors>=(dbboot ? 157 : 159))
                 $fatal(1,"CON03 request %d LBA %d expected %d",sectors,sd_lba[0],expected_lba);
             block_no<=sd_lba[0][8:0];
             sending<=1;
@@ -140,6 +160,13 @@ module mister_tb;
     localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
     localparam TEXT={PROMPT,"D/P 200 5507D0",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
                      "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>"};
+    localparam MBA={PROMPT,"D/P F28004 1",CRLF,">>>","D/P F28400 11",CRLF,">>>",
+        "D/P F28800 80000002",CRLF,">>>","D/P F2800C 0",CRLF,">>>",
+        "D/P F28010 FE00",CRLF,">>>","D/P F28400 39",CRLF,">>>",
+        "E/P F28008",CRLF,"      P      00F28008      00002000",CRLF,">>>",
+        "S 400",CRLF,CRLF,"00000404  06",CRLF,">>>",
+        "E/G 5",CRLF,"      G      00000005      00000009",CRLF,">>>"};
+    localparam M=$bits(MBA)/8;
     localparam BOOT={PROMPT,"B",CRLF,"%%",CRLF,"@"};
     localparam FLAGS={PROMPT,"B/800",CRLF,"%%",CRLF,"@"};
     localparam F=$bits(FLAGS)/8;
@@ -180,7 +207,10 @@ module mister_tb;
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(n>=N+boot_length && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
+            if(dut.hps_io.mba_test) begin
+                if(n>=M || dut.terminal.raw!==MBA[8*(M-1-n)+:8])
+                    $fatal(1,"MBA byte %d got %h expected %h",n,dut.terminal.raw,MBA[8*(M-1-n)+:8]);
+            end else if(n>=N+boot_length && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
             else if(n>=N) begin
                 if(reboot ? (n>=N+R || dut.terminal.raw!==REBOOT[8*(N+R-1-n)+:8]) :
                    auto_boot ? (n>=N+A || dut.terminal.raw!==AUTO_BOOT[8*(N+A-1-n)+:8]) :
@@ -219,8 +249,8 @@ module mister_tb;
     endtask
     initial begin
         @(negedge clk);
-        if(login && (!$test$plusargs("dd") || !dut.hps_io.loaded || !dut.hps_io.disk || flags))
-            $fatal(1,"login requires +dd +tape and +disk without +flags");
+        if(login && (!$test$plusargs("dd") || !dut.hps_io.loaded || !dut.hps_io.disk || (flags && !dut.hps_io.dbboot)))
+            $fatal(1,"login requires +dd +tape and +disk with +flags only for DB");
         $readmemh("dd.hex",expected);
         repeat(8) @(negedge clk);
         // In both secure positions INIT has no effect. OFF holds the
@@ -276,6 +306,31 @@ module mister_tb;
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
+        if(dut.hps_io.dbboot) begin
+            if(!flags || !dut.hps_io.loaded || !dut.hps_io.disk || !$test$plusargs("dd"))
+                $fatal(1,"DB boot requires +dd +flags +disk and +tape");
+            dut.hps_io.img_size=0; dut.hps_io.img_mounted=2;
+            @(negedge clk);
+            dut.hps_io.img_readonly=0; dut.hps_io.img_size=174423040; dut.hps_io.img_mounted=8;
+            @(negedge clk); dut.hps_io.img_mounted=0;
+        end
+        if(dut.hps_io.mba_test) begin
+            dut.hps_io.img_size=124214272; dut.hps_io.img_mounted=8;
+            @(negedge clk); dut.hps_io.img_mounted=0;
+            command("D/P F28004 1",5);
+            command("D/P F28400 11",5);
+            command("D/P F28800 80000002",5);
+            command("D/P F2800C 0",5);
+            command("D/P F28010 FE00",5);
+            command("D/P F28400 39",5);
+            command("E/P F28008",42);
+            command("S 400",21);
+            command("E/G 5",42);
+            if(n!=M || dut.hps_io.sectors!=1 || ram[128][31:0]!==32'h5509d0)
+                $fatal(1,"DBA0 DMA execution");
+            $display("PASS DBA0 RM80 sector through RH750 map, DDR and console START");
+            $finish;
+        end
         command("D/P 200 5507D0",5);
         command("S 200",21);
         if($test$plusargs("keyboard")) begin
@@ -335,22 +390,25 @@ module mister_tb;
                     if(!dut.machine.pcs.enabled || dut.hps_io.reads!=0 || dut.hps_io.sectors!=93)
                         $fatal(1,"unexpected PCS or disk state at BOOT58>");
                     $display("PASS B/800 reached BOOT58> after %d sectors",dut.hps_io.sectors);
-                    $finish;
+                    if(!dut.hps_io.dbboot) $finish;
+                    repeat(20000) @(negedge clk);
+                    command("@DB0BOO.CMD",1);
                 end
-                wait(dut.hps_io.sectors==159);
+                wait(dut.hps_io.sectors==(dut.hps_io.dbboot ? 157 : 159));
                 while(!(dut.machine.pc=='h200 && dut.machine.cpu.native && dut.machine.cpu.commit))
                     @(negedge clk);
-                if(!dut.machine.pcs.enabled || dut.machine.cpu.scratch[24]!=='h11 ||
-                   dut.machine.cpu.scratch[25]!=='hffe000 || dut.machine.cpu.scratch[38]!=='h200)
+                if(!dut.machine.pcs.enabled || dut.machine.cpu.scratch[24]!==(dut.hps_io.dbboot ? 0 : 'h11) ||
+                   dut.machine.cpu.scratch[25]!==(dut.hps_io.dbboot ? 'hf28000 : 'hffe000) || dut.machine.cpu.scratch[38]!=='h200)
                     $fatal(1,"CON03 PCS or VMB arguments");
                 for(integer i=0;i<57*512;i=i+1)
                     if(ram[('h200+i)>>3][8*(i%8)+:8]!==dut.hps_io.tape[215*512+i])
                         $fatal(1,"VMB byte %d",i);
-                $display("PASS CON03 through PCS, DUABOO.CMD and VMB entry at board clock ratios");
+                $display("PASS CON03 through PCS, %s and VMB entry at board clock ratios",
+                         dut.hps_io.dbboot ? "DB0BOO.CMD" : "DUABOO.CMD");
                 if(dut.hps_io.disk) begin
                     wait(recent=="PLEASE ENTER DATE AN");
                     if(!banner || dut.hps_io.reads==0) $fatal(1,"missing disk bootstrap");
-                    $display("PASS VAX/VMS date prompt after %d DUA0 reads",dut.hps_io.reads);
+                    $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.reads, dut.hps_io.dbboot ? "DBA0" : "DUA0");
                     if(login) begin
                         wait(recent[63:0]=="HH:MM)  ");
                         repeat(30000) @(negedge clk);
@@ -361,7 +419,7 @@ module mister_tb;
                         else command("",1);
                         wait(recent[71:0]=="Username:");
                         if(dut.hps_io.writes==0) $fatal(1,"no system disk writes");
-                        $display("PASS installed VMS console login prompt, DUA0 writes %d readbacks %d",
+                        $display("PASS installed VMS console login prompt, disk writes %d readbacks %d",
                                  dut.hps_io.writes,dut.hps_io.readbacks);
                     end
                 end

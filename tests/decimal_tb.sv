@@ -8,7 +8,7 @@ module decimal_tb;
     integer lane;
     wire memory_request, memory_write, parity_error, unsupported, commit;
     reg [31:0] ram[0:255];
-    reg [8:0] br5_vector=0;
+    reg [9:0] br5_vector=0;
     wire br5_grant;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
@@ -1115,7 +1115,7 @@ module decimal_tb;
                 $fatal(1,"PB write %h VA %h beats %d data %h",address,cpu.va,beats,{ram[129],ram[128],ram[127]});
         end
     endtask
-    task unibus_interrupt;
+    task br5_interrupt(input [9:0] vector);
         integer grants, entries;
         begin
             reset=1; tick(); reset=0; grants=0; entries=0;
@@ -1124,12 +1124,13 @@ module decimal_tb;
             ram[0]='h44440000; ram[1]='h07da54d6; ram[2]='h0054d612;
             // UDA50 configuration A4FF selects vector 1FC. The UBI
             // adds 200 to give the SCB offset 3FC (UI750 Fig.3-25).
-            ram[255]=65; ram[16]=2; // REI on ISP
+            // MBA0 instead supplies nexus vector 150 directly.
+            ram[vector[9:2]]=65; ram[16]=2; // REI on ISP
             cpu.scratch[14]=0; cpu.scratch[38]=320; cpu.scratch[44]=384;
             cpu.scratch[28]=7;
             enter('h81e); tick(); enter('h817);
             cpu.status.ipl='h15; cpu.status.ast_level=4;
-            br5_vector='h1fc;
+            br5_vector=vector;
             for(n=0;n<400 && address!=='h310;n=n+1) begin
                 if(unsupported || parity_error || !cpu.present)
                     $fatal(1,"BR5 at %h PC %h MDR %h VA %h",address,pc,cpu.mdr,cpu.va);
@@ -1150,7 +1151,7 @@ module decimal_tb;
             if(grants!=1 || entries!=1 || address!=='h310 || pc!==13 || cpu.scratch[28]!==9 ||
                cpu.ipl!==7 || cpu.scratch[38]!==320 || cpu.interrupt_stack)
                 $fatal(1,"BR5 exit %h PC %h R4 %h entries %d",address,pc,cpu.scratch[28],entries);
-            $display("PASS BR5 masked at IPL 15, write vector SCBB+3FC, interrupt frame and REI");
+            $display("PASS BR5 masked at IPL 15, write vector SCBB+%h, interrupt frame and REI",vector);
         end
     endtask
     task interval_interrupt;
@@ -2667,7 +2668,7 @@ module decimal_tb;
         page_write(1,0);
         page_write(0,1);
         $display("PASS MOVQ page boundary write, denied second page leaves both pages unchanged");
-        unibus_interrupt();
+        br5_interrupt('h3fc); br5_interrupt('h150);
         interval_interrupt();
         interrupt_mode(1); interrupt_mode(2); interrupt_mode(3);
         $display("PASS nonkernel software interrupts preserve each process SP and return through REI");

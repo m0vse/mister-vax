@@ -15,7 +15,8 @@ selects 80 (default) or 132. Both show full lines at the same 21-pixel
 glyph height, with 12- or 7-pixel character spacing. Both use the same
 5×7 ASCII artwork. Switching pitch preserves the paper, hiding columns
 81–132 in 80-column mode. This changes the local display only. Set the
-host terminal width separately when needed.
+host terminal width separately when needed. Both pitches retain the tractor
+feed holes, dashed margins and top and bottom tear lines.
 
 F12 also selects boot device A–D, CPU reset and both panel switches.
 
@@ -122,10 +123,10 @@ in lexical order with that prefix. Retain the date and time fields so
 that the newest image sorts last.
 
 After connecting with SSH, preview the slot assignments using `show`.
-Use `start` to reload the FPGA. Both accept a cartridge path and two
-optional disk paths relative to `games/VAX750`. A dash leaves a slot
+Use `start` to reload the FPGA. Both accept a cartridge path and three
+optional disk paths (DUA0, DUA1, DBA0) relative to `games/VAX750`. A dash leaves a slot
 empty. With no arguments, the launcher selects the console cartridge
-and leaves both disks empty.
+and leaves all disks empty.
 
 ```sh
 cd /media/fat/Scripts
@@ -264,3 +265,59 @@ The packed-image test uses synthetic socket files to fetch INIT at
 03F, dispatch through E32, load a sign via E41, branch using E37 and
 check every byte of the destination control word. It also checks the
 WCTRL, exponent, normalization and sticky-bit PROMs at selected addresses.
+
+
+## RH750 and DBA0
+
+F12 → Mount DBA0 connects a single MASSBUS drive. Use a writable
+scratch copy or mount read-only. Never attach one file to two drives.
+The adapter appears at F28000 after the first supported mount and
+stays installed through eject. Its drive registers start at F28400
+and its 256 map entries at F28800. Transfers use the CMI memory path.
+The BR5 interrupt uses SCB offset 150 hex. See EK-KA750-TD-002
+pp. 202 and 205–206, MP01045 sheet on page 8 and EK-D5283-SG-002
+pp. 80–84. Seeks are immediate. Sector headers, ECC, maintenance
+timing and additional MASSBUS units are outside this implementation.
+
+Raw image size selects geometry. RP04 and RP05 have the same size
+and report as RP04.
+
+| Model | Bytes |
+| --- | ---: |
+| RM03 | 67420160 |
+| RP04 | 87960576 |
+| RM80 | 124214272 |
+| RP06 | 174423040 |
+| RM05 | 256196608 |
+| RP07 | 516096000 |
+
+For a bootable RP06 copy, mount CON03 and DBA0, then enter `B/800`
+at `>>>` and `@DB0BOO.CMD` at `BOOT58>`. The private simulation
+accepts `+dd +flags +dbboot +tape=CON03.TAP +disk=RP06.dsk`.
+It checks the command file, VMB image, entry registers and VMS date
+prompt. CI uses an artificial RM80 sector with MOVL #9,R5 and HALT.
+
+To repeat that sector test, create a new 124214272-byte zero image
+with first four bytes D0 09 55 00 and launch from the Scripts directory.
+
+```sh
+sh ka750-ssh.sh start Cartridges/console/CON03.TAP - - Disks/DBA0-RM80-test.dsk
+sh ka750-ssh.sh console
+```
+
+At the halted console, initialize the adapter, preset the drive,
+map page zero to physical 400 hex and read 512 bytes.
+
+```
+D/P F28004 1
+D/P F28400 11
+D/P F28800 80000002
+D/P F2800C 0
+D/P F28010 FE00
+D/P F28400 39
+E/P F28008
+S 400
+E/G 5
+```
+
+Expect adapter status 00002000, halt at 00000404 and R5 equal to 00000009.

@@ -15,7 +15,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire rx_valid,
     input wire [7:0] rx_data,
     output wire rx_take, tx, tx_ready,
-    input wire [8:0] br5_vector,
+    input wire [9:0] br5_vector,
     output wire br5_grant,
     input wire [31:0] memscr, tu58_data,
     output wire tu58_read, memscr_write,
@@ -930,7 +930,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     end
     // KA750 TD pp.191,197,205 and IANDE.MIC pp.937–938. Stall
     // the grant microinstruction during CMI address and data phases.
-    // The single BR5 source holds its vector until write-vector.
+    // The granted source supplies the full SCB offset (MBA or UBI).
     reg [1:0] grant_phase;
     reg vector_written;
     wire granting = bus_op==5'h0f;
@@ -1160,7 +1160,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
-        if (br5_grant) mdr <= {22'b0,1'b1,br5_vector};
+        if (br5_grant) mdr <= {22'b0,br5_vector};
         else if (commit && word[30:25] == 6'h27) mdr <= 0;
         else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};

@@ -35,7 +35,7 @@ module panel_tb;
         for(i=0;i<4;i=i+1) begin
             device=i;
             sample(459,22+i*10,24'hfffde1);
-            sample(459,22+((i+1)%4)*10,24'h727566);
+            sample(459,22+((i+1)%4)*10,24'haaad99);
         end
         sample(526,37,24'hfffde1);
         sample(599,25,24'hfffde1);

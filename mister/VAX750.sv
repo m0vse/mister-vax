@@ -24,12 +24,12 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     wire key_valid,key_take;
     wire [7:0] key_data;
     wire [1:0] buttons;
-    wire [2:0] mount,rd,wr,ack;
+    wire [3:0] mount,rd,wr,ack;
     wire readonly,buff_wr;
     wire [63:0] size;
-    wire [31:0] lba[3];
-    wire [5:0] count[3];
-    wire [7:0] din[3];
+    wire [31:0] lba[4];
+    wire [5:0] count[4];
+    wire [7:0] din[4];
     wire [7:0] dout;
     wire [13:0] addr;
     localparam CONF_STR={
@@ -37,13 +37,14 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "S0,TAPTU5,Mount TU58;",
         "S1,DSKIMG,Mount DUA0;",
         "S2,DSKIMG,Mount DUA1;",
+        "S3,DSKIMG,Mount DBA0;",
         "O[2:1],Boot device,A,B,C,D;",
         "O[9:7],Key,Local,Secure,Off,Remote,Remote Secure;",
         "O[5:4],Power-on action,Halt,Boot,Restart then Halt,Restart then Boot;",
         "O[6],Console columns,80,132;",
         "R[0],CPU reset;"
     };
-    hps_io #(.CONF_STR(CONF_STR),.VDNUM(3),.WIDE(0),.BLKSZ(2)) hps_io(
+    hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2_key),
         .ioctl_wait(1'b0),.status_menumask(16'b0),
         .img_mounted(mount),.img_size(size),.img_readonly(readonly),
@@ -57,6 +58,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     assign din[2]=disk_byte;
     assign count[1]=0;
     assign count[2]=0;
+    assign count[3]=0;
     assign lba[1]=disk_lba;
     assign lba[2]=disk_lba;
 
@@ -78,6 +80,8 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
         .key_valid(key_valid),.key_data(key_data),.key_take(key_take),
         .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
+        .mba_mount(mount[3]),.mba_ack(ack[3]),.mba_rd(rd[3]),.mba_send(wr[3]),
+        .mba_byte(din[3]),.mba_sector(lba[3]),
         .disk_mount(mount[2:1]),.disk_readonly(readonly),.disk_size(size),
         .disk_rd(rd[2:1]),.disk_send(wr[2:1]),.disk_out(disk_byte),.disk_sector(disk_lba),
         .disk_ack(ack[2:1]),.disk_wr(buff_wr),.disk_addr(addr),.disk_data(dout),

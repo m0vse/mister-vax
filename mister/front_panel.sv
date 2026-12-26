@@ -34,12 +34,12 @@ module front_panel(
         case(pixel)
             1: color<=24'h1c1e1b;
             2: color<=24'h30332f;
-            3: color<=24'h484b42;
+            3: color<=24'h646858;
             4: color<=24'h919482;
             5: color<=24'hdadac6;
             8: color<=mounted ? 24'hd5cea2 : 24'h10110f;
             9: color<=mounted ? 24'h28251b : 24'h10110f;
-            6: color<=key==4 ? 24'hfffde1 : pointer ? 24'h30332f : 24'h727566;
+            6: color<=key==4 ? 24'hfffde1 : pointer ? 24'h30332f : 24'haaad99;
             10: color<=key!=2 && |tape_hold ? 24'hff3526 : 24'h481d19;
             11: color<=col<347 ? (key==2 ? 24'h19392a : 24'h35d884) :
                        col<380 ? (|run_hold ? 24'h35d884 : 24'h19392a) :
@@ -47,7 +47,7 @@ module front_panel(
                        (key!=2 && |reset_hold ? 24'hfffbd2 : 24'hbab99f);
             12,13,14,15: color<=(col<501 ? pixel[1:0]==device :
                                 col<566 ? pixel[1:0]==action : {1'b0,pixel[1:0]}==key) ?
-                                24'hfffde1 : pointer ? 24'h30332f : 24'h727566;
+                                24'hfffde1 : pointer ? 24'h30332f : 24'haaad99;
             default: color<=24'h090b0a;
         endcase
     end

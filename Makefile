@@ -136,6 +136,8 @@ test: control_banks init transport fp-test
 	vvp build/opcode +coverage
 	iverilog -g2012 -s bcd_tb -o build/bcd rtl/ka750/ka750_bcd.v tests/bcd_tb.sv
 	vvp build/bcd
+	iverilog -g2012 -s rh750_tb -o build/rh750 rtl/ka750/ka750_rh750.v rtl/ka750/ka750_disk.v tests/rh750_tb.sv
+	vvp build/rh750
 	iverilog -g2012 -s uda_tb -o build/uda rtl/ka750/*.v tests/uda_tb.sv
 	vvp build/uda
 	iverilog -g2012 -s mscp_tb -o build/mscp rtl/ka750/*.v tests/mscp_tb.sv
@@ -223,7 +225,7 @@ lint:
 synth:
 	mkdir -p build
 	python3 -B tools/dense_store.py build/dense.hex
-	@set -e; for top in ka750_fp_control ka750_fp_interface ka750_tok ka750_toy ka750_disk ka750_mscp ka750_uda_port ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
+	@set -e; for top in ka750_rh750 ka750_fp_control ka750_fp_interface ka750_tok ka750_toy ka750_disk ka750_mscp ka750_uda_port ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
@@ -233,6 +235,7 @@ synth:
 # Use the same emu ports as the board project. No DEC media in CI.
 .PHONY: mister-test
 mister-test: build/synthetic.rows
+	sh tests/launcher.sh
 	mkdir -p build/board-test
 	python3 -B tests/boot_gap.py > build/board-test/gap.rows
 	python3 -B tests/restart_image.py > build/board-test/restart.rows
@@ -252,4 +255,4 @@ mister-test: build/synthetic.rows
 	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
 	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
 	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto && ./run-board +reboot
-	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +warm && ./run-board +rh && ./run-board +rb
+	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +mba && ./run-board +warm && ./run-board +rh && ./run-board +rb
