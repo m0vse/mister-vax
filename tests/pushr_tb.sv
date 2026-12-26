@@ -162,7 +162,7 @@ module pushr_tb;
                 $fatal(1,"BSB %h %h PC %h saves %d",op,displacement,pc,saves);
         end
     endtask
-    task calls(input bit do_return, input [1:0] enables, input bit retry_probe);
+    task calls(input bit do_return, input [1:0] enables, input [1:0] retry_probe);
         integer n, probes;
         begin
             reset=1; tick(); reset=0; testing_call=1; saves=0; probes=0;
@@ -183,7 +183,7 @@ module pushr_tb;
                         // Inject a failed maximum probe at the return from MM.PRB.
                         if(cpu.va!=='hfa08 || cpu.step_count!==14)
                             $fatal(1,"RET maximum VA %h step %d",cpu.va,cpu.step_count);
-                        tick(); enter('hc5d);
+                        tick(); enter(retry_probe==2 ? 'hc5e : 'hc5d);
                     end else if(cpu.va!=='hfa00 || cpu.step_count!==2)
                         $fatal(1,"RET precise VA %h step %d",cpu.va,cpu.step_count);
                 end
@@ -224,7 +224,7 @@ module pushr_tb;
         branch('h30,9,16); branch('h30,'hfff9,0);
         $display("PASS BSBB and BSBW forward and backward branches and return PCs");
         for(integer e=0;e<4;e=e+1) calls(0,e[1:0],0);
-        calls(1,0,0); calls(1,0,1);
+        calls(1,0,0); calls(1,0,1); calls(1,0,2);
         for(integer a=1;a<4;a=a+1) begin
             residue=a[1:0]; calls(0,0,0); calls(1,0,0);
         end

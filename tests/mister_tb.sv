@@ -195,6 +195,7 @@ module mister_tb;
                            "      G      00000000      00000000",CRLF,">>>"};
     localparam EMPTY_LEN=$bits(EMPTY_TEXT)/8;
     wire ram_test=$test$plusargs("ram14");
+    wire medium_memory=$test$plusargs("ram8");
     wire large_memory=ram_test || $test$plusargs("large");
     localparam RAM_TEXT={PROMPT,"D/P DFFFFC 12345678",CRLF,">>>",
         "E/P DFFFFC",CRLF,"      P      00DFFFFC      12345678",CRLF,">>>",
@@ -285,6 +286,8 @@ module mister_tb;
     localparam N=$bits(TEXT)/8;
     reg [159:0] recent=0;
     reg banner=0;
+    wire progress=$test$plusargs("progress");
+    integer persistent_fault=0;
     reg stalled=0;
     reg [100:0] previous;
     always @(posedge clk) begin
@@ -301,6 +304,17 @@ module mister_tb;
                 $fflush();
             end
         end
+        if(progress && cycle%10000000==0) begin
+            $display("cycle %d PC %h uPC %h IR %h reads %d last LBN %h writes %d",cycle,
+                dut.pc,dut.machine.address,dut.ir,dut.hps_io.reads,dut.disk_lba,dut.hps_io.writes);
+            $fflush();
+        end
+        if(dut.hps_io.reads>0 && (dut.unsupported || dut.parity_error || !dut.present)) begin
+            persistent_fault<=persistent_fault+1;
+            if(persistent_fault==1024)
+                $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
+                       dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
+        end else persistent_fault<=0;
         if(cycle>(installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
@@ -477,10 +491,11 @@ module mister_tb;
                 $fatal(1,"RAM menu index %d",setting);
         end
         if(large_memory) dut.hps_io.requested[12:10]=7;
+        else if(medium_memory) dut.hps_io.requested[12:10]=4;
         repeat(3) @(negedge clk);
         reset=0;
         wait(!dut.reset);
-        if(dut.machine.installed_bytes!==(large_memory ? 'he00000 : 'h200000))
+        if(dut.machine.installed_bytes!==(large_memory ? 'he00000 : medium_memory ? 'h800000 : 'h200000))
             $fatal(1,"RAM size after reset");
         @(negedge clk);
         dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;

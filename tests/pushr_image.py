@@ -98,6 +98,9 @@ def pushr_program(u):
     # while the register write consumes the preceding response.
     rows.update({
         # PCALL.MIC pp.489,498,503. Retry the probe using the saved mask.
+        0xc4e: u(0xc25, msrc=18, spw=2, rot=22, alp=0x1e4, size=1, data=0x28, but=23, misc=19),
+        0xc5e: u(0xc25, msrc=18, spw=2, rot=1, alp=0x370, size=3, data=0x28, but=23, misc=19),
+        0xc27: u(0x1686, size=3, alp=0x364),
         0xc5d: u(0x7e5, msrc=18, spw=2, rot=1, alp=0x370, size=3, data=0x28, but=23),
         0x7e5: u(0xc25, msrc=5, spw=2, rot=22, alp=0x1e4, size=1, data=0x28, but=23, misc=19),
         0xc25: u(0xc95, lit=1, msrc=5, spw=3, rot=0x35, alp=0x138, size=3, data=15, misc=19),

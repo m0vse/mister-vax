@@ -40,6 +40,19 @@ def check_decimal(address, word):
         raise ValueError("CMT098 p.793: DS.READ byte path requires IP.TS")
 
 
+def check_stack_probe(rows):
+    # PCALL.MIC scans 489, 498 and 503. The ACV branch decrements
+    # STEP once and tests FLAG1. The precise failure must fault.
+    for probe, entry in ((0xc23, 0xc4e), (0xc8a, 0xc5e)):
+        if probe not in rows:
+            continue
+        word = rows.get(entry, [(0, 0)])[0][1]
+        if (word & 0x3fff, word >> 42 & 63, word >> 71 & 31) != (0xc25, 23, 19):
+            raise ValueError(f"Missing or incorrect access check at {entry:04X}")
+        if rows.get(0xc27, [(0, 0)])[0][1] & 0x3fff != 0x1686:
+            raise ValueError("Missing precise stack access failure at 0C27")
+
+
 def check_float_index(rows):
     # OS.FRED and OS.DRED indexed calls and read returns, OSR.MIC
     # pp.1108 and 1113. Missing base-store words cause parity traps.
@@ -108,6 +121,7 @@ def recover(lines, survey, board=False):
     if board:
         check_console(rows)
         check_insert(rows)
+        check_stack_probe(rows)
         check_float_index(rows)
     for address, entries in sorted(rows.items()):
         print(f"@{address:04X} {entries[0][1]:020X}")
