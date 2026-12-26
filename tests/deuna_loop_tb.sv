@@ -70,6 +70,41 @@ module deuna_loop_tb;
     endtask
     initial begin
         tick(); reset=0; csr('h0840); csr('h0041);
+        // XEDRIVER reads and replaces 32 words before START.
+        // Tables 4-26/27. Use an address crossing a 64K boundary.
+        mem[1]='hffe0; mem[2]=0; mem[3]=32;
+        mem['h8000+16]='hbeef;
+        execute('o22);
+        if(mem['h7ff0]!==0 || mem['h7ffb]!=='h0260 || mem['h7ffc]!==28 ||
+           mem['h7ffd]!==7 || mem['h8000]!=='h0303 || mem['h8003]!=='h0502 ||
+           {mem['h8008],mem['h8007],mem['h8006]}!==48'h665544332202 ||
+           mem['h800a]!=='h0101 || mem['h8010]!=='hbeef) $fatal(1,"system ID defaults");
+        mem['h8003]='h4102; mem['h800f]='h1234;
+        execute('o23);
+        mem['h8003]=0; mem['h800f]=0;
+        execute('o22);
+        if(mem['h8003]!=='h4102 || mem['h800f]!=='h1234) $fatal(1,"system ID readback");
+        mem[1]='h800; mem[3]=100;
+        for(integer i=0;i<100;i++) mem[1024+i]='h1200+i;
+        inject=1; mem[0]='o23; csr('hfc42); while(!irq) tick();
+        if(!read_data[14] || !read_data[23]) $fatal(1,"system ID DMA fault");
+        inject=0; mem[3]=28; mem[1052]='hcafe; execute('o22);
+        if(mem[1024]!==0 || mem[1043]!=='h4102 || mem[1052]!=='hcafe)
+            $fatal(1,"failed replacement or short read");
+        mem[3]=100;
+        for(integer i=0;i<100;i++) mem[1024+i]='h2400+i;
+        execute('o23);
+        for(integer i=0;i<100;i++) mem[1024+i]=0;
+        execute('o22);
+        for(integer i=0;i<100;i++) if(mem[1024+i]!==16'h2400+i) $fatal(1,"word %d",i);
+        for(integer i=0;i<3;i++) begin
+            mem[3]=i==0 ? 26 : i==1 ? 29 : 102;
+            mem[0]='o23; csr('hfc42); while(!irq) tick();
+            if(!read_data[14] || read_data[23]) $fatal(1,"bad parameter length");
+        end
+        csr('h20); csr('h0840); csr('h0041); mem[3]=32; execute('o22);
+        if(mem[1024]!==0 || mem[1043]!=='h0502) $fatal(1,"system ID reset");
+        $display("PASS DEUNA system ID defaults, replacement, lengths, DMA fault and reset");
         mem[1]='h80; mem[2]=0;
         mem[64]='h100; mem[65]='h0500; mem[66]=1;
         mem[67]='h200; mem[68]='h0600; mem[69]=2;

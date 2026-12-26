@@ -25,12 +25,45 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
     reg [2:0] state, offset;
     reg [17:0] udbb;
     reg counters, zero_counters;
-    reg [5:0] words;
-    reg [4:0] count_index;
+    reg [6:0] words, count_index;
+    // EK-DEUNA-UG-001 tables 4-26/27. A failed write must not
+    // expose a partial parameter list. Read the active bank one
+    // word ahead so synchronous RAM also works with zero DMA stalls.
+    reg system_id, sid_bank, write_format;
+    reg [6:0] sid_length;
+    reg [15:0] sid_ram[0:255];
+    reg [15:0] sid_word;
+    reg [47:0] load_server;
+    function [15:0] sid_default(input [6:0] idx);
+        case(idx)
+            11: sid_default=16'h0260;
+            12: sid_default=28;
+            13: sid_default=7;
+            15: sid_default=1;
+            16: sid_default=16'h0303;
+            18: sid_default=2;
+            19: sid_default=16'h0502;
+            20: sid_default=16'h0700;
+            21: sid_default=16'h0600;
+            22: sid_default=STATION[15:0];
+            23: sid_default=STATION[31:16];
+            24: sid_default=STATION[47:32];
+            25: sid_default=16'h0064;
+            26: sid_default=16'h0101;
+            default: sid_default=0;
+        endcase
+    endfunction
+    wire [6:0] sid_next=state==COUNT ? count_index+{6'b0,dma_done} : 7'd0;
+    always @(posedge clk) begin
+        sid_word<=sid_ram[{sid_bank,sid_next}];
+        if(state==COUNT && system_id && write_format && dma_done && !dma_fault)
+            sid_ram[{~sid_bank,count_index}]<=dma_read;
+    end
+    wire [15:0] sid_value=count_index<sid_length ? sid_word : sid_default(count_index);
     wire [15:0] counter_value;
-    wire count_last={1'b0,count_index}+1'b1==words;
+    wire count_last=count_index+1'b1==words;
     wire count_clear=state==COUNT && count_last && dma_done && !dma_fault && zero_counters;
-    reg pending_cmd, write_format, multicast, bank, clear_status, suspended;
+    reg pending_cmd, multicast, bank, clear_status, suspended;
     // Table 4-17. Stage replacement lists separately so a bad address
     // or UNIBUS fault never exposes a partially updated filter.
     reg [47:0] groups[0:31];
@@ -68,10 +101,10 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
     assign read_data=address[2] ? {14'b0,pcbb} : {pcsr1,pcsr0};
     assign irq=enable && |(causes & ~acknowledged);
     assign dma=state!=IDLE || ring_request;
-    assign dma_write=ring_busy ? ring_write : state==STORE || state==COUNT || ((state==FORMAT || state==LIST) && !write_format);
+    assign dma_write=ring_busy ? ring_write : state==STORE || (state==COUNT && !(system_id && write_format)) || ((state==FORMAT || state==LIST) && !write_format);
     assign dma_address=ring_busy ? ring_address : (state==LIST || state==COUNT) ? udbb : (state==FORMAT ? udbb : active)+{14'b0,offset,1'b0};
     assign dma_payload=ring_busy ? ring_payload :
-        state==COUNT ? counter_value : state==LIST ? group[{part,4'd0}+:16] : state==FORMAT ? candidate[15:0] : buffer[15:0];
+        state==COUNT ? (system_id ? sid_value : counter_value) : state==LIST ? group[{part,4'd0}+:16] : state==FORMAT ? candidate[15:0] : buffer[15:0];
     wire port_write=ready && writing && !address[2];
     wire low=port_write && lanes[0];
     wire issue=low && !pending_cmd && enable==write_data[6] && state==IDLE;
@@ -103,7 +136,7 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
         .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_data(in_data),.in_ready(in_ready),
         .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),
         .listen(available && !mode[2]),
-        .count_clear(count_clear),.words(words),.count_index(count_index),.counter_value(counter_value),.clk(clk),.reset(clear),.start(start),.poll(poll),.stop(stop || stopping),
+        .count_clear(count_clear),.words(words[5:0]),.count_index(count_index[4:0]),.counter_value(counter_value),.clk(clk),.reset(clear),.start(start),.poll(poll),.stop(stop || stopping),
         .group_count(group_count),.probe(probe),.group(group),.events(events),
         .rings(rings),.mode(mode),.mac(mac),.busy(ring_busy),
         .txi(ring_tx),.rxi(ring_rx),.rcbi(ring_empty),.fault(ring_fault),
@@ -115,6 +148,9 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
             running<=0; txi<=0; rxi<=0; rcbi<=0; seri<=0; queued<=0; stopping<=0;
             enable<=0; command<=0; pcbb<=0; active<=0;
             error<=0; timeout<=0; done<=1;
+            // Table 4-28, AB-00-00-01-00-00 in wire order.
+            load_server<=48'h0000010000ab;
+            sid_length<=0; sid_bank<=0; system_id<=0;
             mac<=STATION; mode<=0; rings<=0; candidate<=0; udbb<=0; write_format<=0;
             state<=IDLE; offset<=0; single_word<=0; buffer<=0;
         end else begin
@@ -155,6 +191,10 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
                     2: if(ring_busy) pending_cmd<=1;
                        else begin offset<=0; state<=FETCH; end
                     4: begin running<=1; done<=1; end
+                    // EK-DEUNA-UG-001 table 4-6, pp. 4-9/10.
+                    // Only the upper reserved no-ops post DNI.
+                    6,7: ;
+                    9,10,11,12,13,14: done<=1;
                     8: begin
                         done<=1;
                         if(running && ring_busy && !stopping) queued<=1;
@@ -175,6 +215,7 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
                     FETCH: begin
                         // Table 4-12 lists function codes in octal.
                         clear_status<=dma_read==16'o17;
+                        system_id<=dma_read==16'o22 || dma_read==16'o23;
                         counters<=dma_read==16'o12 || dma_read==16'o13;
                         zero_counters<=dma_read==16'o13;
                         multicast<=dma_read==6 || dma_read==7;
@@ -182,8 +223,9 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
                         case(dma_read)
                             0,3: begin state<=IDLE; done<=1; end
                             2,4: begin state<=STORE; buffer<=dma_read==2 ? STATION : mac; end
-                            5,16'o15: state<=LOAD;
-                            6,7,16'o12,16'o13: begin state<=POINTER; write_format<=dma_read[0]; end
+                            16'o24: begin state<=STORE; buffer<=load_server; end
+                            5,16'o15,16'o25: state<=LOAD;
+                            6,7,16'o12,16'o13,16'o22,16'o23: begin state<=POINTER; write_format<=dma_read[0]; end
                             16'o16,16'o17: begin
                                 // Table 4-23. No operational ROM is installed.
                                 buffer<={16'd32,4'd0,group_count,8'd10,port_status,8'd0};
@@ -198,16 +240,16 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
                     end
                     POINTER: begin
                         if(offset==1) udbb[15:0]<=dma_read;
-                        else if(counters && offset==3) begin
-                            if(dma_read[0]) begin error<=1; timeout<=0; state<=IDLE; end
+                        else if((system_id || counters) && offset==3) begin
+                            if(dma_read[0] || (system_id && (dma_read<=27 || dma_read>100))) begin error<=1; timeout<=0; state<=IDLE; end
                             else if(dma_read==0) begin done<=1; state<=IDLE; end
                             else begin
-                                words<=dma_read>32 ? 6'd32 : dma_read[5:0];
+                                words<=!system_id && dma_read>32 ? 7'd32 : dma_read[6:0];
                                 count_index<=0; state<=COUNT;
                             end
                         end else if(udbb[0] || |dma_read[7:2] || (multicast ? invalid_list : |dma_read[15:8])) begin
                             error<=1; timeout<=0; state<=IDLE;
-                        end else if(counters) begin
+                        end else if(counters || system_id) begin
                             udbb[17:16]<=dma_read[1:0];
                         end else if(multicast) begin
                             udbb[17:16]<=dma_read[1:0]; entry<=0; part<=0;
@@ -223,7 +265,12 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
                     end
                     COUNT: begin
                         udbb<=udbb+18'd2; count_index<=count_index+1'b1;
-                        if(count_last) begin done<=1; state<=IDLE; end
+                        if(count_last) begin
+                            if(system_id && write_format) begin
+                                sid_bank<=~sid_bank; sid_length<=words;
+                            end
+                            done<=1; state<=IDLE;
+                        end
                     end
                     LIST: begin
                         udbb<=udbb+18'd2;
@@ -264,10 +311,11 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
                         if(single_word || offset==3) begin
                             state<=IDLE;
                             // Tables 4-16 and 4-22, group bit and reserved mode bits.
-                            if(single_word ? |(dma_read & 16'h05f2) : buffer[16]) begin
+                            if(single_word ? |(dma_read & 16'h05f2) : last_function==5 && buffer[16]) begin
                                 error<=1; timeout<=0;
                             end else begin
                                 if(single_word) mode<=dma_read;
+                                else if(last_function==8'o25) load_server<={dma_read,buffer[47:16]};
                                 else mac<={dma_read,buffer[47:16]};
                                 done<=1;
                             end

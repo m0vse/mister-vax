@@ -619,6 +619,10 @@ module mister_tb;
             command("D/P 208 6150B0",5);
             command("D/P 20C 6150B0",5);
             command("D/P 210 6150B0",5);
+            command("D/P 214 6150B0",5);
+            command("D/P 218 6150B0",5);
+            command("D/P 21C 6150B0",5);
+            command("D/P 220 6150B0",5);
             command("D/G 1 FFF948",5);
             // Only the first MOVW uses START, which asserts bus INIT.
             // Continue from each HALT to preserve the controller setup.
@@ -626,8 +630,27 @@ module mister_tb;
             port_word("801","S 200");
             port_word("802","C");
 
+            // XEDRIVER setup. Write the physical address and mode,
+            // then read and replace 32 System ID words before START.
+            command("D/P 1000 56020005",5);
+            command("D/P 1004 01500700",5);
+            port_word("802","C");
             command("D/P 1000 1001000D",5);
             port_word("802","C");
+            command("D/P 1000 00C00012",5);
+            command("D/P 1004 00200000",5);
+            port_word("802","C");
+            if(ram['h21d][63:32]!==32'h07005602 || ram['h21e][15:0]!==16'h0150 ||
+               ram['h21a][63:48]!==16'h0260) $fatal(1,"mapped System ID read");
+            command("D/P 10E4 41020002",5);
+            command("D/P 1000 00C00013",5);
+            port_word("802","C");
+            command("D/P 10E4 0",5);
+            command("D/P 1000 00C00012",5);
+            port_word("802","C");
+            if(ram['h21c][63:32]!==32'h41020002 || dut.machine.ethernet.port.pcsr0!==16'h0882)
+                $fatal(1,"mapped System ID replacement");
+            $display("PASS DEUNA address, mode and 32-word System ID through UNIBUS");
             port_word("804","C");
             if(ram['h1ffc03]!==64'h4b413735304e0101) $fatal(1,"missing signature");
             ram['h1ffc02]=1;

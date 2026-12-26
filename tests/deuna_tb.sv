@@ -59,6 +59,13 @@ module deuna_tb;
     initial begin
         tick();reset=0;
         if(read_data!=='h20880 || irq) $fatal(1,"reset");
+        // Table 4-6 distinguishes reserved no-ops by their DONE bit.
+        for(integer cmd=6;cmd<=14;cmd++) if(cmd!=8) begin
+            csr(16'hfc00|cmd[3:0],3);
+            if(dma || irq || read_data!==((cmd<8 ? 32'h20000 : 32'h20880)|cmd))
+                $fatal(1,"reserved command %h status %h",cmd,read_data);
+        end
+        csr('h20,1);
         put('hf30c00,'h80000001,15);
         put('hf30c04,'h80000005,15);
         put('hfff94c,'h01ff,3);put('hfff94c,'h00020000,12);
@@ -75,6 +82,15 @@ module deuna_tb;
         mem[640]=1;execute(5,'h240c2);
         execute(4,'h208c2);
         if(mem[640]!=='h33221102 || mem[641]!=='hfeed5544) $fatal(1,"station address");
+        // Table 4-28 allows multicast on the load server address.
+        execute('o24,'h208c2);
+        if(mem[640]!=='h010000ab || mem[641]!=='hfeed0000) $fatal(1,"default load server");
+        mem[640]='h76543201; mem[641]='hfeedba98;
+        execute('o25,'h208c2);
+        execute(4,'h208c2);
+        if(mem[640]!=='h33221102 || mem[641]!=='hfeed5544) $fatal(1,"load server changed MAC");
+        execute('o24,'h208c2);
+        if(mem[640]!=='h76543201 || mem[641]!=='hfeedba98) $fatal(1,"load server readback");
         mem[640]='hdead1004;execute('o15,'h208c2);
         mem[640]='hdead0400;execute('o15,'h240c2);
         execute('o14,'h208c2);

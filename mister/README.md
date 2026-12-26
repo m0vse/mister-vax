@@ -877,3 +877,25 @@ contains an I/O sample. From bit 63 down it holds DE hex, IPL (5 bits),
 memory request, write, prefetch, last PCB function (8 bits), ring busy,
 suspended, queued poll, pending command, IRQ, port sequencer (3 bits),
 PCSR1 and PCSR0. The function is displayed in octal. State 0 is idle.
+
+### DEUNA initialization under VMS V5.5-2
+
+XEDRIVER programs the ring format, physical address and mode before
+reading and writing the System ID parameter block and issuing START.
+A port status read (016 octal) followed by a reset can be part of
+error recovery. Seeing that read alone does not identify the failing
+function.
+
+EK-DEUNA-UG-001 sections 4.4.12 and 4.4.13 specify 022/023 for the
+System ID parameters and 024/025 for the load server address. The
+controller accepts even lengths from 28 to 100 words, stages writes
+in a second bank and switches banks only after the last successful
+DMA word. It resets to the table 4-27 defaults and load server
+AB-00-00-01-00-00. These registers do not implement MOP boot.
+
+The board test `+nettest` uses serial console deposits and VAX MOVW
+instructions to set up the controller, read the 32-word list used by
+VMS, replace it and check readback before sending and receiving frames.
+The ring test also checks a 64 KiB address crossing, invalid lengths,
+an interrupted write, and reset. Guest UCX startup and a successful
+ping still require a separate hardware test.
