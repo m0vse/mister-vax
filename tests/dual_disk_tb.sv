@@ -12,9 +12,14 @@ module dual_disk_tb;
     wire [15:0] word_data;
     wire [7:0] data, out_byte;
     wire wr, ready, failed, stage_ready, protected_media;
-    wire [31:0] lba[4]='{0,sector,sector,0};
-    wire [7:0] din[4]='{0,out_byte,out_byte,0};
-    wire [5:0] cnt[4]='{default:0};
+    wire [31:0] lba[4];
+    wire [7:0] din[4];
+    wire [5:0] cnt[4];
+    for(genvar i=0;i<4;i++) begin : slots
+        assign lba[i]=(i==1 || i==2) ? sector : 0;
+        assign din[i]=(i==1 || i==2) ? out_byte : 0;
+        assign cnt[i]=0;
+    end
     hps_io host(.clk_sys(clk),.sd_lba(lba),.sd_blk_cnt(cnt),
         .sd_rd({1'b0,rd,1'b0}),.sd_wr({1'b0,send,1'b0}),.sd_ack(ack),
         .sd_buff_wr(wr),.sd_buff_dout(data),.sd_buff_din(din),.sd_buff_addr(addr));

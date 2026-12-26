@@ -232,8 +232,10 @@ The test issues `B DUA0`, answers both time prompts, selects DUA1 and
 declines the cluster options. It requires at least 128 kit sector reads
 after selection and 64 system disk writes after the cluster questions.
 The simulation keeps DUA0 changes in memory and write-protects DUA1.
-It stops before account setup. This checks the start of the transfer,
-not a completed installation. CI uses `make dual-disk-test` with synthetic
+The local run reached the date prompt after 603 DUA0 reads. VMS reported
+`VAXVMS047A   mounted on _DUA1:` and `Restoring library saveset.` The test
+stopped at 128 kit reads and 135 system disk writes, before account setup
+and completion of the restore. CI uses `make dual-disk-test` with synthetic
 images to check the last sector on both drives, write protection and
 readback through the same HPS model without DEC media.
 
