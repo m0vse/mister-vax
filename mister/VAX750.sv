@@ -1,4 +1,4 @@
-module emu #(parameter VIDEO_BIT_CLOCKS=566) (
+module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     `include "sys/emu_ports.vh"
 );
     assign ADC_BUS='Z;

@@ -1,6 +1,6 @@
 // Serial paper monitor. Keep the same 32-line ring in both modes so
 // changing pitch never clears the prompt or interrupts serial input.
-module paper_console #(parameter BIT_CLOCKS=566) (
+module paper_console #(parameter BIT_CLOCKS=522) (
     input wire clk,reset,tx,wide,
     input wire mounted,active,running,fault,cpu_reset,
     input wire [2:0] key,
@@ -58,7 +58,7 @@ module paper_console #(parameter BIT_CLOCKS=566) (
         end
     end
 
-    // XGA 1024x768, 65 MHz / 1344 / 806. Two synchronous ROM/RAM
+    // 1024x768 with reduced blanking, 60 MHz / 1248 / 802. Two synchronous ROM/RAM
     // reads for both the panel and the paper, then the RGB register.
     reg [10:0] x;
     reg [9:0] y;
@@ -82,7 +82,7 @@ module paper_console #(parameter BIT_CLOCKS=566) (
         else if(phase==(wide ? 6 : 11)) begin cell_no<=cell_no+1'b1;phase<=0;end
         else phase<=phase+1'b1;
         if(reset || y<118) begin text_row<=0;raster<=0;dot_row<=0;repeat_row<=0;end
-        else if(x==1343) begin
+        else if(x==1247) begin
             if(raster==25) begin
                 raster<=0;text_row<=text_row+1'b1;dot_row<=0;repeat_row<=0;
             end else begin
@@ -106,7 +106,7 @@ module paper_console #(parameter BIT_CLOCKS=566) (
     reg [1:0] row_phase;
     always @(posedge clk) begin
         if(reset || y<6) begin panel_y<=0;row_phase<=0;end
-        else if(x==1343) begin
+        else if(x==1247) begin
             row_phase<=row_phase==2 ? 2'd0 : row_phase+1'b1;
             if(row_phase!=0) panel_y<=panel_y+1'b1;
         end
@@ -124,14 +124,14 @@ module paper_console #(parameter BIT_CLOCKS=566) (
     wire [4:0] scan=top+text_row;
     always @(posedge clk) begin
         if(reset) begin x<=0;y<=0;end
-        else if(x==1343) begin x<=0;y<=y==805 ? 0 : y+1'd1;end
+        else if(x==1247) begin x<=0;y<=y==801 ? 0 : y+1'd1;end
         else x<=x+1'd1;
         character<=paper[line_start(scan)+{5'b0,(in_text ? cell_no : 8'd0)}];
         line_delay<=dot_row;
         dots<=glyph[{character,line_delay}][4:0];
         xpos<=wide ? phase[2:0] : phase[3:1];
         xdelay<=xpos;
-        h<={h[0],x>=1048 && x<1184};
+        h<={h[0],x>=1048 && x<1152};
         v<={v[0],y>=771 && y<777};
         visible<={visible[0],x<1024 && y<768};
         fascia<={fascia[0],y<107};

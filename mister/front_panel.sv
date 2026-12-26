@@ -17,7 +17,7 @@ module front_panel(
     reg knob_row;
     wire pointer=knob_row && ((col>=468 && col<=476) || (col>=525 && col<=535) ||
                  (col>=590 && col<=609));
-    // Stretch short pulses for visibility at a 65 MHz pixel clock.
+    // Stretch short pulses for visibility at a 60 MHz pixel clock.
     reg [22:0] run_hold, tape_hold, reset_hold;
     always @(posedge clk) begin
         if(reset || cpu_reset) run_hold<=0;

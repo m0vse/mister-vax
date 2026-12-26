@@ -3,7 +3,9 @@
 This target runs the independent KA750 CPU. Keep a known working core
 for RDM diagnostics. This target starts with the HALT action, 2 MiB
 of RAM and a 20 MHz system clock. The 1024×768 display mirrors the
-CPU UART. Input currently requires the HPS UART at 115200 baud, 8N1.
+CPU UART. Its 60 MHz pixel clock is exactly three times the system
+clock. A 1248 × 802 total raster gives 59.95 Hz with custom blanking.
+For direct VGA output, monitor support for this timing may vary. Input currently requires the HPS UART at 115200 baud, 8N1.
 The front panel stays above 25 lines of paper. F12 → Console columns
 selects 80 (default) or 132. Both show full lines at the same 21-pixel
 glyph height, with 12- or 7-pixel character spacing. Both use the same

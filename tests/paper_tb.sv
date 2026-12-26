@@ -1,5 +1,5 @@
-// Drive the actual 20 MHz UART cadence in units of 65 MHz pixel clocks.
-// Each pair of bits takes 1131 pixels, including the half-cycle residue.
+// Drive the actual 20 MHz UART cadence in units of 60 MHz pixel clocks.
+// Each serial bit takes 174 system clocks, or 522 pixels.
 module paper_tb;
     reg clk=0,reset=1,tx=1,wide=0;
     wire [23:0] rgb;
@@ -18,11 +18,11 @@ module paper_tb;
             frame={1'b1,data,1'b0};
             for(i=0;i<10;i=i+1) begin
                 tx=frame[i];
-                repeat(565+(i%2)) tick();
+                repeat(522) tick();
             end
         end
     endtask
-    integer n,x,y,left,pitch,count,lines,first,last;
+    integer n,x,y,left,pitch,count,lines,first,last,hcount,vcount;
     initial begin
         for(n=0;n<2;n=n+1) begin
             wide=n!=0;reset=1;repeat(5)tick();reset=0;
@@ -33,11 +33,13 @@ module paper_tb;
             send("H");send(13);send(10);
             if(dut.row!==1 || dut.column!==0) $fatal(1,"double wrap");
             while(dut.x!=0 || dut.y!=0) tick();
-            count=0;lines=0;
-            for(y=0;y<806;y=y+1) begin
+            count=0;lines=0;hcount=0;vcount=0;
+            for(y=0;y<802;y=y+1) begin
                 first=0;last=0;
-                for(x=0;x<1344;x=x+1) begin
+                for(x=0;x<1248;x=x+1) begin
                     tick();
+                    if(hs) hcount=hcount+1;
+                    if(vs) vcount=vcount+1;
                     if(de) begin
                         count=count+1;
                         if(y==152 && (x==14 || x==1013) && rgb!==24'h22251f)
@@ -59,7 +61,7 @@ module paper_tb;
                     lines=lines+1;
                 end else if(first+last!=0) $fatal(1,"extra glyph row");
             end
-            if(count!=1024*768 || lines!=21) $fatal(1,"frame dimensions");
+            if(count!=1024*768 || lines!=21 || hcount!=104*802 || vcount!=6*1248) $fatal(1,"frame dimensions");
             repeat(23)send(10);
             repeat(wide ? 132 : 80)send("A");
             send("Z");
