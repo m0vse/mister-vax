@@ -220,6 +220,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fp_int_overflow;
     wire fp_from_int = WITH_FP_CVT && integer_float(ir);
     wire fp_convert = WITH_FP_CVT && (cvtdf || cvtfd);
+    // FLOAT.MIC pp.400-404. OS.FRED supplies the first F operand
+    // in MDR, including expanded literals. For a second read use
+    // the same group before FI dispatch. Modify requires OS.MOD.
+    wire fp_f_math = fp_f_op(ir) && (fmath || ir==8'h51);
     // OS.BOA replaces OSR with the base specifier for an indexed
     // source. Remember the original mode so (Rn)[Rx] cannot look
     // like an unindexed (Rn) at IRDX.
@@ -230,9 +234,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fp_d_first = fp_candidate && fp_d_op(ir) && ird_count==0 &&
                       ((osr[7:4]==5 && osr[3:0]<14) || (osr[7:4]==6 && osr[3:0]!=15)) &&
                       ((stream[7:4]==5 && stream[3:0]<((cvtdf || fp_to_int) ? 15 : 14)) || (stream[7:4]==6 && stream[3:0]!=15));
-    wire fp_first = fp_d_first || (fp_candidate && fp_f_op(ir) && ird_count==0 &&
-                    (osr[7:4]==5 || osr[7:4]==6) &&
-                    (stream[7:4]==5 || stream[7:4]==6) && stream[3:0]!=15);
+    wire fp_simple_source = fp_candidate && (osr[7:4]==5 || osr[7:4]==6);
+    wire float_source, mov_dest;
+    wire fp_first = fp_d_first ||
+                    (fp_f_math && ird_count==0 && (ir[0] ? float_source : (mov_dest || mode_offset==13))) ||
+                    (fp_simple_source && fp_f_op(ir) && ird_count==0 &&
+                     (stream[7:4]==5 || stream[7:4]==6) && stream[3:0]!=15);
     reg fp_selected;
     localparam FP_ENABLED = WITH_FP_MULF || WITH_FP_MULD || WITH_FP_ADD || WITH_FP_DIV || WITH_FP_CVT;
     // FLOAT.MIC p.404. CC_FPA uses order 5 following the data read(s).
@@ -320,7 +327,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       !((mode_offset == 0 || mode_offset == 8) &&
                         (native ? stream[11:8] : stream[3:0]) == 15);
     wire mov_source = mov_shared || mode_offset == 2 || mode_offset == 3;
-    wire mov_dest = mov_shared;
+    assign mov_dest = mov_shared;
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
@@ -415,7 +422,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire float_read_mode = mode_offset==1 || mode_offset==7 || mode_offset==9 ||
                            mode_offset==10 || mode_offset==11 || mode_offset==13 ||
                            (mode_offset==4 && (native ? stream[11:8] : stream[3:0])!=15);
-    wire float_source = float_read_mode || mode_offset==2 || mode_offset==3 || mode_offset==5 ||
+    assign float_source = float_read_mode || mode_offset==2 || mode_offset==3 || mode_offset==5 ||
                         mode_offset==6 || (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15) ||
                         (native ? first_reg && (!stream[5] || stream[11:8]<14) :
                                   register_operand && (!cmpd || stream[3:0]<14));
@@ -451,7 +458,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       irdx ? (float_integer && (ir[5] || ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
                                        (mode_offset==8 && stream[3:0]!=15))) ||
                              (acbf && (ird_count==0 ? float_source : write1_mode)) ||
-                             (fmath && (ird_count==1 || (ir[0] ? float_source : write1_mode))) ||
+                             (fmath && (ird_count==1 || fp_first || (ir[0] ? float_source : write1_mode))) ||
                              poly || emod || double_math || cmpd || (cmpf && (ird_count==1 || float_source)) ||
                              (probe_op && (ird_count==1 || mov_source || mode_offset==13)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) ||
                              // OS.QRED p.1116. Both displacement entries
@@ -571,6 +578,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               fp_from_int && fp_selected && ird_count==1 ? (ir[5] ? 11'h1db : 11'h0e7) :
                               fp_convert && fp_first ? 11'h36d :
                               fp_convert && fp_selected && ird_count==1 ? (cvtdf ? 11'h36e : 11'h1ec) :
+                              fp_f_math && fp_first && !register_operand ? {ir[0] ? 7'h16 : 7'h11,mode_offset} :
                               // FLOAT.MIC p.403. CMPD shares the final MBUS
                               // transfer and CCOP2 read with CMPF.
                               fp_compare && fp_first ? (register_operand ? (cmpd ? 11'h1e6 : 11'h36b) :
@@ -748,11 +756,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h300 : {7'h10,mode_offset};
     wire operand = but_code == 6 || but_code == 7 || destination_load;
-    // A register or deferred source can use the FPA or fall back to
+    // Arithmetic can use the FPA or fall back to
     // FLOAT.MIC, depending on the next specifier. Wait for a valid XB
     // byte in both cases, consuming it only if IRDX actually loads it.
-    wire fp_inspect = fp_candidate && irdx && ird_count==0 && (fp_d_op(ir) || fp_f_op(ir)) &&
-                      (osr[7:4]==5 || osr[7:4]==6);
+    wire fp_inspect = irdx && ird_count==0 &&
+                      (fp_f_math || (fp_simple_source && (fp_d_op(ir) || fp_f_op(ir))));
     wire consume_stream = ms == 5'h17 || decode || operand;
     wire stream_op = consume_stream || fp_inspect;
     wire [1:0] operand_size;

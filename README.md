@@ -424,8 +424,14 @@ fractions with zero exponent, sign inversion, reserved operand entry
 and the different carry rules for moves and negates. OS.FRED and
 OS.DRED (pp.1114–1115,1119–1121) read immediate, register-deferred,
 PC-relative and displaced sources. D-format memory reads save the
-low longword in TEMP1 before MDR receives the high longword. Memory
-destinations and the optional FP750 arithmetic path remain open.
+low longword in TEMP1 before MDR receives the high longword. The optional
+FP750 uses the OS.FRED and OS.MOD transfers in CMT098 pp.1091–1097,
+1102–1104 and 1114–1115 to send F operands before MDR is overwritten. CI checks
+all 169 pairs of 13 source modes for each of ADDF3, SUBF3, MULF3,
+DIVF3 and CMPF. The two-operand forms also exercise 11 writable
+modes with each source, including indexed and deferred addressing.
+D arithmetic still uses CPU microcode outside the accelerated register
+and register-deferred pairs.
 
 MPRCHM pp.855–859 and 875–876 route MFPR and MTPR through the
 shared SELECT.IPR subroutine. The tests read, replace and read back

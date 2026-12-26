@@ -303,10 +303,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     // Both sources use the same floating read routines. Vary them
     // independently so a second read cannot silently overwrite the first.
-    task floating_sources(input bit dbl,input integer left_mode,right_mode,input integer operation=-1);
+    task floating_sources(input bit dbl,input integer left_mode,right_mode,input integer operation=-1,input bit modify=0);
         reg [31:0] answer;
         bit accelerated;
-        integer at,side,mode,offset,answers;
+        integer at,side,mode,offset,answers,writes;
         integer after_reg[0:1];
         reg [7:0] specifier;
         reg [31:0] value;
@@ -318,6 +318,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             // when OS.FIDRED falls back to the CPU comparison path.
             cpu.scratch[1]='hffff7fff;
             answers=0;
+            writes=0;
+            if(modify) ram[1]=ram[1]-1;
             at=5;
             for(side=0;side<2;side=side+1) begin
                 mode=side ? right_mode : left_mode;
@@ -366,8 +368,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 end
             end
             if(operation>=0) begin
-                ram[at/4][8*(at%4)+:8]='h58;
-                at=at+1;
+                if(!modify) begin
+                    ram[at/4][8*(at%4)+:8]='h58;
+                    at=at+1;
+                end
                 cpu.scratch[32]='hbad; cpu.scratch[33]='hface;
                 case(operation)
                     0: answer='h4140;
@@ -378,16 +382,23 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
             for(n=0;n<400 && address!=='h310;n=n+1) begin
                 if(commit && cpu.fp_read) answers=answers+1;
-                if(unsupported || !cpu.present || parity_error || memory_write)
+                if(memory_write && memory_ready) begin
+                    writes=writes+1;
+                    if(!modify || memory_address!==72 || lanes!==15 || payload!==answer)
+                        $fatal(1,"FP modify %d %d %d address %h data %h",operation,left_mode,right_mode,memory_address,payload);
+                end
+                if(unsupported || !cpu.present || parity_error || (!modify && memory_write))
                     $fatal(1,"FP op %d D %b modes %d %d at %h",operation,dbl,left_mode,right_mode,address);
                 tick();
             end
-            accelerated=FP_ARITH && (left_mode==0 || left_mode==3) && (right_mode==0 || right_mode==3);
+            if(modify && (writes!=(right_mode!=0) || (right_mode==0 ? cpu.scratch[28] : ram[18])!==answer))
+                $fatal(1,"FP modify op %d modes %d %d writes %d at %h",operation,left_mode,right_mode,writes,address);
+            accelerated=FP_ARITH && (!dbl || ((left_mode==0 || left_mode==3) && (right_mode==0 || right_mode==3)));
             if(answers!=(accelerated ? (dbl && operation>=0 ? 2 : 1) : 0))
                 $fatal(1,"op %d D %b modes %d %d FPA answers %d",operation,dbl,left_mode,right_mode,answers);
             if(address!=='h310 || pc!==at+2 || cpu.nzvc!==(operation<0 ? 8 : 0) ||
                cpu.scratch[30]!==after_reg[0] || cpu.scratch[31]!==after_reg[1] ||
-               (operation>=0 && (cpu.scratch[32]!==answer || cpu.scratch[33]!== (dbl ? 0 : 'hface))))
+               (operation>=0 && !modify && (cpu.scratch[32]!==answer || cpu.scratch[33]!== (dbl ? 0 : 'hface))))
                 $fatal(1,"op %d D %b modes %d %d PC %h flags %h R8 %h R9 %h at %h",operation,dbl,left_mode,right_mode,pc,cpu.nzvc,cpu.scratch[32],cpu.scratch[33],address);
         end
     endtask
@@ -2621,7 +2632,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 tick();
             end
             if(address!=='h310 || pc!==11+(immediate ? (dbl ? 8 : 4) : 0) ||
-               cpu.nzvc!==8 || answers!=(!immediate && FP_ARITH))
+               cpu.nzvc!==8 || answers!=((!dbl || !immediate) && FP_ARITH))
                 $fatal(1,"split compare D %b immediate %b PC %h flags %h answers %d",dbl,immediate,pc,cpu.nzvc,answers);
         end
     endtask
@@ -2826,10 +2837,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         for(integer op=0;op<4;op=op+1)
             for(integer left=0;left<13;left=left+1)
                 for(integer right=0;right<13;right=right+1) begin
+                    if(right!=1 && right!=2) floating_sources(0,left,right,op,1);
                     floating_sources(0,left,right,op);
                     floating_sources(1,left,right,op);
                 end
-        $display("PASS FP750 and CPU arithmetic across 1352 F/D source pairs");
+        $display("PASS FP750 and CPU arithmetic across 1352 F/D source pairs and 572 F modify pairs");
         integer_cases();
         format_cases();
         compare_cases();

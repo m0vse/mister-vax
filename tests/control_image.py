@@ -281,7 +281,8 @@ def init_rows():
     program.update(pushr)
     # FLOAT.MIC scan p.400. Exercise paired register orders, separate
     # MBUS loads and FPAWAIT with synthetic control fields.
-    for addr in (0x108, 0x118):
+    for addr in (0x108, 0x111, 0x118, 0x11b, 0x11d, 0x161, 0x163, 0x168, 0x16b,
+                 0x48e, 0x494, 0x496, 0x4c9, 0x4ca):
         program[addr] = add_parity((program[addr] & ((1<<78)-1)) | (1<<16))
     for three, reg, mem, store in ((False,0x35c,0x35d,0xdd),(True,0xdc,0xe6,0xe7)):
         assert not {reg,mem,store} & program.keys()
