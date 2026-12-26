@@ -47,9 +47,19 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
     integer disk=0,reads=0,kit=0,kit_reads=0;
     reg kit_active=0;
     string kit_path;
+    // +iso is the single-image date probe. +cdkit keeps a separate
+    // writable RD54 overlay in slot 1 and uses slot 4 for +kit.
+    wire cdkit=$test$plusargs("cdkit");
+    wire bootcd=$test$plusargs("bootcd");
+    wire [2:0] kit_unit=cdkit ? 4 : 2;
+    integer kit_bytes=0;
     initial if($value$plusargs("kit=%s",kit_path)) begin
         kit=$fopen(kit_path,"rb");
-        if(!kit || $fseek(kit,0,2)!=0 || $ftell(kit)!=159334400)
+        if(!kit || $fseek(kit,0,2)!=0) $fatal(1,"kit seek");
+        kit_bytes=$ftell(kit);
+        if($test$plusargs("cdkit")) begin
+            if(VDNUM<5 || kit_bytes<=0 || kit_bytes%2048!=0) $fatal(1,"invalid CD kit");
+        end else if(kit_bytes!=159334400)
             $fatal(1,"expected raw RD54 distribution kit for DUA1");
     end
     reg [7:0] sector[0:511];
@@ -65,6 +75,9 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
     wire dbboot=$test$plusargs("dbboot");
     wire iso=$test$plusargs("iso");
     wire [2:0] unit_no=iso ? 4 : dbboot ? 3 : 1;
+    wire [2:0] boot_unit=bootcd ? kit_unit : unit_no;
+    wire boot_dua1=iso || bootcd;
+    wire [31:0] boot_reads=bootcd ? kit_reads : reads;
     integer iso_bytes=0;
     wire [31:0] blocks=iso ? iso_bytes/512 : dbboot ? 340670 : 311200;
     string disk_path;
@@ -78,8 +91,8 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
             $fatal(1,"expected raw RP06 for DB or RD54 for DU");
     end
     wire mba_test=$test$plusargs("mba");
-    assign sd_ack={iso && disk_active,(mba_test && sending) || (dbboot && disk_active),
-                   kit_active, !iso && !dbboot && disk_active && !kit_active,
+    assign sd_ack={(iso && disk_active) || (cdkit && kit_active),(mba_test && sending) || (dbboot && disk_active),
+                   !cdkit && kit_active, !iso && !dbboot && disk_active && !kit_active,
                    !mba_test && sending && !disk_active};
     assign sd_buff_wr=sending && !receiving;
     // MOVL #9,R5 followed by HALT at the beginning of DBA0 sector 0.
@@ -108,9 +121,10 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
         if(iso && (|sd_wr || sd_rd[1])) $fatal(1,"unexpected ISO write or DUA0 read");
         if(sd_wr[dbboot ? 1 : 3] || sd_rd[dbboot ? 1 : 3])
             $fatal(1,"unexpected disk controller");
-        if(sd_wr[0] || sd_wr[2] || (sd_rd[2] && !kit) || (sd_wr[unit_no] && !writable))
+        if(sd_wr[0] || sd_wr[2] || sd_wr[4] || (sd_rd[2] && (!kit || cdkit)) ||
+           (sd_rd[4] && !iso && (!kit || !cdkit)) || (sd_wr[unit_no] && !writable))
             $fatal(1,"unexpected write or DUA1 request");
-        if(sd_rd[2] && (sd_rd[unit_no] || sd_wr[unit_no]))
+        if(sd_rd[kit_unit] && (sd_rd[unit_no] || sd_wr[unit_no]))
             $fatal(1,"simultaneous MSCP transfers");
         if(receiving) begin
             // The core has a registered RAM port. Sample on the second
@@ -135,10 +149,10 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
             write_lba<=sd_lba[unit_no];
             receiving<=1;
             disk_active<=1;
-        end else if(sd_rd[2]) begin
-            if(sd_lba[2]>=311200 || sd_blk_cnt[2]!=0 ||
-               $fseek(kit,sd_lba[2]*512,0)!=0 || $fread(sector,kit)!=512)
-                $fatal(1,"invalid kit read LBN %h",sd_lba[2]);
+        end else if(sd_rd[kit_unit]) begin
+            if(sd_lba[kit_unit]>=kit_bytes/512 || sd_blk_cnt[kit_unit]!=0 ||
+               $fseek(kit,sd_lba[kit_unit]*512,0)!=0 || $fread(sector,kit)!=512)
+                $fatal(1,"invalid kit read LBN %h",sd_lba[kit_unit]);
             kit_reads<=kit_reads+1;
             sending<=1;
             disk_active<=1;
@@ -253,7 +267,7 @@ module mister_tb;
     wire named=$test$plusargs("named");
     wire direct=$test$plusargs("direct");
     wire explicit_name=named || (direct && !auto_boot);
-    wire [47:0] direct_command=dut.hps_io.iso ? "B DUA1" : dut.hps_io.dbboot ? "B DBA0" : "B DUA0";
+    wire [47:0] direct_command=dut.hps_io.boot_dua1 ? "B DUA1" : dut.hps_io.dbboot ? "B DBA0" : "B DUA0";
     wire flags=$test$plusargs("flags") || named;
     localparam BAD_NAMES={PROMPT,"B ZZA0",CRLF,8'h0a,"?33",CRLF,">>>",
                           "B DDE0",CRLF,8'h0a,"?34",CRLF,">>>"};
@@ -309,7 +323,7 @@ module mister_tb;
                 dut.pc,dut.machine.address,dut.ir,dut.hps_io.reads,dut.disk_lba,dut.hps_io.writes);
             $fflush();
         end
-        if(dut.hps_io.reads>0 && (dut.unsupported || dut.parity_error || !dut.present)) begin
+        if((dut.hps_io.reads>0 || dut.hps_io.kit_reads>0) && (dut.unsupported || dut.parity_error || !dut.present)) begin
             persistent_fault<=persistent_fault+1;
             if(persistent_fault==1024)
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
@@ -398,6 +412,43 @@ module mister_tb;
             while(n<start+line.len()+extra) @(negedge clk);
         end
     endtask
+    // VMS2055 on read-only CD. Never write either host file.
+    task automatic install_cd;
+        integer before_kit, before_verify;
+        begin
+            wait(recent[63:0]=="HH:MM)  ");
+            repeat(30000) @(negedge clk);
+            command("26-DEC-2026 15:00",1);
+            if(dut.hps_io.bootcd) begin
+                wait(recent[79:0]=="available:");
+                repeat(30000) @(negedge clk);
+                command("YES",1);
+                wait(recent[15:0]=="$ ");
+                repeat(30000) @(negedge clk);
+                before_kit=dut.hps_io.kit_reads;
+                command("BACKUP/IMAGE/VERIFY DUA1:VMS2055.B/SAVE_SET DUA0:",1);
+                wait(recent[159:0]=="BACKUP-I-STARTVERIFY");
+                before_verify=dut.hps_io.readbacks;
+                wait(recent[143:0]=="%BACKUP-I-PROCDONE");
+                if(!dut.hps_io.writes || dut.hps_io.readbacks<=before_verify || dut.hps_io.kit_reads<=before_kit)
+                    $fatal(1,"missing CD restore transfers");
+                $display("PASS standalone BACKUP from CD with RD54 overlay");
+            end else begin
+                wait(recent[55:0]=="HH:MM) ");
+                repeat(30000) @(negedge clk);
+                command("26-DEC-2026 15:01",1);
+                wait(recent[103:0]=="VAXVMSV2055]:");
+                repeat(30000) @(negedge clk);
+                command("",1);
+                wait(recent[55:0]==" media:");
+                repeat(30000) @(negedge clk);
+                before_kit=dut.hps_io.kit_reads;
+                command("DUA1:",1);
+                wait(dut.hps_io.kit_reads>before_kit);
+                $display("PASS BI55-2 installer selected DUA1 distribution CD");
+            end
+        end
+    endtask
     // VMS046 REQUIRED and the RD54 kit. Stop before account setup.
     // The kit remains write protected and DUA0 writes use the overlay.
     task automatic install_kit;
@@ -440,6 +491,9 @@ module mister_tb;
     endtask
     initial begin
         @(negedge clk);
+        if(dut.hps_io.bootcd && !dut.hps_io.cdkit) $fatal(1,"bootcd needs cdkit");
+        if(dut.hps_io.cdkit && (!installing || !direct || restore || dut.hps_io.iso))
+            $fatal(1,"cdkit needs +direct +kit and excludes +iso and +restore");
         if(restore && !installing) $fatal(1,"restore needs +kit");
         if(installing && (login || accs_test || fp_test || dut.hps_io.mba_test ||
                           $test$plusargs("warm") || $test$plusargs("rh") || $test$plusargs("rb") ||
@@ -502,8 +556,8 @@ module mister_tb;
         @(negedge clk);
         dut.hps_io.img_size=159334400;dut.hps_io.img_mounted=2;
         @(negedge clk);
-        if(dut.hps_io.iso) begin
-            dut.hps_io.img_size=dut.hps_io.iso_bytes;
+        if(dut.hps_io.iso || dut.hps_io.cdkit) begin
+            dut.hps_io.img_size=dut.hps_io.cdkit ? dut.hps_io.kit_bytes : dut.hps_io.iso_bytes;
             dut.hps_io.img_mounted=16;
         end else begin
             dut.hps_io.img_readonly=1;dut.hps_io.img_mounted=4;
@@ -650,7 +704,7 @@ module mister_tb;
                        dut.machine.cpu.scratch[38],dut.machine.cpu.scratch[29]);
             if(direct) begin
                 if(headers!==(auto_boot ? 0 : 2+2*slot) || dut.machine.cpu.scratch[25]!=='hf28000 ||
-                   dut.machine.cpu.scratch[26]!=='hffe000 || dut.machine.cpu.scratch[27]!==(dut.hps_io.iso ? 1 : 0))
+                   dut.machine.cpu.scratch[26]!=='hffe000 || dut.machine.cpu.scratch[27]!==(dut.hps_io.boot_dua1 ? 1 : 0))
                     $fatal(1,"direct slot %d headers %d R1 %h R2 %h R3 %h",slot,headers,
                          dut.machine.cpu.scratch[25],dut.machine.cpu.scratch[26],dut.machine.cpu.scratch[27]);
                 $display("PASS direct slot %d, automatic %b",slot,auto_boot);
@@ -682,11 +736,11 @@ module mister_tb;
                 if(direct) begin
                     // The DB and DU ROMs call the common PCS loader,
                     // then issue a disk read without BOOT58 or a command file.
-                    wait(dut.rd[dut.hps_io.unit_no]);
+                    wait(dut.rd[dut.hps_io.boot_unit]);
                     if(!dut.machine.pcs.enabled || dut.hps_io.sectors!=69 ||
-                       dut.lba[dut.hps_io.unit_no]!=0 || dut.hps_io.reads!=0)
+                       dut.lba[dut.hps_io.boot_unit]!=0 || dut.hps_io.boot_reads!=0)
                         $fatal(1,"expected PCS and disk block zero after 69 TU58 reads");
-                    $display("PASS direct PCS load and block zero on %s",dut.hps_io.iso ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
+                    $display("PASS direct PCS load and block zero on %s",dut.hps_io.boot_dua1 ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
                 end else begin
                     if(flags) begin
                         wait(recent[55:0]=="BOOT58>");
@@ -711,10 +765,11 @@ module mister_tb;
                 end
                 if(dut.hps_io.disk) begin
                     wait(recent=="PLEASE ENTER DATE AN");
-                    if(!banner || dut.hps_io.reads==0 || (direct && dut.hps_io.sectors!=69)) $fatal(1,"missing disk bootstrap");
-                    $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.reads, dut.hps_io.iso ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
+                    if(!banner || dut.hps_io.boot_reads==0 || (direct && dut.hps_io.sectors!=69)) $fatal(1,"missing disk bootstrap");
+                    $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.boot_reads, dut.hps_io.boot_dua1 ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
                     if(installing) begin
-                        install_kit();
+                        if(dut.hps_io.cdkit) install_cd();
+                        else install_kit();
                     end else if(login) begin
                         wait(recent[63:0]=="HH:MM)  ");
                         repeat(30000) @(negedge clk);

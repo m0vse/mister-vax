@@ -223,6 +223,24 @@ Check that the CD uses index 4. Use `start` to reload the core, then
 accepts `+dd +direct +large +iso +tape=CON03.TAP +disk=OpenVMS552.iso`
 for a read-only boot probe. Keep disc images outside version control.
 
+For the V5.5-2 kit, use the board simulator with the full control store
+and local media. The following are two independent runs. Both open
+host images read-only and keep DUA0 writes in an in-memory overlay.
+The first run cannot populate the host image for the second run.
+
+```sh
+./Vmister_tb +dd +direct +ram8 +cdkit +bootcd +tape=CON03.TAP +disk=blank-rd54.dsk +kit=OpenVMS552.iso
+./Vmister_tb +dd +direct +ram8 +cdkit +tape=CON03.TAP +disk=restored-rd54.dsk +kit=OpenVMS552.iso
+```
+
+The first boots DUA1, runs standalone BACKUP with verification and
+checks for completion and disk transfers. The second needs an RD54
+already restored from VMS2055.B. It boots DUA0, answers both date
+prompts, accepts the system volume label and checks for CD reads
+after selecting DUA1. A pass here covers the start of installation
+only. These optional runs require user-supplied media and are separate
+from the public synthetic CI tests.
+
 ### Panel settings
 
 Panel options go before the filenames. For example, preview a DUA0
