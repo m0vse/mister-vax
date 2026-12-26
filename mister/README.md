@@ -448,7 +448,18 @@ E83, E89 and E105 each receive every fourth CSBUS bit. The high
 four shift bits select a multiple of four, then S1 and S0 select the
 fine position. All exponent gaps take one enabled alignment clock.
 The internal logic and combined sticky result are inferred. The
-standalone test checks each input bit at all 256 gaps. Divide uses restoring
+standalone test checks each input bit at all 256 gaps.
+
+For normalization after cancellation and integer conversion, FPA14 E61
+and E62 receive CSBUS63:56. The CPU model infers a count of up to
+eight leading zeros per enabled clock. The FPA03 lanes advance by
+whole nibbles and the overlapping fine shift on FPA06/07 selects
+the final position. Bits 64–66 retain the high end of the intermediate
+result. The tests cover every high byte with each possible lower bit
+and compare cancellation at each F and D fraction position. The PROM
+truth tables and exact cycle counts have not been recovered.
+
+Divide uses restoring
 subtraction with 25 or 57 quotient bits including the rounding bit.
 These are functional controls. Original PROM sequencing and timing
 remain unknown. FPAWAIT holds writeback until the answer is valid.
@@ -477,7 +488,7 @@ CI uses synthetic CPU control words. The CPU arithmetic cases also
 passed locally with the interface words from CMT098 scan pp. 400–404
 and the original operand routines. Tests include both halves of D
 writeback and consecutive D/F/D instructions sharing a memory
-destination. A separate bench checks 4,096 add/subtract cases against
+destination. A separate bench checks 4,536 add/subtract cases against
 exact 313-bit integer sums, covering all nonzero exponent gaps and
 clock stalls. The integer conversion bench checks 10,240 F/D inputs
 across all exponents and 6,912 signed byte, word and longword inputs.
@@ -549,8 +560,8 @@ E69 D10 and E142 D03 appear open and are modelled as TTL high.
 `ka750_fp_control` accepts the ten 512×8 control ROMs as an 80-bit
 word in physical pin order. Byte zero is E15 and bit zero is D0.
 The caller supplies the B edge, M enable and synchronized phase.
-Left shifts, general rounding and fraction register controls remain
-incomplete. The PROM-level bench still accepts external ABUS and sticky
+General left shifts outside normalization, rounding controls and
+fraction register controls remain incomplete. The PROM-level bench still accepts external ABUS and sticky
 pins while the arithmetic path implements right alignment. The DC641 exponent ALU, DC642 quick aligner and
 DC643 condition-code logic remain at their pin boundaries. FPA18 E13 disables the ten PROM
 outputs while the clocked addresses continue to update. The simulation

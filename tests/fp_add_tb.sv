@@ -22,7 +22,7 @@ module fp_add_tb;
         reg signed [312:0] ax,bx,total;
         reg [312:0] magnitude;
         reg [56:0] rounded;
-        integer exponent,cycles,align_cycles;
+        integer exponent,cycles,align_cycles,norm_cycles;
         bit ov,uf;
         begin
             a={1'b1,fa}; b={1'b1,fb};
@@ -50,12 +50,15 @@ module fp_add_tb;
             order=3; mbus=precision_d ? x[63:32] : x[31:0]; wbus=y[31:0]; tick();
             if(precision_d) begin order=6; wbus=y[63:32]; tick(); end
             order=0; commit=0;
-            align_cycles=0;
+            align_cycles=0; norm_cycles=0;
             for(cycles=0;cycles<40 && !valid;cycles=cycles+1) begin
                 advance=cycles%4!=0;
+                if(advance && dut.adder.state==dut.adder.NORMALIZE) norm_cycles=norm_cycles+1;
                 if(advance && dut.adder.state==dut.adder.ALIGN) align_cycles=align_cycles+1;
                 tick();
             end
+            if(norm_cycles<1 || norm_cycles>8)
+                $fatal(1,"unexpected enabled normalization clocks %d",norm_cycles);
             if(align_cycles!=1) $fatal(1,"expected one enabled alignment clock, got %d",align_cycles);
             if(valid!==1 || reserved!==0 || overflow!==ov || underflow!==uf || result!==expected[31:0])
                 $fatal(1,"D=%b sub=%b A=%h B=%h got %h status %b expected %h %b",
@@ -75,6 +78,11 @@ module fp_add_tb;
                 check(1,0,255-gap,255,'1,0);
                 check(gap[0],gap[1],255,255-gap,{$urandom,$urandom},{$urandom,$urandom});
                 check(gap[2],gap[3],255-gap,255,{$urandom,$urandom},{$urandom,$urandom});
+            end
+            // Force cancellation at every retained fraction position.
+            for(gap=0;gap<55;gap=gap+1) begin
+                check(0,!subtract,129,129,55'd1<<gap,0);
+                check(0,!subtract,129,129,0,55'd1<<gap);
             end
             check(0,!subtract,1,1,1,0);
             check(0,!subtract,129,129,0,'1);

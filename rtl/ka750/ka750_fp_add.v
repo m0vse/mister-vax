@@ -22,8 +22,11 @@ module ka750_fp_add(
     reg [7:0] gap;
     wire [63:0] aligned;
     wire discarded;
-    ka750_fp_coarse shifter(.csbus(small_frac),.gap(gap),.aligned(aligned),.sticky(discarded));
     reg [63:0] magnitude;
+    wire normalizing=state==NORMALIZE;
+    wire [3:0] count;
+    ka750_fp_coarse shifter(.csbus(normalizing ? magnitude : small_frac),
+        .normalize(normalizing),.count(count),.gap(gap),.aligned(aligned),.sticky(discarded));
     wire [7:0] ea=first[14:7], eb=second[14:7];
     // Shift the binary point to exponent 192, keeping the last
     // discarded bit for CVTR. One extra sign bit detects overflow
@@ -107,13 +110,13 @@ module ka750_fp_add(
                     state<=NORMALIZE;
                 end
                 NORMALIZE: begin
-                    if(magnitude[63] || magnitude==0) state<=DONE;
-                    else if(magnitude[63:56]==0) begin
-                        exponent<=exponent-10'sd8;
-                        magnitude<=magnitude<<8;
-                    end else begin
-                        exponent<=exponent-1'b1;
-                        magnitude<=magnitude<<1;
+                    if(magnitude==0 || count==0) state<=DONE;
+                    else begin
+                        exponent<=exponent-$signed({6'd0,count});
+                        magnitude<=aligned;
+                        // A nonempty high byte identifies the final
+                        // shift. Otherwise inspect the next byte.
+                        if(count<8) state<=DONE;
                     end
                 end
                 default: ;
