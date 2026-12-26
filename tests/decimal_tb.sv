@@ -1348,6 +1348,59 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end
         end
     endtask
+    // OS.RED 010D -> OS.BOA -> 010E. Check the first fetch only,
+    // with (R1)[R2] and independent VAX byte/word/longword scales.
+    task indexed_sources;
+        reg [7:0] op;
+        integer scale;
+        begin
+            for(integer j=0;j<256;j++) begin
+                op=j[7:0];
+                case(op)
+                    'h79,'h8e,'h92,'h9c,'h9d,'hf8: scale=1;
+                    'h08,'h09,'h20,'h21,'h22,'h23,'h24,'h25,'h26,'h27,'h28,'h29,'h2a,'h2b,
+                    'h2c,'h2d,'h2e,'h2f,'h34,'h35,'h36,'h37,'h38,'h39,'h3d,'h58,'hae,'hb2,
+                    'hb8,'hb9,'hba,'hbb: scale=2;
+                    'h0a,'h7a,'h7b,'hce,'hd2,'hea,'heb,'hec,'hed,'hee,'hef,'hf1,'hf9,'hfb: scale=4;
+                    default: scale=0;
+                endcase
+                if(scale!=0) begin
+                    reset=1; tick(); reset=0;
+                    for(i=0;i<128;i=i+1) ram[i]=0;
+                    ram[0]='h44440000;
+                    ram[1]={8'h63,8'h61,8'h42,op};
+                    ram[32+scale]='h12345678;
+                    cpu.scratch[25]=128;cpu.scratch[26]=4;
+                    enter('h81e);tick();enter('h817);
+                    for(n=0;n<50 && !(address=='h10e && commit) && !unsupported;n=n+1) tick();
+                    if(address!=='h10e || commit!==1 || parity_error || !cpu.present || memory_address!==128+4*scale || pc!==7 || memory_write!==0)
+                        $fatal(1,"access %h %h %h %h unsupported %b",op,address,pc,memory_address,unsupported);
+                    tick();
+                    if(cpu.mdr!==(32'h12345678 & (32'hffffffff >> (32-8*scale))) ||
+                       cpu.scratch[25]!==128 || cpu.scratch[26]!==4 || unsupported)
+                        $fatal(1,"data %h %h %h unsupported %b",op,address,cpu.mdr,unsupported);
+                end
+            end
+        end
+    endtask
+    task indexed_result(input [7:0] op, input integer scale, input [31:0] result);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]={8'h54,8'h61,8'h42,op};
+            ram[2]=op=='h7a ? 'h5601 : op=='h3d ? 'h55 : op=='hce ? 0 : 'h56;
+            ram[32+scale]='h12340002;
+            cpu.scratch[25]=128;cpu.scratch[26]=4;
+            cpu.scratch[28]=3;cpu.scratch[29]=0;
+            cpu.scratch[30]=0;cpu.scratch[31]=0;
+            enter('h81e);tick();enter('h817);
+            for(n=0;n<180 && address!=='h310 && !unsupported && !parity_error && cpu.present;n=n+1) tick();
+            if(address!=='h310 || (op=='hce ? cpu.scratch[28] : op=='h3d ? cpu.scratch[29] : cpu.scratch[30])!==result ||
+               cpu.scratch[31]!==0)
+                $fatal(1,"indexed %h uPC %h PC %h R4 %h R5 %h R6 %h R7 %h",op,address,pc,cpu.scratch[28],cpu.scratch[29],cpu.scratch[30],cpu.scratch[31]);
+        end
+    endtask
     task patch_ashl(input bit second);
         begin
             reset=1; tick(); reset=0;
@@ -3109,6 +3162,12 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         status_modes('hdf,2,352,0,0);
         status_modes('hff,4,350,0,0);
         status_modes('h42,1,'h61,372,372);
+        indexed_sources();
+        indexed_result('hce,4,32'hedcbfffe); // MNEGL
+        indexed_result('h9c,1,12);           // ROTL
+        indexed_result('h79,1,12);           // ASHQ
+        indexed_result('h7a,4,32'h369c0007); // EMUL
+        indexed_result('h3d,2,3);            // ACBW
         patch_ashl(0); patch_ashl(1);
         stacked_psl();
         read_psl('hae); read_psl('h51); read_psl('h61); read_psl('h7e);

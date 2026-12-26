@@ -422,23 +422,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // MOVPSL takes a write-longword operand through OS.WRT1 (0140).
     // CMT098 OSR.MIC pp.1103–1104 includes 0146 for d(Rn).
     wire psl_destination = mov_dest || mode_offset==13;
+    wire first_source = mov_source || mode_offset==13;
     wire recognized = defer_fetch ? 1'b1 : invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && psl_destination) ||
-                               ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && (mov_source || mode_offset==13)) ||
+                               ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && first_source) ||
                                ((decode_double_math || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==2 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
                                (address_op && (address_mode || mode_offset==13)) ||
-                               (((stream[7:0]==8'h78 || stream[7:0]==8'h90 || stream[7:0]==8'hb0 || stream[7:0]==8'hd0) || stream[7:1]==7'h06 || stream[7:0]==8'hda || case_opcode(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0]) || is_compare(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:1]==7'h4d || stream[7:0]==8'h3c || stream[7:0]==8'hf0 || stream[7:1]==7'h79 || stream[7:1]==7'h74) && mode_offset==13) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
-                               (stream[7:0]==8'hdd && mode_offset==13) ||
-                               ((stream[7:0]==8'h9c || stream[7:0]==8'h58) && mov_source) ||
-                               (stream[7:0]==8'hdb && (mov_source || mode_offset==13)) ||
-                               ((bit_opcode(stream[7:0]) || stream[7:1]==7'h1d) && (mov_source || mode_offset==13)) ||
+                               ((stream[7:0]==8'h9c || stream[7:0]==8'h58) && first_source) ||
+                               (stream[7:0]==8'hdb && first_source) ||
+                               ((bit_opcode(stream[7:0]) || stream[7:1]==7'h1d) && first_source) ||
                                ((stream[7:1]==7'h17 || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:0]==8'h0a || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:1]==7'h1a || stream[7:1]==7'h04 || stream[7:2]==6'h08 || stream[7:1]==7'h12 || stream[7:1] == 7'h13 || stream[7:1]==7'h7c || stream[7:1]==7'h1b || stream[7:1] == 7'h15 || stream[7:1] == 7'h1c || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5c || stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
-                                 stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && mov_source) ||
+                                 stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && first_source) ||
                                (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || ((mode_offset==10 || mode_offset==11) && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
                                 (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=11 && mov_dest))) ||
@@ -474,8 +473,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              ((move || negate || narrow || adawi) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
                       but_code==7 && (insert_field || zero_field || bit_branch) ? (mode_offset>=4 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15)) :
-                      but_code==7 && acb ? mode_offset==9 :
                       but_code==7 && indexed_table ? indexed_base :
+                      but_code==7 && acb ? mode_offset==9 :
                       // CMT098 p.964. FD re-reads the second opcode into OSR.
                       but_code==7 && ir==8'hfd ? 1'b1 :
                       // Indexed OS.RED loads the base specifier without
@@ -757,7 +756,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire size_known;
     // Quadword transfers issue two distinct longword CMI references.
     wire [1:0] register_size = word[41:40]==3 && size_known ? operand_size : word[41:40];
-    wire [1:0] dsize = quad && word[41:40]==3 &&
+    // ASHQ reads a byte count through OS.RED before OS.QRED reads the quadword.
+    wire [1:0] dsize = quad && !(ashq && ird_count==0) && word[41:40]==3 &&
                        (word[24:20]==5'h10 || word[24:20]==5'h14 || word[24:20]==5'h1a) ? 2'd2 : register_size;
     // EK-KA750-TD-002 table 2-21. A displacement can be sized
     // independently of the actual load or store that follows it.
