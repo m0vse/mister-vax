@@ -9,6 +9,7 @@ module deuna_ddr_tb;
     reg [63:0] ram[0:1023];
     integer cycles=0,delay_count=0,reads=0;
     wire [63:0] cpu_sample={32'h750834ad,cycles};
+    wire [63:0] io_sample={32'hde118004,cycles};
     wire micro_commit=1, dispatching=cycles[0];
     wire busy=cycles%7<3,valid=delay_count==1;
     wire rd,wr,cpu_busy,cpu_valid;
@@ -58,6 +59,7 @@ module deuna_ddr_tb;
         if(ram[0]!==0 || ram[1]!==0 || link_up) $fatal(1,"mailbox startup");
         ram[4]=0;
         while(ram[4][31:0]!=1) tick();
+        if(ram[6]!=={32'hde118004,ram[5][31:0]}) $fatal(1,"I/O snapshot");
         if(ram[5][63:32]!==32'h750834ad || ram[4][47:32]!==ram[5][15:0]-16'd1 ||
            ram[4][63:48]!==ram[5][16:1]) $fatal(1,"CPU snapshot %h %h",ram[4],ram[5]);
         enabled=1; ram[2]=1;

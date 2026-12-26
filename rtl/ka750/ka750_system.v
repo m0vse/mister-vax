@@ -11,6 +11,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire [7:0] in_data,
     output wire in_ready, out_valid, out_last, net_enabled,
     output wire [7:0] out_data,
+    output wire [63:0] io_sample,
     input wire clk, reset, cpu_reset, cpu_advance, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
@@ -128,6 +129,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [8:0] uda_vector;
     // IPL 15, MBA0 at nexus 4. UNIBUS vectors have a 200 hex bias.
     // Hold the chosen source until grant or withdrawal.
+    wire [4:0] cpu_ipl;
+    wire [47:0] port_sample;
+    assign io_sample={8'hde,cpu_ipl,memory_request,memory_write,prefetch,port_sample};
     wire mba_irq, deuna_irq;
     reg deuna_vector;
     reg [9:0] br5_request;
@@ -170,7 +174,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .cache_write_only(cache_write_only), .force_parity(force_parity),
         .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(prefetch), .ir(ir), .osr(),
         .scbb(), .fpd_offset(), .word(), .depth(), .commit(micro_commit), .driven(), .d(),
-        .long_literal(), .step_count(), .ipl(), .software_level(), .ast_level(),
+        .long_literal(), .step_count(), .ipl(cpu_ipl), .software_level(), .ast_level(),
         .interrupt_stack(), .flag1(), .processor_init(), .console_write(), .crar(),
         .clear_tb(), .tb_address());
     // PCS transfers bypass the cache and its installed-RAM bounds check.
@@ -259,7 +263,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),
             .request(memory_request && !prefetch),.writing(memory_write),
             .address(memory_address),.write_data(memory_write_data),.lanes(memory_lanes),
-            .selected(deuna_selected),.ready(deuna_ready),.read_data(deuna_data),.irq(deuna_irq),
+            .irq_ack(br5_grant && deuna_vector),
+            .port_sample(port_sample),.selected(deuna_selected),.ready(deuna_ready),.read_data(deuna_data),.irq(deuna_irq),
             .dma(deuna_dma),.dma_write(deuna_write),.dma_address(deuna_address),
             .dma_payload(deuna_payload),.dma_read(dma_read),
             .dma_done(network && bus_done),.dma_fault(network && bus_fault));
@@ -268,6 +273,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         assign deuna_selected=0;
         assign deuna_ready=0;
         assign deuna_data=0;
+        assign port_sample=0;
         assign deuna_irq=0;
         assign deuna_dma=0;
         assign deuna_write=0;

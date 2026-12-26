@@ -5,7 +5,7 @@
 module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
     input wire clk, reset, enabled,
     input wire micro_commit, dispatching,
-    input wire [63:0] cpu_sample,
+    input wire [63:0] cpu_sample,io_sample,
     output wire link_up,
     input wire out_valid, out_last, in_ready,
     input wire [7:0] out_data,
@@ -18,7 +18,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
     input wire [63:0] read_data
 );
     localparam CLEAR_TX=0,CLEAR_RX=1,SIGN=2,WAITING=3,HEART=4,CHECK_TX=5,
-               COLLECT=6,STORE=7,PUBLISH=8,CHECK_RX=9,FETCH=10,FORWARD=11,ACK=12,ALIVE=13,SAMPLE=14;
+               COLLECT=6,STORE=7,PUBLISH=8,CHECK_RX=9,FETCH=10,FORWARD=11,ACK=12,ALIVE=13,SAMPLE=14,IO_SAMPLE=15;
     reg [3:0] state;
     reg [31:0] lease,heartbeat,sequence_no;
     reg [15:0] delay_count;
@@ -27,7 +27,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
     reg final_word,discard;
     // Capture once per poll, even with the Ethernet driver stopped.
     // Hold the DDR write data stable for the entire bus transaction.
-    reg [63:0] snapshot;
+    reg [63:0] snapshot,io_snapshot;
     reg [15:0] commits, dispatches;
     reg [31:0] progress;
     always @(posedge clk) begin
@@ -37,7 +37,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
             if(dispatching) dispatches<=dispatches+1'b1;
         end
         if(state==WAITING && delay_count==0) begin
-            snapshot<=cpu_sample;
+            snapshot<=cpu_sample; io_snapshot<=io_sample;
             progress<={dispatches,commits};
         end
     end
@@ -54,6 +54,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
             SIGN: begin net_wr=1; net_index=3; net_data=64'h4b413735304e0101; end
             ALIVE: begin net_wr=1; net_index=4; net_data={progress,sequence_no}; end
             SAMPLE: begin net_wr=1; net_index=5; net_data=snapshot; end
+            IO_SAMPLE: begin net_wr=1; net_index=6; net_data=io_snapshot; end
             HEART: net_index=2;
             CHECK_TX: net_index=0;
             STORE: begin
@@ -79,7 +80,8 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
                     if(delay_count==0) state<=SAMPLE;
                     else delay_count<=delay_count-1'b1;
                 end
-                SAMPLE: state<=ALIVE;
+                SAMPLE: state<=IO_SAMPLE;
+                IO_SAMPLE: state<=ALIVE;
                 ALIVE: begin state<=HEART; sequence_no<=sequence_no+1'b1; end
                 HEART: begin
                     delay_count<=16'(GAP);

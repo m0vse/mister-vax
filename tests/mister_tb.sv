@@ -311,7 +311,8 @@ module mister_tb;
     reg banner=0;
     wire progress=$test$plusargs("progress");
     wire tap_test=$test$plusargs("taptest");
-    wire net_test=$test$plusargs("nettest");
+    wire vector_test=$test$plusargs("xevector");
+    wire net_test=$test$plusargs("nettest") || vector_test;
     wire trace_deuna=$test$plusargs("trace_deuna");
     always @(posedge clk) if(trace_deuna && dut.machine.deuna_ready)
         $display("DEUNA %s %h lanes %h data %h",dut.machine.memory_write ? "W" : "R",
@@ -541,6 +542,45 @@ module mister_tb;
             command(op,21);
             if(recent[71:0]!={"  06",CRLF,">>>"})
                 $fatal(1,"DEUNA MOVW failed %h",recent);
+        end
+    endtask
+    integer xe_grants=0;
+    always @(posedge clk) if(vector_test && dut.machine.br5_grant) begin
+        if(!dut.machine.deuna_vector || dut.machine.br5_request!==10'h250 || xe_grants>=2)
+            $fatal(1,"unexpected XE grant %d at PC %h",xe_grants,dut.pc);
+        xe_grants<=xe_grants+1;
+    end
+    task automatic vector_program;
+        begin
+            // SCBB=0, ISP=1800. Enable interrupts with reset DNI set,
+            // lower IPL, INCL R4, clear DNI and request GETPCBB, INCL
+            // R4 again, clear DNI and disable interrupts, then HALT.
+            // Vector 120 octal + UBI bias leads to INCL R3 / REI on ISP.
+            // The handler deliberately leaves PCSR0 untouched.
+            command("D/G E 1800",5);
+            command("D/G 0 40",5);
+            command("D/G 1 FFF948",5);
+            command("D/G 2 841",5);
+            command("D/G 3 0",5);
+            command("D/G 4 0",5);
+            command("D/G 5 800",5);
+            command("D/G 6 1800",5);
+            command("D/P 250 301",5);
+            command("D/P 300 253D6",5);
+            command("D/P 200 DA1100DA",5);
+            command("D/P 204 50B00456",5);
+            command("D/P 208 1207DA61",5);
+            command("D/P 20C 52B054D6",5);
+            command("D/P 210 B054D661",5);
+            command("D/P 214 00006155",5);
+            command("S 200",21);
+            if(xe_grants!=2 || recent[135:0]!=={"00000217  06",CRLF,">>>"})
+                $fatal(1,"DEUNA interrupt return %d %h",xe_grants,recent);
+            command("E/G 3",42);
+            if(recent[103:0]!=={"00000002",CRLF,">>>"}) $fatal(1,"XE handler count");
+            command("E/G 4",42);
+            if(recent[103:0]!=={"00000002",CRLF,">>>"}) $fatal(1,"REI progress");
+            $display("PASS DEUNA BR5 twice with uncleared DNI across REI, foreground resumed");
         end
     endtask
     task automatic network_test;
@@ -903,7 +943,7 @@ module mister_tb;
         end
         if(net_test) begin
 `ifdef KA750_DEUNA
-            network_test();
+            if(vector_test) vector_program(); else network_test();
 `else
             $fatal(1,"nettest requires a DEUNA build");
 `endif

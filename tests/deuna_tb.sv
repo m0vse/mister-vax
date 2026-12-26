@@ -10,6 +10,8 @@ module deuna_tb;
     wire [15:0] dma_read, dma_payload;
     reg link_up=0, in_valid=0, in_last=0, out_ready=0;
     reg [7:0] in_data;
+    reg irq_ack=0;
+    wire [47:0] port_sample;
     wire net_enabled, in_ready, out_valid, out_last;
     wire [7:0] out_data;
     ka750_deuna #(.STATION(48'h665544332202)) port(.*);

@@ -9,11 +9,12 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
     input wire [7:0] in_data,
     output wire net_enabled, in_ready, out_valid, out_last,
     output wire [7:0] out_data,
-    input wire clk, reset, request, writing,
+    input wire clk, reset, request, writing, irq_ack,
     input wire [31:0] address, write_data,
     input wire [3:0] lanes,
     output wire selected, ready, irq,
     output wire [31:0] read_data,
+    output wire [47:0] port_sample,
     output wire dma, dma_write,
     output wire [17:0] dma_address,
     output wire [15:0] dma_payload,
@@ -56,14 +57,16 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
     wire ring_busy, ring_request, ring_write, ring_tx, ring_rx, ring_empty, ring_fault;
     wire [17:0] ring_address;
     wire [15:0] ring_payload;
-    wire pending=error || done || txi || rxi || rcbi || seri;
+    wire [5:0] causes={seri,error,rxi,txi,done,rcbi};
+    wire pending=|causes;
+    reg [5:0] acknowledged;
     wire [15:0] pcsr0={seri,error,rxi,txi,done,rcbi,2'b0,pending,enable,2'b0,command};
     wire [15:0] pcsr1={8'b0,timeout,6'd1,running};
     assign selected=address[31:3]==29'h1fff29 &&
                     (lanes==1 || lanes==2 || lanes==3 || lanes==4 || lanes==8 || lanes==12);
     assign ready=selected && request && !reset;
     assign read_data=address[2] ? {14'b0,pcbb} : {pcsr1,pcsr0};
-    assign irq=enable && pending;
+    assign irq=enable && |(causes & ~acknowledged);
     assign dma=state!=IDLE || ring_request;
     assign dma_write=ring_busy ? ring_write : state==STORE || state==COUNT || ((state==FORMAT || state==LIST) && !write_format);
     assign dma_address=ring_busy ? ring_address : (state==LIST || state==COUNT) ? udbb : (state==FORMAT ? udbb : active)+{14'b0,offset,1'b0};
@@ -74,6 +77,22 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
     wire issue=low && !pending_cmd && enable==write_data[6] && state==IDLE;
     wire self_test=issue && write_data[3:0]==3;
     wire clear=reset || (low && write_data[5]) || self_test;
+    // EK-UI750-TD-001 fig. 3-26: the device releases BR on BG.
+    // EK-DEUNA-UG-001 sec. 4.3.1: PCSR0 high bits remain W1C.
+    // Track grants separately so a later event can request service
+    // even if software has not cleared an earlier cause.
+    wire [5:0] cleared=port_write && lanes[1] ? write_data[15:10] : 6'b0;
+    wire [5:0] ring_events={|events,1'b0,ring_rx,ring_tx,1'b0,ring_empty};
+    always @(posedge clk) begin
+        if(clear || !enable || (low && !write_data[6])) acknowledged<=0;
+        else acknowledged<=(irq_ack ? causes : acknowledged & causes) & ~cleared & ~ring_events;
+    end
+    reg [7:0] last_function;
+    always @(posedge clk) begin
+        if(clear) last_function<=0;
+        else if(state==FETCH && dma_done && !dma_fault) last_function<=dma_read[7:0];
+    end
+    assign port_sample={last_function,ring_busy,suspended,queued,pending_cmd,irq,state,pcsr1,pcsr0};
     wire start=issue && write_data[3:0]==4 && !running;
     wire stop=issue && write_data[3:0]==15;
     wire available=running && !pending_cmd && !suspended && !ring_fault && !stopping && !stop && state==IDLE &&

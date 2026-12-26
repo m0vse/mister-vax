@@ -44,6 +44,11 @@ module deuna_system_tb;
         grant=1;#1;
         if(dut.uda_grant || dut.mba_grant) $fatal(1,"wrong grant");
         tick();grant=0;
+        // The VMS XE interrupt routine can return before it clears
+        // PCSR0. A second grant for the same cause would loop on REI.
+        repeat(20) tick();
+        if(dut.br5_request!==0 || dut.deuna_irq!==0 || dut.deuna_data[15:0]!=='h08c1)
+            $fatal(1,"repeat vector or lost PCSR0 %h %h",dut.br5_request,dut.deuna_data);
         put('hfff948,'h842,3);
         repeat(8) tick();
         if(!dut.network || !dut.dma_owner) $fatal(1,"missing Ethernet DMA");

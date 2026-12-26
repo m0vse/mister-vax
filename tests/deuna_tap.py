@@ -41,6 +41,8 @@ def test(binary):
     write(36, 0xabcd1234)
     write(40, 0x80001234)
     write(44, 0x750722dd)
+    write(48, 0x000308c2)
+    write(52, 0xdea80c08)
     with subprocess.Popen([binary, "--cpu"], stdin=fd, stdout=subprocess.PIPE) as status:
         for i in range(100):
             if status.poll() is not None:
@@ -51,6 +53,8 @@ def test(binary):
         check(status.returncode == 0 and text.count(
             b"PC=80001234 IR=DD uPC=0722 dispatch=ABCD commit=1234 reset=0 fault=0") == 5,
             "invalid CPU snapshot")
+        check(text.count(b"IPL=15 PCSR0=08C2 PCSR1=0003 fn=014 irq=1 state=0 ring=0 suspended=0") == 5,
+              "invalid port snapshot")
         check(read(16) == 0, "status changed heartbeat")
     lan = "--macvlan" in sys.argv
     args = [binary]

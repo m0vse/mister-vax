@@ -847,3 +847,33 @@ on that network. The parent interface cannot directly reach its macvlan
 child. The isolated 192.0.2.1 peer is absent in LAN mode.
 Ctrl-C removes the temporary interface. To return to the isolated setup,
 restore the guest settings in [UCX.txt](UCX.txt) and use the run option.
+
+### DEUNA interrupt and receive diagnostics
+
+EK-UI750-TD-001 figure 3-26 shows BR dropping when a device accepts
+its grant. EK-DEUNA-UG-001 section 4.3.1 keeps the cause bits visible
+until the driver writes ones to clear them. The DEUNA records which
+causes have already received a grant. A new ring event, clearing and
+reasserting a cause, or enabling interrupts with a pending cause can
+raise a new request. The UNIBUS arbiter routes grants only to the
+selected controller.
+
+The V3.3 UCX startup stall showed repeated XEDRIVER execution near
+80367Bxx followed by REI at 80367Cxx. The board test `+xevector`
+uses console deposits and START to enable reset DNI, lower IPL and
+issue GETPCBB. Its interrupt routine deliberately returns without
+clearing PCSR0. Two grants at vector 250 hex must produce two entries,
+two foreground increments and a HALT. A third grant before the
+foreground clears the status reproduces the old failure.
+
+Receive polling follows EK-DEUNA-UG-001 section 4.9.4. START looks
+for an owned receive descriptor. PDMD repeats the check only if
+needed. After a message the controller tries to acquire the next
+buffer. An empty speculative poll cannot report a discarded frame.
+Ring DMA and PCB reads share the same physical bus.
+
+The SSH status command displays the controller registers when slot 6
+contains an I/O sample. From bit 63 down it holds DE hex, IPL (5 bits),
+memory request, write, prefetch, last PCB function (8 bits), ring busy,
+suspended, queued poll, pending command, IRQ, port sequencer (3 bits),
+PCSR1 and PCSR0. The function is displayed in octal. State 0 is idle.

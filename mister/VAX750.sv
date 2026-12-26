@@ -133,6 +133,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .key(ps2_key),.valid(key_valid),.data(key_data),.take(key_take));
     wire link_up,in_valid,in_last,in_ready,out_valid,out_last,out_ready,net_enabled;
     wire [7:0] in_data,out_data;
+    wire [63:0] io_sample;
     wire cpu_busy,cpu_valid,cpu_rd,cpu_wr;
     wire [28:0] cpu_addr;
     wire [7:0] cpu_be;
@@ -143,7 +144,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         wire [63:0] net_data;
         deuna_mailbox mailbox_port(.clk(clk),.reset(reset),.enabled(net_enabled),
             .micro_commit(micro_commit),.dispatching(dispatching),
-            .cpu_sample({8'h75,cpu_reset,!present || parity_error || unsupported,micro_address,ir,pc}),
+            .io_sample(io_sample),.cpu_sample({8'h75,cpu_reset,!present || parity_error || unsupported,micro_address,ir,pc}),
             .read_data(DDRAM_DOUT),.link_up(link_up),.in_valid(in_valid),.in_last(in_last),
             .in_ready(in_ready),.in_data(in_data),.out_ready(out_ready),.out_valid(out_valid),
             .out_last(out_last),.out_data(out_data),.net_req(net_req),.net_wr(net_wr),
@@ -162,7 +163,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
                    .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH),.WITH_DEUNA(DEUNA)) machine(
         .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_ready(in_ready),.in_data(in_data),
         .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),
-        .clk(clk),.reset(reset),.cpu_reset(cpu_reset),.cpu_advance(pace[5]),
+        .io_sample(io_sample),.clk(clk),.reset(reset),.cpu_reset(cpu_reset),.cpu_advance(pace[5]),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
         .key_valid(key_valid),.key_data(key_data),.key_take(key_take),

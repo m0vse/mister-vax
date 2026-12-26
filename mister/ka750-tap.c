@@ -18,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { TX=0, RX=2, HEART=4, ID=6, SEQ=8, SAMPLE=10, TX_DATA=16, RX_DATA=1024 };
+enum { TX=0, RX=2, HEART=4, ID=6, SEQ=8, SAMPLE=10, IO_SAMPLE=12, TX_DATA=16, RX_DATA=1024 };
 static volatile sig_atomic_t quit;
 static void stop(int sig) { (void)sig; quit=1; }
 static uint32_t crc32(const uint8_t *data, size_t n) {
@@ -118,6 +118,10 @@ static int show_cpu(volatile uint32_t *m) {
         }
         printf("PC=%08X IR=%02X uPC=%04X dispatch=%04X commit=%04X reset=%u fault=%u\n",
                pc,hi&255,(hi>>8)&0x3fff,counts>>16,counts&65535,(hi>>23)&1,(hi>>22)&1);
+        uint32_t io=m[IO_SAMPLE+1],csr=m[IO_SAMPLE];
+        if((io>>24)==0xde && io==m[IO_SAMPLE+1])
+            printf("IPL=%02X PCSR0=%04X PCSR1=%04X fn=%03o irq=%u state=%u ring=%u suspended=%u\n",
+                   (io>>19)&31,csr&65535,csr>>16,(io>>8)&255,(io>>3)&1,io&7,(io>>7)&1,(io>>6)&1);
         if(i!=4) usleep(100000);
     }
     return 0;
