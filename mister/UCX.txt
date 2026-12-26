@@ -1,0 +1,84 @@
+VAX750   UCX V3.3   Isolated Ethernet
+=====================================
+
+For an installed UCX V3.3 kit on VMS V5.5-2, log in as SYSTEM.
+
+  SHOW DEVICE XEA0:
+  @SYS$MANAGER:UCX$CONFIG
+
+Select 1 (Core environment), then 4 (Interfaces).
+Choose the Ethernet interface for XEA0.
+
+  Host         existing VMS node name or VAX750
+  Address      192.0.2.2
+  Mask         255.255.255.0
+  Broadcast    192.0.2.255
+  Gateway      none
+  DNS          none
+  Routing      no dynamic routing
+
+Return with E. Choose 6 (Startup TCP/IP Services) if stopped.
+Exit with E, then check the active interface and ping the Linux peer.
+
+  UCX SHOW INTERFACE
+  UCX PING 192.0.2.1
+
+The UCX033 installer checks for 8100 FREE global pages and 42 FREE
+global sections. If startup fails after a warning, check these first.
+
+  WRITE SYS$OUTPUT F$GETSYI("FREE_GBLPAGES")
+  WRITE SYS$OUTPUT F$GETSYI("FREE_GBLSECTS")
+
+On MiSTer Linux, check the link in an SSH session.
+
+  cd /media/fat/Scripts
+  sh ka750-net.sh status
+
+If the namespace is absent after a restart, first load the VAX750 core.
+Then start the peer once and keep that SSH session open.
+
+  sh /media/fat/Scripts/ka750-net.sh run
+
+Use another SSH session to test the VAX from Linux.
+
+  sh /media/fat/Scripts/ka750-net.sh ping
+
+This peer is local to MiSTer. No LAN address or gateway is needed.
+Stop the helper with Ctrl-C before switching cores.
+
+Increasing global pages on VMS V5.5-2
+-------------------------------------
+As SYSTEM, before starting UCX, check available resources and settings.
+
+  WRITE SYS$OUTPUT F$GETSYI("FREE_GBLPAGES")
+  WRITE SYS$OUTPUT F$GETSYI("FREE_GBLSECTS")
+  SEARCH SYS$SYSTEM:MODPARAMS.DAT GBLPAGE,GBLSECT
+
+For the 8 MB installation with 562 free pages, 58 free sections
+and no existing GBLPAGE or GBLSECT overrides, use the following steps
+once. If you already have 8100 free pages, skip the increase. Do not
+append duplicate settings. The prompts are omitted for pasting.
+
+At DCL:
+
+  OPEN/APPEND PARFILE SYS$SYSTEM:MODPARAMS.DAT
+  WRITE PARFILE "ADD_GBLPAGES = 9000"
+  CLOSE PARFILE
+  SEARCH SYS$SYSTEM:MODPARAMS.DAT GBLPAGE
+
+Check that the new setting appears exactly once, then run:
+
+  @SYS$UPDATE:AUTOGEN GETDATA SETPARAMS NOFEEDBACK
+  TYPE SYS$SYSTEM:AGEN$PARAMS.REPORT
+
+Review errors and warnings before rebooting. After successful SETPARAMS,
+shut down normally. Answer NO to automatic reboot.
+
+  @SYS$SYSTEM:SHUTDOWN
+
+At the three angle brackets, boot the installed disk:
+
+  B DUA0
+
+Recheck free pages and sections before starting UCX. A reboot of VMS
+is enough. Do not reset the FPGA during shutdown.

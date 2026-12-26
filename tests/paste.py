@@ -32,6 +32,13 @@ try:
     os.write(cpu, b"\x11")
     read_exact(cpu, b"$! TEST\r$ SET NOON\r\x1a")
     assert time.monotonic() - start >= .34, "unpaced paste"
+    os.write(cpu, b"\x13Stopped")
+    read_exact(keyboard, b"Stopped")
+    os.write(keyboard, b"cancel me\x11\x19more\x03held")
+    read_exact(cpu, b"\x11\x19\x03")
+    assert not select.select([cpu], [], [], .15)[0], "control keys released paste"
+    os.write(cpu, b"\x11")
+    read_exact(cpu, b"held")
     os.write(keyboard, b"\x04\x01\x01")
     read_exact(cpu, b"\x04\x01")
     os.write(keyboard, b"\x01\x18")

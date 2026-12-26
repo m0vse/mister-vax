@@ -296,12 +296,12 @@ boot choose `--key local --action halt` and enter `B DUA0` once the images
 have loaded. These options need a Main build with MGL option and reset
 support. The launcher does not edit the saved configuration file.
 
-For multiline VMS pastes, install `ka750-paste.py` alongside the launcher.
-Exit picocom with Ctrl-A then Ctrl-X and reconnect from MiSTer Linux
-using `sh /media/fat/Scripts/ka750-ssh.sh console --paste`. This uses
+Install `ka750-paste.py` alongside the launcher.
+The default `sh /media/fat/Scripts/ka750-ssh.sh console` uses
 Python 3 and the same 115200 baud UART. It waits 10 ms between bytes
 and 100 ms after Return, honors incoming XON/XOFF, and converts LF
-or CRLF to a single Return. Normal `console` still runs picocom.
+or CRLF to a single Return. The explicit `console --paste` form also works.
+For unpaced picocom input use `console --raw`.
 
 At the VMS prompt type `CREATE VUPS.COM` and press Return. Paste just
 the file contents, including the leading dollar signs on DCL lines.
@@ -783,6 +783,8 @@ in RAM. Only the two mailbox payloads cross the simulator boundary.
 This exercises the TAP path independently of VMS and the physical board.
 
 ### Isolated UCX test on MiSTer
+
+See [UCX.txt](UCX.txt) for the V3.3 configuration menu and VMS global page settings.
 
 Copy `ka750-net.sh` beside `ka750-tap` in `/media/fat/Scripts`. With the
 Ethernet core running, keep one SSH session open with the following command.

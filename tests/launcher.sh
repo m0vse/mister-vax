@@ -3,7 +3,7 @@ set -eu
 export MISTER_ROOT="$(mktemp -d "$PWD/build/mgl.XXXXXXXX")"
 dir=$MISTER_ROOT/games/VAX750
 mkdir -p "$dir"
-trap 'rm -f "$dir/VMS CD.ISO" "$dir/bad.iso" "$dir/rm80.dsk" "$dir/alias.dsk" "$dir/rd54.dsk"; rmdir "$dir" "$MISTER_ROOT/games" "$MISTER_ROOT"' EXIT
+trap 'rm -f "$MISTER_ROOT/python3" "$MISTER_ROOT/picocom" "$dir/VMS CD.ISO" "$dir/bad.iso" "$dir/rm80.dsk" "$dir/alias.dsk" "$dir/rd54.dsk"; rmdir "$dir" "$MISTER_ROOT/games" "$MISTER_ROOT"' EXIT
 python3 - "$dir" <<'PY'
 import os, sys
 os.chdir(sys.argv[1])
@@ -71,3 +71,18 @@ for switch in --device --action --key --columns --speed --ram --unknown; do
     if preview "$switch" >/dev/null 2>&1; then exit 1; fi
 done
 echo "PASS launcher panel options match RTL menu, delayed reset and key interlocks"
+
+# Stub both serial clients so the test cannot touch a real UART.
+(
+    for client in python3 picocom; do
+        printf '%s\n' '#!/bin/sh' 'echo "${0##*/} $*"' >"$MISTER_ROOT/$client"
+        chmod +x "$MISTER_ROOT/$client"
+    done
+    export PATH="$MISTER_ROOT:$PATH"
+    console() { sh mister/ka750-ssh.sh console "$@"; }
+    test "$(console)" = "python3 -I mister/ka750-paste.py"
+    test "$(console --paste)" = "$(console)"
+    test "$(console --raw)" = "picocom -b 115200 --flow n /dev/ttyS1"
+    if console --raw --paste 2>/dev/null; then exit 1; fi
+    echo "PASS paced console default, --paste alias and raw picocom"
+)

@@ -44,6 +44,13 @@ def bridge(keyboard, serial, screen, delay=0.010, line_delay=0.100):
                     continue
                 if c in (3, 25):  # Ctrl-C or Ctrl-Y cancels unsent paste
                     pending.clear()
+                # An operator must be able to resume VMS output or
+                # interrupt a command even while VMS has stopped input.
+                # Keep ordinary paste bytes paused until the guest XON.
+                if paused and c in (3, 17, 25):
+                    os.write(serial, bytes([c]))
+                    was_cr = False
+                    continue
                 if c != 10 or not was_cr:
                     pending.append(13 if c == 10 else c)
                 was_cr = c == 13
