@@ -250,7 +250,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         end
     end
     generate if(WITH_DEUNA) begin : ethernet
-        ka750_deuna port(.clk(clk),.reset(restarting || io_init),
+        ka750_deuna #(.CLOCKS_PER_US(CLOCKS_PER_US)) port(.clk(clk),.reset(restarting || io_init),
             .request(memory_request && !prefetch),.writing(memory_write),
             .address(memory_address),.write_data(memory_write_data),.lanes(memory_lanes),
             .selected(deuna_selected),.ready(deuna_ready),.read_data(deuna_data),.irq(deuna_irq),

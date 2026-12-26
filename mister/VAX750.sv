@@ -7,6 +7,12 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
 `else
     localparam FP_ARITH=1'b0;
 `endif
+    // Local DEUNA port and internal loopback. No external link yet.
+`ifdef KA750_DEUNA
+    localparam DEUNA=1'b1;
+`else
+    localparam DEUNA=1'b0;
+`endif
     assign ADC_BUS='Z;
     assign USER_OUT='1;
     assign {UART_RTS,UART_DTR}=2'b11;
@@ -107,7 +113,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     keyboard local_input(.clk(clk),.reset(reset || cpu_reset),.osd(OSD_STATUS),
         .key(ps2_key),.valid(key_valid),.data(key_data),.take(key_take));
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
-                   .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH)) machine(
+                   .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH),.WITH_DEUNA(DEUNA)) machine(
         .clk(clk),.reset(reset),.cpu_reset(cpu_reset),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),

@@ -301,6 +301,11 @@ module mister_tb;
     reg [159:0] recent=0;
     reg banner=0;
     wire progress=$test$plusargs("progress");
+    wire trace_deuna=$test$plusargs("trace_deuna");
+    always @(posedge clk) if(trace_deuna && dut.machine.deuna_ready)
+        $display("DEUNA %s %h lanes %h data %h",dut.machine.memory_write ? "W" : "R",
+            dut.machine.memory_address,dut.machine.memory_lanes,
+            dut.machine.memory_write ? dut.machine.memory_write_data : dut.machine.deuna_data);
     integer persistent_fault=0;
     reg stalled=0;
     reg [100:0] previous;

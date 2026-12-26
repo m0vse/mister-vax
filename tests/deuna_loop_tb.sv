@@ -11,7 +11,8 @@ module deuna_loop_tb;
     reg [15:0] mem[0:131071];
     integer cycles=0;
     wire dma_done=dma && cycles%3==2;
-    wire dma_fault=0;
+    reg inject=0;
+    wire dma_fault=inject && dma_done && dma_address=='h808;
     wire [15:0] dma_read=mem[dma_address[17:1]];
     ka750_deuna #(.STATION(48'h665544332202)) dut(.*);
     reg stalled=0;
@@ -23,7 +24,7 @@ module deuna_loop_tb;
             $fatal(1,"unstable transfer");
         stalled<=dma && !dma_done;
         held<={dma_write,dma_address,dma_payload};
-        if(dma_done && dma_write) mem[dma_address[17:1]]<=dma_payload;
+        if(dma_done && dma_write && !dma_fault) mem[dma_address[17:1]]<=dma_payload;
     end
     task tick; begin #1 clk=1; #1 clk=0; #1; end endtask
     task csr(input [15:0] value); begin
@@ -74,12 +75,44 @@ module deuna_loop_tb;
         send(14,'h1c00);
         mem[258]='h8000; mem[256]=16; send(14,'h3800);
         if(mem[258]!=='h4300 || mem[259]!=='h8010) $fatal(1,"short RX");
-        send(13,'h1800);
+        send(13,'h9800);
         if(mem[130]!=='h4301 || mem[131]!=='h8000) $fatal(1,"runt TX");
+        execute('o16);
+        if(mem[1]!=='h8100 || mem[2]!==10 || mem[3]!==32) $fatal(1,"TRNG status");
+        execute('o17);
+        if(mem[1]!=='h8100) $fatal(1,"cleared before reporting");
+        execute('o16);
+        if(mem[1]!==0) $fatal(1,"TRNG retained");
+        // The list crosses a UNIBUS 64K boundary. Only its last entry
+        // matches the test packet. Reject a bad replacement atomically.
+        mem[1]='hfffc; mem[2]='h0a01;
+        for(integer j=0;j<10;j++) begin
+            mem['hfffe+j*3]='h2201+j*2;
+            mem['hffff+j*3]='h4433;
+            mem['h10000+j*3]='h6655;
+        end
+        execute(7);
+        mem['hfffe]='h1111; mem['h10001]=2;
+        mem[0]=7; csr('hfc42); while(!irq) tick();
+        if(!read_data[14]) $fatal(1,"unicast list accepted");
+        mem[2]='h0101; execute(6);
+        if(mem['hfffe]!=='h2201 || mem['hffff]!=='h4433 || mem['h10000]!=='h6655 ||
+           mem['h10001]!==2) $fatal(1,"list read truncation or partial update");
+        execute('o16);
+        if(mem[2]!=='h0a0a) $fatal(1,"multicast count");
+        mem['h8200]='h13aa; mem[264]='h8000;
+        send(14,'h3800);
+        if(mem[896]!=='h2213 || mem[130]!=='h2301) $fatal(1,"multicast receive");
+        mem[1]='h80; mem[2]=0; execute(7);
+        mem[2]='h0100; execute(6);
+        if(mem[64]!=='h100) $fatal(1,"empty list overwrote UDBB");
+        send(14,'h1800);
+        if(mem[130]!=='h301) $fatal(1,"multicast filter retained");
+        mem['h8200]='h02aa;
         csr('hfc4f);
         if(read_data[19:16]!==2) $fatal(1,"STOP");
         // Split both rings, including a TX boundary inside the source MAC.
-        mem[1]='h80; mem[66]=2; execute('o11); csr('hfc44);
+        mem[1]='h80; mem[2]=0; mem[66]=2; execute('o11); csr('hfc44);
         mem[128]=9; mem[130]='h8201; mem[131]='hf00d;
         mem[133]=52; mem[134]='h40a; mem[135]='h8101; mem[136]='hffff;
         mem[256]=16; mem[258]='h8000; mem[259]='hbeef;
@@ -89,6 +122,27 @@ module deuna_loop_tb;
            mem[258]!=='h0200 || mem[259]!=='hbeef || mem[264]!=='h0100 || mem[265]!==65 ||
            mem[896]!=='h1110 || {mem[920],mem[919],mem[918]}!==48'hff148ad8d83c)
             $fatal(1,"chained loopback");
+        // Functions 12 and 13, table 4-21. Exclude 14 header and 4 CRC bytes.
+        mem[1]='h800; mem[2]=0; mem[3]=34; mem[1056]='hface; execute('o12);
+        if(mem[1024]!==32 || mem[1026]!==6 || mem[1028]!==1 || mem[1032]!==278 ||
+           mem[1034]!==46 || mem[1037]!==2 || mem[1038]!==7 || mem[1040]!==2 ||
+           mem[1048]!==324 || mem[1050]!==92 || mem[1056]!=='hface) $fatal(1,"statistics");
+        inject=1; mem[0]='o13; csr('hfc42); while(!irq) tick();
+        if(!read_data[14] || !read_data[23]) $fatal(1,"missing counter DMA timeout");
+        inject=0; mem[3]=4; mem[1028]='hbeef; execute('o13);
+        if(mem[1024]!==4 || mem[1026]!==6 || mem[1028]!=='hbeef) $fatal(1,"short counter list");
+        mem[3]=32; execute('o12);
+        if(mem[1026]!==0 || mem[1037]!==0 || mem[1038]!==0) $fatal(1,"clear statistics");
+        // Section 4.9.8 requires STOP before restarting after timeout.
+        mem[128]=64; mem[130]='h8301; csr('hfc48); repeat(12) tick();
+        if(dma || mem[130]!=='h8301) $fatal(1,"poll during suspension");
+        csr('hfc4f); mem[1]='hc; execute('o15); csr('hfc44);
+        mem[256]=128; mem[258]='h8000;
+        send(64,'h3800);
+        if(mem[258]!=='h4b00 || mem[259]!==64) $fatal(1,"supplied invalid CRC");
+        mem[1]='h800; mem[2]=0; mem[3]=32; execute('o12);
+        if(mem[1030]!==1 || mem[1031]!==1 || mem[1026]!==0) $fatal(1,"CRC statistics");
+        $display("PASS DEUNA multicast, status, counters, timeout recovery, supplied CRC");
         $display("PASS DEUNA loopback, odd DMA, padding, FCS, chaining, ring wrap, RCBI, short buffers");
         $finish;
     end
