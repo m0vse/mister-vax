@@ -137,10 +137,39 @@ control image when testing named boots.
 The board regression uses four synthetic programs to check selection,
 registers and execution from RAM. Its `+named=0` through `+named=3`
 cases start with both errors and then boot DD, DB, DU and CS respectively
-with a conflicting panel selection. Only DD uses the TU58 test path.
-For the original DD bootstrap, use `+dd +named=0 +tape="$CON03"` to
-run through to `BOOT58>`. Selecting a ROM verifies the console handoff.
-The other three original programs have separate device requirements.
+with a conflicting panel selection. For the original DD bootstrap, use `+dd +named=0 +tape="$CON03"` to
+run through to `BOOT58>`.
+
+### Direct disk bootstrap
+
+With the 1 KiB ROM set checked by `prepare.sh`, mount CON03 and a writable
+copy of the system disk before booting. Use one of these routes.
+
+| Disk slot | Command at `>>>` | Panel device for automatic boot |
+| --- | --- | --- |
+| DBA0 (RH750, RP06) | `B DBA0` | B |
+| DUA0 (MSCP, RD54) | `B DUA0` | C |
+
+For the panel route select the device, set Power-on action to Boot and
+select CPU reset. Leave the cartridge mounted. Both disk ROMs use the
+common TU58 loader for PCSLOD and the patch image. After 69 TU58 reads
+the ROM reads disk block zero. A disk with its own bootstrap is required.
+A blank target or a disk containing only a kit is insufficient.
+The command route overrides the device switch for that boot.
+
+For a local simulation with private media, use the prepared board
+directory and the corresponding test binary. The first command exercises
+automatic boot from C. The second enters `B DBA0` and checks the installed
+system through the login prompt. The bench opens each disk read-only
+and keeps writes in memory.
+
+```sh
+(cd "$dir" && ../board-test/run-fp +dd +direct +auto +tape="$CON03" +disk="$RD54")
+(cd "$dir" && ../board-test/run-fp +dd +direct +dbboot +login +tape="$CON03" +disk="$RP06")
+```
+
+CI exercises both routes to all disk ROM entry points with synthetic
+headers and programs. The complete VMS tests require private media.
 
 An execution-buffer read beyond the fourth ROM can fail while the
 console prints an error. The buffer retains the failed read status until
@@ -459,7 +488,7 @@ and report as RP04.
 | RM05 | 256196608 |
 | RP07 | 516096000 |
 
-For a bootable RP06 copy, mount CON03 and DBA0, then enter `B/800`
+For the command-file route to a bootable RP06 copy, mount CON03 and DBA0, then enter `B/800`
 at `>>>` and `@DB0BOO.CMD` at `BOOT58>`. The private simulation
 accepts `+dd +flags +dbboot +tape=CON03.TAP +disk=RP06.dsk`.
 It checks the command file, VMB image, entry registers and VMS date

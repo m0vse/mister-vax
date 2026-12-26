@@ -210,14 +210,20 @@ module mister_tb;
     // before a valid command, without resetting the CPU between them.
     integer slot=0, headers=0;
     wire named=$test$plusargs("named");
+    wire direct=$test$plusargs("direct");
+    wire explicit_name=named || (direct && !auto_boot);
+    wire [47:0] direct_command=dut.hps_io.dbboot ? "B DBA0" : "B DUA0";
     wire flags=$test$plusargs("flags") || named;
     localparam BAD_NAMES={PROMPT,"B ZZA0",CRLF,8'h0a,"?33",CRLF,">>>",
                           "B DDE0",CRLF,8'h0a,"?34",CRLF,">>>"};
     localparam NAMED_LEN=$bits(BAD_NAMES)/8+10+8;
     reg [79:0] boot_line;
+    localparam DIRECT_LEN=$bits(PROMPT)/8+6+8;
     wire [8*NAMED_LEN-1:0] named_text={BAD_NAMES,boot_line,CRLF,"%%",CRLF,8'h0a,"@"};
+    wire [8*DIRECT_LEN-1:0] direct_text={PROMPT,direct_command,CRLF,"%%",CRLF,8'h0a,"@"};
     initial begin
         if(!$value$plusargs("named=%d",slot)) slot=0;
+        if($test$plusargs("direct")) slot=$test$plusargs("dbboot") ? 1 : 2;
         case(slot)
             0: boot_line="B/800 DDA0";
             1: boot_line="B/800 DBB1";
@@ -231,7 +237,7 @@ module mister_tb;
                        "S 200",CRLF,CRLF,"%%",CRLF,"@"};
     localparam R=$bits(REBOOT)/8;
     wire reboot=$test$plusargs("reboot");
-    wire [31:0] boot_length=named ? NAMED_LEN : reboot ? R : auto_boot ? A : flags ? F : B;
+    wire [31:0] boot_length=named ? NAMED_LEN : explicit_name ? DIRECT_LEN : reboot ? R : auto_boot ? A : flags ? F : B;
     localparam AUTO_BOOT={CRLF,"%%",CRLF,CRLF,"%%",CRLF,"@"};
     localparam A=$bits(AUTO_BOOT)/8;
     wire auto_boot=$test$plusargs("auto");
@@ -256,9 +262,9 @@ module mister_tb;
         end
         if(dut.machine.boot_selected && dut.machine.memory_request && dut.machine.memory_ready) begin
             if(dut.machine.memory_write) $fatal(1,"write to boot ROM");
-            if(named && dut.machine.prefetch) begin
+            if(explicit_name && dut.machine.prefetch) begin
                 // One header and one speculative longword per slot.
-                if(dut.machine.memory_address!=='hf20400+256*(headers<8 ? headers/2 :
+                if(dut.machine.memory_address!=='hf20400+256*(direct ? headers/2 : headers<8 ? headers/2 :
                    headers<10 ? 0 : (headers-10)/2)+4*(headers%2))
                     $fatal(1,"unexpected header %d address %h",headers,dut.machine.memory_address);
                 headers<=headers+1;
@@ -284,6 +290,7 @@ module mister_tb;
             else if(n>=N) begin
                 if(named ? (n>=N+NAMED_LEN ||
                             dut.terminal.raw!==named_text[8*(N+NAMED_LEN-1-n)+:8]) :
+                   explicit_name ? (n>=N+DIRECT_LEN || dut.terminal.raw!==direct_text[8*(N+DIRECT_LEN-1-n)+:8]) :
                    reboot ? (n>=N+R || dut.terminal.raw!==REBOOT[8*(N+R-1-n)+:8]) :
                    auto_boot ? (n>=N+A || dut.terminal.raw!==AUTO_BOOT[8*(N+A-1-n)+:8]) :
                    flags ? (n>=N+F || dut.terminal.raw!==FLAGS[8*(N+F-1-n)+:8]) :
@@ -321,6 +328,8 @@ module mister_tb;
     endtask
     initial begin
         @(negedge clk);
+        if(direct && (flags || reboot || ($test$plusargs("dd") && (!dut.hps_io.loaded || !dut.hps_io.disk))))
+            $fatal(1,"direct boot needs unflagged B or auto and both images for +dd");
         if(login && (!$test$plusargs("dd") || !dut.hps_io.loaded || !dut.hps_io.disk || (flags && !dut.hps_io.dbboot)))
             $fatal(1,"login requires +dd +tape and +disk with +flags only for DB");
         $readmemh("dd.hex",expected);
@@ -378,9 +387,9 @@ module mister_tb;
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
-        if(dut.hps_io.dbboot) begin
-            if(!flags || !dut.hps_io.loaded || !dut.hps_io.disk || !$test$plusargs("dd"))
-                $fatal(1,"DB boot requires +dd +flags +disk and +tape");
+        if(dut.hps_io.dbboot && !(direct && !$test$plusargs("dd"))) begin
+            if((!flags && !direct) || !dut.hps_io.loaded || !dut.hps_io.disk || !$test$plusargs("dd"))
+                $fatal(1,"DB boot requires +dd, +flags or +direct, +disk and +tape");
             dut.hps_io.img_size=0; dut.hps_io.img_mounted=2;
             @(negedge clk);
             dut.hps_io.img_readonly=0; dut.hps_io.img_size=174423040; dut.hps_io.img_mounted=8;
@@ -454,6 +463,7 @@ module mister_tb;
                 command("D/P 204 230000",5);
                 command("S 200",3);
             end else begin
+                if(direct && auto_boot) dut.hps_io.requested[2:1]=slot[1:0];
                 dut.hps_io.requested[4]=auto_boot;
                 dut.hps_io.requested[0]=1;
                 repeat(4) @(negedge clk);
@@ -465,7 +475,8 @@ module mister_tb;
                         command("B ZZA0",11);
                         command("B DDE0",11);
                         command(boot_line,3);
-                    end else if(flags) command("B/800",3);
+                    end else if(direct) command(direct_command,3);
+                    else if(flags) command("B/800",3);
                     else command("B",3);
                 end
             end
@@ -474,6 +485,13 @@ module mister_tb;
                dut.machine.cpu.scratch[38]!=='h200 || dut.machine.cpu.scratch[29]!==(flags ? 'h800 : 0))
                 $fatal(1,"boot handoff %d PC %h SP %h R5 %h",beats,dut.machine.pc,
                        dut.machine.cpu.scratch[38],dut.machine.cpu.scratch[29]);
+            if(direct) begin
+                if(headers!==(auto_boot ? 0 : 2+2*slot) || dut.machine.cpu.scratch[25]!=='hf28000 ||
+                   dut.machine.cpu.scratch[26]!=='hffe000 || dut.machine.cpu.scratch[27]!==0)
+                    $fatal(1,"direct slot %d headers %d R1 %h R2 %h R3 %h",slot,headers,
+                         dut.machine.cpu.scratch[25],dut.machine.cpu.scratch[26],dut.machine.cpu.scratch[27]);
+                $display("PASS direct slot %d, automatic %b",slot,auto_boot);
+            end
             if(named) begin
                 if(headers!=12+2*slot || dut.machine.cpu.scratch[25]!=='hf28000+slot*8192 ||
                    dut.machine.cpu.scratch[26]!=='hffe000-slot*262144 ||
@@ -498,29 +516,39 @@ module mister_tb;
                 $fatal(1,"DD directory request %b LBA %d serial %d",dut.rd,dut.lba[0],n);
             $display("PASS DD bootstrap requested TU58 directory block 6 at board serial rates");
             if(dut.hps_io.loaded) begin
-                if(flags) begin
-                    wait(recent[55:0]=="BOOT58>");
-                    if(!dut.machine.pcs.enabled || dut.hps_io.reads!=0 || dut.hps_io.sectors!=93)
-                        $fatal(1,"unexpected PCS or disk state at BOOT58>");
-                    $display("PASS B/800 reached BOOT58> after %d sectors",dut.hps_io.sectors);
-                    if(!dut.hps_io.dbboot) $finish;
-                    repeat(20000) @(negedge clk);
-                    command("@DB0BOO.CMD",1);
+                if(direct) begin
+                    // The DB and DU ROMs call the common PCS loader,
+                    // then issue a disk read without BOOT58 or a command file.
+                    wait(dut.rd[dut.hps_io.unit_no]);
+                    if(!dut.machine.pcs.enabled || dut.hps_io.sectors!=69 ||
+                       dut.lba[dut.hps_io.unit_no]!=0 || dut.hps_io.reads!=0)
+                        $fatal(1,"expected PCS and disk block zero after 69 TU58 reads");
+                    $display("PASS direct PCS load and block zero on %s",dut.hps_io.dbboot ? "DBA0" : "DUA0");
+                end else begin
+                    if(flags) begin
+                        wait(recent[55:0]=="BOOT58>");
+                        if(!dut.machine.pcs.enabled || dut.hps_io.reads!=0 || dut.hps_io.sectors!=93)
+                            $fatal(1,"unexpected PCS or disk state at BOOT58>");
+                        $display("PASS B/800 reached BOOT58> after %d sectors",dut.hps_io.sectors);
+                        if(!dut.hps_io.dbboot) $finish;
+                        repeat(20000) @(negedge clk);
+                        command("@DB0BOO.CMD",1);
+                    end
+                    wait(dut.hps_io.sectors==(dut.hps_io.dbboot ? 157 : 159));
+                    while(!(dut.machine.pc=='h200 && dut.machine.cpu.native && dut.machine.cpu.commit))
+                        @(negedge clk);
+                    if(!dut.machine.pcs.enabled || dut.machine.cpu.scratch[24]!==(dut.hps_io.dbboot ? 0 : 'h11) ||
+                       dut.machine.cpu.scratch[25]!==(dut.hps_io.dbboot ? 'hf28000 : 'hffe000) || dut.machine.cpu.scratch[38]!=='h200)
+                        $fatal(1,"CON03 PCS or VMB arguments");
+                    for(integer i=0;i<57*512;i=i+1)
+                        if(ram[('h200+i)>>3][8*(i%8)+:8]!==dut.hps_io.tape[215*512+i])
+                            $fatal(1,"VMB byte %d",i);
+                    $display("PASS CON03 through PCS, %s and VMB entry at board clock ratios",
+                             dut.hps_io.dbboot ? "DB0BOO.CMD" : "DUABOO.CMD");
                 end
-                wait(dut.hps_io.sectors==(dut.hps_io.dbboot ? 157 : 159));
-                while(!(dut.machine.pc=='h200 && dut.machine.cpu.native && dut.machine.cpu.commit))
-                    @(negedge clk);
-                if(!dut.machine.pcs.enabled || dut.machine.cpu.scratch[24]!==(dut.hps_io.dbboot ? 0 : 'h11) ||
-                   dut.machine.cpu.scratch[25]!==(dut.hps_io.dbboot ? 'hf28000 : 'hffe000) || dut.machine.cpu.scratch[38]!=='h200)
-                    $fatal(1,"CON03 PCS or VMB arguments");
-                for(integer i=0;i<57*512;i=i+1)
-                    if(ram[('h200+i)>>3][8*(i%8)+:8]!==dut.hps_io.tape[215*512+i])
-                        $fatal(1,"VMB byte %d",i);
-                $display("PASS CON03 through PCS, %s and VMB entry at board clock ratios",
-                         dut.hps_io.dbboot ? "DB0BOO.CMD" : "DUABOO.CMD");
                 if(dut.hps_io.disk) begin
                     wait(recent=="PLEASE ENTER DATE AN");
-                    if(!banner || dut.hps_io.reads==0) $fatal(1,"missing disk bootstrap");
+                    if(!banner || dut.hps_io.reads==0 || (direct && dut.hps_io.sectors!=69)) $fatal(1,"missing disk bootstrap");
                     $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.reads, dut.hps_io.dbboot ? "DBA0" : "DUA0");
                     if(login) begin
                         wait(recent[63:0]=="HH:MM)  ");

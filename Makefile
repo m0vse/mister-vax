@@ -275,6 +275,7 @@ mister-test: build/synthetic.rows
 	python3 tools/check_fp_store.py build/board-test/store.hex
 	$(call build_board,-DKA750_FP_ARITH=1,run-fp)
 	cd build/board-test && for slot in 0 1 2 3; do ./run-fp +named=$$slot || exit 1; done
+	cd build/board-test && ./run-fp +direct && ./run-fp +direct +dbboot && ./run-fp +auto +direct && ./run-fp +auto +direct +dbboot
 	cd build/board-test && ./run-fp +accs && ./run-fp +fp && ./run-fp +flags && ./run-fp +mba
 
 .PHONY: panel-preview
