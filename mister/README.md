@@ -150,3 +150,50 @@ Use absolute media paths. The local run reached the VAX/VMS V4.6
 banner and the beginning of the date prompt after 661 DUA0 reads.
 This verifies the bootstrap on the installation media. Interactive
 installation and a login from the installed disk are separate tests.
+
+## Installing on a separate system disk
+
+Use writable copies of the two RD54 images. DUA0 must already contain
+the restored VMS046 REQUIRED saveset. DUA1 holds the distribution kit
+labelled VAXVMS047A. The operating system version on the bootable base
+can differ from the kit volume label. The MiSTer can write to both files.
+Keep the original images outside these slots.
+
+```sh
+cd /media/fat/Scripts
+sh ka750-ssh.sh start Cartridges/console/CON03.TAP Disks/VMS046-install.dsk Disks/VMS047A-kit.dsk
+sh ka750-ssh.sh console
+```
+
+Select Local, device A and Halt. At `>>>` enter `B`. Use carriage return
+to submit each answer. The tested standalone setup used the following
+responses.
+
+| Prompt | Response |
+| --- | --- |
+| First date and time | `25-DEC-1989 12:00` |
+| Installer date and time | `25-DEC-1989 12:01` |
+| Drive holding distribution kit | `DUA1:` |
+| More information on cluster disks | `N` |
+| Generate a cluster common disk | `N` |
+
+Choose your own account passwords and confirm each one privately.
+Allow AUTOGEN to finish and the system to dismount its volumes.
+For a separate boot after a clean shutdown, keep CON03 and the modified
+DUA0 image mounted and enter `B` at the console. Answer the time prompt.
+Once the SYSTEM startup job terminates, press Return for `Username:`.
+A manually initiated boot and an automatic AUTOGEN reboot are separate
+checks.
+
+For a private simulation on an already installed standalone system,
+use the same board build with the installed image as DUA0.
+
+```sh
+(cd "$dir" && ../board-test/run-board +dd +login +tape="$CON03" +disk="$INSTALLED_RD54")
+```
+
+The model keeps the file open read-only and records changed sectors
+in memory for the duration of the run. It supplies the time, waits for
+startup to finish, sends a carriage return and checks for the login
+prompt and disk writes. It never enters account credentials. Only the
+simulation uses this temporary overlay. MiSTer guest writes persist.

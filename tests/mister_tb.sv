@@ -43,6 +43,14 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
     integer disk=0,reads=0;
     reg [7:0] sector[0:511];
     reg disk_active=0;
+    // The installed-system regression may modify the guest filesystem.
+    // Retain those sectors only in this simulation. The host file stays rb.
+    reg [4095:0] overlay[int unsigned];
+    reg [4095:0] transfer;
+    reg receiving=0, sample_byte=0;
+    reg [31:0] write_lba;
+    integer writes=0, readbacks=0;
+    wire installed=$test$plusargs("login");
     string disk_path;
     initial if($value$plusargs("disk=%s",disk_path)) begin
         disk=$fopen(disk_path,"rb");
@@ -50,7 +58,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
             $fatal(1,"expected a raw RD54 image");
     end
     assign sd_ack={1'b0,disk_active,sending && !disk_active};
-    assign sd_buff_wr=sending;
+    assign sd_buff_wr=sending && !receiving;
     assign sd_buff_dout=disk_active ? sector[offset] : tape[{block_no,offset}];
     assign sd_buff_addr={5'b0,offset};
     // CON03 directory, PCSLOD, PCS750, BOOT58, DUABOO.CMD and VMB.
@@ -60,14 +68,39 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
         sectors<93 ? 10+sectors-70 : sectors<97 ? 6+sectors-93 :
         sectors==97 ? 272 : sectors<102 ? 6+sectors-98 : 215+sectors-102;
     always @(posedge clk_sys) if(loaded) begin
-        if(|sd_wr || sd_rd[2]) $fatal(1,"unexpected write or DUA1 request");
-        if(sending) begin
+        if(sd_wr[0] || sd_wr[2] || sd_rd[2] || (sd_wr[1] && !installed))
+            $fatal(1,"unexpected write or DUA1 request");
+        if(receiving) begin
+            // The core has a registered RAM port. Sample on the second
+            // clock at each address and drop ACK after all 512 bytes.
+            sample_byte<=!sample_byte;
+            if(sample_byte) begin
+                transfer[8*offset+:8]=sd_buff_din[1];
+                offset<=offset+1'd1;
+                if(&offset) begin
+                    overlay[write_lba]=transfer;
+                    writes<=writes+1;
+                    receiving<=0;
+                    disk_active<=0;
+                end
+            end
+        end else if(sending) begin
             offset<=offset+1'd1;
             if(&offset) begin sending<=0;disk_active<=0;end
+        end else if(sd_wr[1]) begin
+            if(!disk || sd_lba[1]>=311200 || sd_blk_cnt[1]!=0 || |sd_rd)
+                $fatal(1,"invalid DUA0 write LBN %h",sd_lba[1]);
+            write_lba<=sd_lba[1];
+            receiving<=1;
+            disk_active<=1;
         end else if(sd_rd[1]) begin
-            if(!disk || sd_lba[1]>=311200 || sd_blk_cnt[1]!=0 ||
-               $fseek(disk,sd_lba[1]*512,0)!=0 || $fread(sector,disk)!=512)
+            if(!disk || sd_lba[1]>=311200 || sd_blk_cnt[1]!=0)
                 $fatal(1,"invalid DUA0 read LBN %h",sd_lba[1]);
+            if(overlay.exists(sd_lba[1])) begin
+                for(integer i=0;i<512;i=i+1) sector[i]=overlay[sd_lba[1]][8*i+:8];
+                readbacks<=readbacks+1;
+            end else if($fseek(disk,sd_lba[1]*512,0)!=0 || $fread(sector,disk)!=512)
+                $fatal(1,"short DUA0 read LBN %h",sd_lba[1]);
             reads<=reads+1;
             sending<=1;
             disk_active<=1;
@@ -85,7 +118,9 @@ endmodule
 module mister_tb;
     reg clk=0,reset=1,rx=1;
     always #1 clk=~clk;
-    integer cycle=0,beats=0,delay_count=0,n=0;
+    longint cycle=0;
+    integer beats=0,delay_count=0,n=0;
+    wire login=$test$plusargs("login");
     wire busy=cycle%7<3;
     wire [28:0] addr;
     wire [7:0] be,burst;
@@ -123,7 +158,7 @@ module mister_tb;
     reg [100:0] previous;
     always @(posedge clk) begin
         cycle<=cycle+1;
-        if(cycle>(dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>(login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -172,6 +207,9 @@ module mister_tb;
         end
     endtask
     initial begin
+        @(negedge clk);
+        if(login && (!$test$plusargs("dd") || !dut.hps_io.loaded || !dut.hps_io.disk || flags))
+            $fatal(1,"login requires +dd +tape and +disk without +flags");
         $readmemh("dd.hex",expected);
         repeat(8) @(negedge clk);
         // In both secure positions INIT has no effect. OFF holds the
@@ -293,6 +331,18 @@ module mister_tb;
                     wait(recent=="PLEASE ENTER DATE AN");
                     if(!banner || dut.hps_io.reads==0) $fatal(1,"missing disk bootstrap");
                     $display("PASS VAX/VMS date prompt after %d DUA0 reads",dut.hps_io.reads);
+                    if(login) begin
+                        wait(recent[63:0]=="HH:MM)  ");
+                        repeat(30000) @(negedge clk);
+                        command("25-DEC-1989 12:20",1);
+                        wait(recent[111:0]=="job terminated");
+                        repeat(4000000) @(negedge clk);
+                        command("",1);
+                        wait(recent[71:0]=="Username:");
+                        if(dut.hps_io.writes==0) $fatal(1,"no system disk writes");
+                        $display("PASS installed VMS console login prompt, DUA0 writes %d readbacks %d",
+                                 dut.hps_io.writes,dut.hps_io.readbacks);
+                    end
                 end
             end
         end
