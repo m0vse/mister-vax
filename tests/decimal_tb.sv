@@ -1305,6 +1305,25 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"mode %d interrupt return %h PC %h R1 %h entries %d",mode,address,pc,cpu.scratch[25],entries);
         end
     endtask
+    // OS.WRT1. R1 holds the base and R2 the index. Every case targets
+    // byte 380, optionally through the pointer at 360.
+    task psl_modes(input [7:0] spec, input integer extra, arg, base, after_base);
+        begin
+            reset=1;tick();reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]={arg[15:0],spec,8'hdc};
+            ram[2]={16'b0,arg[31:16]};
+            ram[90]=380;
+            cpu.scratch[38]=384; cpu.scratch[25]=base; cpu.scratch[26]=2;
+            enter('h81e);tick();enter('h817);
+            cpu.status.interrupt_stack=1;cpu.status.ipl=21;cpu.nzvc=9;
+            for(n=0;n<100 && address!=='h310 && !unsupported && !parity_error && cpu.present;n=n+1) tick();
+            if(address!=='h310 || pc!==8+extra || cpu.nzvc!==9 || ram[95]!=='h04150009 ||
+               ram[90]!==380 || cpu.scratch[25]!==after_base)
+                $fatal(1,"MOVPSL destination %h at %h pc %h va %h r1 %h memory %h",spec,address,pc,cpu.va,cpu.scratch[25],ram[95]);
+        end
+    endtask
     // VMS V4.6 at 8000AE52. Save the old stack top, replace its
     // original slot with the PSL, then change only the saved IPL.
     task stacked_psl;
@@ -1336,8 +1355,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         begin
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
-            ram[0]='h44440000; ram[1]={8'b0,8'hfc,dest,8'hdc};
-            if(dest!='hae) ram[1][23:16]=0;
+            ram[0]='h44440000; ram[1]={8'b0,(dest=='hae ? 8'hfc : 8'h00),dest,8'hdc};
             cpu.scratch[38]=384; cpu.scratch[25]=380;
             enter('h81e); tick(); enter('h817);
             cpu.status.interrupt_stack=1; cpu.status.ipl=21; cpu.nzvc=9;
@@ -2492,11 +2510,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             $display("PASS FP750 all 96 register and register-deferred arithmetic combinations");
         end
     endtask
-    initial if($test$plusargs("stacked")) begin
-        read_psl('hae);
-        stacked_psl();
-        $finish;
-    end else if(FP_ARITH) begin
+    initial if(FP_ARITH) begin
         mixed_arithmetic();
         for(integer op=0;op<4;op=op+1)
             for(integer left=0;left<12;left=left+1)
@@ -2962,6 +2976,20 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         save_context(0,0); save_context(0,8); save_context(1,12);
         $display("PASS SVPCTX register image, stack switch, retained KSP and IPL minimum");
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
+        psl_modes('h81,0,0,380,384);
+        psl_modes('h91,0,0,360,364);
+        psl_modes('h9f,4,380,0,0);
+        psl_modes('ha1,1,4,376,376);
+        psl_modes('hc1,2,4,376,376);
+        psl_modes('he1,4,4,376,376);
+        psl_modes('hb1,1,4,356,356);
+        psl_modes('hd1,2,4,356,356);
+        psl_modes('hf1,4,4,356,356);
+        psl_modes('hcf,2,372,0,0);
+        psl_modes('hef,4,370,0,0);
+        psl_modes('hdf,2,352,0,0);
+        psl_modes('hff,4,350,0,0);
+        psl_modes('h42,1,'h61,372,372);
         stacked_psl();
         read_psl('hae); read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
