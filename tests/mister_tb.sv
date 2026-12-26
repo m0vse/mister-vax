@@ -4,7 +4,7 @@ module pll(input wire refclk,rst, output wire outclk_0,outclk_1,locked);
     assign outclk_0=refclk;
     assign locked=!rst;
 endmodule
-module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
+module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
     input wire clk_sys,ioctl_wait,
     input wire [15:0] status_menumask,
     inout wire [45:0] HPS_BUS,

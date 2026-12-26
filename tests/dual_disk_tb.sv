@@ -6,27 +6,29 @@ module dual_disk_tb;
     bit [1:0] mount;
     bit [7:0] index;
     wire [1:0] rd, send, media;
-    wire [3:0] ack;
+    wire [4:0] ack;
+    wire cd=$test$plusargs("cdkit");
     wire [31:0] sector, blocks;
     wire [13:0] addr;
     wire [15:0] word_data;
     wire [7:0] data, out_byte;
     wire wr, ready, failed, stage_ready, protected_media;
-    wire [31:0] lba[4];
-    wire [7:0] din[4];
-    wire [5:0] cnt[4];
-    for(genvar i=0;i<4;i++) begin : slots
-        assign lba[i]=(i==1 || i==2) ? sector : 0;
-        assign din[i]=(i==1 || i==2) ? out_byte : 0;
+    wire [31:0] lba[5];
+    wire [7:0] din[5];
+    wire [5:0] cnt[5];
+    for(genvar i=0;i<5;i++) begin : slots
+        assign lba[i]=(i==1 || i==2 || i==4) ? sector : 0;
+        assign din[i]=(i==1 || i==2 || i==4) ? out_byte : 0;
         assign cnt[i]=0;
     end
-    hps_io host(.clk_sys(clk),.sd_lba(lba),.sd_blk_cnt(cnt),
-        .sd_rd({1'b0,rd,1'b0}),.sd_wr({1'b0,send,1'b0}),.sd_ack(ack),
+    hps_io #(.VDNUM(5)) host(.clk_sys(clk),.sd_lba(lba),.sd_blk_cnt(cnt),
+        .sd_rd({cd && rd[1],1'b0,!cd && rd[1],rd[0],1'b0}),
+        .sd_wr({cd && send[1],1'b0,!cd && send[1],send[0],1'b0}),.sd_ack(ack),
         .sd_buff_wr(wr),.sd_buff_dout(data),.sd_buff_din(din),.sd_buff_addr(addr));
     ka750_disk disk(.clk,.reset,.drive,.readonly(mount[1]),.mount,.size(64'd159334400),
         .blocks,.media,.protected_media,.fetch,.flush,.stage,.stage_data({~index,index}),
         .lba(32'd311199),.index,.word_data,.ready,.failed,.stage_ready,.rd,.send,
-        .out_byte,.sector,.ack(ack[2:1]),.wr,.addr,.data);
+        .out_byte,.sector,.ack({cd ? ack[4] : ack[2],ack[1]}),.wr,.addr,.data);
 
     task automatic verify(input bit unit_id,input bit modified);
         reg [15:0] expected;

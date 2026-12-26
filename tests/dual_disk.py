@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
         images[path] = sector
         args.append(f"+{option}={path}")
     subprocess.run(args, check=True)
+    subprocess.run([*args, "+cdkit"], check=True)
     for path, sector in images.items():
         with path.open("rb") as image:
             image.seek(311199 * 512)
