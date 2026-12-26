@@ -6,7 +6,7 @@
 `endif
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
     parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50,
-    parameter WITH_FP_ARITH=0) (
+    parameter WITH_FP_ARITH=0, parameter WITH_DEUNA=0) (
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
@@ -124,16 +124,24 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [8:0] uda_vector;
     // IPL 15, MBA0 at nexus 4. UNIBUS vectors have a 200 hex bias.
     // Hold the chosen source until grant or withdrawal.
-    wire mba_irq;
+    wire mba_irq, deuna_irq;
+    reg deuna_vector;
     reg [9:0] br5_request;
     wire mba_grant=br5_grant && !br5_request[9];
-    wire uda_grant=br5_grant && br5_request[9];
+    wire uda_grant=br5_grant && br5_request[9] && !deuna_vector;
     always @(posedge clk) begin
-        if(restarting || io_init || br5_grant) br5_request<=0;
+        if(restarting || io_init || br5_grant) begin
+            br5_request<=0; deuna_vector<=0;
+        end
         else if(br5_request!=0) begin
-            if(br5_request[9] ? !(init_irq || ring_irq) : !mba_irq) br5_request<=0;
+            if(deuna_vector ? !deuna_irq : br5_request[9] ? !(init_irq || ring_irq) : !mba_irq) begin
+                br5_request<=0; deuna_vector<=0;
+            end
         end else if(mba_irq) br5_request<=10'h150;
         else if((init_irq || ring_irq) && |uda_vector) br5_request<={1'b1,uda_vector};
+        else if(deuna_irq) begin
+            br5_request<={1'b1,9'o120}; deuna_vector<=1;
+        end
     end
     ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US),
                    .WITH_FP_MULF(WITH_FP_ARITH), .WITH_FP_MULD(WITH_FP_ARITH),
@@ -217,6 +225,48 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .dma(init_dma), .dma_write(init_write), .dma_address(init_address),
         .dma_done(dma_done), .dma_fault(dma_fault), .running(running), .poll(poll), .port_error(port_error), .init_irq(init_irq),
         .irq_ack(uda_grant), .vector(uda_vector), .ring_base(ring_base), .command_log(command_log), .response_log(response_log));
+    wire deuna_selected, deuna_ready, deuna_dma, deuna_write;
+    wire [31:0] deuna_data;
+    wire [17:0] deuna_address;
+    wire [15:0] deuna_payload;
+    wire bus_done,bus_fault;
+    reg network_turn, granted, prefer_network;
+    // One map lookup and physical beat per grant. Hold the selected
+    // requester across both phases, even if the other device wakes up.
+    wire network=WITH_DEUNA && network_turn;
+    wire bus_request=(!WITH_DEUNA || granted) && (network ? deuna_dma : uda_dma);
+    assign dma_done=!network && bus_done;
+    assign dma_fault=!network && bus_fault;
+    always @(posedge clk) begin
+        if(restarting || io_init) begin
+            granted<=0; network_turn<=0; prefer_network<=0;
+        end else if(!granted) begin
+            if(!dma_owner && (uda_dma || deuna_dma)) begin
+                network_turn<=deuna_dma && (!uda_dma || prefer_network);
+                granted<=1;
+            end
+        end else if(!bus_request || bus_done || bus_fault) begin
+            granted<=0; prefer_network<=!network_turn;
+        end
+    end
+    generate if(WITH_DEUNA) begin : ethernet
+        ka750_deuna port(.clk(clk),.reset(restarting || io_init),
+            .request(memory_request && !prefetch),.writing(memory_write),
+            .address(memory_address),.write_data(memory_write_data),.lanes(memory_lanes),
+            .selected(deuna_selected),.ready(deuna_ready),.read_data(deuna_data),.irq(deuna_irq),
+            .dma(deuna_dma),.dma_write(deuna_write),.dma_address(deuna_address),
+            .dma_payload(deuna_payload),.dma_read(dma_read),
+            .dma_done(network && bus_done),.dma_fault(network && bus_fault));
+    end else begin : no_ethernet
+        assign deuna_selected=0;
+        assign deuna_ready=0;
+        assign deuna_data=0;
+        assign deuna_irq=0;
+        assign deuna_dma=0;
+        assign deuna_write=0;
+        assign deuna_address=0;
+        assign deuna_payload=0;
+    end endgenerate
     wire lookup, lookup_ready, translated, mapped;
     wire [23:0] physical;
     wire [1:0] path;
@@ -225,13 +275,13 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .writing(memory_write), .address(memory_address), .write_data(memory_write_data),
         .lanes(memory_lanes), .selected(map_selected), .ready(map_ready),
         .fault(map_fault), .read_data(map_data),
-        .lookup(lookup), .lookup_ready(lookup_ready), .ub_address(uda_address),
+        .lookup(lookup), .lookup_ready(lookup_ready), .ub_address(network ? deuna_address : uda_address),
         .response(translated), .valid(mapped), .path(path), .physical(physical));
     // UI750 TD §§2.5.3.1–3. ADDC also responds to the unused
     // direct-path CSR at the base of the standard adapter.
     wire ubi_csr = memory_address[31:12]==20'h00f30 && !memory_address[11];
     wire [31:0] ubi_status;
-    wire port_access = uda_selected && !prefetch;
+    wire port_access = (uda_selected || deuna_selected) && !prefetch;
     // EK-KA750-TD-002 memory map, F20400..F207FF (slots A through D).
     wire boot_selected = BOOT_IMAGE!="" && memory_address[31:10]==22'h3c81;
     reg [63:0] boot_rom [0:127];
@@ -261,7 +311,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .address(memory_address),.write_data(memory_write_data),.lanes(memory_lanes),
         .selected(mba_selected),.ready(mba_ready),.read_data(mba_data),
         .irq(mba_irq),.irq_ack(mba_grant),
-        .bus_free(!(ram_request || clear_cache || dma_owner || uda_dma)),
+        .bus_free(!(ram_request || clear_cache || dma_owner || uda_dma || deuna_dma)),
         .ram_ready(ram_ready),.ram_fault(ram_fault),.ram_data(ram_data),
         .owner(mba_owner),.ram_write(mba_writing),.ram_address(mba_address),
         .payload(mba_payload),.ram_lanes(mba_lanes),
@@ -273,8 +323,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .csr_write(ubi_csr && memory_request && memory_write),
         .csr_index(memory_address[4:2]), .csr_data(memory_write_data),
         .csr_lanes(memory_lanes), .csr_status(ubi_status),
-        .clk(clk), .reset(restarting), .request(uda_dma), .writing(uda_write),
-        .write_data(running ? packet_data : 16'b0), .done(dma_done), .fault(dma_fault), .read_data(dma_read),
+        .clk(clk), .reset(restarting), .request(bus_request), .writing(network ? deuna_write : uda_write),
+        .write_data(network ? deuna_payload : running ? packet_data : 16'b0), .done(bus_done), .fault(bus_fault), .read_data(dma_read),
         .lookup(lookup), .lookup_ready(lookup_ready), .response(translated),
         .valid(mapped), .path(path), .physical(physical), .cpu_busy(ram_request || clear_cache || mba_owner),
         .ram_ready(ram_ready), .ram_fault(ram_fault), .ram_data(ram_data), .owner(dma_owner),
@@ -286,9 +336,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .ram_write_done(!io_owner && ram_request && memory_write && ram_ready && !ram_fault),
         .selected(csr_selected), .read_data(csr_data));
     assign memory_ready = mba_access ? mba_ready : boot_selected ? boot_ready : pcs_selected ? pcs_ready : csr_selected ? memory_request :
-                          ubi_csr ? memory_request : map_selected ? map_ready : port_access ? uda_ready : !io_owner && ram_ready;
+                          ubi_csr ? memory_request : map_selected ? map_ready : port_access ? (deuna_selected ? deuna_ready : uda_ready) : !io_owner && ram_ready;
     assign memory_read_data = mba_access ? mba_data : boot_selected ? boot_data : pcs_selected ? pcs_data : csr_selected ? csr_data :
-                              ubi_csr ? ubi_status : map_selected ? map_data : port_access ? uda_data : ram_data;
+                              ubi_csr ? ubi_status : map_selected ? map_data : port_access ? (deuna_selected ? deuna_data : uda_data) : ram_data;
     assign memory_fault = boot_selected ? memory_write : map_selected ? map_fault : ram_request && !io_owner && ram_fault;
     ka750_main_memory memory(
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),

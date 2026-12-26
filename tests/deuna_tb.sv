@@ -24,7 +24,7 @@ module deuna_tb;
         .cpu_busy(1'b0),.ram_ready(owner && !stalled),.ram_fault(1'b0),.ram_data(mem[pa[11:2]]),
         .address(pa),.lanes(be),.*);
     always @(posedge clk) if(owner && !stalled) begin
-        if(pa!==32'h3fc && pa!==32'ha00 && pa!==32'ha04) $fatal(1,"bad address %h",pa);
+        if(pa!==32'h3fc && pa!==32'ha00 && pa!==32'ha04 && pa!==32'ha40 && pa!==32'ha44 && pa!==32'ha48) $fatal(1,"bad address %h",pa);
         if(write) for(integer k=0;k<4;k++) if(be[k]) mem[pa[11:2]][8*k+:8]<=payload[8*k+:8];
     end
     task tick; begin #1 clk=1; #1 clk=0; #1; end endtask
@@ -73,6 +73,16 @@ module deuna_tb;
         mem[640]='hdead0400;execute('o15,'h240c2);
         execute('o14,'h208c2);
         if(mem[640]!=='hdead1004) $fatal(1,"mode");
+        // PCB in map frames 256/257 points to UDBB at 20240 hex.
+        mem[640]='h00020240;
+        mem[656]='h05001000;mem[657]='h20000008;mem[658]='h00100601;
+        execute('o11,'h208c2);
+        mem[658]='h00010601;execute('o11,'h240c2);
+        mem[656]=0;mem[657]=0;mem[658]=0;
+        execute('o10,'h208c2);
+        if(mem[656]!=='h05001000 || mem[657]!=='h20000008 || mem[658]!=='h00100601)
+            $fatal(1,"ring format lost");
+        mem[640]='h00020241;execute('o11,'h240c2);
         execute('h0104,'h240c2);
         put('hf30c04,0,15);
         execute(2,'h8240c2);

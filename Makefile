@@ -144,6 +144,8 @@ test: control_banks init transport fp-test
 	vvp build/uda
 	iverilog -g2012 -s deuna_tb -o build/deuna rtl/ka750/*.v tests/deuna_tb.sv
 	vvp build/deuna
+	iverilog -g2012 -s deuna_system_tb -o build/deuna_system rtl/ka750/*.v tests/deuna_system_tb.sv
+	vvp build/deuna_system
 	iverilog -g2012 -s media_tb -o build/media rtl/ka750/*.v tests/media_tb.sv
 	vvp build/media
 	iverilog -g2012 -s mscp_tb -o build/mscp rtl/ka750/*.v tests/mscp_tb.sv
@@ -223,6 +225,7 @@ lint:
 	verilator --lint-only --top-module ka750_fp_interface rtl/ka750/ka750_fp_interface.v
 	verilator --lint-only --top-module ka750_ubi_map rtl/ka750/ka750_ubi_map.v
 	verilator --lint-only --top-module ka750_system rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_system "-GWITH_DEUNA=1'b1" rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_main_memory rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_ddram rtl/ka750/ka750_ddram.v
 	verilator --lint-only --top-module ka750_cached_port rtl/ka750/*.v
