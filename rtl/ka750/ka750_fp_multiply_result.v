@@ -27,16 +27,10 @@ module ka750_fp_multiply_result(
     // required. Add half an ulp before truncation, including ties.
     wire high_bit = fraction_product[111];
     wire [56:0] norm = high_bit ? fraction_product[111:55] : fraction_product[110:54];
-    wire [55:0] kept = single_precision ? {norm[56:33],32'b0} : norm[56:1];
-    wire [55:0] increment = single_precision ? {23'b0,norm[32],32'b0} : {55'b0,norm[0]};
-    wire [56:0] rounded = {1'b0,kept} + {1'b0,increment};
-    wire signed [9:0] exponent = $signed({1'b0,exponent_sum}) - 10'sd129 +
-                                 $signed({9'b0,high_bit}) + $signed({9'b0,rounded[56]});
+    wire signed [9:0] base_exp = $signed({1'b0,exponent_sum}) - 10'sd129 +
+                                 $signed({9'b0,high_bit});
     assign multiply_reserved = reserved;
-    assign multiply_overflow = !zero && exponent>255;
-    assign multiply_underflow = !zero && exponent<=0;
-    // Status and data are meaningful only with multiply_valid. The
-    // CPU decides whether underflow traps or returns canonical zero.
-    assign multiply_result = zero || multiply_overflow || multiply_underflow ? 64'b0 :
-        {rounded[15:0],rounded[31:16],rounded[47:32],negative,exponent[7:0],rounded[54:48]};
+    ka750_fp_round packer(.norm(norm),.single_precision(single_precision),
+        .zero(zero),.negative(negative),.base_exp(base_exp),.result(multiply_result),
+        .overflow(multiply_overflow),.underflow(multiply_underflow));
 endmodule

@@ -87,7 +87,7 @@ init: $(INIT_ROWS)
 	vvp build/string
 	iverilog -g2012 -s decimal_tb -o build/decimal $(call coverage,decimal_tb.cpu) rtl/ka750/*.v tests/decimal_tb.sv
 	vvp build/decimal
-	iverilog -g2012 -s decimal_tb -Pdecimal_tb.FP_MULF=1 -o build/fp_cpu rtl/ka750/*.v tests/decimal_tb.sv
+	iverilog -g2012 -s decimal_tb -Pdecimal_tb.FP_ARITH=1 -o build/fp_cpu rtl/ka750/*.v tests/decimal_tb.sv
 	vvp build/fp_cpu
 	iverilog -g2012 -s txdb_tb -o build/txdb $(call coverage,txdb_tb.cpu) rtl/ka750/*.v tests/txdb_tb.sv
 	vvp build/txdb
@@ -190,6 +190,8 @@ fp-test:
 	vvp build/fp_carry
 	iverilog -g2012 -s fp_fraction_tb -o build/fp_fraction rtl/ka750/ka750_fp_fraction.v rtl/ka750/ka750_fp_carry.v tests/fp_fraction_tb.sv
 	vvp build/fp_fraction
+	iverilog -g2012 -s fp_add_tb -o build/fp_add rtl/ka750/ka750_fp*.v tests/fp_add_tb.sv
+	vvp build/fp_add
 	iverilog -g2012 -s fp_bus_tb -o build/fp_bus rtl/ka750/ka750_fp_bus.v tests/fp_bus_tb.sv
 	vvp build/fp_bus
 	iverilog -g2012 -s fp_product_tb -o build/fp_product rtl/ka750/ka750_fp_product.v tests/fp_product_tb.sv
@@ -218,7 +220,7 @@ lint:
 	verilator --lint-only --top-module ka750_cached_port rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_receiver rtl/ka750/ka750_receiver.v
 	verilator --lint-only --top-module ka750_engine rtl/ka750/*.v
-	verilator --lint-only --top-module ka750_engine "-GWITH_FP_MULF=1'b1" rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_engine "-GWITH_FP_MULF=1'b1" "-GWITH_FP_ADD=1'b1" "-GWITH_FP_DIV=1'b1" rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_flow rtl/ka750/*.v
 	verilator --lint-only --top-module ka750_cache rtl/ka750/ka750_cache.v
 	verilator --lint-only --top-module ka750_literal rtl/ka750/ka750_literal.v
@@ -237,7 +239,7 @@ synth:
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'
-	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine -chparam WITH_FP_MULF 1; synth -top ka750_engine -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine -chparam WITH_FP_MULF 1 -chparam WITH_FP_ADD 1 -chparam WITH_FP_DIV 1; synth -top ka750_engine -run begin:fine; check -assert; stat'
 	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_system; synth -top ka750_system -run begin:fine; check -assert; stat'
 
 # Use the same emu ports as the board project. No DEC media in CI.

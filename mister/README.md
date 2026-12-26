@@ -266,28 +266,34 @@ The multiplier sequencing and packed result are functional models.
 The DC639 MR/MM/Q truth table and original control words are unknown.
 Start and precision are explicit inputs on the standalone controller.
 
-An experimental CPU configuration sets `WITH_FP_MULF=1` on
-`ka750_engine`. This also enables `WITH_FP_MULD` unless overridden.
-It selects the FPA IRD entries for MULF2/3 and MULD2/3 with register
-or register-deferred sources. See CMT098 scan pp. 400–402, 429–430,
-1127–1131 and EK-KA750-TD-002 pp. 2-16–17. For double precision,
-OS.FIDRED supplies the first longword. A register second operand uses
-a combined MBUS/WBUS transfer followed by WBUS alone. A memory second
-operand uses successive MBUS transfers. The multiplier runs
-while the CPU resolves the destination. FPAWAIT holds writeback until
-the product is valid. The CPU reads the result on WBUS, updates NZVC
-and retires the instruction. The test also checks that exceptions
-suppress stores and select the existing CPU fault routines. That
-redirection models the outcome, without the full FPA trap circuitry.
+The experimental CPU configuration enables `WITH_FP_ADD` for add and
+subtract, `WITH_FP_DIV` for divide and `WITH_FP_MULF` for multiply.
+`WITH_FP_MULD` follows `WITH_FP_MULF` unless overridden. Together these
+select the FPA IRD paths for the 16 F/D arithmetic opcodes 40–47 and
+60–67 with register or register-deferred sources. See CMT098 scan
+pp. 400–402, 428–430, 1127–1131 and EK-KA750-TD-002 pp. 2-16–17.
+For double precision, OS.FIDRED supplies the first longword. A register
+second operand uses a combined MBUS/WBUS transfer followed by WBUS
+alone. A memory second operand uses successive MBUS transfers.
 
-CI uses synthetic CPU control words. The same tests passed locally
-with the interface words from CMT098 scan pp. 400–402 and the original
-operand routines. Tests cover both halves of D writeback, fault entry,
-rounding, FU and consecutive D/F/D instructions sharing a memory
-destination. They do not
-cover restart after a translation fault. The CPU configuration uses
-the arithmetic circuits with decoded controls and does not require
-FP750 PROM data. It stays off in the MiSTer build.
+The CPU interface shares one set of eight fraction slices, the carry
+chain and a rounder. Add/subtract aligns the smaller operand with eight
+extra bits and tracks discarded bits for a borrow. Divide uses restoring
+subtraction with 25 or 57 quotient bits including the rounding bit.
+These are functional controls. Original PROM sequencing and timing
+remain unknown. FPAWAIT holds writeback until the answer is valid.
+The CPU reads one or two longwords on WBUS and updates NZVC. Faults
+suppress stores and redirect to the CPU routines for reserved operands,
+division by zero, overflow and enabled underflow. The full FPA trap
+circuitry and translation fault restart remain unverified.
+
+CI uses synthetic CPU control words. The CPU arithmetic cases also
+passed locally with the interface words from CMT098 scan pp. 400–402
+and the original operand routines. Tests include both halves of D
+writeback and consecutive D/F/D instructions sharing a memory
+destination. A separate bench checks 4,096 add/subtract cases against
+exact 313-bit integer sums, covering all nonzero exponent gaps and
+clock stalls. The accelerator stays off in the MiSTer build.
 
 The tests use synthetic PROM contents. They check the seven 8×8
 multipliers and 64-bit partial product register, BBUS selection, short

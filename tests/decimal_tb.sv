@@ -1,4 +1,4 @@
-module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
+module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     reg clk=0, reset=1, external_enable=0;
     reg [13:0] external_address;
     wire [13:0] address;
@@ -12,7 +12,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
     wire br5_grant;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
-    ka750_engine #(.IMAGE(IMAGE), .WITH_FP_MULF(FP_MULF)) cpu(
+    ka750_engine #(.IMAGE(IMAGE), .WITH_FP_MULF(FP_ARITH), .WITH_FP_ADD(FP_ARITH), .WITH_FP_DIV(FP_ARITH)) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
@@ -574,7 +574,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
             cpu.scratch[30]=mem ? 72 : 'hdeadbeef;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
             for(n=0;n<200 && address!==stop_at;n=n+1) begin
-                if(FP_MULF && opcode[7:1]==7'h22) begin
+                if(FP_ARITH) begin
                     if(commit && cpu.fp_selected && cpu.word[19:16]!=0 && !cpu.fp_read)
                         orders=orders+1;
                     if(cpu.fp_read && !cpu.fp_valid) begin
@@ -593,9 +593,9 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
                 end
                 tick();
             end
-            if(FP_MULF && opcode[7:1]==7'h22) begin
+            if(FP_ARITH) begin
                 if(iterations!=0 || orders!=(mem ? 2 : 1) || answers!=(stop_at=='h310) ||
-                   (!opcode[0] && waits==0)) $fatal(1,"MULF orders %d answers %d waits %d",orders,answers,waits);
+                   (!opcode[0] && waits==0)) $fatal(1,"F orders %d answers %d waits %d",orders,answers,waits);
             end else if(opcode[2] && stop_at!='hff8 && stop_at!='hffc && iterations!==((|a[14:7] && |b[14:7]) ? 14 : 0))
                 $fatal(1,"MULF/DIVF setup and iteration count %0d",iterations);
             expected_b=opcode[0] || stop_at!='h310 ? b : result;
@@ -1901,7 +1901,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
             {cpu.scratch[31],cpu.scratch[30]}=mem ? 80 : 64'hffffffffffffffff;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
             for(n=0;n<350 && address!==stop_at;n=n+1) begin
-                if(FP_MULF && op[7:1]==7'h32) begin
+                if(FP_ARITH) begin
                     if(commit && cpu.fp_selected && cpu.word[19:16]!=0 && !cpu.fp_read)
                         orders=orders+1;
                     if(cpu.fp_read && !cpu.fp_valid) begin
@@ -1910,7 +1910,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
                     end
                     if(cpu.fp_read && commit) begin
                         if(cpu.wbus!==(answers ? result[63:32] : result[31:0]))
-                            $fatal(1,"MULD half %d got %h expected %h",answers,cpu.wbus,result);
+                            $fatal(1,"D half %d got %h expected %h",answers,cpu.wbus,result);
                         answers=answers+1;
                     end
                 end
@@ -1924,10 +1924,10 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
                 end
                 tick();
             end
-            if(FP_MULF && op[7:1]==7'h32 &&
+            if(FP_ARITH &&
                (orders!=(mb ? 3 : 2) || answers!=(success ? 2 : 0) || (!op[0] && waits==0)))
-                $fatal(1,"MULD orders %d answers %d waits %d",orders,answers,waits);
-            if(op[2:1]==3 && success && steps!==((|b[14:7]) ? 58 : 0))
+                $fatal(1,"D orders %d answers %d waits %d",orders,answers,waits);
+            if(!FP_ARITH && op[2:1]==3 && success && steps!==((|b[14:7]) ? 58 : 0))
                 $fatal(1,"DIVD quotient steps %0d",steps);
             if(address!==stop_at || (success && pc!==(op[0]?10:9)) || writes!==(mem && success ? 2:0) ||
                {cpu.scratch[27],cpu.scratch[26]}!==(ma ? 64 : a) ||
@@ -2173,8 +2173,121 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
         end
     endtask
 
-    initial if(FP_MULF) begin
+    task dadd_cases;
+        begin
+            dadd_pair(64'h0000000000004080,64'h0000000000004080,64'h0000000000004100,64'h0000000000000000);
+            dadd_pair(64'h0000000000004080,64'h0000000000004100,64'h0000000000004140,64'h0000000000004080);
+            dadd_pair(64'h0000000000004100,64'h0000000000004080,64'h0000000000004140,64'h000000000000c080);
+            dadd_pair(64'h0001000000004080,64'h0001000000004080,64'h0001000000004100,64'h0000000000000000);
+            dadd_pair(64'h0001000000004080,64'h0000000000004080,64'h0001000000004100,64'h000000000000a500);
+            dadd_pair(64'h0000000000004080,64'h0000000000002500,64'h0001000000004080,64'hfffeffffffffc07f);
+            dadd_pair(64'h0000000000002500,64'h0000000000004080,64'h0001000000004080,64'hfffeffffffff407f);
+            dadd_pair(64'h0000000000004080,64'h0000000000000000,64'h0000000000004080,64'h000000000000c080);
+            dadd_pair(64'h0000000000000000,64'h0000000000004080,64'h0000000000004080,64'h0000000000004080);
+            dadd_pair(64'h000000000000c080,64'h000000000000c080,64'h000000000000c100,64'h0000000000000000);
+            dadd_pair(64'h0000000000004080,64'h000000000000c080,64'h0000000000000000,64'h000000000000c100);
+            dadd_pair(64'h000000000000c080,64'h0000000000004080,64'h0000000000000000,64'h0000000000004100);
+            dadd_pair(64'hcd15075b00004080,64'h74914c8700004100,64'h5b1c503500004140,64'h1c0d91b300004080);
+            dadd_pair(64'h0000000000004080,64'h0000000000003080,64'h0000008000004080,64'h0000ff00ffffc07f);
+            dadd_pair(64'h0000000000004500,64'h0000000000002500,64'h0000000000004500,64'h000000000000c500);
+            dadd_pair(64'h0000000000002500,64'h0000000000004500,64'h0000000000004500,64'h0000000000004500);
+            dadd_pair(64'hc34ff8b17616e13d,64'h2cfbca563513e155,64'hf82561835595e1c9,64'h4d608d23f7e6dfbd);
+            $display("PASS ADDD2/3 and SUBD2/3, 136 register and memory cases");
+        end
+    endtask
+
+    task fadd_cases;
+        begin
+            for(integer j=0;j<4;j=j+1) begin
+                for(integer m=0;m<=1;m=m+1) begin
+                    float_math_case('h40+j,'h4080,'h4080,j[1] ? 0 : 'h4100,m);
+                    float_math_case('h40+j,'h4080,'h4100,j[1] ? 'h4080 : 'h4140,m);
+                    float_math_case('h40+j,'h4100,'h4080,j[1] ? 'hc080 : 'h4140,m);
+                    float_math_case('h40+j,'hc080,'h4080,j[1] ? 'h4100 : 0,m);
+                    float_math_case('h40+j,'h12340020,'hc080,'hc080,m);
+                    float_math_case('h40+j,'h4080,'h12340020,j[1] ? 'hc080 : 'h4080,m);
+                    float_math_case('h40+j,'h8000,'h4080,0,m,'hff8);
+                    float_math_case('h40+j,'h4080,'h8000,0,m,'hff8);
+                    float_math_case('h40+j,j[1] ? 'hffff_ffff : 'hffff_7fff,'hffff_7fff,0,m,'hffb);
+                    float_math_case('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m);
+                    float_math_case('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m,'hffd,1);
+                end
+            end
+            // Wide exponent gap, below half an ULP, exact tie, rounding carry.
+            float_math_case('h40,'h53a36b9d,'h6d5baa4e,'h53a36b9d);
+            float_math_case('h40,'hffff347f,'h4080,'h4080);
+            float_math_case('h41,'h3480,'h4080,'h00014080);
+            float_math_case('h41,'h3480,'hffff40ff,'h4100);
+            float_math_case('h43,'h4080,'h00014080,'h3500);
+            $display("PASS ADDF2/3 and SUBF2/3 sign, alignment, rounding, dirty zero and faults");
+        end
+    endtask
+
+    task ddiv_cases;
+        begin
+            ddiv_pair('h4080,0,0);
+            ddiv_pair('h4100,'h4140,'h40c0);
+            ddiv_pair('hc080,'h0080,'h8080);
+            ddiv_pair('h4080,'h7f80,'h7f80);
+            ddiv_fraction(0,0,0,0);
+            ddiv_fraction(1,1,1,1);
+            ddiv_fraction(0,'1,1,0);
+            ddiv_fraction('1,0,0,1);
+            for(integer j=1;j<=32;j=j+1)
+                ddiv_fraction(55'h3985c7a034e03*j,55'h6623a7201ba75*j,j[0],j[1]);
+            ddiv_pair(0,'h4080,0,'hffc);
+            ddiv_pair(0,0,0,'hffc);
+            ddiv_pair('h8000,'h4080,0,'hff8);
+            ddiv_pair('h4080,'h8000,0,'hff8);
+            $display("PASS DIVD2/3 160 rounded quotients and 16 fault cases");
+        end
+    endtask
+
+    task fdiv_cases;
+        begin
+            for(integer j=0;j<2;j=j+1) begin
+                for(integer m=0;m<=1;m=m+1) begin
+                    float_math_case('h46+j,'h4080,'h4080,'h4080,m);
+                    float_math_case('h46+j,'h40c0,'hc100,'haaabc0aa,m);
+                    float_math_case('h46+j,'hc100,'hc080,'h4000,m);
+                    float_math_case('h46+j,'h23853011,'hfe04ed97,'h0b51fe06,m);
+                    float_math_case('h46+j,'h4080,'h12340001,0,m);
+                    float_math_case('h46+j,'h0,'h4100,0,m,'hffc);
+                    float_math_case('h46+j,'h12340001,'h0,0,m,'hffc);
+                    float_math_case('h46+j,'h8000,'h4100,0,m,'hff8);
+                    float_math_case('h46+j,'h4100,'h8000,0,m,'hff8);
+                    float_math_case('h46+j,'h4000,'hffff7fff,0,m,'hffb);
+                    float_math_case('h46+j,'h4100,'h80,0,m);
+                    float_math_case('h46+j,'h4100,'h80,0,m,'hffd,1);
+                end
+            end
+            $display("PASS DIVF2/3 signed quotient, rounding, zero, reserved operands and range faults");
+        end
+    endtask
+
+    initial if(FP_ARITH) begin
+        fdiv_cases();
+        ddiv_cases();
+        fadd_cases();
+        dadd_cases();
         dmul_cases();
+        for(integer op='h60;op<='h63;op=op+1) begin
+            for(integer m=0;m<2;m=m+1) begin
+                double_case(op,'h8000,'h4080,0,m,'hff8);
+                double_case(op,'h4080,'h8000,0,m,'hff8);
+                double_case(op,op[1] ? 'hff80 : 'h7f80,'h7f80,0,m,'hffb);
+                double_case(op,op[1] ? 'h80 : 'h8080,64'h0001000000000080,0,m,'hffd,1);
+                double_case(op,op[1] ? 'h80 : 'h8080,64'h0001000000000080,0,m);
+            end
+        end
+        for(integer op='h66;op<='h67;op=op+1) begin
+            for(integer m=0;m<2;m=m+1) begin
+                double_case(op,'h4000,'h7f80,0,m,'hffb);
+                double_case(op,'h4100,'h80,0,m,'hffd,1);
+                double_case(op,'h4100,'h80,0,m);
+                double_case(op,'h12340001,'h4000,0,m,'hffc);
+            end
+        end
         for(integer op='h64;op<='h65;op=op+1) begin
             for(integer m=0;m<2;m=m+1) begin
                 double_case(op,'h8000,'h4080,0,m,'hff8);
@@ -2190,7 +2303,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
         chained_mulf(0);
         chained_mulf(1);
         mulf_cases();
-        $display("PASS FP750 CPU MULF2/3 and MULD2/3 FPAWAIT, bus orders and fault suppression");
+        $display("PASS FP750 CPU F/D add, subtract, multiply and divide FPAWAIT, bus orders and fault suppression");
         $finish;
     end else begin
         poly_case(0,0,'h4100,'h4080);
@@ -2419,21 +2532,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
             end
             $display("PASS CMPP3 461 packed comparisons");
         end
-        ddiv_pair('h4080,0,0);
-        ddiv_pair('h4100,'h4140,'h40c0);
-        ddiv_pair('hc080,'h0080,'h8080);
-        ddiv_pair('h4080,'h7f80,'h7f80);
-        ddiv_fraction(0,0,0,0);
-        ddiv_fraction(1,1,1,1);
-        ddiv_fraction(0,'1,1,0);
-        ddiv_fraction('1,0,0,1);
-        for(integer j=1;j<=32;j=j+1)
-            ddiv_fraction(55'h3985c7a034e03*j,55'h6623a7201ba75*j,j[0],j[1]);
-        ddiv_pair(0,'h4080,0,'hffc);
-        ddiv_pair(0,0,0,'hffc);
-        ddiv_pair('h8000,'h4080,0,'hff8);
-        ddiv_pair('h4080,'h8000,0,'hff8);
-        $display("PASS DIVD2/3 160 rounded quotients and 16 fault cases");
+        ddiv_cases();
         dmul_cases();
 
         // 1.0 and its next two representable D values. The least significant
@@ -2462,24 +2561,7 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
             acbd_case('h4080,'h4080,'h8000,0,0,m,0,4,1);
         end
         $display("PASS ACBD 60 signed and low-fraction comparisons, 6 reserved operand faults");
-        dadd_pair(64'h0000000000004080,64'h0000000000004080,64'h0000000000004100,64'h0000000000000000);
-        dadd_pair(64'h0000000000004080,64'h0000000000004100,64'h0000000000004140,64'h0000000000004080);
-        dadd_pair(64'h0000000000004100,64'h0000000000004080,64'h0000000000004140,64'h000000000000c080);
-        dadd_pair(64'h0001000000004080,64'h0001000000004080,64'h0001000000004100,64'h0000000000000000);
-        dadd_pair(64'h0001000000004080,64'h0000000000004080,64'h0001000000004100,64'h000000000000a500);
-        dadd_pair(64'h0000000000004080,64'h0000000000002500,64'h0001000000004080,64'hfffeffffffffc07f);
-        dadd_pair(64'h0000000000002500,64'h0000000000004080,64'h0001000000004080,64'hfffeffffffff407f);
-        dadd_pair(64'h0000000000004080,64'h0000000000000000,64'h0000000000004080,64'h000000000000c080);
-        dadd_pair(64'h0000000000000000,64'h0000000000004080,64'h0000000000004080,64'h0000000000004080);
-        dadd_pair(64'h000000000000c080,64'h000000000000c080,64'h000000000000c100,64'h0000000000000000);
-        dadd_pair(64'h0000000000004080,64'h000000000000c080,64'h0000000000000000,64'h000000000000c100);
-        dadd_pair(64'h000000000000c080,64'h0000000000004080,64'h0000000000000000,64'h0000000000004100);
-        dadd_pair(64'hcd15075b00004080,64'h74914c8700004100,64'h5b1c503500004140,64'h1c0d91b300004080);
-        dadd_pair(64'h0000000000004080,64'h0000000000003080,64'h0000008000004080,64'h0000ff00ffffc07f);
-        dadd_pair(64'h0000000000004500,64'h0000000000002500,64'h0000000000004500,64'h000000000000c500);
-        dadd_pair(64'h0000000000002500,64'h0000000000004500,64'h0000000000004500,64'h0000000000004500);
-        dadd_pair(64'hc34ff8b17616e13d,64'h2cfbca563513e155,64'hf82561835595e1c9,64'h4d608d23f7e6dfbd);
-        $display("PASS ADDD2/3 and SUBD2/3, 136 register and memory cases");
+        dadd_cases();
         for(integer op='h85;op<='hc5;op=op+32)
             for(integer spec='hbc;spec<='hfc;spec=spec+32) begin
                 muldiv_deferred(op,spec); muldiv_deferred(op,spec+3);
@@ -2543,46 +2625,9 @@ module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
         acbf_case('h4080,'h8000,'h4080,0,0,0,1,1);
         acbf_case('h4080,'h4080,'h8000,0,0,1,1,1);
         $display("PASS ACBF signed bounds, equality, carry, zero, memory and reserved operands");
-        for(integer j=0;j<4;j=j+1) begin
-            for(integer m=0;m<=1;m=m+1) begin
-                float_math_case('h40+j,'h4080,'h4080,j[1] ? 0 : 'h4100,m);
-                float_math_case('h40+j,'h4080,'h4100,j[1] ? 'h4080 : 'h4140,m);
-                float_math_case('h40+j,'h4100,'h4080,j[1] ? 'hc080 : 'h4140,m);
-                float_math_case('h40+j,'hc080,'h4080,j[1] ? 'h4100 : 0,m);
-                float_math_case('h40+j,'h12340020,'hc080,'hc080,m);
-                float_math_case('h40+j,'h4080,'h12340020,j[1] ? 'hc080 : 'h4080,m);
-                float_math_case('h40+j,'h8000,'h4080,0,m,'hff8);
-                float_math_case('h40+j,'h4080,'h8000,0,m,'hff8);
-                float_math_case('h40+j,j[1] ? 'hffff_ffff : 'hffff_7fff,'hffff_7fff,0,m,'hffb);
-                float_math_case('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m);
-                float_math_case('h40+j,j[1] ? 'h0080 : 'h8080,'h00010080,0,m,'hffd,1);
-            end
-        end
-        // Wide exponent gap, below half an ULP, exact tie, rounding carry.
-        float_math_case('h40,'h53a36b9d,'h6d5baa4e,'h53a36b9d);
-        float_math_case('h40,'hffff347f,'h4080,'h4080);
-        float_math_case('h41,'h3480,'h4080,'h00014080);
-        float_math_case('h41,'h3480,'hffff40ff,'h4100);
-        float_math_case('h43,'h4080,'h00014080,'h3500);
-        $display("PASS ADDF2/3 and SUBF2/3 sign, alignment, rounding, dirty zero and faults");
+        fadd_cases();
         mulf_cases();
-        for(integer j=0;j<2;j=j+1) begin
-            for(integer m=0;m<=1;m=m+1) begin
-                float_math_case('h46+j,'h4080,'h4080,'h4080,m);
-                float_math_case('h46+j,'h40c0,'hc100,'haaabc0aa,m);
-                float_math_case('h46+j,'hc100,'hc080,'h4000,m);
-                float_math_case('h46+j,'h23853011,'hfe04ed97,'h0b51fe06,m);
-                float_math_case('h46+j,'h4080,'h12340001,0,m);
-                float_math_case('h46+j,'h0,'h4100,0,m,'hffc);
-                float_math_case('h46+j,'h12340001,'h0,0,m,'hffc);
-                float_math_case('h46+j,'h8000,'h4100,0,m,'hff8);
-                float_math_case('h46+j,'h4100,'h8000,0,m,'hff8);
-                float_math_case('h46+j,'h4000,'hffff7fff,0,m,'hffb);
-                float_math_case('h46+j,'h4100,'h80,0,m);
-                float_math_case('h46+j,'h4100,'h80,0,m,'hffd,1);
-            end
-        end
-        $display("PASS DIVF2/3 signed quotient, rounding, zero, reserved operands and range faults");
+        fdiv_cases();
         probe_range(0,0,0,2,2,0,1,2,0);
         probe_range(0,3,0,4,2,1,1,2,0);
         probe_range(0,0,3,2,4,1,0,1,0);
