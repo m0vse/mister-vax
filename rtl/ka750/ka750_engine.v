@@ -429,7 +429,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==2 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
                                (stream[7:1]==7'h03 && current_mode==0) ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
-                               (address_op && (address_mode || mode_offset==13)) ||
+                               // CMT098 OSR.MIC scans 1105–1106, 0122/04CD.
+                               // PUSHAB/W/L use the address of inline data.
+                               // XB can skip up to one longword here.
+                               (address_op && (address_mode || mode_offset==13 ||
+                                (mode_offset==2 && is_pusha(stream[7:0]) && stream[7:0]!=8'h7f))) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
                                ((stream[7:0]==8'h9c || stream[7:0]==8'h58) && read_source_mode) ||

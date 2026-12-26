@@ -2022,6 +2022,27 @@ module arithmetic_tb;
                 $fatal(1,"auto MOVA %h source %h dst %h",op,cpu.scratch[26],cpu.scratch[29]);
         end
     endtask
+    task inline_address(input [7:0] op, input integer width);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            // BI55-2 uses PUSHAB #FF followed by another instruction.
+            ram[1]={16'h00ff,8'h8f,op};
+            ram[2]=0; ram[3]=0; ram[4]=0;
+            cpu.scratch[38]=20;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=7;
+            n=0;
+            while(address!=='h310 && n<100) begin
+                if(parity_error!==0 || unsupported===1) $fatal(1,"PUSHA at %h",address);
+                tick(); n=n+1;
+            end
+            if(address!=='h310 || pc!==(8+width) || cpu.nzvc!==1 || cpu.scratch[38]!==16 ||
+               ram[4]!==6 || loads!=0 || stores!=1)
+                $fatal(1,"PUSHA %h PC %h SP %h data %h flags %h",op,pc,cpu.scratch[38],ram[4],cpu.nzvc);
+        end
+    endtask
     task push_address(input [7:0] op, input bit deferred=0);
         integer n;
         begin
@@ -3279,6 +3300,7 @@ module arithmetic_tb;
         unary_or_rotate('h9c,1,'h81234567,1);
         $display("PASS ROTL through autoincrement destination");
         push_fault();
+        inline_address('h9f,1); inline_address('h3f,2); inline_address('hdf,4);
         push_address('h9f); push_address('h3f); push_address('hdf);
         push_address('h7f); push_address('h3f,1); push_address('h7f,1);
         $display("PASS PUSHAB/W/L/Q relative and deferred stack writes");
