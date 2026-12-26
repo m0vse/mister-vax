@@ -301,11 +301,19 @@ module mister_tb;
     reg [159:0] recent=0;
     reg banner=0;
     wire progress=$test$plusargs("progress");
+    wire net_test=$test$plusargs("nettest");
     wire trace_deuna=$test$plusargs("trace_deuna");
     always @(posedge clk) if(trace_deuna && dut.machine.deuna_ready)
         $display("DEUNA %s %h lanes %h data %h",dut.machine.memory_write ? "W" : "R",
             dut.machine.memory_address,dut.machine.memory_lanes,
             dut.machine.memory_write ? dut.machine.memory_write_data : dut.machine.deuna_data);
+`ifdef KA750_DEUNA
+    always @(posedge clk) if(trace_deuna && net_test && dut.machine.network &&
+                            (dut.machine.bus_done || dut.machine.bus_fault))
+        $display("NET bus %h physical %h data %h fault %b state %h mode %h",
+            dut.machine.deuna_address,dut.machine.dma_address,dut.machine.dma_read,dut.machine.bus_fault,
+            dut.machine.ethernet.port.pcsr0,dut.machine.ethernet.port.mode);
+`endif
     integer persistent_fault=0;
     reg stalled=0;
     reg [100:0] previous;
@@ -364,7 +372,9 @@ module mister_tb;
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(empty_test) begin
+            if(net_test) begin
+                if(trace_deuna) $write("%c",dut.terminal.raw);
+            end else if(empty_test) begin
                 if(n>=EMPTY_LEN || dut.terminal.raw!==EMPTY_TEXT[8*(EMPTY_LEN-1-n)+:8])
                     $fatal(1,"empty line byte %d got %h expected %h",n,dut.terminal.raw,EMPTY_TEXT[8*(EMPTY_LEN-1-n)+:8]);
             end else if(ram_test) begin
@@ -417,6 +427,82 @@ module mister_tb;
                 while(n<start+i+1) @(negedge clk);
             end
             while(n<start+line.len()+extra) @(negedge clk);
+        end
+    endtask
+    // Program the DEUNA with MOVW R0,(R1) / HALT, through the same
+    // serial commands available on the MiSTer. No direct guest RAM writes.
+    task automatic port_word(input string value, input string op);
+        begin
+            command({"D/G 0 ",value},5);
+            command(op,21);
+            if(recent[71:0]!={"  06",CRLF,">>>"})
+                $fatal(1,"DEUNA MOVW failed %h",recent);
+        end
+    endtask
+    task automatic network_test;
+        begin
+            if(!dut.DEUNA) $fatal(1,"nettest requires DEUNA");
+            // Page 0 maps to guest 1000. PCB at 0, format at 40,
+            // TX/RX rings at 80/A0, payload at 100 and receive area at 180.
+            command("D/P F30800 80000008",5);
+            command("D/P 1000 00400009",5);
+            command("D/P 1004 0",5);
+            command("D/P 1040 05000080",5);
+            command("D/P 1044 00A00001",5);
+            command("D/P 1048 00020600",5);
+            command("D/P 1080 0100000E",5);
+            command("D/P 1084 8300",5);
+            command("D/P 10A0 01800080",5);
+            command("D/P 10A4 8000",5);
+            command("D/P 1100 FFFFFFFF",5);
+            command("D/P 1104 FFFF",5);
+            command("D/P 1108 0",5);
+            command("D/P 110C B588",5);
+            command("D/P 200 6150B0",5);
+            command("D/P 204 6150B0",5);
+            command("D/P 208 6150B0",5);
+            command("D/P 20C 6150B0",5);
+            command("D/P 210 6150B0",5);
+            command("D/G 1 FFF948",5);
+            // Only the first MOVW uses START, which asserts bus INIT.
+            // Continue from each HALT to preserve the controller setup.
+            // Reset PCBB is zero. Interrupts stay disabled during HALT.
+            port_word("801","S 200");
+            port_word("802","C");
+
+            command("D/P 1000 1001000D",5);
+            port_word("802","C");
+            port_word("804","C");
+            if(ram['h1ffc03]!==64'h4b413735304e0101) $fatal(1,"missing signature");
+            ram['h1ffc02]=1;
+            wait(dut.link_up);
+            port_word("808","C");
+            if(ram['h1ffc00]!==64 || ram['h1ffc08]!==64'h5602ffffffffffff ||
+               ram['h1ffc09]!==64'h0000b58801500700 ||
+               ram['h1ffc0f][63:32]!==32'h3b007466 || ram['h210][63:32]!=='h2300)
+                $fatal(1,"mailbox transmit %h %h %h %h %h",ram['h1ffc00],
+                    ram['h1ffc08],ram['h1ffc09],ram['h1ffc0f],ram['h210]);
+            // Linux returns a distinct unicast reply. Include a 47-byte
+            // payload to exercise the last partial word on both buses.
+            ram['h1ffc00]=0;
+            ram['h1ffe00]=64'h0002015007005602;
+            ram['h1ffe01]=64'h0100b58801000000;
+            ram['h1ffe02]=64'h0908070605040302;
+            ram['h1ffe03]=64'h11100f0e0d0c0b0a;
+            ram['h1ffe04]=64'h1918171615141312;
+            ram['h1ffe05]=64'h21201f1e1d1c1b1a;
+            ram['h1ffe06]=64'h2928272625242322;
+            ram['h1ffe07]=64'h4688b72e2d2c2b2a;
+            ram['h1ffe08]=64'h000000000000006d;
+            ram['h1ffc01]=65;
+            wait(ram['h214][63:32]==32'h00410300);
+            if(ram['h1ffc01]!==0 || ram['h238][7:0]!==ram['h1ffe08][7:0])
+                $fatal(1,"receive descriptor %h",ram['h214]);
+            for(integer j=0;j<8;j++) if(ram['h230+j]!==ram['h1ffe00+j])
+                $fatal(1,"receive DMA word %d",j);
+            command("E/P 1180",42);
+            if(recent[103:0]!={"07005602",CRLF,">>>"}) $fatal(1,"RX console examine %h",recent);
+            $display("PASS serial MOVW, DEUNA, UI750 mapped DMA, DDR mailbox, RX and TX");
         end
     endtask
     // VMS2055 on read-only CD. Never write either host file.
@@ -609,6 +695,10 @@ module mister_tb;
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
+        if(net_test) begin
+            network_test();
+            $finish;
+        end
         if(empty_test) begin
             command("",5);
             local_key('h5a);

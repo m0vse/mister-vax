@@ -705,3 +705,12 @@ traffic requires the helper and a running guest driver. This interface
 does not implement Ethernet collision timing, MOP remote boot or a VMS
 TCP/IP stack. The helper self-test and RTL simulations do not establish
 guest connectivity. Use an isolated link for initial testing.
+
+The `+nettest` board regression uses the serial console to deposit a
+five-step MOVW/HALT program, a UNIBUS map entry, two descriptor rings
+and an Ethernet broadcast. START asserts INIT, so subsequent writes
+to the controller use CONTINUE to retain the ring parameters. The
+test checks the FPGA's frame in DDR, then models a host sending a
+different 65-byte unicast frame. It checks descriptor ownership,
+the complete DMA payload and the console's `E/P 1180` readback.
+This test covers the FPGA side of the mailbox. It does not open a TAP.
