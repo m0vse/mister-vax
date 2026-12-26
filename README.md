@@ -1678,12 +1678,15 @@ longword reads, both halves of the destination and combined NZVC flags.
 
 CMT098 pp.215 and 217 describe ADD3 and SUB3 with a memory destination.
 The tests check sized autoincrement, overflow and carry. INSV uses the
-rotator sequences on pp.448–450 for nonempty fields. The mapped bench
+rotator sequences on pp.446–449 for nonempty fields. The mapped bench
 also checks indexed deferred addressing (p.1109) and updating the hit
 group on modified-bit refill (EK-GA750-RM-001 ADK pp.33,36,42).
 The tests cover all 32 starting positions, checking adjacent bits, the
-number of aligned reads and writes, and preservation of NZVC. Register
-destinations and zero-width inserts are still unsupported.
+number of aligned reads and writes, and preservation of NZVC. Zero-width
+inserts evaluate the register or memory base and leave the field and
+flags unchanged without a field read or write. Sizes above 32 reach
+IE.OPER.FAULT before touching the base. CI checks both paths at all
+32 starting positions.
 
 MOVC3 follows CHAR.MIC pp.545–546,555,559–567,570. The test compares
 the whole data area after forward and backward copies, including

@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 
-from tools.cmt098 import check_console, parse, recover
+from tools.cmt098 import check_console, check_insert, parse, recover
 
 
 class ListingTest(unittest.TestCase):
@@ -30,6 +30,14 @@ class ListingTest(unittest.TestCase):
                 recover([row], False, board=True)
                 with self.assertRaisesRegex(ValueError, expected):
                     recover([bad], False, board=True)
+
+    def test_insert_dispatch(self):
+        rows = {0x281: [(0, 0x298)], 0x299: [(0, 0x130)], 0x29b: [(0, 0xff8)],
+                0x29c: [(0, 0x3f9)], 0x29d: [(0, 0x3f9)]}
+        check_insert(rows)
+        for address in (0x299, 0x29b, 0x29c, 0x29d):
+            with self.assertRaisesRegex(ValueError, f"{address:04X}"):
+                check_insert({k: v for k, v in rows.items() if k != address})
 
     def test_console_return_path(self):
         def compare(char, target):

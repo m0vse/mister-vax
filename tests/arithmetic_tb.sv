@@ -1534,16 +1534,20 @@ module arithmetic_tb;
             if(reg_dest) {cpu.scratch[27],cpu.scratch[26]}={ram[5],ram[4]};
             mask=((64'd1<<size)-1)<<pos;
             expected=({ram[5],ram[4]}&~mask) | ((64'h6c3f87a5<<pos)&mask);
-            refs=pos+size>32 ? 2 : 1;
+            refs=size==0 ? 0 : pos+size>32 ? 2 : 1;
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=4'hb;
-            for(n=0;n<100 && address!=='h310;n=n+1) begin
+            for(n=0;n<100 && address!=='h310 && address!=='hff8;n=n+1) begin
                 if($test$plusargs("ins") && commit)
                     $display("%h pc %h mdr %h q %h wb %h va %h",address,pc,cpu.mdr,cpu.q,wbus,cpu.va);
                 if(parity_error!==0 || unsupported===1) $fatal(1,"INSV at %h",address);
                 tick();
             end
-            if(address!=='h310 || pc!==11 || cpu.nzvc!==4'hb || loads!=(reg_dest ? 0 : refs) || stores!=loads ||
+            if(size>32) begin
+                if(address!=='hff8 || loads!=0 || stores!=0 ||
+                   (reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]})!==64'h76543210_fedcba98)
+                    $fatal(1,"oversized INSV failed to fault before base access at %h",address);
+            end else if(address!=='h310 || pc!==11 || cpu.nzvc!==4'hb || loads!=(reg_dest ? 0 : refs) || stores!=loads ||
                (reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]})!==expected)
                 $fatal(1,"INSV pos %d size %d PC %h got %h expected %h flags %h",pos,size,pc,reg_dest ? {cpu.scratch[27],cpu.scratch[26]} : {ram[5],ram[4]},expected,cpu.nzvc);
         end
@@ -3168,6 +3172,8 @@ module arithmetic_tb;
         end
         $display("PASS ADD3/SUB3 byte, word and longword autoincrement destinations and NZVC");
         for(i=0;i<32;i=i+1) begin
+            insert_bits(i,0,1); insert_bits(i,0);
+            insert_bits(i,33,1); insert_bits(i,63);
             insert_bits(i,1,1); insert_bits(i,7,1); insert_bits(i,32-i,1); insert_bits(i,32,1);
             insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
         end

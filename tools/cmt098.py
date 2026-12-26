@@ -40,6 +40,17 @@ def check_decimal(address, word):
         raise ValueError("CMT098 p.793: DS.READ byte path requires IP.TS")
 
 
+def check_insert(rows):
+    # VFIELD.MIC pp.446–447. A partial listing may have only the
+    # common sizes. Don't install a board store with holes in this path.
+    if 0x281 not in rows:
+        return
+    for address, target in ((0x281, 0x298), (0x299, 0x130), (0x29b, 0xff8),
+                            (0x29c, 0x3f9), (0x29d, 0x3f9)):
+        if address not in rows or rows[address][0][1] & 0x3fff != target:
+            raise ValueError(f"Missing or incorrect INSV path at {address:04X}")
+
+
 def check_console(rows):
     # CONSOL.MIC pp.159–160. CN.TRY.T tests B, then a blank line
     # falls through X, I and CR. The taken CR branch returns to CN.PROMPT.
@@ -85,6 +96,7 @@ def recover(lines, survey, board=False):
             raise ValueError(f"duplicate address {address:04X}")
     if board:
         check_console(rows)
+        check_insert(rows)
     for address, entries in sorted(rows.items()):
         print(f"@{address:04X} {entries[0][1]:020X}")
 

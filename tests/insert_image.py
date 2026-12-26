@@ -1,4 +1,4 @@
-"""Synthetic control paths for INSV (VFIELD.MIC pp.448–451)."""
+"""Synthetic control paths for INSV (VFIELD.MIC pp.446–449)."""
 
 
 def insert_program(u):
@@ -8,6 +8,12 @@ def insert_program(u):
     return {
         0x280: u(0x100, msrc=5, spw=3, data=54<<3, alp=0x3a6, but=6, push=1),
         0x281: u(0x298, msrc=18, data=54<<3, rot=45, alp=0x24, but=55, push=1),
+        # VF.INSV1 p.447. Zero width still evaluates the base. The
+        # two OS.VADD returns finish without touching the field.
+        0x299: u(0x130, but=6, push=1, alp=0x364, size=3),
+        0x29b: u(0xff8, alp=0x364, size=3),
+        **{a: u(0x3f9, but=4, rot=57, alp=0x3c0, size=3, data=54<<3)
+           for a in (0x29c, 0x29d)},
         # OS.VADD p.1109. Preserve the byte index in MTEMP0, then
         # call OS.BOA before the ordinary VA-to-MDR exit at 013E.
         0x13d: u(0x400, spw=3, rot=22, data=51<<3, alp=0x3e4, size=3, but=7, push=1),

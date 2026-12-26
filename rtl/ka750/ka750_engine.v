@@ -895,12 +895,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [3:0] port_lanes;
     assign memory_lanes = split_ref && data_write ?
                           (first_ref ? store_mask[3:0] : store_mask[7:4]) : port_lanes;
-    // CMT098 p.442. VSUB entries 17E8–17EA handle widths 1–31, 0 and 32.
-    // The fourth VSUB entry (17EB) raises reserved operand. INSV
-    // uses its own dispatch and still lacks zero and oversized widths.
-    wire missing_field_path = insert_field && !aligned_read && but_code == 6'h37 && flow_mask[0];
-    assign unsupported = !service_vector && (missing_field_path ||
-                         (unsupported_memory && !needs_split) || ((available || !stream_op) && !recognized));
+    // VFIELD.MIC pp.446–447 dispatches all INSV widths in the store.
+    assign unsupported = !service_vector && ((unsupported_memory && !needs_split) ||
+                         ((available || !stream_op) && !recognized));
     wire mapped = mme && !read_physical && !write_physical && (translate_second || pte_read || bus_op == 5'h10 || bus_op == 5'h18);
     // Share the synchronous TB lookup. In mapped mode request only
     // the XB word needed for the current decode. An issued CMI read
