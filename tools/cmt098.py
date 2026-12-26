@@ -40,6 +40,22 @@ def check_decimal(address, word):
         raise ValueError("CMT098 p.793: DS.READ byte path requires IP.TS")
 
 
+def check_queue_recovery(rows):
+    # IANDE.MIC scan 961, DECIMAL.MIC 758/643 and MISQUE.MIC 535.
+    # QU.RESV.FIX must clear the software lock with WRITE.UL before
+    # restoring the fault address and rolling back register effects.
+    if 0x3ac not in rows:
+        return
+    for address, target, bus in (
+        (0xfd3, 0x1297, 7), (0x1297, 0x1296, 7), (0x1296, 0x1052, 19),
+        (0x1052, 0x105b, 27), (0x105b, 0xbfd, 7), (0xbfd, 0x4f5a, 7),
+        (0xbff, 0xfe2, 7),
+    ):
+        word = rows.get(address, [(0, 0)])[0][1]
+        if (word & 0x7fff, word >> 20 & 31) != (target, bus):
+            raise ValueError(f"Missing or incorrect queue recovery path at {address:04X}")
+
+
 def check_stack_probe(rows):
     # PCALL.MIC scans 489, 498 and 503. The ACV branch decrements
     # STEP once and tests FLAG1. The precise failure must fault.
@@ -122,6 +138,7 @@ def recover(lines, survey, board=False):
         check_console(rows)
         check_insert(rows)
         check_stack_probe(rows)
+        check_queue_recovery(rows)
         check_float_index(rows)
     for address, entries in sorted(rows.items()):
         print(f"@{address:04X} {entries[0][1]:020X}")

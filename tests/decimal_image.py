@@ -242,6 +242,13 @@ def decimal_program(u):
         0x1295: u(0x2, alp=0x364, size=3, but=2),
         0xbf8: u(0x10f8, alp=0x364, size=3, but=13),
         0xbf9: u(0x1288, lit=1, msrc=6, rot=0x30, alp=0x120, size=3, data=15, but=0x28),
+        # IANDE.MIC scan 961, DECIMAL.MIC 758/643 and MISQUE.MIC 535.
+        # Reacquire the header, clear its busy bit and restore MM.TEMP3.
+        0xfd3: u(0x1297, 0x25, msrc=4, alp=0x24, size=3, data=0x1b0, misc=12),
+        0x1052: u(0x105b, 0x2e, msrc=1, lit=1, rot=48, alp=0x138, size=2, bus=27, data=1),
+        0x105b: u(0xbfd, msrc=6, spw=2, rot=22, alp=0x124, size=3, data=0x138),
+        0xbfd: u(0xf5a, msrc=30, spw=2, alp=0x364, size=3, but=46, push=1),
+        0xbff: u(0xfe2, alp=0x364, size=3),
         0x1297: u(0x1296, msrc=6, spw=3, rot=22, alp=0x3e4, size=3, data=0x138),
         0x1296: u(0x1052, alp=0x364, size=2, misc=28, bus=19),
         0x136b: u(0x136c, msrc=1, alp=0x26, size=3, data=0x20),

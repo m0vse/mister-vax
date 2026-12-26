@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 
-from tools.cmt098 import check_console, check_stack_probe, check_float_index, check_insert, parse, recover
+from tools.cmt098 import check_queue_recovery, check_console, check_stack_probe, check_float_index, check_insert, parse, recover
 
 
 class ListingTest(unittest.TestCase):
@@ -30,6 +30,22 @@ class ListingTest(unittest.TestCase):
                 recover([row], False, board=True)
                 with self.assertRaisesRegex(ValueError, expected):
                     recover([bad], False, board=True)
+
+    def test_queue_recovery(self):
+        rows = {0x3ac: [(0, 0)]}
+        for address, target in ((0xfd3, 0x1297), (0x1297, 0x1296), (0x1296, 0x1052),
+                                (0x1052, 0x105b), (0x105b, 0xbfd), (0xbfd, 0x4f5a),
+                                (0xbff, 0xfe2)):
+            bus = {0x1296: 19, 0x1052: 27}.get(address, 7)
+            rows[address] = [(0, target | bus << 20)]
+        check_queue_recovery(rows)
+        for address in rows.keys() - {0x3ac}:
+            damaged = rows.copy()
+            del damaged[address]
+            with self.assertRaisesRegex(ValueError, f"{address:04X}"):
+                check_queue_recovery(damaged)
+        with self.assertRaisesRegex(ValueError, "1052"):
+            check_queue_recovery(rows | {0x1052: [(0, 0x105b | 24 << 20)]})
 
     def test_stack_probe(self):
         for probe, entry in ((0xc23, 0xc4e), (0xc8a, 0xc5e)):

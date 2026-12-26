@@ -120,8 +120,34 @@ module interlock_tb;
             if(address!=='hff8 || locks!=0 || writes!=0) $fatal(1,"invalid queue side effect %h",op);
         end
     endtask
+    // Enter the FPD exception packer after a queue fault with the
+    // software lock set and no register side effects to roll back.
+    task recover_queue(input [31:0] link);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            ram[32]=link | 1;
+            ram[33]='h60;
+            cpu.scratch[4]=128;
+            cpu.scratch[1]=link | 1;
+            cpu.scratch[47]='h12345678;
+            cpu.fpd=1;
+            enter('hfd3);
+            for(n=0;n<80 && address!=='hfe2;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"queue recovery stalled at %h",address);
+                tick();
+            end
+            if(address!=='hfe2 || locks!=1 || held || writes!=1 || ram[32]!==link ||
+                ram[33]!=='h60 || cpu.fpd!==0 || cpu.scratch[47]!=='h12345678)
+                $fatal(1,"queue recovery %h locks %d writes %d header %h FPD %b fault %h",
+                       address,locks,writes,ram[32],cpu.fpd,cpu.scratch[47]);
+        end
+    endtask
     integer k;
     initial begin
+        recover_queue(0); recover_queue('h80); recover_queue('hffffffc0);
+        $display("PASS interlocked queue fault rollback and header unlock");
         for(k=0;k<=2;k=k+1) begin
             operation('h5e,k); operation('h5f,k);
             operation('h5e,k,1); operation('h5f,k,1);
