@@ -9,6 +9,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
+    input wire key_valid,
+    input wire [7:0] key_data,
+    output wire key_take,
     output wire tx, framing, overrun,
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
@@ -84,16 +87,27 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .rx_ready(port_rx_ready), .tx_data(port_tx_data), .tx_valid(port_tx_valid),
         .tx_ready(port_tx_ready), .start_break(tape_break));
     wire restarting = reset || cpu_reset;
-    wire rx_valid, rx_take;
-    wire [7:0] rx_data;
+    // Keep the selected character stable until the CPU takes it. Serial
+    // wins simultaneous arrivals. The other input stays queued.
+    wire serial_valid,rx_take;
+    wire [7:0] serial_data;
+    reg key_selected;
+    always @(posedge clk) begin
+        if(restarting || rx_take) key_selected<=0;
+        else if(!serial_valid && key_valid) key_selected<=1;
+    end
+    wire use_key=key_selected || (!serial_valid && key_valid);
+    wire rx_valid=serial_valid || key_valid;
+    wire [7:0] rx_data=use_key ? key_data : serial_data;
+    assign key_take=rx_take && use_key;
     wire [31:0] va, memory_address, memory_write_data, memory_read_data;
     wire [3:0] memory_lanes, caer;
     wire memory_read_lock, memory_write_unlock;
     wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm, prefetch, dma_owner;
     wire force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
-        .clk(clk), .reset(restarting), .rx(rx), .take(rx_take), .valid(rx_valid),
-        .data(rx_data), .overrun(overrun), .framing(framing));
+        .clk(clk), .reset(restarting), .rx(rx), .take(rx_take && !use_key), .valid(serial_valid),
+        .data(serial_data), .overrun(overrun), .framing(framing));
     wire [12:0] patch_lookup;
     wire [79:0] patch_slices;
     wire patch_redirect;

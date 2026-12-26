@@ -20,6 +20,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         else startup<={startup[2:0],RESET};
     wire reset=|startup;
     wire [127:0] status;
+    wire [10:0] ps2_key;
+    wire key_valid,key_take;
+    wire [7:0] key_data;
     wire [1:0] buttons;
     wire [2:0] mount,rd,wr,ack;
     wire readonly,buff_wr;
@@ -41,7 +44,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "R[0],CPU reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(3),.WIDE(0),.BLKSZ(2)) hps_io(
-        .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),
+        .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2_key),
         .ioctl_wait(1'b0),.status_menumask(16'b0),
         .img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
@@ -66,11 +69,14 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
     assign UART_TXD=tx;
+    keyboard local_input(.clk(clk),.reset(reset || cpu_reset),.osd(OSD_STATUS),
+        .key(ps2_key),.valid(key_valid),.data(key_data),.take(key_take));
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20)) machine(
         .clk(clk),.reset(reset),.cpu_reset(cpu_reset),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
+        .key_valid(key_valid),.key_data(key_data),.key_take(key_take),
         .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
         .disk_mount(mount[2:1]),.disk_readonly(readonly),.disk_size(size),
         .disk_rd(rd[2:1]),.disk_send(wr[2:1]),.disk_out(disk_byte),.disk_sector(disk_lba),

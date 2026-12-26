@@ -217,6 +217,8 @@ mister-test: build/synthetic.rows
 	python3 tools/split_store.py build/board-test/store.hex
 	python3 mister/font.py build/board-test/glyph.hex
 	python3 mister/panel.py build/board-test/panel.hex
+	iverilog -g2012 -s keyboard_tb -o build/board-test/keyboard mister/keyboard.sv tests/keyboard_tb.sv
+	cd build/board-test && vvp keyboard
 	iverilog -g2012 -s panel_tb -o build/board-test/panel mister/front_panel.sv tests/panel_tb.sv
 	cd build/board-test && vvp panel
 	iverilog -g2012 -s paper_tb -o build/board-test/paper mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v tests/paper_tb.sv
@@ -227,4 +229,4 @@ mister-test: build/synthetic.rows
 	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
 	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
 	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto && ./run-board +reboot
-	cd build/board-test && ./run-board +warm && ./run-board +rh && ./run-board +rb
+	cd build/board-test && ./run-board +keyboard && ./run-board +warm && ./run-board +rh && ./run-board +rb

@@ -10,6 +10,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
     inout wire [45:0] HPS_BUS,
     output wire [1:0] buttons,
     output reg [127:0] status=0,
+    output reg [10:0] ps2_key=0,
     output reg [2:0] img_mounted=0,
     output reg [63:0] img_size=0,
     output reg img_readonly=0,
@@ -25,6 +26,8 @@ module hps_io #(parameter CONF_STR="",VDNUM=3,WIDE=0,BLKSZ=2)(
     assign buttons=0;
     // Model the registered HPS status output. Do not drive an output port
     // hierarchically from the test coroutine.
+    reg [10:0] key_event=0;
+    always @(posedge clk_sys) ps2_key<=key_event;
     reg [127:0] requested=0;
     always @(posedge clk_sys) status<=requested;
     reg [7:0] tape[0:262143];
@@ -129,7 +132,7 @@ module mister_tb;
     reg [63:0] ram[0:262143];
     reg [63:0] expected[0:127];
     reg [17:0] last_read;
-    emu #(.VIDEO_BIT_CLOCKS(174)) dut(.CLK_50M(clk),.RESET(reset),.UART_RXD(rx),.UART_TXD(tx),
+    emu #(.VIDEO_BIT_CLOCKS(174)) dut(.CLK_50M(clk),.RESET(reset),.OSD_STATUS(1'b0),.UART_RXD(rx),.UART_TXD(tx),
         .DDRAM_BUSY(busy),.DDRAM_ADDR(addr),.DDRAM_BE(be),.DDRAM_BURSTCNT(burst),
         .DDRAM_DIN(data),.DDRAM_DOUT(ram[last_read]),.DDRAM_DOUT_READY(delay_count==1),
         .DDRAM_RD(rd),.DDRAM_WE(wr));
@@ -189,6 +192,14 @@ module mister_tb;
             n<=n+1;
         end
     end
+    task automatic local_key(input [8:0] code);
+        begin
+            dut.hps_io.key_event={~dut.hps_io.key_event[10],1'b1,code};
+            repeat(3) @(negedge clk);
+            dut.hps_io.key_event={~dut.hps_io.key_event[10],1'b0,code};
+            repeat(3) @(negedge clk);
+        end
+    endtask
     task automatic command(input string line, input integer extra);
         integer start;
         reg [7:0] ch;
@@ -267,7 +278,14 @@ module mister_tb;
         dut.hps_io.img_mounted=0;
         command("D/P 200 5507D0",5);
         command("S 200",21);
-        command("E/G 5",42);
+        if($test$plusargs("keyboard")) begin
+            // Type e/g 5, including a key-up after every character. DEC
+            // console firmware folds to upper case and echoes on TX.
+            local_key('h24); local_key('h4a); local_key('h34);
+            local_key('h29); local_key('h2e); local_key('h5a);
+            wait(n==N);
+            $display("PASS local keyboard E/G 5 after serial deposit and START");
+        end else command("E/G 5",42);
         if(n!=N || ram[64][31:0]!==32'h5507d0) $fatal(1,"console execution");
         $display("PASS MiSTer DDR stalls, three drives, paper prompt, serial deposit, START and R5 examine");
         begin
