@@ -33,6 +33,8 @@ module ka750_fp_arithmetic(
                 if(received==0) begin
                     first<=short_value;
                     first_hi<=0;
+                    launch<=to_int;
+                    converted<=convert;
                     if(order==3) second<=wbus;
                     received<=order==3 ? 3 : 2;
                 end else begin

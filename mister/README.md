@@ -460,8 +460,7 @@ The experimental CPU configuration enables `WITH_FP_ADD` for add,
 subtract and compare, `WITH_FP_DIV` for divide and `WITH_FP_MULF` for multiply.
 `WITH_FP_MULD` follows `WITH_FP_MULF` unless overridden. Together these
 select the FPA IRD paths for the 16 F/D arithmetic opcodes 40–47 and
-60–67 and the CMPF and CMPD opcodes 51 and 71 with register or
-register-deferred sources. WITH_FP_CVT adds the 16 conversion opcodes
+60–67 and the CMPF and CMPD opcodes 51 and 71. WITH_FP_CVT adds the 16 conversion opcodes
 48–4E, 56, 68–6E and 76, bringing the total to 34. See CMT098 scan
 pp. 400–404, 426–430, 1127–1131 and EK-KA750-TD-002 pp. 2-16–17.
 For double precision, OS.FIDRED supplies the first longword. A register
@@ -505,8 +504,13 @@ the low half from TEMP0 in TEMP1 for OS.DRED (pp. 1119–1121, 1127–1129).
 The CPU fallback also clears the FPA register marker FLAG0 before
 FLOAT.MIC uses it to select addition or subtraction. Both comparison
 opcodes and the eight three-operand F/D arithmetic instructions run through
-144 source-mode pairs each, including checks for which pairs use the
-accelerator. A separate bench compares 4,096 F/D multiply and divide
+169 source-mode pairs each. The two-operand arithmetic instructions
+also cover all 13 source modes against 11 writable destination modes.
+For each of the 16 conversion opcodes the bench checks the same 143
+pairs, including auto increment by operand size, pointer increment by
+four, indexed scaling, byte enables and the number of accelerator reads.
+The FI path waits for the destination at LOD.INC. The delayed XB test
+invalidates the next instruction byte at 04E4 before a CVTDx dispatch. A separate bench compares 4,096 F/D multiply and divide
 results against integer products and quotients with remainder. Faults
 suppress stores and redirect to the CPU routines for reserved operands,
 division by zero, overflow and enabled underflow. The full FPA trap

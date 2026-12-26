@@ -303,12 +303,107 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     // Both sources use the same floating read routines. Vary them
     // independently so a second read cannot silently overwrite the first.
+    // One operand at a time, so source and destination widths can
+    // differ. Deferred pointers always advance by one longword.
+    task automatic fp_operand(input integer side,mode,width,input [31:0] value,
+                              input [7:0] literal,inout integer at,output integer post);
+        integer offset;
+        reg [7:0] specifier;
+        begin
+            offset=64+8*side;
+            cpu.scratch[26+2*side]=value; cpu.scratch[27+2*side]=0;
+            ram[offset/4]=value; ram[offset/4+1]=0;
+            case(mode)
+                0: specifier=side ? 'h54 : 'h52;
+                1: specifier=literal;
+                2: specifier='h8f;
+                3: specifier=side ? 'h67 : 'h66;
+                4: specifier='haf;
+                5: specifier=side ? 'ha7 : 'ha6;
+                6: specifier=side ? 'h87 : 'h86;
+                7: specifier=side ? 'h77 : 'h76;
+                8: specifier='h9f;
+                9: specifier='hbf;
+                10: specifier=side ? 'hb7 : 'hb6;
+                11: specifier=side ? 'h97 : 'h96;
+                default: specifier=side ? 'h4b : 'h4a;
+            endcase
+            ram[32+side]=offset;
+            cpu.scratch[30+side]=mode==3 || mode==6 ? offset :
+                mode==7 ? offset+width :
+                mode==10 ? 124+4*side : mode==11 ? 128+4*side : offset-4;
+            if(mode==12) begin
+                cpu.scratch[34+side]=2;
+                cpu.scratch[30+side]=offset-2*width;
+            end
+            post=mode==7 ? offset : mode==6 ? offset+width :
+                mode==11 ? 132+4*side : cpu.scratch[30+side];
+            ram[at/4][8*(at%4)+:8]=specifier; at=at+1;
+            if(mode==12) begin
+                ram[at/4][8*(at%4)+:8]=side ? 'h67 : 'h66;
+                at=at+1;
+            end else if(mode==2) begin
+                for(integer j=0;j<width;j++) begin
+                    ram[at/4][8*(at%4)+:8]=value[7:0];
+                    value=value>>8;
+                    at=at+1;
+                end
+            end else if(mode==8) begin
+                ram[at/4][8*(at%4)+:8]=offset;
+                at=at+4;
+            end else if(mode==4 || mode==5 || mode==9 || mode==10) begin
+                ram[at/4][8*(at%4)+:8]=mode==4 ? offset-at-1 : mode==9 ? 128+4*side-at-1 : 4;
+                at=at+1;
+            end
+        end
+    endtask
+
+    task automatic conversion_modes(input [7:0] op,input integer src,dst);
+        integer at,src_width,dst_width,src_after,dst_after,reads,writes;
+        reg [31:0] expected;
+        bit from_int,to_int;
+        begin
+            from_int=op[4:2]==3;
+            to_int=op[4:2]==2;
+            src_width=from_int ? 1<<op[1:0] : op[5] ? 8 : 4;
+            dst_width=to_int ? (op[1] ? 4 : 1<<op[1:0]) :
+                      (from_int ? op[5] : !op[5]) ? 8 : 4;
+            expected=to_int ? 1 : 'h4080;
+            reset=1; tick(); reset=0;
+            for(at=0;at<8;at=at+1) ram[at]=0;
+            ram[0]='h44440000; ram[1]=op;
+            at=5; reads=0; writes=0;
+            fp_operand(0,src,src_width,from_int ? 1 : 'h4080,from_int ? 1 : 8,at,src_after);
+            fp_operand(1,dst,dst_width,0,0,at,dst_after);
+            cpu.scratch[29]='hfeed; ram[19]='hfeed;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(integer step=0;step<220 && address!=='h310;step++) begin
+                if(unsupported || !cpu.present || parity_error)
+                    $fatal(1,"CVT %h modes %d %d at %h",op,src,dst,address);
+                if(commit && cpu.fp_read) reads++;
+                if(memory_write && memory_ready) begin
+                    if(!dst || memory_address!==72+4*writes ||
+                       lanes!==(dst_width==1 ? 1 : dst_width==2 ? 3 : 15))
+                        $fatal(1,"CVT %h modes %d %d write %h lanes %h",op,src,dst,memory_address,lanes);
+                    writes++;
+                end
+                tick();
+            end
+            if(address!=='h310 || pc!==at+2 || cpu.nzvc!==0 ||
+               reads!=((dst_width==8 ? 2 : 1)+(!to_int && !from_int)) ||
+               writes!=(dst==0 ? 0 : dst_width==8 ? 2 : 1) ||
+               cpu.scratch[30]!==src_after || cpu.scratch[31]!==dst_after ||
+               (dst==0 ? cpu.scratch[28] : ram[18])!==expected ||
+               (dst==0 ? cpu.scratch[29] : ram[19])!==(dst_width==8 ? 0 : 'hfeed))
+                $fatal(1,"CVT %h modes %d %d PC %h at %h regs %h %h dst %h %h reads %d writes %d",
+                    op,src,dst,pc,address,cpu.scratch[30],cpu.scratch[31],cpu.scratch[28],ram[18],reads,writes);
+        end
+    endtask
+
     task floating_sources(input bit dbl,input integer left_mode,right_mode,input integer operation=-1,input bit modify=0);
         reg [31:0] answer, answer_hi;
-        integer at,side,mode,offset,answers,writes;
+        integer at,side,mode,answers,writes;
         integer after_reg[0:1];
-        reg [7:0] specifier;
-        reg [31:0] value;
         begin
             reset=1; tick(); reset=0;
             for(at=0;at<8;at=at+1) ram[at]=0;
@@ -322,49 +417,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             at=5;
             for(side=0;side<2;side=side+1) begin
                 mode=side ? right_mode : left_mode;
-                offset=64+8*side;
-                value=side ? 'h4100 : 'h4080;
-                cpu.scratch[26+2*side]=value; cpu.scratch[27+2*side]=0;
-                ram[offset/4]=value; ram[offset/4+1]=0;
-                case(mode)
-                    0: specifier=side ? 'h54 : 'h52;
-                    1: specifier=side ? 16 : 8;
-                    2: specifier='h8f;
-                    3: specifier=side ? 'h67 : 'h66;
-                    4: specifier='haf;
-                    5: specifier=side ? 'ha7 : 'ha6;
-                    6: specifier=side ? 'h87 : 'h86;
-                    7: specifier=side ? 'h77 : 'h76;
-                    8: specifier='h9f;
-                    9: specifier='hbf;
-                    10: specifier=side ? 'hb7 : 'hb6;
-                    11: specifier=side ? 'h97 : 'h96;
-                    default: specifier=side ? 'h4b : 'h4a;
-                endcase
-                ram[32+side]=offset;
-                cpu.scratch[30+side]=mode==3 || mode==6 ? offset :
-                    mode==7 ? offset+(dbl ? 8 : 4) :
-                    mode==10 ? 124+4*side : mode==11 ? 128+4*side : offset-4;
-                if(mode==12) begin
-                    cpu.scratch[34+side]=2;
-                    cpu.scratch[30+side]=offset-(dbl ? 16 : 8);
-                end
-                after_reg[side]=mode==7 ? offset : mode==6 ? offset+(dbl ? 8 : 4) :
-                    mode==11 ? 132+4*side : cpu.scratch[30+side];
-                ram[at/4][8*(at%4)+:8]=specifier; at=at+1;
-                if(mode==12) begin
-                    ram[at/4][8*(at%4)+:8]=side ? 'h67 : 'h66;
-                    at=at+1;
-                end else if(mode==2) begin
-                    ram[at/4][8*(at%4)+:8]=value[7:0]; at=at+1;
-                    ram[at/4][8*(at%4)+:8]=value[15:8]; at=at+(dbl ? 7 : 3);
-                end else if(mode==8) begin
-                    ram[at/4][8*(at%4)+:8]=offset;
-                    at=at+4;
-                end else if(mode==4 || mode==5 || mode==9 || mode==10) begin
-                    ram[at/4][8*(at%4)+:8]=mode==4 ? offset-at-1 : mode==9 ? 128+4*side-at-1 : 4;
-                    at=at+1;
-                end
+                fp_operand(side,mode,dbl ? 8 : 4,side ? 'h4100 : 'h4080,
+                           side ? 16 : 8,at,after_reg[side]);
             end
             // Carry nonzero low fraction bits through both D writes.
             answer_hi=0;
@@ -2804,7 +2858,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     // Use 1.0 in all source modes. The same high word represents
     // 1.0 in F and D, with a zero second longword for D.
     task fp_memory_source(input [7:0] op, input integer mode);
-        integer bytes,after_base;
+        integer bytes,after_base,reads;
         reg [31:0] result;
         begin
             reset=1; tick(); reset=0;
@@ -2839,11 +2893,15 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             endcase
             enter('h81e); tick(); enter('h817);
             cpu.nzvc=0;
+            reads=0;
             for(n=0;n<220 && address!=='h310;n=n+1) begin
+                if(commit && cpu.fp_read) reads=reads+1;
                 if(unsupported || !cpu.present || parity_error || memory_write)
                     $fatal(1,"float memory op %h mode %d at %h",op,mode,address);
                 tick();
             end
+            if(reads!=(FP_ARITH ? (op=='h56 ? 3 : op=='h76 ? 2 : op[4:2]==2 ? 1 : 0) : 0))
+                $fatal(1,"float memory op %h mode %d reads %d",op,mode,reads);
             if(address!=='h310 || pc!==bytes+2 || cpu.scratch[26]!==after_base ||
                cpu.scratch[28]!==result || cpu.nzvc!==(op[4:0]==18 ? 8 : 0) ||
                cpu.scratch[29]!==((op=='h70 || op=='h72 || op=='h56) ? 0 : 'hfeed))
@@ -2867,6 +2925,16 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     initial if(FP_ARITH) begin
         fp_memory_cases();
+        for(integer code='h68;code<='h6b;code++) begin
+            delayed_destination(code,0); delayed_destination(code,1);
+        end
+        for(integer src=0;src<13;src++)
+            for(integer dst=0;dst<13;dst++) if(dst!=1 && dst!=2)
+                for(integer code=0;code<8;code++) begin
+                    conversion_modes(code==7 ? 'h56 : 'h48+code,src,dst);
+                    conversion_modes(code==7 ? 'h76 : 'h68+code,src,dst);
+                end
+        $display("PASS 2288 FP750 conversion mode combinations");
         mixed_arithmetic();
         for(integer l=0;l<64;l++)
             for(integer pos=0;pos<3;pos++) short_double(l[5:0],pos);
