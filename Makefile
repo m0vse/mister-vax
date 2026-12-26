@@ -281,3 +281,4 @@ panel-preview:
 	python3 mister/panel.py build/preview/panel.hex
 	iverilog -g2012 -s panel_preview -o build/preview/panel_preview tests/panel_preview.sv mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v
 	cd build/preview && vvp panel_preview && vvp panel_preview +wide
+	python3 tools/panel_preview.py

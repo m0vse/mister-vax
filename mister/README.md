@@ -37,9 +37,12 @@ mount state and size without a filename. RDM remains absent.
 ## Display previews
 
 Run `make panel-preview` from the project root with Python 3 and Icarus
-Verilog. The files `build/preview/console80.ppm` and
+Verilog. Open `build/preview/panel.html` locally to try every boot device,
+action and key position independently, change pitch or show an empty,
+loaded or active TU58. This viewer combines strips from simulated frames.
+It does not send commands to the MiSTer. The files `build/preview/console80.ppm` and
 `build/preview/console132.ppm` contain complete 1024×768 RGB frames
-from the display RTL. The bench supplies sample text and lamp states.
+from the display RTL. PNG copies are generated alongside them. The bench supplies sample text and lamp states.
 The 80-column example shows A, Halt and Local. The 132-column example
 shows D, Restart then Boot and Remote Secure. Changing pitch on the
 MiSTer leaves the switches alone.

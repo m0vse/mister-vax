@@ -3,10 +3,13 @@ module panel_preview;
     reg clk=0, reset=1, wide;
     wire [23:0] rgb;
     wire de;
+    reg [2:0] setting;
+    reg mounted=1;
+    wire [1:0] selector=setting==4 ? 3 : setting[1:0];
     paper_console term(.clk(clk),.reset(reset),.wide(wide),.tx(1'b1),
-        .mounted(1'b1),.active(1'b1),.running(wide),.fault(1'b0),.cpu_reset(1'b0),
-        .action(wide ? 2'd3 : 2'd0),.key(wide ? 3'd4 : 3'd0),
-        .device(wide ? 2'd3 : 2'd0),.rgb(rgb),.de(de),.hs(),.vs());
+        .mounted(mounted),.active(mounted),.running(wide),.fault(1'b0),.cpu_reset(setting==2),
+        .action(selector),.key(setting),
+        .device(selector),.rgb(rgb),.de(de),.hs(),.vs());
     task tick;
         begin #1; clk=1; #1; clk=0; end
     endtask
@@ -17,6 +20,7 @@ module panel_preview;
     integer fd,i,pixels;
     initial begin
         wide=$test$plusargs("wide");
+        setting=wide ? 4 : 0;
         if(wide) fd=$fopen("console132.ppm","wb");
         else fd=$fopen("console80.ppm","wb");
         if(!fd) $fatal(1,"Cannot open frame");
@@ -47,6 +51,31 @@ module panel_preview;
         end
         $fclose(fd);
         if(pixels!=1024*768) $fatal(1,"Incomplete frame");
+        // Capture a strip for each key position and one empty drive.
+        // Reset the raster so that every strip starts at the same pixel.
+        if(!wide) begin
+            fd=$fopen("selectors.ppm","wb");
+            if(!fd) $fatal(1,"Cannot open selector strips");
+            $fwrite(fd,"P6\n1024 642\n255\n");
+            for(i=0;i<6;i=i+1) begin
+                setting=i==5 ? 0 : i;
+                mounted=i!=5;
+                reset=1;repeat(5) tick();reset=0;
+                term.panel.reset_hold=0;
+                repeat(2) tick();
+                pixels=0;
+                repeat(1248*107) begin
+                    tick();
+                    if(de) begin
+                        if($isunknown(rgb)) $fatal(1,"Unknown selector pixel");
+                        $fwrite(fd,"%c%c%c",rgb[23:16],rgb[15:8],rgb[7:0]);
+                        pixels=pixels+1;
+                    end
+                end
+                if(pixels!=1024*107) $fatal(1,"Incomplete strip");
+            end
+            $fclose(fd);
+        end
         $finish;
     end
 endmodule
