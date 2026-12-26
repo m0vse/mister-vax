@@ -1,15 +1,48 @@
-// Feed physical PROM pins and operand buses through FPA16-20 together.
+// Feed physical PROM pins and operand buses through FP750 together.
 module fp_control_tb;
-    reg clk=0, b_fall=0, m_clk_l_rise=0, d_clk_enable=0, mem_stall=0;
+    reg clk=0, b_fall=0, d_clk_enable=0, mem_stall=0;
     reg [3:0] cs_fpa=0;
     reg [7:0] xbuf=8'h41;
     reg mseq_init_l=0, ird1=0, utrap_l=1, m_clk_enable=1;
-    reg expor=0, exbus9=0, csbus63=0, fault=0, nsbus63=0;
+    reg expor=0, fault=0;
+    reg [9:0] exbus=0;
+    reg [7:0] csbus_hi=0, mier=0;
+    reg [63:0] nsbus=0;
+    reg [31:0] mbus_l=0;
+    reg [7:0] csbus_lo=0;
+    reg [5:0] cs_wctrl=0;
+    reg [2:0] wctrl_data=7;
+    reg [3:0] fcs_sticky_l=15;
+    reg sbrom_l=1;
+    wire [8:0] sticky_addr;
+    wire sticky_l, m_clk_l_rise;
+    wire [7:0] wctrl_addr;
+    wire wr_fpaena_l, ldpsl_l, rftc_l, fp_res_op_l;
+    wire [63:0] bbus;
+    wire wr_dis_dirty0_l, sext_l;
+    wire [4:0] nop_unpack;
+    wire [6:4] lit_frac_l;
+    wire [15:8] emod_frac_l;
+
+    reg ageb=0, sge64_l=1, csl64=0, fov=0;
+    reg [5:0] fqa_shift=0;
+    reg [3:0] pack_data=0, norm0=0, norm1=0;
+    wire [63:0] ppr;
+    wire bbus_oe, sll, fqa_en_and_ageb;
+    wire [8:0] pack_addr;
+    wire [10:0] norm_addr;
+    wire [7:0] lit_mbus_l, norm_count;
+    wire [5:0] shift_count;
+    wire [2:0] fqa_bsel, bleg;
+    wire [1:0] fqa_asel, aleg, amux;
+    wire [4:0] unpack;
+    wire fqa_oen, bz, shiftb, cs_left64;
+    wire lda_l, ldx_l, ldb_l, bmux, fex_cin_l, decrement_cin;
+
     reg done_next_l=1, fpa_z_l=1, clean_fov_l=1;
-    reg sync_phase1=1, latched_mbus15_l=1, sll=0;
-    reg [7:0] mbus_exp_l=0;
+    reg sync_phase1=1, latched_mbus15_l=1;
     reg [15:7] wbus=0;
-    reg fs=0, fda_gen_and_ageb=0, wr_dis_dirty0_l=1;
+    reg fs=0;
     reg [3:1] sign_data=0;
     reg [5:0] ird_l=63, opcode_data=6'h05;
     reg [7:0] butctrl=8'h48;
@@ -37,14 +70,26 @@ module fp_control_tb;
     reg [5:0] op[0:511],ird[0:255];
     reg [7:0] branches[0:31];
     reg [3:0] signs[0:255];
-    task fetch(input [8:0] want);
+    reg [3:0] pack_rom[0:511], norm_lo[0:2047], norm_hi[0:2047];
+    reg [2:0] wctrl_rom[0:255];
+    reg sticky_rom[0:511];
+    task settle_proms;
         begin
             #1;
             opcode_data=op[opcode_addr];
             ird_l=ird[ird_addr];
             butctrl=branches[butctrl_addr];
             sign_data=signs[sign_addr][3:1];
+            pack_data=pack_rom[pack_addr];
+            wctrl_data=wctrl_rom[wctrl_addr];
+            norm0=norm_lo[norm_addr]; norm1=norm_hi[norm_addr];
+            #1; sbrom_l=sticky_rom[sticky_addr];
             #1;
+        end
+    endtask
+    task fetch(input [8:0] want);
+        begin
+            settle_proms();
             if(store_addr!==want) $fatal(1,"ROM fetch %h expected %h",store_addr,want);
             store_data=rom[store_addr];
             tick();
@@ -52,17 +97,26 @@ module fp_control_tb;
     endtask
     integer i,j;
     initial begin
-        m_clk_l_rise=1; tick(); m_clk_l_rise=0;
+        tick();
         if($test$plusargs("prom")) begin
             $readmemh("fp_store.hex",rom);
             $readmemh("fp_opcode.hex",op);
             $readmemh("fp_ird.hex",ird);
             $readmemh("fp_butctrl.hex",branches);
             $readmemh("fp_sign.hex",signs);
+            $readmemh("fp_wctrl.hex",wctrl_rom);
+            $readmemh("fp_pack.hex",pack_rom);
+            $readmemh("fp_norm0.hex",norm_lo);
+            $readmemh("fp_norm1.hex",norm_hi);
+            $readmemh("fp_sticky.hex",sticky_rom);
+            cs_wctrl=6'h2a; csbus_hi=8'h5a;
             b_fall=1;
-            fetch(9'h03f);
-            mseq_init_l=1; #1; butctrl=branches[butctrl_addr]; #1;
+            repeat(2) fetch(9'h03f);
+            mseq_init_l=1; settle_proms();
             if(store_addr!==9'h120 || opcode!==5) $fatal(1,"initial word %h opcode %h addr %h ctrl %h",uword,opcode,store_addr,butctrl);
+            if({wr_fpaena_l,ldpsl_l,rftc_l}!==3'b101 || {bmux,unpack}!==6'b111001 ||
+               norm_count!==14 || shift_count!==10 || sticky_l!==1)
+                $fatal(1,"FPA PROMs %h %h %h %h %h",wctrl_data,pack_data,norm_count,shift_count,sticky_addr);
             ird1=1; fetch(9'h1d5);
             ird1=0; fetch(9'h100);
             fetch(9'h091);
@@ -70,10 +124,10 @@ module fp_control_tb;
             $display("PASS FP750 packed socket reads through INIT, IRD, sign and branch");
             $finish;
         end
-        b_fall=1; tick(); mseq_init_l=1;
+        b_fall=1; tick(); mseq_init_l=1; tick();
         // The MBUS latch precedes the sign register by one B edge.
         for(i=0;i<512;i=i+1) begin
-            latched_mbus15_l=!i[8]; mbus_exp_l=~i[7:0];
+            latched_mbus15_l=!i[8]; mbus_l[14:7]=~i[7:0];
             wbus={i[8],~i[7:0]};
             tick(); tick();
             if({signa,signx,signb}!=={3{i[8]}} || exa_eq_z!==(i[7:0]==0) ||
@@ -85,9 +139,13 @@ module fp_control_tb;
                          (i==256 || i==511 ? 0 : 4));
         end
         // Positive literal suppresses MBUS sign and exponent zero.
-        sll=1; mbus_exp_l=255; wbus=9'h101; tick(); tick();
+        store_data[54]=1; mbus_l[14:7]=255; wbus=9'h101;
+        cs_fpa=2; tick();
+        if(sll!==0) $fatal(1,"early literal");
+        tick(); tick(); tick();
         if({signa,signx,exa_eq_z,res_op}!==0) $fatal(1,"literal");
-        sll=0; sync_phase1=0; tick(); tick();
+        cs_fpa=0; tick();
+        sync_phase1=0; tick(); tick();
         if(exa_eq_z!==0 || signx!==1) $fatal(1,"phase hold");
         sync_phase1=1; tick(); tick();
         if(res_op!==1) $fatal(1,"negative zero");
@@ -100,7 +158,7 @@ module fp_control_tb;
         // E69 select 3 takes bus signs. Select 1 transfers saved X
         // into A, with separate load enables for the two registers.
         opcode_data=0; ird1=1; tick(); ird1=0;
-        csbus63=0; nsbus63=1; store_data[53:48]=6'h3c; tick(); tick();
+        csbus_hi[7]=0; nsbus[63]=1; store_data[53:48]=6'h3c; tick(); tick();
         if({signa,signb,signx}!==3'b011) $fatal(1,"bus signs");
         store_data[53:48]=6'h18; tick(); latched_mbus15_l=1; tick();
         if({signa,signb,signx}!==3'b111) $fatal(1,"X transfer");
@@ -112,9 +170,15 @@ module fp_control_tb;
             if(signa!==(fs ? j[2] : j[1]) || ffadif!==j[0] ||
                !sign_addr[7] || !wbus15_oe) $fatal(1,"sign PROM %d",j);
         end
-        wr_dis_dirty0_l=0; #1;
+        store_data[55]=1; tick();
         if(wbus15_oe!==0) $fatal(1,"WBUS conflict");
-        $display("PASS FPA16-20 operand signs, zero, reserved operands, PROM and branches");
+        nsbus=64'hfedcba98765432ff; mier=8'hfe;
+        store_data[24:23]=2'b10; tick();
+        store_data[24:23]=2'b01; tick();
+        if(ppr!==64'hfedcba98765432 * 254 || bbus_oe!==1 || bbus!==ppr) $fatal(1,"PPR");
+        nsbus=0; tick();
+        if(ppr===0) $fatal(1,"PPR hold");
+        $display("PASS FPA09-20 operand signs, zero, reserved operands, PROM and branches");
         $finish;
     end
 endmodule

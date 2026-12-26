@@ -7,7 +7,7 @@ module ka750_fp_sign(
     input wire [15:7] wbus,
     input wire [5:0] opcode, // physical E56 outputs
     input wire [5:0] sign_control, // E23 D5:0
-    input wire csbus63, nsbus63, fs, fda_gen_and_ageb, wr_dis_dirty0_l,
+    input wire csbus63, nsbus63, fs, fqa_en_and_ageb, wr_dis_dirty0_l,
     input wire [3:1] sign_data,
     output wire [7:0] sign_addr,
     output wire ffadif, wbus15_oe,
@@ -24,7 +24,7 @@ module ka750_fp_sign(
     wire wbus_zero = !(|wbus[14:7]) && !opcode[5];
 
     // E41/E46 and E69. D10 is open on sheet 16. Model its TTL input as high.
-    assign sign_addr = {sign_control[1], opcode[2:0], fda_gen_and_ageb, signa, signb, 1'b0};
+    assign sign_addr = {sign_control[1], opcode[2:0], fqa_en_and_ageb, signa, signb, 1'b0};
     assign ffadif = sign_data[1];
     wire sign_result = (fs && sign_data[3]) || (!fs && sign_data[2]);
     wire [3:0] a_inputs = {csbus63, mbus_sign, signx, sign_result};

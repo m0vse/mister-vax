@@ -222,36 +222,45 @@ verified an authenticated session or the physical board.
 ### FP750 development
 
 Run `make fp-test` for the standalone L0001 circuits from DEC MP01269,
-sheets FPA16–FPA20 (PDF pages 27–31). The tests drive synthetic PROM
-outputs. They exercise dispatch and branching, step and clock timing,
-operand signs, zero detection and reserved operands. E69 input D10
-appears open on FPA16 and is modelled as TTL high pending confirmation.
+sheets FPA01–05 and FPA09–21 (PDF pages 12–16 and 20–32).
+The tests use synthetic PROM contents. They check the seven 8×8
+multipliers and 64-bit partial product register, BBUS selection, short
+literals, dirty-zero correction, normalization and exponent routing,
+signs, reserved operands, dispatch, branching and clock timing.
+E69 D10 and E142 D03 appear open and are modelled as TTL high.
 
 `ka750_fp_control` accepts the ten 512×8 control ROMs as an 80-bit
 word in physical pin order. Byte zero is E15 and bit zero is D0.
-The other PROM inputs are E32 D5:0, E56 D5:0, E37 D7:0 and E41 D3:1.
-The caller supplies the B and M clock edges and synchronized phase.
-Diagnostic control-store disable and the remaining arithmetic datapath
-are outstanding. No original FP750 PROM data has been verified.
-The MiSTer still reports the accelerator absent.
+The caller supplies the B edge, M enable and synchronized phase.
+The 56×8 product uses one externally supplied MIER digit. Completing
+an operation still requires the multiplier register and fraction
+datapath. The DC641 exponent ALU, DC642 quick aligner and DC643
+condition-code logic remain at their pin boundaries. Diagnostic
+control-store disable is outstanding. No original FP750 PROM data
+has been verified. The MiSTer still reports the accelerator absent.
 
-For raw programmer reads of the fourteen control and sign PROMs, use
-`python3 tools/fp750_proms.py build/l0001-chips build/l0001`. Keep
-private files under `build/`. Name each file by socket (for example
+For raw programmer reads, use
+`python3 tools/fp750_proms.py --board build/l0001-chips build/l0001`.
+Omit `--board` for the original fourteen control and sign sockets only.
+Keep private files under `build/`. Name each file by socket (for example
 `E15.bin`), with one byte per address in ascending order and D0 at
 bit zero. Use physical levels, including active-low signals. The loader
-checks lengths and assembles five hex files. It cannot verify provenance
+checks lengths and writes ten hex files in board mode. It cannot verify provenance
 or detect a swapped chip of the same size.
 
-| Function | Sockets in order | DEC parts (MP01269 PDF p.10) | Bytes per socket |
+| Function | Sockets in order | DEC parts (MP01269 PDF pp.10–11) | Bytes per socket |
 | --- | --- | --- | --- |
 | Store bytes 0–9 | E15 E16 E17 E19 E20 E22 E23 E21 E18 E24 | 23-043D2-00 through 23-052D2-00 | 512 |
 | Opcode | E56 | 23-053D2-00 | 512 |
 | IRD | E32 | 23-074B1-00 | 256 |
 | Branch | E37 | 23-328A1-00 | 32 |
 | Sign | E41 | 23-626A2-00 | 256 |
+| WCTRL | E6 | 23-621A2-00 | 256 |
+| Exponent packing | E8 | 23-968A9-00 | 512 |
+| Shift and normalization | E61 E62 | 23-056F2-00 and 23-057F2-00 | 2048 |
+| Sticky bit | E143 | 23-971A9-00 | 512 |
 
 The packed-image test uses synthetic socket files to fetch INIT at
 03F, dispatch through E32, load a sign via E41, branch using E37 and
-check every byte of the destination control word. This covers the
-control subset only. Other L0001 PROMs are outside this loader.
+check every byte of the destination control word. It also checks the
+WCTRL, exponent, normalization and sticky-bit PROMs at selected addresses.

@@ -182,6 +182,12 @@ test: control_banks init transport fp-test
 .PHONY: fp-test
 fp-test:
 	mkdir -p build
+	iverilog -g2012 -s fp_bus_tb -o build/fp_bus rtl/ka750/ka750_fp_bus.v tests/fp_bus_tb.sv
+	vvp build/fp_bus
+	iverilog -g2012 -s fp_product_tb -o build/fp_product rtl/ka750/ka750_fp_product.v tests/fp_product_tb.sv
+	vvp build/fp_product
+	iverilog -g2012 -s fp_align_tb -o build/fp_align rtl/ka750/ka750_fp_align.v tests/fp_align_tb.sv
+	vvp build/fp_align
 	iverilog -g2012 -s fp_interface_tb -o build/fp_interface rtl/ka750/ka750_fp_interface.v tests/fp_interface_tb.sv
 	vvp build/fp_interface
 	iverilog -g2012 -s fp_clock_tb -o build/fp_clock rtl/ka750/ka750_fp_clock.v tests/fp_clock_tb.sv
@@ -191,7 +197,7 @@ fp-test:
 	iverilog -g2012 -s fp_control_tb -o build/fp_control rtl/ka750/ka750_fp*.v tests/fp_control_tb.sv
 	vvp build/fp_control
 	python3 tests/fp_prom_image.py build/fp-test/chips
-	python3 tools/fp750_proms.py build/fp-test/chips build/fp-test
+	python3 tools/fp750_proms.py --board build/fp-test/chips build/fp-test
 	cd build/fp-test && vvp ../fp_control +prom
 
 lint:
