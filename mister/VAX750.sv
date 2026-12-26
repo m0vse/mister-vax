@@ -55,6 +55,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "O[9:7],Key,Local,Secure,Off,Remote,Remote Secure;",
         "O[5:4],Power-on action,Halt,Boot,Restart then Halt,Restart then Boot;",
         "O[6],Console columns,80,132;",
+        "O[15:13],CPU speed,Max,1x,2x,3x,4x,5x;",
         "O[12:10],RAM on reset,2 MB,1 MB,4 MB,6 MB,8 MB,10 MB,12 MB,14 MB;",
         "R[0],CPU reset;"
     };
@@ -102,6 +103,24 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
             default: ram_mb<={1'b0,status[12:10],1'b0};
         endcase
     end
+    // Keep DDR, UART, TU58, interval timer and TODR on the 20 MHz
+    // clock. Only the CPU and FP750 use the fractional cycle enable.
+    // Zero preserves full speed for existing MiSTer configurations.
+    // Five enables per 32 clocks gives 320 ns per microcycle on
+    // average. Faster settings account for fixed DDR wait times.
+    reg [5:0] rate;
+    always @* case(status[15:13])
+        1: rate=5;
+        2: rate=10;
+        3: rate=16;
+        4: rate=22;
+        5: rate=29;
+        default: rate=32;
+    endcase
+    reg [5:0] pace;
+    always @(posedge clk)
+        if(reset || cpu_reset) pace<=0;
+        else pace<={1'b0,pace[4:0]}+rate;
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
     wire [31:0] pc;
@@ -141,7 +160,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
                    .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH),.WITH_DEUNA(DEUNA)) machine(
         .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_ready(in_ready),.in_data(in_data),
         .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),
-        .clk(clk),.reset(reset),.cpu_reset(cpu_reset),
+        .clk(clk),.reset(reset),.cpu_reset(cpu_reset),.cpu_advance(pace[5]),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
         .key_valid(key_valid),.key_data(key_data),.key_take(key_take),

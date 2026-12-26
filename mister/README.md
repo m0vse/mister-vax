@@ -18,6 +18,20 @@ glyph height, with 12- or 7-pixel character spacing. Both use the same
 host terminal width separately when needed. Both pitches retain the tractor
 feed holes, dashed margins and top and bottom tear lines.
 
+**F12 → CPU speed** changes speed while VMS runs. Choose 1x for an
+average 320 ns CPU microcycle, 2x through 5x for faster execution, or
+Max (default) for unrestricted execution. The FP750 follows the CPU.
+The time-of-day and interval clocks, UART, memory and devices continue
+at their normal rates. At the next launch you can also select a speed
+with `--speed 1` through `--speed 5` or `--speed max`.
+
+The multipliers are approximate. In the board simulation, 640 iterations
+of the same integer, D-floating and memory loop with FP750 enabled took
+220213, 110910, 72807, 54082, 43020 and 40320 board clocks respectively.
+That gives 5.46× at Max relative to 1x for this workload. Memory stalls
+and I/O change the ratio. To compare on hardware, run `@VUPS` at each
+speed from the same VMS session.
+
 F12 also selects boot device A–D, CPU reset and both panel switches.
 **RAM on reset** selects 1, 2 (default), 4, 6, 8, 10, 12 or 14 MiB.
 Shut down the guest before resetting. A menu change alone leaves the running
@@ -270,6 +284,7 @@ sh ka750-ssh.sh show --device C --action boot --key local --columns 132 \
 | `--action` | `halt`, `boot`, `restart-halt`, `restart-boot` |
 | `--key` | `local`, `secure`, `off`, `remote`, `remote-secure` |
 | `--columns` | `80`, `132` |
+| `--speed` | `1`, `2`, `3`, `4`, `5`, `max` |
 | `--ram` | `1`, `2`, `4`, `6`, `8`, `10`, `12`, `14` MiB |
 
 Omitted options leave Main's saved settings in effect. Main applies MGL

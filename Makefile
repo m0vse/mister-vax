@@ -296,12 +296,14 @@ mister-test: build/synthetic.rows dual-disk-test
 	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i%32 else 0x005507d00000+(0x4444,0x4442,0x4455,0x4353)[i//32]))' > build/board-test/dd.hex
 	$(call build_board,,run-board)
 	cd build/board-test && ./run-board && ./run-board +empty && ./run-board +ram14 && ./run-board +accs && ./run-board +flags && ./run-board +auto && ./run-board +reboot
+	cd build/board-test && ./run-board +stress
 	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +mba && ./run-board +warm && ./run-board +rh && ./run-board +rb
 	python3 tools/check_fp_store.py build/board-test/store.hex
 	$(call build_board,-DKA750_FP_ARITH=1 -DKA750_DEUNA=1,run-fp)
 	cd build/board-test && for slot in 0 1 2 3; do ./run-fp +named=$$slot || exit 1; done
 	cd build/board-test && ./run-fp +direct && ./run-fp +direct +dbboot && ./run-fp +auto +direct && ./run-fp +auto +direct +dbboot
 	cd build/board-test && ./run-fp +nettest && ./run-fp +accs && ./run-fp +fp && ./run-fp +flags && ./run-fp +mba
+	cd build/board-test && ./run-fp +stress
 
 .PHONY: panel-preview
 panel-preview:

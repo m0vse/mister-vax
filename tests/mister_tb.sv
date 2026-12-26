@@ -231,6 +231,7 @@ module mister_tb;
     // CVTDF R6,R8 / CVTFD R8,R8 / CVTRDL R8,R10 / CVTLD R10,R10 / HALT.
     // R2:R3 starts four D ulps above 1, R4:R5 is 2. The F instructions
     // must leave R7 intact. Check every accepted result, including R7.
+    wire stress_test=$test$plusargs("stress");
     wire fp_test=$test$plusargs("fp");
     // At 219 ADDD3 #1,#2,(R0)+ followed by SUBD2 #1,-(R0)
     // and ADDF3 #1,0(R0),R8. Read the modified D value as an
@@ -382,7 +383,10 @@ module mister_tb;
             if(autogen) phase_message<={phase_message[335:0],dut.terminal.raw};
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(net_test) begin
+            if(stress_test) begin
+                if(n<$bits(PROMPT)/8 && dut.terminal.raw!==PROMPT[8*($bits(PROMPT)/8-1-n)+:8])
+                    $fatal(1,"stress startup byte %d",n);
+            end else if(net_test) begin
                 if(trace_deuna) $write("%c",dut.terminal.raw);
             end else if(empty_test) begin
                 if(n>=EMPTY_LEN || dut.terminal.raw!==EMPTY_TEXT[8*(EMPTY_LEN-1-n)+:8])
@@ -439,6 +443,93 @@ module mister_tb;
                 while(n<start+i+1) @(negedge clk);
             end
             while(n<start+line.len()+extra) @(negedge clk);
+        end
+    endtask
+    // Exercise the same DEPOSIT / START / EXAMINE path as the board.
+    // No direct RAM initialization. Each iteration stores one value
+    // through R2 and immediately reads it back for the running XOR.
+    bit stress_running=0;
+    integer stress_stores=0, stress_reads=0;
+    reg [31:0] value=32'h12345678;
+    wire [31:0] sum=value*3+(4096-stress_stores);
+    wire [31:0] rotated={sum[26:0],sum[31:27]};
+    always @(posedge clk) if(stress_running) begin
+        if(dut.machine.cpu.fp_read && dut.machine.cpu.commit) stress_reads<=stress_reads+1;
+        if(dut.machine.memory_request && dut.machine.memory_write && dut.machine.memory_ready &&
+           dut.machine.memory_address==32'h300) begin
+            if(dut.machine.memory_lanes!==15 || dut.machine.memory_write_data!==rotated)
+                $fatal(1,"iteration %d DDR value %h expected %h",stress_stores,dut.machine.memory_write_data,rotated);
+            stress_stores<=stress_stores+1;
+            value<=rotated;
+        end
+    end
+    // Change the live OSD bits on the falling edge, with a VAX program
+    // still running. Count board clocks between equal amounts of work.
+    longint speed_start, last_tick=0, last_span=0, enables=0, start_enables;
+    always @(posedge clk) if(stress_running) begin
+        if(dut.machine.cpu_advance) enables<=enables+1;
+        if(dut.machine.cpu.usec) begin
+            if(last_tick && cycle-last_tick!=20)
+                $fatal(1,"timer period %d",cycle-last_tick);
+            last_tick<=cycle;
+        end
+        if(dut.reset || dut.cpu_reset) $fatal(1,"speed change reset the core");
+    end
+    integer speed_segment=0;
+    always @(negedge clk) if(stress_running && stress_stores==256+speed_segment*640) begin
+        if(speed_segment!=0) begin
+            longint span, error;
+            integer expected;
+            span=cycle-speed_start;
+            case(speed_segment)
+                1: expected=5;
+                2: expected=10;
+                3: expected=16;
+                4: expected=22;
+                5: expected=29;
+                default: expected=32;
+            endcase
+            error=32*(enables-start_enables)-span*expected;
+            if(error < -128 || error > 128 || (last_span && span>=last_span))
+                $fatal(1,"speed %d clocks %d error %d",speed_segment,span,error);
+            if(speed_segment==6) $display("Max used %0d clocks",span);
+            else $display("Speed %0dx used %0d clocks",speed_segment,span);
+            last_span=span;
+        end
+        start_enables=enables;
+        speed_start=cycle;
+        speed_segment=speed_segment+1;
+        dut.hps_io.requested[15:13]=speed_segment<6 ? speed_segment : 0;
+    end
+    task automatic stress_program;
+        begin
+            command("D/G 0 1000",5);
+            command("D/G 1 12345678",5);
+            command("D/G 2 300",5);
+            command("D/G 3 0",5);
+            command("D/G 4 0",5);
+            command("D/G 5 0",5);
+            // MULL2 #3,R1 / ADDL2 R0,R1 / ROTL #5,R1,R1
+            // MOVL R1,(R2) / XORL2 (R2),R3 / ADDD2 #1,R4
+            // SOBGTR R0,200 / HALT
+            command("D/P 200 C05103C4",5);
+            command("D/P 204 59C5150",5);
+            command("D/P 208 51D05151",5);
+            command("D/P 20C 5362CC62",5);
+            command("D/P 210 F5540860",5);
+            command("D/P 214 EA50",5);
+            stress_running=1;
+            command("S 200",21);
+            if(speed_segment!=7 || !last_tick || recent[135:0]!=={"00000217  06",CRLF,">>>"} || stress_stores!=4096 ||
+               stress_reads!=(dut.FP_ARITH ? 8192 : 0) || ram[96][31:0]!==32'ha79a0001)
+                $fatal(1,"stress stop %h writes %d reads %d memory %h",recent,stress_stores,stress_reads,ram[96]);
+            command("E/G 3",42);
+            if(recent[103:0]!=={"196DCCA4",CRLF,">>>"}) $fatal(1,"XOR checksum %h",recent);
+            command("E/G 4",42);
+            if(recent[103:0]!=={"00004680",CRLF,">>>"}) $fatal(1,"D accumulator %h",recent);
+            command("E/G 5",42);
+            if(recent[103:0]!=={"00000000",CRLF,">>>"}) $fatal(1,"D tail %h",recent);
+            $display("PASS 4096 integer, D-floating and DDR iterations with FP750=%b",dut.FP_ARITH);
         end
     endtask
 `ifdef KA750_DEUNA
@@ -774,6 +865,7 @@ module mister_tb;
             if(dut.machine.installed_bytes!==((setting==0 ? 2 : setting==1 ? 1 : setting*2)<<20))
                 $fatal(1,"RAM menu index %d",setting);
         end
+        if(stress_test || $test$plusargs("slow")) dut.hps_io.requested[15:13]=1;
         if(large_memory) dut.hps_io.requested[12:10]=7;
         else if(medium_memory) dut.hps_io.requested[12:10]=4;
         repeat(3) @(negedge clk);
@@ -805,6 +897,10 @@ module mister_tb;
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
+        if(stress_test) begin
+            stress_program();
+            $finish;
+        end
         if(net_test) begin
 `ifdef KA750_DEUNA
             network_test();

@@ -11,7 +11,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire [7:0] in_data,
     output wire in_ready, out_valid, out_last, net_enabled,
     output wire [7:0] out_data,
-    input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
+    input wire clk, reset, cpu_reset, cpu_advance, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
     input wire key_valid,
@@ -152,7 +152,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                    .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
                    .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
-        .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
+        .clk(clk), .reset(restarting), .advance(cpu_advance), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
         .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
         .rx_valid(rx_valid), .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(),

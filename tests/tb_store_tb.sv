@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module tb_store_tb;
-    reg clk=0, lookup=0, writing=0;
+    reg clk=0, advance=1, lookup=0, writing=0;
     reg [31:0] va;
     reg [1:0] update;
     reg [23:0] rotated;
@@ -12,7 +12,7 @@ module tb_store_tb;
     wire [22:1] requests;
     wire [4:0] winner;
     wire inhibit;
-    ka750_tb_store store(clk,lookup,1'b0,2'b0,va,update,rotated,ready,hits,pa,prot,dirty,tag_fault,data_fault);
+    ka750_tb_store store(clk,advance,lookup,1'b0,2'b0,va,update,rotated,ready,hits,pa,prot,dirty,tag_fault,data_fault);
     ka750_trap_requests decode(ready,writing,1'b1,dirty,hits,
         |tag_fault || |data_fault,1'b0,1'b0,1'b0,3'd0,1'b0,
         2'd0,2'd0,2'd0,2'd0,2'd0,2'd0,miss,requests);
@@ -51,6 +51,15 @@ module tb_store_tb;
             probe({i[7],15'd0,i[6:0],9'h1ff},1,1,0);
             if(pa!=={7'd0,i[7:0],9'h1ff} || prot!==6 || !dirty) $fatal(1,"row %d",i);
         end
+        // At 1x the next CPU enable can be seven board clocks away.
+        advance=0; lookup=0; va=0;
+        repeat(6) begin
+            tick();
+            if(!ready || hits!==1 || pa!==24'h01ffff)
+                $fatal(1,"lost translation while CPU paused");
+        end
+        advance=1; tick();
+        if(ready || hits!==0) $fatal(1,"translation was not retired");
         // VMS 4.6 queue at 80002070 and PFN link at 80142070 share row 90.
         fill('h80002070,'hf0000d25,1);
         fill('h80012070,'hf0000d25,2);

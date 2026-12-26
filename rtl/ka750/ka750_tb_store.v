@@ -2,7 +2,7 @@
 // The caller supplies the rotated PTE and selects the group(s) for a write.
 // Initialize through the write port, just as the console must do at power-up.
 module ka750_tb_store(
-    input clk, lookup, force_parity,
+    input clk, advance, lookup, force_parity,
     input [1:0] disabled,
     input [31:0] address,
     input [1:0] update,
@@ -30,7 +30,8 @@ module ka750_tb_store(
     reg [8:0] offset;
     wire [22:0] fields [0:1];
     always @(posedge clk) begin
-        ready <= lookup && update==0;
+        // Keep the registered reply until the CPU can consume it.
+        if (advance || |update) ready <= lookup && update==0;
         if (lookup) begin
             query_tag <= address[30:16];
             offset <= address[8:0];

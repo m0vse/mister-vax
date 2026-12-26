@@ -972,7 +972,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fetch_miss = fetch_result && !hit;
     wire fetch_denied = fetch_result && hit && !allowed;
     wire fetch_ok = fetch_result && hit && allowed && !fetch_bad;
-    ka750_tb_store translations(.clk(clk), .lookup(run && !parity_error &&
+    ka750_tb_store translations(.clk(clk), .advance(advance || reset || external_enable), .lookup(run && !parity_error &&
         ((lookup_data && !commit && !trap) || (fetch_needed && !tb_ready))),
         .force_parity(tb_write && word[75:71] == 5'h1e), .disabled(tbgdr[1:0]),
         .address(clear_tb ? tb_address : fetch_needed ? candidate : va), .update(update),
