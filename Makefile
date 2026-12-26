@@ -129,9 +129,7 @@ transport:
 	iverilog -g2012 -s transport_tb -o build/transport rtl/ka750/*.v tests/transport_tb.sv
 	vvp build/transport
 
-test: control_banks init transport
-	iverilog -g2012 -s fp_interface_tb -o build/fp_interface rtl/ka750/ka750_fp_interface.v tests/fp_interface_tb.sv
-	vvp build/fp_interface
+test: control_banks init transport fp-test
 	iverilog -g2012 -s tx_holding_tb -o build/tx_hold tests/tx_holding_tb.sv rtl/ka750/ka750_console.v rtl/ka750/ka750_receiver.v
 	vvp build/tx_hold
 	iverilog -g2012 -s opcode_tb -o build/opcode rtl/ka750/*.v tests/opcode_tb.sv
@@ -181,7 +179,20 @@ test: control_banks init transport
 	iverilog -g2012 -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
 	vvp build/control
 
+.PHONY: fp-test
+fp-test:
+	mkdir -p build
+	iverilog -g2012 -s fp_interface_tb -o build/fp_interface rtl/ka750/ka750_fp_interface.v tests/fp_interface_tb.sv
+	vvp build/fp_interface
+	iverilog -g2012 -s fp_clock_tb -o build/fp_clock rtl/ka750/ka750_fp_clock.v tests/fp_clock_tb.sv
+	vvp build/fp_clock
+	iverilog -g2012 -s fp_sequencer_tb -o build/fp_seq rtl/ka750/ka750_fp*.v tests/fp_sequencer_tb.sv
+	vvp build/fp_seq
+	iverilog -g2012 -s fp_control_tb -o build/fp_control rtl/ka750/ka750_fp*.v tests/fp_control_tb.sv
+	vvp build/fp_control
+
 lint:
+	verilator --lint-only --top-module ka750_fp_control rtl/ka750/ka750_fp*.v
 	verilator --lint-only --top-module ka750_fp_interface rtl/ka750/ka750_fp_interface.v
 	verilator --lint-only --top-module ka750_ubi_map rtl/ka750/ka750_ubi_map.v
 	verilator --lint-only --top-module ka750_system rtl/ka750/*.v
@@ -203,7 +214,7 @@ lint:
 synth:
 	mkdir -p build
 	python3 -B tools/dense_store.py build/dense.hex
-	@set -e; for top in ka750_fp_interface ka750_tok ka750_toy ka750_disk ka750_mscp ka750_uda_port ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
+	@set -e; for top in ka750_fp_control ka750_fp_interface ka750_tok ka750_toy ka750_disk ka750_mscp ka750_uda_port ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done

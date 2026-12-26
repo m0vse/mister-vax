@@ -219,7 +219,18 @@ keyboard Return reached `Username:`. The keyboard run recorded 19
 sector writes and 12 readbacks from the temporary overlay. Neither run
 verified an authenticated session or the physical board.
 
-The standalone FP750 interface test covers the register, order decoder,
-start gating and opcode ROM address wiring on DEC MP01269 sheet FPA17.
-The opcode PROM contents and accelerator datapath remain outstanding.
-The board continues to operate with the accelerator absent.
+### FP750 development
+
+Run `make fp-test` for the standalone L0001 circuits from DEC MP01269,
+sheets FPA16–FPA20 (PDF pages 27–31). The tests drive synthetic PROM
+outputs. They exercise dispatch and branching, step and clock timing,
+operand signs, zero detection and reserved operands. E69 input D10
+appears open on FPA16 and is modelled as TTL high pending confirmation.
+
+`ka750_fp_control` accepts the ten 512×8 control ROMs as an 80-bit
+word in physical pin order. Byte zero is E15 and bit zero is D0.
+The other PROM inputs are E32 D5:0, E36 D5:0, E37 D7:0 and E41 D3:1.
+The caller supplies the B and M clock edges and synchronized phase.
+Diagnostic control-store disable and the remaining arithmetic datapath
+are outstanding. No original FP750 PROM data has been verified.
+The MiSTer still reports the accelerator absent.
