@@ -12,7 +12,7 @@ esac
 games=$root/games/VAX750
 usage() {
     cat <<EOF
-$0 console
+$0 console [--paste]
 $0 start|show [options] [cartridge|- [DUA0|- [DUA1|- [DBA0|-]]]]
   DUA1 accepts a read-only .iso or a disk image.
   --device A|B|C|D
@@ -24,7 +24,13 @@ EOF
 }
 invalid() { usage >&2; exit 2; }
 case "${1:-}" in
-    console) exec picocom -b 115200 --flow n /dev/ttyS1 ;;
+    console)
+        case "$#:${2:-}" in
+            1:) exec picocom -b 115200 --flow n /dev/ttyS1 ;;
+            2:--paste) exec python3 -I "$(dirname "$0")/ka750-paste.py" ;;
+            *) invalid ;;
+        esac ;;
+
     start|show) ;;
     -h|--help) usage; exit ;;
     *) invalid ;;

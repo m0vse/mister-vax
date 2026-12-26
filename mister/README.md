@@ -281,6 +281,20 @@ boot choose `--key local --action halt` and enter `B DUA0` once the images
 have loaded. These options need a Main build with MGL option and reset
 support. The launcher does not edit the saved configuration file.
 
+For multiline VMS pastes, install `ka750-paste.py` alongside the launcher.
+Exit picocom with Ctrl-A then Ctrl-X and reconnect from MiSTer Linux
+using `sh /media/fat/Scripts/ka750-ssh.sh console --paste`. This uses
+Python 3 and the same 115200 baud UART. It waits 10 ms between bytes
+and 100 ms after Return, honors incoming XON/XOFF, and converts LF
+or CRLF to a single Return. Normal `console` still runs picocom.
+
+At the VMS prompt type `CREATE VUPS.COM` and press Return. Paste just
+the file contents, including the leading dollar signs on DCL lines.
+Wait for the last line to echo, then press Ctrl-Z on a new line.
+Use `TYPE VUPS.COM` to check the newest version before running it.
+Ctrl-C or Ctrl-Y drops pending paste input and sends that control
+character. Ctrl-A then Ctrl-X leaves the paced console.
+
 Press Ctrl-A followed by Ctrl-X to exit picocom. If the console prompt
 has already gone by and the CPU is halted, enter `E/G 0` and press Return
 to examine R0 and see a fresh `>>>`. The board build checks the empty
