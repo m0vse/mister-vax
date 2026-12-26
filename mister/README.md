@@ -221,6 +221,22 @@ banner and the beginning of the date prompt after 661 DUA0 reads.
 This verifies the bootstrap on the installation media. Interactive
 installation and a login from the installed disk are separate tests.
 
+For a private two-drive check, use the restored REQUIRED image on DUA0
+and the distribution kit on DUA1. Both must be raw RD54 images.
+
+```sh
+(cd "$dir" && ../board-test/run-board +dd +direct +tape="$CON03" +disk="$REQUIRED" +kit="$VAXVMS047A")
+```
+
+The test issues `B DUA0`, answers both time prompts, selects DUA1 and
+declines the cluster options. It requires at least 128 kit sector reads
+after selection and 64 system disk writes after the cluster questions.
+The simulation keeps DUA0 changes in memory and write-protects DUA1.
+It stops before account setup. This checks the start of the transfer,
+not a completed installation. CI uses `make dual-disk-test` with synthetic
+images to check the last sector on both drives, write protection and
+readback through the same HPS model without DEC media.
+
 ## Installing on a separate system disk
 
 Use writable copies of the two RD54 images. DUA0 must already contain

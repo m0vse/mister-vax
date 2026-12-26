@@ -252,8 +252,11 @@ define build_board
 endef
 
 # Use the same emu ports as the board project. No DEC media in CI.
-.PHONY: mister-test
-mister-test: build/synthetic.rows
+.PHONY: dual-disk-test mister-test
+dual-disk-test:
+	python3 tests/dual_disk.py
+
+mister-test: build/synthetic.rows dual-disk-test
 	sh tests/launcher.sh
 	mkdir -p build/board-test
 	python3 -B tests/boot_gap.py > build/board-test/gap.rows

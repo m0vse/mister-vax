@@ -43,7 +43,14 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
         $fclose(fd);
         loaded=1;
     end
-    integer disk=0,reads=0;
+    integer disk=0,reads=0,kit=0,kit_reads=0;
+    reg kit_active=0;
+    string kit_path;
+    initial if($value$plusargs("kit=%s",kit_path)) begin
+        kit=$fopen(kit_path,"rb");
+        if(!kit || $fseek(kit,0,2)!=0 || $ftell(kit)!=159334400)
+            $fatal(1,"expected raw RD54 distribution kit for DUA1");
+    end
     reg [7:0] sector[0:511];
     reg disk_active=0;
     // The installed-system regression may modify the guest filesystem.
@@ -53,7 +60,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
     reg receiving=0, sample_byte=0;
     reg [31:0] write_lba;
     integer writes=0, readbacks=0;
-    wire installed=$test$plusargs("login");
+    wire writable=$test$plusargs("login") || kit!=0;
     wire dbboot=$test$plusargs("dbboot");
     wire [1:0] unit_no=dbboot ? 3 : 1;
     wire [31:0] blocks=dbboot ? 340670 : 311200;
@@ -64,7 +71,9 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
             $fatal(1,"expected raw RP06 for DB or RD54 for DU");
     end
     wire mba_test=$test$plusargs("mba");
-    assign sd_ack={(mba_test && sending) || (dbboot && disk_active),1'b0,!dbboot && disk_active,!mba_test && sending && !disk_active};
+    assign sd_ack={(mba_test && sending) || (dbboot && disk_active),
+                   kit_active, !dbboot && disk_active && !kit_active,
+                   !mba_test && sending && !disk_active};
     assign sd_buff_wr=sending && !receiving;
     // MOVL #9,R5 followed by HALT at the beginning of DBA0 sector 0.
     assign sd_buff_dout=mba_test ? (offset==0 ? 8'hd0 : offset==1 ? 8'h09 :
@@ -88,11 +97,13 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
             if(sd_lba[3]!=0 || sd_blk_cnt[3]!=0 || sectors!=0) $fatal(1,"DBA0 sector");
             sending<=1; sectors<=sectors+1;
         end
-    end else if(loaded) begin
+    end else if(loaded || kit!=0) begin
         if(sd_wr[dbboot ? 1 : 3] || sd_rd[dbboot ? 1 : 3])
             $fatal(1,"unexpected disk controller");
-        if(sd_wr[0] || sd_wr[2] || sd_rd[2] || (sd_wr[unit_no] && !installed))
+        if(sd_wr[0] || sd_wr[2] || (sd_rd[2] && !kit) || (sd_wr[unit_no] && !writable))
             $fatal(1,"unexpected write or DUA1 request");
+        if(sd_rd[2] && (sd_rd[unit_no] || sd_wr[unit_no]))
+            $fatal(1,"simultaneous MSCP transfers");
         if(receiving) begin
             // The core has a registered RAM port. Sample on the second
             // clock at each address and drop ACK after all 512 bytes.
@@ -109,13 +120,21 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
             end
         end else if(sending) begin
             offset<=offset+1'd1;
-            if(&offset) begin sending<=0;disk_active<=0;end
+            if(&offset) begin sending<=0;disk_active<=0;kit_active<=0;end
         end else if(sd_wr[unit_no]) begin
             if(!disk || sd_lba[unit_no]>=blocks || sd_blk_cnt[unit_no]!=0 || |sd_rd)
                 $fatal(1,"invalid disk write LBN %h",sd_lba[unit_no]);
             write_lba<=sd_lba[unit_no];
             receiving<=1;
             disk_active<=1;
+        end else if(sd_rd[2]) begin
+            if(sd_lba[2]>=311200 || sd_blk_cnt[2]!=0 ||
+               $fseek(kit,sd_lba[2]*512,0)!=0 || $fread(sector,kit)!=512)
+                $fatal(1,"invalid kit read LBN %h",sd_lba[2]);
+            kit_reads<=kit_reads+1;
+            sending<=1;
+            disk_active<=1;
+            kit_active<=1;
         end else if(sd_rd[unit_no]) begin
             if(!disk || sd_lba[unit_no]>=blocks || sd_blk_cnt[unit_no]!=0)
                 $fatal(1,"invalid disk read LBN %h",sd_lba[unit_no]);
@@ -144,6 +163,7 @@ module mister_tb;
     longint cycle=0;
     integer beats=0,delay_count=0,n=0;
     wire login=$test$plusargs("login");
+    wire installing=$test$plusargs("kit=");
     wire busy=cycle%7<3;
     wire [28:0] addr;
     wire [7:0] be,burst;
@@ -249,7 +269,7 @@ module mister_tb;
     reg [100:0] previous;
     always @(posedge clk) begin
         cycle<=cycle+1;
-        if(cycle>(login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>(installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -326,8 +346,46 @@ module mister_tb;
             while(n<start+line.len()+extra) @(negedge clk);
         end
     endtask
+    // VMS046 REQUIRED and the RD54 kit. Stop before account setup.
+    // The kit remains write protected and DUA0 writes use the overlay.
+    task automatic install_kit;
+        integer initial_reads,initial_writes;
+        begin
+            wait(recent[63:0]=="HH:MM)  ");
+            $fflush();
+            repeat(30000) @(negedge clk);
+            command("25-DEC-1989 12:00",1);
+            wait(recent[71:0]==" HH:MM): ");
+            $fflush();
+            repeat(30000) @(negedge clk);
+            command("25-DEC-1989 12:01",1);
+            wait(recent[95:0]=="kit (DDCU): ");
+            $fflush();
+            repeat(30000) @(negedge clk);
+            initial_reads=dut.hps_io.kit_reads;
+            command("DUA1:",1);
+            wait(recent[143:0]=="system disks [N]? ");
+            $fflush();
+            repeat(30000) @(negedge clk);
+            command("N",1);
+            wait(recent[135:0]=="system disk [N]? ");
+            $fflush();
+            repeat(30000) @(negedge clk);
+            command("N",1);
+            wait(dut.hps_io.kit_reads>initial_reads);
+            initial_writes=dut.hps_io.writes;
+            wait(dut.hps_io.kit_reads>=initial_reads+128 && dut.hps_io.writes>=initial_writes+64);
+            $display("PASS installer DUA1 reads %d and DUA0 writes %d after kit selection",
+                dut.hps_io.kit_reads-initial_reads,dut.hps_io.writes-initial_writes);
+        end
+    endtask
     initial begin
         @(negedge clk);
+        if(installing && (login || accs_test || fp_test || dut.hps_io.mba_test ||
+                          $test$plusargs("warm") || $test$plusargs("rh") || $test$plusargs("rb") ||
+                          dut.hps_io.dbboot || !dut.hps_io.kit || !dut.hps_io.disk ||
+                          !$test$plusargs("dd") || !dut.hps_io.loaded || flags))
+            $fatal(1,"kit requires a standalone +dd +tape +disk DU boot");
         if(direct && (flags || reboot || ($test$plusargs("dd") && (!dut.hps_io.loaded || !dut.hps_io.disk))))
             $fatal(1,"direct boot needs unflagged B or auto and both images for +dd");
         if(login && (!$test$plusargs("dd") || !dut.hps_io.loaded || !dut.hps_io.disk || (flags && !dut.hps_io.dbboot)))
@@ -550,7 +608,9 @@ module mister_tb;
                     wait(recent=="PLEASE ENTER DATE AN");
                     if(!banner || dut.hps_io.reads==0 || (direct && dut.hps_io.sectors!=69)) $fatal(1,"missing disk bootstrap");
                     $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.reads, dut.hps_io.dbboot ? "DBA0" : "DUA0");
-                    if(login) begin
+                    if(installing) begin
+                        install_kit();
+                    end else if(login) begin
                         wait(recent[63:0]=="HH:MM)  ");
                         repeat(30000) @(negedge clk);
                         command("25-DEC-1989 12:20",1);
