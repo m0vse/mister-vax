@@ -1,0 +1,547 @@
+# Experimental MiSTer target
+
+This target runs the independent KA750 CPU. Keep a known working core
+for RDM diagnostics. This target starts with the HALT action, 2 MiB
+of RAM and a 20 MHz system clock. The 1024×768 display mirrors the
+CPU UART. Its 60 MHz pixel clock is exactly three times the system
+clock. A 1248 × 802 total raster gives 59.95 Hz with custom blanking.
+For direct VGA output, monitor support for this timing may vary. Use a local MiSTer keyboard or the HPS UART at 115200 baud, 8N1.
+The keyboard sends US ASCII with both Shift and Control keys, Caps Lock,
+Tab, Escape, Return, numeric keypad and DEC rubout (Backspace/Delete).
+DEC software supplies echo. Menu keystrokes are suppressed. Arrow keys
+and function keys do not send escape sequences on the paper console.
+The front panel stays above 25 lines of paper. F12 → Console columns
+selects 80 (default) or 132. Both show full lines at the same 21-pixel
+glyph height, with 12- or 7-pixel character spacing. Both use the same
+5×7 ASCII artwork. Switching pitch preserves the paper, hiding columns
+81–132 in 80-column mode. This changes the local display only. Set the
+host terminal width separately when needed. Both pitches retain the tractor
+feed holes, dashed margins and top and bottom tear lines.
+
+F12 also selects boot device A–D, CPU reset and both panel switches.
+
+* **Action** selects Halt, Boot, Restart then Halt or Restart then Boot.
+  The restart settings search for a restart parameter block before falling
+  back to the selected action. See EK-KA750-TD-002 p.108 and INIT.MIC.
+* **Key** selects Local, Secure, Off, Remote or Remote Secure. Off holds
+  the CPU in reset and preserves media. Both secure positions inhibit
+  INIT (EK-KA750-TD-002 p.67). Remote uses the existing UART and Remote
+  Secure also locks the panel. The four modem legends remain dark.
+
+RUN shows
+instruction dispatch. ERROR shows missing control store, parity or
+unsupported execution. The red TU58 lamp follows transport activity.
+The slot shows a generic TU58 label because the image interface supplies
+mount state and size without a filename. RDM remains absent.
+
+## Display previews
+
+Run `make panel-preview` from the project root with Python 3 and Icarus
+Verilog. Open `build/preview/panel.html` locally to try every boot device,
+action and key position independently, change pitch or show an empty,
+loaded or active TU58. This viewer combines strips from simulated frames.
+It does not send commands to the MiSTer. The files `build/preview/console80.ppm` and
+`build/preview/console132.ppm` contain complete 1024×768 RGB frames
+from the display RTL. PNG copies are generated alongside them. The bench supplies sample text and lamp states.
+The 80-column example shows A, Halt and Local. The 132-column example
+shows D, Restart then Boot and Remote Secure. Changing pitch on the
+MiSTer leaves the switches alone.
+
+## Build and test
+
+Use Quartus 17.0.2 for Cyclone V. From the project root, clone the
+MiSTer template once. The preparation script extracts revision
+`d6324f239f43d3b357ddcd82326e10533e32af6e` and retains its licence.
+
+```sh
+git clone https://github.com/MiSTer-devel/Template_MiSTer.git build/template
+make mister-test
+python3 -B tests/boot_gap.py > build/boot-gap.rows
+cat "$CONTROL_ROWS" build/boot-gap.rows > build/board.rows
+dir=$(sh mister/prepare.sh build/template build/board.rows "$DD_ROM")
+(cd "$dir" && ../board-test/run-board +dd)
+(cd "$dir" && quartus_sh --flow compile VAX750)
+```
+
+The first test uses synthetic control words and a generated pattern for
+the boot ROM. It drives the board wrapper with a model of HPS image
+mounts, stalled DDR and a serial input. It checks the initial prompt,
+cartridge ejection, a physical deposit, START and R5 after HALT.
+Separate runs issue B, B/800, a reset with the Boot action and a software
+reboot via TXDB function 0F02. All check 256 ordered ROM reads,
+the full destination in DDR, 496 UNIBUS mappings, SP, R5 and execution
+of a synthetic MOVL followed by HALT. Three more runs check a restart
+block at zero with entry PC 400 and SP 200, then both fallback paths
+after machine checks above 2 MiB. The pixel test transmits full lines at
+both pitches and checks glyph height, feed holes, perforations and scroll.
+
+The last three commands require private firmware inputs. Set
+`CONTROL_ROWS` to the recovered CMT098 listing rows accepted by
+`tools/cmt098.py` and `DD_ROM` to the 1024-byte DD bootstrap checked by
+the script. Include the B and hexadecimal switch paths on CMT098
+pages 135–136, 156–157, 165, 172, 180–181 and 186. Keep the page-zero
+boot reconstruction separate from the transcription. Missing control words receive invalid parity. For VMS tests
+include the reconstructed CRC restart rows from
+`python3 -B tests/control_image.py --crc-restart`. The optional
+`+dd` check executes the bootstrap through the first TU58 directory
+request. Add `+tape=/absolute/path/to/CON03.TAP` alongside `+dd` to
+serve all 159 sector requests at the board clock ratios and compare the
+VMB memory image against the cartridge. Use `+auto` for power-on boot
+or `+flags` for the B/800 path, which stops at BOOT58> before disk I/O.
+The output file is `output_files/VAX750.rbf` inside the generated
+directory. Treat it as containing firmware.
+
+## Console check
+
+The board uses the [MiSTer core DDR3 window](https://github.com/MiSTer-devel/SGIIndy_MiSTer/blob/master/docs/reference/mister-integration.md)
+at 30000000 hex. CPU reset retains RAM and media. Each boot runs
+the low-memory test, sets up the UNIBUS map and copies the 1 KiB
+bootstrap from F20400–F207FF to FA00–FDFF. The ROM address range
+comes from the EK-KA750-TD-002 physical memory map. The readback,
+map loop and ROM copy in `tests/boot_gap.py` are reconstructed microcode
+for the gap after scan page 140. The reconstructed loops use slots in
+1400–1435 to leave the original RPB search free. Include the RPB paths
+on pp.135–136 and 141–143 and the NXM return at 0EFD on p.925. Omit
+0BBD from the input rows because the reconstructed map loop needs a
+wrapper at 0BBD to preserve TEMP2 and adapt the return offset.
+A failed readback stops at 1435.
+The original failure handler remains unknown.
+
+At the console, use carriage return after each command.
+
+```
+D/P 200 5507D0
+S 200
+E/G 5
+```
+
+Expect PC 00000204 with halt code 06 and R5 equal to 00000007.
+For the DD test, mount a 256 KiB CON03 cartridge via F12. Use a
+disposable disk copy for DUA0 because guest writes can reach the image.
+Select CPU reset, wait for the prompt and enter `B` with boot device A.
+Use `B/800` to pass hexadecimal 800 in R5 and stop at `BOOT58>`.
+For automatic startup, mount the media first, set Power-on action to
+Boot and select CPU reset. Changing the switch alone leaves the CPU
+running. Halt remains the default so the console can wait for media. The console prints `%%`
+during verification. The DD bootstrap prints `@` and requests the
+directory at block 6. The disk units appear as DUA0 and DUA1.
+To override the panel, enter `B DDA0` or `B/800 DDA0`. The four characters
+after the space select the two-letter bootstrap ROM, adapter A–D and
+a hexadecimal unit. The console searches the ROM headers at 256-byte
+intervals, sets R1 and R2 to the adapter addresses, R3 to the unit and
+R5 to the flags. See CMT098 PDF pp. 160, 162–163 and 172–174.
+An unknown ROM prints `?33` and an invalid adapter prints `?34`.
+The error printer is on p. 203. Include these paths in the private
+control image when testing named boots.
+
+The board regression uses four synthetic programs to check selection,
+registers and execution from RAM. Its `+named=0` through `+named=3`
+cases start with both errors and then boot DD, DB, DU and CS respectively
+with a conflicting panel selection. For the original DD bootstrap, use `+dd +named=0 +tape="$CON03"` to
+run through to `BOOT58>`.
+
+### Direct disk bootstrap
+
+With the 1 KiB ROM set checked by `prepare.sh`, mount CON03 and a writable
+copy of the system disk before booting. Use one of these routes.
+
+| Disk slot | Command at `>>>` | Panel device for automatic boot |
+| --- | --- | --- |
+| DBA0 (RH750, RP06) | `B DBA0` | B |
+| DUA0 (MSCP, RD54) | `B DUA0` | C |
+
+For the panel route select the device, set Power-on action to Boot and
+select CPU reset. Leave the cartridge mounted. Both disk ROMs use the
+common TU58 loader for PCSLOD and the patch image. After 69 TU58 reads
+the ROM reads disk block zero. A disk with its own bootstrap is required.
+A blank target or a disk containing only a kit is insufficient.
+The command route overrides the device switch for that boot.
+
+For a local simulation with private media, use the prepared board
+directory and the corresponding test binary. The first command exercises
+automatic boot from C. The second enters `B DBA0` and checks the installed
+system through the login prompt. The bench opens each disk read-only
+and keeps writes in memory.
+
+```sh
+(cd "$dir" && ../board-test/run-fp +dd +direct +auto +tape="$CON03" +disk="$RD54")
+(cd "$dir" && ../board-test/run-fp +dd +direct +dbboot +login +tape="$CON03" +disk="$RP06")
+```
+
+CI exercises both routes to all disk ROM entry points with synthetic
+headers and programs. The complete VMS tests require private media.
+
+An execution-buffer read beyond the fourth ROM can fail while the
+console prints an error. The buffer retains the failed read status until
+a PC load discards it or a consumer selects that word. DC628 gives
+MSRC XB and BUT XB separate bus-error requests (EK-KA750-TD-002
+pp. 116–118, 227).
+
+## Remote launch
+
+Install `ka750-ssh.sh` under `/media/fat/Scripts` and keep independent
+images under `/media/fat/_Computer` with names such as
+`VAX750-DEC_YYYYMMDD_HHMM.rbf`. MiSTer Main selects the last filename
+in lexical order with that prefix. Retain the date and time fields so
+that the newest image sorts last.
+
+After connecting with SSH, preview the slot assignments using `show`.
+Use `start` to reload the FPGA. Both accept a cartridge path and three
+optional disk paths (DUA0, DUA1, DBA0) relative to `games/VAX750`. A dash leaves a slot
+empty. With no arguments, the launcher selects the console cartridge
+and leaves all disks empty. The generated MGL uses absolute paths because
+Main can resolve relative names outside the VAX750 media directory.
+
+```sh
+cd /media/fat/Scripts
+sh ka750-ssh.sh show Cartridges/console/CON03.TAP Disks/working-copy.dsk
+sh ka750-ssh.sh start Cartridges/console/CON03.TAP Disks/working-copy.dsk
+sh ka750-ssh.sh console
+```
+
+Press Ctrl-A followed by Ctrl-X to exit picocom. If the console prompt
+has already gone by and the CPU is halted, enter `E/G 0` and press Return
+to examine R0 and see a fresh `>>>`. Use F12 for hot swaps. The launcher
+generates a new MGL for each start. Existing RDM diagnostic launchers
+and images remain separate.
+
+## Private disk regression
+
+With the recovered control store and DD ROM, the following command
+runs the wrapper at the hardware clock ratios. Use a 159,334,400-byte
+raw VAXVMS047A RD54 image. The model opens it read-only, rejects
+writes and fails if the guest touches DUA1.
+
+```sh
+(cd "$dir" && ../board-test/run-board +dd +tape="$CON03" +disk="$VAXVMS047A")
+```
+
+Use absolute media paths. The local run reached the VAX/VMS V4.6
+banner and the beginning of the date prompt after 661 DUA0 reads.
+This verifies the bootstrap on the installation media. Interactive
+installation and a login from the installed disk are separate tests.
+
+For a private two-drive check, use the restored REQUIRED image on DUA0
+and the distribution kit on DUA1. Both must be raw RD54 images.
+
+```sh
+(cd "$dir" && ../board-test/run-board +dd +direct +tape="$CON03" +disk="$REQUIRED" +kit="$VAXVMS047A")
+```
+
+The test issues `B DUA0`, answers both time prompts, selects DUA1 and
+declines the cluster options. It requires at least 128 kit sector reads
+after selection and 64 system disk writes after the cluster questions.
+The simulation keeps DUA0 changes in memory and write-protects DUA1.
+The local run reached the date prompt after 603 DUA0 reads. VMS reported
+`VAXVMS047A   mounted on _DUA1:` and `Restoring library saveset.` The test
+stopped at 128 kit reads and 135 system disk writes, before account setup
+and completion of the restore.
+
+Add `+restore` to continue through the library and optional savesets.
+This longer check requires both restore messages in order, rejects a retry
+and waits for the account setup announcement and system disk readback.
+It neither supplies credentials nor saves the resulting filesystem.
+
+CI uses `make dual-disk-test` with synthetic
+images to check the last sector on both drives, write protection and
+readback through the same HPS model without DEC media.
+
+## Installing on a separate system disk
+
+Use writable copies of the two RD54 images. DUA0 must already contain
+the restored VMS046 REQUIRED saveset. DUA1 holds the distribution kit
+labelled VAXVMS047A. The operating system version on the bootable base
+can differ from the kit volume label. The MiSTer can write to both files.
+Keep the original images outside these slots.
+
+```sh
+cd /media/fat/Scripts
+sh ka750-ssh.sh start Cartridges/console/CON03.TAP Disks/VMS046-install.dsk Disks/VMS047A-kit.dsk
+sh ka750-ssh.sh console
+```
+
+Select Local, device A and Halt. At `>>>` enter `B`. Use carriage return
+to submit each answer. The tested standalone setup used the following
+responses.
+
+| Prompt | Response |
+| --- | --- |
+| First date and time | `25-DEC-1989 12:00` |
+| Installer date and time | `25-DEC-1989 12:01` |
+| Drive holding distribution kit | `DUA1:` |
+| More information on cluster disks | `N` |
+| Generate a cluster common disk | `N` |
+
+Choose your own account passwords and confirm each one privately.
+Allow AUTOGEN to finish and the system to dismount its volumes.
+For a separate boot after a clean shutdown, keep CON03 and the modified
+DUA0 image mounted and enter `B` at the console. Answer the time prompt.
+Once the SYSTEM startup job terminates, press Return for `Username:`.
+A manually initiated boot and an automatic AUTOGEN reboot are separate
+checks.
+
+For a private simulation on an already installed standalone system,
+use the same board build with the installed image as DUA0.
+
+```sh
+(cd "$dir" && ../board-test/run-board +dd +login +tape="$CON03" +disk="$INSTALLED_RD54")
+```
+
+The model keeps the file open read-only and records changed sectors
+in memory for the duration of the run. It supplies the time, waits for
+startup to finish, sends a carriage return and checks for the login
+prompt and disk writes. Add `+keyboard` to enter the register command
+and final Return via MiSTer key events. Add `+reboot` to initiate boot
+from a kernel TXDB write after START. Neither test enters credentials. Only the
+simulation uses this temporary overlay. MiSTer guest writes persist.
+
+### Verification on the independent core
+
+A private simulation of the installer ran from V4.6 and the V4.7A kit
+through AUTOGEN, the kernel TXDB 0F02 reboot, the DD ROM copy and
+startup to `Username:` in one run (4,022,099,544 cycles). This bench
+supplied the initial DD bootstrap in memory, accelerated serial traffic
+and idle time, and automated installer responses. The reboot used the
+ROM. After AUTOGEN, be ready to enter the date and time again.
+
+A separate MiSTer wrapper simulation booted an installed disk with
+the board clock ratios and DDR stalls. Both serial Return and a local
+keyboard Return reached `Username:`. The keyboard run recorded 19
+sector writes and 12 readbacks from the temporary overlay. Neither run
+verified an authenticated session or the physical board.
+
+### FP750 development
+
+Run `make fp-test` for the standalone L0001 circuits from DEC MP01269,
+sheets FPA01–21 (PDF pages 12–32).
+The two DC612 carry circuits on FPA06/07 use binary mode as wired
+on L0001. See EK-GA750-RM-001 pp. 110–114 for the CLA equations,
+pin polarities and mux selection. The tests cover all 131072 binary
+propagate, generate and carry-in combinations, increment propagation,
+and branching on DONE NEXT and CLEAN FOV from fraction slice inputs.
+
+The eight DC638 arithmetic slices take overlapping eleven-bit ABUS
+windows and BBUS bytes. They drive the two carry networks, FPBUS,
+fraction sign and overflow. MP01269 documents the connections. The
+internal fine right shift, complement and negative-result correction
+are inferred for aligned add/subtract. Tests compare these paths to
+wide arithmetic, including discarded tails and carries across all eight
+bytes.
+
+FPA08 shows the CSBUS nibbles feeding E97 and E88. The RTL captures
+these on a decoded multiply start, then supplies three MIER bytes for
+F or seven for D. Keep the unpacked fraction on NSBUS stable, with
+the low 32 fraction bits zero for F. Set both operands' hidden bits
+for normal values. FPA16 signs and the MBUS and WBUS exponents must
+be ready on the start edge. Synthetic control words select an unshifted
+unsigned add and use LDPPR and PPOEN to clock and consume products.
+The RTL returns the high 56 bits of each sum to the adder. The bench
+checks the full 112-bit product, clock holds, PPR reloads, INIT and
+back-to-back operations. It also checks packed VAX words after rounding
+and the separate overflow, underflow and reserved operand outputs.
+Sample these only when `multiply_valid` is high. The result stays
+valid until INIT or the next accepted start.
+
+The multiplier sequencing and packed result are functional models.
+The DC639 MR/MM/Q truth table and original control words are unknown.
+Start and precision are explicit inputs on the standalone controller.
+
+The experimental CPU configuration enables `WITH_FP_ADD` for add,
+subtract and compare, `WITH_FP_DIV` for divide and `WITH_FP_MULF` for multiply.
+`WITH_FP_MULD` follows `WITH_FP_MULF` unless overridden. Together these
+select the FPA IRD paths for the 16 F/D arithmetic opcodes 40–47 and
+60–67 and the CMPF and CMPD opcodes 51 and 71 with register or
+register-deferred sources. WITH_FP_CVT adds the 16 conversion opcodes
+48–4E, 56, 68–6E and 76, bringing the total to 34. See CMT098 scan
+pp. 400–404, 426–430, 1127–1131 and EK-KA750-TD-002 pp. 2-16–17.
+For double precision, OS.FIDRED supplies the first longword. A register
+second operand uses a combined MBUS/WBUS transfer followed by WBUS
+alone. A memory second operand uses successive MBUS transfers.
+
+The CPU interface shares one set of eight fraction slices, the carry
+chain and a rounder. Add/subtract aligns the smaller operand with eight
+extra bits and tracks discarded bits for a borrow. Divide uses restoring
+subtraction with 25 or 57 quotient bits including the rounding bit.
+These are functional controls. Original PROM sequencing and timing
+remain unknown. FPAWAIT holds writeback until the answer is valid.
+The CPU reads one or two longwords on WBUS and updates NZVC.
+CVTFD and CVTDF read condition codes separately after the data words.
+Signed byte, word and longword inputs use the common normalizer.
+The reverse path shifts the fraction to the integer boundary and retains
+a guard bit for CVTRFL and CVTRDL. Integer overflow sets V while N and Z
+reflect the stored width. Tests check the transfer orders, both sides
+of a rounding tie and suppression of writes for reserved operands.
+Comparison uses the unrounded difference to set N and Z. A difference
+outside the representable range cannot trigger a range trap on compare.
+If the second operand needs CPU microcode, the register path preserves
+the low half from TEMP0 in TEMP1 for OS.DRED (pp. 1119–1121, 1127–1129).
+Both comparison opcodes run through all 144 source-mode pairs in the
+bench, including checks for which pairs use the accelerator. Faults
+suppress stores and redirect to the CPU routines for reserved operands,
+division by zero, overflow and enabled underflow. The full FPA trap
+circuitry and translation fault restart remain unverified.
+
+CI uses synthetic CPU control words. The CPU arithmetic cases also
+passed locally with the interface words from CMT098 scan pp. 400–404
+and the original operand routines. Tests include both halves of D
+writeback and consecutive D/F/D instructions sharing a memory
+destination. A separate bench checks 4,096 add/subtract cases against
+exact 313-bit integer sums, covering all nonzero exponent gaps and
+clock stalls. The integer conversion bench checks 10,240 F/D inputs
+across all exponents and 6,912 signed byte, word and longword inputs.
+It stalls the accelerator clock and checks both halves of D results.
+The default MiSTer build leaves the accelerator disabled.
+
+### Experimental arithmetic build
+
+Use the same private inputs as the normal board build, including the
+FLOAT.MIC interface and OS.FIDRED / OS.FIDMOD words. The preparation
+script checks the relevant bus orders and waits before enabling the
+arithmetic paths. The board reports the option installed through
+MFPR ACCS. This indicates the selected configuration. Full FP750
+diagnostics and PROM-level compatibility remain outstanding.
+
+```sh
+make mister-test
+dir=$(KA750_FP_ARITH=1 sh mister/prepare.sh build/template build/board.rows "$DD_ROM")
+(cd "$dir" && ../board-test/run-fp +accs && ../board-test/run-fp +fp)
+(cd "$dir" && quartus_sh --flow compile VAX750)
+```
+
+For a quick check at the halted console, deposit MFPR #ACCS,R8 and
+HALT. This overwrites physical 200–203 and R8. DEC's routine branches
+at 0E28 to 0FFE when installed and 0FFF when absent (MPRCHM.MIC
+pp. 878, 883). Expect a halt at 204 and R8 equal to 1 in the
+accelerator build, or 0 in the base build.
+
+```text
+D/P 200 5828DB
+S 200
+E/G 8
+```
+
+To repeat the arithmetic test at the halted console, enter the commands
+below. They overwrite R2–R11 and physical addresses 200–21B (hex).
+Use a fresh session before booting an operating system.
+
+```text
+D/G 2 4080
+D/G 3 40000
+D/G 4 4100
+D/G 5 0
+D/P 200 56545261
+D/P 204 44565462
+D/P 208 54465654
+D/P 20C 58567656
+D/P 210 6B585856
+D/P 214 5A6E5A58
+D/P 218 5A
+S 200
+E/G 6
+E/G 7
+E/G A
+```
+
+The program executes ADDD3, SUBD2, MULF2, DIVF2, CVTDF, CVTFD, CVTRDL,
+CVTLD and HALT. Expect `0000021A  06`, R6 = `00004080`, R7 = `00040000`
+and R10 = `00004080`. The RTL test checks all 14 accelerator transfers. Matching
+console output alone cannot distinguish hardware acceleration from
+the CPU microcode routines.
+
+The tests use synthetic PROM contents. They check the seven 8×8
+multipliers and 64-bit partial product register, BBUS selection, short
+literals, dirty-zero correction, normalization and exponent routing,
+signs, reserved operands, dispatch, branching and clock timing.
+E69 D10 and E142 D03 appear open and are modelled as TTL high.
+
+`ka750_fp_control` accepts the ten 512×8 control ROMs as an 80-bit
+word in physical pin order. Byte zero is E15 and bit zero is D0.
+The caller supplies the B edge, M enable and synchronized phase.
+The coarse shifter, general rounding and fraction register controls
+remain incomplete. The DC641 exponent ALU, DC642 quick aligner and
+DC643 condition-code logic remain at their pin boundaries. FPA18 E13 disables the ten PROM
+outputs while the clocked addresses continue to update. The simulation
+assumes high TTL inputs when undriven, without an external fixture. No original FP750 PROM data
+has been verified.
+
+For raw programmer reads, use
+`python3 tools/fp750_proms.py --board build/l0001-chips build/l0001`.
+Omit `--board` for the original fourteen control and sign sockets only.
+Keep private files under `build/`. Name each file by socket (for example
+`E15.bin`), with one byte per address in ascending order and D0 at
+bit zero. Use physical levels, including active-low signals. The loader
+checks lengths and writes ten hex files in board mode. It cannot verify provenance
+or detect a swapped chip of the same size.
+
+| Function | Sockets in order | DEC parts (MP01269 PDF pp.10–11) | Bytes per socket |
+| --- | --- | --- | --- |
+| Store bytes 0–9 | E15 E16 E17 E19 E20 E22 E23 E21 E18 E24 | 23-043D2-00 through 23-052D2-00 | 512 |
+| Opcode | E56 | 23-053D2-00 | 512 |
+| IRD | E32 | 23-074B1-00 | 256 |
+| Branch | E37 | 23-328A1-00 | 32 |
+| Sign | E41 | 23-626A2-00 | 256 |
+| WCTRL | E6 | 23-621A2-00 | 256 |
+| Exponent packing | E8 | 23-968A9-00 | 512 |
+| Shift and normalization | E61 E62 | 23-056F2-00 and 23-057F2-00 | 2048 |
+| Sticky bit | E143 | 23-971A9-00 | 512 |
+
+The packed-image test uses synthetic socket files to fetch INIT at
+03F, dispatch through E32, load a sign via E41, branch using E37 and
+check every byte of the destination control word. It also checks the
+WCTRL, exponent, normalization and sticky-bit PROMs at selected addresses.
+
+
+## RH750 and DBA0
+
+F12 → Mount DBA0 connects a single MASSBUS drive. Use a writable
+scratch copy or mount read-only. Never attach one file to two drives.
+The adapter appears at F28000 after the first supported mount and
+stays installed through eject. Its drive registers start at F28400
+and its 256 map entries at F28800. Transfers use the CMI memory path.
+The BR5 interrupt uses SCB offset 150 hex. See EK-KA750-TD-002
+pp. 202 and 205–206, MP01045 sheet on page 8 and EK-D5283-SG-002
+pp. 80–84. Seeks are immediate. Sector headers, ECC, maintenance
+timing and additional MASSBUS units are outside this implementation.
+
+Raw image size selects geometry. RP04 and RP05 have the same size
+and report as RP04.
+
+| Model | Bytes |
+| --- | ---: |
+| RM03 | 67420160 |
+| RP04 | 87960576 |
+| RM80 | 124214272 |
+| RP06 | 174423040 |
+| RM05 | 256196608 |
+| RP07 | 516096000 |
+
+For the command-file route to a bootable RP06 copy, mount CON03 and DBA0, then enter `B/800`
+at `>>>` and `@DB0BOO.CMD` at `BOOT58>`. The private simulation
+accepts `+dd +flags +dbboot +tape=CON03.TAP +disk=RP06.dsk`.
+It checks the command file, VMB image, entry registers and VMS date
+prompt. CI uses an artificial RM80 sector with MOVL #9,R5 and HALT.
+
+To repeat that sector test, create a new 124214272-byte zero image
+with first four bytes D0 09 55 00 and launch from the Scripts directory.
+
+```sh
+sh ka750-ssh.sh start Cartridges/console/CON03.TAP - - Disks/DBA0-RM80-test.dsk
+sh ka750-ssh.sh console
+```
+
+At the halted console, initialize the adapter, preset the drive,
+map page zero to physical 400 hex and read 512 bytes.
+
+```
+D/P F28004 1
+D/P F28400 11
+D/P F28800 80000002
+D/P F2800C 0
+D/P F28010 FE00
+D/P F28400 39
+E/P F28008
+S 400
+E/G 5
+```
+
+Expect adapter status 00002000, halt at 00000404 and R5 equal to 00000009.

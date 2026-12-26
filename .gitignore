@@ -1,7 +1,2 @@
-reports/
-.DS_Store
-build/
-tmp/
-__pycache__/
-*.pyc
-downloads/
+/build/
+/firmware/cmt098/source/

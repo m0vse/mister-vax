@@ -1,6 +1,0 @@
-[submodule "comet-rtl"]
-	path = comet-rtl
-	url = https://github.com/peterbjornx/comet-rtl.git
-[submodule "comet-microcode"]
-	path = comet-microcode
-	url = https://github.com/peterbjornx/comet-microcode.git

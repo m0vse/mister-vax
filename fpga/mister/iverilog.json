@@ -1,6 +1,0 @@
-{
-  "repository": "steveicarus/iverilog",
-  "release": "v13_0",
-  "commit": "dfeee909ed9f20b4870dd93423156c0170c0e1ff",
-  "reason": "Match the stable local simulator; Ubuntu Icarus 12 aborts internally on the sampled-state SystemVerilog netlist"
-}

@@ -1,0 +1,309 @@
+// KA750 with a physical serial console and cached external RAM.
+// reset resets the DDR interface too. cpu_reset leaves DDR running.
+// Connect the tape signals to one hps_io virtual drive in byte mode.
+`ifndef KA750_IMAGE
+`define KA750_IMAGE ""
+`endif
+module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
+    parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50,
+    parameter WITH_FP_ARITH=0) (
+    input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
+    input wire [1:0] panel_action, boot_device,
+    input wire rx,
+    input wire key_valid,
+    input wire [7:0] key_data,
+    output wire key_take,
+    output wire tx, framing, overrun,
+    input wire [7:0] base_page,
+    input wire [24:0] installed_bytes,
+    input wire [31:0] memscr,
+    input wire mba_mount, mba_ack,
+    output wire mba_rd, mba_send,
+    output wire [7:0] mba_byte,
+    output wire [31:0] mba_sector,
+    input wire [1:0] disk_mount,
+    input wire disk_readonly,
+    input wire [63:0] disk_size,
+    output wire [1:0] disk_rd, disk_send,
+    output wire [7:0] disk_out,
+    output wire [31:0] disk_sector,
+    input wire [1:0] disk_ack,
+    input wire disk_wr,
+    input wire [13:0] disk_addr,
+    input wire [7:0] disk_data,
+    input wire img_mounted,
+    input wire [63:0] img_size,
+    input wire sd_ack, sd_buff_wr,
+    input wire [13:0] sd_buff_addr,
+    input wire [7:0] sd_buff_dout,
+    output wire [31:0] sd_lba,
+    output wire [5:0] sd_blk_cnt,
+    output wire sd_rd, tape_mounted, tape_error, tape_active, tape_irq,
+    output wire [31:0] wbus, pc,
+    output wire [13:0] address,
+    output wire [3:0] memscar,
+    output wire memscr_write, io_init,
+    output wire unsupported, parity_error, present, dispatching,
+    output wire DDRAM_CLK,
+    input wire DDRAM_BUSY,
+    output wire [7:0] DDRAM_BURSTCNT,
+    output wire [28:0] DDRAM_ADDR,
+    input wire [63:0] DDRAM_DOUT,
+    input wire DDRAM_DOUT_READY,
+    output wire DDRAM_RD,
+    output wire [63:0] DDRAM_DIN,
+    output wire [7:0] DDRAM_BE,
+    output wire DDRAM_WE
+);
+    wire [1:0] trar;
+    wire [31:0] tu58_data;
+    wire tu58_read, tu58_write;
+    wire [7:0] tape_data;
+    wire tape_ready, tape_request;
+    wire [17:0] tape_address;
+    ka750_cartridge cartridge(.clk(clk), .reset(reset), .img_mounted(img_mounted),
+        .img_size(img_size), .mounted(tape_mounted), .media_error(tape_error),
+        .sd_lba(sd_lba), .sd_blk_cnt(sd_blk_cnt), .sd_rd(sd_rd), .sd_ack(sd_ack),
+        .sd_buff_wr(sd_buff_wr), .sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout),
+        .request(tape_request), .address(tape_address), .ready(tape_ready), .data(tape_data));
+    wire [7:0] tape_rx_data, tape_tx_data;
+    wire tape_rx_valid, tape_tx_ready, tape_tx_valid, tape_rx_ready, tape_break;
+    ka750_transport drive(.clk(clk), .reset(reset), .start_break(tape_break),
+        .tx_data(tape_tx_data), .tx_valid(tape_tx_valid), .tx_ready(tape_tx_ready),
+        .rx_data(tape_rx_data), .rx_valid(tape_rx_valid), .rx_ready(tape_rx_ready),
+        .mounted(tape_mounted), .request(tape_request), .address(tape_address),
+        .ready(tape_ready), .data(tape_data), .active(tape_active));
+    // BREAK holds the outgoing line low while the transmitter still
+    // clocks out the fill bytes. Discard any reply interrupted by BREAK.
+    wire [7:0] port_rx_data, port_tx_data;
+    wire port_rx_valid, port_rx_ready, port_tx_valid, port_tx_ready;
+    wire link_reset = reset || io_init;
+    ka750_serial_byte #(.FRAME_CLOCKS(TAPE_FRAME_CLOCKS)) outgoing(
+        .clk(clk), .reset(link_reset), .in_data(tape_break ? 8'b0 : port_tx_data),
+        .in_valid(port_tx_valid), .in_ready(port_tx_ready),
+        .out_data(tape_tx_data), .out_valid(tape_tx_valid), .out_ready(tape_tx_ready));
+    ka750_serial_byte #(.FRAME_CLOCKS(TAPE_FRAME_CLOCKS)) incoming(
+        .clk(clk), .reset(link_reset || tape_break), .in_data(tape_rx_data),
+        .in_valid(tape_rx_valid), .in_ready(tape_rx_ready),
+        .out_data(port_rx_data), .out_valid(port_rx_valid), .out_ready(port_rx_ready));
+    ka750_tu58 tape(.clk(clk), .reset(reset), .io_init(io_init), .trar(trar),
+        .read_reg(tu58_read), .write_reg(tu58_write), .wbus(wbus), .read_data(tu58_data),
+        .irq(tape_irq), .rx_data(port_rx_data), .rx_valid(port_rx_valid),
+        .rx_ready(port_rx_ready), .tx_data(port_tx_data), .tx_valid(port_tx_valid),
+        .tx_ready(port_tx_ready), .start_break(tape_break));
+    wire restarting = reset || cpu_reset;
+    // Keep the selected character stable until the CPU takes it. Serial
+    // wins simultaneous arrivals. The other input stays queued.
+    wire serial_valid,rx_take;
+    wire [7:0] serial_data;
+    reg key_selected;
+    always @(posedge clk) begin
+        if(restarting || rx_take) key_selected<=0;
+        else if(!serial_valid && key_valid) key_selected<=1;
+    end
+    wire use_key=key_selected || (!serial_valid && key_valid);
+    wire rx_valid=serial_valid || key_valid;
+    wire [7:0] rx_data=use_key ? key_data : serial_data;
+    assign key_take=rx_take && use_key;
+    wire [31:0] va, memory_address, memory_write_data, memory_read_data;
+    wire [3:0] memory_lanes, caer;
+    wire memory_read_lock, memory_write_unlock;
+    wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm, prefetch, dma_owner;
+    wire mba_owner;
+    wire io_owner=dma_owner || mba_owner;
+    wire force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
+    ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
+        .clk(clk), .reset(restarting), .rx(rx), .take(rx_take && !use_key), .valid(serial_valid),
+        .data(serial_data), .overrun(overrun), .framing(framing));
+    wire [12:0] patch_lookup;
+    wire [79:0] patch_slices;
+    wire patch_redirect;
+    // EK-UDA50-UG-002 section 2.3.4, factory level 5 priority plug.
+    wire init_irq, ring_irq, br5_grant;
+    wire [8:0] uda_vector;
+    // IPL 15, MBA0 at nexus 4. UNIBUS vectors have a 200 hex bias.
+    // Hold the chosen source until grant or withdrawal.
+    wire mba_irq;
+    reg [9:0] br5_request;
+    wire mba_grant=br5_grant && !br5_request[9];
+    wire uda_grant=br5_grant && br5_request[9];
+    always @(posedge clk) begin
+        if(restarting || io_init || br5_grant) br5_request<=0;
+        else if(br5_request!=0) begin
+            if(br5_request[9] ? !(init_irq || ring_irq) : !mba_irq) br5_request<=0;
+        end else if(mba_irq) br5_request<=10'h150;
+        else if((init_irq || ring_irq) && |uda_vector) br5_request<={1'b1,uda_vector};
+    end
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US),
+                   .WITH_FP_MULF(WITH_FP_ARITH), .WITH_FP_MULD(WITH_FP_ARITH),
+                   .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
+                   .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
+        .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
+        .clk(clk), .reset(restarting), .advance(1'b1), .external_enable(1'b0),
+        .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
+        .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
+        .rx_valid(rx_valid), .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(),
+        .br5_vector(br5_request), .br5_grant(br5_grant),
+        .memscr(memscr), .memscar(memscar), .memscr_write(memscr_write),
+        .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),
+        .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
+        .parity_error(parity_error), .unsupported(unsupported), .dispatching(dispatching),
+        .memory_read_lock(memory_read_lock), .memory_write_unlock(memory_write_unlock),
+        .memory_request(memory_request), .memory_write(memory_write),
+        .memory_address(memory_address), .memory_write_data(memory_write_data),
+        .memory_read_data(memory_read_data), .memory_lanes(memory_lanes),
+        .memory_ready(memory_ready), .memory_fault(memory_fault), .memory_nxm(ram_nxm && !io_owner),
+        .clear_cache(clear_cache), .va(va), .cache_disabled(cache_disabled),
+        .cache_write_only(cache_write_only), .force_parity(force_parity),
+        .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(prefetch), .ir(), .osr(),
+        .scbb(), .fpd_offset(), .word(), .depth(), .commit(), .driven(), .d(),
+        .long_literal(), .step_count(), .ipl(), .software_level(), .ast_level(),
+        .interrupt_stack(), .flag1(), .processor_init(), .console_write(), .crar(),
+        .clear_tb(), .tb_address());
+    // PCS transfers bypass the cache and its installed-RAM bounds check.
+    wire pcs_selected, pcs_ready, ram_ready, ram_fault;
+    wire [31:0] pcs_data, ram_data;
+    ka750_pcs pcs(
+        .clk(clk), .reset(restarting), .request(memory_request), .writing(memory_write),
+        .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
+        .selected(pcs_selected), .ready(pcs_ready), .read_data(pcs_data),
+        .lookup(patch_lookup), .slices(patch_slices), .patched(patch_redirect));
+    wire csr_selected;
+    wire [31:0] csr_data;
+    wire map_selected, map_ready, map_fault;
+    wire [31:0] map_data;
+    wire uda_selected, uda_ready, uda_dma, uda_write, dma_done, dma_fault;
+    wire [17:0] uda_address;
+    wire [31:0] uda_data;
+    wire running, poll, init_dma, init_write, packet_dma, packet_write;
+    wire [17:0] ring_base, init_address, packet_address;
+    wire [2:0] command_log, response_log;
+    wire [15:0] packet_data, dma_read;
+    wire [10:0] port_error;
+    assign uda_dma = init_dma || packet_dma;
+    assign uda_address = running ? packet_address : init_address;
+    assign uda_write = running ? packet_write : init_write;
+    wire [1:0] disk_media;
+    wire disk_drive, disk_ready, disk_failed, disk_fetch;
+    wire [31:0] disk_blocks, disk_lba;
+    wire disk_protected, disk_stage_ready, disk_flush, disk_stage;
+    wire [15:0] disk_word, disk_stage_data;
+    wire [7:0] disk_index;
+    ka750_disk disk(.clk(clk), .reset(reset), .mount(disk_mount), .size(disk_size),
+        .readonly(disk_readonly), .send(disk_send), .out_byte(disk_out),
+        .blocks(disk_blocks), .media(disk_media), .drive(disk_drive), .fetch(disk_fetch), .lba(disk_lba),
+        .stage(disk_stage), .stage_data(disk_stage_data), .stage_ready(disk_stage_ready),
+        .flush(disk_flush), .protected_media(disk_protected),
+        .index(disk_index), .word_data(disk_word), .ready(disk_ready), .failed(disk_failed),
+        .rd(disk_rd), .sector(disk_sector), .ack(disk_ack), .wr(disk_wr), .addr(disk_addr), .data(disk_data));
+    ka750_mscp server(
+        // AA-L621A-TK p.37. IE controls initialization only.
+        .irq_enable(|uda_vector), .irq_ack(uda_grant), .ring_irq(ring_irq),
+        .media(disk_media), .drive(disk_drive), .blocks(disk_blocks), .ready(disk_ready), .failed(disk_failed),
+        .fetch(disk_fetch), .lba(disk_lba),
+        .stage(disk_stage), .stage_data(disk_stage_data), .stage_ready(disk_stage_ready),
+        .flush(disk_flush), .protected_media(disk_protected), .index(disk_index), .word_data(disk_word),
+        .clk(clk), .running(running), .poll(poll), .ring_base(ring_base),
+        .command_log(command_log), .response_log(response_log),
+        .request(packet_dma), .writing(packet_write), .address(packet_address),
+        .payload(packet_data), .done(dma_done), .fault(dma_fault),
+        .data(dma_read), .error(port_error));
+    ka750_uda_port uda(
+        .clk(clk), .reset(restarting || io_init),
+        .request(memory_request && !prefetch), .writing(memory_write),
+        .address(memory_address), .write_data(memory_write_data), .lanes(memory_lanes),
+        .selected(uda_selected), .ready(uda_ready), .read_data(uda_data),
+        .dma(init_dma), .dma_write(init_write), .dma_address(init_address),
+        .dma_done(dma_done), .dma_fault(dma_fault), .running(running), .poll(poll), .port_error(port_error), .init_irq(init_irq),
+        .irq_ack(uda_grant), .vector(uda_vector), .ring_base(ring_base), .command_log(command_log), .response_log(response_log));
+    wire lookup, lookup_ready, translated, mapped;
+    wire [23:0] physical;
+    wire [1:0] path;
+    ka750_ubi_map ubi_map(
+        .clk(clk), .reset(restarting || io_init), .request(memory_request),
+        .writing(memory_write), .address(memory_address), .write_data(memory_write_data),
+        .lanes(memory_lanes), .selected(map_selected), .ready(map_ready),
+        .fault(map_fault), .read_data(map_data),
+        .lookup(lookup), .lookup_ready(lookup_ready), .ub_address(uda_address),
+        .response(translated), .valid(mapped), .path(path), .physical(physical));
+    // UI750 TD §§2.5.3.1–3. ADDC also responds to the unused
+    // direct-path CSR at the base of the standard adapter.
+    wire ubi_csr = memory_address[31:12]==20'h00f30 && !memory_address[11];
+    wire [31:0] ubi_status;
+    wire port_access = uda_selected && !prefetch;
+    // EK-KA750-TD-002 memory map, F20400..F207FF (slots A through D).
+    wire boot_selected = BOOT_IMAGE!="" && memory_address[31:10]==22'h3c81;
+    reg [63:0] boot_rom [0:127];
+    reg [63:0] boot_pair;
+    reg boot_ready;
+    generate if (BOOT_IMAGE!="") begin : boot_init
+        initial $readmemh(BOOT_IMAGE,boot_rom);
+    end endgenerate
+    always @(posedge clk) begin
+        boot_pair <= boot_rom[memory_address[9:3]];
+        boot_ready <= !restarting && memory_request && boot_selected && !boot_ready;
+    end
+    wire [31:0] boot_data = memory_address[2] ? boot_pair[63:32] : boot_pair[31:0];
+    wire mba_selected, mba_ready, mba_writing;
+    wire [31:0] mba_data, mba_address, mba_payload;
+    wire [3:0] mba_lanes;
+    wire mba_access=mba_selected && !prefetch;
+    wire ram_request = memory_request && !mba_access && !boot_selected && !pcs_selected && !csr_selected && !map_selected && !ubi_csr && !port_access;
+    wire [31:0] dma_address, dma_payload;
+    wire [3:0] dma_lanes;
+    wire dma_writing;
+    // UBI has priority before acquisition. Neither controller may
+    // displace a stalled DDR transaction from the other or the CPU.
+    ka750_rh750 mba(
+        .clk(clk),.reset(reset),.io_init(io_init || cpu_reset),
+        .request(memory_request && !prefetch),.writing(memory_write),
+        .address(memory_address),.write_data(memory_write_data),.lanes(memory_lanes),
+        .selected(mba_selected),.ready(mba_ready),.read_data(mba_data),
+        .irq(mba_irq),.irq_ack(mba_grant),
+        .bus_free(!(ram_request || clear_cache || dma_owner || uda_dma)),
+        .ram_ready(ram_ready),.ram_fault(ram_fault),.ram_data(ram_data),
+        .owner(mba_owner),.ram_write(mba_writing),.ram_address(mba_address),
+        .payload(mba_payload),.ram_lanes(mba_lanes),
+        .mount(mba_mount),.readonly(disk_readonly),.size(disk_size),
+        .rd(mba_rd),.send(mba_send),.sector(mba_sector),.out_byte(mba_byte),
+        .ack(mba_ack),.wr(disk_wr),.addr(disk_addr),.data(disk_data));
+    ka750_ubi_dma dma(
+        .io_init(io_init), .ram_nxm(ram_nxm),
+        .csr_write(ubi_csr && memory_request && memory_write),
+        .csr_index(memory_address[4:2]), .csr_data(memory_write_data),
+        .csr_lanes(memory_lanes), .csr_status(ubi_status),
+        .clk(clk), .reset(restarting), .request(uda_dma), .writing(uda_write),
+        .write_data(running ? packet_data : 16'b0), .done(dma_done), .fault(dma_fault), .read_data(dma_read),
+        .lookup(lookup), .lookup_ready(lookup_ready), .response(translated),
+        .valid(mapped), .path(path), .physical(physical), .cpu_busy(ram_request || clear_cache || mba_owner),
+        .ram_ready(ram_ready), .ram_fault(ram_fault), .ram_data(ram_data), .owner(dma_owner),
+        .address(dma_address), .write(dma_writing), .payload(dma_payload), .lanes(dma_lanes));
+    ka750_ms750 controller(
+        .clk(clk), .reset(reset), .io_init(io_init), .installed_bytes(installed_bytes),
+        .request(memory_request), .writing(memory_write), .address(memory_address),
+        .write_data(memory_write_data), .lanes(memory_lanes),
+        .ram_write_done(!io_owner && ram_request && memory_write && ram_ready && !ram_fault),
+        .selected(csr_selected), .read_data(csr_data));
+    assign memory_ready = mba_access ? mba_ready : boot_selected ? boot_ready : pcs_selected ? pcs_ready : csr_selected ? memory_request :
+                          ubi_csr ? memory_request : map_selected ? map_ready : port_access ? uda_ready : !io_owner && ram_ready;
+    assign memory_read_data = mba_access ? mba_data : boot_selected ? boot_data : pcs_selected ? pcs_data : csr_selected ? csr_data :
+                              ubi_csr ? ubi_status : map_selected ? map_data : port_access ? uda_data : ram_data;
+    assign memory_fault = boot_selected ? memory_write : map_selected ? map_fault : ram_request && !io_owner && ram_fault;
+    ka750_main_memory memory(
+        .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
+        .installed_bytes(installed_bytes), .request(ram_request || io_owner),
+        .writing(mba_owner ? mba_writing : dma_owner ? dma_writing : memory_write),
+        .address(mba_owner ? mba_address : dma_owner ? dma_address : memory_address),
+        .write_data(mba_owner ? mba_payload : dma_owner ? dma_payload : memory_write_data),
+        .lanes(mba_owner ? mba_lanes : dma_owner ? dma_lanes : memory_lanes),
+        .ready(ram_ready), .read_data(ram_data), .fault(ram_fault), .nxm(ram_nxm),
+        // BUS 13 and 1B must reach CMI. Only the CPU issues lock cycles.
+        // KA750 TD pp.2-134–135 excludes competing locks, allowing normal DMA.
+        .clear_cache(clear_cache), .clear_address(va[23:0]),
+        .cache_disabled(cache_disabled || io_owner || memory_read_lock),
+        .cache_write_only(cache_write_only && !io_owner && !memory_write_unlock), .force_parity(force_parity && !io_owner),
+        .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
+        .DDRAM_CLK(DDRAM_CLK), .DDRAM_BUSY(DDRAM_BUSY), .DDRAM_BURSTCNT(DDRAM_BURSTCNT),
+        .DDRAM_ADDR(DDRAM_ADDR), .DDRAM_DOUT(DDRAM_DOUT), .DDRAM_DOUT_READY(DDRAM_DOUT_READY),
+        .DDRAM_RD(DDRAM_RD), .DDRAM_DIN(DDRAM_DIN), .DDRAM_BE(DDRAM_BE), .DDRAM_WE(DDRAM_WE));
+endmodule

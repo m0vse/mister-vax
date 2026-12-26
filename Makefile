@@ -1,0 +1,291 @@
+.DEFAULT_GOAL := test
+.PHONY: test lint
+build/control.hex: tests/control_image.py
+	mkdir -p build
+	python3 -B $< > $@
+
+.PHONY: control_banks
+control_banks: build/control.hex
+	python3 tools/split_store.py $<
+
+INIT_ROWS ?= build/synthetic.rows
+build/synthetic.rows: tests/control_image.py tests/console_image.py tests/power_image.py tests/xb_image.py tests/pushr_image.py tests/string_image.py tests/multiply_image.py tests/divide_image.py tests/decimal_image.py tests/insert_image.py tests/move_string_image.py tests/ipr_image.py tests/mapping_image.py
+	mkdir -p build
+	python3 -B $< --init > $@
+
+# A separate simulation root observes IRD1 without adding probes to RTL.
+coverage = -s native_coverage -DCPU_PATH=$(1) tests/native_coverage.sv
+
+.PHONY: init
+init: $(INIT_ROWS)
+	mkdir -p build
+	: > build/native-coverage.hex
+	python3 tools/cmt098.py "$<" > build/init.hex
+	python3 tools/split_store.py build/init.hex
+	iverilog -g2012 -s init_tb -o build/init $(call coverage,init_tb.engine) rtl/ka750/*.v tests/init_tb.sv
+	vvp build/init
+	iverilog -g2012 -s init_tb -Pinit_tb.CACHED=1 -o build/init_cached rtl/ka750/*.v tests/init_tb.sv
+	vvp build/init_cached
+	iverilog -g2012 -s power_tb -o build/power rtl/ka750/*.v tests/power_tb.sv
+	vvp build/power
+	iverilog -g2012 -s system_tb -o build/system $(call coverage,system_tb.dut.cpu) rtl/ka750/*.v tests/system_tb.sv
+	vvp build/system
+	iverilog -g2012 -s arithmetic_tb -o build/arithmetic $(call coverage,arithmetic_tb.cpu) rtl/ka750/*.v tests/arithmetic_tb.sv
+	vvp build/arithmetic
+	iverilog -g2012 -s mapping_tb -o build/mapping $(call coverage,mapping_tb.cpu) rtl/ka750/*.v tests/mapping_tb.sv
+	vvp build/mapping
+	vvp build/mapping +modified_spte
+	vvp build/mapping +invalid_pte
+	vvp build/mapping +pt_invalid
+	vvp build/mapping +pt_invalid +read_fault
+	vvp build/mapping +pt_invalid +modify_fault
+	vvp build/mapping +pt_denied
+	vvp build/mapping +pt_denied +read_fault
+	vvp build/mapping +pt_denied +modify_fault
+	vvp build/mapping +pt_length
+	vvp build/mapping +pt_length +read_fault
+	vvp build/mapping +pt_length +modify_fault
+	vvp build/mapping +xb_invalid
+	vvp build/mapping +xb_length
+	vvp build/mapping +fetch_invalid
+	vvp build/mapping +fetch_jsb
+	vvp build/mapping +fetch_cmp
+	vvp build/mapping +fetch_bit
+	vvp build/mapping +fetch_tst
+	vvp build/mapping +fetch_movw
+	vvp build/mapping +fetch_movreg
+	vvp build/mapping +fetch_bsbw
+	vvp build/mapping +ediv_probe
+	vvp build/mapping +ediv_denied
+	vvp build/mapping +push_flags
+	vvp build/mapping +fetch_denied
+	vvp build/mapping +read_fault
+	vvp build/mapping +second_invalid
+	vvp build/mapping +second_length
+	vvp build/mapping +pop_invalid
+	vvp build/mapping +pop_denied
+	vvp build/mapping +modify_fault
+	vvp build/mapping +read_fault +length_fault
+	vvp build/mapping +modify_fault +length_fault
+	vvp build/mapping +p1_length
+	vvp build/mapping +read_fault +p1_length
+	vvp build/mapping +modify_fault +p1_length
+	vvp build/mapping +reserved_va
+	vvp build/mapping +read_fault +reserved_va
+	vvp build/mapping +modify_fault +reserved_va
+	iverilog -g2012 -s queue_tb -o build/queue $(call coverage,queue_tb.cpu) rtl/ka750/*.v tests/queue_tb.sv
+	vvp build/queue
+	iverilog -g2012 -s interlock_tb -o build/iq $(call coverage,interlock_tb.cpu) rtl/ka750/*.v tests/interlock_tb.sv
+	vvp build/iq
+	iverilog -g2012 -s tok_tb -o build/tok rtl/ka750/ka750_tok.v tests/tok_tb.sv
+	vvp build/tok
+	iverilog -g2012 -s toy_tb -o build/toy rtl/ka750/ka750_toy.v tests/toy_tb.sv
+	vvp build/toy
+	iverilog -g2012 -s pushr_tb -o build/pushr $(call coverage,pushr_tb.cpu) rtl/ka750/*.v tests/pushr_tb.sv
+	vvp build/pushr
+	iverilog -g2012 -s string_tb -o build/string $(call coverage,string_tb.cpu) rtl/ka750/*.v tests/string_tb.sv
+	vvp build/string
+	iverilog -g2012 -s decimal_tb -o build/decimal $(call coverage,decimal_tb.cpu) rtl/ka750/*.v tests/decimal_tb.sv
+	vvp build/decimal
+	iverilog -g2012 -s decimal_tb -Pdecimal_tb.FP_ARITH=1 -o build/fp_cpu rtl/ka750/*.v tests/decimal_tb.sv
+	vvp build/fp_cpu
+	iverilog -g2012 -s txdb_tb -o build/txdb $(call coverage,txdb_tb.cpu) rtl/ka750/*.v tests/txdb_tb.sv
+	vvp build/txdb
+	python3 -B tests/boot_readback.py
+	python3 tools/split_store.py build/walk.hex
+	iverilog -g2012 -s boot_device_tb -o build/boot_device rtl/ka750/*.v tests/boot_device_tb.sv
+	vvp build/boot_device
+
+.PHONY: dd-rom dd-file
+.PHONY: dd-init
+dd-init: $(INIT_ROWS)
+	test -n "$(BOOT_ROM)"
+	mkdir -p build
+	python3 tools/cmt098.py "$<" > build/init.hex
+	python3 tools/split_store.py build/init.hex
+
+dd-file: dd-init
+	test -n "$(TAPE)"
+	@test -z "$(filter 1,$(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP) $(VMS_COPY))" || test -n "$(DISK)"
+	@set -e; work=$$(mktemp -d /tmp/ka750-dd.XXXXXXXX); \
+	trap 'rm -rf "$$work"' EXIT; \
+	verilator --binary --timing -j 4 --top-module system_tb --Mdir "$$work" \
+	    -Wno-WIDTH -GFULL_ROM=1 -GLOAD_PCS=1 rtl/ka750/*.v tests/system_tb.sv; \
+	if test "$(VMS_COPY)" = 1; then python3 -c 'import sys; open(sys.argv[1],"xb").truncate(311200*512)' "$$work/du1.img"; fi; \
+	"$$work/Vsystem_tb" "+rom=$(BOOT_ROM)" "+tape=$(TAPE)" $(if $(DISK),"+disk=$(DISK)" $(if $(filter 1,$(DIVISOR) $(VMS_READ) $(VMS_DATE) $(VMS_INPUT) $(VMS_BACKUP) $(VMS_COPY)),+divisor) $(if $(filter 1,$(VMS_READ)),+vms_read) $(if $(filter 1,$(VMS_DATE)),+vms_date) $(if $(filter 1,$(VMS_INPUT)),+vms_input) $(if $(filter 1,$(VMS_BACKUP)),+vms_backup) $(if $(filter 1,$(VMS_COPY)),"+scratch=$$work/du1.img"))
+
+dd-rom: dd-init
+	iverilog -g2012 -s system_tb -Psystem_tb.FULL_ROM=1 -o build/dd_rom rtl/ka750/*.v tests/system_tb.sv
+	vvp build/dd_rom "+rom=$(BOOT_ROM)" $(if $(TAPE),"+tape=$(TAPE)")
+
+.PHONY: transport
+transport:
+	mkdir -p build
+	@set -e; for clocks in 3 160; do \
+		iverilog -g2012 -s serial_byte_tb -Pserial_byte_tb.FRAME=$$clocks -o build/serial_byte rtl/ka750/ka750_serial_byte.v tests/serial_byte_tb.sv; \
+		vvp build/serial_byte; \
+	done
+	iverilog -g2012 -s cartridge_tb -o build/cartridge rtl/ka750/*.v tests/cartridge_tb.sv
+	vvp build/cartridge
+	python3 -B tests/transport_vectors.py $(if $(TAPE),"$(TAPE)")
+	iverilog -g2012 -s transport_tb -o build/transport rtl/ka750/*.v tests/transport_tb.sv
+	vvp build/transport
+
+test: control_banks init transport fp-test
+	iverilog -g2012 -s tx_holding_tb -o build/tx_hold tests/tx_holding_tb.sv rtl/ka750/ka750_console.v rtl/ka750/ka750_receiver.v
+	vvp build/tx_hold
+	iverilog -g2012 -s opcode_tb -o build/opcode rtl/ka750/*.v tests/opcode_tb.sv
+	vvp build/opcode +coverage
+	iverilog -g2012 -s bcd_tb -o build/bcd rtl/ka750/ka750_bcd.v tests/bcd_tb.sv
+	vvp build/bcd
+	iverilog -g2012 -s rh750_tb -o build/rh750 rtl/ka750/ka750_rh750.v rtl/ka750/ka750_disk.v tests/rh750_tb.sv
+	vvp build/rh750
+	iverilog -g2012 -s uda_tb -o build/uda rtl/ka750/*.v tests/uda_tb.sv
+	vvp build/uda
+	iverilog -g2012 -s mscp_tb -o build/mscp rtl/ka750/*.v tests/mscp_tb.sv
+	vvp build/mscp
+	iverilog -g2012 -s ubi_ddram_tb -o build/ubi_ddram rtl/ka750/*.v tests/ubi_ddram_tb.sv
+	vvp build/ubi_ddram
+	iverilog -g2012 -s ubi_map_tb -o build/ubi_map rtl/ka750/ka750_ubi_map.v tests/ubi_map_tb.sv
+	vvp build/ubi_map
+	iverilog -g2012 -s ms750_tb -o build/ms750 rtl/ka750/ka750_ms750.v tests/ms750_tb.sv
+	vvp build/ms750
+	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v rtl/ka750/ka750_control.v tests/pcs_tb.sv
+	vvp build/pcs
+	iverilog -g2012 -s flags_tb -o build/flags rtl/ka750/*.v tests/flags_tb.sv
+	vvp build/flags
+	iverilog -g2012 -s tu58_tb -o build/tu58 rtl/ka750/ka750_tu58.v tests/tu58_tb.sv
+	vvp build/tu58
+	iverilog -g2012 -s branch_tb -o build/branch rtl/ka750/ka750_branch.v tests/branch_tb.sv
+	vvp build/branch
+	python3 -B -m unittest discover -s tests
+	mkdir -p build
+	iverilog -g2012 -s traps_tb -o build/traps rtl/ka750/ka750_traps.v tests/traps_tb.sv
+	vvp build/traps
+	iverilog -g2012 -s status_tb -o build/status rtl/ka750/ka750_status.v tests/status_tb.sv
+	vvp build/status
+	iverilog -g2012 -s tb_store_tb -o build/store rtl/ka750/*.v tests/tb_store_tb.sv
+	vvp build/store
+	iverilog -g2012 -s cache_tb -o build/cache rtl/ka750/ka750_cache.v tests/cache_tb.sv
+	vvp build/cache
+	iverilog -g2012 -s cached_port_tb -o build/cached_port rtl/ka750/*.v tests/cached_port_tb.sv
+	vvp build/cached_port
+	iverilog -g2012 -s xb_tb -o build/xb rtl/ka750/ka750_xb.v tests/xb_tb.sv
+	vvp build/xb
+	iverilog -g2012 -s operand_tb -o build/operand rtl/ka750/*.v tests/operand_tb.sv
+	vvp build/operand
+	iverilog -g2012 -s ddram_tb -o build/ddram rtl/ka750/*.v tests/ddram_tb.sv
+	vvp build/ddram
+	iverilog -g2012 -s ddram_tb -Pddram_tb.CACHED=1 -o build/ddram_cached rtl/ka750/*.v tests/ddram_tb.sv
+	vvp build/ddram_cached
+	iverilog -g2012 -s memory_port_tb -o build/memory rtl/ka750/ka750_memory_port.v tests/memory_port_tb.sv
+	vvp build/memory
+	iverilog -g2012 -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
+	vvp build/control
+
+.PHONY: fp-test
+fp-test:
+	mkdir -p build
+	iverilog -g2012 -s fp_carry_tb -o build/fp_carry rtl/ka750/ka750_fp_carry.v tests/fp_carry_tb.sv
+	vvp build/fp_carry
+	iverilog -g2012 -s fp_fraction_tb -o build/fp_fraction rtl/ka750/ka750_fp_fraction.v rtl/ka750/ka750_fp_carry.v tests/fp_fraction_tb.sv
+	vvp build/fp_fraction
+	iverilog -g2012 -s fp_add_tb -o build/fp_add rtl/ka750/ka750_fp*.v tests/fp_add_tb.sv
+	vvp build/fp_add
+	iverilog -g2012 -s fp_integer_tb -o build/fp_integer rtl/ka750/ka750_fp*.v tests/fp_integer_tb.sv
+	vvp build/fp_integer
+	iverilog -g2012 -s fp_bus_tb -o build/fp_bus rtl/ka750/ka750_fp_bus.v tests/fp_bus_tb.sv
+	vvp build/fp_bus
+	iverilog -g2012 -s fp_product_tb -o build/fp_product rtl/ka750/ka750_fp_product.v tests/fp_product_tb.sv
+	vvp build/fp_product
+	iverilog -g2012 -s fp_align_tb -o build/fp_align rtl/ka750/ka750_fp_align.v tests/fp_align_tb.sv
+	vvp build/fp_align
+	iverilog -g2012 -s fp_interface_tb -o build/fp_interface rtl/ka750/ka750_fp_interface.v tests/fp_interface_tb.sv
+	vvp build/fp_interface
+	iverilog -g2012 -s fp_clock_tb -o build/fp_clock rtl/ka750/ka750_fp_clock.v tests/fp_clock_tb.sv
+	vvp build/fp_clock
+	iverilog -g2012 -s fp_sequencer_tb -o build/fp_seq rtl/ka750/ka750_fp*.v tests/fp_sequencer_tb.sv
+	vvp build/fp_seq
+	iverilog -g2012 -s fp_control_tb -o build/fp_control rtl/ka750/ka750_fp*.v tests/fp_control_tb.sv
+	vvp build/fp_control
+	python3 tests/fp_prom_image.py build/fp-test/chips
+	python3 tools/fp750_proms.py --board build/fp-test/chips build/fp-test
+	cd build/fp-test && vvp ../fp_control +prom
+
+lint:
+	verilator --lint-only --top-module ka750_fp_control rtl/ka750/ka750_fp*.v
+	verilator --lint-only --top-module ka750_fp_interface rtl/ka750/ka750_fp_interface.v
+	verilator --lint-only --top-module ka750_ubi_map rtl/ka750/ka750_ubi_map.v
+	verilator --lint-only --top-module ka750_system rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_main_memory rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_ddram rtl/ka750/ka750_ddram.v
+	verilator --lint-only --top-module ka750_cached_port rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_receiver rtl/ka750/ka750_receiver.v
+	verilator --lint-only --top-module ka750_engine rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_engine "-GWITH_FP_MULF=1'b1" "-GWITH_FP_ADD=1'b1" "-GWITH_FP_DIV=1'b1" "-GWITH_FP_CVT=1'b1" rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_flow rtl/ka750/*.v
+	verilator --lint-only --top-module ka750_cache rtl/ka750/ka750_cache.v
+	verilator --lint-only --top-module ka750_literal rtl/ka750/ka750_literal.v
+	verilator --lint-only --top-module ka750_control rtl/ka750/ka750_control.v
+	verilator --lint-only --top-module ka750_trap_requests rtl/ka750/ka750_traps.v
+	verilator --lint-only --top-module ka750_trap_priority rtl/ka750/ka750_traps.v
+	verilator --lint-only --top-module ka750_status rtl/ka750/ka750_status.v
+	verilator --lint-only --top-module ka750_tb_store rtl/ka750/ka750_tb_store.v
+
+.PHONY: synth
+synth:
+	mkdir -p build
+	python3 -B tools/dense_store.py build/dense.hex
+	@set -e; for top in ka750_rh750 ka750_fp_control ka750_fp_interface ka750_tok ka750_toy ka750_disk ka750_mscp ka750_uda_port ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
+		echo "Checking $$top"; \
+		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
+	done
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine; synth -top ka750_engine -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_engine -chparam WITH_FP_MULF 1 -chparam WITH_FP_ADD 1 -chparam WITH_FP_DIV 1 -chparam WITH_FP_CVT 1; synth -top ka750_engine -run begin:fine; check -assert; stat'
+	yosys -Q -p 'read_verilog -sv -DKA750_IMAGE="build/dense.hex" rtl/ka750/*.v; hierarchy -check -top ka750_system; synth -top ka750_system -run begin:fine; check -assert; stat'
+
+define build_board
+	set -e; obj=$$(mktemp -d /tmp/ka750-board.XXXXXXXX); \
+	verilator --binary $(1) --timing -j 4 --top-module mister_tb --Mdir "$$obj" -Wno-PINMISSING -Wno-WIDTH -Ibuild/template tests/mister_tb.sv rtl/ka750/*.v mister/*.sv; \
+	bin=$$(mktemp build/board-test/run.XXXXXXXX); \
+	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/$(2)
+endef
+
+# Use the same emu ports as the board project. No DEC media in CI.
+.PHONY: dual-disk-test mister-test
+dual-disk-test:
+	python3 tests/dual_disk.py
+
+mister-test: build/synthetic.rows dual-disk-test
+	sh tests/launcher.sh
+	mkdir -p build/board-test
+	python3 -B tests/boot_gap.py > build/board-test/gap.rows
+	python3 -B tests/restart_image.py > build/board-test/restart.rows
+	cat $< build/board-test/gap.rows build/board-test/restart.rows | python3 tools/cmt098.py - > build/board-test/store.hex
+	python3 tools/split_store.py build/board-test/store.hex
+	python3 mister/font.py build/board-test/glyph.hex
+	python3 mister/panel.py build/board-test/panel.hex
+	iverilog -g2012 -s keyboard_tb -o build/board-test/keyboard mister/keyboard.sv tests/keyboard_tb.sv
+	cd build/board-test && vvp keyboard
+	iverilog -g2012 -s panel_tb -o build/board-test/panel mister/front_panel.sv tests/panel_tb.sv
+	cd build/board-test && vvp panel
+	iverilog -g2012 -s paper_tb -o build/board-test/paper mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v tests/paper_tb.sv
+	cd build/board-test && vvp paper
+	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i%32 else 0x005507d00000+(0x4444,0x4442,0x4455,0x4353)[i//32]))' > build/board-test/dd.hex
+	$(call build_board,,run-board)
+	cd build/board-test && ./run-board && ./run-board +accs && ./run-board +flags && ./run-board +auto && ./run-board +reboot
+	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +mba && ./run-board +warm && ./run-board +rh && ./run-board +rb
+	python3 tools/check_fp_store.py build/board-test/store.hex
+	$(call build_board,-DKA750_FP_ARITH=1,run-fp)
+	cd build/board-test && for slot in 0 1 2 3; do ./run-fp +named=$$slot || exit 1; done
+	cd build/board-test && ./run-fp +direct && ./run-fp +direct +dbboot && ./run-fp +auto +direct && ./run-fp +auto +direct +dbboot
+	cd build/board-test && ./run-fp +accs && ./run-fp +fp && ./run-fp +flags && ./run-fp +mba
+
+.PHONY: panel-preview
+panel-preview:
+	mkdir -p build/preview
+	python3 mister/font.py build/preview/glyph.hex
+	python3 mister/panel.py build/preview/panel.hex
+	iverilog -g2012 -s panel_preview -o build/preview/panel_preview tests/panel_preview.sv mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v
+	cd build/preview && vvp panel_preview && vvp panel_preview +wide
+	python3 tools/panel_preview.py

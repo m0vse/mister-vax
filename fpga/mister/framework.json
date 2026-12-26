@@ -1,8 +1,0 @@
-{
-  "repository": "MiSTer-devel/Template_MiSTer",
-  "commit": "d6324f239f43d3b357ddcd82326e10533e32af6e",
-  "archive_sha256": "b515051e59de49a240f66f04508eaec63322880feab16797611c8663bc68745b",
-  "device": "5CSEBA6U23I7",
-  "core_clock_mhz": 25,
-  "quartus_container": "theypsilon/quartus-lite-c5:17.0.2@sha256:42e6c06da3af486f9cfea74acb5c1af9b63a77d0f16e3bf093215216e209b7ad"
-}
