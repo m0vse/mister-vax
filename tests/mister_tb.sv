@@ -997,17 +997,23 @@ module mister_tb;
                              dut.hps_io.dbboot ? "DB0BOO.CMD" : "DUABOO.CMD");
                 end
                 if(dut.hps_io.disk) begin
-                    wait(recent=="PLEASE ENTER DATE AN");
+                    // A valid time-of-year clock lets installed VMS bypass
+                    // the date question. Never bypass it in an installer.
+                    wait(recent=="PLEASE ENTER DATE AN" ||
+                         (login && recent[111:0]=="job terminated"));
                     if(!banner || dut.hps_io.boot_reads==0 || (direct && dut.hps_io.sectors!=69)) $fatal(1,"missing disk bootstrap");
-                    $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.boot_reads, dut.hps_io.boot_dua1 ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
+                    $display("PASS VAX/VMS startup after %d %s reads",dut.hps_io.boot_reads, dut.hps_io.boot_dua1 ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
                     if(installing) begin
                         if(dut.hps_io.cdkit) install_cd();
                         else install_kit();
                     end else if(login) begin
-                        wait(recent[63:0]=="HH:MM)  ");
-                        repeat(30000) @(negedge clk);
-                        command("25-DEC-1989 12:20",1);
-                        wait(recent[111:0]=="job terminated");
+                        if(recent=="PLEASE ENTER DATE AN") begin
+                            wait(recent[63:0]=="HH:MM)  ");
+                            repeat(30000) @(negedge clk);
+                            if($test$plusargs("vms552date")) command("27-DEC-2026 12:20",1);
+                            else command("25-DEC-1989 12:20",1);
+                            wait(recent[111:0]=="job terminated");
+                        end
                         repeat(4000000) @(negedge clk);
                         if($test$plusargs("keyboard")) local_key('h5a);
                         else command("",1);
