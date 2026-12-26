@@ -3,6 +3,9 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <arpa/inet.h>
+#include <linux/if_packet.h>
+#include <linux/if_ether.h>
 #include <linux/if.h>
 #include <linux/if_tun.h>
 #include <poll.h>
@@ -15,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { TX=0, RX=2, HEART=4, ID=6, SEQ=8, TX_DATA=16, RX_DATA=1024 };
+enum { TX=0, RX=2, HEART=4, ID=6, SEQ=8, SAMPLE=10, TX_DATA=16, RX_DATA=1024 };
 static volatile sig_atomic_t quit;
 static void stop(int sig) { (void)sig; quit=1; }
 static uint32_t crc32(const uint8_t *data, size_t n) {
@@ -75,19 +78,65 @@ static int selftest(void) {
     puts("PASS TAP Ethernet padding, FCS and bounds");
     return 0;
 }
+// The launcher creates this macvlan inside a dedicated namespace.
+// Bind only to the guest interface, with no promiscuous capture.
+static int guest_socket(void) {
+    int fd=socket(AF_PACKET,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
+    if(fd<0) return -1;
+    struct ifreq ifr={.ifr_name="vaxlan0"};
+    if(ioctl(fd,SIOCGIFINDEX,&ifr)<0) goto fail;
+    struct sockaddr_ll addr={.sll_family=AF_PACKET,.sll_protocol=htons(ETH_P_ALL),
+                             .sll_ifindex=ifr.ifr_ifindex};
+    if(bind(fd,(struct sockaddr *)&addr,sizeof addr)<0) goto fail;
+    // DEUNA mode and the guest multicast list control admission.
+    struct packet_mreq mr={.mr_ifindex=addr.sll_ifindex,.mr_type=PACKET_MR_ALLMULTI};
+    if(setsockopt(fd,SOL_PACKET,PACKET_ADD_MEMBERSHIP,&mr,sizeof mr)<0) goto fail;
+    return fd;
+fail:
+    close(fd);
+    return -1;
+}
+static int tap_socket(void) {
+    int fd=open("/dev/net/tun",O_RDWR|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0) return -1;
+    struct ifreq ifr={.ifr_name="vax750",.ifr_flags=IFF_TAP|IFF_NO_PI|IFF_TUN_EXCL};
+    if(ioctl(fd,TUNSETIFF,&ifr)<0) { close(fd); return -1; }
+    return fd;
+}
+// No heartbeat writes or UART access. These counters wrap at 65536.
+static int show_cpu(volatile uint32_t *m) {
+    for(int i=0;i<5;i++) {
+        uint32_t hi=0,pc=0,counts=0;
+        int retry=10;
+        do {
+            hi=m[SAMPLE+1]; pc=m[SAMPLE]; counts=m[SEQ+1];
+            if(hi==m[SAMPLE+1]) break;
+        } while(--retry);
+        if(!retry || !signature(m) || hi>>24!=0x75) {
+            fprintf(stderr,"CPU snapshot unavailable in this core\n");
+            return 1;
+        }
+        printf("PC=%08X IR=%02X uPC=%04X dispatch=%04X commit=%04X reset=%u fault=%u\n",
+               pc,hi&255,(hi>>8)&0x3fff,counts>>16,counts&65535,(hi>>23)&1,(hi>>22)&1);
+        if(i!=4) usleep(100000);
+    }
+    return 0;
+}
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--selftest")) return selftest();
-    if(argc!=1) { fprintf(stderr,"Usage: ka750-tap [--selftest]\n"); return 2; }
+    int lan=argc==2 && !strcmp(argv[1],"--macvlan");
+    int cpu=argc==2 && !strcmp(argv[1],"--cpu");
+    if(argc!=1 && !lan && !cpu) { fprintf(stderr,"Usage: ka750-tap [--selftest|--macvlan|--cpu]\n"); return 2; }
 #ifdef KA750_TAP_TEST
     // Test builds have no access path to physical DDR.
     int mem=STDIN_FILENO;
     const off_t offset=0;
 #else
-    int mem=open("/dev/mem",O_RDWR|O_SYNC|O_CLOEXEC);
+    int mem=open("/dev/mem",(cpu?O_RDONLY:O_RDWR)|O_SYNC|O_CLOEXEC);
     const off_t offset=0x30ffe000;
 #endif
     if(mem<0) { perror("/dev/mem"); return 1; }
-    volatile uint32_t *m=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_SHARED,mem,offset);
+    volatile uint32_t *m=mmap(NULL,8192,PROT_READ|(cpu?0:PROT_WRITE),MAP_SHARED,mem,offset);
     close(mem);
     if(m==MAP_FAILED) { perror("mailbox"); return 1; }
     uint32_t seq=m[SEQ];
@@ -95,12 +144,12 @@ int main(int argc,char **argv) {
     if(!signature(m) || m[SEQ]==seq) {
         fprintf(stderr,"No live VAX750 Ethernet mailbox\n"); return 1;
     }
-    int fd=open("/dev/net/tun",O_RDWR|O_NONBLOCK|O_CLOEXEC);
-    if(fd<0) { perror("tun"); return 1; }
-    struct ifreq ifr={.ifr_name="vax750",.ifr_flags=IFF_TAP|IFF_NO_PI|IFF_TUN_EXCL};
-    if(ioctl(fd,TUNSETIFF,&ifr)<0) { perror("TUNSETIFF"); return 1; }
+    if(cpu) return show_cpu(m);
+    int fd=lan ? guest_socket() : tap_socket();
+    if(fd<0) { perror(lan ? "vaxlan0" : "TAP"); return 1; }
     signal(SIGTERM,stop); signal(SIGINT,stop); signal(SIGHUP,stop);
-    fprintf(stderr,"TAP vax750 created, waiting for link configuration\n");
+    fprintf(stderr,"%s\n",lan ? "DEUNA attached to vaxlan0" :
+            "TAP vax750 created, waiting for link configuration");
     uint8_t buf[2048];
     uint64_t last=now_ms(),beat=0;
     int rc=0;
@@ -115,7 +164,7 @@ int main(int argc,char **argv) {
             int sent=n<0 ? 0 : (int)write(fd,buf,n);
             if(sent>=0 || errno==EIO || errno==ENETDOWN) {
                 __sync_synchronize(); m[TX]=0;
-            } else if(errno!=EAGAIN && errno!=EINTR) { perror("TAP write"); rc=1; break; }
+            } else if(errno!=EAGAIN && errno!=EINTR) { perror("Ethernet write"); rc=1; break; }
         }
         struct pollfd p={.fd=fd,.events=m[RX]?0:POLLIN};
         if(poll(&p,1,1)<0) {
@@ -126,7 +175,7 @@ int main(int argc,char **argv) {
         if(p.revents&POLLIN) {
             ssize_t got=read(fd,buf,sizeof buf);
             if(got>=14 && got<=1514) publish(m,buf,(size_t)got);
-            else if(got<0 && errno!=EAGAIN && errno!=EINTR) { perror("TAP read"); rc=1; break; }
+            else if(got<0 && errno!=EAGAIN && errno!=EINTR) { perror("Ethernet read"); rc=1; break; }
         }
     }
     if(signature(m)) m[HEART]=0;

@@ -37,7 +37,32 @@ def test(binary):
     def write(pos, value):
         struct.pack_into("<I", m, pos, value)
 
-    with subprocess.Popen([binary], stdin=fd) as helper:
+    # A read-only status query must never claim the Ethernet lease.
+    write(36, 0xabcd1234)
+    write(40, 0x80001234)
+    write(44, 0x750722dd)
+    with subprocess.Popen([binary, "--cpu"], stdin=fd, stdout=subprocess.PIPE) as status:
+        for i in range(100):
+            if status.poll() is not None:
+                break
+            write(32, i+1)
+            time.sleep(.01)
+        text = status.communicate(timeout=2)[0]
+        check(status.returncode == 0 and text.count(
+            b"PC=80001234 IR=DD uPC=0722 dispatch=ABCD commit=1234 reset=0 fault=0") == 5,
+            "invalid CPU snapshot")
+        check(read(16) == 0, "status changed heartbeat")
+    lan = "--macvlan" in sys.argv
+    args = [binary]
+    if lan:
+        # Both ends are private to this disposable test namespace.
+        ip("link", "add", "eth0", "type", "veth", "peer", "name", "peer0")
+        ip("link", "add", "link", "eth0", "name", "vaxlan0", "address",
+           "02:56:00:07:50:01", "type", "macvlan", "mode", "bridge")
+        for dev in ("eth0", "vaxlan0"):
+            ip("link", "set", dev, "up")
+        args.append("--macvlan")
+    with subprocess.Popen(args, stdin=fd) as helper:
         def until(predicate):
             end = time.monotonic() + 3
             while not predicate():
@@ -54,9 +79,10 @@ def test(binary):
 
         try:
             until(lambda: read(16) != 0)
-            ip("link", "set", "vax750", "address", "02:00:00:00:00:01")
-            ip("addr", "add", "192.0.2.1/24", "dev", "vax750")
-            ip("link", "set", "vax750", "up")
+            peer = "peer0" if lan else "vax750"
+            ip("link", "set", peer, "address", "02:00:00:00:00:01")
+            ip("addr", "add", "192.0.2.1/24", "dev", peer)
+            ip("link", "set", peer, "up")
             guest = bytes.fromhex("025600075001")
             host = bytes.fromhex("020000000001")
             guest_ip = socket.inet_aton("192.0.2.2")
@@ -102,7 +128,7 @@ def test(binary):
             helper.wait(timeout=2)
         check(helper.returncode == 0 and read(16) == 0, "helper shutdown")
     check(all(name != "vax750" for _, name in socket.if_nameindex()), "persistent TAP")
-    print("PASS isolated Linux TAP, kernel ARP reply, bad FCS drop and shutdown")
+    print("PASS isolated Linux", "macvlan" if lan else "TAP", "ARP reply, bad FCS drop and shutdown")
 
 
 if __name__ == "__main__":

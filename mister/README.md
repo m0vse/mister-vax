@@ -810,3 +810,40 @@ sh /media/fat/Scripts/ka750-net.sh ping
 
 The Linux TAP counters count frames sent by the VAX as RX. A live
 mailbox and an address on the TAP alone do not prove guest connectivity.
+
+### CPU status over SSH
+
+With the DEUNA build and the current ARM helper installed, run
+`sh /media/fat/Scripts/ka750-ssh.sh status`. This reads five samples
+100 ms apart without opening the UART or starting an Ethernet link.
+Each line gives the VAX PC, instruction byte, microaddress, dispatch
+and microinstruction commit counters, reset state and fault indication.
+The counters wrap at 65536. A stationary PC can be a normal wait.
+Compare both counters and the microaddress over several samples.
+The fault bit samples the same conditions as the ERROR lamp.
+
+Slot 4 retains the low 32-bit mailbox sequence. Its upper half holds
+the dispatch count above the commit count. Slot 5 holds the 75 hex
+marker, reset, fault, 14-bit microaddress, instruction byte and PC,
+from most to least significant bit. Samples update independently of UCX.
+A read across an update can pair adjacent samples of slots 4 and 5.
+
+### Optional LAN connection
+
+The isolated peer is the default. For a separate Ethernet LAN with an
+available address for VMS, stop the isolated helper with Ctrl-C, then run
+`sh /media/fat/Scripts/ka750-net.sh lan` on MiSTer. Leave the session open.
+This creates a temporary macvlan named vaxlan0 in the same dedicated
+namespace, using the DEUNA station address 02:56:00:07:50:01.
+It requires Linux macvlan support and an Ethernet port that accepts
+multiple MAC addresses. The helper leaves eth0, its routes and the
+MiSTer IP unchanged. Use only one core with this station address.
+Changing the guest MAC, including via DECnet, requires a matching
+macvlan address.
+
+Configure VMS with its own unused address and the LAN subnet mask.
+Do not reuse the MiSTer or NAS address. Test against a separate machine
+on that network. The parent interface cannot directly reach its macvlan
+child. The isolated 192.0.2.1 peer is absent in LAN mode.
+Ctrl-C removes the temporary interface. To return to the isolated setup,
+restore the guest settings in [UCX.txt](UCX.txt) and use the run option.

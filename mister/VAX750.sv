@@ -89,7 +89,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .iso_rd(rd[4]),.rd(rd[2:1]),.send(wr[2:1]));
 
     localparam [7:0] BASE=8'h30;
-    wire active,tx,mounted,dispatching,parity_error,present,unsupported;
+    wire micro_commit,active,tx,mounted,dispatching,parity_error,present,unsupported;
     // EK-KA750-TD-002 §2.1.1.3. Both secure positions inhibit INIT.
     wire [2:0] key=status[9:7];
     wire secure=key==1 || key==4;
@@ -142,6 +142,8 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         wire [9:0] net_index;
         wire [63:0] net_data;
         deuna_mailbox mailbox_port(.clk(clk),.reset(reset),.enabled(net_enabled),
+            .micro_commit(micro_commit),.dispatching(dispatching),
+            .cpu_sample({8'h75,cpu_reset,!present || parity_error || unsupported,micro_address,ir,pc}),
             .read_data(DDRAM_DOUT),.link_up(link_up),.in_valid(in_valid),.in_last(in_last),
             .in_ready(in_ready),.in_data(in_data),.out_ready(out_ready),.out_valid(out_valid),
             .out_last(out_last),.out_data(out_data),.net_req(net_req),.net_wr(net_wr),
@@ -174,7 +176,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(lba[0]),.sd_blk_cnt(count[0]),
         .sd_rd(rd[0]),.tape_active(active),.tape_mounted(mounted),
         .pc(pc),.ir(ir),.address(micro_address),
-        .dispatching(dispatching),.unsupported(unsupported),.parity_error(parity_error),.present(present),
+        .micro_commit(micro_commit),.dispatching(dispatching),.unsupported(unsupported),.parity_error(parity_error),.present(present),
         .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(cpu_busy),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
         .DDRAM_ADDR(cpu_addr),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(cpu_valid),
         .DDRAM_RD(cpu_rd),.DDRAM_DIN(cpu_data),.DDRAM_BE(cpu_be),.DDRAM_WE(cpu_wr));

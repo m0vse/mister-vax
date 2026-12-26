@@ -12,6 +12,7 @@ esac
 games=$root/games/VAX750
 usage() {
     cat <<EOF
+$0 status
 $0 console [--paste|--raw]  (paced by default)
 $0 start|show [options] [cartridge|- [DUA0|- [DUA1|- [DBA0|-]]]]
   DUA1 accepts a read-only .iso or a disk image.
@@ -25,6 +26,9 @@ EOF
 }
 invalid() { usage >&2; exit 2; }
 case "${1:-}" in
+    status)
+        [ "$#" = 1 ] || invalid
+        exec "$(dirname "$0")/ka750-tap" --cpu ;;
     console)
         case "$#:${2:-}" in
             2:--raw) exec picocom -b 115200 --flow n /dev/ttyS1 ;;

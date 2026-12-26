@@ -318,4 +318,5 @@ panel-preview:
 .PHONY: tap-test
 tap-test:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DKA750_TAP_TEST mister/ka750-tap.c -o build/board-test/testtap
+	sudo -n unshare --net python3 -I tests/deuna_tap.py build/board-test/testtap --macvlan
 	cd build/board-test && python3 -I ../../tests/deuna_exchange.py ./run-fp sudo -n unshare --net python3 -I ../../tests/deuna_tap.py ./testtap --stdio

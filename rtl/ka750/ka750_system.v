@@ -48,7 +48,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [7:0] ir,
     output wire [3:0] memscar,
     output wire memscr_write, io_init,
-    output wire unsupported, parity_error, present, dispatching,
+    output wire unsupported, parity_error, present, dispatching, micro_commit,
     output wire DDRAM_CLK,
     input wire DDRAM_BUSY,
     output wire [7:0] DDRAM_BURSTCNT,
@@ -169,7 +169,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clear_cache(clear_cache), .va(va), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .force_parity(force_parity),
         .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(prefetch), .ir(ir), .osr(),
-        .scbb(), .fpd_offset(), .word(), .depth(), .commit(), .driven(), .d(),
+        .scbb(), .fpd_offset(), .word(), .depth(), .commit(micro_commit), .driven(), .d(),
         .long_literal(), .step_count(), .ipl(), .software_level(), .ast_level(),
         .interrupt_stack(), .flag1(), .processor_init(), .console_write(), .crar(),
         .clear_tb(), .tb_address());
