@@ -610,3 +610,11 @@ past the opcode. The diagnostic does not modify the guest console
 registers, interrupt state or paper display. A reset, recovery or
 guest transmission cancels the report and rearms detection. An idle
 guest, a short fault pulse or a software loop alone produces no report.
+
+At a next-instruction dispatch the IR can still hold the previous opcode.
+For example, on the V4.6 installation disk the report
+`KA750 U PC=8000AE54 IR=DD uPC=0722` identified the dispatch of
+`MOVPSL 4(SP)` following `PUSHL (SP)`. The destination goes through
+OS.WRT1 at 0146 (CMT098 OSR.MIC p.1103). The regression executes the
+stack sequence through the following INSV, checking the saved IPL,
+live IPL and condition codes. It also checks negative SP displacement.
