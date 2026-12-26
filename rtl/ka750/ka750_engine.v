@@ -459,7 +459,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              (ediv && (ird_count==1 || mode_offset==1 || mode_offset==5 || mode_offset==6 ||
                               (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
-                             (index_op && (ird_count==1 || mov_source)) || (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || mov_source)) || (movq && (mov_finish || mode_offset==13 || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
+                             (index_op && (ird_count==1 || mov_source)) || (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || read_source_mode)) || (movq && (mov_finish || mode_offset==13 || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
                              cvtlp || cvtpl || ashp || packed_lengths || crc || movp_or_cmpp3 || editpc || scan_span || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
                                  mode_offset==6 || ((mode_offset==1 || mode_offset==8) && stream[3:0]!=15) ||
                                  (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
@@ -475,9 +475,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              ((stack_mask || sob || unary) && ird_count == 0) || (arithmetic && arithmetic_load) ||
                              (rotl && (mode_offset==13 || (second_source ? mov_source : mov_dest))) ||
                              ((move || negate || narrow || adawi) && (mov_finish || (destination_load && (mov_dest || mode_offset==13)))) :
+                      but_code==7 && indexed_table ? indexed_base :
                       but_code==7 && (insert_field || zero_field || bit_branch) ? (mode_offset>=4 && mode_offset<=10 &&
                           (mode_offset!=8 || stream[3:0]!=15)) :
-                      but_code==7 && indexed_table ? indexed_base :
                       but_code==7 && acb ? mode_offset==9 :
                       // CMT098 p.964. FD re-reads the second opcode into OSR.
                       but_code==7 && ir==8'hfd ? 1'b1 :
@@ -538,8 +538,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (long_string || string_three) && but_code==6 && ird_count==0 && mode_offset==2 ? 1'b1 :
                       (long_string || string_three) && but_code==6 ? address_mode || mode_offset==9 || mode_offset==10 || mode_offset==13 :
                       compare_field && but_code == 6 ? read_source_mode :
-                      // VFIELD.MIC p.449. INSV uses the common OS.VADD base table.
-                      insert_field && but_code==6 ? (ird_count==1 ? mov_source : bit_base) :
+                      // VFIELD.MIC scan 448. 0280 reads size via OS.RED,
+                      // including indexed 010D (scan 1092). Only the base uses OS.VADD.
+                      insert_field && but_code==6 ? (ird_count==1 ? read_source_mode : bit_base) :
                       // VFIELD.MIC pp.438–445 uses OS.WRT1 for the
                       // longword destination, including (SP) at 148.
                       (find_bit || extract_field) && but_code==6 ? long_destination :

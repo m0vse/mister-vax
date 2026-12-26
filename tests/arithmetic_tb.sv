@@ -24,11 +24,14 @@ module arithmetic_tb;
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
         .unsupported(unsupported), .wbus(wbus));
     integer stores,lane,loads,read_traps,write_traps;
+    bit sysgen_case;
     always @(posedge clk) if(!reset) begin
         if(cpu.trap && cpu.vector_bits==1) read_traps<=read_traps+1;
         if(cpu.trap && cpu.vector_bits==5) write_traps<=write_traps+1;
         if(memory_ready && !memory_write && !cpu.prefetch) begin
-            if(memory_address!==((cpu.bit_branch && cpu.osr==8'h8f) ? 4 : 16+loads*4)) $fatal(1,"read address %h",memory_address);
+            if(sysgen_case) begin
+                if(memory_address!==(loads==0 ? 24 : 16)) $fatal(1,"SETPARAMS read %h",memory_address);
+            end else if(memory_address!==((cpu.bit_branch && cpu.osr==8'h8f) ? 4 : 16+loads*4)) $fatal(1,"read address %h",memory_address);
             loads<=loads+1;
         end
     end
@@ -1497,6 +1500,29 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==10 || cpu.nzvc!==flags || ram[4]!==expected ||
                cpu.scratch[28]!==16+bytes || loads!=0 || stores!=1)
                 $fatal(1,"op %h PC %h data %h expected %h R4 %h flags %h",op,pc,ram[4],expected,cpu.scratch[28],cpu.nzvc);
+        end
+    endtask
+    task sysgen_insert;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            sysgen_case=1;
+            // SETPARAMS, PC 12049. INSV R3,R5,20(R1)[R0],(R4)[R2].
+            // The size is a byte in lane 1. The base uses a different index.
+            ram[0]='h44440000; ram[1]='h405553f0; ram[2]='h644214a1;
+            ram[3]=0; ram[4]='h12345678; ram[6]='hffff05ff;
+            cpu.scratch[24]=1; cpu.scratch[25]=4; cpu.scratch[26]=2;
+            cpu.scratch[27]='h37; cpu.scratch[28]=14; cpu.scratch[29]=3;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=11;
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"SETPARAMS INSV PC %h at %h",pc,address);
+                tick();
+            end
+            sysgen_case=0;
+            if(address!=='h310 || pc!==14 || stores!=1 || loads!=2 || cpu.nzvc!==11 ||
+               ram[4]!=='h123456b8 || ram[6]!=='hffff05ff)
+                $fatal(1,"SETPARAMS INSV PC %h dest %h size %h flags %h",pc,ram[4],ram[6],cpu.nzvc);
         end
     endtask
     task indexed_insert;
@@ -3217,7 +3243,7 @@ module arithmetic_tb;
             insert_bits(i,1,1); insert_bits(i,7,1); insert_bits(i,32-i,1); insert_bits(i,32,1);
             insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
         end
-        indexed_insert();
+        sysgen_insert(); indexed_insert();
         $display("PASS INSV indexed source, register and memory fields, including crossing writes and preserved flags");
         move_quad(1,8,64'h45678901_abcdef00);
         move_quad(0,9,64'h80000000_ffffffff);
