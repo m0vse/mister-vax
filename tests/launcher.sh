@@ -37,6 +37,7 @@ def launch(*options):
 menu = {title: values.split(",") for title, values in re.findall(
     r'"O\[[^\]]+\],([^,]+),([^;]+);"', Path("mister/VAX750.sv").read_text())}
 plain = launch()
+assert plain.findtext("rbf") == "_Computer/VAX750", "match the Zaparoo core name"
 assert not plain.findall("option") and plain.find("reset") is None
 for switch, title, choices in [
     ("--device", "Boot device", "A B C D"),

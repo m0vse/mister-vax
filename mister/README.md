@@ -186,9 +186,11 @@ pp. 116–118, 227).
 
 Install `ka750-ssh.sh` under `/media/fat/Scripts` and keep independent
 images under `/media/fat/_Computer` with names such as
-`VAX750-DEC_YYYYMMDD_HHMM.rbf`. MiSTer Main selects the last filename
+`VAX750_YYYYMMDD_HHMM_HASH.rbf`. MiSTer Main selects the last filename
 in lexical order with that prefix. Retain the date and time fields so
-that the newest image sorts last.
+that the newest image sorts last. Both Zaparoo and SSH use
+`_Computer/VAX750`. Keep the separate TU58 diagnostic core under
+`KA750Diag_YYYYMMDD_HASH.rbf` so it cannot be selected for a VMS boot.
 
 After connecting with SSH, preview the slot assignments using `show`.
 Use `start` to reload the FPGA. Both accept a cartridge path and three

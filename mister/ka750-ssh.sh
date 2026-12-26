@@ -3,8 +3,8 @@
 # the FPGA. Use F12 to change an image without restarting the processor.
 set -eu
 root=${MISTER_ROOT:-/media/fat}
-# MGL relative paths depend on Main's core home directory. Resolve the
-# checked file here so the DEC RBF and the VAX750 media directory can differ.
+# MGL relative paths depend on Main's core home directory. Use absolute
+# paths for the checked files.
 case "$root" in
     /*) ;;
     *) root="$PWD/$root" ;;
@@ -70,13 +70,13 @@ fi
 if [ "$disk0" != - ] && [ "$disk1" != - ] && [ "$games/$disk0" -ef "$games/$disk1" ]; then
     echo "Select different images for DUA0 and DUA1" >&2; exit 1
 fi
-# MiSTer Main resolves the highest VAX750-DEC_*.rbf in this directory.
-# Keep the diagnostic VAX750_*.rbf series independent.
+# MiSTer Main resolves the highest VAX750_*.rbf in this directory.
+# Keep the diagnostic KA750Diag_*.rbf series independent.
 found=0
-for file in "$root"/_Computer/VAX750-DEC_*.rbf; do
+for file in "$root"/_Computer/VAX750_*.rbf; do
     if [ -s "$file" ]; then found=1; fi
 done
-if [ "$action" = start ] && [ "$found" != 1 ]; then echo "Missing VAX750-DEC RBF" >&2; exit 1; fi
+if [ "$action" = start ] && [ "$found" != 1 ]; then echo "Missing VAX750 RBF" >&2; exit 1; fi
 slot() {
     [ "$2" != - ] || return 0
     case "/$2/" in
@@ -111,7 +111,7 @@ option() {
 }
 launcher() {
     echo '<mistergamedescription>'
-    echo '  <rbf>_Computer/VAX750-DEC</rbf>'
+    echo '  <rbf>_Computer/VAX750</rbf>'
     option "Boot device" "$device"
     option "Power-on action" "$power"
     option "Key" "$key"
