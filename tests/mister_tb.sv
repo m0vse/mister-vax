@@ -232,18 +232,23 @@ module mister_tb;
     // R2:R3 starts four D ulps above 1, R4:R5 is 2. The F instructions
     // must leave R7 intact. Check every accepted result, including R7.
     wire fp_test=$test$plusargs("fp");
-    localparam FP_TEXT={PROMPT,"D/G 2 4080",CRLF,">>>","D/G 3 40000",CRLF,">>>",
+    // At 219 ADDD3 #1,#2,(R0)+ followed by SUBD2 #1,-(R0)
+    // and ADDF3 #1,0(R0),R8. Read the modified D value as an
+    // F operand across the cache and compare every WBUS transfer.
+    localparam FP_TEXT={PROMPT,"D/G 0 300",CRLF,">>>","D/G 2 4080",CRLF,">>>","D/G 3 40000",CRLF,">>>",
         "D/G 4 4100",CRLF,">>>","D/G 5 0",CRLF,">>>",
         "D/P 200 56545261",CRLF,">>>","D/P 204 44565462",CRLF,">>>",
         "D/P 208 54465654",CRLF,">>>","D/P 20C 58567656",CRLF,">>>",
-        "D/P 210 6B585856",CRLF,">>>","D/P 214 5A6E5A58",CRLF,">>>","D/P 218 5A",CRLF,">>>",
-        "S 200",CRLF,CRLF,"0000021A  06",CRLF,">>>",
+        "D/P 210 6B585856",CRLF,">>>","D/P 214 5A6E5A58",CRLF,">>>","D/P 218 1008615A",CRLF,">>>",
+        "D/P 21C 70086280",CRLF,">>>","D/P 220 A00841",CRLF,">>>","D/P 224 58",CRLF,">>>",
+        "S 200",CRLF,CRLF,"00000226  06",CRLF,">>>",
         "E/G 6",CRLF,"      G      00000006      00004080",CRLF,">>>",
         "E/G 7",CRLF,"      G      00000007      00040000",CRLF,">>>",
         "E/G A",CRLF,"      G      0000000A      00004080",CRLF,">>>"};
     localparam FP_LEN=$bits(FP_TEXT)/8;
-    localparam [447:0] FP_WORDS={32'h4140,32'h20000,32'h4080,32'h40000,32'h4100,32'h4080,
-        32'h4080,32'b0,32'h4080,32'b0,32'b0,32'd1,32'h4080,32'b0};
+    localparam [607:0] FP_WORDS={32'h4140,32'h20000,32'h4080,32'h40000,32'h4100,32'h4080,
+        32'h4080,32'b0,32'h4080,32'b0,32'b0,32'd1,32'h4080,32'b0,
+        32'h4140,32'b0,32'h4100,32'b0,32'h4140};
     localparam FP_COUNT=$bits(FP_WORDS)/32;
     integer fp_reads=0;
     always @(posedge clk) begin
@@ -865,6 +870,7 @@ module mister_tb;
             $finish;
         end
         if(fp_test) begin
+            command("D/G 0 300",5);
             command("D/G 2 4080",5);
             command("D/G 3 40000",5);
             command("D/G 4 4100",5);
@@ -875,11 +881,15 @@ module mister_tb;
             command("D/P 20C 58567656",5);
             command("D/P 210 6B585856",5);
             command("D/P 214 5A6E5A58",5);
-            command("D/P 218 5A",5);
+            command("D/P 218 1008615A",5);
+            command("D/P 21C 70086280",5);
+            command("D/P 220 A00841",5);
+            command("D/P 224 58",5);
             command("S 200",21);
             command("E/G 6",42);
             command("E/G 7",42);
             command("E/G A",42);
+            if(ram[96]!==64'h4100) $fatal(1,"FP modify DDR %h",ram[96]);
             if(n!=FP_LEN || fp_reads!=FP_COUNT) $fatal(1,"FP console execution, reads %d",fp_reads);
             $display("PASS MiSTer FP750 ADDD3 SUBD2 MULF2 DIVF2 CVTDF CVTFD CVTRDL CVTLD via serial console, DDR and HALT");
             $finish;

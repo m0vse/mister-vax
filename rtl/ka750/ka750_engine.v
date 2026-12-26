@@ -507,6 +507,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       emod && but_code==6 ? (ird_count==0 ? mov_source : ird_count==1 ? float_source : write1_mode) :
                       fp_selected && fp_convert && but_code==6 ?
                           (mode_offset==8 && stream[3:0]!=15) || (register_operand && (!cvtfd || stream[3:0]<14)) :
+                      // FLOAT.MIC pp.400-402. The third operand enters
+                      // OS.WRT1 (1110-1111), including auto and indexed modes.
+                      fp_selected && (fmath || double_math) && but_code==6 && word[10:0]==11'h140 ?
+                          long_destination && (!double_math || !register_operand || stream[3:0]<14) :
                       fmath && but_code==6 ? (ird_count==0 && ir[0] ? float_source : write1_mode) :
                       // FLOAT.MIC pp.320,334,346. LOD INC BRA to OS.DRED
                       // reads operand two before the separate OS.WRT1 call.
@@ -822,7 +826,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset || external_enable || fp_redirect || (commit && native)) fp_selected<=0;
         else if(commit && irdx && ird_count==0) fp_selected<=fp_first;
     generate if(FP_ENABLED) begin: accelerator
-        ka750_fp_arithmetic unit(.clk(clk),.reset(reset || external_enable || !(fp_selected || (irdx && fp_d_first))),
+        // The final FPA read can dispatch the next opcode. A following
+        // 01B3 immediately sends LITNXT, leaving no idle cycle to drop
+        // the previous valid result. Retire it on the IRD1 edge itself.
+        wire end_order = fp_redirect || (commit && native);
+        ka750_fp_arithmetic unit(.clk(clk),
+            .reset(reset || external_enable || end_order || !(fp_selected || (irdx && fp_d_first))),
             .to_int(fp_to_int),.int_overflow(fp_int_overflow),
             .from_int(fp_from_int),.int_size(ir[1:0]),
             .convert(fp_convert),.divide(WITH_FP_DIV && ir[2:1]==3 && !fp_convert && !fp_from_int),.divzero(fp_divzero),
