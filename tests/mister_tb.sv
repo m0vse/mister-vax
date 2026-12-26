@@ -164,6 +164,8 @@ module mister_tb;
     integer beats=0,delay_count=0,n=0;
     wire login=$test$plusargs("login");
     wire installing=$test$plusargs("kit=");
+    wire restore=$test$plusargs("restore");
+    reg library_seen=0, optional_seen=0;
     wire busy=cycle%7<3;
     wire [28:0] addr;
     wire [7:0] be,burst;
@@ -269,6 +271,18 @@ module mister_tb;
     reg [100:0] previous;
     always @(posedge clk) begin
         cycle<=cycle+1;
+        if(installing && dut.terminal.valid) begin
+            // The installer retries BACKUP errors. A retry is a test failure.
+            if(recent=="ing library saveset.") begin
+                if(library_seen) $fatal(1,"library restore retried");
+                library_seen<=1;
+            end
+            if(recent=="ng optional saveset.") begin
+                if(!library_seen || optional_seen) $fatal(1,"optional restore out of sequence");
+                optional_seen<=1;
+                $fflush();
+            end
+        end
         if(cycle>(installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
@@ -374,13 +388,21 @@ module mister_tb;
             command("N",1);
             wait(dut.hps_io.kit_reads>initial_reads);
             initial_writes=dut.hps_io.writes;
-            wait(dut.hps_io.kit_reads>=initial_reads+128 && dut.hps_io.writes>=initial_writes+64);
+            wait(library_seen && dut.hps_io.kit_reads>=initial_reads+128 && dut.hps_io.writes>=initial_writes+64);
             $display("PASS installer DUA1 reads %d and DUA0 writes %d after kit selection",
                 dut.hps_io.kit_reads-initial_reads,dut.hps_io.writes-initial_writes);
+            $fflush();
+            if(restore) begin
+                wait(recent[151:0]=="following accounts:");
+                if(!optional_seen || dut.hps_io.readbacks==0) $fatal(1,"missing optional restore or readback");
+                $display("PASS library and optional savesets reached account setup, kit reads %d system writes %d readbacks %d",
+                    dut.hps_io.kit_reads,dut.hps_io.writes,dut.hps_io.readbacks);
+            end
         end
     endtask
     initial begin
         @(negedge clk);
+        if(restore && !installing) $fatal(1,"restore needs +kit");
         if(installing && (login || accs_test || fp_test || dut.hps_io.mba_test ||
                           $test$plusargs("warm") || $test$plusargs("rh") || $test$plusargs("rb") ||
                           dut.hps_io.dbboot || !dut.hps_io.kit || !dut.hps_io.disk ||

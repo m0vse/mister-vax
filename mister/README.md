@@ -235,7 +235,14 @@ The simulation keeps DUA0 changes in memory and write-protects DUA1.
 The local run reached the date prompt after 603 DUA0 reads. VMS reported
 `VAXVMS047A   mounted on _DUA1:` and `Restoring library saveset.` The test
 stopped at 128 kit reads and 135 system disk writes, before account setup
-and completion of the restore. CI uses `make dual-disk-test` with synthetic
+and completion of the restore.
+
+Add `+restore` to continue through the library and optional savesets.
+This longer check requires both restore messages in order, rejects a retry
+and waits for the account setup announcement and system disk readback.
+It neither supplies credentials nor saves the resulting filesystem.
+
+CI uses `make dual-disk-test` with synthetic
 images to check the last sector on both drives, write protection and
 readback through the same HPS model without DEC media.
 
