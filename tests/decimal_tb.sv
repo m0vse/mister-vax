@@ -337,16 +337,24 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     8: specifier='h9f;
                     9: specifier='hbf;
                     10: specifier=side ? 'hb7 : 'hb6;
-                    default: specifier=side ? 'h97 : 'h96;
+                    11: specifier=side ? 'h97 : 'h96;
+                    default: specifier=side ? 'h4b : 'h4a;
                 endcase
                 ram[32+side]=offset;
                 cpu.scratch[30+side]=mode==3 || mode==6 ? offset :
                     mode==7 ? offset+(dbl ? 8 : 4) :
                     mode==10 ? 124+4*side : mode==11 ? 128+4*side : offset-4;
+                if(mode==12) begin
+                    cpu.scratch[34+side]=2;
+                    cpu.scratch[30+side]=offset-(dbl ? 16 : 8);
+                end
                 after_reg[side]=mode==7 ? offset : mode==6 ? offset+(dbl ? 8 : 4) :
                     mode==11 ? 132+4*side : cpu.scratch[30+side];
                 ram[at/4][8*(at%4)+:8]=specifier; at=at+1;
-                if(mode==2) begin
+                if(mode==12) begin
+                    ram[at/4][8*(at%4)+:8]=side ? 'h67 : 'h66;
+                    at=at+1;
+                end else if(mode==2) begin
                     ram[at/4][8*(at%4)+:8]=value[7:0]; at=at+1;
                     ram[at/4][8*(at%4)+:8]=value[15:8]; at=at+(dbl ? 7 : 3);
                 end else if(mode==8) begin
@@ -2553,15 +2561,80 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             $display("PASS FP750 all 96 register and register-deferred arithmetic combinations");
         end
     endtask
+    // Use 1.0 in all source modes. The same high word represents
+    // 1.0 in F and D, with a zero second longword for D.
+    task fp_memory_source(input [7:0] op, input integer mode);
+        integer bytes,after_base;
+        reg [31:0] result;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]=op;
+            ram[16]='h4080; ram[32]=64;
+            cpu.scratch[26]=64; cpu.scratch[27]=1;
+            cpu.scratch[28]=0; cpu.scratch[29]='hfeed;
+            bytes=6;
+            case(mode)
+                0: ram[1][15:8]='h82;
+                1: begin ram[1][15:8]='h72; cpu.scratch[26]=op[5] ? 72 : 68; end
+                2: begin ram[1][15:8]='h92; cpu.scratch[26]=128; end
+                3: begin ram[1][31:8]='h00409f; bytes=10; end
+                4: begin ram[1][23:8]='h79bf; bytes=7; end
+                5: begin ram[1][23:8]='h40b2; bytes=7; end
+                6: begin
+                    ram[1][23:8]='h6243; bytes=7;
+                    cpu.scratch[26]=op[5] ? 56 : 60;
+                end
+            endcase
+            after_base=mode==0 ? (op[5] ? 72 : 68) : mode==1 ? 64 : mode==2 ? 132 : cpu.scratch[26];
+            if(op[4:0]!=19) begin
+                ram[bytes/4][8*(bytes%4)+:8]='h54;
+                bytes=bytes+1;
+            end
+            case(op[4:0])
+                8,9,10,11: result=1;
+                18: result='hc080;
+                19: result=0;
+                default: result='h4080;
+            endcase
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=0;
+            for(n=0;n<220 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error || memory_write)
+                    $fatal(1,"float memory op %h mode %d at %h",op,mode,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==bytes+2 || cpu.scratch[26]!==after_base ||
+               cpu.scratch[28]!==result || cpu.nzvc!==(op[4:0]==18 ? 8 : 0) ||
+               cpu.scratch[29]!==((op=='h70 || op=='h72 || op=='h56) ? 0 : 'hfeed))
+                $fatal(1,"float memory op %h mode %d pc %h r2 %h r4 %h r5 %h flags %h",
+                        op,mode,pc,cpu.scratch[26],cpu.scratch[28],cpu.scratch[29],cpu.nzvc);
+        end
+    endtask
+    task fp_memory_cases;
+        begin
+            for(integer m=0;m<7;m++) begin
+                for(integer code='h48;code<='h4b;code++) begin
+                    fp_memory_source(code,m); fp_memory_source(code+'h20,m);
+                end
+                fp_memory_source('h50,m); fp_memory_source('h70,m);
+                fp_memory_source('h52,m); fp_memory_source('h72,m);
+                fp_memory_source('h53,m); fp_memory_source('h73,m);
+                fp_memory_source('h56,m); fp_memory_source('h76,m);
+            end
+            $display("PASS 112 F/D memory source conversions, moves, negates and tests");
+        end
+    endtask
     initial if(FP_ARITH) begin
+        fp_memory_cases();
         mixed_arithmetic();
         for(integer op=0;op<4;op=op+1)
-            for(integer left=0;left<12;left=left+1)
-                for(integer right=0;right<12;right=right+1) begin
+            for(integer left=0;left<13;left=left+1)
+                for(integer right=0;right<13;right=right+1) begin
                     floating_sources(0,left,right,op);
                     floating_sources(1,left,right,op);
                 end
-        $display("PASS FP750 and CPU arithmetic across 1152 F/D source pairs");
+        $display("PASS FP750 and CPU arithmetic across 1352 F/D source pairs");
         integer_cases();
         format_cases();
         compare_cases();
@@ -2569,8 +2642,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         compare_double('hff80,'h7f80,8);
         compare_float('hff80,'h7f80,8);
         compare_float('h80,'h10080,8);
-        for(integer left=0;left<12;left=left+1)
-            for(integer right=0;right<12;right=right+1) begin
+        for(integer left=0;left<13;left=left+1)
+            for(integer right=0;right<13;right=right+1) begin
                 floating_sources(0,left,right);
                 floating_sources(1,left,right);
             end
@@ -2979,7 +3052,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         $display("PASS CVTDB/W/L and CVTRDL with stale XB before destination load");
         format_cases();
         compare_cases();
-        for(j=0;j<12;j=j+1) for(k=0;k<12;k=k+1) begin
+        for(j=0;j<13;j=j+1) for(k=0;k<13;k=k+1) begin
             floating_sources(0,j,k);
             floating_sources(1,j,k);
         end
@@ -3019,6 +3092,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         save_context(0,0); save_context(0,8); save_context(1,12);
         $display("PASS SVPCTX register image, stack switch, retained KSP and IPL minimum");
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
+        fp_memory_cases();
         status_modes('h61,0,0,380,380);
         status_modes('h71,0,0,384,380);
         status_modes('h81,0,0,380,384);

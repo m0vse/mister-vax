@@ -403,12 +403,17 @@ CMPF and CMPD use the base CPU sequences on FLOAT.MIC pp.268–272.
 CHARTS.MIC p.50 note 2 specifies the carry test when the first
 16 bits tie. CMPD also compares the rotated trailing fraction when
 the leading longwords match. Tests include both signs, dirty zeros,
-reserved operands and all 144 pairings of twelve source modes per
+reserved operands and all 169 pairings of thirteen source modes per
 format. These include register, short literal, immediate, register
 deferred, PC-relative and base displacement, autoincrement,
 autodecrement, absolute, deferred PC-relative, deferred base
-displacement and autoincrement deferred. The tests check both base
-registers after execution. A further 14 CMPD cases cover deferred
+displacement, autoincrement deferred and indexed register deferred.
+The tests check both base registers after execution. OSR.MIC
+pp.1108 and 1113 use distinct F and D indexed exits. IRDX must
+remember that the first operand was indexed after OS.BOA replaces
+OSR with the base specifier. CI also checks 1,352 arithmetic source
+pairs and 112 memory source cases for conversion, move, negate and
+test instructions. A further 14 CMPD cases cover deferred
 stack and PC displacements of all three widths and deferred stack
 autoincrement with different trailing fractions. These operations
 work without the FP750.

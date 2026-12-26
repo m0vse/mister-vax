@@ -479,6 +479,10 @@ def start_program(u):
         0x173: u(0x4e2, 0x2f, msrc=18, spw=3, rot=22, alp=0x125, size=3),
         0x4e2: u(0x4e8, msrc=18, spw=2, rot=22, alp=0x124, size=3, data=8),
         # OS.QRED indexed, OS.BOA-QUAD and shared exits pp.1095,1100–1101,1117.
+        0x16d: u(0x400, fpa=1, msrc=18, spw=3, data=51<<3, alp=0x47, but=7, push=1, size=3),
+        0x16e: u(1, bus=16, size=3, but=1),
+        0x18d: u(0x430, spw=3, rot=22, alp=0x3e4, data=51<<3, but=7, push=1, size=3),
+        0x18e: u(0x4e4, 0x22, size=3, bus=16),
         0x17d: u(0x430, msrc=18, spw=3, alp=0x47, size=3, data=0x198, but=7, push=1),
         0x431: u(0x4bb, 0x23, rot=22, alp=0x3e4, size=3, data=0x198),
         0x434: u(0x40e, 0x23, msrc=20, spw=2, rot=28, alp=0x3c0, size=3, data=0x198),

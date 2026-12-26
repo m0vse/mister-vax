@@ -40,6 +40,17 @@ def check_decimal(address, word):
         raise ValueError("CMT098 p.793: DS.READ byte path requires IP.TS")
 
 
+def check_float_index(rows):
+    # OS.FRED and OS.DRED indexed calls and read returns, OSR.MIC
+    # pp.1108 and 1113. Missing base-store words cause parity traps.
+    for start, target, finish in ((0x16d, 0x400, 1), (0x18d, 0x430, 0x4e4)):
+        if (start & 0xff0) not in rows:
+            continue
+        for address, expected in ((start, target | 0x4000), (start+1, finish)):
+            if address not in rows or rows[address][0][1] & 0x7fff != expected:
+                raise ValueError(f"Missing or incorrect floating index path at {address:04X}")
+
+
 def check_insert(rows):
     # VFIELD.MIC pp.446–447. A partial listing may have only the
     # common sizes. Don't install a board store with holes in this path.
@@ -97,6 +108,7 @@ def recover(lines, survey, board=False):
     if board:
         check_console(rows)
         check_insert(rows)
+        check_float_index(rows)
     for address, entries in sorted(rows.items()):
         print(f"@{address:04X} {entries[0][1]:020X}")
 

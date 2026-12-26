@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 
-from tools.cmt098 import check_console, check_insert, parse, recover
+from tools.cmt098 import check_console, check_float_index, check_insert, parse, recover
 
 
 class ListingTest(unittest.TestCase):
@@ -30,6 +30,16 @@ class ListingTest(unittest.TestCase):
                 recover([row], False, board=True)
                 with self.assertRaisesRegex(ValueError, expected):
                     recover([bad], False, board=True)
+
+    def test_float_index_returns(self):
+        for entry, call, finish in ((0x160, 0x4400, 1), (0x180, 0x4430, 0x4e4)):
+            rows = {entry: [(0, 0)], entry+13: [(0, call)], entry+14: [(0, finish)]}
+            check_float_index(rows)
+            with self.assertRaisesRegex(ValueError, f"{entry+13:04X}"):
+                check_float_index(rows | {entry+13: [(0, call & 0x3fff)]})
+            del rows[entry+14]
+            with self.assertRaisesRegex(ValueError, f"{entry+14:04X}"):
+                check_float_index(rows)
 
     def test_insert_dispatch(self):
         rows = {0x281: [(0, 0x298)], 0x299: [(0, 0x130)], 0x29b: [(0, 0xff8)],

@@ -220,10 +220,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fp_int_overflow;
     wire fp_from_int = WITH_FP_CVT && integer_float(ir);
     wire fp_convert = WITH_FP_CVT && (cvtdf || cvtfd);
-    wire fp_d_first = fp_d_op(ir) && ird_count==0 &&
+    // OS.BOA replaces OSR with the base specifier for an indexed
+    // source. Remember the original mode so (Rn)[Rx] cannot look
+    // like an unindexed (Rn) at IRDX.
+    reg fp_candidate;
+    always @(posedge clk)
+        if(reset || external_enable) fp_candidate<=0;
+        else if(commit && native) fp_candidate<=mode_offset==0 || mode_offset==8;
+    wire fp_d_first = fp_candidate && fp_d_op(ir) && ird_count==0 &&
                       ((osr[7:4]==5 && osr[3:0]<14) || (osr[7:4]==6 && osr[3:0]!=15)) &&
                       ((stream[7:4]==5 && stream[3:0]<((cvtdf || fp_to_int) ? 15 : 14)) || (stream[7:4]==6 && stream[3:0]!=15));
-    wire fp_first = fp_d_first || (fp_f_op(ir) && ird_count==0 &&
+    wire fp_first = fp_d_first || (fp_candidate && fp_f_op(ir) && ird_count==0 &&
                     (osr[7:4]==5 || osr[7:4]==6) &&
                     (stream[7:4]==5 || stream[7:4]==6) && stream[3:0]!=15);
     reg fp_selected;
@@ -403,10 +410,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 OS.FRED and OS.DRED (pp.1114–1115,1119–1121).
     // OS.FRED and OS.DRED share the pointer and auto modes. Only
     // the final transfer and direct register increment use F/D width.
-    wire float_read_mode = (native ? decode_double_math || float_math(stream[7:0]) || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h71 || stream[7:0]==8'h51 : double_math || fmath || emod || poly || cmpd || cmpf) &&
-                                (mode_offset==1 || mode_offset==7 || mode_offset==9 || mode_offset==10 ||
-                                 ((mode_offset==4 || mode_offset==11) &&
-                                  (native ? stream[11:8] : stream[3:0])!=15));
+    // OSR.MIC pp.1108,1113. The indexed returns at 016E and 018E
+    // use OS.BOA and OS.BOA-QUAD, respectively.
+    wire float_read_mode = mode_offset==1 || mode_offset==7 || mode_offset==9 ||
+                           mode_offset==10 || mode_offset==11 || mode_offset==13 ||
+                           (mode_offset==4 && (native ? stream[11:8] : stream[3:0])!=15);
     wire float_source = float_read_mode || mode_offset==2 || mode_offset==3 || mode_offset==5 ||
                         mode_offset==6 || (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15) ||
                         (native ? first_reg && (!stream[5] || stream[11:8]<14) :
@@ -741,7 +749,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // A register or deferred source can use the FPA or fall back to
     // FLOAT.MIC, depending on the next specifier. Wait for a valid XB
     // byte in both cases, consuming it only if IRDX actually loads it.
-    wire fp_inspect = irdx && ird_count==0 && (fp_d_op(ir) || fp_f_op(ir)) &&
+    wire fp_inspect = fp_candidate && irdx && ird_count==0 && (fp_d_op(ir) || fp_f_op(ir)) &&
                       (osr[7:4]==5 || osr[7:4]==6);
     wire consume_stream = ms == 5'h17 || decode || operand;
     wire stream_op = consume_stream || fp_inspect;
