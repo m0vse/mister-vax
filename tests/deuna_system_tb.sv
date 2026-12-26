@@ -4,7 +4,7 @@ module deuna_system_tb;
     reg clk=0,reset=1,request=0,grant=0,uda=0,stall=0;
     reg [31:0] addr,data;
     reg [3:0] be;
-    ka750_system #(.IMAGE("build/init.hex"),.WITH_DEUNA(1)) dut(
+    ka750_system #(.IMAGE("build/init.hex"),.WITH_DEUNA(1)) dut(.fp_absent(1'b0),
         .clk(clk),.reset(reset),.cpu_advance(1'b1), .cpu_reset(1'b0),.rx(1'b1),.installed_bytes(25'h200000),
         .mba_mount(1'b0),.disk_mount(2'b0),.img_mounted(1'b0));
     task tick; begin #1 clk=1;#1 clk=0;#1;end endtask

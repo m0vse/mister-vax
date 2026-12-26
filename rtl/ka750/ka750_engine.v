@@ -7,7 +7,7 @@
 module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0,
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
-    input wire clk, reset, advance, external_enable,
+    input wire clk, reset, advance, external_enable, fp_absent,
     input wire [13:0] external_address,
     input wire patch_redirect,
     input wire [79:0] patch_slices,
@@ -205,19 +205,21 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fmath = float_math(ir);
     // CMT098 pp.400-404,426-430. OS.FIDRED sends the first D
     // longword on the IRDX cycle. The initial Q order is discarded.
+    // The same reset-latched board strap controls IRD and MFPR ACCS.
+    wire fp_cvt_enabled = WITH_FP_CVT && !fp_absent;
     function automatic fp_d_op(input [7:0] code);
-        fp_d_op = (WITH_FP_MULD && code[7:1]==7'h32) || (WITH_FP_ADD && (code[7:2]==6'h18 || code==8'h71)) ||
-                  (WITH_FP_DIV && code[7:1]==7'h33) || (WITH_FP_CVT && (code==8'h76 || code[7:2]==6'h1a));
+        fp_d_op = !fp_absent && ((WITH_FP_MULD && code[7:1]==7'h32) || (WITH_FP_ADD && (code[7:2]==6'h18 || code==8'h71)) ||
+                  (WITH_FP_DIV && code[7:1]==7'h33) || (WITH_FP_CVT && (code==8'h76 || code[7:2]==6'h1a)));
     endfunction
     function automatic fp_f_op(input [7:0] code);
-        fp_f_op = (WITH_FP_MULF && code[7:1]==7'h22) || (WITH_FP_ADD && (code[7:2]==6'h10 || code==8'h51)) ||
-                  (WITH_FP_DIV && code[7:1]==7'h23) || (WITH_FP_CVT && (code==8'h56 || integer_float(code) || code[7:2]==6'h12));
+        fp_f_op = !fp_absent && ((WITH_FP_MULF && code[7:1]==7'h22) || (WITH_FP_ADD && (code[7:2]==6'h10 || code==8'h51)) ||
+                  (WITH_FP_DIV && code[7:1]==7'h23) || (WITH_FP_CVT && (code==8'h56 || integer_float(code) || code[7:2]==6'h12)));
     endfunction
     wire fp_d_entry = fp_d_op(stream[7:0]);
-    wire fp_to_int = WITH_FP_CVT && float_integer;
+    wire fp_to_int = fp_cvt_enabled && float_integer;
     wire fp_int_overflow;
-    wire fp_from_int = WITH_FP_CVT && integer_float(ir);
-    wire fp_convert = WITH_FP_CVT && (cvtdf || cvtfd);
+    wire fp_from_int = fp_cvt_enabled && integer_float(ir);
+    wire fp_convert = fp_cvt_enabled && (cvtdf || cvtfd);
     // FLOAT.MIC pp.400-404. OS.FRED supplies the first F operand
     // in MDR, including expanded literals. For a second read use
     // the same group before FI dispatch. Modify requires OS.MOD.
@@ -231,7 +233,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fp_d_pair = fp_d_math && ird_count==0 &&
                      (ir[0] ? float_source : (mov_dest || mode_offset==13)) &&
                      (mode_offset!=0 || stream[3:0]<14);
-    wire fp_d_first = fp_d_pair || (ird_count==0 && (cvtdf || (fp_to_int && ir[5])) && WITH_FP_CVT);
+    wire fp_d_first = fp_d_pair || (ird_count==0 && (cvtdf || (fp_to_int && ir[5])) && fp_cvt_enabled);
     wire fp_first = fp_d_pair || (ird_count==0 && (fp_conversion ||
                     (fp_f_math && (ir[0] ? float_source : (mov_dest || mode_offset==13)))));
     reg fp_selected;
@@ -247,7 +249,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] fmath_entry = ir[2] ? (ir[1] ? 11'h095 : 11'h081) :
                                       (ir[1] ? 11'h351 : 11'h088);
     wire cmpf = ir==8'h51;
-    wire fp_compare = WITH_FP_ADD && (cmpf || cmpd);
+    wire fp_compare = WITH_FP_ADD && !fp_absent && (cmpf || cmpd);
     wire fp_compare_zero;
     wire float_test = ir==8'h53 || ir==8'h73;
     wire movd = ir==8'h70 || ir==8'h72;
@@ -1619,7 +1621,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign driven = fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     // A partial arithmetic bench does not represent an installed board.
     localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;
-    ka750_flow #(.FPA_PRESENT(FP_INSTALLED)) flow(
+    ka750_flow flow(
+        .fpa_present(FP_INSTALLED && !fp_absent),
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:8],psw_controls,nzvc}),
         .tu58_data(tu58_data),

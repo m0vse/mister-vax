@@ -18,19 +18,25 @@ glyph height, with 12- or 7-pixel character spacing. Both use the same
 host terminal width separately when needed. Both pitches retain the tractor
 feed holes, dashed margins and top and bottom tear lines.
 
-**F12 → CPU speed** changes speed while VMS runs. Choose 1x for an
-average 320 ns CPU microcycle, 2x through 5x for faster execution, or
-Max (default) for unrestricted execution. The FP750 follows the CPU.
-The time-of-day and interval clocks, UART, memory and devices continue
-at their normal rates. At the next launch you can also select a speed
-with `--speed 1` through `--speed 5` or `--speed max`.
+**F12 → CPU speed** changes speed while VMS runs. Choose 1x, 2x,
+3x, 4x or Max (default). Only the CPU and FP750 change speed.
+The interval timer, time-of-day clock, UART, memory and other devices
+continue at their normal rates.
 
-The multipliers are approximate. In the board simulation, 640 iterations
-of the same integer, D-floating and memory loop with FP750 enabled took
-220213, 110910, 72807, 54082, 43020 and 40320 board clocks respectively.
-That gives 5.46× at Max relative to 1x for this workload. Memory stalls
-and I/O change the ratio. To compare on hardware, run `@VUPS` at each
-speed from the same VMS session.
+The 1x target is the 11/750 rating of 0.65 VUPs in
+[DEC VAXcluster Systems, table C–1](https://manx-docs.org/collections/antonio/dec/MDS-2000-01/cd1/CLUSTER/VAXCTCG6.PDF#page=99).
+The measured VMS 5.5-2 DCL scores were 0.8, 1.6, 2.2, 2.8, 3.2
+and 3.4 at 40, 80, 128, 176, 232 and 256 enables per 256 clocks.
+Interpolation gives 33, 65, 108 and 160 enables for targets of
+0.65, 1.30, 1.95 and 2.60. Max enables every cycle. These are
+estimates. Memory waits and the instruction mix affect the result.
+
+**F12 → FP750 on reset** selects Installed (default) or Absent in
+accelerator builds. Shut down VMS before resetting. The setting takes
+effect on CPU reset or core startup. Absent selects the base processor
+floating-point paths and makes MFPR ACCS return zero. The accelerator
+remains in the FPGA fabric. Compare `@VUPS` at each speed and use a
+floating-point workload to isolate the effect of the FP750.
 
 F12 also selects boot device A–D, CPU reset and both panel switches.
 **RAM on reset** selects 1, 2 (default), 4, 6, 8, 10, 12 or 14 MiB.
@@ -284,7 +290,8 @@ sh ka750-ssh.sh show --device C --action boot --key local --columns 132 \
 | `--action` | `halt`, `boot`, `restart-halt`, `restart-boot` |
 | `--key` | `local`, `secure`, `off`, `remote`, `remote-secure` |
 | `--columns` | `80`, `132` |
-| `--speed` | `1`, `2`, `3`, `4`, `5`, `max` |
+| `--speed` | `1`, `2`, `3`, `4`, `max` |
+| `--fp750` | `installed`, `absent` |
 | `--ram` | `1`, `2`, `4`, `6`, `8`, `10`, `12`, `14` MiB |
 
 Omitted options leave Main's saved settings in effect. Main applies MGL

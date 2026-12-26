@@ -31,7 +31,7 @@ module power_tb;
     wire memory_request, memory_write, memory_ready, cmi_request, parity_fault;
     wire [31:0] memory_address, memory_write_data, memory_read_data;
     wire parity_error, present, commit, driven, io_init, console_write, tu58_write;
-    ka750_engine #(.IMAGE("build/init.hex"),.BIT_CLOCKS(8)) cpu(
+    ka750_engine #(.IMAGE("build/init.hex"),.BIT_CLOCKS(8)) cpu(.fp_absent(1'b0),
         .clk(clk), .reset(reset), .advance(advance), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0),
         .panel_locked(1'b0), .aclo(aclo), .tx(tx), .rx_valid(1'b0), .rx_data(8'b0),

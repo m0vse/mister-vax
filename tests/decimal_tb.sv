@@ -12,7 +12,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     wire br5_grant;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
-    ka750_engine #(.IMAGE(IMAGE), .WITH_FP_MULF(FP_ARITH), .WITH_FP_ADD(FP_ARITH), .WITH_FP_DIV(FP_ARITH), .WITH_FP_CVT(FP_ARITH)) cpu(
+    ka750_engine #(.IMAGE(IMAGE), .WITH_FP_MULF(FP_ARITH), .WITH_FP_ADD(FP_ARITH), .WITH_FP_DIV(FP_ARITH), .WITH_FP_CVT(FP_ARITH)) cpu(.fp_absent(1'b0),
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),

@@ -9,7 +9,7 @@ module queue_tb;
     reg [31:0] data;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
-    ka750_engine #(.IMAGE("build/init.hex")) cpu(
+    ka750_engine #(.IMAGE("build/init.hex")) cpu(.fp_absent(1'b0),
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),

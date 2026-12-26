@@ -39,7 +39,7 @@ module boot_device_tb;
         if(ready && !walking) beats <= beats+1;
         delay_count <= ready ? 0 : delay_count+1;
     end
-    ka750_engine #(.IMAGE("build/walk.hex")) cpu(
+    ka750_engine #(.IMAGE("build/walk.hex")) cpu(.fp_absent(1'b0),
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(boot_device), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),

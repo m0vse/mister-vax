@@ -449,7 +449,7 @@ saved slots after every write.
 
 MPRCHM.MIC pp.877–879 and 883 cover the kernel's MFPR reads of
 ACCS, TBDR, CADR, MCESR, CAER and CMIERR. ACCS returns zero in
-the base build and one in the experimental FP750 arithmetic build.
+the base build or with FP750 absent, and one with FP750 installed.
 The original MPRCHM.MIC branch selects the corresponding constant.
 CMIERR builds a longword from memory scratch selectors E, 1, 2,
 D, C and 9 in that order. The arithmetic bench combines saved mode,

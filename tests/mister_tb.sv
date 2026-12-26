@@ -219,14 +219,13 @@ module mister_tb;
     localparam RAM_LEN=$bits(RAM_TEXT)/8;
     // MFPR #ACCS,R8 / HALT. Use the serial console in both builds.
     wire accs_test=$test$plusargs("accs");
-`ifdef KA750_FP_ARITH
-    localparam ACCS_BIT="1";
-`else
-    localparam ACCS_BIT="0";
-`endif
-    localparam ACCS_TEXT={PROMPT,"D/P 200 5828DB",CRLF,">>>","S 200",CRLF,CRLF,
-        "00000204  06",CRLF,">>>","E/G 8",CRLF,"      G      00000008      0000000",ACCS_BIT,CRLF,">>>"};
-    localparam ACCS_LEN=$bits(ACCS_TEXT)/8;
+    wire nofp=$test$plusargs("nofp");
+    wire fp_installed=dut.FP_ARITH && !nofp;
+    wire [7:0] accs_bit=fp_installed ? "1" : "0";
+    localparam ACCS_PREFIX={PROMPT,"D/P 200 5828DB",CRLF,">>>","S 200",CRLF,CRLF,
+        "00000204  06",CRLF,">>>","E/G 8",CRLF,"      G      00000008      0000000"};
+    localparam ACCS_LEN=$bits(ACCS_PREFIX)/8+6;
+    wire [8*ACCS_LEN-1:0] ACCS_TEXT={ACCS_PREFIX,accs_bit,CRLF,">>>"};
     // ADDD3 R2,R4,R6 / SUBD2 R4,R6 / MULF2 R4,R6 / DIVF2 R4,R6.
     // CVTDF R6,R8 / CVTFD R8,R8 / CVTRDL R8,R10 / CVTLD R10,R10 / HALT.
     // R2:R3 starts four D ulps above 1, R4:R5 is 2. The F instructions
@@ -477,30 +476,29 @@ module mister_tb;
         if(dut.reset || dut.cpu_reset) $fatal(1,"speed change reset the core");
     end
     integer speed_segment=0;
-    always @(negedge clk) if(stress_running && stress_stores==256+speed_segment*640) begin
+    always @(negedge clk) if(stress_running && stress_stores==256+speed_segment*768) begin
         if(speed_segment!=0) begin
             longint span, error;
             integer expected;
             span=cycle-speed_start;
             case(speed_segment)
-                1: expected=5;
-                2: expected=10;
-                3: expected=16;
-                4: expected=22;
-                5: expected=29;
-                default: expected=32;
+                1: expected=33;
+                2: expected=65;
+                3: expected=108;
+                4: expected=160;
+                default: expected=256;
             endcase
-            error=32*(enables-start_enables)-span*expected;
-            if(error < -128 || error > 128 || (last_span && span>=last_span))
+            error=256*(enables-start_enables)-span*expected;
+            if(error < -1024 || error > 1024 || (last_span && span>=last_span))
                 $fatal(1,"speed %d clocks %d error %d",speed_segment,span,error);
-            if(speed_segment==6) $display("Max used %0d clocks",span);
+            if(speed_segment==5) $display("Max used %0d clocks",span);
             else $display("Speed %0dx used %0d clocks",speed_segment,span);
             last_span=span;
         end
         start_enables=enables;
         speed_start=cycle;
         speed_segment=speed_segment+1;
-        dut.hps_io.requested[15:13]=speed_segment<6 ? speed_segment : 0;
+        dut.hps_io.requested[15:13]=speed_segment<5 ? speed_segment : 0;
     end
     task automatic stress_program;
         begin
@@ -521,8 +519,8 @@ module mister_tb;
             command("D/P 214 EA50",5);
             stress_running=1;
             command("S 200",21);
-            if(speed_segment!=7 || !last_tick || recent[135:0]!=={"00000217  06",CRLF,">>>"} || stress_stores!=4096 ||
-               stress_reads!=(dut.FP_ARITH ? 8192 : 0) || ram[96][31:0]!==32'ha79a0001)
+            if(speed_segment!=6 || !last_tick || recent[135:0]!=={"00000217  06",CRLF,">>>"} || stress_stores!=4096 ||
+               stress_reads!=(fp_installed ? 8192 : 0) || ram[96][31:0]!==32'ha79a0001)
                 $fatal(1,"stress stop %h writes %d reads %d memory %h",recent,stress_stores,stress_reads,ram[96]);
             command("E/G 3",42);
             if(recent[103:0]!=={"196DCCA4",CRLF,">>>"}) $fatal(1,"XOR checksum %h",recent);
@@ -530,7 +528,7 @@ module mister_tb;
             if(recent[103:0]!=={"00004680",CRLF,">>>"}) $fatal(1,"D accumulator %h",recent);
             command("E/G 5",42);
             if(recent[103:0]!=={"00000000",CRLF,">>>"}) $fatal(1,"D tail %h",recent);
-            $display("PASS 4096 integer, D-floating and DDR iterations with FP750=%b",dut.FP_ARITH);
+            $display("PASS 4096 integer, D-floating and DDR iterations with FP750=%b",fp_installed);
         end
     endtask
 `ifdef KA750_DEUNA
@@ -937,6 +935,7 @@ module mister_tb;
             if(dut.machine.installed_bytes!==((setting==0 ? 2 : setting==1 ? 1 : setting*2)<<20))
                 $fatal(1,"RAM menu index %d",setting);
         end
+        dut.hps_io.requested[16]=nofp;
         if(stress_test || $test$plusargs("slow")) dut.hps_io.requested[15:13]=1;
         if(large_memory) dut.hps_io.requested[12:10]=7;
         else if(medium_memory) dut.hps_io.requested[12:10]=4;
@@ -1030,11 +1029,13 @@ module mister_tb;
             $finish;
         end
         if(accs_test) begin
+            // A pending F12 change must not affect a live instruction.
+            dut.hps_io.requested[16]=!nofp;
             command("D/P 200 5828DB",5);
             command("S 200",21);
             command("E/G 8",42);
             if(n!=ACCS_LEN || fp_reads!=0) $fatal(1,"ACCS console execution");
-            $display("PASS MiSTer MFPR ACCS via serial console, R8=%s",ACCS_BIT);
+            $display("PASS MiSTer MFPR ACCS via serial console, R8=%s",accs_bit);
             $finish;
         end
         if(fp_test) begin

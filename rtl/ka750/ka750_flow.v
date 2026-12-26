@@ -3,10 +3,9 @@
 // A double-entry clear is serialized over the single TB write port.
 // Hold the sequencer and all other registers until the second write.
 module ka750_flow #(
-    parameter [7:0] HW_REV = 8'hff,
-    parameter FPA_PRESENT = 1'b0
+    parameter [7:0] HW_REV = 8'hff
 ) (
-    input wire clk, reset, execute,
+    input wire clk, reset, execute, fpa_present,
     input wire [79:0] word,
     input wire [31:0] pc_after_stream, mbus, rbus, console_data, memscr, status_data, tu58_data,
     input wire [5:0] but_code,
@@ -146,7 +145,7 @@ module ka750_flow #(
         case (but_code)
             // MPRCHM.MIC pp.878,883. FPA PRESENT? selects the odd
             // return when the optional FP750 is absent.
-            6'h30: branch_mask[0] = !FPA_PRESENT;
+            6'h30: branch_mask[0] = !fpa_present;
             6'h0a: branch_mask[0] = wbus[0];
             6'h09: branch_mask[1:0] = wbus[1:0];
             6'h08: branch_mask[5:0] = wbus[5:0];

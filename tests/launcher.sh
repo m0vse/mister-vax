@@ -43,7 +43,8 @@ for switch, title, choices in [
     ("--device", "Boot device", "A B C D"),
     ("--action", "Power-on action", "halt boot restart-halt restart-boot"),
     ("--key", "Key", "local secure off remote remote-secure"),
-    ("--speed", "CPU speed", "max 1 2 3 4 5"),
+    ("--speed", "CPU speed", "max 1 2 3 4"),
+    ("--fp750", "FP750 on reset", "installed absent"),
     ("--columns", "Console columns", "80 132"),
     ("--ram", "RAM on reset", "2 1 4 6 8 10 12 14"),
 ]:
@@ -66,7 +67,7 @@ for key in ("local", "remote", "secure", "remote-secure", "off"):
             assert doc.find("reset") is None
 PY
 if preview --action boot - | grep -q "<reset"; then exit 1; fi
-for switch in --device --action --key --columns --speed --ram --unknown; do
+for switch in --device --action --key --columns --speed --fp750 --ram --unknown; do
     if preview "$switch" invalid - >/dev/null 2>&1; then exit 1; fi
     if preview "$switch" >/dev/null 2>&1; then exit 1; fi
 done

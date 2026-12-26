@@ -55,7 +55,10 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "O[9:7],Key,Local,Secure,Off,Remote,Remote Secure;",
         "O[5:4],Power-on action,Halt,Boot,Restart then Halt,Restart then Boot;",
         "O[6],Console columns,80,132;",
-        "O[15:13],CPU speed,Max,1x,2x,3x,4x,5x;",
+        "O[15:13],CPU speed,Max,1x,2x,3x,4x;",
+`ifdef KA750_FP_ARITH
+        "O[16],FP750 on reset,Installed,Absent;",
+`endif
         "O[12:10],RAM on reset,2 MB,1 MB,4 MB,6 MB,8 MB,10 MB,12 MB,14 MB;",
         "R[0],CPU reset;"
     };
@@ -96,7 +99,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     wire cpu_reset=key==2 || (!secure && (status[0] || buttons[1]));
     // Do not move the NXM boundary while software is running.
     reg [4:0] ram_mb=2;
+    reg fp_absent=0;
     always @(posedge clk) if(reset || cpu_reset) begin
+        fp_absent<=status[16];
         case(status[12:10])
             0: ram_mb<=2;
             1: ram_mb<=1;
@@ -106,21 +111,19 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     // Keep DDR, UART, TU58, interval timer and TODR on the 20 MHz
     // clock. Only the CPU and FP750 use the fractional cycle enable.
     // Zero preserves full speed for existing MiSTer configurations.
-    // Five enables per 32 clocks gives 320 ns per microcycle on
-    // average. Faster settings account for fixed DDR wait times.
-    reg [5:0] rate;
+    // Interpolate the measured VMS VUPS curve for 0.65 VUP per step.
+    reg [8:0] rate;
     always @* case(status[15:13])
-        1: rate=5;
-        2: rate=10;
-        3: rate=16;
-        4: rate=22;
-        5: rate=29;
-        default: rate=32;
+        1: rate=33;
+        2: rate=65;
+        3: rate=108;
+        4: rate=160;
+        default: rate=256;
     endcase
-    reg [5:0] pace;
+    reg [8:0] pace;
     always @(posedge clk)
         if(reset || cpu_reset) pace<=0;
-        else pace<={1'b0,pace[4:0]}+rate;
+        else pace<={1'b0,pace[7:0]}+rate;
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
     wire [31:0] pc;
@@ -163,7 +166,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
                    .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH),.WITH_DEUNA(DEUNA)) machine(
         .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_ready(in_ready),.in_data(in_data),
         .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),
-        .io_sample(io_sample),.clk(clk),.reset(reset),.cpu_reset(cpu_reset),.cpu_advance(pace[5]),
+        .io_sample(io_sample),.clk(clk),.reset(reset),.cpu_reset(cpu_reset),.fp_absent(fp_absent),.cpu_advance(pace[8]),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
         .key_valid(key_valid),.key_data(key_data),.key_take(key_take),

@@ -2,7 +2,7 @@
 // first specifier. This checks decode availability only. A complete
 // instruction test also needs execution, result and fault checks.
 module opcode_tb;
-    ka750_engine cpu(.clk(1'b0), .reset(1'b0), .advance(1'b0));
+    ka750_engine cpu(.fp_absent(1'b0),.clk(1'b0), .reset(1'b0), .advance(1'b0));
     integer op, spec, accepted, missing, memory_checks=0;
     reg found;
     reg [255:0] observed=0, sample;
