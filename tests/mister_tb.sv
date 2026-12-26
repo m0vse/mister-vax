@@ -206,13 +206,32 @@ module mister_tb;
     localparam BOOT={PROMPT,"B",CRLF,"%%",CRLF,"@"};
     localparam FLAGS={PROMPT,"B/800",CRLF,"%%",CRLF,"@"};
     localparam F=$bits(FLAGS)/8;
-    wire flags=$test$plusargs("flags");
+    // CONSOL.MIC scans 162–163 and 172–174. Exercise two errors
+    // before a valid command, without resetting the CPU between them.
+    integer slot=0, headers=0;
+    wire named=$test$plusargs("named");
+    wire flags=$test$plusargs("flags") || named;
+    localparam BAD_NAMES={PROMPT,"B ZZA0",CRLF,8'h0a,"?33",CRLF,">>>",
+                          "B DDE0",CRLF,8'h0a,"?34",CRLF,">>>"};
+    localparam NAMED_LEN=$bits(BAD_NAMES)/8+10+8;
+    reg [79:0] boot_line;
+    wire [8*NAMED_LEN-1:0] named_text={BAD_NAMES,boot_line,CRLF,"%%",CRLF,8'h0a,"@"};
+    initial begin
+        if(!$value$plusargs("named=%d",slot)) slot=0;
+        case(slot)
+            0: boot_line="B/800 DDA0";
+            1: boot_line="B/800 DBB1";
+            2: boot_line="B/800 DUCA";
+            3: boot_line="B/800 CSDF";
+            default: $fatal(1,"Invalid boot ROM slot");
+        endcase
+    end
     // MTPR #0F02,#23 from RAM must reach DD with no external reset.
     localparam REBOOT={"D/P 200 F028FDA",CRLF,">>>","D/P 204 230000",CRLF,">>>",
                        "S 200",CRLF,CRLF,"%%",CRLF,"@"};
     localparam R=$bits(REBOOT)/8;
     wire reboot=$test$plusargs("reboot");
-    wire [31:0] boot_length=reboot ? R : auto_boot ? A : flags ? F : B;
+    wire [31:0] boot_length=named ? NAMED_LEN : reboot ? R : auto_boot ? A : flags ? F : B;
     localparam AUTO_BOOT={CRLF,"%%",CRLF,CRLF,"%%",CRLF,"@"};
     localparam A=$bits(AUTO_BOOT)/8;
     wire auto_boot=$test$plusargs("auto");
@@ -236,9 +255,18 @@ module mister_tb;
             else for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[17:0]][8*i+:8]<=data[8*i+:8];
         end
         if(dut.machine.boot_selected && dut.machine.memory_request && dut.machine.memory_ready) begin
-            if(dut.machine.memory_write || dut.machine.memory_address!=='hf20400+4*beats)
-                $fatal(1,"unexpected boot ROM access %h",dut.machine.memory_address);
-            beats<=beats+1;
+            if(dut.machine.memory_write) $fatal(1,"write to boot ROM");
+            if(named && dut.machine.prefetch) begin
+                // One header and one speculative longword per slot.
+                if(dut.machine.memory_address!=='hf20400+256*(headers<8 ? headers/2 :
+                   headers<10 ? 0 : (headers-10)/2)+4*(headers%2))
+                    $fatal(1,"unexpected header %d address %h",headers,dut.machine.memory_address);
+                headers<=headers+1;
+            end else begin
+                if(dut.machine.memory_address!=='hf20400+4*beats)
+                    $fatal(1,"unexpected boot ROM access %h",dut.machine.memory_address);
+                beats<=beats+1;
+            end
         end
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
@@ -254,7 +282,9 @@ module mister_tb;
                     $fatal(1,"MBA byte %d got %h expected %h",n,dut.terminal.raw,MBA[8*(M-1-n)+:8]);
             end else if(n>=N+boot_length && dut.hps_io.loaded) $write("%c",dut.terminal.raw);
             else if(n>=N) begin
-                if(reboot ? (n>=N+R || dut.terminal.raw!==REBOOT[8*(N+R-1-n)+:8]) :
+                if(named ? (n>=N+NAMED_LEN ||
+                            dut.terminal.raw!==named_text[8*(N+NAMED_LEN-1-n)+:8]) :
+                   reboot ? (n>=N+R || dut.terminal.raw!==REBOOT[8*(N+R-1-n)+:8]) :
                    auto_boot ? (n>=N+A || dut.terminal.raw!==AUTO_BOOT[8*(N+A-1-n)+:8]) :
                    flags ? (n>=N+F || dut.terminal.raw!==FLAGS[8*(N+F-1-n)+:8]) :
                            (n>=N+B || dut.terminal.raw!==BOOT[8*(N+B-1-n)+:8]))
@@ -430,21 +460,34 @@ module mister_tb;
                 dut.hps_io.requested[0]=0;
                 if(!auto_boot) begin
                     wait(n==N+$bits(PROMPT)/8);
-                    if(flags) command("B/800",3);
+                    if(named) begin
+                        dut.hps_io.requested[2:1]=~slot[1:0];
+                        command("B ZZA0",11);
+                        command("B DDE0",11);
+                        command(boot_line,3);
+                    end else if(flags) command("B/800",3);
                     else command("B",3);
                 end
             end
             while(!(dut.machine.address=='h831 && dut.machine.cpu.commit)) @(negedge clk);
-            if(beats!=256 || dut.machine.pc!=='hfa02 ||
+            if(beats!=256 || dut.machine.pc!==('hfa02+256*slot) ||
                dut.machine.cpu.scratch[38]!=='h200 || dut.machine.cpu.scratch[29]!==(flags ? 'h800 : 0))
                 $fatal(1,"boot handoff %d PC %h SP %h R5 %h",beats,dut.machine.pc,
                        dut.machine.cpu.scratch[38],dut.machine.cpu.scratch[29]);
+            if(named) begin
+                if(headers!=12+2*slot || dut.machine.cpu.scratch[25]!=='hf28000+slot*8192 ||
+                   dut.machine.cpu.scratch[26]!=='hffe000-slot*262144 ||
+                   dut.machine.cpu.scratch[27]!==(slot<2 ? slot : slot==2 ? 10 : 15))
+                    $fatal(1,"slot %d headers %d R1 %h R2 %h R3 %h",slot,headers,
+                         dut.machine.cpu.scratch[25],dut.machine.cpu.scratch[26],dut.machine.cpu.scratch[27]);
+                $display("PASS explicit %s after ?33 and ?34 with opposite selector",boot_line);
+            end
             for(integer i=0;i<128;i=i+1)
                 if(ram['h1f40+i]!==expected[i]) $fatal(1,"ROM copy beat %d",i);
             for(integer i=0;i<496;i=i+1)
                 if(dut.machine.ubi_map.entries[i]!==('h40000+i)) $fatal(1,"MAP %d",i);
             if(!$test$plusargs("dd")) begin
-                while(!(dut.machine.pc=='hfa07 && dut.machine.address=='h310 && dut.machine.cpu.commit &&
+                while(!(dut.machine.pc==('hfa07+slot*256) && dut.machine.address=='h310 && dut.machine.cpu.commit &&
                         dut.machine.cpu.scratch[29]==7)) @(negedge clk);
             end
             $display("PASS boot ROM copy, UNIBUS map, stack and flags %h",flags ? 32'h800 : 0);

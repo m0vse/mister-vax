@@ -19,7 +19,9 @@ module boot_device_tb;
     wire [31:0] expected = writes==0 ? 0 : writes==1 ? 32'hffffffff :
         writes<34 ? 32'd1 << (writes-2) : ~(32'd1 << zero_bit);
     wire [31:0] result = corrupt && checks==8 ? stored ^ 32'h40 : stored;
-    wire ready = memory_request && (!searching || delay_count==2);
+    reg inject_nxm=0;
+    wire fault=inject_nxm && prefetch;
+    wire ready = !fault && memory_request && (!searching || delay_count==2);
     always @(posedge clk) if(searching && memory_request) begin
         if(walking) begin
             if (memory_address!=='hfffc || prefetch!==0 || cache_disabled!==1 || commit!==0 ||
@@ -44,7 +46,7 @@ module boot_device_tb;
         .br5_vector(10'b0), .br5_grant(),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0),
         .va(va), .prefetch(prefetch), .cache_disabled(cache_disabled),
-        .memory_ready(ready), .memory_nxm(1'b0), .memory_fault(1'b0),
+        .memory_ready(ready), .memory_nxm(fault), .memory_fault(fault),
         .memory_read_data(walking ? result : memory_address==base ? {header,16'h1234} : 32'hfeedface),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .pc(pc), .address(address), .fpd_offset(fpd_offset), .commit(commit),
@@ -82,6 +84,23 @@ module boot_device_tb;
             if(j!=0 && (address!=='h81a || fpd_offset!==0)) $fatal(1,"ROM present");
         end
         $display("PASS FPS2 devices A-D, boot offsets, missing ROM code 14 and IRD1 handoff");
+        // EK-KA750-TD-002 p.227. A failed fetch traps through
+        // MSRC XB or BUT XB only when that buffer is actually used.
+        inject_nxm=1;
+        for(i=0;i<2;i=i+1) begin
+            reset=1; tick(); reset=0;
+            enter('h81e); tick();
+            enter(i==0 ? 'h817 : 'h722);
+            for(n=0;n<12 && !cpu.trap;n=n+1) tick();
+            if(cpu.trap!==1 || cpu.requests!==(i==0 ? 22'h8 : 22'h80000) ||
+               cpu.vector_bits!==8 || commit!==0 || pc!==2)
+                $fatal(1,"XB NXM %h requests %h PC %h",address,cpu.requests,pc);
+            tick();
+            if(address!=='h28 || cpu.nxm!==1 || cpu.bus_error!==1 || (i==1 && cpu.pcback!==4))
+                $fatal(1,"XB fault handoff %h PCBACK %h",address,cpu.pcback);
+        end
+        $display("PASS demanded ROM NXM via MSRC and BUT XB bus error microtraps");
+        inject_nxm=0;
         reset=1; tick(); reset=0; searching=1;
         enter('h80e);
         n=0;

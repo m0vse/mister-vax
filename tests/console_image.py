@@ -87,6 +87,72 @@ def console_program(u):
     }
 
 
+
+def named_boot(u):
+    """Synthetic console operations from the flow on scans 160, 162–163,
+    172–174 and 203. Read four characters, search the ROMs and enter START.
+    """
+    def lit(target, value, temp, alp=0x370, rot=0x30, **fields):
+        return u(target, lit=1, rot=rot, alp=alp, msrc=temp, spw=3, data=value, **fields)
+
+    def save(target, source, register, **fields):
+        return u(target, msrc=source, spw=2, data=(16+register)<<3,
+                 rot=22, alp=0x124, **fields)
+
+    boot = {
+        # TEMP1 shifts one byte before each character, including rubout.
+        0x97f: lit(0x8e8, 3, 0),
+        0x8e8: u(0x9ea, msrc=1, spw=3, size=2, rot=14, alp=0x370, push=1),
+        0x8e9: u(0x980, spw=3, rot=2, alp=0x10, data=54<<3, but=14),
+        0x8ea: u(0x8bf, msrc=5, spw=1, rot=22, alp=0x124, data=1<<3),
+        0x8bf: u(0x8e8, spw=3, rot=28, alp=0x100, but=27),
+        0x8eb: u(0x934, misc=3, push=1),
+        0x8ec: u(0x8b6, msrc=1, spw=3, size=2, rot=14, alp=0x370, misc=11),
+        0x8b6: u(0x981, spw=3, rot=2, alp=0x10, data=54<<3),
+        0x980: lit(0x934, ord(' '), 5),
+        0x981: u(0x8ca, msrc=1, spw=3, rot=14, size=1, alp=0x370),
+        0x8ca: u(0x8e8, msrc=5, spw=3, rot=10, size=2, alp=0x370, data=1<<3),
+        # Clear MME. Compare XB against the upper word in TEMP1.
+        0x98c: u(0x954, 0x34, lit=1, rot=0x32, alp=0x370, misc=21),
+        0x954: u(0x956, 0x30, rot=22, alp=0x370, misc=19),
+        0x956: u(0x958, lit=3, data=0xf20400 ^ 0xffffffff),
+        0x958: u(0x98e, 0x24, rot=22, alp=0x3e4, data=53<<3, misc=19),
+        0x98e: u(0x886, msrc=23, rot=10, alp=0x1c0, size=1, data=12, but=45),
+        0x886: u(0x98e, 0x24, lit=1, msrc=26, rot=0x30, alp=0x110, data=254, but=12),
+        0x98f: lit(0x96c, 0x33, 7, rot=0x32, misc=20),
+        0x887: u(0x95a, 0x24, msrc=26, data=53<<3),
+        0x95a: u(0x95f, lit=1, rot=0x34, alp=0x372, data=0xf3),
+        0x95f: u(0x960, msrc=1, spw=2, lit=1, rot=0x36, alp=0x120, data=255),
+        0x996: lit(0x96c, 0x34, 7, rot=0x32, misc=20),
+        # Convert the unit to a nibble and preserve the ROM offset in R15.
+        0xa00: u(0x89d, lit=1, rot=0x30, msrc=1, alp=0x100, data=65, but=45),
+        0x89d: lit(0x89f, 9, 1, 0x110),
+        0x89f: u(0xa01, msrc=1, spw=2, rot=15, alp=0x370, data=19<<3),
+        0xa01: save(0xa02, 26, 15),
+        0xa02: save(0xa03, 8, 1),
+        0xa03: save(0x998, 9, 2),
+        0x998: save(0x82b, 3, 5, push=1),
+        0x999: u(0xa04, msrc=26, spw=2, alp=0x10, data=31<<3),
+        0xa04: u(0x99a, msrc=22, alp=0x364, but=10),
+        0x99a: u(0x162c, push=1),
+        0x99b: u(0x940, misc=8),
+        # Return to the normal prompt after typing the error number.
+        0x96c: lit(0x9f4, 13, 5, push=1),
+        0x96d: lit(0x9f4, ord('?'), 5, push=1),
+        0x96e: u(0xa29, msrc=10, spw=3, rot=28, size=1, alp=0x370, push=1),
+        0x96f: u(0x9fe, msrc=6, lit=1, rot=0x30, alp=0x120, data=0xf0, but=40),
+        0x9fe: u(0x8af, misc=2),
+        0x9ff: lit(0x8f8, ord('?'), 10),
+    }
+    for i, (compare, entry) in enumerate(((0x960, 0x962), (0x990, 0x96b),
+                                          (0x992, 0x970), (0x994, 0x972))):
+        boot[compare] = u(
+            0x990+2*i, msrc=7, lit=1, rot=0x36, alp=0x134, data=ord('A')+i, but=40)
+        boot[0x991+2*i] = lit(entry, 128-32*i, 8, 0x300, 0x36)
+        boot[entry] = lit(0xa00, 206-64*i, 9, 0x310, 0x35)
+    return boot
+
+
 def parser_program(u):
     def compare(target, char, but=0x28):
         return u(target, msrc=5, alp=0x134, rot=0x30, data=ord(char), lit=1, but=but)
@@ -95,6 +161,7 @@ def parser_program(u):
         return u(0x934, msrc=6, spw=3, lit=1, rot=0x38, data=flags, alp=0x370, push=1)
 
     return {
+        **named_boot(u),
         # Fold ASCII letters, check control characters and accumulate input.
         0xa2e: u(0x9fc, msrc=5, lit=1, data=64, rot=0x30, alp=0x120, but=0x28),
         0x9fc: u(0x9fd, msrc=5, spw=3, lit=1, data=223, rot=0x30, alp=0x120),

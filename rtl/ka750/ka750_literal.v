@@ -136,7 +136,7 @@ module ka750_literal(
     // signed overflow in D-S and M-R comparisons.
     wire mr_sub = format_code == 0 && word[57:50] == 0;
     wire xm_sub = format_code == 0 && word[57:50] == 8'h50 && !word[63];
-    wire ms_sub = word[57:50] == 8'h40;
+    wire ms_sub = word[57:50] == 8'h40 || word[57:50] == 8'h70;
     wire qr_sub = format_code==0 && word[57:49]==9'h1d8;
     wire rq_sub = format_code==0 && word[57:48]==10'h380;
     // FLOAT.MIC p.368. The sign of the increment selects the
@@ -354,6 +354,9 @@ module ka750_literal(
             driven = 1; wbus = xm + rbus + carry_in;
         end else if (shift_valid) begin
             case (word[57:50])
+                // CONSOL.MIC p.172 compares the zero-extended XB word
+                // with the device name rotated down from TEMP1.
+                8'h70: begin driven = 1; wbus = (word[63] ? sx : xm) - shifter; end
                 8'h71: begin driven = 1; wbus = shifter; end
                 8'hff: begin driven = 1; wbus = ~rbus & shifter; end
                 8'h7e: begin driven = 1; wbus = (word[63] ? sx : xm) & ~shifter; end

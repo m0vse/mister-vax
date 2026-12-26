@@ -125,7 +125,28 @@ Boot and select CPU reset. Changing the switch alone leaves the CPU
 running. Halt remains the default so the console can wait for media. The console prints `%%`
 during verification. The DD bootstrap prints `@` and requests the
 directory at block 6. The disk units appear as DUA0 and DUA1.
-Booting with an explicit device name is still under development.
+To override the panel, enter `B DDA0` or `B/800 DDA0`. The four characters
+after the space select the two-letter bootstrap ROM, adapter A–D and
+a hexadecimal unit. The console searches the ROM headers at 256-byte
+intervals, sets R1 and R2 to the adapter addresses, R3 to the unit and
+R5 to the flags. See CMT098 PDF pp. 160, 162–163 and 172–174.
+An unknown ROM prints `?33` and an invalid adapter prints `?34`.
+The error printer is on p. 203. Include these paths in the private
+control image when testing named boots.
+
+The board regression uses four synthetic programs to check selection,
+registers and execution from RAM. Its `+named=0` through `+named=3`
+cases start with both errors and then boot DD, DB, DU and CS respectively
+with a conflicting panel selection. Only DD uses the TU58 test path.
+For the original DD bootstrap, use `+dd +named=0 +tape="$CON03"` to
+run through to `BOOT58>`. Selecting a ROM verifies the console handoff.
+The other three original programs have separate device requirements.
+
+An execution-buffer read beyond the fourth ROM can fail while the
+console prints an error. The buffer retains the failed read status until
+a PC load discards it or a consumer selects that word. DC628 gives
+MSRC XB and BUT XB separate bus-error requests (EK-KA750-TD-002
+pp. 116–118, 227).
 
 ## Remote launch
 

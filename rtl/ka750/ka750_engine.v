@@ -899,7 +899,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // the XB word needed for the current decode. An issued CMI read
     // keeps its physical address even if PC or MME changes.
     wire [31:0] candidate;
-    wire fetch_needed = mme && stream_op && !available && !prefetch && !data_request;
+    wire xb_bus_error, xb_nxm;
+    wire fetch_error = stream_op && xb_bus_error;
+    wire fetch_needed = mme && stream_op && !available && !xb_bus_error && !prefetch && !data_request;
     // EK-GA750-RM-001 ADK (scan pp.33,36,42). TB GRP n WR
     // checks the latched tag hits before using REPLACE 0. Read the
     // synchronous tags first, including on a PTE modified-bit refill.
@@ -986,8 +988,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
         .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed && !pte_write),
         .bus_error(mdr_fault && ms == 5'h12 && word[77:76] != 3),
-        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? (mme && page_cross && bus_op==5'h18 ? 3'd2 : 3'd1) : 3'd0), .select_xb(ms==5'h17), .xb_active({1'b0,fetch_result}),
-        .xb_bad_translation({1'b0,fetch_bad}), .xb_bus_error(2'b0), .xb_unaligned(2'b0),
+        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? (mme && page_cross && bus_op==5'h18 ? 3'd2 : 3'd1) : 3'd0), .select_xb(ms==5'h17), .xb_active({fetch_error,fetch_result}),
+        .xb_bad_translation({1'b0,fetch_bad}), .xb_bus_error({fetch_error,1'b0}), .xb_unaligned(2'b0),
         .xb_missing({1'b0,fetch_miss}), .xb_denied({1'b0,fetch_denied}), .tb_miss(), .requests(requests));
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
@@ -1076,9 +1078,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             if (commit && (bus_op == 5'h10 || pte_read)) mdr_fault <= response_fault;
             else if (trap || (commit && (word[30:25] == 6'h27 || word[30:25] == 6'h2b ||
                      word[30:25] == 6'h2f || (word[30:25] == 6'h23 && driven)))) mdr_fault <= 0;
-            if (data_response && memory_nxm) nxm <= 1;
+            if ((data_response && memory_nxm) || (trap && fetch_error && xb_nxm)) nxm <= 1;
             else if (memscr_write && memscar == 8 && !wbus[27]) nxm <= 0;
-            if (data_response && memory_fault) bus_error <= 1;
+            if ((data_response && memory_fault) || (trap && fetch_error)) bus_error <= 1;
             else if (memscr_write && memscar == 8) bus_error <= wbus[27];
         end
     end
@@ -1108,7 +1110,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset) but_xb_trap <= 0;
         else if(trap) but_xb_trap <= |requests[22:19];
         if(reset || load_pc) xb_fault <= 0;
-        else if(trap && (fetch_result || check_translation)) xb_fault <= 1;
+        else if(trap && (fetch_result || fetch_error || check_translation)) xb_fault <= 1;
     end
     reg translated_fetch;
     always @(posedge clk) begin
@@ -1123,7 +1125,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .consume(commit && consume_stream), .bytes(bytes), .pc(pc),
         .candidate(candidate), .permit(run && !xb_fault && (fetch_ok || physical_fetch) && !inhibit && !data_request && ((!word[24] && !split_ref) || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
-        .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
+        .location(fetch_address), .ready(memory_ready), .fault(memory_fault), .nxm(memory_nxm),
+        .bus_error(xb_bus_error), .no_response(xb_nxm), .read_data(memory_read_data));
     // IRDx entries without a load leave the operand latches alone.
     ka750_operand operands(.clk(clk), .reset(reset), .commit(commit && !defer_fetch && (!irdx || destination_load)),
         .but_code(but_code), .stream(stream[15:0]), .ir(ir), .osr(osr),
@@ -1212,7 +1215,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // entries even when the next opcode still needs translation.
     // A branch can also push in an earlier cycle (BSBW at 076F).
     // A fault at the new opcode belongs to the next instruction.
-    wire opcode_fault = trap && fetch_result && native;
+    wire opcode_fault = trap && (fetch_result || fetch_error) && native;
     ka750_rbs backup(.clk(clk), .reset(reset), .commit(commit || opcode_fault), .fetch(decode_cycle),
         .clear_pointer(rs==6'h37), .ms(word[77:76]==3 ? 5'b0 : ms),
         .rnum(r_addr[3:0]), .size(register_size), .status(rbs_status), .value(rbs_data),

@@ -274,7 +274,7 @@ module ka750_flow #(
                 branch_mask[1:0] = {wbus[15],~|wbus[15:0]};
             else if ((word[77:76] == 1 && (word[57:50] == 8'hc0 || word[57:50] == 8'h40)) ||
                        (word[77:76] == 0 && (word[57:50] == 0 ||
-                       (word[57:50] == 8'h50 && !word[63]))))
+                       (word[57:50] == 8'h50 && !word[63]) || word[57:50] == 8'h70)))
                 branch_mask[1:0] = signed_sub_cc;
             // DEFIN.MIC INT-TIMSERV selects {!INT,TIMSERV}.
             // The standalone engine has no pending interrupt or timer inputs.

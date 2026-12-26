@@ -3,7 +3,8 @@ module xb_tb;
     reg [31:0] new_pc, read_data;
     reg [2:0] bytes=4;
     wire [31:0] pc, stream, location, candidate;
-    wire request, available;
+    reg fault=0, nxm=0;
+    wire request, available, bus_error, no_response;
     ka750_xb xb(.*);
 
     task tick;
@@ -67,6 +68,28 @@ module xb_tb;
         tick(); ready=1; read_data='h12345678; redirect(1); ready=0;
         respond(0,'haabbccdd);
         if (stream[15:0] !== 'hbbcc) $fatal(1,"reload on simultaneous response");
+        // A speculative NXM beyond a ROM cannot trap a valid byte
+        // or hold the port hostage after a console PC reload.
+        redirect('hf207ff);
+        respond('hf207fc,'h41000000);
+        tick();
+        if(!request || location!=='hf20800) $fatal(1,"speculative ROM boundary");
+        fault=1;nxm=1;tick();fault=0;nxm=0;
+        bytes=1;#1;
+        if(request || !available || bus_error || no_response || stream[7:0]!==8'h41)
+            $fatal(1,"speculative fault leaked into first buffer");
+        bytes=2;#1;
+        if(available || !bus_error || !no_response) $fatal(1,"lost crossing NXM");
+        bytes=1;consume=1;tick();consume=0;
+        if(available || !bus_error || !no_response) $fatal(1,"lost selected NXM");
+        redirect('hf20400);
+        respond('hf20400,'h4444);
+        if(!available || bus_error || no_response) $fatal(1,"stale NXM");
+        tick();fault=1;redirect('h300);fault=0;
+        if(request || bus_error) $fatal(1,"redirect retained failed read");
+        tick();fault=1;tick();fault=0;
+        if(available || !bus_error || no_response) $fatal(1,"non-NXM error");
+        $display("PASS XB speculative fault, crossing NXM and redirect recovery");
         $display("PASS XB rotations, delayed responses, redirects, boundary decode and PC wrap");
         $finish;
     end

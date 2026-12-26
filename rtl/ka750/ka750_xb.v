@@ -11,16 +11,23 @@ module ka750_xb(
     output reg request,
     output wire [31:0] candidate,
     output reg [31:0] location,
-    input wire ready,
+    input wire ready, fault, nxm,
+    output wire bus_error, no_response,
     input wire [31:0] read_data
 );
     reg [31:0] xb0, xb1;
     reg active, sel, discard;
-    reg [1:0] valid;
+    reg [1:0] valid, failed, absent;
     wire [63:0] pair = sel ? {xb1,xb0} : {xb0,xb1};
     assign stream = pair[{1'b0,pc[1:0],3'b000} +: 32];
     wire [2:0] end_offset = {1'b0,pc[1:0]} + bytes;
-    assign available = valid[sel] && (end_offset <= 4 || valid[!sel]);
+    // DC628 checks only the buffers referenced by this operation.
+    // Finish a failed speculative fetch even if READY stays low. Keep
+    // its status with the word until it is selected or flushed.
+    wire next_used = end_offset>4 && valid[!sel];
+    assign bus_error = valid[sel] && (failed[sel] || (next_used && failed[!sel]));
+    assign no_response = valid[sel] && (absent[sel] || (next_used && absent[!sel]));
+    assign available = valid[sel] && (end_offset <= 4 || next_used) && !bus_error;
     wire [31:0] base = {pc[31:2],2'b00};
     assign candidate = valid[sel] ? base + 4 : base;
     reg destination;
@@ -33,12 +40,14 @@ module ka750_xb(
             request <= 0;
             discard <= 0;
         end else begin
-            if (request && ready) begin
+            if (request && (ready || fault)) begin
                 request <= 0;
                 if (!discard && !load_pc) begin
                     if (destination) xb0 <= read_data;
                     else xb1 <= read_data;
                     valid[destination] <= 1;
+                    failed[destination] <= fault;
+                    absent[destination] <= fault && nxm;
                 end
             end
             if (load_pc) begin
@@ -46,7 +55,7 @@ module ka750_xb(
                 pc <= new_pc;
                 sel <= 0;
                 valid <= 0;
-                discard <= request && !ready;
+                discard <= request && !ready && !fault;
             end else begin
                 if (consume && available) begin
                     pc <= pc + {29'b0,bytes};
