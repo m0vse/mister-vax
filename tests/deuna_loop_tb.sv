@@ -14,6 +14,10 @@ module deuna_loop_tb;
     reg inject=0;
     wire dma_fault=inject && dma_done && dma_address=='h808;
     wire [15:0] dma_read=mem[dma_address[17:1]];
+    reg link_up=0, in_valid=0, in_last=0, out_ready=0;
+    reg [7:0] in_data;
+    wire net_enabled, in_ready, out_valid, out_last;
+    wire [7:0] out_data;
     ka750_deuna #(.STATION(48'h665544332202)) dut(.*);
     reg stalled=0;
     reg [34:0] held;
@@ -43,6 +47,19 @@ module deuna_loop_tb;
         if(!irq || (read_data[15:10]!==expected[15:10]))
             $fatal(1,"PDMD %h expected %h",read_data,expected);
     end endtask
+    reg [7:0] packet[0:63];
+    task deliver(input integer length, input integer flip);
+        begin
+            for(integer i=0;i<length;i++) begin
+                in_data=packet[i%64]^(i==flip ? 8'd1 : 8'd0);
+                in_last=i==length-1; in_valid=1;
+                while(!in_ready) tick();
+                tick(); in_valid=0;
+                if(i%7==1) tick();
+            end
+            in_last=0;
+        end
+    endtask
     initial begin
         tick(); reset=0; csr('h0840); csr('h0041);
         mem[1]='h80; mem[2]=0;
@@ -142,6 +159,37 @@ module deuna_loop_tb;
         if(mem[258]!=='h4b00 || mem[259]!==64) $fatal(1,"supplied invalid CRC");
         mem[1]='h800; mem[2]=0; mem[3]=32; execute('o12);
         if(mem[1030]!==1 || mem[1031]!==1 || mem[1026]!==0) $fatal(1,"CRC statistics");
+        // With half duplex selected, only an external frame should reach RX.
+        csr('hfc4f); mem[1]='h1001; execute('o15); csr('hfc44);
+        link_up=1; mem[258]='h8000; mem[264]='h8000;
+        fork
+            send(14,'h1800);
+            begin
+                for(integer j=0;j<64;j++) begin
+                    while(!out_valid) tick();
+                    packet[j]=out_data;
+                    repeat(2) tick();
+                    if(!out_valid || out_data!==packet[j] || out_last!==(j==63))
+                        $fatal(1,"stalled Ethernet byte %d",j);
+                    out_ready=1; tick(); out_ready=0;
+                end
+            end
+        join
+        if({packet[63],packet[62],packet[61],packet[60]}!==32'ha216620d ||
+           mem[258]!=='h8000) $fatal(1,"transmitted FCS or unexpected echo");
+        csr('hfc40);
+        deliver(63,-1); deliver(1519,-1); deliver(64,1);
+        repeat(20) tick();
+        if(irq || mem[258]!=='h8000) $fatal(1,"runt, oversized or filtered frame accepted");
+        deliver(64,-1);
+        while(!irq) tick();
+        if(!read_data[13] || read_data[12] || mem[258]!=='h300 || mem[259]!==64)
+            $fatal(1,"external receive descriptor");
+        for(integer j=0;j<64;j++)
+            if(mem[768+j/2][8*(j%2)+:8]!==packet[j]) $fatal(1,"external receive data");
+        csr('hfc40); deliver(64,42); while(!irq) tick();
+        if(mem[264]!=='h4b00) $fatal(1,"external damaged frame");
+        $display("PASS DEUNA external TX/RX, stalls, frame bounds, filtering and CRC");
         $display("PASS DEUNA multicast, status, counters, timeout recovery, supplied CRC");
         $display("PASS DEUNA loopback, odd DMA, padding, FCS, chaining, ring wrap, RCBI, short buffers");
         $finish;

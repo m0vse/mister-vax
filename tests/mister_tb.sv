@@ -340,7 +340,9 @@ module mister_tb;
         stalled<=wr && busy;
         previous<={addr,be,data};
         if((wr || rd) && !busy) begin
-            if(rd===wr || burst!==1 || addr[28:21]!==8'h30 || {1'b0,addr[20:0],3'b0}>=dut.machine.installed_bytes || delay_count!=0)
+            if(rd===wr || burst!==1 || addr[28:21]!==8'h30 ||
+               ({1'b0,addr[20:0],3'b0}>=dut.machine.installed_bytes &&
+                !(dut.DEUNA && addr[28:10]==19'h187ff && !((dut.cpu_rd || dut.cpu_wr) && !dut.cpu_busy))) || delay_count!=0)
                 $fatal(1,"DDR address/command %h",addr);
             if(rd) begin last_read<=addr[20:0];delay_count<=5;end
             else for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[20:0]][8*i+:8]<=data[8*i+:8];

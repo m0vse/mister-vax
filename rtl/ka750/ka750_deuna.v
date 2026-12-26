@@ -3,6 +3,12 @@
 // Station address octets are in wire order, first octet in bits 7:0.
 // Control port and internal loopback. Unsupported functions report PCEI.
 module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter integer CLOCKS_PER_US=50) (
+    // Ethernet octets from destination through FCS. Hold valid, data
+    // and last until ready. Disconnect cancels a partial frame.
+    input wire link_up, in_valid, in_last, out_ready,
+    input wire [7:0] in_data,
+    output wire net_enabled, in_ready, out_valid, out_last,
+    output wire [7:0] out_data,
     input wire clk, reset, request, writing,
     input wire [31:0] address, write_data,
     input wire [3:0] lanes,
@@ -70,9 +76,14 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
     wire clear=reset || (low && write_data[5]) || self_test;
     wire start=issue && write_data[3:0]==4 && !running;
     wire stop=issue && write_data[3:0]==15;
-    wire poll=running && !suspended && !ring_fault && !stopping && !stop && state==IDLE &&
-              !(issue && write_data[3:0]==2) && (queued || (issue && write_data[3:0]==8));
+    wire available=running && !suspended && !ring_fault && !stopping && !stop && state==IDLE &&
+              !(issue && write_data[3:0]==2);
+    assign net_enabled=running && !mode[2] && !suspended && !clear;
+    wire poll=available && (queued || (issue && write_data[3:0]==8));
     ka750_deuna_rings #(.CLOCKS_PER_US(CLOCKS_PER_US)) engine(
+        .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_data(in_data),.in_ready(in_ready),
+        .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),
+        .listen(available && !mode[2]),
         .count_clear(count_clear),.words(words),.count_index(count_index),.counter_value(counter_value),.clk(clk),.reset(clear),.start(start),.poll(poll),.stop(stop || stopping),
         .group_count(group_count),.probe(probe),.group(group),.events(events),
         .rings(rings),.mode(mode),.mac(mac),.busy(ring_busy),
@@ -187,11 +198,11 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
                         end
                     end
                     COUNT: begin
-                        udbb<=udbb+2; count_index<=count_index+1'b1;
+                        udbb<=udbb+18'd2; count_index<=count_index+1'b1;
                         if(count_last) begin done<=1; state<=IDLE; end
                     end
                     LIST: begin
-                        udbb<=udbb+2;
+                        udbb<=udbb+18'd2;
                         if(write_format && part==0 && !dma_read[0]) begin
                             state<=IDLE; error<=1; timeout<=0;
                         end else if(part==2) begin

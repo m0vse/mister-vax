@@ -1,7 +1,13 @@
 // EK-DEUNA-UG-001 tables 4-29/30/33, section 4.9.4.
-// Internal loopback. No cable attached in normal mode.
+// External frames share the same filter, buffer, and RX descriptors as loopback.
 module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
-    input wire count_clear,
+    // Ethernet octets from destination through FCS. Hold valid, data
+    // and last until ready. Disconnect cancels a partial frame.
+    input wire link_up, in_valid, in_last, out_ready,
+    input wire [7:0] in_data,
+    output wire in_ready, out_valid, out_last,
+    output wire [7:0] out_data,
+    input wire listen, count_clear,
     input wire [4:0] count_index,
     input wire [5:0] words,
     output wire [15:0] counter_value,
@@ -22,8 +28,12 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     input wire [15:0] dma_read
 );
     localparam IDLE=0, FLAGS=1, LENGTH=2, BASE=3, COPY=4, PAD=5, FCS=6,
-               READ_LO=7, READ_HI=8, MERGE=9, DEPOSIT=10, STATUS=11, RELEASE=12, LOOK=13, PASS=14, FILTER=15;
-    reg [3:0] state;
+               READ_LO=7, READ_HI=8, MERGE=9, DEPOSIT=10, STATUS=11, RELEASE=12, LOOK=13, PASS=14, FILTER=15,
+               INGRESS=16, DROP=17, PREFETCH=18, STREAM=19;
+    reg [4:0] state;
+    reg external_rx;
+    assign in_ready=!reset && link_up && (state==INGRESS || state==DROP);
+    assign out_valid=!reset && link_up && state==STREAM;
     reg chained;
     reg [11:0] limit;
     reg rx, matched, failed, unavailable;
@@ -34,6 +44,8 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     reg [47:0] dest;
     reg [7:0] fetched;
     reg [7:0] frame[0:1517];
+    assign out_data=fetched;
+    assign out_last=pos+1'b1==size;
     wire [17:0] desc=rx ? rx_desc : tx_desc;
     wire tx_wrap=tx_index+16'd1==rings[47:32];
     wire rx_wrap=rx_index+16'd1==rings[95:80];
@@ -47,9 +59,12 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     wire match_addr=dest==mac || &dest || (mode[14] && dest[0]);
     wire last_byte=pos+1'b1==limit;
     // The reflected Ethernet CRC residue includes the supplied FCS.
-    wire bad_crc=mode[3] && crc!=32'hdebb20e3;
+    wire bad_crc=(external_rx || mode[3]) && crc!=32'hdebb20e3;
     wire sent=state==RELEASE && !rx && dma_done && !dma_fault;
-    wire accepted=sent && !failed && (matched || mode[15]);
+    wire filter_done=matched || !dest[0] || probe>=group_count;
+    wire admit=matched || mode[15];
+    wire accepted=admit && ((sent && !failed && (mode[2] || !mode[0])) ||
+                            (external_rx && state==FILTER && filter_done && !stop));
     wire lost=rx && dma_done && !dma_fault && ((state==FLAGS && !dma_read[15]) ||
               (state==RELEASE && failed && status[15]));
     ka750_deuna_counters #(.CLOCKS_PER_US(CLOCKS_PER_US)) statistics(
@@ -69,15 +84,15 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     always @* begin
         request=1; writing=0; address=desc; payload=0;
         case(state)
-            FLAGS: address=desc+4;
+            FLAGS: address=desc+18'd4;
             LENGTH: address=desc;
-            BASE: address=desc+2;
+            BASE: address=desc+18'd2;
             COPY, MERGE: address={ptr[17:1],1'b0};
             DEPOSIT: begin address=ptr; writing=1; payload=pos[0] ? {fetched,word_out[7:0]} : word_out; end
-            STATUS: begin address=desc+6; writing=1; payload=status; end
-            LOOK: address=following+4;
+            STATUS: begin address=desc+18'd6; writing=1; payload=status; end
+            LOOK: address=following+18'd4;
             PASS,RELEASE: begin
-                address=desc+4; writing=1;
+                address=desc+18'd4; writing=1;
                 payload={1'b0,failed || (rx && bad_crc && state==RELEASE),!rx && matched,
                          1'b0,rx && bad_crc && state==RELEASE,1'b0,rx ? {!chained,state==RELEASE} : flags[9:8],6'd0,flags[1:0]};
             end
@@ -86,15 +101,15 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     end
     // One synchronous read port. Preserve the adjacent byte for odd lengths.
     always @(posedge clk) begin
-        if(state==READ_LO || state==READ_HI) fetched<=frame[pos[10:0]];
-        if(!reset && (state==PAD || state==FCS ||
+        if(state==READ_LO || state==READ_HI || state==PREFETCH) fetched<=frame[pos[10:0]];
+        if(!reset && (state==PAD || state==FCS || (state==INGRESS && in_ready && in_valid) ||
            (state==COPY && dma_done && !dma_fault)))
-            frame[pos[10:0]]<=state==FCS ? ~crc[7:0] : data_byte;
+            frame[pos[10:0]]<=state==FCS ? ~crc[7:0] : state==INGRESS ? in_data : data_byte;
     end
     always @(posedge clk) begin
         events<=0; txi<=0; rxi<=0; rcbi<=0; fault<=0;
         if(reset || start) begin
-            state<=IDLE; tx_desc<=rings[17:0]; rx_desc<=rings[65:48];
+            external_rx<=0; state<=IDLE; tx_desc<=rings[17:0]; rx_desc<=rings[65:48];
             tx_index<=0; rx_index<=0; chained<=0; unavailable<=0; rx<=0;
         end else if(request && dma_fault) begin
             if(state==COPY || state==MERGE || state==DEPOSIT) begin
@@ -105,11 +120,39 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
             end
         end else if(!request || dma_done) begin
             case(state)
-                IDLE: if(poll) begin chained<=0; state<=FLAGS; rx<=0; unavailable<=0; end
+                IDLE: begin
+                    chained<=0; rx<=0; external_rx<=0;
+                    if(poll) begin state<=FLAGS; unavailable<=0; end
+                    else if(listen && link_up && in_valid) begin
+                        external_rx<=1; state<=INGRESS; pos<=0; crc<=32'hffffffff;
+                    end
+                end
+                INGRESS: begin
+                    if(!link_up) state<=IDLE;
+                    else if(in_valid) begin
+                        if(pos<6) dest<={in_data,dest[47:8]};
+                        crc<=update_crc(crc,in_data);
+                        pos<=pos+1'b1;
+                        if(in_last) begin
+                            size<=pos+1'b1; matched<=match_addr; probe<=0;
+                            state<=pos<63 || stop ? IDLE : FILTER;
+                        end else if(pos==1517 || stop) state<=DROP;
+                    end
+                end
+                DROP: if(!link_up || (in_valid && in_last)) state<=IDLE;
+                PREFETCH: state<=STREAM;
+                STREAM: begin
+                    if(!link_up) begin failed<=1; status<=16'h0800; state<=STATUS; end
+                    else if(out_ready) begin
+                        if(out_last) state<=STATUS;
+                        else begin pos<=pos+1'b1; state<=PREFETCH; end
+                    end
+                end
                 FLAGS: begin
                     if(!dma_read[15]) begin
                         if(rx) begin
                             rcbi<=!unavailable; unavailable<=1; rx<=0;
+                            if(external_rx) state<=IDLE;
                         end else begin txi<=1; state<=IDLE; end
                     end else begin
                         flags<=dma_read; failed<=0; status<=0; if(!chained) pos<=0;
@@ -144,9 +187,9 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                         else begin
                             matched<=match_addr; probe<=0;
                             if(mode[11] && mode[2]) events<=8'h10;
-                            if(!mode[2]) begin failed<=1; status<=16'h0800; state<=STATUS; end
+                            if(!mode[2] && !link_up) begin failed<=1; status<=16'h0800; state<=STATUS; end
                             else if(mode[3]) state<=FILTER;
-                            else begin size<=size+4; limit<=size+4; state<=FCS; end
+                            else begin size<=size+12'd4; limit<=size+12'd4; state<=FCS; end
                         end
                     end
                 end
@@ -155,7 +198,12 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                     if(last_byte) state<=FILTER;
                 end
                 FILTER: begin
-                    if(matched || !dest[0] || probe>=group_count) state<=STATUS;
+                    if(filter_done) begin
+                        if(external_rx) begin
+                            rx<=1; state<=admit && !stop ? FLAGS : IDLE;
+                        end else if(!mode[2]) begin pos<=0; state<=PREFETCH; end
+                        else state<=STATUS;
+                    end
                     else if(group==dest) begin matched<=1; state<=STATUS; end
                     else probe<=probe+1'b1;
                 end
@@ -170,7 +218,7 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                         if(limit==size) state<=STATUS;
                         else if(mode[13]) begin failed<=1; status<={4'ha,limit}; state<=STATUS; end
                         else begin pos<=pos+1'b1; state<=LOOK; end
-                    end else begin pos<=pos+1'b1; ptr<=ptr+2; state<=READ_LO; end
+                    end else begin pos<=pos+1'b1; ptr<=ptr+18'd2; state<=READ_LO; end
                 end
                 STATUS: state<=RELEASE;
                 // Acquire the next entry before returning ownership of this
@@ -182,13 +230,13 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                 end
                 PASS,RELEASE: begin
                     chained<=state==PASS;
-                    state<=stop && state==RELEASE ? IDLE : FLAGS;
+                    state<=(stop || external_rx) && state==RELEASE ? IDLE : FLAGS;
                     if(rx) begin
                         if(state==RELEASE) begin rxi<=1; rx<=0; end
                         rx_index<=rx_wrap ? 0 : rx_index+1'b1;
                         rx_desc<=next_rx;
                     end else begin
-                        rx<=state==RELEASE && !failed && (matched || mode[15]);
+                        rx<=state==RELEASE && !failed && admit && (mode[2] || !mode[0]);
                         tx_index<=tx_wrap ? 0 : tx_index+1'b1;
                         tx_desc<=next_tx;
                     end

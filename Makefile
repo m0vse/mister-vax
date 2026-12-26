@@ -146,6 +146,12 @@ test: control_banks init transport fp-test
 	vvp build/deuna
 	iverilog -g2012 -s deuna_loop_tb -o build/deuna_loop rtl/ka750/*.v tests/deuna_loop_tb.sv
 	vvp build/deuna_loop
+	iverilog -g2012 -s deuna_ddr_tb -o build/deuna_ddr mister/deuna*.sv tests/deuna_ddr_tb.sv
+	vvp build/deuna_ddr
+ifeq ($(shell uname -s),Linux)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror mister/ka750-tap.c -o build/ka750-tap-test
+	build/ka750-tap-test --selftest
+endif
 	iverilog -g2012 -s deuna_system_tb -o build/deuna_system rtl/ka750/*.v tests/deuna_system_tb.sv
 	vvp build/deuna_system
 	iverilog -g2012 -s media_tb -o build/media rtl/ka750/*.v tests/media_tb.sv

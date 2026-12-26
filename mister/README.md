@@ -666,3 +666,42 @@ For example, on the V4.6 installation disk the report
 OS.WRT1 at 0146 (CMT098 OSR.MIC p.1103). The regression executes the
 stack sequence through the following INSV, checking the saved IPL,
 live IPL and condition codes. It also checks negative SP displacement.
+
+### Experimental DEUNA Ethernet
+
+Set `KA750_DEUNA=1` when running `mister/prepare.sh` to add the DEUNA at
+UNIBUS 774510, BR5 vector 120 (octal). The default station address is
+02:56:00:07:50:01. Assign distinct addresses before connecting multiple
+cores. The DEUNA shares mapped DMA with the disk controller. The original
+serial console remains available. EK-DEUNA-UG-001 sections 4.3 through
+4.9 describe the port and rings.
+
+The core uses the last 8 KiB of its 16 MiB DDR window, above the 14 MiB
+guest RAM limit. At physical 30FFE000 hex, 64-bit slots 0 and 1 contain
+the transmitter and receiver frame lengths in bytes, including FCS.
+Zero means free. The FPGA writes the first payload at slot 8 and Linux
+writes the second at slot 512. Each producer posts its length after its
+payload, then waits for the consumer to clear the length. Slots 2, 3
+and 4 hold the Linux heartbeat, FPGA signature and FPGA activity count.
+Linux supplies and checks the FCS because TAP packets omit it.
+
+Build the Linux helper from the project root with an ARM hard-float
+cross compiler. The self-test runs without access to the board.
+
+```sh
+arm-linux-gnueabihf-gcc -O2 -static -s mister/ka750-tap.c -o build/ka750-tap
+```
+
+After copying the binary to the MiSTer, run `./ka750-tap --selftest`
+there. Load the Ethernet-enabled core before running `./ka750-tap` as
+root. It checks for an active mailbox and creates a temporary TAP named
+`vax750`. In a second SSH session, use `ip link set vax750 up` for a
+host-only link. The helper leaves physical interfaces, routes and IP
+addresses alone. Stop it with Ctrl-C before switching cores. The TAP
+disappears when the helper exits.
+
+Internal loopback works independently of the Linux helper. External
+traffic requires the helper and a running guest driver. This interface
+does not implement Ethernet collision timing, MOP remote boot or a VMS
+TCP/IP stack. The helper self-test and RTL simulations do not establish
+guest connectivity. Use an isolated link for initial testing.

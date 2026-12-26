@@ -7,6 +7,10 @@
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
     parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50,
     parameter WITH_FP_ARITH=0, parameter WITH_DEUNA=0) (
+    input wire link_up, in_valid, in_last, out_ready,
+    input wire [7:0] in_data,
+    output wire in_ready, out_valid, out_last, net_enabled,
+    output wire [7:0] out_data,
     input wire clk, reset, cpu_reset, aclo, panel_halt, panel_locked,
     input wire [1:0] panel_action, boot_device,
     input wire rx,
@@ -251,6 +255,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     end
     generate if(WITH_DEUNA) begin : ethernet
         ka750_deuna #(.CLOCKS_PER_US(CLOCKS_PER_US)) port(.clk(clk),.reset(restarting || io_init),
+            .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_data(in_data),.in_ready(in_ready),
+            .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),
             .request(memory_request && !prefetch),.writing(memory_write),
             .address(memory_address),.write_data(memory_write_data),.lanes(memory_lanes),
             .selected(deuna_selected),.ready(deuna_ready),.read_data(deuna_data),.irq(deuna_irq),
@@ -258,6 +264,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             .dma_payload(deuna_payload),.dma_read(dma_read),
             .dma_done(network && bus_done),.dma_fault(network && bus_fault));
     end else begin : no_ethernet
+        assign in_ready=0; assign out_valid=0; assign out_data=0; assign out_last=0; assign net_enabled=0;
         assign deuna_selected=0;
         assign deuna_ready=0;
         assign deuna_data=0;

@@ -1,0 +1,128 @@
+// Linux companion to deuna_mailbox.sv. The TAP is private, nonpersistent
+// and initially down. Never reconfigure the host's physical interface.
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/if.h>
+#include <linux/if_tun.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+
+enum { TX=0, RX=2, HEART=4, ID=6, SEQ=8, TX_DATA=16, RX_DATA=1024 };
+static volatile sig_atomic_t quit;
+static void stop(int sig) { (void)sig; quit=1; }
+static uint32_t crc32(const uint8_t *data, size_t n) {
+    uint32_t crc=~0u;
+    while(n--) {
+        crc^=*data++;
+        for(int bit=0;bit<8;bit++) crc=(crc>>1)^((crc&1)?0xedb88320u:0);
+    }
+    return ~crc;
+}
+static uint64_t now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC,&t);
+    return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;
+}
+static int signature(volatile uint32_t *m) {
+    return m[ID]==0x304e0101 && m[ID+1]==0x4b413735;
+}
+// Only aligned word accesses to the uncached DDR mapping. Length publishes
+// a complete frame, with the matching barrier on the consumer side.
+static void publish(volatile uint32_t *m, uint8_t *buf, size_t n) {
+    while(n<60) buf[n++]=0;
+    uint32_t crc=crc32(buf,n);
+    for(int i=0;i<4;i++) buf[n++]=crc>>(8*i);
+    for(size_t i=0;i<n;i+=4) {
+        uint32_t w=0;
+        for(size_t j=0;j<4 && i+j<n;j++) w|=(uint32_t)buf[i+j]<<(8*j);
+        m[RX_DATA+i/4]=w;
+    }
+    __sync_synchronize();
+    m[RX]=(uint32_t)n;
+}
+static int consume(volatile uint32_t *m, uint8_t *buf) {
+    uint32_t n=m[TX];
+    if(!n) return 0;
+    __sync_synchronize();
+    if(n<64 || n>1518) return -1;
+    for(uint32_t i=0;i<n;i+=4) {
+        uint32_t w=m[TX_DATA+i/4];
+        for(uint32_t j=0;j<4 && i+j<n;j++) buf[i+j]=w>>(8*j);
+    }
+    return crc32(buf,n)==0x2144df1c ? (int)n-4 : -1;
+}
+static int selftest(void) {
+    uint32_t mock[2048]={0};
+    uint8_t a[1520]={0},b[1520];
+    if(crc32((const uint8_t *)"123456789",9)!=0xcbf43926) return 1;
+    for(int n=14;n<=1514;n++) {
+        for(int i=0;i<n;i++) a[i]=(uint8_t)(i*113);
+        publish(mock,a,n);
+        mock[TX]=mock[RX];
+        memcpy(mock+TX_DATA,mock+RX_DATA,1520);
+        if(consume(mock,b)!=(n<60?60:n) || memcmp(a,b,n)) return 1;
+        mock[TX_DATA]^=1;
+        if(consume(mock,b)!=-1) return 1;
+    }
+    puts("PASS TAP Ethernet padding, FCS and bounds");
+    return 0;
+}
+int main(int argc,char **argv) {
+    if(argc==2 && !strcmp(argv[1],"--selftest")) return selftest();
+    if(argc!=1) { fprintf(stderr,"Usage: ka750-tap [--selftest]\n"); return 2; }
+    int mem=open("/dev/mem",O_RDWR|O_SYNC|O_CLOEXEC);
+    if(mem<0) { perror("/dev/mem"); return 1; }
+    volatile uint32_t *m=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_SHARED,mem,0x30ffe000);
+    close(mem);
+    if(m==MAP_FAILED) { perror("mailbox"); return 1; }
+    uint32_t seq=m[SEQ];
+    usleep(50000);
+    if(!signature(m) || m[SEQ]==seq) {
+        fprintf(stderr,"No live VAX750 Ethernet mailbox\n"); return 1;
+    }
+    int fd=open("/dev/net/tun",O_RDWR|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0) { perror("tun"); return 1; }
+    struct ifreq ifr={.ifr_name="vax750",.ifr_flags=IFF_TAP|IFF_NO_PI|IFF_TUN_EXCL};
+    if(ioctl(fd,TUNSETIFF,&ifr)<0) { perror("TUNSETIFF"); return 1; }
+    signal(SIGTERM,stop); signal(SIGINT,stop); signal(SIGHUP,stop);
+    fprintf(stderr,"TAP vax750 created, waiting for link configuration\n");
+    uint8_t buf[2048];
+    uint64_t last=now_ms(),beat=0;
+    int rc=0;
+    while(!quit) {
+        uint64_t now=now_ms();
+        if(!signature(m)) return 1;
+        if(seq!=m[SEQ]) { last=now; seq=m[SEQ]; }
+        if(now-last>500) { fprintf(stderr,"Mailbox inactive\n"); return 1; }
+        if(now-beat>=100) { m[HEART]=(uint32_t)now|1; beat=now; }
+        int n=consume(m,buf);
+        if(n) {
+            int sent=n<0 ? 0 : (int)write(fd,buf,n);
+            if(sent>=0 || errno==EIO || errno==ENETDOWN) {
+                __sync_synchronize(); m[TX]=0;
+            } else if(errno!=EAGAIN && errno!=EINTR) { perror("TAP write"); rc=1; break; }
+        }
+        struct pollfd p={.fd=fd,.events=m[RX]?0:POLLIN};
+        if(poll(&p,1,1)<0) {
+            if(errno==EINTR) continue;
+            perror("poll"); rc=1; break;
+        }
+        if(p.revents&(POLLERR|POLLHUP|POLLNVAL)) { rc=1; break; }
+        if(p.revents&POLLIN) {
+            ssize_t got=read(fd,buf,sizeof buf);
+            if(got>=14 && got<=1514) publish(m,buf,(size_t)got);
+            else if(got<0 && errno!=EAGAIN && errno!=EINTR) { perror("TAP read"); rc=1; break; }
+        }
+    }
+    if(signature(m)) m[HEART]=0;
+    close(fd);
+    return rc;
+}

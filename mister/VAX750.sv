@@ -7,7 +7,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
 `else
     localparam FP_ARITH=1'b0;
 `endif
-    // Local DEUNA port and internal loopback. No external link yet.
+    // Optional DEUNA and Linux DDR mailbox.
 `ifdef KA750_DEUNA
     localparam DEUNA=1'b1;
 `else
@@ -112,8 +112,35 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .pc(pc),.ir(ir),.address(micro_address),.serial_tx(UART_TXD));
     keyboard local_input(.clk(clk),.reset(reset || cpu_reset),.osd(OSD_STATUS),
         .key(ps2_key),.valid(key_valid),.data(key_data),.take(key_take));
+    wire link_up,in_valid,in_last,in_ready,out_valid,out_last,out_ready,net_enabled;
+    wire [7:0] in_data,out_data;
+    wire cpu_busy,cpu_valid,cpu_rd,cpu_wr;
+    wire [28:0] cpu_addr;
+    wire [7:0] cpu_be;
+    wire [63:0] cpu_data;
+    generate if(DEUNA) begin : network
+        wire net_req,net_wr,net_done;
+        wire [9:0] net_index;
+        wire [63:0] net_data;
+        deuna_mailbox mailbox_port(.clk(clk),.reset(reset),.enabled(net_enabled),
+            .read_data(DDRAM_DOUT),.link_up(link_up),.in_valid(in_valid),.in_last(in_last),
+            .in_ready(in_ready),.in_data(in_data),.out_ready(out_ready),.out_valid(out_valid),
+            .out_last(out_last),.out_data(out_data),.net_req(net_req),.net_wr(net_wr),
+            .net_index(net_index),.net_data(net_data),.net_done(net_done));
+        deuna_ddr mux(.clk(clk),.reset(reset),.cpu_rd(cpu_rd),.cpu_wr(cpu_wr),
+            .cpu_addr(cpu_addr),.cpu_be(cpu_be),.cpu_data(cpu_data),.cpu_busy(cpu_busy),
+            .cpu_valid(cpu_valid),.net_req(net_req),.net_wr(net_wr),.net_index(net_index),
+            .net_data(net_data),.net_done(net_done),.busy(DDRAM_BUSY),.valid(DDRAM_DOUT_READY),
+            .rd(DDRAM_RD),.wr(DDRAM_WE),.addr(DDRAM_ADDR),.data(DDRAM_DIN),.be(DDRAM_BE));
+    end else begin : direct_ram
+        assign {link_up,in_valid,in_last,in_data,out_ready}=12'd0;
+        assign {cpu_busy,cpu_valid}={DDRAM_BUSY,DDRAM_DOUT_READY};
+        assign {DDRAM_RD,DDRAM_WE,DDRAM_ADDR,DDRAM_DIN,DDRAM_BE}={cpu_rd,cpu_wr,cpu_addr,cpu_data,cpu_be};
+    end endgenerate
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH),.WITH_DEUNA(DEUNA)) machine(
+        .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_ready(in_ready),.in_data(in_data),
+        .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),
         .clk(clk),.reset(reset),.cpu_reset(cpu_reset),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
@@ -129,9 +156,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .sd_rd(rd[0]),.tape_active(active),.tape_mounted(mounted),
         .pc(pc),.ir(ir),.address(micro_address),
         .dispatching(dispatching),.unsupported(unsupported),.parity_error(parity_error),.present(present),
-        .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(DDRAM_BUSY),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
-        .DDRAM_ADDR(DDRAM_ADDR),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(DDRAM_DOUT_READY),
-        .DDRAM_RD(DDRAM_RD),.DDRAM_DIN(DDRAM_DIN),.DDRAM_BE(DDRAM_BE),.DDRAM_WE(DDRAM_WE));
+        .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(cpu_busy),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
+        .DDRAM_ADDR(cpu_addr),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(cpu_valid),
+        .DDRAM_RD(cpu_rd),.DDRAM_DIN(cpu_data),.DDRAM_BE(cpu_be),.DDRAM_WE(cpu_wr));
     assign CLK_VIDEO=video;
     assign CE_PIXEL=1;
     reg [2:0] video_reset=7;
