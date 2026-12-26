@@ -5,7 +5,7 @@
 `define KA750_IMAGE ""
 `endif
 module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0,
-    parameter integer CLOCKS_PER_US=50) (
+    parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0) (
     input wire clk, reset, advance, external_enable,
     input wire [13:0] external_address,
     input wire patch_redirect,
@@ -202,6 +202,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // FLOAT.MIC pp.367–370. Limit and step use OS.FRED.
     wire acbf = ir==8'h4f;
     wire fmath = float_math(ir);
+    // CMT098 pp.400,429–430 (scan). Select the optional FPA IRD
+    // entries only for the implemented MULF register and (Rn) forms.
+    wire fp_opcode = WITH_FP_MULF && ir[7:1]==7'h22;
+    wire fp_first = fp_opcode && ird_count==0 &&
+                    (osr[7:4]==5 || osr[7:4]==6) &&
+                    (stream[7:4]==5 || stream[7:4]==6) && stream[3:0]!=15;
+    reg fp_selected;
+    wire fp_read = WITH_FP_MULF && fp_selected && word[19:16]==4 && word[77:76]==2;
+    wire fp_valid, fp_reserved, fp_overflow, fp_underflow;
+    wire [31:0] fp_result;
     wire subf = ir[7:1]==7'h21;
     // FLOAT.MIC pp.292,294,311,316. The four pairs share OS.MOD
     // or OS.FRED, then enter separate routines on the second IRDX.
@@ -512,7 +522,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // TEMP1. OS.WRT saves the high half in Q for a memory destination.
     // PRLDSV.MIC p.906. OS.RED reads the mode and length.
     // PR.PROBEX.SUB loads the base separately through OS.ADD.
-    wire [10:0] next_operand = probe_op ? (ird_count==0 ? {7'h10,mode_offset} :
+    wire [10:0] next_operand =
+                              fp_first ? (register_operand ? (ir[0] ? 11'h0dc : 11'h35c) :
+                                          (ir[0] ? 11'h108 : 11'h118)) :
+                              WITH_FP_MULF && fp_selected && ird_count==1 ? (ir[0] ? 11'h0e6 : 11'h35d) :
+                              probe_op ? (ird_count==0 ? {7'h10,mode_offset} :
                                              ir[0] ? 11'h332 : 11'h32a) :
                               change_psw ? (ir[0] ? 11'h29e : 11'h292) :
                               chmx ? 11'h3c6 + {9'b0,ir[1:0]} : movpsl ? 11'h3a9 :
@@ -658,6 +672,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0]==8'hfc ? 11'h2c8 :
                            reserved_op ? 11'h3b0 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
+                           WITH_FP_MULF && stream[7:1]==7'h22 &&
+                           (mode_offset==0 || mode_offset==8) ? {7'h10,mode_offset} :
                            (decode_double_math || stream[7:1]==7'h3a || stream[7:2]==6'h1c || stream[7:2]==6'h1a || stream[7:0]==8'h76) ? {7'h18,mode_offset} :
                            (stream[7:1]==7'h2a || stream[7:0]==8'h4f || float_math(stream[7:0]) || stream[7:2]==6'h14 || stream[7:2]==6'h12 || stream[7:0]==8'h56) ? {7'h16,mode_offset} :
                            stream[7:0]==8'h7d ? {7'h17,mode_offset} :
@@ -714,7 +730,24 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire software_vector = int_check && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
     wire int_vector = software_vector || console_vector || ubi_vector || interval_vector;
     wire service_vector = timer_vector || int_vector;
-    wire run = active_cycle && !service_vector;
+    // Suppress the entire FPAWAIT cycle until the answer is stable,
+    // including any WRITE.NOTREG or next-instruction fetch.
+    wire fp_exception = fp_read && fp_valid &&
+                        (fp_reserved || fp_overflow || (fp_underflow && psw_controls[2]));
+    wire fp_redirect = active_cycle && !service_vector && fp_exception && !parity_error;
+    wire [13:0] fp_vector = fp_reserved ? 14'hff8 : fp_overflow ? 14'hffb : 14'hffd;
+    wire run = active_cycle && !service_vector && !(fp_read && !fp_valid) && !fp_redirect;
+    always @(posedge clk)
+        if(reset || external_enable || fp_redirect || (commit && native)) fp_selected<=0;
+        else if(commit && irdx && ird_count==0) fp_selected<=fp_first;
+    generate if(WITH_FP_MULF) begin: accelerator
+        ka750_fp_mulf unit(.clk(clk),.reset(reset || external_enable || !fp_selected),
+            .advance(advance),.commit(commit),.order(word[19:16]),.mbus(mbus),.wbus(wbus),
+            .valid(fp_valid),.reserved(fp_reserved),.overflow(fp_overflow),
+            .underflow(fp_underflow),.result(fp_result));
+    end else begin: no_accelerator
+        assign {fp_valid,fp_reserved,fp_overflow,fp_underflow,fp_result}=36'b0;
+    end endgenerate
     always @(posedge clk) begin
         if(reset || external_enable || service_vector || trap) but_service <= 0;
         else if(advance) but_service <= commit && native && !defer_fetch;
@@ -1456,8 +1489,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
-        .clk(clk), .reset(reset), .advance(commit || trap || service_vector || (external_enable && advance)),
-        .external_enable(external_enable), .external_address(external_address),
+        .clk(clk), .reset(reset), .advance(commit || trap || service_vector || fp_redirect || (external_enable && advance)),
+        .external_enable(external_enable || fp_redirect), .external_address(fp_redirect ? fp_vector : external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(defer_fetch ? 11'h722 : dispatch),
         .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
         .vector_bits(interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : vector_bits),
@@ -1485,8 +1518,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] toy_data;
     ka750_toy toy(.clk(clk), .usec(usec), .commit(commit && !reset),
         .wctrl(word[30:25]), .wbus(wbus), .drive(toy_drive), .data(toy_data));
-    assign wbus = toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
-    assign driven = toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
+    assign wbus = fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
+    assign driven = fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     ka750_flow flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:8],psw_controls,nzvc}),

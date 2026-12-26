@@ -45,7 +45,7 @@ program = {
     0x3f: encode(0, but=2),
 }
 def u(target, op=2, **fields):
-    offsets = dict(push=14, bus=20, data=31, size=40, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
+    offsets = dict(push=14, fpa=16, bus=20, data=31, size=40, but=42, alp=48, rot=58, msrc=64, spw=69, misc=71, lit=76)
     fields.setdefault("bus", 7)  # DEFIN.MIC default. Zero requests READ.PHY.
     fields.setdefault("misc", 0x10)  # zero would clear FLAG0
     value = target | (op << 25)
@@ -279,6 +279,20 @@ def init_rows():
     overlap = pushr.keys() & program.keys()
     assert not overlap, sorted(map(hex, overlap))
     program.update(pushr)
+    # FLOAT.MIC scan p.400. Exercise paired register orders, separate
+    # MBUS loads and FPAWAIT with synthetic control fields.
+    for addr in (0x108, 0x118):
+        program[addr] = add_parity((program[addr] & ((1<<78)-1)) | (1<<16))
+    for three, reg, mem, store in ((False,0x35c,0x35d,0xdd),(True,0xdc,0xe6,0xe7)):
+        assert not {reg,mem,store} & program.keys()
+        for addr in (reg,mem):
+            pair = addr == reg
+            program[addr] = u(0x140 if three else store, msrc=18, size=3,
+                              fpa=3 if pair else 1, push=three, but=6 if three else 0,
+                              data=0x198 if pair else 0, rot=22 if pair else 0,
+                              alp=0x3c0 if pair else 0x364)
+        program[store] = u(0, 0x2e, spw=1, data=0x189, size=3, fpa=4,
+                           bus=0x1a, lit=2, alp=0x364, but=4)
     emit_rows(program)
 
 

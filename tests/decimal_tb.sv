@@ -1,4 +1,4 @@
-module decimal_tb;
+module decimal_tb #(parameter FP_MULF=0, parameter IMAGE="build/init.hex");
     reg clk=0, reset=1, external_enable=0;
     reg [13:0] external_address;
     wire [13:0] address;
@@ -12,7 +12,7 @@ module decimal_tb;
     wire br5_grant;
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
-    ka750_engine #(.IMAGE("build/init.hex")) cpu(
+    ka750_engine #(.IMAGE(IMAGE), .WITH_FP_MULF(FP_MULF)) cpu(
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
@@ -562,8 +562,9 @@ module decimal_tb;
     task float_math_case(input [7:0] opcode,input [31:0] a,b,result,
                    input bit mem=0,input [13:0] stop_at='h310,input bit fu=0);
         reg [31:0] expected_b,expected_dst;
-        integer writes,iterations;
+        integer writes,iterations,waits,orders,answers;
         begin
+            waits=0; orders=0; answers=0;
             reset=1; tick(); reset=0; writes=0; iterations=0;
             ram[0]='h44440000;
             ram[1]={opcode[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mem ? 16'h6462 : 16'h5452,opcode};
@@ -573,6 +574,15 @@ module decimal_tb;
             cpu.scratch[30]=mem ? 72 : 'hdeadbeef;
             enter('h81e); tick(); enter('h817); cpu.nzvc='hf; cpu.psw_controls={1'b0,fu,2'b00};
             for(n=0;n<200 && address!==stop_at;n=n+1) begin
+                if(FP_MULF && opcode[7:1]==7'h22) begin
+                    if(commit && cpu.fp_selected && cpu.word[19:16]!=0 && !cpu.fp_read)
+                        orders=orders+1;
+                    if(cpu.fp_read && !cpu.fp_valid) begin
+                        waits=waits+1;
+                        if(commit || memory_write) $fatal(1,"FPAWAIT side effect");
+                    end
+                    if(cpu.fp_read && commit) answers=answers+1;
+                end
                 if(commit && (address==14'h084 || address==14'h5c0)) iterations=iterations+1;
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
                     $fatal(1,"F %h at %h",opcode,address);
@@ -583,7 +593,10 @@ module decimal_tb;
                 end
                 tick();
             end
-            if(opcode[2] && stop_at!='hff8 && stop_at!='hffc && iterations!==((|a[14:7] && |b[14:7]) ? 14 : 0))
+            if(FP_MULF && opcode[7:1]==7'h22) begin
+                if(iterations!=0 || orders!=(mem ? 2 : 1) || answers!=(stop_at=='h310) ||
+                   (!opcode[0] && waits==0)) $fatal(1,"MULF orders %d answers %d waits %d",orders,answers,waits);
+            end else if(opcode[2] && stop_at!='hff8 && stop_at!='hffc && iterations!==((|a[14:7] && |b[14:7]) ? 14 : 0))
                 $fatal(1,"MULF/DIVF setup and iteration count %0d",iterations);
             expected_b=opcode[0] || stop_at!='h310 ? b : result;
             expected_dst=opcode[0] && stop_at=='h310 ? result : 'hdeadbeef;
@@ -2065,7 +2078,64 @@ module decimal_tb;
                 $fatal(1,"POLY dbl %b deg %d at %h PC %h R0-3 %h %h %h %h NZVC %h",dbl,degree,address,pc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27],cpu.nzvc);
         end
     endtask
-    initial begin
+    task mulf_cases;
+        begin
+            for(integer j=0;j<2;j=j+1) begin
+                for(integer m=0;m<=1;m=m+1) begin
+                    float_math_case('h44+j,'h4080,'h4080,'h4080,m);
+                    float_math_case('h44+j,'h40c0,'hc100,'hc140,m);
+                    float_math_case('h44+j,'hc0c0,'hc100,'h4140,m);
+                    float_math_case('h44+j,'h53a36b9d,'h6d5baa4e,'hb903d57d,m);
+                    float_math_case('h44+j,'hb581a2e5,'hda231efb,'hfcb18161,m);
+                    float_math_case('h44+j,'h0,'h4100,'h0,m);
+                    float_math_case('h44+j,'hff2110ff,'h02350011,0,m);
+                    float_math_case('h44+j,'h8000,'h0,0,m,'hff8);
+                    float_math_case('h44+j,'h0,'h8000,0,m,'hff8);
+                    float_math_case('h44+j,'hffff7fff,'h4100,0,m,'hffb);
+                    float_math_case('h44+j,'h80,'h4000,0,m);
+                    float_math_case('h44+j,'h80,'h4000,0,m,'hffd,1);
+                end
+            end
+            $display("PASS MULF2/3 signed products, rounding, zero, reserved operands and range faults");
+        end
+    endtask
+
+    task chained_mulf;
+        integer answers, writes;
+        begin
+            reset=1; tick(); reset=0;
+            // MULF3 (R2),R4,(R6) / MULF2 R3,(R6) / MULF3 (R6),R4,R6
+            ram[0]='h44440000; ram[1]='h66546245; ram[2]='h45665344;
+            ram[3]='h00565466; ram[4]=0;
+            ram[16]='h40c0; ram[18]='hdeadbeef;
+            cpu.scratch[26]=64; cpu.scratch[27]='h4100;
+            cpu.scratch[28]='hc100; cpu.scratch[30]=72;
+            enter('h81e); tick(); enter('h817);
+            answers=0; writes=0;
+            for(n=0;n<250 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"MULF chain %h",address);
+                if(commit && cpu.fp_read) answers=answers+1;
+                if(memory_ready && memory_write) begin
+                    if(memory_address!==72 || lanes!==15 ||
+                       payload!==(writes==0 ? 32'hc140 : 32'hc1c0))
+                        $fatal(1,"chained MULF write %d %h",writes,payload);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if(address!=='h310 || answers!=3 || writes!=2 || ram[18]!=='hc1c0 ||
+               cpu.scratch[30]!=='h4240 || cpu.nzvc!==0 || pc!==17)
+                $fatal(1,"MULF chain answers %d writes %d R6 %h PC %h",answers,writes,cpu.scratch[30],pc);
+            $display("PASS consecutive FP750 MULF memory and register dependencies");
+        end
+    endtask
+
+    initial if(FP_MULF) begin
+        chained_mulf();
+        mulf_cases();
+        $display("PASS FP750 CPU MULF2/3 FPAWAIT, bus orders and fault suppression");
+        $finish;
+    end else begin
         poly_case(0,0,'h4100,'h4080);
         poly_case(0,1,'h4100,'h4180);
         poly_case(0,2,'h4100,'h4230);
@@ -2451,23 +2521,7 @@ module decimal_tb;
         float_math_case('h41,'h3480,'hffff40ff,'h4100);
         float_math_case('h43,'h4080,'h00014080,'h3500);
         $display("PASS ADDF2/3 and SUBF2/3 sign, alignment, rounding, dirty zero and faults");
-        for(integer j=0;j<2;j=j+1) begin
-            for(integer m=0;m<=1;m=m+1) begin
-                float_math_case('h44+j,'h4080,'h4080,'h4080,m);
-                float_math_case('h44+j,'h40c0,'hc100,'hc140,m);
-                float_math_case('h44+j,'hc0c0,'hc100,'h4140,m);
-                float_math_case('h44+j,'h53a36b9d,'h6d5baa4e,'hb903d57d,m);
-                float_math_case('h44+j,'hb581a2e5,'hda231efb,'hfcb18161,m);
-                float_math_case('h44+j,'h0,'h4100,'h0,m);
-                float_math_case('h44+j,'hff2110ff,'h02350011,0,m);
-                float_math_case('h44+j,'h8000,'h0,0,m,'hff8);
-                float_math_case('h44+j,'h0,'h8000,0,m,'hff8);
-                float_math_case('h44+j,'hffff7fff,'h4100,0,m,'hffb);
-                float_math_case('h44+j,'h80,'h4000,0,m);
-                float_math_case('h44+j,'h80,'h4000,0,m,'hffd,1);
-            end
-        end
-        $display("PASS MULF2/3 signed products, rounding, zero, reserved operands and range faults");
+        mulf_cases();
         for(integer j=0;j<2;j=j+1) begin
             for(integer m=0;m<=1;m=m+1) begin
                 float_math_case('h46+j,'h4080,'h4080,'h4080,m);

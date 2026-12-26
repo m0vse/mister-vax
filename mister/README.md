@@ -254,8 +254,26 @@ valid until INIT or the next accepted start.
 
 The multiplier sequencing and packed result are functional models.
 The DC639 MR/MM/Q truth table and original control words are unknown.
-Start and precision are explicit inputs. This does not yet execute a
-CPU instruction on the accelerator or deliver traps to the processor.
+Start and precision are explicit inputs on the standalone controller.
+
+An experimental CPU configuration sets `WITH_FP_MULF=1` on
+`ka750_engine`. It selects the FPA IRD entries for MULF2 and MULF3
+with register or register-deferred sources. See CMT098 scan pp. 400,
+429–430 and EK-KA750-TD-002 pp. 2-16–17. The CPU sends both operands
+via MBUS, or the pair via MBUS and WBUS together. The multiplier runs
+while the CPU resolves the destination. FPAWAIT holds writeback until
+the product is valid. The CPU reads the result on WBUS, updates NZVC
+and retires the instruction. The test also checks that exceptions
+suppress stores and select the existing CPU fault routines. That
+redirection models the outcome, without the full FPA trap circuitry.
+
+CI uses synthetic CPU control words. The same tests passed locally
+with the six interface words from CMT098 scan p. 400 and the original
+operand routines. Tests cover fault entry, rounding, FU, and three
+consecutive instructions sharing a memory destination. They do not
+cover restart after a translation fault. The CPU configuration uses
+the arithmetic circuits with decoded controls and does not require
+FP750 PROM data. It stays off in the MiSTer build.
 
 The tests use synthetic PROM contents. They check the seven 8×8
 multipliers and 64-bit partial product register, BBUS selection, short

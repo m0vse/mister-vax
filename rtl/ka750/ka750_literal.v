@@ -382,7 +382,9 @@ module ka750_literal(
                 8'h48: begin driven = 1; wbus = mbus & shifter; end
                 8'h49: begin driven = 1; wbus = mbus | shifter; end
                 8'h4d: begin driven = 1; wbus = mbus ^ shifter; end
-                8'hf0: begin driven = 1; wbus = rbus - shifter - carry_in; end
+                // FLOAT.MIC p.400 R[GPR.R]-0. ROT/ZERO is a full
+                // shifter selection, not the two-bit ROTSRK carry field.
+                8'hf0: begin driven = 1; wbus = rotate==6'h16 ? rbus : rbus - shifter - carry_in; end
                 8'hf4: begin driven = 1; wbus = rbus + shifter; end
                 // FLOAT.MIC p.312. R[TEMP2] AND zero also clears FLAGS.
                 // DECIMAL.MIC p.655. Shift the masked destination length into Q and STEPC.
