@@ -1,4 +1,4 @@
-// DEC L0001 FPA01-05 and FPA09-21. PROM contents are external. Datapath
+// DEC L0001 FPA01-07 and FPA09-21. PROM contents are external. Datapath
 // conditions from the remaining gate arrays enter at sheet pins.
 module ka750_fp_control(
     input wire clk, b_fall, d_clk_enable, mem_stall,
@@ -24,17 +24,21 @@ module ka750_fp_control(
     output wire [4:0] nop_unpack,
     output wire [6:4] lit_frac_l,
     output wire [15:8] emod_frac_l,
-    input wire done_next_l, fpa_z_l, clean_fov_l,
+    input wire fpa_z_l,
+    input wire [7:0] p_l, g_l, ip_l,
+    input wire [63:55] fpbus_hi,
+    output wire [7:0] c_l, ic_l,
+    output wire bt, fs, fov, done_next_l, clean_fov_l,
     input wire sync_phase1, latched_mbus15_l,
-    input wire ageb, sge64_l, csl64, fov,
+    input wire ageb, sge64_l, csl64,
     input wire [5:0] fqa_shift,
     input wire [3:0] pack_data, norm0, norm1,
     input wire [15:7] wbus,
-    input wire fs,
     input wire [3:1] sign_data,
     input wire [5:0] ird_l, opcode_data,
     input wire [7:0] butctrl,
     input wire [79:0] store_data,
+    input wire fpa_ucode_dis_l,
     output wire [8:0] opcode_addr,
     output wire opcode_enable, fp_clk_l_rise,
     output wire [5:0] opcode,
@@ -63,6 +67,8 @@ module ka750_fp_control(
     wire [5:3] mbus_lit_l=mbus_l[5:3];
     ka750_fp_bus buses(.add_sub(uword[47]),.wr_wbus(uword[55]),.ld_emod(uword[56]),
         .unpack_ctl(uword[61:57]),.coarse(shift_count[5:2]),.*);
+    ka750_fp_carry carries(.add_sub(uword[47]), .ir02(opcode[1]),
+        .bcompl(uword[34]), .alu_cin(uword[33]), .*);
     ka750_fp_product products(.nsbus(nsbus[63:8]),.ldppr(uword[24]),.ppoen(uword[23]),.*);
     ka750_fp_align align(
         .rom9(uword[79:72]), .rom8(uword[71:64]), .rom7_hi(uword[63:62]),

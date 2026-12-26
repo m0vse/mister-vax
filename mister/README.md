@@ -223,7 +223,13 @@ verified an authenticated session or the physical board.
 ### FP750 development
 
 Run `make fp-test` for the standalone L0001 circuits from DEC MP01269,
-sheets FPA01–05 and FPA09–21 (PDF pages 12–16 and 20–32).
+sheets FPA01–07 and FPA09–21 (PDF pages 12–18 and 20–32).
+The two DC612 carry circuits on FPA06/07 use binary mode as wired
+on L0001. See EK-GA750-RM-001 pp. 110–114 for the CLA equations,
+pin polarities and mux selection. The tests cover all 131072 binary
+propagate, generate and carry-in combinations, increment propagation,
+and branching on DONE NEXT and CLEAN FOV from fraction slice inputs.
+The DC638 fraction slices still supply external pin values in the bench.
 The tests use synthetic PROM contents. They check the seven 8×8
 multipliers and 64-bit partial product register, BBUS selection, short
 literals, dirty-zero correction, normalization and exponent routing,
@@ -236,8 +242,9 @@ The caller supplies the B edge, M enable and synchronized phase.
 The 56×8 product uses one externally supplied MIER digit. Completing
 an operation still requires the multiplier register and fraction
 datapath. The DC641 exponent ALU, DC642 quick aligner and DC643
-condition-code logic remain at their pin boundaries. Diagnostic
-control-store disable is outstanding. No original FP750 PROM data
+condition-code logic remain at their pin boundaries. FPA18 E13 disables the ten PROM
+outputs while the clocked addresses continue to update. The simulation
+assumes high TTL inputs when undriven, without an external fixture. No original FP750 PROM data
 has been verified. The MiSTer still reports the accelerator absent.
 
 For raw programmer reads, use

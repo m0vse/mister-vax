@@ -1,6 +1,7 @@
 // Physical ROM pin patterns, generated here without DEC PROM images.
 module fp_sequencer_tb;
     reg clk=0, b_fall=0, d_clk_enable=0, mem_stall=0, m_clk_l_rise=0;
+    reg fpa_ucode_dis_l=1;
     reg [3:0] cs_fpa=0;
     reg [7:0] xbuf=8'h53;
     reg mseq_init_l=0, ird1=0, utrap_l=1, m_clk_enable=1;
@@ -43,6 +44,15 @@ module fp_sequencer_tb;
         store_data=INIT_WORD; // PRR override until data cycles tested
         tick(0,1);
         if(opcode!==6'h2a || uword!==store_data) $fatal(1,"INIT ROM capture");
+        // Disable with no clock edge. INIT must retain the address
+        // bus, while all ten PROM outputs release immediately.
+        fpa_ucode_dis_l=0; address(9'h03f);
+        if(uword!=={80{1'b1}} || fpa_stall_l!==1) $fatal(1,"PROM disable");
+        store_data=~INIT_WORD; tick(0,1);
+        if(uword!=={80{1'b1}}) $fatal(1,"PROM leaked while disabled");
+        fpa_ucode_dis_l=1; #1;
+        if(uword!==~INIT_WORD || fpa_stall_l!==0) $fatal(1,"hidden PROM capture");
+        store_data=INIT_WORD; tick(0,1);
         opcode_data=6'h1b;
         mseq_init_l=1;
         store_data=80'hefedcba987654320c03f;

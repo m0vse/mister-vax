@@ -1,6 +1,7 @@
 // Feed physical PROM pins and operand buses through FP750 together.
 module fp_control_tb;
     reg clk=0, b_fall=0, d_clk_enable=0, mem_stall=0;
+    reg fpa_ucode_dis_l=1;
     reg [3:0] cs_fpa=0;
     reg [7:0] xbuf=8'h41;
     reg mseq_init_l=0, ird1=0, utrap_l=1, m_clk_enable=1;
@@ -24,7 +25,7 @@ module fp_control_tb;
     wire [6:4] lit_frac_l;
     wire [15:8] emod_frac_l;
 
-    reg ageb=0, sge64_l=1, csl64=0, fov=0;
+    reg ageb=0, sge64_l=1, csl64=0;
     reg [5:0] fqa_shift=0;
     reg [3:0] pack_data=0, norm0=0, norm1=0;
     wire [63:0] ppr;
@@ -39,10 +40,13 @@ module fp_control_tb;
     wire fqa_oen, bz, shiftb, cs_left64;
     wire lda_l, ldx_l, ldb_l, bmux, fex_cin_l, decrement_cin;
 
-    reg done_next_l=1, fpa_z_l=1, clean_fov_l=1;
+    reg fpa_z_l=1;
+    reg [7:0] p_l=255, g_l=255, ip_l=255;
+    reg [63:55] fpbus_hi=0;
+    wire [7:0] c_l, ic_l;
+    wire bt, fs, fov, done_next_l, clean_fov_l;
     reg sync_phase1=1, latched_mbus15_l=1;
     reg [15:7] wbus=0;
-    reg fs=0;
     reg [3:1] sign_data=0;
     reg [5:0] ird_l=63, opcode_data=6'h05;
     reg [7:0] butctrl=8'h48;
@@ -164,13 +168,23 @@ module fp_control_tb;
         if({signa,signb,signx}!==3'b111) $fatal(1,"X transfer");
         store_data[53:48]=6'h14; tick(); tick();
         if({signa,signb}!==2'b10) $fatal(1,"independent loads");
-        store_data[53:48]=6'h0b; tick();
+        mbus_l[14:7]=0; wbus=9'h001; store_data[53:48]=6'h2c; tick(); tick();
+        // Select BCOMPL independently of the sign PROM, with no carry.
+        store_data[53:48]=6'h0b; store_data[47]=1; tick();
         for(j=0;j<16;j=j+1) begin
-            {fs,sign_data}=j; tick();
+            store_data[34]=j[3]; sign_data=j[2:0]; tick(); tick();
+            if(fs!==j[3]) $fatal(1,"E90 fraction sign %d",j);
             if(signa!==(fs ? j[2] : j[1]) || ffadif!==j[0] ||
                !sign_addr[7] || !wbus15_oe) $fatal(1,"sign PROM %d",j);
         end
+        // E40/E35 branch on FPA06 from the slice pins. Keep NEXT zero.
+        store_data[34]=0; store_data[8:0]=9'h03f; tick();
+        branch(8'h18,0);
+        fpbus_hi[55]=1; branch(8'h18,2);
+        g_l[7]=0; branch(8'h18,6);
         store_data[55]=1; tick();
+        branch(8'h18,2);
+        fpbus_hi=0; g_l='1;
         if(wbus15_oe!==0) $fatal(1,"WBUS conflict");
         nsbus=64'hfedcba98765432ff; mier=8'hfe;
         store_data[24:23]=2'b10; tick();
@@ -178,7 +192,7 @@ module fp_control_tb;
         if(ppr!==64'hfedcba98765432 * 254 || bbus_oe!==1 || bbus!==ppr) $fatal(1,"PPR");
         nsbus=0; tick();
         if(ppr===0) $fatal(1,"PPR hold");
-        $display("PASS FPA09-20 operand signs, zero, reserved operands, PROM and branches");
+        $display("PASS FPA06-20 operand signs, zero, reserved operands, PROM and branches");
         $finish;
     end
 endmodule

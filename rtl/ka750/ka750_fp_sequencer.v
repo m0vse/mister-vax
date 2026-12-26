@@ -1,7 +1,7 @@
 // L0001, DEC MP01269 FPA17-19. External memory data is in physical
 // pin order (D0 at bit 0), including active-low outputs. E32 and E37
 // are combinational PROMs. The ten 27S27s latch on FP CLK L rising.
-// Models normal operation with diagnostic FPA UCODE DIS L deasserted.
+// uword exposes the captured PROM data before the USTART address override.
 module ka750_fp_sequencer(
     input wire clk, b_fall, m_clk_l_rise, d_clk_enable, mem_stall,
     input wire [3:0] cs_fpa,
@@ -12,6 +12,7 @@ module ka750_fp_sequencer(
     input wire [5:0] ird_l, opcode_data,
     input wire [7:0] butctrl,
     input wire [79:0] store_data,
+    input wire fpa_ucode_dis_l,
     output wire [8:0] opcode_addr,
     output wire opcode_enable, fp_clk_l_rise,
     output reg [5:0] opcode,
@@ -19,12 +20,18 @@ module ka750_fp_sequencer(
     output wire ird_enable,
     output wire [4:0] butctrl_addr,
     output wire [8:0] store_addr,
-    output reg [79:0] uword,
+    output wire [79:0] uword,
     output wire [7:0] order_l,
     output wire cpu_rd_fpa, ustart, fpa_stall_l, ctr_cout
 );
     wire [3:0] cpufpa;
     wire cpu_wr_sll;
+    // FPA18 E13 (74126) drives ground while enabled. R15 pulls
+    // SYNCHR UCODE DIS H high when E13 releases it. Both banks
+    // disconnect without stopping the PROM registers. Treat open
+    // TTL inputs as high in the absence of an external fixture.
+    reg [79:0] captured;
+    assign uword = fpa_ucode_dis_l ? captured : {80{1'b1}};
     // E16 bit 5. The output enable on E15 affects only byte zero.
     assign fpa_stall_l = uword[13];
     ka750_fp_interface interface_reg(
@@ -52,7 +59,7 @@ module ka750_fp_sequencer(
     assign ctr_cout = &step;
     always @(posedge clk) begin
         if (fp_clk_l_rise) begin
-            uword <= store_data;
+            captured <= store_data;
             if (!uword[15]) step <= uword[19:16];
             else if (uword[14]) step <= step + 4'd1;
         end
