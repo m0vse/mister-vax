@@ -766,3 +766,30 @@ build. The simulator sends the VAX's 64-byte ARP request to the helper
 and takes the reply from the Linux kernel. The guest checks the reply
 in RAM. Only the two mailbox payloads cross the simulator boundary.
 This exercises the TAP path independently of VMS and the physical board.
+
+### Isolated UCX test on MiSTer
+
+Copy `ka750-net.sh` beside `ka750-tap` in `/media/fat/Scripts`. With the
+Ethernet core running, keep one SSH session open with the following command.
+
+```sh
+sh /media/fat/Scripts/ka750-net.sh run
+```
+
+This creates a temporary Linux network namespace named `ka750-ucx`
+with a TAP at 192.0.2.1/24. The namespace has no physical interface,
+default route or bridge to the LAN. Stop the helper with Ctrl-C before
+switching cores. The script removes its namespace when it exits.
+
+Check `SHOW DEVICE/FULL XEA0:` at the VMS prompt. If the DEUNA is
+online and UCX is installed, configure its interface as 192.0.2.2 with
+mask 255.255.255.0 and no gateway. Use `UCX PING 192.0.2.1` to test
+the host. In another SSH session check counters and test the return path.
+
+```sh
+sh /media/fat/Scripts/ka750-net.sh status
+sh /media/fat/Scripts/ka750-net.sh ping
+```
+
+The Linux TAP counters count frames sent by the VAX as RX. A live
+mailbox and an address on the TAP alone do not prove guest connectivity.
