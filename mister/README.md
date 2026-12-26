@@ -199,6 +199,31 @@ sh ka750-ssh.sh start Cartridges/console/CON03.TAP Disks/working-copy.dsk
 sh ka750-ssh.sh console
 ```
 
+Panel options go before the filenames. For example, preview a DUA0
+automatic boot with a local key and 132 columns. Replace `show` with
+`start` to launch it.
+
+```sh
+sh ka750-ssh.sh show --device C --action boot --key local --columns 132 \
+  Cartridges/console/CON03.TAP Disks/working-copy.dsk
+```
+
+| Option | Values |
+| --- | --- |
+| `--device` | `A` (DD), `B` (DB), `C` (DU), `D` (fourth ROM slot) |
+| `--action` | `halt`, `boot`, `restart-halt`, `restart-boot` |
+| `--key` | `local`, `secure`, `off`, `remote`, `remote-secure` |
+| `--columns` | `80`, `132` |
+
+Omitted options leave Main's saved settings in effect. Main applies MGL
+options before mounting the media, so the first boot may see empty drives.
+For an explicit boot or restart action the launcher requests one CPU reset
+one second after the last mount. Choose `--key local` or `--key remote`
+for this to work. Secure inhibits INIT and Off holds reset. For a manual
+boot choose `--key local --action halt` and enter `B DUA0` once the images
+have loaded. These options need a Main build with MGL option and reset
+support. The launcher does not edit the saved configuration file.
+
 Press Ctrl-A followed by Ctrl-X to exit picocom. If the console prompt
 has already gone by and the CPU is halted, enter `E/G 0` and press Return
 to examine R0 and see a fresh `>>>`. Use F12 for hot swaps. The launcher
@@ -241,6 +266,9 @@ Add `+restore` to continue through the library and optional savesets.
 This longer check requires both restore messages in order, rejects a retry
 and waits for the account setup announcement and system disk readback.
 It neither supplies credentials nor saves the resulting filesystem.
+The private MiSTer wrapper run reached that announcement with 64,909
+kit reads, 57,360 DUA0 writes and 29,341 overlay readbacks. The physical
+installation and first login remain separate checks.
 
 CI uses `make dual-disk-test` with synthetic
 images to check the last sector on both drives, write protection and

@@ -23,7 +23,8 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
     input wire [7:0] sd_buff_din[VDNUM],
     output wire [13:0] sd_buff_addr
 );
-    assign buttons=0;
+    reg mgl_reset=0;
+    assign buttons={mgl_reset,1'b0};
     // Model the registered HPS status output. Do not drive an output port
     // hierarchically from the test coroutine.
     reg [10:0] key_event=0;
@@ -545,8 +546,14 @@ module mister_tb;
             end else begin
                 if(direct && auto_boot) dut.hps_io.requested[2:1]=slot[1:0];
                 dut.hps_io.requested[4]=auto_boot;
-                dut.hps_io.requested[0]=1;
+                // MGL reset drives BUTTON2 after the last mount. Exercise
+                // this route on both automatic disk boots.
+                if(direct && auto_boot) dut.hps_io.mgl_reset=1;
+                else dut.hps_io.requested[0]=1;
                 repeat(4) @(negedge clk);
+                if(!dut.cpu_reset || !dut.machine.tape_mounted)
+                    $fatal(1,"CPU reset or mounted cartridge lost");
+                dut.hps_io.mgl_reset=0;
                 dut.hps_io.requested[0]=0;
                 if(!auto_boot) begin
                     wait(n==N+$bits(PROMPT)/8);

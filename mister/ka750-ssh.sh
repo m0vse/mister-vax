@@ -10,14 +10,49 @@ case "$root" in
     *) root="$PWD/$root" ;;
 esac
 games=$root/games/VAX750
+usage() {
+    cat <<EOF
+$0 console
+$0 start|show [options] [cartridge|- [DUA0|- [DUA1|- [DBA0|-]]]]
+  --device A|B|C|D
+  --action halt|boot|restart-halt|restart-boot
+  --key local|secure|off|remote|remote-secure
+  --columns 80|132
+EOF
+}
+invalid() { usage >&2; exit 2; }
 case "${1:-}" in
     console) exec picocom -b 115200 --flow n /dev/ttyS1 ;;
     start|show) ;;
-    *) echo "usage: $0 start|show [cartridge|- [DUA0|- [DUA1|- [DBA0|-]]]] or console" >&2; exit 2 ;;
+    -h|--help) usage; exit ;;
+    *) invalid ;;
 esac
-[ "$#" -le 5 ] || exit 2
 action=$1
 shift
+device= power= key= columns=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --) shift; break ;;
+        --*) [ "$#" -ge 2 ] || invalid ;;
+        *) break ;;
+    esac
+    case "$1:$2" in
+        --device:[ABCD]) device=$2 ;;
+        --action:halt) power=Halt ;;
+        --action:boot) power=Boot ;;
+        --action:restart-halt) power="Restart then Halt" ;;
+        --action:restart-boot) power="Restart then Boot" ;;
+        --key:local) key=Local ;;
+        --key:secure) key=Secure ;;
+        --key:off) key=Off ;;
+        --key:remote) key=Remote ;;
+        --key:remote-secure) key="Remote Secure" ;;
+        --columns:80|--columns:132) columns=$2 ;;
+        *) invalid ;;
+    esac
+    shift 2
+done
+[ "$#" -le 4 ] || invalid
 tape=${1:-Cartridges/console/CON03.TAP}
 disk0=${2:--}
 disk1=${3:--}
@@ -59,13 +94,29 @@ slot() {
     fi
     printf '  <file delay="2" type="s" index="%s" path="%s"/>\n' "$1" "$path"
 }
+option() {
+    [ -n "$2" ] || return 0
+    printf '  <option name="%s" value="%s"/>\n' "$1" "$2"
+}
 launcher() {
     echo '<mistergamedescription>'
     echo '  <rbf>_Computer/VAX750-DEC</rbf>'
+    option "Boot device" "$device"
+    option "Power-on action" "$power"
+    option "Key" "$key"
+    option "Console columns" "$columns"
     slot 0 "$tape"
     slot 1 "$disk0"
     slot 2 "$disk1"
     slot 3 "$mba"
+    # Main applies options before file loads. Pulse BUTTON2 once after
+    # the images arrive for an explicit boot or restart on an unlocked CPU.
+    if [ "$tape:$disk0:$disk1:$mba" != "-:-:-:-" ]; then
+        case "$power:$key" in
+            :*|Halt:*|*:Off|*:Secure|*:"Remote Secure") ;;
+            *) echo '  <reset delay="1"/>' ;;
+        esac
+    fi
     echo '</mistergamedescription>'
 }
 if [ "$action" = show ]; then launcher; exit; fi
