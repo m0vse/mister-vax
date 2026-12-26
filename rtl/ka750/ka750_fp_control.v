@@ -1,4 +1,4 @@
-// DEC L0001 FPA01-07 and FPA09-21. PROM contents are external. Datapath
+// DEC L0001 FPA01-21. PROM contents are external. Datapath
 // conditions from the remaining gate arrays enter at sheet pins.
 module ka750_fp_control(
     input wire clk, b_fall, d_clk_enable, mem_stall,
@@ -7,10 +7,15 @@ module ka750_fp_control(
     input wire mseq_init_l, ird1, utrap_l, m_clk_enable,
     input wire expor, fault,
     input wire [9:0] exbus,
-    input wire [7:0] csbus_hi, mier,
+    input wire [63:0] csbus,
+    input wire multiply_start, multiply_single,
+    output wire multiply_busy, multiply_valid,
+    output wire [111:0] fraction_product,
+    output wire [63:0] multiply_result,
+    output wire multiply_reserved, multiply_underflow, multiply_overflow,
+    output wire [7:0] mier,
     input wire [63:0] nsbus,
     input wire [31:0] mbus_l,
-    input wire [7:0] csbus_lo,
     input wire [5:0] cs_wctrl,
     input wire [2:0] wctrl_data,
     input wire [3:0] fcs_sticky_l,
@@ -62,13 +67,18 @@ module ka750_fp_control(
     output wire lda_l, ldx_l, ldb_l, bmux, fex_cin_l, decrement_cin,
     output wire ffadif, wbus15_oe, signa, signb, signx, exa_eq_z, exb_eq_z, res_op
 );
+    wire [7:0] csbus_hi=csbus[63:56], csbus_lo=csbus[7:0];
     wire exbus9=exbus[9], csbus63=csbus_hi[7], nsbus63=nsbus[63];
     wire [7:0] mbus_exp_l=mbus_l[14:7];
     wire [5:3] mbus_lit_l=mbus_l[5:3];
     ka750_fp_bus buses(.add_sub(uword[47]),.wr_wbus(uword[55]),.ld_emod(uword[56]),
         .unpack_ctl(uword[61:57]),.coarse(shift_count[5:2]),.*);
     wire [7:0] p_l, g_l, ip_l;
-    ka750_fp_fraction fraction(.fine(shift_count[1:0]), .*);
+    ka750_fp_multiplier multiplier(.ldppr(uword[24]), .ppoen(bbus_oe), .*);
+    ka750_fp_multiply_result result(.*);
+    wire [66:0] fraction_a = multiply_busy && bbus_oe ?
+                             {11'b0,fraction_product[111:56]} : abus;
+    ka750_fp_fraction fraction(.abus(fraction_a), .fine(shift_count[1:0]), .*);
     ka750_fp_carry carries(.fpbus_hi(fpbus[63:55]), .add_sub(uword[47]), .ir02(opcode[1]),
         .bcompl(uword[34]), .alu_cin(uword[33]), .*);
     ka750_fp_product products(.nsbus(nsbus[63:8]),.ldppr(uword[24]),.ppoen(uword[23]),.*);

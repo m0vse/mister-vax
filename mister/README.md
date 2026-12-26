@@ -223,7 +223,7 @@ verified an authenticated session or the physical board.
 ### FP750 development
 
 Run `make fp-test` for the standalone L0001 circuits from DEC MP01269,
-sheets FPA01–07 and FPA09–21 (PDF pages 12–18 and 20–32).
+sheets FPA01–21 (PDF pages 12–32).
 The two DC612 carry circuits on FPA06/07 use binary mode as wired
 on L0001. See EK-GA750-RM-001 pp. 110–114 for the CLA equations,
 pin polarities and mux selection. The tests cover all 131072 binary
@@ -236,9 +236,26 @@ fraction sign and overflow. MP01269 documents the connections. The
 internal fine right shift, complement and negative-result correction
 are inferred for aligned add/subtract. Tests compare these paths to
 wide arithmetic, including discarded tails and carries across all eight
-bytes. The multiplication test supplies successive MIER bytes and
-feeds the upper 56 result bits back on ABUS between steps. It checks
-the full 112-bit product without assuming an FMR control encoding.
+bytes.
+
+FPA08 shows the CSBUS nibbles feeding E97 and E88. The RTL captures
+these on a decoded multiply start, then supplies three MIER bytes for
+F or seven for D. Keep the unpacked fraction on NSBUS stable, with
+the low 32 fraction bits zero for F. Set both operands' hidden bits
+for normal values. FPA16 signs and the MBUS and WBUS exponents must
+be ready on the start edge. Synthetic control words select an unshifted
+unsigned add and use LDPPR and PPOEN to clock and consume products.
+The RTL returns the high 56 bits of each sum to the adder. The bench
+checks the full 112-bit product, clock holds, PPR reloads, INIT and
+back-to-back operations. It also checks packed VAX words after rounding
+and the separate overflow, underflow and reserved operand outputs.
+Sample these only when `multiply_valid` is high. The result stays
+valid until INIT or the next accepted start.
+
+The multiplier sequencing and packed result are functional models.
+The DC639 MR/MM/Q truth table and original control words are unknown.
+Start and precision are explicit inputs. This does not yet execute a
+CPU instruction on the accelerator or deliver traps to the processor.
 
 The tests use synthetic PROM contents. They check the seven 8×8
 multipliers and 64-bit partial product register, BBUS selection, short
@@ -249,10 +266,9 @@ E69 D10 and E142 D03 appear open and are modelled as TTL high.
 `ka750_fp_control` accepts the ten 512×8 control ROMs as an 80-bit
 word in physical pin order. Byte zero is E15 and bit zero is D0.
 The caller supplies the B edge, M enable and synchronized phase.
-The 56×8 product uses one externally supplied MIER digit. Completing
-an operation still requires the multiplier register, coarse shifter,
-rounding and fraction register controls. The DC641 exponent ALU, DC642 quick aligner and DC643
-condition-code logic remain at their pin boundaries. FPA18 E13 disables the ten PROM
+The coarse shifter, general rounding and fraction register controls
+remain incomplete. The DC641 exponent ALU, DC642 quick aligner and
+DC643 condition-code logic remain at their pin boundaries. FPA18 E13 disables the ten PROM
 outputs while the clocked addresses continue to update. The simulation
 assumes high TTL inputs when undriven, without an external fixture. No original FP750 PROM data
 has been verified. The MiSTer still reports the accelerator absent.

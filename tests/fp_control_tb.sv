@@ -7,10 +7,15 @@ module fp_control_tb;
     reg mseq_init_l=0, ird1=0, utrap_l=1, m_clk_enable=1;
     reg expor=0, fault=0;
     reg [9:0] exbus=0;
-    reg [7:0] csbus_hi=0, mier=0;
+    reg [63:0] csbus=0;
+    reg multiply_start=0, multiply_single=0;
+    wire multiply_busy, multiply_valid;
+    wire [111:0] fraction_product;
+    wire [63:0] multiply_result;
+    wire multiply_reserved, multiply_underflow, multiply_overflow;
+    wire [7:0] mier;
     reg [63:0] nsbus=0;
     reg [31:0] mbus_l=0;
-    reg [7:0] csbus_lo=0;
     reg [5:0] cs_wctrl=0;
     reg [2:0] wctrl_data=7;
     reg [3:0] fcs_sticky_l=15;
@@ -63,23 +68,45 @@ module fp_control_tb;
     task tick;
         begin #1; clk=1; #1; clk=0; #1; end
     endtask
-    // Supply the missing FMR digit and shifted accumulator externally.
-    // Each step clocks a new product into PPR and adds
-    // the previous high 56 bits through the fraction carry network.
+    // The bench supplies the two operands once. All digit selection,
+    // accumulation and completion are in RTL.
     task product(input [55:0] a,b);
         integer k;
-        reg [111:0] result, expected;
+        reg [111:0] expected;
         begin
             expected=a*b;
-            nsbus={a,8'b0}; abus=0;
-            for(k=0;k<7;k=k+1) begin
-                mier=b[8*k +: 8]; tick();
-                if({fs,fov}!==0) $fatal(1,"fraction product flags at digit %d",k);
-                result[8*k +: 8]=fpbus[7:0];
-                abus={11'b0,fpbus[63:8]};
+            nsbus={a,8'hff}; csbus={b,8'hff}; abus='1;
+            multiply_start=1; tick(); multiply_start=0;
+            csbus=~csbus;
+            if(!multiply_busy || multiply_valid) $fatal(1,"FMR start");
+            for(k=0;k<(multiply_single ? 3 : 7);k=k+1) begin
+                if(mier!==b[(multiply_single ? 32 : 0)+8*k +: 8])
+                    $fatal(1,"MIER digit %d got %h",k,mier);
+                tick();
+                if({fs,fov}!==0 || !multiply_busy || multiply_valid)
+                    $fatal(1,"fraction product flags at digit %d",k);
             end
-            result[111:56]=abus[55:0];
-            if(result!==expected) $fatal(1,"%h * %h got %h expected %h",a,b,result,expected);
+            tick();
+            if(multiply_busy || !multiply_valid || fraction_product!==expected)
+                $fatal(1,"%h * %h got %h expected %h",a,b,fraction_product,expected);
+        end
+    endtask
+    task packed_product(input single_mode, input [63:0] x,y,want, input [2:0] flags);
+        reg [55:0] a,b;
+        begin
+            a={1'b1,x[6:0],x[31:16],x[47:32],x[63:48]};
+            b={1'b1,y[6:0],y[31:16],y[47:32],y[63:48]};
+            if(single_mode) begin a[31:0]=0; b[31:0]=0; end
+            multiply_single=single_mode;
+            latched_mbus15_l=!x[15]; mbus_l[14:7]=~x[14:7]; wbus=y[15:7];
+            // Load A and B signs from MBUS and WBUS, then hold them.
+            store_data[53:48]=6'h2c; tick(); tick();
+            store_data[53:48]=0; tick();
+            if({signa,signb}!=={x[15],y[15]}) $fatal(1,"operand signs");
+            product(a,b);
+            if({multiply_reserved,multiply_overflow,multiply_underflow,multiply_result}!=={flags,want})
+                $fatal(1,"packed %h * %h got %b %b %b %h expected %b %h",x,y,
+                       multiply_reserved,multiply_overflow,multiply_underflow,multiply_result,flags,want);
         end
     endtask
     task branch(input [7:0] selector,input [8:0] want);
@@ -132,7 +159,7 @@ module fp_control_tb;
             $readmemh("fp_norm0.hex",norm_lo);
             $readmemh("fp_norm1.hex",norm_hi);
             $readmemh("fp_sticky.hex",sticky_rom);
-            cs_wctrl=6'h2a; csbus_hi=8'h5a;
+            cs_wctrl=6'h2a; csbus[63:56]=8'h5a;
             b_fall=1;
             repeat(2) fetch(9'h03f);
             mseq_init_l=1; settle_proms();
@@ -181,7 +208,7 @@ module fp_control_tb;
         // E69 select 3 takes bus signs. Select 1 transfers saved X
         // into A, with separate load enables for the two registers.
         opcode_data=0; ird1=1; tick(); ird1=0;
-        csbus_hi[7]=0; nsbus[63]=1; store_data[53:48]=6'h3c; tick(); tick();
+        csbus[63]=0; nsbus[63]=1; store_data[53:48]=6'h3c; tick(); tick();
         if({signa,signb,signx}!==3'b011) $fatal(1,"bus signs");
         store_data[53:48]=6'h18; tick(); latched_mbus15_l=1; tick();
         if({signa,signb,signx}!==3'b111) $fatal(1,"X transfer");
@@ -206,21 +233,60 @@ module fp_control_tb;
         branch(8'h18,2);
         abus=0;
         if(wbus15_oe!==0) $fatal(1,"WBUS conflict");
-        nsbus=64'hfedcba98765432ff; mier=8'hfe;
-        store_data[24:23]=2'b10; tick();
-        store_data[24:23]=2'b01; tick();
-        if(ppr!==64'hfedcba98765432 * 254 || bbus_oe!==1 || bbus!==ppr) $fatal(1,"PPR");
-        // PPR remains the selected B operand after a new NSBUS value.
-        abus=7; nsbus=0; tick();
-        if(fpbus!==ppr+7) $fatal(1,"PPR fraction sum %h",fpbus);
-        store_data[23]=0; tick();
-        if(fpbus!==7) $fatal(1,"NSBUS fraction sum %h",fpbus);
-        if(ppr===0) $fatal(1,"PPR hold");
+        store_data[55]=0;
         store_data[24:23]=2'b11; tick();
         product(0,'1); product('1,'1); product(1,1);
         for(i=0;i<56;i=i+1) product('1,56'b1<<i);
         for(i=0;i<512;i=i+1) product({$urandom,$urandom},{$urandom,$urandom});
-        $display("PASS FP750 56x56 via seven external digits, PPR and fraction ALU");
+        multiply_single=1;
+        product(0,0); product({24'hffffff,32'b0},{24'hffffff,32'b0});
+        for(i=0;i<512;i=i+1) product({$urandom,32'b0},{$urandom,32'b0});
+        // Zero operands must not force BZ in the raw product checks.
+        // Use FFADIF=0 with ADD/SUB clear, as for an unsigned sum.
+        store_data[47]=0; sign_data=0;
+        for(i=0;i<2;i=i+1) begin
+            packed_product(i,16'h4080,16'h4080,16'h4080,0); // 1 * 1
+            packed_product(i,16'hc0c0,16'h40c0,16'hc110,0); // -1.5 * 1.5
+            packed_product(i,16'hc000,16'hc000,16'h3f80,0); // -.5 * -.5
+            packed_product(i,16'h0080,16'h4000,0,1);
+            packed_product(i,16'h7f80,16'h4100,0,2);
+            packed_product(i,16'h807f,16'h4080,0,4);
+            packed_product(i,16'h007f,16'h8000,0,4);
+            packed_product(i,16'hffff,16'h007f,0,0);
+        end
+        // Just below a power of two. Rounding carries through the
+        // entire significand and can rescue an exponent of zero.
+        packed_product(1,32'hfffe407f,32'h00014080,16'h4080,0);
+        packed_product(0,64'hfffeffffffff407f,64'h0001000000004080,16'h4080,0);
+        packed_product(1,32'hfffe00ff,32'h00014000,16'h0080,0);
+        packed_product(0,64'hfffeffffffff7fff,64'h0001000000004080,0,2);
+        // Halfway results with an even low retained bit round upwards.
+        packed_product(1,32'h00034080,16'h40c0,32'h000540c0,0);
+        packed_product(0,64'h0003000000004080,16'h40c0,64'h00050000000040c0,0);
+        $display("PASS F/D packed multiply signs, exponent limits, zero, reserved and ties");
+        // Repeated LDPPR while disconnected must retain digit zero.
+        // Then consume without loading, and pause the FP clock.
+        multiply_single=0; nsbus=64'hfedcba98765432ff; csbus=64'h01fe00;
+        store_data[24:23]=2'b10; multiply_start=1; tick(); multiply_start=0;
+        repeat(3) tick();
+        if(mier!==8'hfe || bbus!==nsbus || fraction_product!==0 ||
+           ppr!==64'hfedcba98765432 * 254) $fatal(1,"PPR reload");
+        store_data[24:23]=2'b01; tick();
+        if(bbus!==ppr || fpbus!==ppr || mier!==1) $fatal(1,"PPR to BBUS");
+        b_fall=0; tick(); tick(); b_fall=1;
+        if(fraction_product!==0 || mier!==1) $fatal(1,"early consumption");
+        tick(); tick();
+        if(fraction_product!=={ppr,48'b0} || mier!==1) $fatal(1,"PPR double consumption");
+        store_data[24:23]=2'b11; tick();
+        repeat(7) tick();
+        if(!multiply_valid || fraction_product!==112'hfedcba98765432*510)
+            $fatal(1,"PPR resume %h",fraction_product);
+        multiply_start=1; tick(); multiply_start=0;
+        tick(); mseq_init_l=0; tick(); mseq_init_l=1;
+        if(multiply_busy || multiply_valid) $fatal(1,"INIT did not cancel");
+        product(17,19);
+        $display("PASS FP750 PPR reload, clock hold, resume and INIT");
+        $display("PASS FP750 F/D multiplier register, PPR and fraction feedback");
         $display("PASS FPA06-20 operand signs, zero, reserved operands, PROM and branches");
         $finish;
     end
