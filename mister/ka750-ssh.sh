@@ -18,6 +18,7 @@ $0 start|show [options] [cartridge|- [DUA0|- [DUA1|- [DBA0|-]]]]
   --action halt|boot|restart-halt|restart-boot
   --key local|secure|off|remote|remote-secure
   --columns 80|132
+  --ram 1|2|4|6|8|10|12|14
 EOF
 }
 invalid() { usage >&2; exit 2; }
@@ -29,7 +30,7 @@ case "${1:-}" in
 esac
 action=$1
 shift
-device= power= key= columns=
+device= power= key= columns= ram=
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --) shift; break ;;
@@ -48,6 +49,7 @@ while [ "$#" -gt 0 ]; do
         --key:remote) key=Remote ;;
         --key:remote-secure) key="Remote Secure" ;;
         --columns:80|--columns:132) columns=$2 ;;
+        --ram:[12468]|--ram:10|--ram:12|--ram:14) ram="$2 MB" ;;
         *) invalid ;;
     esac
     shift 2
@@ -105,6 +107,7 @@ launcher() {
     option "Power-on action" "$power"
     option "Key" "$key"
     option "Console columns" "$columns"
+    option "RAM on reset" "$ram"
     slot 0 "$tape"
     slot 1 "$disk0"
     slot 2 "$disk1"

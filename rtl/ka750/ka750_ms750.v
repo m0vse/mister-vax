@@ -1,6 +1,7 @@
 // EK-MS750-TD-001 sections 3.6 and 3.19, tables 3-3, 3-4, 3-6, 3-7.
 // L0011, zero starting address. Populate 256 KiB boards from slot 11,
-// with an optional final half board. Larger controllers need their own map.
+// with an optional final half board. Larger configurations use ECKAM 3.2
+// pp. 7-8 and READ MEMORY CONFIGURATION MAP lines 1788-1814.
 module ka750_ms750(
     input wire clk, reset, io_init,
     input wire [24:0] installed_bytes,
@@ -10,8 +11,23 @@ module ka750_ms750(
     output wire selected,
     output wire [31:0] read_data
 );
-    wire supported = installed_bytes != 0 && installed_bytes <= 25'h200000 &&
+    wire small_map = installed_bytes != 0 && installed_bytes <= 25'h200000 &&
                      installed_bytes[16:0] == 0;
+    // CSR2<25:24> identifies L0011, L0016 or L0022. Low slot first.
+    // L0016 uses M8750 (10). L0022 puts M7199 (01) ahead of M8750.
+    function [17:0] slot_map(input [24:0] bytes);
+        case(bytes)
+            25'h0400000: slot_map={2'b01,16'h00aa};
+            25'h0600000: slot_map={2'b01,16'h0aaa};
+            25'h0800000: slot_map={2'b01,16'haaaa};
+            25'h0a00000: slot_map={2'b11,16'h00a5};
+            25'h0c00000: slot_map={2'b11,16'h0015};
+            25'h0e00000: slot_map={2'b11,16'h0295};
+            default: slot_map={2'b00,~(16'hffff << bytes[21:17])};
+        endcase
+    endfunction
+    wire [17:0] configuration=slot_map(installed_bytes);
+    wire supported = small_map || configuration[16];
     wire [1:0] csr = address[3:2];
     assign selected = supported && address[31:4]==28'h00f2000 && csr!=3;
     reg cold;
@@ -25,6 +41,5 @@ module ka750_ms750(
             control <= (control & ~mask) | (write_data & mask & 32'h1efffe7f);
     end
     // CSR0 remains clear on the error-free DDR path. No ECC injection yet.
-    wire [15:0] present = ~(16'hffff << installed_bytes[21:17]);
-    assign read_data = csr==2 ? {15'b0,cold,present} : csr==1 ? control : 32'b0;
+    assign read_data = csr==2 ? {6'b0,configuration[17:16],7'b0,cold,configuration[15:0]} : csr==1 ? control : 32'b0;
 endmodule

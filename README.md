@@ -530,17 +530,23 @@ implements single-beat transfers on [MiSTer's DDRAM port](https://github.com/MiS
 using the [system wrapper's waitrequest and readdatavalid signals](https://github.com/MiSTer-devel/Template_MiSTer/blob/master/sys/sys_top.v).
 The FPGA keeps only one transaction in flight. It selects a 32-bit half
 of a 64-bit beat using address bit 2 and write byte enables. An accepted
-read is drained on CPU reset. The board wrapper uses the first 2 MiB of the core DDR3
+read is drained on CPU reset. The board wrapper uses 1 to 14 MiB (default 2 MiB) of the core DDR3
 window at 30000000 hex. The direct DDR port and controller retain
 the configured bounds checks.
 
 The MS750 controller at F20000–F2000B uses the L0011 map from
 EK-MS750-TD-001 §§3.6 and 3.19 and tables 3-3, 3-4, 3-6 and 3-7.
-CSR2 reports contiguous boards from slot 11 up to 2 MiB. The cold bit
+CSR2 reports contiguous boards from slot 11 up to 2 MiB on L0011.
+For larger configurations DEC ECKAM 3.2 (EP-ECKAM-DL-3.2, pp. 7–8,
+listing lines 1788–1814) tests controller bits 25 and 24 and eight
+two-bit slot codes. The 4, 6 and 8 MiB settings use L0016 with M8750
+boards. The 10, 12 and 14 MiB settings use L0022 with M7199 boards
+first, followed by M8750 boards as required. For example 14 MiB gives
+CSR2 03000295 hex after a full write (4+4+4+1+1 MiB). The cold bit
 clears on the first completed full RAM longword write. CSR1 stores the
 documented fields. The DDR path models error-free memory, so CSR0
 stays clear. ECC generation, fault injection, interrupts, battery backup
-and larger controller maps are outstanding.
+and controller-specific error reporting are outstanding.
 
 The separate bridge test exercises 2 and 14 MiB limits. Neither
 configuration allocates the VAX memory array in FPGA block RAM.

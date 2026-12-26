@@ -40,6 +40,7 @@ for switch, title, choices in [
     ("--action", "Power-on action", "halt boot restart-halt restart-boot"),
     ("--key", "Key", "local secure off remote remote-secure"),
     ("--columns", "Console columns", "80 132"),
+    ("--ram", "RAM on reset", "2 1 4 6 8 10 12 14"),
 ]:
     actual = []
     for arg in choices.split():
@@ -60,7 +61,7 @@ for key in ("local", "remote", "secure", "remote-secure", "off"):
             assert doc.find("reset") is None
 PY
 if preview --action boot - | grep -q "<reset"; then exit 1; fi
-for switch in --device --action --key --columns --unknown; do
+for switch in --device --action --key --columns --ram --unknown; do
     if preview "$switch" invalid - >/dev/null 2>&1; then exit 1; fi
     if preview "$switch" >/dev/null 2>&1; then exit 1; fi
 done

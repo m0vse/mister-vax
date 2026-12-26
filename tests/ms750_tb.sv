@@ -38,8 +38,30 @@ module ms750_tb;
         check('hf20004,0); check('hf20008,'hffff);
         address='hf2000c; #1; if(selected!==0) $fatal(1,"CSR3");
         address='hf20400; #1; if(selected!==0) $fatal(1,"ROM alias");
-        address='hf20008; installed_bytes='he00000; #1;
-        if(selected!==0) $fatal(1,"false L0011");
+        // Decode each slot independently as DEC ECKAM does.
+        for(integer mb=1;mb<=14;mb=mb+1) begin
+            integer total;
+            installed_bytes=mb<<20; address='hf20008; #1;
+            if(mb>2 && mb%2!=0) begin
+                if(selected) $fatal(1,"unconfigured size %d",mb);
+            end else begin
+                if(!selected || read_data[25:24]!=(mb<=2 ? 0 : mb<=8 ? 1 : 3))
+                    $fatal(1,"controller ID at %d MB",mb);
+                total=0;
+                for(integer j=0;j<8;j=j+1) begin
+                    case(read_data[j*2+:2])
+                        1: total=total+4096;
+                        2: total=total+1024;
+                        3: total=total+256;
+                        default: ;
+                    endcase
+                end
+                if(total!=mb*1024) $fatal(1,"map %h reports %d KiB",read_data,total);
+            end
+        end
+        check('hf20008,'h03000295);
+        reset=1; tick(); reset=0;
+        check('hf20008,'h03010295);
         $display("PASS MS750 CSR decode, slot map, first longword and CSR1 masks");
         $finish;
     end

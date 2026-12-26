@@ -48,6 +48,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "O[9:7],Key,Local,Secure,Off,Remote,Remote Secure;",
         "O[5:4],Power-on action,Halt,Boot,Restart then Halt,Restart then Boot;",
         "O[6],Console columns,80,132;",
+        "O[12:10],RAM on reset,2 MB,1 MB,4 MB,6 MB,8 MB,10 MB,12 MB,14 MB;",
         "R[0],CPU reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
@@ -74,6 +75,15 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     wire [2:0] key=status[9:7];
     wire secure=key==1 || key==4;
     wire cpu_reset=key==2 || (!secure && (status[0] || buttons[1]));
+    // Do not move the NXM boundary while software is running.
+    reg [4:0] ram_mb=2;
+    always @(posedge clk) if(reset || cpu_reset) begin
+        case(status[12:10])
+            0: ram_mb<=2;
+            1: ram_mb<=1;
+            default: ram_mb<={1'b0,status[12:10],1'b0};
+        endcase
+    end
     assign LED_USER=active;
     assign LED_DISK={1'b1,|ack};
     assign UART_TXD=tx;
@@ -85,7 +95,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
         .key_valid(key_valid),.key_data(key_data),.key_take(key_take),
-        .installed_bytes(25'h200000),.base_page(BASE),.memscr(32'b0),
+        .installed_bytes({ram_mb,20'b0}),.base_page(BASE),.memscr(32'b0),
         .mba_mount(mount[3]),.mba_ack(ack[3]),.mba_rd(rd[3]),.mba_send(wr[3]),
         .mba_byte(din[3]),.mba_sector(lba[3]),
         .disk_mount(mount[2:1]),.disk_readonly(readonly),.disk_size(size),

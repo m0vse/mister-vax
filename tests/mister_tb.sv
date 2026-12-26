@@ -172,9 +172,9 @@ module mister_tb;
     wire [7:0] be,burst;
     wire [63:0] data;
     wire rd,wr,tx;
-    reg [63:0] ram[0:262143];
+    reg [63:0] ram[0:2097151];
     reg [63:0] expected[0:127];
-    reg [17:0] last_read;
+    reg [20:0] last_read;
     emu #(.VIDEO_BIT_CLOCKS(174)) dut(.CLK_50M(clk),.RESET(reset),.OSD_STATUS(1'b0),.UART_RXD(rx),.UART_TXD(tx),
         .DDRAM_BUSY(busy),.DDRAM_ADDR(addr),.DDRAM_BE(be),.DDRAM_BURSTCNT(burst),
         .DDRAM_DIN(data),.DDRAM_DOUT(ram[last_read]),.DDRAM_DOUT_READY(delay_count==1),
@@ -183,6 +183,12 @@ module mister_tb;
     localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
     localparam TEXT={PROMPT,"D/P 200 5507D0",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
                      "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>"};
+    wire ram_test=$test$plusargs("ram14");
+    wire large_memory=ram_test || $test$plusargs("large");
+    localparam RAM_TEXT={PROMPT,"D/P DFFFFC 12345678",CRLF,">>>",
+        "E/P DFFFFC",CRLF,"      P      00DFFFFC      12345678",CRLF,">>>",
+        "E/P F20008",CRLF,"      P      00F20008      03000295",CRLF,">>>"};
+    localparam RAM_LEN=$bits(RAM_TEXT)/8;
     // MFPR #ACCS,R8 / HALT. Use the serial console in both builds.
     wire accs_test=$test$plusargs("accs");
 `ifdef KA750_FP_ARITH
@@ -290,10 +296,10 @@ module mister_tb;
         stalled<=wr && busy;
         previous<={addr,be,data};
         if((wr || rd) && !busy) begin
-            if(rd===wr || burst!==1 || addr[28:18]!==11'h180 || delay_count!=0)
+            if(rd===wr || burst!==1 || addr[28:21]!==8'h30 || {1'b0,addr[20:0],3'b0}>=dut.machine.installed_bytes || delay_count!=0)
                 $fatal(1,"DDR address/command %h",addr);
-            if(rd) begin last_read<=addr[17:0];delay_count<=5;end
-            else for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[17:0]][8*i+:8]<=data[8*i+:8];
+            if(rd) begin last_read<=addr[20:0];delay_count<=5;end
+            else for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[20:0]][8*i+:8]<=data[8*i+:8];
         end
         if(dut.machine.boot_selected && dut.machine.memory_request && dut.machine.memory_ready) begin
             if(dut.machine.memory_write) $fatal(1,"write to boot ROM");
@@ -312,7 +318,10 @@ module mister_tb;
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(accs_test) begin
+            if(ram_test) begin
+                if(n>=RAM_LEN || dut.terminal.raw!==RAM_TEXT[8*(RAM_LEN-1-n)+:8])
+                    $fatal(1,"RAM serial byte %d got %h expected %h",n,dut.terminal.raw,RAM_TEXT[8*(RAM_LEN-1-n)+:8]);
+            end else if(accs_test) begin
                 if(n>=ACCS_LEN || dut.terminal.raw!==ACCS_TEXT[8*(ACCS_LEN-1-n)+:8])
                     $fatal(1,"ACCS serial byte %d got %h expected %h",n,dut.terminal.raw,ACCS_TEXT[8*(ACCS_LEN-1-n)+:8]);
             end else if(fp_test) begin
@@ -447,8 +456,18 @@ module mister_tb;
             end
             $finish;
         end
+        if(ram_test) for(integer setting=0;setting<8;setting++) begin
+            dut.hps_io.requested[12:10]=setting[2:0];
+            repeat(3) @(negedge clk);
+            if(dut.machine.installed_bytes!==((setting==0 ? 2 : setting==1 ? 1 : setting*2)<<20))
+                $fatal(1,"RAM menu index %d",setting);
+        end
+        if(large_memory) dut.hps_io.requested[12:10]=7;
+        repeat(3) @(negedge clk);
         reset=0;
         wait(!dut.reset);
+        if(dut.machine.installed_bytes!==(large_memory ? 'he00000 : 'h200000))
+            $fatal(1,"RAM size after reset");
         @(negedge clk);
         dut.hps_io.img_size=262144;dut.hps_io.img_mounted=1;
         @(negedge clk);
@@ -468,6 +487,20 @@ module mister_tb;
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
+        if(ram_test) begin
+            dut.hps_io.requested[12:10]=1;
+            repeat(4) @(negedge clk);
+            if(dut.machine.installed_bytes!=='he00000) $fatal(1,"live RAM size changed");
+            command("D/P DFFFFC 12345678",5);
+            command("E/P DFFFFC",42);
+            command("E/P F20008",42);
+            if(n!=RAM_LEN || ram['h1bffff][63:32]!==32'h12345678) $fatal(1,"high DDR alias");
+            dut.hps_io.requested[0]=1;
+            repeat(4) @(negedge clk);
+            if(dut.machine.installed_bytes!=='h100000) $fatal(1,"RAM size after INIT");
+            $display("PASS L0022 CSR2, last 14 MiB longword via serial console and deferred resize");
+            $finish;
+        end
         if(dut.hps_io.dbboot && !(direct && !$test$plusargs("dd"))) begin
             if((!flags && !direct) || !dut.hps_io.loaded || !dut.hps_io.disk || !$test$plusargs("dd"))
                 $fatal(1,"DB boot requires +dd, +flags or +direct, +disk and +tape");

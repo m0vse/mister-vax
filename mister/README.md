@@ -19,6 +19,11 @@ host terminal width separately when needed. Both pitches retain the tractor
 feed holes, dashed margins and top and bottom tear lines.
 
 F12 also selects boot device A–D, CPU reset and both panel switches.
+**RAM on reset** selects 1, 2 (default), 4, 6, 8, 10, 12 or 14 MiB.
+Shut down the guest before resetting. A menu change alone leaves the running
+memory map intact. Reset applies the selected size without clearing DDR.
+Use Halt for the first startup after a resize to avoid a warm restart with
+a stale memory map.
 
 * **Action** selects Halt, Boot, Restart then Halt or Restart then Boot.
   The restart settings search for a restart parameter block before falling
@@ -214,6 +219,7 @@ sh ka750-ssh.sh show --device C --action boot --key local --columns 132 \
 | `--action` | `halt`, `boot`, `restart-halt`, `restart-boot` |
 | `--key` | `local`, `secure`, `off`, `remote`, `remote-secure` |
 | `--columns` | `80`, `132` |
+| `--ram` | `1`, `2`, `4`, `6`, `8`, `10`, `12`, `14` MiB |
 
 Omitted options leave Main's saved settings in effect. Main applies MGL
 options before mounting the media, so the first boot may see empty drives.
