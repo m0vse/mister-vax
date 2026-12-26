@@ -220,6 +220,30 @@ module deuna_loop_tb;
             $fatal(1,"incoming multicast touched TX ring");
         if(!read_data[13] || mem[258]!=='h300 || mem[259]!==64 || mem[768]!=='h2213)
             $fatal(1,"multicast receive DMA");
+        // Grant RXI without clearing PCSR0. A second packet on a
+        // different descriptor must still interrupt (table 4-6).
+        irq_ack=1; tick(); irq_ack=0;
+        repeat(8) tick();
+        if(irq || !read_data[13] || !read_data[7]) $fatal(1,"RXI grant lost status or repeated");
+        mem[264]='h8000;
+        deliver(64,-1); repeat(400) tick();
+        if(!irq || mem[264]!=='h300 || mem[265]!==64 || !read_data[13])
+            $fatal(1,"missing second RXI while previous status set");
+        irq_ack=1; tick(); irq_ack=0;
+        // With neither buffer available, grant RCBI separately from
+        // the pending RXI. Clearing RCBI alone must not rearm it.
+        deliver(64,-1); repeat(40) tick();
+        if(!irq || read_data[15:10]!==6'b001001) $fatal(1,"missing RCBI");
+        irq_ack=1; tick(); irq_ack=0;
+        lanes=2; csr('h0400); lanes=3;
+        deliver(64,-1); repeat(40) tick();
+        if(irq || read_data[15:10]!==6'b001000) $fatal(1,"RCBI repeated before PDMD");
+        mem[130]=0; mem[135]=0;
+        csr('hfc48); while(!read_data[12]) tick();
+        csr('hfc40);
+        deliver(64,-1); repeat(40) tick();
+        if(!irq || read_data[15:10]!==6'b000001) $fatal(1,"PDMD failed to rearm RCBI");
+        $display("PASS DEUNA successive RX grants and PDMD rearming buffer loss");
         $display("PASS DEUNA START, conditional PDMD, next RX acquisition and concurrent GETCMD");
         $display("PASS DEUNA external TX/RX, stalls, frame bounds, filtering and CRC");
         $display("PASS DEUNA multicast, status, counters, timeout recovery, supplied CRC");
