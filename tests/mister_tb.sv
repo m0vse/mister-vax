@@ -747,9 +747,18 @@ module mister_tb;
             $display("PASS VMS standalone account prompts");
             wait(recent[95:0]=="Keys? (Y/N):" || recent[87:0]=="kit? (Y/N):");
             if(recent[87:0]=="kit? (Y/N):") begin
+                // The V5.5-2 installation procedure can branch from
+                // RETRY_MUP0 to RETRY_MUP to confirm skipping the kit.
+                $display("VMS Mandatory Update kit prompt");
                 repeat(30000) @(negedge clk);
                 command("NO",1);
-                wait(recent[95:0]=="Keys? (Y/N):");
+                wait(recent[95:0]=="Keys? (Y/N):" || recent[111:0]=="Update? (Y/N):");
+                if(recent[111:0]=="Update? (Y/N):") begin
+                    $display("VMS Mandatory Update cancellation prompt");
+                    repeat(30000) @(negedge clk);
+                    command("YES",1);
+                    wait(recent[95:0]=="Keys? (Y/N):");
+                end
             end
             quiet=0;
             repeat(30000) @(negedge clk);
