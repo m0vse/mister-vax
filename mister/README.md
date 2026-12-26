@@ -199,5 +199,7 @@ use the same board build with the installed image as DUA0.
 The model keeps the file open read-only and records changed sectors
 in memory for the duration of the run. It supplies the time, waits for
 startup to finish, sends a carriage return and checks for the login
-prompt and disk writes. It never enters account credentials. Only the
+prompt and disk writes. Add `+keyboard` to enter the register command
+and final Return via MiSTer key events. Add `+reboot` to initiate boot
+from a kernel TXDB write after START. Neither test enters credentials. Only the
 simulation uses this temporary overlay. MiSTer guest writes persist.

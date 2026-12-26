@@ -355,7 +355,8 @@ module mister_tb;
                         command("25-DEC-1989 12:20",1);
                         wait(recent[111:0]=="job terminated");
                         repeat(4000000) @(negedge clk);
-                        command("",1);
+                        if($test$plusargs("keyboard")) local_key('h5a);
+                        else command("",1);
                         wait(recent[71:0]=="Username:");
                         if(dut.hps_io.writes==0) $fatal(1,"no system disk writes");
                         $display("PASS installed VMS console login prompt, DUA0 writes %d readbacks %d",
