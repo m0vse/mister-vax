@@ -1348,6 +1348,86 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end
         end
     endtask
+    // VFIELD.MIC uses OS.RED for the CMPV/CMPZV value and OS.WRT1
+    // for the find/extract result. Try the same addressing matrix.
+    task field_modes(input [7:0] spec, input integer extra, arg, base, after_base);
+        reg [31:0] displacement, expected;
+        reg [3:0] flags;
+        reg [7:0] op;
+        begin
+            for(integer j='hea;j<='hef;j++) begin
+                op=j[7:0];
+                reset=1; tick(); reset=0;
+                for(i=0;i<128;i=i+1) ram[i]=0;
+                displacement=spec[3:0]==15 && spec[7:4]>=10 ? arg-3 : arg;
+                ram[0]='h44440000; ram[1]={24'h540800,op};
+                {ram[3],ram[2]}={24'b0,displacement,spec};
+                ram[90]=380;ram[95]=(op=='hec || op=='hed) ? 'h80 : 'hdeadbeef;
+                cpu.scratch[25]=base;cpu.scratch[26]=2;cpu.scratch[28]='h80;
+                case(op)
+                    'hea: begin expected=7; flags=0; end
+                    'heb: begin expected=0; flags=0; end
+                    'hec: begin expected='h80; flags=8; end
+                    'hed: begin expected='h80; flags=4; end
+                    'hee: begin expected='hffffff80; flags=9; end
+                    default: begin expected='h80; flags=1; end
+                endcase
+                enter('h81e);tick();enter('h817);cpu.nzvc=15;
+                for(n=0;n<150 && address!=='h310 && !unsupported && !parity_error && cpu.present;n=n+1) tick();
+                if(address!=='h310 || pc!==11+extra || cpu.nzvc!==flags || ram[95]!==expected ||
+                   ram[90]!==380 || cpu.scratch[25]!==after_base || cpu.scratch[26]!==2)
+                    $fatal(1,"field %h spec %h at %h PC %h R1 %h data %h flags %h",op,spec,address,pc,cpu.scratch[25],ram[95],cpu.nzvc);
+            end
+        end
+    endtask
+    task arithmetic_modes(input [7:0] spec, input integer extra, arg, base, after_base);
+        reg [31:0] expected, displacement;
+        reg [7:0] op;
+        begin
+            for(integer source=0;source<=1;source++) for(integer j=0;j<9;j++) begin
+                reset=1;tick();reset=0;
+                for(i=0;i<128;i=i+1) ram[i]=0;
+                case(j)
+                    0: begin op='hc1; expected=13; end // ADDL3
+                    1: begin op='hc3; expected=9; end  // SUBL3
+                    2: begin op='hc5; expected=22; end // MULL3
+                    3: begin op='hc7; expected=5; end  // DIVL3
+                    4: begin op='hc9; expected=11; end // BISL3
+                    5: begin op='hcb; expected=9; end  // BICL3
+                    6: begin op='hcd; expected=9; end  // XORL3
+                    7: begin op='h78; expected=44; end // ASHL
+                    default: begin op='h9c; expected=44; end // ROTL
+                endcase
+                displacement=spec[3:0]==15 && spec[7:4]>=10 ? arg-2+source : arg;
+                ram[0]='h44440000;
+                if(source) begin
+                    {ram[3],ram[2],ram[1]}={24'b0,displacement,spec,8'd2,op} | (96'h53 << (24+8*extra));
+                    ram[95]=11;cpu.scratch[27]='hdeadbeef;
+                end else begin
+                    {ram[2],ram[1]}={displacement,spec,8'd11,8'd2,op};
+                    ram[95]='hdeadbeef;
+                end
+                ram[90]=380;
+                cpu.scratch[25]=base;cpu.scratch[26]=2;
+                enter('h81e);tick();enter('h817);cpu.nzvc=0;
+                for(n=0;n<240 && address!=='h310 && !unsupported && !parity_error && cpu.present;n=n+1) tick();
+                if(address!=='h310 || pc!==10+extra || cpu.nzvc!==0 || ram[95]!==(source ? 11 : expected) ||
+                   (source && cpu.scratch[27]!==expected) ||
+                   ram[90]!==380 || cpu.scratch[25]!==after_base || cpu.scratch[26]!==2)
+                    $fatal(1,"math %h spec %h at %h PC %h R1 %h data %h flags %h",op,spec,address,pc,cpu.scratch[25],source ? cpu.scratch[27] : ram[95],cpu.nzvc);
+            end
+        end
+    endtask
+
+    // arg is relative to the PC after MOVPSL. Adjust for each longer
+    // instruction before executing the same address calculation.
+    task long_modes(input [7:0] spec, input integer extra, arg, base, after_base);
+        begin
+            status_modes(spec,extra,arg,base,after_base);
+            field_modes(spec,extra,arg,base,after_base);
+            arithmetic_modes(spec,extra,arg,base,after_base);
+        end
+    endtask
     // OS.RED 010D -> OS.BOA -> 010E. Check the first fetch only,
     // with (R1)[R2] and independent VAX byte/word/longword scales.
     task indexed_sources;
@@ -3168,22 +3248,23 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         $display("PASS SVPCTX register image, stack switch, retained KSP and IPL minimum");
         $display("PASS LDPCTX and REI from both stacks, kernel-to-interrupt stack switch");
         fp_memory_cases();
-        status_modes('h61,0,0,380,380);
-        status_modes('h71,0,0,384,380);
-        status_modes('h81,0,0,380,384);
-        status_modes('h91,0,0,360,364);
-        status_modes('h9f,4,380,0,0);
-        status_modes('ha1,1,4,376,376);
-        status_modes('hc1,2,4,376,376);
-        status_modes('he1,4,4,376,376);
-        status_modes('hb1,1,4,356,356);
-        status_modes('hd1,2,4,356,356);
-        status_modes('hf1,4,4,356,356);
-        status_modes('hcf,2,372,0,0);
-        status_modes('hef,4,370,0,0);
-        status_modes('hdf,2,352,0,0);
-        status_modes('hff,4,350,0,0);
-        status_modes('h42,1,'h61,372,372);
+        long_modes('h61,0,0,380,380);
+        long_modes('h71,0,0,384,380);
+        long_modes('h81,0,0,380,384);
+        long_modes('h91,0,0,360,364);
+        long_modes('h9f,4,380,0,0);
+        long_modes('ha1,1,4,376,376);
+        long_modes('hc1,2,4,376,376);
+        long_modes('he1,4,4,376,376);
+        long_modes('hb1,1,4,356,356);
+        long_modes('hd1,2,4,356,356);
+        long_modes('hf1,4,4,356,356);
+        long_modes('hcf,2,372,0,0);
+        long_modes('hef,4,370,0,0);
+        long_modes('hdf,2,352,0,0);
+        long_modes('hff,4,350,0,0);
+        long_modes('h42,1,'h61,372,372);
+        $display("PASS 16 longword addressing modes for status, field and arithmetic operations");
         indexed_sources();
         indexed_result('hce,4,32'hedcbfffe); // MNEGL
         indexed_result('h9c,1,12);           // ROTL

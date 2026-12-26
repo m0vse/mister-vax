@@ -347,7 +347,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire arithmetic_load = divide || (multiply && ird_count==1) ? 1'b1 : second_source ?
                            // OS.RED 010D saves Q and loads the indexed base
                            // without incrementing CNT (CMT098 p.1092).
-                           (mov_source || (mode_offset==13 && !multiply)) : memory_result ||
+                           (mov_source || mode_offset==13) : memory_result ||
                            // OS.WRT1-READ.INC.4 (CMT098 p.1111) fetches the
                            // deferred address and increments the base by four.
                            (three_operand && (write1_mode ||
@@ -419,11 +419,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                         mode_offset==6 || (mode_offset==8 && (native ? stream[11:8] : stream[3:0])!=15) ||
                         (native ? first_reg && (!stream[5] || stream[11:8]<14) :
                                   register_operand && (!cmpd || stream[3:0]<14));
-    // MOVPSL takes a write-longword operand through OS.WRT1 (0140).
-    // CMT098 OSR.MIC pp.1103–1104 includes 0146 for d(Rn).
-    wire psl_destination = mov_dest || mode_offset==13;
+    // CMT098 OSR.MIC pp.1110–1111. OS.WRT1 entries 0140–014B
+    // and 014D are shared by MOVPSL and longword result stores.
+    wire long_destination = mov_dest || mode_offset==13;
     wire read_source_mode = mov_source || mode_offset==13;
-    wire recognized = defer_fetch ? 1'b1 : invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && psl_destination) ||
+    wire recognized = defer_fetch ? 1'b1 : invalid_bit ? 1'b0 : select_ipr ? ipr_supported : native ? ((stream[7:0]==8'hdc && long_destination) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && read_source_mode) ||
                                ((decode_double_math || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==2 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
@@ -497,12 +497,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       cmpd && but_code==6 ? float_source :
                       probe_op && but_code==6 ? address_mode || mode_offset==13 :
                       divide && !ir[0] && but_code==6 ? register_operand || modify_mode :
-                      divide && ir[0] && but_code==6 && ird_count==0 ? mov_source :
+                      divide && ir[0] && but_code==6 && ird_count==0 ? read_source_mode :
                       // INTLOG pp.222,232 call OS.WRT1 (p.1111). LOD BRA
                       // checks the base separately after scaling the index.
-                      (multiply || divide) && but_code==6 ? write1_mode ||
-                          mode_offset==9 || mode_offset==10 ||
-                          (mode_offset==13 && stream[3:0]!=15) :
+                      (multiply || divide) && but_code==6 ? long_destination :
                       // CMT098 pp.242-244 dispatch on the signed count after OS.WRT1.
                       ashq && but_code==6 ?
                           ((register_operand && stream[3:0]<14) || mode_offset==5 ||
@@ -510,9 +508,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)) :
                       // INTLOG.MIC p.240 uses OS.WRT1 (pp.1110–1111)
                       // for ASHL destinations, including indirect displacements.
-                      ashl && but_code == 6 ? mov_dest :
+                      ashl && but_code == 6 ? long_destination :
                       // INTLOG.MIC pp.233–236. Both EDIV destinations use OS.WRT1.
-                      ediv && but_code==6 ? mov_dest || mode_offset==13 :
+                      ediv && but_code==6 ? long_destination :
                       index_op && but_code==6 ? (ird_count==4 ? write1_mode : mov_source) :
                       emul && but_code==6 ? (ird_count==1 ? mov_source :
                           (register_operand && stream[3:0]<14) || (mov_dest && (mode_offset==1 || mode_offset==4 ||
@@ -540,7 +538,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       insert_field && but_code==6 ? (ird_count==1 ? mov_source : bit_base) :
                       // VFIELD.MIC pp.438–445 uses OS.WRT1 for the
                       // longword destination, including (SP) at 148.
-                      (find_bit || extract_field) && but_code==6 ? write1_mode || mode_offset==1 :
+                      (find_bit || extract_field) && but_code==6 ? long_destination :
                       // CMT098 MPRCHM.MIC pp.870,879. MFPR takes a
                       // longword register number and calls OS.WRT1 for dst.
                       !((convert || mfpr) && but_code == 6) || mov_dest || mode_offset==13;
