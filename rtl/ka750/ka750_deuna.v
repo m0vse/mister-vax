@@ -1,7 +1,7 @@
 // EK-DEUNA-UG-001 sections 2.4, 4.3, 4.4 and 4.9.
 // UNIBUS 774510 (octal). CPU addresses are longword aligned.
 // Station address octets are in wire order, first octet in bits 7:0.
-// Control port only. Unsupported functions report PCEI.
+// Control port and internal loopback. Unsupported functions report PCEI.
 module ka750_deuna #(parameter [47:0] STATION=48'h015007005602) (
     input wire clk, reset, request, writing,
     input wire [31:0] address, write_data,
@@ -28,24 +28,39 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602) (
     reg [15:0] mode;
     reg [3:0] command;
     reg enable, timeout, error, done, single_word;
-    wire pending=error || done;
-    wire [15:0] pcsr0={1'b0,error,2'b0,done,3'b0,pending,enable,2'b0,command};
-    wire [15:0] pcsr1={8'b0,timeout,7'd2}; // READY
+    reg running, txi, rxi, rcbi, seri, queued, stopping;
+    wire ring_busy, ring_request, ring_write, ring_tx, ring_rx, ring_empty, ring_fault;
+    wire [17:0] ring_address;
+    wire [15:0] ring_payload;
+    wire pending=error || done || txi || rxi || rcbi || seri;
+    wire [15:0] pcsr0={seri,error,rxi,txi,done,rcbi,2'b0,pending,enable,2'b0,command};
+    wire [15:0] pcsr1={8'b0,timeout,6'd1,running};
     assign selected=address[31:3]==29'h1fff29 &&
                     (lanes==1 || lanes==2 || lanes==3 || lanes==4 || lanes==8 || lanes==12);
     assign ready=selected && request && !reset;
     assign read_data=address[2] ? {14'b0,pcbb} : {pcsr1,pcsr0};
     assign irq=enable && pending;
-    assign dma=state!=IDLE;
-    assign dma_write=state==STORE || (state==FORMAT && !write_format);
-    assign dma_address=(state==FORMAT ? udbb : active)+{14'b0,offset,1'b0};
-    assign dma_payload=state==FORMAT ? candidate[15:0] : buffer[15:0];
+    assign dma=state!=IDLE || ring_request;
+    assign dma_write=ring_busy ? ring_write : state==STORE || (state==FORMAT && !write_format);
+    assign dma_address=ring_busy ? ring_address : (state==FORMAT ? udbb : active)+{14'b0,offset,1'b0};
+    assign dma_payload=ring_busy ? ring_payload : state==FORMAT ? candidate[15:0] : buffer[15:0];
     wire port_write=ready && writing && !address[2];
     wire low=port_write && lanes[0];
     wire issue=low && enable==write_data[6] && state==IDLE;
     wire self_test=issue && write_data[3:0]==3;
+    wire clear=reset || (low && write_data[5]) || self_test;
+    wire start=issue && write_data[3:0]==4 && !running;
+    wire stop=issue && write_data[3:0]==15;
+    wire poll=running && !stopping && !stop && state==IDLE &&
+              !(issue && write_data[3:0]==2) && (queued || (issue && write_data[3:0]==8));
+    ka750_deuna_rings engine(.clk(clk),.reset(clear),.start(start),.poll(poll),
+        .rings(rings),.mode(mode),.mac(mac),.busy(ring_busy),
+        .txi(ring_tx),.rxi(ring_rx),.rcbi(ring_empty),.fault(ring_fault),
+        .request(ring_request),.writing(ring_write),.address(ring_address),
+        .payload(ring_payload),.dma_done(dma_done),.dma_fault(dma_fault),.dma_read(dma_read));
     always @(posedge clk) begin
-        if(reset || (low && write_data[5]) || self_test) begin
+        if(clear) begin
+            running<=0; txi<=0; rxi<=0; rcbi<=0; seri<=0; queued<=0; stopping<=0;
             enable<=0; command<=0; pcbb<=0; active<=0;
             error<=0; timeout<=0; done<=1;
             mac<=STATION; mode<=0; rings<=0; candidate<=0; udbb<=0; write_format<=0;
@@ -58,9 +73,19 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602) (
             end
             // Table 4-9. The register retains bit 0, GETPCBB ignores it.
             if(port_write && lanes[1]) begin
+                if(write_data[15]) seri<=0;
+                if(write_data[13]) rxi<=0;
+                if(write_data[12]) txi<=0;
+                if(write_data[10]) rcbi<=0;
                 if(write_data[14]) error<=0;
                 if(write_data[11]) done<=0;
             end
+            if(ring_tx) txi<=1;
+            if(ring_rx) rxi<=1;
+            if(ring_empty) rcbi<=1;
+            if(ring_fault) seri<=1;
+            if(poll && !ring_busy) queued<=0;
+            if(stopping && !ring_busy) begin running<=0; stopping<=0; done<=1; end
             if(low) enable<=write_data[6];
             // Section 4.3.1 example 4-1. Changing INTE inhibits command issue.
             if(issue) begin
@@ -68,14 +93,24 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602) (
                 case(write_data[3:0])
                     0: ; // NO-OP does not set DNI
                     1: begin active<={pcbb[17:1],1'b0}; done<=1; end
-                    2: begin offset<=0; state<=FETCH; end
-                    15: done<=1; // already stopped
+                    2: if(ring_busy) begin error<=1; timeout<=0; end
+                       else begin offset<=0; state<=FETCH; end
+                    4: begin running<=1; done<=1; end
+                    8: begin
+                        done<=1;
+                        if(running && ring_busy && !stopping) queued<=1;
+                    end
+                    15: begin
+                        queued<=0;
+                        if(ring_busy) stopping<=1;
+                        else begin running<=0; done<=1; end
+                    end
                     default: begin error<=1; timeout<=0; end
                 endcase
             end
-            if(dma && dma_fault) begin
+            if(state!=IDLE && dma_fault) begin
                 error<=1; timeout<=1; state<=IDLE;
-            end else if(dma && dma_done) begin
+            end else if(state!=IDLE && dma_done) begin
                 offset<=offset+1'b1;
                 case(state)
                     FETCH: begin
@@ -85,7 +120,9 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602) (
                             0,3: begin state<=IDLE; done<=1; end
                             2,4: begin state<=STORE; buffer<=dma_read==2 ? STATION : mac; end
                             5,16'o15: state<=LOAD;
-                            16'o10,16'o11: begin state<=POINTER; write_format<=dma_read[0]; end
+                            16'o10,16'o11: if(running && dma_read[0]) begin
+                                state<=IDLE; error<=1; timeout<=0;
+                            end else begin state<=POINTER; write_format<=dma_read[0]; end
                             16'o14: begin state<=STORE; buffer<={32'b0,mode}; end
                             default: begin state<=IDLE; error<=1; timeout<=0; end
                         endcase
