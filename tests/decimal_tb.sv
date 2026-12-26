@@ -1138,6 +1138,46 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"ADAWI dest %d PC %h flags %h R2 %h memory %h",dest,pc,cpu.nzvc,cpu.scratch[26],ram[16]);
         end
     endtask
+    // ADDL2 must carry across the page and preserve both adjacent words.
+    // The second page can miss the TB or permit a read but deny the store.
+    task page_modify(input bit deny, miss,input integer offset);
+        integer beats;
+        reg [63:0] before_pair;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<256;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            // VMS 5.5-2 startup at 80623356 uses ADDL2 R1,(R0)
+            // with VA 80622FFD. Also exercise the other two split points.
+            ram[1]='h006051c0;
+            {ram[128],ram[127]}=64'h55aa000000005555 & ~(64'hffffffff << (8*offset)) |
+                                 (64'h1234ffff << (8*offset));
+            before_pair={ram[128],ram[127]};
+            cpu.scratch[52]='h180; cpu.scratch[53]=2;
+            ram['h184>>2]='hf0000001;
+            enter('h81e); tick(); enter('h817);
+            cpu.scratch[24]='h800001fc+offset;
+            cpu.scratch[25]=1;
+            cpu.translations.bank[0].ram[0]=40'h4000700005;
+            cpu.translations.bank[0].ram[128]=40'h4000700005;
+            cpu.translations.bank[0].ram[129]=miss ? 40'h8000700000 : deny ? 40'h4000700027 : 40'h4000600025;
+            cpu.translations.bank[1].ram[0]=40'h8000700000;
+            cpu.translations.bank[1].ram[128]=40'h8000700000;
+            cpu.translations.bank[1].ram[129]=40'h8000700000;
+            cpu.mme=1;
+            beats=0;
+            for(n=0;n<300 && address!=='h310 && !(deny && address=='h1583);n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"PB modify at %h VA %h",address,cpu.va);
+                if(memory_ready && memory_write && memory_address!='h184) beats=beats+1;
+                tick();
+            end
+            if(miss && ram['h184>>2]!=='hf4000001) $fatal(1,"missing dirty bit");
+            if(deny ? (address!=='h1583 || beats!=0 || {ram[128],ram[127]}!==before_pair) :
+               (address!=='h310 || beats!=2 || {ram[128],ram[127]}!==(before_pair+(64'd1 << (8*offset)))))
+                $fatal(1,"PB modify %h VA %h beats %d data %h",address,cpu.va,beats,{ram[128],ram[127]});
+        end
+    endtask
     task page_write(input bit deny, miss);
         integer beats;
         reg checked;
@@ -1155,7 +1195,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             cpu.scratch[24]='h800001fe;
             cpu.translations.bank[0].ram[0]=40'h4000700005;
             cpu.translations.bank[0].ram[128]=40'h4000700005;
-            cpu.translations.bank[0].ram[129]=miss ? 40'h8000700000 : deny ? 40'h4000600027 : 40'h4000600025;
+            cpu.translations.bank[0].ram[129]=miss ? 40'h8000700000 : deny ? 40'h4000700027 : 40'h4000600025;
             cpu.translations.bank[1].ram[0]=40'h8000700000;
             cpu.translations.bank[1].ram[128]=40'h8000700000;
             cpu.translations.bank[1].ram[129]=40'h8000700000;
@@ -3284,6 +3324,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         add_interlocked(3,'h8000,'hffff,3);
         add_interlocked(2,1,1,0);
         $display("PASS ADAWI register, both word lanes, locked update, NZVC and odd address fault entry");
+        for(integer lane_offset=1;lane_offset<=3;lane_offset++) begin
+            page_modify(0,0,lane_offset); page_modify(0,1,lane_offset); page_modify(1,0,lane_offset);
+        end
+        $display("PASS mapped ADDL2 page crossing, TB miss and read-only second page");
         page_write(0,0);
         page_write(1,0);
         page_write(0,1);

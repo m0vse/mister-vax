@@ -871,10 +871,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // before the lower-priority unaligned trap. Crossing a 512-byte
     // page on a write requires a separate probe (MM.MIC p.977).
     // Page-crossing writes issue MM.PB.PROBE before either store.
-    // WRITE.UNLOCK has a separate entry (0026) and is not handled.
+    // OS.MOD 011E (scan 1103) uses READ.MOD. MM.UA.READ (975)
+    // assembles it before the later write probes both pages. Locked
+    // transactions have separate entries and remain excluded here.
     wire page_cross = dsize==1 ? &va[8:0] : dsize==2 && &va[8:2] && |va[1:0];
     wire needs_split = !aligned_access && access_data && crosses && !split_active &&
-                       (!mme || !page_cross || word[24:20]==5'h10 || (bus_op==5'h18 && !write_unlock));
+                       (!mme || !page_cross || word[24:20]==5'h10 ||
+                        word[24:21]==4'ha || (bus_op==5'h18 && !write_unlock));
     wire unaligned = needs_split && (!mme || tb_ready) &&
                      recognized && (!stream_op || available);
     // MM.MIC p.975. SET STACK FLAG distinguishes READ.NOTRAP
