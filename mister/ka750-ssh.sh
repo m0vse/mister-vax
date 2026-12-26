@@ -3,6 +3,12 @@
 # the FPGA. Use F12 to change an image without restarting the processor.
 set -eu
 root=${MISTER_ROOT:-/media/fat}
+# MGL relative paths depend on Main's core home directory. Resolve the
+# checked file here so the DEC RBF and the VAX750 media directory can differ.
+case "$root" in
+    /*) ;;
+    *) root="$PWD/$root" ;;
+esac
 games=$root/games/VAX750
 case "${1:-}" in
     console) exec picocom -b 115200 --flow n /dev/ttyS1 ;;
@@ -51,7 +57,7 @@ slot() {
     else
         [ "$bytes" -gt 0 ] && [ $((bytes%512)) = 0 ] || { echo "Expected a raw sector image" >&2; exit 1; }
     fi
-    printf '  <file delay="2" type="s" index="%s" path="%s"/>\n' "$1" "$2"
+    printf '  <file delay="2" type="s" index="%s" path="%s"/>\n' "$1" "$path"
 }
 launcher() {
     echo '<mistergamedescription>'

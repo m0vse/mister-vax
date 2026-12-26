@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-export MISTER_ROOT="$(mktemp -d build/mgl.XXXXXXXX)"
+export MISTER_ROOT="$(mktemp -d "$PWD/build/mgl.XXXXXXXX")"
 dir=$MISTER_ROOT/games/VAX750
 mkdir -p "$dir"
 trap 'rm -f "$dir/rm80.dsk" "$dir/alias.dsk" "$dir/rd54.dsk"; rmdir "$dir" "$MISTER_ROOT/games" "$MISTER_ROOT"' EXIT
@@ -14,8 +14,8 @@ os.link("rm80.dsk", "alias.dsk")
 PY
 preview() { sh mister/ka750-ssh.sh show "$@"; }
 mixed=$(preview - rd54.dsk - rm80.dsk)
-echo "$mixed" | grep -q 'index="1" path="rd54.dsk"'
-echo "$mixed" | grep -q 'index="3" path="rm80.dsk"'
+echo "$mixed" | grep -Fq 'index="1" path="'"$dir/rd54.dsk"'"'
+echo "$mixed" | grep -Fq 'index="3" path="'"$dir/rm80.dsk"'"'
 if echo "$mixed" | grep -q 'index="[02]"'; then exit 1; fi
 if preview - - - rd54.dsk >/dev/null 2>&1; then exit 1; fi
 if preview - - alias.dsk rm80.dsk >/dev/null 2>&1; then exit 1; fi

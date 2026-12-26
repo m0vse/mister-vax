@@ -189,7 +189,8 @@ After connecting with SSH, preview the slot assignments using `show`.
 Use `start` to reload the FPGA. Both accept a cartridge path and three
 optional disk paths (DUA0, DUA1, DBA0) relative to `games/VAX750`. A dash leaves a slot
 empty. With no arguments, the launcher selects the console cartridge
-and leaves all disks empty.
+and leaves all disks empty. The generated MGL uses absolute paths because
+Main can resolve relative names outside the VAX750 media directory.
 
 ```sh
 cd /media/fat/Scripts
@@ -199,7 +200,8 @@ sh ka750-ssh.sh console
 ```
 
 Press Ctrl-A followed by Ctrl-X to exit picocom. If the console prompt
-has already gone by, press Return. Use F12 for hot swaps. The launcher
+has already gone by and the CPU is halted, enter `E/G 0` and press Return
+to examine R0 and see a fresh `>>>`. Use F12 for hot swaps. The launcher
 generates a new MGL for each start. Existing RDM diagnostic launchers
 and images remain separate.
 
