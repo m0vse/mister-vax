@@ -203,3 +203,23 @@ prompt and disk writes. Add `+keyboard` to enter the register command
 and final Return via MiSTer key events. Add `+reboot` to initiate boot
 from a kernel TXDB write after START. Neither test enters credentials. Only the
 simulation uses this temporary overlay. MiSTer guest writes persist.
+
+### Verification on the independent core
+
+A private simulation of the installer ran from V4.6 and the V4.7A kit
+through AUTOGEN, the kernel TXDB 0F02 reboot, the DD ROM copy and
+startup to `Username:` in one run (4,022,099,544 cycles). This bench
+supplied the initial DD bootstrap in memory, accelerated serial traffic
+and idle time, and automated installer responses. The reboot used the
+ROM. After AUTOGEN, be ready to enter the date and time again.
+
+A separate MiSTer wrapper simulation booted an installed disk with
+the board clock ratios and DDR stalls. Both serial Return and a local
+keyboard Return reached `Username:`. The keyboard run recorded 19
+sector writes and 12 readbacks from the temporary overlay. Neither run
+verified an authenticated session or the physical board.
+
+The standalone FP750 interface test covers the register, order decoder,
+start gating and opcode ROM address wiring on DEC MP01269 sheet FPA17.
+The opcode PROM contents and accelerator datapath remain outstanding.
+The board continues to operate with the accelerator absent.
