@@ -186,6 +186,8 @@ fp-test:
 	mkdir -p build
 	iverilog -g2012 -s fp_carry_tb -o build/fp_carry rtl/ka750/ka750_fp_carry.v tests/fp_carry_tb.sv
 	vvp build/fp_carry
+	iverilog -g2012 -s fp_fraction_tb -o build/fp_fraction rtl/ka750/ka750_fp_fraction.v rtl/ka750/ka750_fp_carry.v tests/fp_fraction_tb.sv
+	vvp build/fp_fraction
 	iverilog -g2012 -s fp_bus_tb -o build/fp_bus rtl/ka750/ka750_fp_bus.v tests/fp_bus_tb.sv
 	vvp build/fp_bus
 	iverilog -g2012 -s fp_product_tb -o build/fp_product rtl/ka750/ka750_fp_product.v tests/fp_product_tb.sv

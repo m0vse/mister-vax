@@ -41,8 +41,8 @@ module fp_control_tb;
     wire lda_l, ldx_l, ldb_l, bmux, fex_cin_l, decrement_cin;
 
     reg fpa_z_l=1;
-    reg [7:0] p_l=255, g_l=255, ip_l=255;
-    reg [63:55] fpbus_hi=0;
+    reg [66:0] abus=0;
+    wire [63:0] fpbus;
     wire [7:0] c_l, ic_l;
     wire bt, fs, fov, done_next_l, clean_fov_l;
     reg sync_phase1=1, latched_mbus15_l=1;
@@ -62,6 +62,25 @@ module fp_control_tb;
     ka750_fp_control dut(.*);
     task tick;
         begin #1; clk=1; #1; clk=0; #1; end
+    endtask
+    // Supply the missing FMR digit and shifted accumulator externally.
+    // Each step clocks a new product into PPR and adds
+    // the previous high 56 bits through the fraction carry network.
+    task product(input [55:0] a,b);
+        integer k;
+        reg [111:0] result, expected;
+        begin
+            expected=a*b;
+            nsbus={a,8'b0}; abus=0;
+            for(k=0;k<7;k=k+1) begin
+                mier=b[8*k +: 8]; tick();
+                if({fs,fov}!==0) $fatal(1,"fraction product flags at digit %d",k);
+                result[8*k +: 8]=fpbus[7:0];
+                abus={11'b0,fpbus[63:8]};
+            end
+            result[111:56]=abus[55:0];
+            if(result!==expected) $fatal(1,"%h * %h got %h expected %h",a,b,result,expected);
+        end
     endtask
     task branch(input [7:0] selector,input [8:0] want);
         begin
@@ -169,6 +188,7 @@ module fp_control_tb;
         store_data[53:48]=6'h14; tick(); tick();
         if({signa,signb}!==2'b10) $fatal(1,"independent loads");
         mbus_l[14:7]=0; wbus=9'h001; store_data[53:48]=6'h2c; tick(); tick();
+        nsbus=0;
         // Select BCOMPL independently of the sign PROM, with no carry.
         store_data[53:48]=6'h0b; store_data[47]=1; tick();
         for(j=0;j<16;j=j+1) begin
@@ -177,21 +197,30 @@ module fp_control_tb;
             if(signa!==(fs ? j[2] : j[1]) || ffadif!==j[0] ||
                !sign_addr[7] || !wbus15_oe) $fatal(1,"sign PROM %d",j);
         end
-        // E40/E35 branch on FPA06 from the slice pins. Keep NEXT zero.
+        // E40/E35 branch on FPA06 from arithmetic results. Keep NEXT zero.
         store_data[34]=0; store_data[8:0]=9'h03f; tick();
         branch(8'h18,0);
-        fpbus_hi[55]=1; branch(8'h18,2);
-        g_l[7]=0; branch(8'h18,6);
+        abus[55]=1; branch(8'h18,2);
+        abus[63]=1; nsbus[63]=1; branch(8'h18,6);
         store_data[55]=1; tick();
         branch(8'h18,2);
-        fpbus_hi=0; g_l='1;
+        abus=0;
         if(wbus15_oe!==0) $fatal(1,"WBUS conflict");
         nsbus=64'hfedcba98765432ff; mier=8'hfe;
         store_data[24:23]=2'b10; tick();
         store_data[24:23]=2'b01; tick();
         if(ppr!==64'hfedcba98765432 * 254 || bbus_oe!==1 || bbus!==ppr) $fatal(1,"PPR");
-        nsbus=0; tick();
+        // PPR remains the selected B operand after a new NSBUS value.
+        abus=7; nsbus=0; tick();
+        if(fpbus!==ppr+7) $fatal(1,"PPR fraction sum %h",fpbus);
+        store_data[23]=0; tick();
+        if(fpbus!==7) $fatal(1,"NSBUS fraction sum %h",fpbus);
         if(ppr===0) $fatal(1,"PPR hold");
+        store_data[24:23]=2'b11; tick();
+        product(0,'1); product('1,'1); product(1,1);
+        for(i=0;i<56;i=i+1) product('1,56'b1<<i);
+        for(i=0;i<512;i=i+1) product({$urandom,$urandom},{$urandom,$urandom});
+        $display("PASS FP750 56x56 via seven external digits, PPR and fraction ALU");
         $display("PASS FPA06-20 operand signs, zero, reserved operands, PROM and branches");
         $finish;
     end

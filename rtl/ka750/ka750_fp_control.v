@@ -25,8 +25,8 @@ module ka750_fp_control(
     output wire [6:4] lit_frac_l,
     output wire [15:8] emod_frac_l,
     input wire fpa_z_l,
-    input wire [7:0] p_l, g_l, ip_l,
-    input wire [63:55] fpbus_hi,
+    input wire [66:0] abus,
+    output wire [63:0] fpbus,
     output wire [7:0] c_l, ic_l,
     output wire bt, fs, fov, done_next_l, clean_fov_l,
     input wire sync_phase1, latched_mbus15_l,
@@ -67,7 +67,9 @@ module ka750_fp_control(
     wire [5:3] mbus_lit_l=mbus_l[5:3];
     ka750_fp_bus buses(.add_sub(uword[47]),.wr_wbus(uword[55]),.ld_emod(uword[56]),
         .unpack_ctl(uword[61:57]),.coarse(shift_count[5:2]),.*);
-    ka750_fp_carry carries(.add_sub(uword[47]), .ir02(opcode[1]),
+    wire [7:0] p_l, g_l, ip_l;
+    ka750_fp_fraction fraction(.fine(shift_count[1:0]), .*);
+    ka750_fp_carry carries(.fpbus_hi(fpbus[63:55]), .add_sub(uword[47]), .ir02(opcode[1]),
         .bcompl(uword[34]), .alu_cin(uword[33]), .*);
     ka750_fp_product products(.nsbus(nsbus[63:8]),.ldppr(uword[24]),.ppoen(uword[23]),.*);
     ka750_fp_align align(
