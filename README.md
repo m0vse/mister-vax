@@ -1675,6 +1675,15 @@ pair, register-deferred or autoincrement dividend (OS.QRED p.1116), register or 
 quotient and register remainder. Twelve displaced dividend cases cover
 byte, word and longword displacements relative to SP or PC. Each checks
 a register quotient and a separate run with the quotient at -44(SP).
+At OS.RED-READ.EXIT (010E, CMT098 scan 1092), the IRDX dispatch
+selects OS.QRED (scans 1116–1118) for the dividend. Twelve tests
+use a register-deferred divisor and exercise autodecrement, deferred
+autoincrement, absolute, all six deferred displacements, indexed,
+immediate and short literal dividends. They check the quotient,
+remainder, flags, PC, base register and memory reads. The original
+autodecrement case reproduces the same opcode and microaddress as the
+UCX PING fault. The hardware snapshot does not include the specifier.
+
 Thirteen additional EDIV cases exercise
 a register quotient with a memory remainder through MM.PRB.WRITE.SIZ.00
 (p.1001), including indexed, deferred, displacement and stack operands.

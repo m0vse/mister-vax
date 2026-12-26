@@ -24,12 +24,14 @@ module arithmetic_tb;
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
         .unsupported(unsupported), .wbus(wbus));
     integer stores,lane,loads,read_traps,write_traps;
-    bit sysgen_case;
+    bit sysgen_case, ediv_inline;
     always @(posedge clk) if(!reset) begin
         if(cpu.trap && cpu.vector_bits==1) read_traps<=read_traps+1;
         if(cpu.trap && cpu.vector_bits==5) write_traps<=write_traps+1;
         if(memory_ready && !memory_write && !cpu.prefetch) begin
-            if(sysgen_case) begin
+            if(ediv_inline) begin
+                if(memory_address!==28) $fatal(1,"EDIV divisor address %h",memory_address);
+            end else if(sysgen_case) begin
                 if(memory_address!==(loads==0 ? 24 : 16)) $fatal(1,"SETPARAMS read %h",memory_address);
             end else if(memory_address!==((cpu.bit_branch && cpu.osr==8'h8f) ? 4 : 16+loads*4)) $fatal(1,"read address %h",memory_address);
             loads<=loads+1;
@@ -2926,6 +2928,43 @@ module arithmetic_tb;
                        clear_bits,mask,address,pc,{cpu.psw_controls,cpu.nzvc},expected);
         end
     endtask
+    // OS.RED-READ.EXIT (010E) dispatches the dividend through OS.QRED.
+    // EDIV (R2),src,R4,R5. Use a nonzero high word except for short literals.
+    task automatic ediv_source(input [7:0] spec, input [63:0] extension,
+                               input integer extra, base, final_base);
+        integer n;
+        bit indirect;
+        reg [127:0] code;
+        reg [63:0] dividend;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ediv_inline=spec==8'h8f;
+            indirect=spec=='h9b || spec=='hbf || spec=='hdf || spec=='hff || spec=='hbb || spec=='hdb || spec=='hfb;
+            dividend=spec<64 ? spec : 64'h10000002a;
+            code={40'b0,extension,spec,16'h627b} | (128'h5554 << (24+8*extra));
+            ram[0]='h44440000;
+            {ram[4],ram[3],ram[2],ram[1]}=code;
+            if(!ediv_inline) ram[4]=3;
+            if(indirect) begin ram[5]=24; {ram[7],ram[6]}=dividend; end
+            else {ram[6],ram[5]}=dividend;
+            if(ediv_inline) ram[7]=3;
+            cpu.scratch[26]=ediv_inline ? 28 : 16;
+            cpu.scratch[27]=1; cpu.scratch[35]=base;
+            cpu.scratch[28]='hbad; cpu.scratch[29]='hbad;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"EDIV source %h uPC %h PC %h",spec,address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==11+extra || stores!=0 || cpu.scratch[35]!==final_base ||
+               loads!==(ediv_inline || spec<64 ? 1 : 3+indirect) || cpu.nzvc!==0 ||
+               cpu.scratch[28]!==dividend/3 || cpu.scratch[29]!==dividend%3)
+                $fatal(1,"EDIV %h uPC %h PC %h R11 %h loads %d Q %h R %h flags %h",
+                       spec,address,pc,cpu.scratch[35],loads,cpu.scratch[28],cpu.scratch[29],cpu.nzvc);
+            ediv_inline=0;
+        end
+    endtask
     // INTLOG.MIC pp.233–236. The quotient GPR is selected by saved RNUM
     // while the remainder uses the final OS.WRT1 operand.
     task automatic ediv_memory_remainder(input [7:0] spec, input [31:0] displacement,
@@ -2996,6 +3035,20 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        ediv_source('h7b,0,0,28,20);
+        ediv_source('h9b,0,0,20,24);
+        ediv_source('h9f,20,4,0,0);
+        ediv_source('hbb,4,1,16,16);
+        ediv_source('hdb,4,2,16,16);
+        ediv_source('hfb,4,4,16,16);
+        ediv_source('hbf,12,1,0,0);
+        ediv_source('hdf,11,2,0,0);
+        ediv_source('hff,9,4,0,0);
+        ediv_source('h43,'h6b,1,12,12);
+        ediv_source('h8f,64'h10000002a,8,0,0);
+        ediv_source('h29,0,0,0,0);
+        $display("PASS EDIV memory divisor and quadword source modes");
+        if($test$plusargs("edonly")) $finish;
         stack_deferred_clear('h94,'ha5a5a500);
         stack_deferred_clear('hb4,'ha5a50000);
         stack_deferred_clear('hd4,0);

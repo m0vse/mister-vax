@@ -455,10 +455,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              (fmath && (ird_count==1 || fp_first || (ir[0] ? float_source : write1_mode))) ||
                              poly || emod || double_math || cmpd || (cmpf && (ird_count==1 || float_source)) ||
                              (probe_op && (ird_count==1 || mov_source || mode_offset==13)) || chmx || change_psw || float_test || movpsl || (cvtlf && (ird_count==1 || mov_dest || mode_offset==13)) ||
-                             // OS.QRED p.1116. Both displacement entries
-                             // converge on the quadword read at 04E3.
-                             (ediv && (ird_count==1 || mode_offset==1 || mode_offset==5 || mode_offset==6 ||
-                              (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14))) ||
+                             // OS.RED-READ.EXIT dispatches EDIV to OS.QRED.
+                             // A register pair may end at SP but cannot include PC.
+                             (ediv && (ird_count==1 || (read_source_mode &&
+                               (!register_operand || stream[3:0]<14) &&
+                               (mode_offset!=4 || stream[3:0]!=15)))) ||
                              (float_move && register_operand && (!movd || stream[3:0]<14)) ||
                              (index_op && (ird_count==1 || mov_source)) || (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || read_source_mode)) || (movq && (mov_finish || mode_offset==13 || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
                              cvtlp || cvtpl || ashp || packed_lengths || crc || movp_or_cmpp3 || editpc || scan_span || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
