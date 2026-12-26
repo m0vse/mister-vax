@@ -264,3 +264,11 @@ mister-test: build/synthetic.rows
 	cp "$$obj/Vmister_tb" "$$bin"; chmod +x "$$bin"; mv "$$bin" build/board-test/run-board
 	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto && ./run-board +reboot
 	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +mba && ./run-board +warm && ./run-board +rh && ./run-board +rb
+
+.PHONY: panel-preview
+panel-preview:
+	mkdir -p build/preview
+	python3 mister/font.py build/preview/glyph.hex
+	python3 mister/panel.py build/preview/panel.hex
+	iverilog -g2012 -s panel_preview -o build/preview/panel_preview tests/panel_preview.sv mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v
+	cd build/preview && vvp panel_preview && vvp panel_preview +wide

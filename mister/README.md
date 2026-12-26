@@ -34,6 +34,16 @@ unsupported execution. The red TU58 lamp follows transport activity.
 The slot shows a generic TU58 label because the image interface supplies
 mount state and size without a filename. RDM remains absent.
 
+## Display previews
+
+Run `make panel-preview` from the project root with Python 3 and Icarus
+Verilog. The files `build/preview/console80.ppm` and
+`build/preview/console132.ppm` contain complete 1024×768 RGB frames
+from the display RTL. The bench supplies sample text and lamp states.
+The 80-column example shows A, Halt and Local. The 132-column example
+shows D, Restart then Boot and Remote Secure. Changing pitch on the
+MiSTer leaves the switches alone.
+
 ## Build and test
 
 Use Quartus 17.0.2 for Cyclone V. From the project root, clone the
