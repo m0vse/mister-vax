@@ -30,12 +30,12 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     wire key_valid,key_take;
     wire [7:0] key_data;
     wire [1:0] buttons;
-    wire [3:0] mount,rd,wr,ack;
+    wire [4:0] mount,rd,wr,ack;
     wire readonly,buff_wr;
     wire [63:0] size;
-    wire [31:0] lba[4];
-    wire [5:0] count[4];
-    wire [7:0] din[4];
+    wire [31:0] lba[5];
+    wire [5:0] count[5];
+    wire [7:0] din[5];
     wire [7:0] dout;
     wire [13:0] addr;
     localparam CONF_STR={
@@ -44,6 +44,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "S1,DSKIMG,Mount DUA0;",
         "S2,DSKIMG,Mount DUA1;",
         "S3,DSKIMG,Mount DBA0;",
+        "S4,ISO,DUA1 CD override (read only);",
         "O[2:1],Boot device,A,B,C,D;",
         "O[9:7],Key,Local,Secure,Off,Remote,Remote Secure;",
         "O[5:4],Power-on action,Halt,Boot,Restart then Halt,Restart then Boot;",
@@ -51,7 +52,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "O[12:10],RAM on reset,2 MB,1 MB,4 MB,6 MB,8 MB,10 MB,12 MB,14 MB;",
         "R[0],CPU reset;"
     };
-    hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
+    hps_io #(.CONF_STR(CONF_STR),.VDNUM(5),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2_key),
         .ioctl_wait(1'b0),.status_menumask(16'b0),
         .img_mounted(mount),.img_size(size),.img_readonly(readonly),
@@ -68,6 +69,17 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     assign count[3]=0;
     assign lba[1]=disk_lba;
     assign lba[2]=disk_lba;
+    assign lba[4]=disk_lba;
+    assign wr[4]=0;
+    assign din[4]=0;
+    assign count[4]=0;
+    wire [1:0] disk_rd,disk_send,disk_ack,disk_mount;
+    wire [63:0] disk_size;
+    wire disk_readonly;
+    ka750_media media(.clk(clk),.reset(reset),.mount(mount),.ack(ack),.size(size),
+        .readonly(readonly),.disk_rd(disk_rd),.disk_send(disk_send),.disk_ack(disk_ack),
+        .disk_mount(disk_mount),.disk_size(disk_size),.disk_readonly(disk_readonly),
+        .iso_rd(rd[4]),.rd(rd[2:1]),.send(wr[2:1]));
 
     localparam [7:0] BASE=8'h30;
     wire active,tx,mounted,dispatching,parity_error,present,unsupported;
@@ -103,9 +115,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .installed_bytes({ram_mb,20'b0}),.base_page(BASE),.memscr(32'b0),
         .mba_mount(mount[3]),.mba_ack(ack[3]),.mba_rd(rd[3]),.mba_send(wr[3]),
         .mba_byte(din[3]),.mba_sector(lba[3]),
-        .disk_mount(mount[2:1]),.disk_readonly(readonly),.disk_size(size),
-        .disk_rd(rd[2:1]),.disk_send(wr[2:1]),.disk_out(disk_byte),.disk_sector(disk_lba),
-        .disk_ack(ack[2:1]),.disk_wr(buff_wr),.disk_addr(addr),.disk_data(dout),
+        .disk_mount(disk_mount),.disk_readonly(disk_readonly),.disk_size(disk_size),
+        .disk_rd(disk_rd),.disk_send(disk_send),.disk_out(disk_byte),.disk_sector(disk_lba),
+        .disk_ack(disk_ack),.disk_wr(buff_wr),.disk_addr(addr),.disk_data(dout),
         .img_mounted(mount[0]),.img_size(size),.sd_ack(ack[0]),.sd_buff_wr(buff_wr),
         .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(lba[0]),.sd_blk_cnt(count[0]),
         .sd_rd(rd[0]),.tape_active(active),.tape_mounted(mounted),

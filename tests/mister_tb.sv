@@ -63,17 +63,23 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
     integer writes=0, readbacks=0;
     wire writable=$test$plusargs("login") || kit!=0;
     wire dbboot=$test$plusargs("dbboot");
-    wire [1:0] unit_no=dbboot ? 3 : 1;
-    wire [31:0] blocks=dbboot ? 340670 : 311200;
+    wire iso=$test$plusargs("iso");
+    wire [2:0] unit_no=iso ? 4 : dbboot ? 3 : 1;
+    integer iso_bytes=0;
+    wire [31:0] blocks=iso ? iso_bytes/512 : dbboot ? 340670 : 311200;
     string disk_path;
     initial if($value$plusargs("disk=%s",disk_path)) begin
         disk=$fopen(disk_path,"rb");
-        if(!disk || $fseek(disk,0,2)!=0 || $ftell(disk)!=($test$plusargs("dbboot") ? 174423040 : 159334400))
+        if(!disk || $fseek(disk,0,2)!=0) $fatal(1,"disk seek");
+        if($test$plusargs("iso")) begin
+            iso_bytes=$ftell(disk);
+            if(VDNUM<5 || iso_bytes<=0 || iso_bytes%2048!=0) $fatal(1,"invalid CD image");
+        end else if($ftell(disk)!=($test$plusargs("dbboot") ? 174423040 : 159334400))
             $fatal(1,"expected raw RP06 for DB or RD54 for DU");
     end
     wire mba_test=$test$plusargs("mba");
-    assign sd_ack={(mba_test && sending) || (dbboot && disk_active),
-                   kit_active, !dbboot && disk_active && !kit_active,
+    assign sd_ack={iso && disk_active,(mba_test && sending) || (dbboot && disk_active),
+                   kit_active, !iso && !dbboot && disk_active && !kit_active,
                    !mba_test && sending && !disk_active};
     assign sd_buff_wr=sending && !receiving;
     // MOVL #9,R5 followed by HALT at the beginning of DBA0 sector 0.
@@ -99,6 +105,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=4,WIDE=0,BLKSZ=2)(
             sending<=1; sectors<=sectors+1;
         end
     end else if(loaded || kit!=0) begin
+        if(iso && (|sd_wr || sd_rd[1])) $fatal(1,"unexpected ISO write or DUA0 read");
         if(sd_wr[dbboot ? 1 : 3] || sd_rd[dbboot ? 1 : 3])
             $fatal(1,"unexpected disk controller");
         if(sd_wr[0] || sd_wr[2] || (sd_rd[2] && !kit) || (sd_wr[unit_no] && !writable))
@@ -245,7 +252,7 @@ module mister_tb;
     wire named=$test$plusargs("named");
     wire direct=$test$plusargs("direct");
     wire explicit_name=named || (direct && !auto_boot);
-    wire [47:0] direct_command=dut.hps_io.dbboot ? "B DBA0" : "B DUA0";
+    wire [47:0] direct_command=dut.hps_io.iso ? "B DUA1" : dut.hps_io.dbboot ? "B DBA0" : "B DUA0";
     wire flags=$test$plusargs("flags") || named;
     localparam BAD_NAMES={PROMPT,"B ZZA0",CRLF,8'h0a,"?33",CRLF,">>>",
                           "B DDE0",CRLF,8'h0a,"?34",CRLF,">>>"};
@@ -480,7 +487,12 @@ module mister_tb;
         @(negedge clk);
         dut.hps_io.img_size=159334400;dut.hps_io.img_mounted=2;
         @(negedge clk);
-        dut.hps_io.img_readonly=1;dut.hps_io.img_mounted=4;
+        if(dut.hps_io.iso) begin
+            dut.hps_io.img_size=dut.hps_io.iso_bytes;
+            dut.hps_io.img_mounted=16;
+        end else begin
+            dut.hps_io.img_readonly=1;dut.hps_io.img_mounted=4;
+        end
         @(negedge clk);
         dut.hps_io.img_mounted=0;
         wait(n==$bits(PROMPT)/8);
@@ -623,7 +635,7 @@ module mister_tb;
                        dut.machine.cpu.scratch[38],dut.machine.cpu.scratch[29]);
             if(direct) begin
                 if(headers!==(auto_boot ? 0 : 2+2*slot) || dut.machine.cpu.scratch[25]!=='hf28000 ||
-                   dut.machine.cpu.scratch[26]!=='hffe000 || dut.machine.cpu.scratch[27]!==0)
+                   dut.machine.cpu.scratch[26]!=='hffe000 || dut.machine.cpu.scratch[27]!==(dut.hps_io.iso ? 1 : 0))
                     $fatal(1,"direct slot %d headers %d R1 %h R2 %h R3 %h",slot,headers,
                          dut.machine.cpu.scratch[25],dut.machine.cpu.scratch[26],dut.machine.cpu.scratch[27]);
                 $display("PASS direct slot %d, automatic %b",slot,auto_boot);
@@ -659,7 +671,7 @@ module mister_tb;
                     if(!dut.machine.pcs.enabled || dut.hps_io.sectors!=69 ||
                        dut.lba[dut.hps_io.unit_no]!=0 || dut.hps_io.reads!=0)
                         $fatal(1,"expected PCS and disk block zero after 69 TU58 reads");
-                    $display("PASS direct PCS load and block zero on %s",dut.hps_io.dbboot ? "DBA0" : "DUA0");
+                    $display("PASS direct PCS load and block zero on %s",dut.hps_io.iso ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
                 end else begin
                     if(flags) begin
                         wait(recent[55:0]=="BOOT58>");
@@ -685,7 +697,7 @@ module mister_tb;
                 if(dut.hps_io.disk) begin
                     wait(recent=="PLEASE ENTER DATE AN");
                     if(!banner || dut.hps_io.reads==0 || (direct && dut.hps_io.sectors!=69)) $fatal(1,"missing disk bootstrap");
-                    $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.reads, dut.hps_io.dbboot ? "DBA0" : "DUA0");
+                    $display("PASS VAX/VMS date prompt after %d %s reads",dut.hps_io.reads, dut.hps_io.iso ? "DUA1" : dut.hps_io.dbboot ? "DBA0" : "DUA0");
                     if(installing) begin
                         install_kit();
                     end else if(login) begin

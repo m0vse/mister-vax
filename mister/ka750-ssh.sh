@@ -14,6 +14,7 @@ usage() {
     cat <<EOF
 $0 console
 $0 start|show [options] [cartridge|- [DUA0|- [DUA1|- [DBA0|-]]]]
+  DUA1 accepts a read-only .iso or a disk image.
   --device A|B|C|D
   --action halt|boot|restart-halt|restart-boot
   --key local|secure|off|remote|remote-secure
@@ -81,11 +82,19 @@ slot() {
     case "/$2/" in
         *"/../"*|*"//"*|*[!a-zA-Z0-9_./\ -]*) echo "Invalid media path" >&2; exit 1 ;;
     esac
+    index=$1
+    case "$2" in
+        *.[iI][sS][oO])
+            [ "$index" = 2 ] || { echo "Use DUA1 for a read-only ISO" >&2; exit 1; }
+            index=4 ;;
+    esac
     path="$games/$2"
     if [ ! -f "$path" ] || [ ! -r "$path" ]; then echo "Cannot read $path" >&2; exit 1; fi
     bytes=$(stat -c %s "$path" 2>/dev/null || stat -f %z "$path")
     if [ "$1" = 0 ]; then
         [ "$bytes" = 262144 ] || { echo "Expected a 256 KiB TU58 image" >&2; exit 1; }
+    elif [ "$index" = 4 ]; then
+        [ "$bytes" -gt 0 ] && [ $((bytes%2048)) = 0 ] || { echo "Expected 2048-byte CD sectors" >&2; exit 1; }
     elif [ "$1" = 3 ]; then
         case "$bytes" in
             67420160|87960576|124214272|174423040|256196608|516096000) ;;
@@ -94,7 +103,7 @@ slot() {
     else
         [ "$bytes" -gt 0 ] && [ $((bytes%512)) = 0 ] || { echo "Expected a raw sector image" >&2; exit 1; }
     fi
-    printf '  <file delay="2" type="s" index="%s" path="%s"/>\n' "$1" "$path"
+    printf '  <file delay="2" type="s" index="%s" path="%s"/>\n' "$index" "$path"
 }
 option() {
     [ -n "$2" ] || return 0

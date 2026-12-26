@@ -204,6 +204,27 @@ sh ka750-ssh.sh start Cartridges/console/CON03.TAP Disks/working-copy.dsk
 sh ka750-ssh.sh console
 ```
 
+### Distribution CDs
+
+F12 → DUA1 CD override (read only) mounts a raw .iso on DUA1.
+The core exposes the contents as consecutive 512-byte MSCP blocks and
+forces hardware write protection, even on writable shares. The underlying
+DUA1 disk becomes visible again when the CD is ejected. Dismount the
+volume in VMS before switching media. This requires a VMS-readable image
+such as a Files-11 ODS-2 volume. There is no ISO 9660 conversion or
+emulated SCSI CD drive. Use a separate, disposable DUA0 target.
+
+```sh
+sh ka750-ssh.sh show --device C --action halt --key local --ram 8 Cartridges/console/CON03.TAP Disks/target.dsk Disks/OpenVMS552.iso
+```
+
+Check that the CD uses index 4. Use `start` to reload the core, then
+`B DUA1` for bootable standalone media. The optional board simulation
+accepts `+dd +direct +large +iso +tape=CON03.TAP +disk=OpenVMS552.iso`
+for a read-only boot probe. Keep disc images outside version control.
+
+### Panel settings
+
 Panel options go before the filenames. For example, preview a DUA0
 automatic boot with a local key and 132 columns. Replace `show` with
 `start` to launch it.
