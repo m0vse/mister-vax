@@ -40,6 +40,7 @@ module arithmetic_tb;
             // ASHQ with zero count writes low, then enters MOVQ (p.243).
             if(memory_address!==(cpu.bit_branch && cpu.osr==8'h8f ? 4 : cpu.ir==8'h7d ? 24 :
                 (cpu.ediv && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) ||
+                (cpu.sob && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) ||
                 (cpu.insert_field && cpu.osr[7] && cpu.osr[4]) ||
                 ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
                 (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
@@ -1419,9 +1420,10 @@ module arithmetic_tb;
                 $fatal(1,"EXTZV PC %h R3 %h data %h flags %h",pc,cpu.scratch[27],ram[4],cpu.nzvc);
         end
     endtask
-    task subtract_branch(input [7:0] op, input [31:0] index, input [1:0] mode);
+    task subtract_branch(input [7:0] op, input [31:0] index, input integer mode);
         reg memory_dest;
-        integer n;
+        integer n, extra;
+        reg indirect;
         reg [31:0] result;
         reg taken;
         begin
@@ -1430,14 +1432,30 @@ module arithmetic_tb;
             ram[0]='h44440000;
             ram[1]={16'h0002,memory_dest ? 8'h62 : 8'h52,op};
             ram[2]=0; ram[3]=0; ram[4]=index;
+            indirect=mode>=5;
+            extra=0;
+            if(indirect) begin ram[4]=20; ram[5]=index; end
             if(mode==2) begin
+                extra=3;
                 // SOBxxx 3(PC)[R2],+2
                 ram[1]={24'h03cf42,op};
                 ram[2]='h200;
             end else if(mode==3) begin
+                extra=4;
                 // SOBxxx 6(PC),+2 with a longword displacement.
                 ram[1]={24'h0006ef,op};
                 ram[2]='h20000;
+            end else if(mode>=4) begin
+                // (R2)+, @(R2)+, @9(PC), @0(R2), @8(PC) with word
+                // displacement, and @0(R2) with long displacement.
+                case(mode)
+                    4: ram[1][15:8]='h82;
+                    5: ram[1][15:8]='h92;
+                    6: begin extra=1; ram[1]={24'h0209bf,op}; end
+                    7: begin extra=1; ram[1]={24'h0200b2,op}; end
+                    8: begin extra=2; ram[1]={24'h0008df,op}; ram[2]=2; end
+                    9: begin extra=4; ram[1]={24'h0000f2,op}; ram[2]='h20000; end
+                endcase
             end
             stores=0; loads=0;
             cpu.scratch[26]=mode==2 ? 1 : memory_dest ? 16 : index;
@@ -1450,9 +1468,10 @@ module arithmetic_tb;
             end
             result=index-1;
             taken=op[0] ? $signed(result)>0 : $signed(result)>=0;
-            if(address!=='h310 || pc!==((taken ? 11 : 9)+(mode==2 ? 3 : mode==3 ? 4 : 0)) ||
-               cpu.scratch[26]!==(mode==2 ? 1 : memory_dest ? 16 : result) ||
-               ram[4]!==(memory_dest ? result : index) || stores!=memory_dest || loads!=memory_dest ||
+            if(address!=='h310 || pc!==((taken ? 11 : 9)+extra) ||
+               cpu.scratch[26]!==(mode==2 ? 1 : mode==4 || mode==5 ? 20 : memory_dest ? 16 : result) ||
+               ram[4]!==(indirect ? 20 : memory_dest ? result : index) ||
+               (indirect && ram[5]!==result) || stores!=memory_dest || loads!=(indirect ? 2 : memory_dest) ||
                cpu.nzvc!=={result[31],result==0,index==32'h80000000,1'b1})
                 $fatal(1,"SOB %h index %h PC %h flags %h",op,index,pc,cpu.nzvc);
         end
@@ -3439,10 +3458,8 @@ module arithmetic_tb;
         values[3]='h80000000; values[4]='hffffffff; values[5]='ha5a55a5a;
         for(i=0;i<2;i=i+1)
             for(j=0;j<6;j=j+1) begin
-                subtract_branch(8'hf4+i,values[j],0);
-                subtract_branch(8'hf4+i,values[j],1);
-                subtract_branch(8'hf4+i,values[j],2);
-                subtract_branch(8'hf4+i,values[j],3);
+                for(integer mode=0;mode<10;mode++)
+                    subtract_branch(8'hf4+i,values[j],mode);
             end
         $display("PASS SOBGEQ and SOBGTR signed branch, wrap and preserved carry");
         for(i=0;i<4;i=i+1)

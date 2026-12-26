@@ -442,7 +442,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || ((mode_offset==10 || mode_offset==11) && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
                                 (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=11 && mov_dest))) ||
-                               (stream[7:1]==7'h7a && (mode_offset==13 || write1_mode))) :
+                               (stream[7:1]==7'h7a && (mov_dest || mode_offset==13))) :
                       // OS.QRED2 (p.1118) returns via IRDX before a
                       // D conversion consumes the destination at LOD.INC.
                       irdx ? (float_integer && (ir[5] || ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
