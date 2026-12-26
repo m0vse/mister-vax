@@ -78,9 +78,16 @@ static int selftest(void) {
 int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--selftest")) return selftest();
     if(argc!=1) { fprintf(stderr,"Usage: ka750-tap [--selftest]\n"); return 2; }
+#ifdef KA750_TAP_TEST
+    // Test builds have no access path to physical DDR.
+    int mem=STDIN_FILENO;
+    const off_t offset=0;
+#else
     int mem=open("/dev/mem",O_RDWR|O_SYNC|O_CLOEXEC);
+    const off_t offset=0x30ffe000;
+#endif
     if(mem<0) { perror("/dev/mem"); return 1; }
-    volatile uint32_t *m=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_SHARED,mem,0x30ffe000);
+    volatile uint32_t *m=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_SHARED,mem,offset);
     close(mem);
     if(m==MAP_FAILED) { perror("mailbox"); return 1; }
     uint32_t seq=m[SEQ];

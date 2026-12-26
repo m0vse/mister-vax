@@ -301,6 +301,7 @@ module mister_tb;
     reg [159:0] recent=0;
     reg banner=0;
     wire progress=$test$plusargs("progress");
+    wire tap_test=$test$plusargs("taptest");
     wire net_test=$test$plusargs("nettest");
     wire trace_deuna=$test$plusargs("trace_deuna");
     always @(posedge clk) if(trace_deuna && dut.machine.deuna_ready)
@@ -429,6 +430,7 @@ module mister_tb;
             while(n<start+line.len()+extra) @(negedge clk);
         end
     endtask
+`ifdef KA750_DEUNA
     // Program the DEUNA with MOVW R0,(R1) / HALT, through the same
     // serial commands available on the MiSTer. No direct guest RAM writes.
     task automatic port_word(input string value, input string op);
@@ -440,8 +442,9 @@ module mister_tb;
         end
     endtask
     task automatic network_test;
+        integer tap_fd, scanned;
+        reg [63:0] reply_word;
         begin
-            if(!dut.DEUNA) $fatal(1,"nettest requires DEUNA");
             // Page 0 maps to guest 1000. PCB at 0, format at 40,
             // TX/RX rings at 80/A0, payload at 100 and receive area at 180.
             command("D/P F30800 80000008",5);
@@ -450,14 +453,25 @@ module mister_tb;
             command("D/P 1040 05000080",5);
             command("D/P 1044 00A00001",5);
             command("D/P 1048 00020600",5);
-            command("D/P 1080 0100000E",5);
+            if(tap_test) command("D/P 1080 0100002A",5);
+            else command("D/P 1080 0100000E",5);
             command("D/P 1084 8300",5);
             command("D/P 10A0 01800080",5);
             command("D/P 10A4 8000",5);
             command("D/P 1100 FFFFFFFF",5);
             command("D/P 1104 FFFF",5);
             command("D/P 1108 0",5);
-            command("D/P 110C B588",5);
+            if(tap_test) begin
+                // ARP who-has 192.0.2.1, tell 192.0.2.2.
+                command("D/P 110C 01000608",5);
+                command("D/P 1110 04060008",5);
+                command("D/P 1114 56020100",5);
+                command("D/P 1118 01500700",5);
+                command("D/P 111C 020200C0",5);
+                command("D/P 1120 0",5);
+                command("D/P 1124 00C00000",5);
+                command("D/P 1128 00000102",5);
+            end else command("D/P 110C B588",5);
             command("D/P 200 6150B0",5);
             command("D/P 204 6150B0",5);
             command("D/P 208 6150B0",5);
@@ -478,26 +492,46 @@ module mister_tb;
             wait(dut.link_up);
             port_word("808","C");
             if(ram['h1ffc00]!==64 || ram['h1ffc08]!==64'h5602ffffffffffff ||
-               ram['h1ffc09]!==64'h0000b58801500700 ||
-               ram['h1ffc0f][63:32]!==32'h3b007466 || ram['h210][63:32]!=='h2300)
+               ram['h1ffc09]!==(tap_test ? 64'h0100060801500700 : 64'h0000b58801500700) ||
+               ram['h1ffc0f][63:32] !==(tap_test ? 32'h937d619b : 32'h3b007466) || ram['h210][63:32]!=='h2300)
                 $fatal(1,"mailbox transmit %h %h %h %h %h",ram['h1ffc00],
                     ram['h1ffc08],ram['h1ffc09],ram['h1ffc0f],ram['h210]);
-            // Linux returns a distinct unicast reply. Include a 47-byte
-            // payload to exercise the last partial word on both buses.
             ram['h1ffc00]=0;
-            ram['h1ffe00]=64'h0002015007005602;
-            ram['h1ffe01]=64'h0100b58801000000;
-            ram['h1ffe02]=64'h0908070605040302;
-            ram['h1ffe03]=64'h11100f0e0d0c0b0a;
-            ram['h1ffe04]=64'h1918171615141312;
-            ram['h1ffe05]=64'h21201f1e1d1c1b1a;
-            ram['h1ffe06]=64'h2928272625242322;
-            ram['h1ffe07]=64'h4688b72e2d2c2b2a;
-            ram['h1ffe08]=64'h000000000000006d;
-            ram['h1ffc01]=65;
-            wait(ram['h214][63:32]==32'h00410300);
-            if(ram['h1ffc01]!==0 || ram['h238][7:0]!==ram['h1ffe08][7:0])
-                $fatal(1,"receive descriptor %h",ram['h214]);
+            if(tap_test) begin
+                // Exchange one frame with tests/deuna_tap.py. Pause simulated
+                // time while Linux runs so host scheduling cannot expire link.
+                $write("KA750_TX");
+                for(integer j=0;j<8;j++) $write(" %016x",ram['h1ffc08+j]);
+                $display("");
+                $fflush();
+                tap_fd=$fopen("/dev/stdin","r");
+                if(!tap_fd) $fatal(1,"TAP input");
+                for(integer j=0;j<8;j++) begin
+                    scanned=$fscanf(tap_fd,"%h",reply_word);
+                    if(scanned!=1) $fatal(1,"missing ARP response");
+                    ram['h1ffe00+j]=reply_word;
+                end
+                $fclose(tap_fd);
+                ram['h1ffc01]=64;
+                wait(ram['h214][63:32]==32'h00400300);
+                if(ram['h1ffc01]!==0) $fatal(1,"unconsumed reply");
+            end else begin
+                // Model a distinct unicast reply. Include a 47-byte
+                // payload to exercise the last partial word on both buses.
+                ram['h1ffe00]=64'h0002015007005602;
+                ram['h1ffe01]=64'h0100b58801000000;
+                ram['h1ffe02]=64'h0908070605040302;
+                ram['h1ffe03]=64'h11100f0e0d0c0b0a;
+                ram['h1ffe04]=64'h1918171615141312;
+                ram['h1ffe05]=64'h21201f1e1d1c1b1a;
+                ram['h1ffe06]=64'h2928272625242322;
+                ram['h1ffe07]=64'h4688b72e2d2c2b2a;
+                ram['h1ffe08]=64'h000000000000006d;
+                ram['h1ffc01]=65;
+                wait(ram['h214][63:32]==32'h00410300);
+                if(ram['h1ffc01]!==0 || ram['h238][7:0]!==ram['h1ffe08][7:0])
+                    $fatal(1,"receive descriptor %h",ram['h214]);
+            end
             for(integer j=0;j<8;j++) if(ram['h230+j]!==ram['h1ffe00+j])
                 $fatal(1,"receive DMA word %d",j);
             command("E/P 1180",42);
@@ -505,6 +539,7 @@ module mister_tb;
             $display("PASS serial MOVW, DEUNA, UI750 mapped DMA, DDR mailbox, RX and TX");
         end
     endtask
+`endif
     // VMS2055 on read-only CD. Never write either host file.
     task automatic install_cd;
         integer before_kit, before_verify, before_writes;
@@ -696,7 +731,11 @@ module mister_tb;
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
         if(net_test) begin
+`ifdef KA750_DEUNA
             network_test();
+`else
+            $fatal(1,"nettest requires a DEUNA build");
+`endif
             $finish;
         end
         if(empty_test) begin

@@ -714,3 +714,12 @@ test checks the FPGA's frame in DDR, then models a host sending a
 different 65-byte unicast frame. It checks descriptor ownership,
 the complete DMA payload and the console's `E/P 1180` readback.
 This test covers the FPGA side of the mailbox. It does not open a TAP.
+
+On Linux with TUN/TAP support, run `make mister-test` followed by
+`make tap-test`. The second test uses a new network namespace via
+`sudo -n unshare --net`. It refuses a namespace containing interfaces
+other than loopback. The helper uses a temporary memory file in this
+build. The simulator sends the VAX's 64-byte ARP request to the helper
+and takes the reply from the Linux kernel. The guest checks the reply
+in RAM. Only the two mailbox payloads cross the simulator boundary.
+This exercises the TAP path independently of VMS and the physical board.

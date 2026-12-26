@@ -310,3 +310,9 @@ panel-preview:
 	iverilog -g2012 -s panel_preview -o build/preview/panel_preview tests/panel_preview.sv mister/paper_console.sv mister/front_panel.sv rtl/ka750/ka750_receiver.v
 	cd build/preview && vvp panel_preview && vvp panel_preview +wide
 	python3 tools/panel_preview.py
+
+# Run only on Linux. Keep the board process outside the isolated TAP namespace.
+.PHONY: tap-test
+tap-test:
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DKA750_TAP_TEST mister/ka750-tap.c -o build/board-test/testtap
+	cd build/board-test && python3 -I ../../tests/deuna_exchange.py ./run-fp sudo -n unshare --net python3 -I ../../tests/deuna_tap.py ./testtap --stdio
