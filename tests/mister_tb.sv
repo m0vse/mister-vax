@@ -183,6 +183,10 @@ module mister_tb;
     localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
     localparam TEXT={PROMPT,"D/P 200 5507D0",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
                      "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>"};
+    wire empty_test=$test$plusargs("empty");
+    localparam EMPTY_TEXT={PROMPT,CRLF,">>>",CRLF,">>>","E/G 0",CRLF,
+                           "      G      00000000      00000000",CRLF,">>>"};
+    localparam EMPTY_LEN=$bits(EMPTY_TEXT)/8;
     wire ram_test=$test$plusargs("ram14");
     wire large_memory=ram_test || $test$plusargs("large");
     localparam RAM_TEXT={PROMPT,"D/P DFFFFC 12345678",CRLF,">>>",
@@ -318,7 +322,10 @@ module mister_tb;
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(ram_test) begin
+            if(empty_test) begin
+                if(n>=EMPTY_LEN || dut.terminal.raw!==EMPTY_TEXT[8*(EMPTY_LEN-1-n)+:8])
+                    $fatal(1,"empty line byte %d got %h expected %h",n,dut.terminal.raw,EMPTY_TEXT[8*(EMPTY_LEN-1-n)+:8]);
+            end else if(ram_test) begin
                 if(n>=RAM_LEN || dut.terminal.raw!==RAM_TEXT[8*(RAM_LEN-1-n)+:8])
                     $fatal(1,"RAM serial byte %d got %h expected %h",n,dut.terminal.raw,RAM_TEXT[8*(RAM_LEN-1-n)+:8]);
             end else if(accs_test) begin
@@ -487,6 +494,15 @@ module mister_tb;
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
+        if(empty_test) begin
+            command("",5);
+            local_key('h5a);
+            wait(n==$bits(PROMPT)/8+10);
+            command("E/G 0",42);
+            if(n!=EMPTY_LEN) $fatal(1,"incomplete register response after Return");
+            $display("PASS serial and keyboard empty Return, fresh prompts and E/G 0");
+            $finish;
+        end
         if(ram_test) begin
             dut.hps_io.requested[12:10]=1;
             repeat(4) @(negedge clk);

@@ -187,6 +187,14 @@ def parser_program(u):
         # CMT098 pp. 135-136, 156-157, 165, 172, 180-181 and 186.
         0x920: u(0x924, lit=1, msrc=5, rot=0x30, alp=0x134, size=3, data=0x54, but=0x28),
         0x924: u(0x928, lit=1, msrc=5, rot=0x30, alp=0x134, size=3, data=0x42, but=0x28),
+        # CONSOL.MIC pp.159–160 (scan 157–158). CN.TRY.B through
+        # CN.TRY.CR share the same dispatch for serial and keyboard input.
+        0x928: compare(0x92c, 'X'),
+        0x92c: compare(0x930, 'I'),
+        0x930: compare(0x8d6, '\r'),
+        0x8d6: compare(0x974, '\x10'),
+        0x8d7: u(0x8af),
+        0x974: u(0x898, msrc=5, spw=3, lit=1, rot=0x30, data=7, alp=0x370),
         0x929: u(0x934, lit=1, msrc=6, spw=3, rot=0x30, alp=0x370, size=3, data=0x7f, push=1, misc=11),
         0x8b7: u(0x98c, alp=0x364, size=3, but=19),
         0x98d: u(0x806, msrc=3, spw=2, rot=22, alp=0x124, size=3, data=0xa8),

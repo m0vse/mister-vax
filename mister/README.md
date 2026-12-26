@@ -232,7 +232,14 @@ support. The launcher does not edit the saved configuration file.
 
 Press Ctrl-A followed by Ctrl-X to exit picocom. If the console prompt
 has already gone by and the CPU is halted, enter `E/G 0` and press Return
-to examine R0 and see a fresh `>>>`. Use F12 for hot swaps. The launcher
+to examine R0 and see a fresh `>>>`. The board build checks the empty
+Return path in CONSOL.MIC pp. 159–160 (CMT098 scan 157–158). Include
+0928, 092C, 0930, 08D6, 08D7, 0974 and 0975 in the private listing.
+The `+empty` regression sends a blank line on the UART and another via
+the keyboard, then checks R0 through the same console. This tests the
+halted console. VMS handles line editing itself once booted.
+
+Use F12 for hot swaps. The launcher
 generates a new MGL for each start. Existing RDM diagnostic launchers
 and images remain separate.
 

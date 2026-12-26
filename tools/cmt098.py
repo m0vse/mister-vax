@@ -40,6 +40,24 @@ def check_decimal(address, word):
         raise ValueError("CMT098 p.793: DS.READ byte path requires IP.TS")
 
 
+def check_console(rows):
+    # CONSOL.MIC pp.159–160. CN.TRY.T tests B, then a blank line
+    # falls through X, I and CR. The taken CR branch returns to CN.PROMPT.
+    if 0x924 not in rows:
+        return
+    for address, target, literal in (
+        (0x924, 0x928, ord("B")), (0x928, 0x92c, ord("X")),
+        (0x92c, 0x930, ord("I")), (0x930, 0x8d6, 13),
+        (0x8d7, 0x8af, None),
+    ):
+        if address not in rows:
+            raise ValueError(f"Missing console Return path at {address:04X}")
+        word = rows[address][0][1]
+        if word & 0x3fff != target or (literal is not None and
+                (word >> 31 & 511 != literal or word >> 42 & 63 != 0x28)):
+            raise ValueError(f"Incorrect console Return path at {address:04X}")
+
+
 def recover(lines, survey, board=False):
     rows = defaultdict(list)
     for number, line in enumerate(lines, 1):
@@ -65,6 +83,8 @@ def recover(lines, survey, board=False):
     for address, entries in rows.items():
         if len(entries) != 1:
             raise ValueError(f"duplicate address {address:04X}")
+    if board:
+        check_console(rows)
     for address, entries in sorted(rows.items()):
         print(f"@{address:04X} {entries[0][1]:020X}")
 
@@ -75,7 +95,7 @@ if __name__ == '__main__':
     parser.add_argument("--survey", action="store_true",
                         help="report OCR candidates only, never generate a ROM")
     parser.add_argument("--board", action="store_true",
-                        help="check transcription against known DECIMAL.MIC fields")
+                        help="check transcription against known DECIMAL.MIC and CONSOL.MIC fields")
     args = parser.parse_args()
     try:
         recover(args.listing, args.survey, args.board)

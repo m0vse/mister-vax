@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 
-from tools.cmt098 import parse, recover
+from tools.cmt098 import check_console, parse, recover
 
 
 class ListingTest(unittest.TestCase):
@@ -30,6 +30,20 @@ class ListingTest(unittest.TestCase):
                 recover([row], False, board=True)
                 with self.assertRaisesRegex(ValueError, expected):
                     recover([bad], False, board=True)
+
+    def test_console_return_path(self):
+        def compare(char, target):
+            return [(0, 0x28 << 42 | ord(char) << 31 | target)]
+
+        rows = {0x924: compare("B", 0x928), 0x928: compare("X", 0x92c),
+                0x92c: compare("I", 0x930), 0x930: compare("\r", 0x8d6),
+                0x8d7: [(0, 0x8af)]}
+        check_console(rows)
+        with self.assertRaisesRegex(ValueError, "0930"):
+            check_console(rows | {0x930: compare("\n", 0x8d6)})
+        del rows[0x928]
+        with self.assertRaisesRegex(ValueError, "0928"):
+            check_console(rows)
 
     def test_reject_bad_input(self):
         good = "1 U 0000, 0800,0000,0000,0000,0000,0"
