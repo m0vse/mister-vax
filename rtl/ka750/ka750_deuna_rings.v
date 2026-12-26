@@ -204,7 +204,9 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                         end else if(!mode[2]) begin pos<=0; state<=PREFETCH; end
                         else state<=STATUS;
                     end
-                    else if(group==dest) begin matched<=1; state<=STATUS; end
+                    // Latch a list hit, then use the same direction and
+                    // duplex checks as a physical or broadcast match.
+                    else if(group==dest) matched<=1;
                     else probe<=probe+1'b1;
                 end
                 READ_LO: begin

@@ -189,6 +189,20 @@ module deuna_loop_tb;
             if(mem[768+j/2][8*(j%2)+:8]!==packet[j]) $fatal(1,"external receive data");
         csr('hfc40); deliver(64,42); while(!irq) tick();
         if(mem[264]!=='h4b00) $fatal(1,"external damaged frame");
+        // Section 4.4, Table 4-17. The last list entry matches. A
+        // match must rejoin the normal RX path without a TX DMA write.
+        mem[1]='hfffc; mem[2]='h0a01; mem['hfffe]='h2201; mem['h10001]='h2203;
+        execute(7);
+        mem[258]='h8000; mem[130]='ha501; mem[131]='hface;
+        mem[135]='h1234; mem[136]='h5678;
+        packet[0]='h13;
+        {packet[63],packet[62],packet[61],packet[60]}=32'h73e63cb9;
+        csr('hfc40); deliver(64,-1);
+        repeat(400) tick();
+        if(mem[130]!=='ha501 || mem[131]!=='hface || mem[135]!=='h1234 || mem[136]!=='h5678 || read_data[12])
+            $fatal(1,"incoming multicast touched TX ring");
+        if(!read_data[13] || mem[258]!=='h300 || mem[259]!==64 || mem[768]!=='h2213)
+            $fatal(1,"multicast receive DMA");
         $display("PASS DEUNA external TX/RX, stalls, frame bounds, filtering and CRC");
         $display("PASS DEUNA multicast, status, counters, timeout recovery, supplied CRC");
         $display("PASS DEUNA loopback, odd DMA, padding, FCS, chaining, ring wrap, RCBI, short buffers");
