@@ -268,11 +268,11 @@ mister-test: build/synthetic.rows
 	cd build/board-test && vvp paper
 	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i else 0x005507d04444))' > build/board-test/dd.hex
 	$(call build_board,,run-board)
-	cd build/board-test && ./run-board && ./run-board +flags && ./run-board +auto && ./run-board +reboot
+	cd build/board-test && ./run-board && ./run-board +accs && ./run-board +flags && ./run-board +auto && ./run-board +reboot
 	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +mba && ./run-board +warm && ./run-board +rh && ./run-board +rb
 	python3 tools/check_fp_store.py build/board-test/store.hex
 	$(call build_board,-DKA750_FP_ARITH=1,run-fp)
-	cd build/board-test && ./run-fp +fp && ./run-fp +flags && ./run-fp +mba
+	cd build/board-test && ./run-fp +accs && ./run-fp +fp && ./run-fp +flags && ./run-fp +mba
 
 .PHONY: panel-preview
 panel-preview:

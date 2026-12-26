@@ -266,12 +266,13 @@ The multiplier sequencing and packed result are functional models.
 The DC639 MR/MM/Q truth table and original control words are unknown.
 Start and precision are explicit inputs on the standalone controller.
 
-The experimental CPU configuration enables `WITH_FP_ADD` for add and
-subtract, `WITH_FP_DIV` for divide and `WITH_FP_MULF` for multiply.
+The experimental CPU configuration enables `WITH_FP_ADD` for add,
+subtract and compare, `WITH_FP_DIV` for divide and `WITH_FP_MULF` for multiply.
 `WITH_FP_MULD` follows `WITH_FP_MULF` unless overridden. Together these
 select the FPA IRD paths for the 16 F/D arithmetic opcodes 40–47 and
-60–67 with register or register-deferred sources. See CMT098 scan
-pp. 400–402, 428–430, 1127–1131 and EK-KA750-TD-002 pp. 2-16–17.
+60–67 and the CMPF and CMPD opcodes 51 and 71 with register or
+register-deferred sources. See CMT098 scan
+pp. 400–403, 426, 428–430, 1127–1131 and EK-KA750-TD-002 pp. 2-16–17.
 For double precision, OS.FIDRED supplies the first longword. A register
 second operand uses a combined MBUS/WBUS transfer followed by WBUS
 alone. A memory second operand uses successive MBUS transfers.
@@ -282,13 +283,19 @@ extra bits and tracks discarded bits for a borrow. Divide uses restoring
 subtraction with 25 or 57 quotient bits including the rounding bit.
 These are functional controls. Original PROM sequencing and timing
 remain unknown. FPAWAIT holds writeback until the answer is valid.
-The CPU reads one or two longwords on WBUS and updates NZVC. Faults
+The CPU reads one or two longwords on WBUS and updates NZVC.
+Comparison uses the unrounded difference to set N and Z. A difference
+outside the representable range cannot trigger a range trap on compare.
+If the second operand needs CPU microcode, the register path preserves
+the low half from TEMP0 in TEMP1 for OS.DRED (pp. 1119–1121, 1127–1129).
+Both comparison opcodes run through all 144 source-mode pairs in the
+bench, including checks for which pairs use the accelerator. Faults
 suppress stores and redirect to the CPU routines for reserved operands,
 division by zero, overflow and enabled underflow. The full FPA trap
 circuitry and translation fault restart remain unverified.
 
 CI uses synthetic CPU control words. The CPU arithmetic cases also
-passed locally with the interface words from CMT098 scan pp. 400–402
+passed locally with the interface words from CMT098 scan pp. 400–403
 and the original operand routines. Tests include both halves of D
 writeback and consecutive D/F/D instructions sharing a memory
 destination. A separate bench checks 4,096 add/subtract cases against
@@ -300,18 +307,30 @@ clock stalls. The default MiSTer build leaves the accelerator disabled.
 Use the same private inputs as the normal board build, including the
 FLOAT.MIC interface and OS.FIDRED / OS.FIDMOD words. The preparation
 script checks the relevant bus orders and waits before enabling the
-arithmetic paths. It leaves the console's FPA presence and ACCS
-reporting unchanged because this subset cannot run the full FP750
-diagnostic.
+arithmetic paths. The board reports the option installed through
+MFPR ACCS. This indicates the selected configuration. Full FP750
+diagnostics and PROM-level compatibility remain outstanding.
 
 ```sh
 make mister-test
 dir=$(KA750_FP_ARITH=1 sh mister/prepare.sh build/template build/board.rows "$DD_ROM")
-(cd "$dir" && ../board-test/run-fp +fp)
+(cd "$dir" && ../board-test/run-fp +accs && ../board-test/run-fp +fp)
 (cd "$dir" && quartus_sh --flow compile VAX750)
 ```
 
-To repeat the board test at the halted console, enter the commands
+For a quick check at the halted console, deposit MFPR #ACCS,R8 and
+HALT. This overwrites physical 200–203 and R8. DEC's routine branches
+at 0E28 to 0FFE when installed and 0FFF when absent (MPRCHM.MIC
+pp. 878, 883). Expect a halt at 204 and R8 equal to 1 in the
+accelerator build, or 0 in the base build.
+
+```text
+D/P 200 5828DB
+S 200
+E/G 8
+```
+
+To repeat the arithmetic test at the halted console, enter the commands
 below. They overwrite R2–R7 and physical addresses 200–20F (hex).
 Use a fresh session before booting an operating system.
 
@@ -349,7 +368,7 @@ remain incomplete. The DC641 exponent ALU, DC642 quick aligner and
 DC643 condition-code logic remain at their pin boundaries. FPA18 E13 disables the ten PROM
 outputs while the clocked addresses continue to update. The simulation
 assumes high TTL inputs when undriven, without an external fixture. No original FP750 PROM data
-has been verified. The MiSTer still reports the accelerator absent.
+has been verified.
 
 For raw programmer reads, use
 `python3 tools/fp750_proms.py --board build/l0001-chips build/l0001`.

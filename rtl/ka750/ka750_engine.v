@@ -206,11 +206,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 pp.400-402,428-430. OS.FIDRED sends the first D
     // longword on the IRDX cycle. The initial Q order is discarded.
     function automatic fp_d_op(input [7:0] code);
-        fp_d_op = (WITH_FP_MULD && code[7:1]==7'h32) || (WITH_FP_ADD && code[7:2]==6'h18) ||
+        fp_d_op = (WITH_FP_MULD && code[7:1]==7'h32) || (WITH_FP_ADD && (code[7:2]==6'h18 || code==8'h71)) ||
                   (WITH_FP_DIV && code[7:1]==7'h33);
     endfunction
     function automatic fp_f_op(input [7:0] code);
-        fp_f_op = (WITH_FP_MULF && code[7:1]==7'h22) || (WITH_FP_ADD && code[7:2]==6'h10) ||
+        fp_f_op = (WITH_FP_MULF && code[7:1]==7'h22) || (WITH_FP_ADD && (code[7:2]==6'h10 || code==8'h51)) ||
                   (WITH_FP_DIV && code[7:1]==7'h23);
     endfunction
     wire fp_d_entry = fp_d_op(stream[7:0]) &&
@@ -232,6 +232,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] fmath_entry = ir[2] ? (ir[1] ? 11'h095 : 11'h081) :
                                       (ir[1] ? 11'h351 : 11'h088);
     wire cmpf = ir==8'h51;
+    wire fp_compare = WITH_FP_ADD && (cmpf || cmpd);
+    wire fp_compare_zero;
     wire float_test = ir==8'h53 || ir==8'h73;
     wire movd = ir==8'h70 || ir==8'h72;
     wire float_move = movd || ir==8'h50 || ir==8'h52;
@@ -310,7 +312,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!double_math || fp_d_first) && !cmpd && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+    wire destination_load = irdx && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -537,6 +539,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // PRLDSV.MIC p.906. OS.RED reads the mode and length.
     // PR.PROBEX.SUB loads the base separately through OS.ADD.
     wire [10:0] next_operand =
+                              // FLOAT.MIC p.403. CMPD shares the final MBUS
+                              // transfer and CCOP2 read with CMPF.
+                              fp_compare && fp_first ? (register_operand ? (cmpd ? 11'h1e6 : 11'h36b) :
+                                                        (cmpd ? 11'h1b8 : 11'h108)) :
+                              fp_compare && fp_selected && ird_count==1 ? 11'h36c :
                               fp_d_first ? (register_operand ? (ir[0] ? 11'h367 : 11'h0ec) :
                                             (ir[0] ? 11'h1b8 : 11'h1c8)) :
                               fp_d_op(ir) && fp_selected && ird_count==1 ? (ir[0] ? 11'h1da : 11'h35e) :
@@ -709,7 +716,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h300 : {7'h10,mode_offset};
     wire operand = but_code == 6 || but_code == 7 || destination_load;
-    wire stream_op = ms == 5'h17 || decode || operand;
+    // A register or deferred source can use the FPA or fall back to
+    // FLOAT.MIC, depending on the next specifier. Wait for a valid XB
+    // byte in both cases, consuming it only if IRDX actually loads it.
+    wire fp_inspect = irdx && ird_count==0 && (fp_d_op(ir) || fp_f_op(ir)) &&
+                      (osr[7:4]==5 || osr[7:4]==6);
+    wire consume_stream = ms == 5'h17 || decode || operand;
+    wire stream_op = consume_stream || fp_inspect;
     wire [1:0] operand_size;
     wire size_known;
     // Quadword transfers issue two distinct longword CMI references.
@@ -722,7 +735,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // OS.QRED-AUTO.INC (CMT098 p.1117) reads one longword
     // while incrementing the source and recording rollback by eight.
     wire [1:0] stream_size = disp ? osr[6:5] - 2'd1 : register_size;
-    wire [2:0] bytes = decode_cycle ? 3'd2 : operand || (!word[33] && !disp) ? 3'd1 :
+    wire [2:0] bytes = decode_cycle ? 3'd2 : fp_inspect || operand || (!word[33] && !disp) ? 3'd1 :
                        stream_size == 0 ? 3'd1 : stream_size == 1 ? 3'd2 : 3'd4;
     wire [31:0] fetch_address, data_address;
     wire data_request, data_write;
@@ -751,7 +764,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // Suppress the entire FPAWAIT cycle until the answer is stable,
     // including any WRITE.NOTREG or next-instruction fetch.
     wire fp_exception = fp_read && fp_valid &&
-                        (fp_reserved || fp_divzero || fp_overflow || (fp_underflow && psw_controls[2]));
+                        (fp_reserved || fp_divzero || (!fp_compare && (fp_overflow || (fp_underflow && psw_controls[2]))));
     wire fp_redirect = active_cycle && !service_vector && fp_exception && !parity_error;
     wire [13:0] fp_vector = fp_reserved ? 14'hff8 : fp_divzero ? 14'hffc : fp_overflow ? 14'hffb : 14'hffd;
     wire run = active_cycle && !service_vector && !(fp_read && !fp_valid) && !fp_redirect;
@@ -761,11 +774,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     generate if(WITH_FP_MULF || WITH_FP_MULD || WITH_FP_ADD || WITH_FP_DIV) begin: accelerator
         ka750_fp_arithmetic unit(.clk(clk),.reset(reset || external_enable || !(fp_selected || (irdx && fp_d_first))),
             .divide(WITH_FP_DIV && ir[2:1]==3),.divzero(fp_divzero),
-            .add_sub(WITH_FP_ADD && !ir[2]),.subtract(ir[1]),.precision_d(ir[5]),.high_half(word[39:34]==6'h3d),
+            .add_sub(WITH_FP_ADD && !ir[2]),.subtract(ir[1] || fp_compare),
+            .compare(fp_compare),.compare_zero(fp_compare_zero),.precision_d(ir[5]),.high_half(word[39:34]==6'h3d),
             .advance(advance),.commit(commit),.order(word[19:16]),.mbus(mbus),.wbus(wbus),
             .valid(fp_valid),.reserved(fp_reserved),.overflow(fp_overflow),
             .underflow(fp_underflow),.result(fp_result));
     end else begin: no_accelerator
+        assign fp_compare_zero=0;
         assign {fp_valid,fp_reserved,fp_divzero,fp_overflow,fp_underflow,fp_result}=37'b0;
     end endgenerate
     always @(posedge clk) begin
@@ -1084,7 +1099,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     end
     assign memory_address = prefetch ? (translated_fetch ? {8'b0,fetch_pa} : fetch_address) : data_address;
     ka750_xb xb(.clk(clk), .reset(reset), .load_pc(load_pc), .new_pc(relative_pc ? pc + wbus : wbus),
-        .consume(commit && stream_op), .bytes(bytes), .pc(pc),
+        .consume(commit && consume_stream), .bytes(bytes), .pc(pc),
         .candidate(candidate), .permit(run && !xb_fault && (fetch_ok || physical_fetch) && !inhibit && !data_request && ((!word[24] && !split_ref) || (stream_op && !available))),
         .stream(stream), .available(available), .request(prefetch),
         .location(fetch_address), .ready(memory_ready), .read_data(memory_read_data));
@@ -1226,7 +1241,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && rbs_output && ms==5'h1c) rnum <= rbs_register;
         else if (commit && operand) rnum <= stream[3:0];
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
-        if (commit && driven && word[70:69] == 3)
+        // OS.FIDRED-REG (p.1129) presents the low longword from
+        // TEMP0 on MBUS while loading MDR with the high longword.
+        // If the second mode needs the CPU path, preserve that low
+        // word in TEMP1 as OS.DRED-REG would have done (p.1121).
+        if (commit && fp_inspect && fp_d_op(ir) && !fp_d_first && address==14'h4f3)
+            scratch[1] <= mbus;
+        else if (commit && driven && word[70:69] == 3)
             scratch[m_index] <= wbus;
         // CMT098 p.221 BIC3 saves a sized intermediate in R[TEMP1]
         // even for a memory destination. OS.WRT1 follows immediately.
@@ -1296,6 +1317,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // CMT098 CHARTS.MIC p.50 note 2 and FLOAT.MIC p.269.
             // Low word holds sign and exponent. When that word ties,
             // the borrow from the high fraction word breaks the tie.
+            else if (fp_read && fp_compare && word[32:31]==2)
+                nzvc <= {wbus[15],fp_compare_zero,2'b00};
             else if ((cmpf || cmpd) && word[32:31]==2)
                 nzvc <= {wbus[15] || (wbus[15:0]==0 && float_borrow),~|wbus,2'b00};
             else if ((cmpf || cmpd) && word[32:31]==1)
@@ -1540,7 +1563,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .wctrl(word[30:25]), .wbus(wbus), .drive(toy_drive), .data(toy_data));
     assign wbus = fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
     assign driven = fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
-    ka750_flow flow(
+    // A partial arithmetic bench does not represent an installed board.
+    localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;
+    ka750_flow #(.FPA_PRESENT(FP_INSTALLED)) flow(
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:8],psw_controls,nzvc}),
         .tu58_data(tu58_data),

@@ -160,6 +160,16 @@ module mister_tb;
     localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
     localparam TEXT={PROMPT,"D/P 200 5507D0",CRLF,">>>","S 200",CRLF,CRLF,"00000204  06",CRLF,">>>",
                      "E/G 5",CRLF,"      G      00000005      00000007",CRLF,">>>"};
+    // MFPR #ACCS,R8 / HALT. Use the serial console in both builds.
+    wire accs_test=$test$plusargs("accs");
+`ifdef KA750_FP_ARITH
+    localparam ACCS_BIT="1";
+`else
+    localparam ACCS_BIT="0";
+`endif
+    localparam ACCS_TEXT={PROMPT,"D/P 200 5828DB",CRLF,">>>","S 200",CRLF,CRLF,
+        "00000204  06",CRLF,">>>","E/G 8",CRLF,"      G      00000008      0000000",ACCS_BIT,CRLF,">>>"};
+    localparam ACCS_LEN=$bits(ACCS_TEXT)/8;
     // ADDD3 R2,R4,R6 / SUBD2 R4,R6 / MULF2 R4,R6 / DIVF2 R4,R6 / HALT.
     // R2:R3 starts four D ulps above 1, R4:R5 is 2. The F instructions
     // must leave R7 intact. Check every accepted result, including R7.
@@ -175,7 +185,7 @@ module mister_tb;
     localparam [191:0] FP_WORDS={32'h4140,32'h20000,32'h4080,32'h40000,32'h4100,32'h4080};
     integer fp_reads=0;
     always @(posedge clk) begin
-        if(fp_test && dut.machine.cpu.fp_read && dut.machine.cpu.commit) begin
+        if((fp_test || accs_test) && dut.machine.cpu.fp_read && dut.machine.cpu.commit) begin
             if(fp_reads>=6 || dut.machine.cpu.wbus!==FP_WORDS[32*(5-fp_reads)+:32])
                 $fatal(1,"FP750 WBUS word %d got %h",fp_reads,dut.machine.cpu.wbus);
             fp_reads<=fp_reads+1;
@@ -228,7 +238,10 @@ module mister_tb;
         if(dut.terminal.valid) begin
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(fp_test) begin
+            if(accs_test) begin
+                if(n>=ACCS_LEN || dut.terminal.raw!==ACCS_TEXT[8*(ACCS_LEN-1-n)+:8])
+                    $fatal(1,"ACCS serial byte %d got %h expected %h",n,dut.terminal.raw,ACCS_TEXT[8*(ACCS_LEN-1-n)+:8]);
+            end else if(fp_test) begin
                 if(n>=FP_LEN || dut.terminal.raw!==FP_TEXT[8*(FP_LEN-1-n)+:8])
                     $fatal(1,"FP serial byte %d got %h expected %h",n,dut.terminal.raw,FP_TEXT[8*(FP_LEN-1-n)+:8]);
             end else if(dut.hps_io.mba_test) begin
@@ -353,6 +366,14 @@ module mister_tb;
             if(n!=M || dut.hps_io.sectors!=1 || ram[128][31:0]!==32'h5509d0)
                 $fatal(1,"DBA0 DMA execution");
             $display("PASS DBA0 RM80 sector through RH750 map, DDR and console START");
+            $finish;
+        end
+        if(accs_test) begin
+            command("D/P 200 5828DB",5);
+            command("S 200",21);
+            command("E/G 8",42);
+            if(n!=ACCS_LEN || fp_reads!=0) $fatal(1,"ACCS console execution");
+            $display("PASS MiSTer MFPR ACCS via serial console, R8=%s",ACCS_BIT);
             $finish;
         end
         if(fp_test) begin

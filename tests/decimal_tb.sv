@@ -296,7 +296,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     // Both sources use the same floating read routines. Vary them
     // independently so a second read cannot silently overwrite the first.
     task compare_sources(input bit dbl,input integer left_mode,right_mode);
-        integer at,side,mode,offset;
+        integer at,side,mode,offset,answers;
         integer after_reg[0:1];
         reg [7:0] specifier;
         reg [31:0] value;
@@ -304,6 +304,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             reset=1; tick(); reset=0;
             for(at=0;at<8;at=at+1) ram[at]=0;
             ram[0]='h44440000; ram[1]=dbl ? 'h71 : 'h51;
+            // A previous TEMP1 value must never supply the operand
+            // when OS.FIDRED falls back to the CPU comparison path.
+            cpu.scratch[1]='hffff7fff;
+            answers=0;
             at=5;
             for(side=0;side<2;side=side+1) begin
                 mode=side ? right_mode : left_mode;
@@ -345,10 +349,14 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end
             enter('h81e); tick(); enter('h817); cpu.nzvc=15;
             for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(commit && cpu.fp_read) answers=answers+1;
                 if(unsupported || !cpu.present || parity_error || memory_write)
                     $fatal(1,"FP compare D %b modes %d %d at %h",dbl,left_mode,right_mode,address);
                 tick();
             end
+            if(answers!=(FP_ARITH && (left_mode==0 || left_mode==3) &&
+                                      (right_mode==0 || right_mode==3)))
+                $fatal(1,"compare D %b modes %d %d FPA answers %d",dbl,left_mode,right_mode,answers);
             if(address!=='h310 || pc!==at+2 || cpu.nzvc!==8 ||
                cpu.scratch[30]!==after_reg[0] || cpu.scratch[31]!==after_reg[1])
                 $fatal(1,"FP compare D %b modes %d %d PC %h flags %h",dbl,left_mode,right_mode,pc,cpu.nzvc);
@@ -521,7 +529,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     $fatal(1,"CMPD at %h",address);
                 tick();
             end
-            if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? (a[15:7]=='h100 ? 6 : 7) : 9) ||
+            if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? (!FP_ARITH && a[15:7]=='h100 ? 6 : 7) : 9) ||
                cpu.nzvc!==expected || {cpu.scratch[27],cpu.scratch[26]}!==a || {cpu.scratch[29],cpu.scratch[28]}!==b)
                 $fatal(1,"CMPD %h %h uPC %h PC %h flags %h expected %h",a,b,address,pc,cpu.nzvc,expected);
         end
@@ -2265,7 +2273,78 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         end
     endtask
 
+    // Two NOPs put the next specifier in a different XB longword.
+    task split_compare(input bit dbl, immediate);
+        integer answers;
+        begin
+            reset=1; tick(); reset=0; answers=0;
+            ram[0]='h44440000;
+            ram[1]={8'h52,dbl ? 8'h71 : 8'h51,16'h0101};
+            ram[2]=immediate ? 'h0041008f : 'h54;
+            ram[3]=0; ram[4]=0;
+            cpu.scratch[1]='hffff7fff;
+            cpu.scratch[26]='h4080; cpu.scratch[27]=0;
+            cpu.scratch[28]='h4100; cpu.scratch[29]=0;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || !cpu.present || parity_error || memory_write)
+                    $fatal(1,"split compare D %b immediate %b at %h",dbl,immediate,address);
+                if(commit && cpu.fp_read) answers=answers+1;
+                tick();
+            end
+            if(address!=='h310 || pc!==11+(immediate ? (dbl ? 8 : 4) : 0) ||
+               cpu.nzvc!==8 || answers!=(!immediate && FP_ARITH))
+                $fatal(1,"split compare D %b immediate %b PC %h flags %h answers %d",dbl,immediate,pc,cpu.nzvc,answers);
+        end
+    endtask
+
+    task compare_cases;
+        begin
+            split_compare(0,0); split_compare(0,1);
+            split_compare(1,0); split_compare(1,1);
+            compare_double('h4080,'h4100,8);
+            compare_double('h4100,'h4080,0);
+            compare_double('hc100,'hc080,8);
+            compare_double('hc080,'hc100,0);
+            compare_double('h4080,'hc080,0);
+            compare_double('hc080,'h4080,8);
+            compare_double(64'hffff0000_00004080,64'h00000001_00004080,8);
+            compare_double(64'h00000001_0000c080,64'hffff0000_0000c080,8);
+            compare_double(64'h80000000_00004080,64'h7fff0000_00004080,0);
+            compare_double(64'h01234567_ffffc080,64'h01234567_ffffc080,4);
+            compare_double(64'hffeeddcc_ffff0001,64'h11223344_0000007f,4);
+            compare_double('h4080,'h8000,15,1);
+            compare_double('h8000,'h4080,15,1);
+            $display("PASS CMPD signed magnitudes, trailing word order, dirty zeros and reserved operands");
+            compare_float('h4080,'h4100,8);
+            compare_float('h4100,'h4080,0);
+            compare_float('hc100,'hc080,8);
+            compare_float('hc080,'hc100,0);
+            compare_float('h4080,'hc080,0);
+            compare_float('hc080,'h4080,8);
+            compare_float('hffff4080,'h4080,0);
+            compare_float('h4080,'hffff4080,8);
+            compare_float('hffffc080,'hc080,8);
+            compare_float('hffffc080,'hffffc080,4);
+            compare_float('hff000036,'h07890001,4);
+            compare_float('hff000036,'h4080,8);
+            compare_float('hff000036,'hc080,0);
+            compare_float('h4080,'h8000,15,1);
+            compare_float('h8000,'h4080,15,1);
+        end
+    endtask
+
     initial if(FP_ARITH) begin
+        compare_cases();
+        compare_double(64'h80,64'h0001000000000080,8);
+        compare_double('hff80,'h7f80,8);
+        compare_float('hff80,'h7f80,8);
+        compare_float('h80,'h10080,8);
+        for(integer left=0;left<12;left=left+1)
+            for(integer right=0;right<12;right=right+1) begin
+                compare_sources(0,left,right);
+                compare_sources(1,left,right);
+            end
         fdiv_cases();
         ddiv_cases();
         fadd_cases();
@@ -2669,41 +2748,13 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             delayed_destination(op,0); delayed_destination(op,1);
         end
         $display("PASS CVTDB/W/L and CVTRDL with stale XB before destination load");
-        compare_double('h4080,'h4100,8);
         for(j=0;j<2;j=j+1) begin
             widen_float('h12344080,j);
             widen_float('hffffc000,j);
             widen_float('hffff007f,j);
             widen_float('h8000,j);
         end
-        compare_double('h4100,'h4080,0);
-        compare_double('hc100,'hc080,8);
-        compare_double('hc080,'hc100,0);
-        compare_double('h4080,'hc080,0);
-        compare_double('hc080,'h4080,8);
-        compare_double(64'hffff0000_00004080,64'h00000001_00004080,8);
-        compare_double(64'h00000001_0000c080,64'hffff0000_0000c080,8);
-        compare_double(64'h80000000_00004080,64'h7fff0000_00004080,0);
-        compare_double(64'h01234567_ffffc080,64'h01234567_ffffc080,4);
-        compare_double(64'hffeeddcc_ffff0001,64'h11223344_0000007f,4);
-        compare_double('h4080,'h8000,15,1);
-        compare_double('h8000,'h4080,15,1);
-        $display("PASS CMPD signed magnitudes, trailing word order, dirty zeros and reserved operands");
-        compare_float('h4080,'h4100,8);
-        compare_float('h4100,'h4080,0);
-        compare_float('hc100,'hc080,8);
-        compare_float('hc080,'hc100,0);
-        compare_float('h4080,'hc080,0);
-        compare_float('hc080,'h4080,8);
-        compare_float('hffff4080,'h4080,0);
-        compare_float('h4080,'hffff4080,8);
-        compare_float('hffffc080,'hc080,8);
-        compare_float('hffffc080,'hffffc080,4);
-        compare_float('hff000036,'h07890001,4);
-        compare_float('hff000036,'h4080,8);
-        compare_float('hff000036,'hc080,0);
-        compare_float('h4080,'h8000,15,1);
-        compare_float('h8000,'h4080,15,1);
+        compare_cases();
         for(j=0;j<12;j=j+1) for(k=0;k<12;k=k+1) begin
             compare_sources(0,j,k);
             compare_sources(1,j,k);

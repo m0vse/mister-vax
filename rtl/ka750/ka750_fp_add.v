@@ -49,7 +49,7 @@ module ka750_fp_add(
                     end else if(gap>=8) begin
                         sticky<=sticky || |small_frac[7:0];
                         small_frac<=small_frac>>8;
-                        gap<=gap-8;
+                        gap<=gap-8'd8;
                     end else begin
                         sticky<=sticky || |(small_frac[7:0] & ((8'd1<<gap[2:0])-1'b1));
                         small_frac<=small_frac>>gap[2:0];

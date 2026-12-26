@@ -7,7 +7,7 @@ module fp_add_tb;
     reg [31:0] mbus,wbus;
     wire valid,reserved,overflow,underflow;
     wire [31:0] result;
-    ka750_fp_arithmetic dut(.add_sub(1'b1),.divide(1'b0),.divzero(),.*);
+    ka750_fp_arithmetic dut(.add_sub(1'b1),.divide(1'b0),.compare(1'b0),.compare_zero(),.divzero(),.*);
 
     task tick;
         begin #1;clk=1;#1;clk=0;#1;end

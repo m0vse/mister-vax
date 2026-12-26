@@ -2,10 +2,10 @@
 // and FPA_WB separately or together, then one or two FPA reads.
 // Use decoded arithmetic controls until the E15..24 ROMs are recovered.
 module ka750_fp_arithmetic(
-    input wire clk, reset, advance, commit, precision_d, high_half, add_sub, subtract, divide,
+    input wire clk, reset, advance, commit, precision_d, high_half, add_sub, subtract, divide, compare,
     input wire [3:0] order,
     input wire [31:0] mbus, wbus,
-    output wire valid, reserved, divzero, overflow, underflow,
+    output wire valid, compare_zero, reserved, divzero, overflow, underflow,
     output wire [31:0] result
 );
     reg [31:0] first, second, first_hi, second_hi;
@@ -88,5 +88,10 @@ module ka750_fp_arithmetic(
         .negative(add_sub ? add_negative : first[15]^second[15]),
         .zero(add_sub ? add_zero : (ea==0 || eb==0)),.single_precision(!precision_d),
         .result(packed_words),.overflow(overflow),.underflow(underflow));
-    assign result=precision_d && high_half ? packed_words[63:32] : packed_words[31:0];
+    // FI.CMPD.100 samples WBUS15 and FPA Z. SUB computes B-A,
+    // so a positive, nonzero difference means A<B. Compare before
+    // packing: tiny differences and sums beyond the exponent range
+    // still order the operands without arithmetic traps.
+    assign compare_zero=add_zero;
+    assign result=compare ? {16'b0,!add_negative && !add_zero,15'b0} : precision_d && high_half ? packed_words[63:32] : packed_words[31:0];
 endmodule
