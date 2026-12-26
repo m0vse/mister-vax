@@ -29,7 +29,7 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
     wire [15:0] counter_value;
     wire count_last={1'b0,count_index}+1'b1==words;
     wire count_clear=state==COUNT && count_last && dma_done && !dma_fault && zero_counters;
-    reg write_format, multicast, bank, clear_status, suspended;
+    reg pending_cmd, write_format, multicast, bank, clear_status, suspended;
     // Table 4-17. Stage replacement lists separately so a bad address
     // or UNIBUS fault never exposes a partially updated filter.
     reg [47:0] groups[0:31];
@@ -71,12 +71,12 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
         state==COUNT ? counter_value : state==LIST ? group[{part,4'd0}+:16] : state==FORMAT ? candidate[15:0] : buffer[15:0];
     wire port_write=ready && writing && !address[2];
     wire low=port_write && lanes[0];
-    wire issue=low && enable==write_data[6] && state==IDLE;
+    wire issue=low && !pending_cmd && enable==write_data[6] && state==IDLE;
     wire self_test=issue && write_data[3:0]==3;
     wire clear=reset || (low && write_data[5]) || self_test;
     wire start=issue && write_data[3:0]==4 && !running;
     wire stop=issue && write_data[3:0]==15;
-    wire available=running && !suspended && !ring_fault && !stopping && !stop && state==IDLE &&
+    wire available=running && !pending_cmd && !suspended && !ring_fault && !stopping && !stop && state==IDLE &&
               !(issue && write_data[3:0]==2);
     assign net_enabled=running && !mode[2] && !suspended && !clear;
     wire poll=available && (queued || (issue && write_data[3:0]==8));
@@ -92,7 +92,7 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
         .payload(ring_payload),.dma_done(dma_done),.dma_fault(dma_fault),.dma_read(dma_read));
     always @(posedge clk) begin
         if(clear) begin
-            group_count<=0; bank<=0; multicast<=0; port_status<=0; clear_status<=0; suspended<=0;
+            pending_cmd<=0; group_count<=0; bank<=0; multicast<=0; port_status<=0; clear_status<=0; suspended<=0;
             running<=0; txi<=0; rxi<=0; rcbi<=0; seri<=0; queued<=0; stopping<=0;
             enable<=0; command<=0; pcbb<=0; active<=0;
             error<=0; timeout<=0; done<=1;
@@ -122,13 +122,18 @@ module ka750_deuna #(parameter [47:0] STATION=48'h015007005602, parameter intege
             if(poll && !ring_busy) queued<=0;
             if(stopping && !ring_busy) begin running<=0; stopping<=0; done<=1; end
             if(low) enable<=write_data[6];
+            // Table 4-34 allows port functions while RUNNING. A
+            // descriptor fetch owns DMA until the ring engine idles.
+            if(pending_cmd && !ring_busy) begin
+                pending_cmd<=0; offset<=0; state<=FETCH;
+            end
             // Section 4.3.1 example 4-1. Changing INTE inhibits command issue.
             if(issue) begin
                 command<=write_data[3:0];
                 case(write_data[3:0])
                     0: ; // NO-OP does not set DNI
                     1: begin active<={pcbb[17:1],1'b0}; done<=1; end
-                    2: if(ring_busy) begin error<=1; timeout<=0; end
+                    2: if(ring_busy) pending_cmd<=1;
                        else begin offset<=0; state<=FETCH; end
                     4: begin running<=1; done<=1; end
                     8: begin

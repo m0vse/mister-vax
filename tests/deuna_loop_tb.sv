@@ -19,6 +19,12 @@ module deuna_loop_tb;
     wire net_enabled, in_ready, out_valid, out_last;
     wire [7:0] out_data;
     ka750_deuna #(.STATION(48'h665544332202)) dut(.*);
+    integer rx_polls=0, rx_words=0;
+    always @(posedge clk) if(dma_done && !dma_write) begin
+        if(dma_address=='h204 || dma_address=='h210) rx_polls<=rx_polls+1;
+        if(dma_address=='h200 || dma_address=='h202 || dma_address=='h20c || dma_address=='h20e)
+            rx_words<=rx_words+1;
+    end
     reg stalled=0;
     reg [34:0] held;
     always @(posedge clk) begin
@@ -66,17 +72,20 @@ module deuna_loop_tb;
         mem[64]='h100; mem[65]='h0500; mem[66]=1;
         mem[67]='h200; mem[68]='h0600; mem[69]=2;
         execute('o11);
+        mem[258]=0; mem[264]=0;
         mem[1]='h1004; execute('o15);
         csr('hfc44);
         if(read_data[19:16]!==3) $fatal(1,"START");
         mem[0]='o11; csr('hfc42); while(!irq) tick();
         if(!read_data[14]) $fatal(1,"format accepted while running");
+        if(rx_polls!=1 || rx_words!=0 || read_data[10]) $fatal(1,"empty START poll");
         for(integer i=0;i<64;i++)
             mem['h8200+((i+1)>>1)][8*((i+1)%2)+:8]=i;
         mem['h8200]='h02aa; mem['h8201]='h3322; mem['h8202]='h5544; mem['h8203]='h0066;
         mem[256]=128; mem[257]='h600; mem[258]='h8000;
         mem[262]=128; mem[263]='h700; mem[264]='h8000;
         send(14,'h3800);
+        if(rx_polls!=3 || rx_words!=4) $fatal(1,"PDMD and post-receive acquisition");
         if(mem[130]!=='h2301 || mem[131]!==0 || mem[258]!=='h300 || mem[259]!==64)
             $fatal(1,"bad descriptor %h %h %h %h",mem[130],mem[131],mem[258],mem[259]);
         for(integer i=0;i<6;i++)
@@ -160,8 +169,13 @@ module deuna_loop_tb;
         mem[1]='h800; mem[2]=0; mem[3]=32; execute('o12);
         if(mem[1030]!==1 || mem[1031]!==1 || mem[1026]!==0) $fatal(1,"CRC statistics");
         // With half duplex selected, only an external frame should reach RX.
-        csr('hfc4f); mem[1]='h1001; execute('o15); csr('hfc44);
-        link_up=1; mem[258]='h8000; mem[264]='h8000;
+        csr('hfc4f); mem[1]='h1001; execute('o15);
+        mem[258]='h8000; mem[264]='h8000;
+        csr('hfc44);
+        // GETCMD during START acquisition must wait for the port DMA.
+        execute('o14);
+        if(mem[1]!=='h1001) $fatal(1,"lost concurrent read mode");
+        link_up=1;
         fork
             send(14,'h1800);
             begin
@@ -203,6 +217,7 @@ module deuna_loop_tb;
             $fatal(1,"incoming multicast touched TX ring");
         if(!read_data[13] || mem[258]!=='h300 || mem[259]!==64 || mem[768]!=='h2213)
             $fatal(1,"multicast receive DMA");
+        $display("PASS DEUNA START, conditional PDMD, next RX acquisition and concurrent GETCMD");
         $display("PASS DEUNA external TX/RX, stalls, frame bounds, filtering and CRC");
         $display("PASS DEUNA multicast, status, counters, timeout recovery, supplied CRC");
         $display("PASS DEUNA loopback, odd DMA, padding, FCS, chaining, ring wrap, RCBI, short buffers");

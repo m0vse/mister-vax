@@ -29,7 +29,12 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
 );
     localparam IDLE=0, FLAGS=1, LENGTH=2, BASE=3, COPY=4, PAD=5, FCS=6,
                READ_LO=7, READ_HI=8, MERGE=9, DEPOSIT=10, STATUS=11, RELEASE=12, LOOK=13, PASS=14, FILTER=15,
-               INGRESS=16, DROP=17, PREFETCH=18, STREAM=19;
+               INGRESS=16, DROP=17, PREFETCH=18, STREAM=19,
+               RX_FLAGS=20, RX_LEN=21, RX_ADDR=22, RX_USE=23, RX_BASE=24;
+    // EK-DEUNA-UG-001 4.9.4.1/2. Keep the acquired descriptor
+    // independent of the transmit engine's working registers.
+    reg acquired, resume_tx;
+    reg [15:0] saved_flags, saved_len, saved_addr;
     reg [4:0] state;
     reg external_rx;
     assign in_ready=!reset && link_up && (state==INGRESS || state==DROP);
@@ -52,6 +57,7 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     wire [17:0] next_tx=tx_wrap ? rings[17:0] : tx_desc+{9'd0,rings[31:24],1'b0};
     wire [17:0] next_rx=rx_wrap ? rings[65:48] : rx_desc+{9'd0,rings[79:72],1'b0};
     wire [17:0] following=rx ? next_rx : next_tx;
+    wire [15:0] base_word=state==RX_BASE ? saved_addr : dma_read;
     wire [16:0] extent={1'b0,capacity}+{5'd0,pos};
     wire [7:0] octet=ptr[0] ? dma_read[15:8] : dma_read[7:0];
     wire [7:0] data_byte=state==PAD ? 8'd0 :
@@ -84,6 +90,9 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     always @* begin
         request=1; writing=0; address=desc; payload=0;
         case(state)
+            RX_FLAGS: address=rx_desc+18'd4;
+            RX_LEN: address=rx_desc;
+            RX_ADDR: address=rx_desc+18'd2;
             FLAGS: address=desc+18'd4;
             LENGTH: address=desc;
             BASE: address=desc+18'd2;
@@ -109,7 +118,8 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
     always @(posedge clk) begin
         events<=0; txi<=0; rxi<=0; rcbi<=0; fault<=0;
         if(reset || start) begin
-            external_rx<=0; state<=IDLE; tx_desc<=rings[17:0]; rx_desc<=rings[65:48];
+            acquired<=0; resume_tx<=0;
+            external_rx<=0; state<=reset ? IDLE : RX_FLAGS; tx_desc<=rings[17:0]; rx_desc<=rings[65:48];
             tx_index<=0; rx_index<=0; chained<=0; unavailable<=0; rx<=0;
         end else if(request && dma_fault) begin
             if(state==COPY || state==MERGE || state==DEPOSIT) begin
@@ -122,7 +132,10 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
             case(state)
                 IDLE: begin
                     chained<=0; rx<=0; external_rx<=0;
-                    if(poll) begin state<=FLAGS; unavailable<=0; end
+                    if(poll) begin
+                        state<=acquired ? FLAGS : RX_FLAGS;
+                        resume_tx<=1; unavailable<=0;
+                    end
                     else if(listen && link_up && in_valid) begin
                         external_rx<=1; state<=INGRESS; pos<=0; crc<=32'hffffffff;
                     end
@@ -148,6 +161,23 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                         else begin pos<=pos+1'b1; state<=PREFETCH; end
                     end
                 end
+                // A failed speculative poll is silent. Only loss of
+                // an actual frame can set RCBI (table 4-6).
+                RX_FLAGS: begin
+                    if(dma_read[15]) begin saved_flags<=dma_read; state<=RX_LEN; end
+                    else state<=resume_tx && !stop ? FLAGS : IDLE;
+                end
+                RX_LEN: begin saved_len<=dma_read; state<=RX_ADDR; end
+                RX_ADDR: begin
+                    acquired<=1; saved_addr<=dma_read;
+                    state<=resume_tx && !stop ? FLAGS : IDLE;
+                end
+                RX_USE: begin
+                    if(acquired) begin
+                        flags<=saved_flags; capacity<=saved_len; acquired<=0;
+                        failed<=0; status<=0; pos<=0; state<=RX_BASE;
+                    end else state<=FLAGS;
+                end
                 FLAGS: begin
                     if(!dma_read[15]) begin
                         if(rx) begin
@@ -160,9 +190,9 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                     end
                 end
                 LENGTH: begin capacity<=dma_read; state<=BASE; end
-                BASE: begin
-                    ptr<={flags[1:0],dma_read};
-                    if(|flags[7:2] || (rx ? (capacity[0] || dma_read[0] || capacity==0) :
+                BASE,RX_BASE: begin
+                    ptr<={flags[1:0],base_word};
+                    if(|flags[7:2] || (rx ? (capacity[0] || base_word[0] || capacity==0) :
                        (flags[9]==chained || capacity==0 || extent>(mode[3] ? 1518 : 1514) ||
                         (flags[8] && extent<(mode[3] ? 64 : mode[12] ? 14 : 60))))) begin
                         events<=rx ? 8'h82 : 8'h81;
@@ -200,7 +230,7 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                 FILTER: begin
                     if(filter_done) begin
                         if(external_rx) begin
-                            rx<=1; state<=admit && !stop ? FLAGS : IDLE;
+                            rx<=1; state<=admit && !stop ? RX_USE : IDLE;
                         end else if(!mode[2]) begin pos<=0; state<=PREFETCH; end
                         else state<=STATUS;
                     end
@@ -234,11 +264,16 @@ module ka750_deuna_rings #(parameter integer CLOCKS_PER_US=50)(
                     chained<=state==PASS;
                     state<=(stop || external_rx) && state==RELEASE ? IDLE : FLAGS;
                     if(rx) begin
-                        if(state==RELEASE) begin rxi<=1; rx<=0; end
+                        if(state==RELEASE) begin
+                            rxi<=1; rx<=0; resume_tx<=!external_rx;
+                            state<=stop ? IDLE : RX_FLAGS;
+                        end
                         rx_index<=rx_wrap ? 0 : rx_index+1'b1;
                         rx_desc<=next_rx;
                     end else begin
-                        rx<=state==RELEASE && !failed && admit && (mode[2] || !mode[0]);
+                        if(state==RELEASE && !stop && !failed && admit && (mode[2] || !mode[0])) begin
+                            rx<=1; state<=RX_USE;
+                        end
                         tx_index<=tx_wrap ? 0 : tx_index+1'b1;
                         tx_desc<=next_tx;
                     end
