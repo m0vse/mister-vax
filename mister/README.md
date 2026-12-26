@@ -237,8 +237,10 @@ The first boots DUA1, runs standalone BACKUP with verification and
 checks for completion and disk transfers. The second needs an RD54
 already restored from VMS2055.B. It boots DUA0, answers both date
 prompts, accepts the system volume label and checks for CD reads
-after selecting DUA1. A pass here covers the start of installation
-only. These optional runs require user-supplied media and are separate
+after selecting DUA1 and confirming the mount. Add `+vms552files` to
+the second command to select VMS library and optional files, decline
+DECwindows, confirm the choices and wait for both restores and the
+cluster question. Neither run configures a cluster or creates accounts. These optional runs require user-supplied media and are separate
 from the public synthetic CI tests.
 
 ### Panel settings

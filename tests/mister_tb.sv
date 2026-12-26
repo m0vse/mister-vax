@@ -414,7 +414,7 @@ module mister_tb;
     endtask
     // VMS2055 on read-only CD. Never write either host file.
     task automatic install_cd;
-        integer before_kit, before_verify;
+        integer before_kit, before_verify, before_writes;
         begin
             wait(recent[63:0]=="HH:MM)  ");
             repeat(30000) @(negedge clk);
@@ -444,8 +444,33 @@ module mister_tb;
                 repeat(30000) @(negedge clk);
                 before_kit=dut.hps_io.kit_reads;
                 command("DUA1:",1);
-                wait(dut.hps_io.kit_reads>before_kit);
-                $display("PASS BI55-2 installer selected DUA1 distribution CD");
+                wait(recent[159:0]=="y to be mounted? [N]");
+                repeat(30000) @(negedge clk);
+                command("YES",1);
+                wait(recent[159:0]=="library files? (Y/N)");
+                if(dut.hps_io.kit_reads<=before_kit) $fatal(1,"no CD access after mount");
+                $display("PASS BI55-2 installer mounted DUA1 distribution CD");
+                if($test$plusargs("vms552files")) begin
+                    repeat(30000) @(negedge clk);
+                    command("YES",1);
+                    wait(recent[159:0]=="ptional files? (Y/N)");
+                    repeat(30000) @(negedge clk);
+                    command("YES",1);
+                    wait(recent[159:0]=="ndows support? (Y/N)");
+                    repeat(30000) @(negedge clk);
+                    command("NO",1);
+                    wait(recent[159:0]==" this correct? (Y/N)");
+                    repeat(30000) @(negedge clk);
+                    before_writes=dut.hps_io.writes;
+                    before_kit=dut.hps_io.kit_reads;
+                    command("YES",1);
+                    wait(recent[159:0]=="library save set ...");
+                    wait(recent[159:0]=="ptional save set ...");
+                    wait(recent[159:0]=="luster member? (Y/N)");
+                    if(dut.hps_io.kit_reads<=before_kit || dut.hps_io.writes<=before_writes)
+                        $fatal(1,"missing VMS saveset transfers");
+                    $display("PASS VMS library and optional files through cluster question");
+                end
             end
         end
     endtask
@@ -491,6 +516,8 @@ module mister_tb;
     endtask
     initial begin
         @(negedge clk);
+        if($test$plusargs("vms552files") && (!dut.hps_io.cdkit || dut.hps_io.bootcd))
+            $fatal(1,"vms552files requires a restored +cdkit DUA0 boot");
         if(dut.hps_io.bootcd && !dut.hps_io.cdkit) $fatal(1,"bootcd needs cdkit");
         if(dut.hps_io.cdkit && (!installing || !direct || restore || dut.hps_io.iso))
             $fatal(1,"cdkit needs +direct +kit and excludes +iso and +restore");
