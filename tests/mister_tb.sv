@@ -213,13 +213,14 @@ module mister_tb;
     always #1 clk=~clk;
     longint cycle=0;
 `ifdef KA750_RDM
+    wire surveying=$test$plusargs("dpm_survey");
     integer wh_reads=0;
-    bit clock_span_seen=0;
+    bit clock_span_seen=0,initial_checks_done=0;
     integer patch_writes=0;
     bit pattern_written=0,pattern_read=0;
     always @(posedge clk) if($test$plusargs("eckaa")) begin
         if(recent[143:0]=="01,02,03,04,05,06,") clock_span_seen<=1;
-        if(dut.machine.pcs.store && dut.machine.pcs.select_flag) begin
+        if(!initial_checks_done && dut.machine.pcs.store && dut.machine.pcs.select_flag) begin
             if(dut.machine.pcs.address!==32'hf00000+patch_writes*4 ||
                !dut.machine.pcs.write_data[0]) $fatal(1,"PCS flag %d",patch_writes);
             patch_writes<=patch_writes+1;
@@ -229,9 +230,9 @@ module mister_tb;
         if(pattern_written && dut.machine.execute && dut.machine.micro_commit &&
            dut.machine.wbus=='haaaaa && dut.machine.diagnostic_word[68:64]=='h12)
             pattern_read<=1;
-        if(recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" || recent[31:0]=="STOP")
+        if(!surveying && (recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" || recent[31:0]=="STOP"))
             $fatal(1,"ECKAA reported a failure");
-        if(dut.machine.rdm.rd && dut.machine.rdm.addr[15:2]==14'h3e0c) begin
+        if(!initial_checks_done && dut.machine.rdm.rd && dut.machine.rdm.addr[15:2]==14'h3e0c) begin
             if(dut.machine.rdm.addr[1:0]!==wh_reads[1:0]) $fatal(1,"WH byte order");
             wh_reads<=wh_reads+1;
         end
@@ -406,7 +407,7 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>($test$plusargs("eckaa") ? 250000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>($test$plusargs("dpm_survey") ? 64'd12000000000 : $test$plusargs("eckaa") ? 64'd400000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -500,6 +501,43 @@ module mister_tb;
             while(n<start+line.len()+extra) @(negedge clk);
         end
     endtask
+`ifdef KA750_RDM
+    // Keep one live monitor session. A failure in a group must not hide
+    // failures in other groups, or be counted as a completed range.
+    integer failed_groups=0,skipped_groups=0;
+    task automatic dpm_range(input byte unsigned first,last);
+        integer expected_number;
+        bit failed,skipped;
+        string marker,line;
+        begin
+            expected_number=first;failed=0;skipped=0;
+            marker=$sformatf("%02x,",first);marker=marker.toupper();
+            line=$sformatf("DI TE:%02x %02x",first,last);
+            command(line.toupper(),1);
+            while(recent[31:0]!="MIC>") begin
+                @(negedge clk);
+                if(dut.terminal.valid) begin
+                    if({recent[15:0],dut.terminal.raw}=={marker[0],marker[1],marker[2]}) begin
+                        expected_number++;
+                        marker=$sformatf("%02x,",expected_number);marker=marker.toupper();
+                    end
+                    if(recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" ||
+                       recent[31:0]=="STOP" || recent[63:0]=="?INVALID") failed=1;
+                    if(recent[55:0]=="SKIPPED") skipped=1;
+                end
+            end
+            if(failed || expected_number!=last+1) begin
+                failed_groups++;
+                $display(" DPM %02X-%02X FAILED or incomplete, last marker %02X",first,last,expected_number-1);
+            end else if(skipped) begin
+                skipped_groups++;
+                $display(" DPM %02X-%02X contains skips",first,last);
+            end else $display(" DPM %02X-%02X complete",first,last);
+            $fflush();
+            repeat(50000) @(negedge clk);
+        end
+    endtask
+`endif
     // Exercise the same DEPOSIT / START / EXAMINE path as the board.
     // No direct RAM initialization. Each iteration stores one value
     // through R2 and immediately reads it back for the running XOR.
@@ -1042,11 +1080,22 @@ module mister_tb;
                     wait(recent[31:0]=="MIC>");
                     repeat(50000) @(negedge clk);
                     if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
-                    command("DI TE:1 6",1);
-                    wait(recent[31:0]=="MIC>");
+                    dpm_range('h01,'h0d);
                     if(!pattern_read || patch_writes!=8192) $fatal(1,"PCS sweep %d",patch_writes);
                     if(!clock_span_seen || wh_reads<24) $fatal(1,"ECKAA WH reads %d",wh_reads);
-                    $display("PASS original ECKAA DPM PCS, address, WBUS, clock and parity tests on current KA750");
+                    initial_checks_done=1;
+                    if(surveying) begin
+                        // Preserve stateful transitions, especially 1F to 20.
+                        dpm_range('h0e,'h14); dpm_range('h15,'h1e);
+                        dpm_range('h1f,'h20); dpm_range('h21,'h30);
+                        dpm_range('h31,'h50); dpm_range('h51,'h68);
+                        dpm_range('h69,'h70); dpm_range('h71,'h8e);
+                        dpm_range('h8f,'h98); dpm_range('h99,'haa);
+                        dpm_range('hab,'hce); dpm_range('hcf,'hdd);
+                        dpm_range('hde,'he8);
+                    end
+                    if(failed_groups) $fatal(1,"DPM groups failed %d, skipped %d",failed_groups,skipped_groups);
+                    if(!skipped_groups) $display("PASS requested DPM ranges on current KA750");
                     break;
                 end
                 command("SH/V",1);

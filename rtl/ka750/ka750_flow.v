@@ -95,6 +95,9 @@ module ka750_flow #(
                     (word[57:49]==9'h108 || word[57:48]==10'h230 || word[57:48]==10'h232);
     // FLOAT.MIC pp.306,309,329. R[ZERO] overrides the scratchpad
     // read for carry and borrow generation as well as for the sum.
+    // RBUS source selection also feeds the ALK Q input (ECKAB 00C).
+    wire [31:0] q_r = word[39:34]==6'h35 ? long_literal :
+                      word[39:34]==6'h36 ? 0 : rbus;
     wire [31:0] alu_r = word[39:34]==6'h36 ? 0 : rbus;
     wire [31:0] high_result = word[53] ? alu_r - d - {31'b0,alkc} :
                                          alu_r + d + {31'b0,alkc};
@@ -400,10 +403,17 @@ module ka750_flow #(
                                      {rem2[30:0],q[top_bit-1'b1]};
                     q <= top_bit==7 ? {24'b0,div_shift[7:0]} :
                          top_bit==15 ? {16'b0,div_shift[15:0]} : div_shift;
-                end else if (word[77:76]==0 && word[57:48]==10'h157) begin
-                    d <= wbus;
-                    q <= word[41:40]==0 ? {{24{mbus[7]}},mbus[7:0]} :
-                         word[41:40]==1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
+                end else if (word[77:76]==0 && word[57:56]!=3 &&
+                             word[55:53]==3'b010 && word[51:48]==4'h7) begin
+                    // ECKAB 009. Write the resolved R source (including
+                    // LONLIT) to D while Q samples M, extended M or old D.
+                    if(word[52]) d<=wbus;
+                    case(word[57:56])
+                        1: q<=word[41:40]==0 ? {{24{mbus[7]}},mbus[7:0]} :
+                              word[41:40]==1 ? {{16{mbus[15]}},mbus[15:0]} : mbus;
+                        2: q<=d;
+                        default: q<=mbus;
+                    endcase
                 end else if (fast && !arithmetic_loop) begin
                     d <= 0;
                     mul_size <= word[75:73]==3'b101 ? word[72:71] : word[41:40];
@@ -418,20 +428,18 @@ module ka750_flow #(
                     // limit fractions together before unsigned comparison.
                     if (word[77:76]==0 && word[57:48]==10'h3d7) begin
                         d <= wbus;
-                        q <= rbus;
+                        q <= q_r;
                     end
                     // EDIV reads the low dividend from TEMP1 while
                     // zeroing TEMP0. On exceptions recover it and clear D.
                     else if (word[77:76]==0 && word[57:48]==10'h05c)
                         q <= {q[30:0],mbus[31]};
-                    else if (word[77:76]==0 && word[57:48]==10'h3c7)
-                        q <= rbus;
-                    else if (word[77:76]==0 && word[57:48]==10'h057) begin
-                        // Q_M D_R. Integer DIV selects R[ZERO], DIVF
-                        // loads the unpacked dividend (FLOAT.MIC p.316).
+                    else if (word[77:76]==0 && word[57:48]==10'h0d7) begin
+                        d <= q;
                         q <= mbus;
-                        d <= word[39:34]==6'h36 ? 0 : rbus;
                     end
+                    else if (word[77:76]==0 && word[57:48]==10'h3c7)
+                        q <= q_r;
                     // CMT098 p.513, Q_SEXT.M with an independent
                     // literal on WBUS for the step counter.
                     else if (word[77:76] == 0 && word[57:48] == 10'h1c7 && word[41:40]==2)

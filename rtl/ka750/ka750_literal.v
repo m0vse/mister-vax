@@ -187,8 +187,6 @@ module ka750_literal(
             driven = 1; wbus = -q;
         end else if (format_code==0 && word[57:48]==10'h26a) begin
             driven = 1; wbus = d;
-        end else if (format_code==0 && word[57:48]==10'h057) begin
-            driven = 1; wbus = 0;
         end else if (format_code==0 && word[57:48]==10'h230) begin
             // VF.VSUB.REG5 (p.445) loads PL with zero minus D.
             driven = 1; wbus = rbus - d - carry_in;
@@ -220,7 +218,10 @@ module ka750_literal(
             driven = 1; wbus = rbus & ~q;
         end else if (format_code == 0 && word[57:48] == 10'h39c) begin
             driven = 1; wbus = rq_sum << 1;
-        end else if (format_code == 0 && (word[57:48] == 10'h047 || word[57:48] == 10'h157)) begin
+        // ECKAB listing 1499-1513. Q source and D load are independent
+        // of the R path selected by WX_R and WX_D_R.
+        end else if (format_code==0 && word[57:56]!=3 &&
+                     word[55:53]==3'b010 && word[51:48]==4'h7) begin
             driven = 1; wbus = rbus;
         end else if ((format_code == 0 && word[57:48] == 10'h0c7) ||
                      (format_code <= 1 && (word[57:48] == 10'h2c7 || word[57:48] == 10'h2d7))) begin

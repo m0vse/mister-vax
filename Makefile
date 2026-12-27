@@ -182,6 +182,8 @@ endif
 	python3 tools/cmt098.py --board tests/cache_check.rows > build/cache_check.hex
 	iverilog -g2012 -s cache_check_tb -o build/cache_check rtl/ka750/*.v tests/cache_check_tb.sv
 	vvp build/cache_check +branch=$$(awk '/^@0F59 / {print $$2}' build/cache_check.hex)
+	iverilog -g2012 -s alk_tb -o build/alk rtl/ka750/*.v tests/alk_tb.sv
+	vvp build/alk
 	iverilog -g2012 -s flags_tb -o build/flags rtl/ka750/*.v tests/flags_tb.sv
 	vvp build/flags
 	iverilog -g2012 -s tu58_tb -o build/tu58 rtl/ka750/ka750_tu58.v tests/tu58_tb.sv
@@ -353,6 +355,6 @@ rdm-test:
 	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v; \
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
 	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAA_TAPE)" ]; then \
-	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa "+tape=$$tape"); \
+	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa $(if $(filter 1,$(DPM_SURVEY)),+dpm_survey) "+tape=$$tape"); \
 	    fi; \
 	done
