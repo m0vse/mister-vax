@@ -1,7 +1,6 @@
 # Experimental MiSTer target
 
-This target runs the independent KA750 CPU. Keep a known working core
-for RDM diagnostics. This target starts with the HALT action, 2 MiB
+The independent KA750 CPU starts with the HALT action, 2 MiB
 of RAM and a 20 MHz system clock. The 1024×768 display mirrors the
 CPU UART. Its 60 MHz pixel clock is exactly three times the system
 clock. A 1248 × 802 total raster gives 59.95 Hz with custom blanking.
@@ -74,8 +73,8 @@ listed in `mister/rdm_inputs.py`. The local copies are verified by SHA-256.
 For the private board regression run `make rdm-test RDM_BOARD=build/...`
 with the directory produced by `mister/prepare.sh`. The test uses a real
 serial frame and PS/2 key events, and checks R0 across both transitions.
-The local console and tape port are wired. The maintenance bus is incomplete,
-so use the separate reference build for ECKAA diagnostics. Remote modem
+The local console and tape port are wired. The current maintenance bus
+cannot run ECKAA DPM or MIC diagnostics. Remote modem
 operation is unavailable.
 
 ## Display previews
@@ -985,11 +984,23 @@ The ring test also checks a 64 KiB address crossing, invalid lengths,
 an interrupted write, and reset. Guest UCX startup and a successful
 ping still require a separate hardware test.
 
+### Current CPU diagnostics over SSH
+
+Shut VMS down and disconnect any serial client before reloading the FPGA.
+Run `sh /media/fat/Scripts/ka750-diag.sh 6` for the diagnostic supervisor
+or use `7` for EVKAA. Both load the current VAX750 with no disks. Press
+Return if needed, then enter `B DDA0` at `>>>`. Tape 6 should reach `DS>`.
+On tape 7 press Return when prompted and check the pass counter.
+
 ### Archived RDM diagnostics over SSH
+
+Plain tape numbers 1 and 2 fail before reload. Only an explicit
+`--reference` selects the archived implementation. Its results cannot
+validate the current CPU or FP750.
 
 This command **reloads the FPGA**. Shut down VMS first, then close the serial
 console with Ctrl-A Ctrl-X. From an interactive MiSTer shell run
-`sh /media/fat/Scripts/ka750-diag.sh 1` for the DPM tape or use `2` for
+`sh /media/fat/Scripts/ka750-diag.sh --reference 1` for the DPM tape or use `2` for
 the MIC tape. This checks the older reference implementation only.
 
 Install ka750-diag.sh and ka750-paste.py alongside the older vax750-ssh.sh.
