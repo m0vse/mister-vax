@@ -22,6 +22,23 @@ module operand_tb;
                 $fatal(1,"latched specifier %h",spec);
         end
     endtask
+    localparam [3071:0] expected_sizes={
+        192'h000000fffaaa00200000610400600200200200a00a02a00a,
+        192'h082082082082082082002002002002002002002002002002,
+        192'h00200a00200200a00a00a00a00200200200200a00a00a00a,
+        192'h02a00a02a00a02a00a02a00a02a00a02a00a02a00a02a00a,
+        192'h001001001001001001001001001001001001005005005005,
+        192'h015005015005015005015005015005015005015005015005,
+        192'h000008000028004008004008000000000000000000000000,
+        192'h000000000000000000000000000000000000000000000000,
+        192'h00300b00f0030ae0ea03c02800000b0073b300300f00f00f,
+        192'h03f00e00d00c00b00b00700303f00f03f00f03f00f03f00f,
+        192'h00b00b00c00c00000000000500000e0062a200200a00a00a,
+        192'h02a00a00900800a00a00600202a00a02a00a02a00a02a00a,
+        192'h001009015009004004011001011021001001001009001001,
+        192'h101101041041001001001001111041111041111011111011,
+        192'h000000000000000000000000000000000000000000000000,
+        192'h008000004004018aaa0110110000000020000000000009e4};
     task widths(input [7:0] op, input [11:0] expected);
         integer k;
         begin
@@ -49,8 +66,11 @@ module operand_tb;
         mode('h4f,12); mode('h43,13);
         disable_osr=1; but_code=4; stream='h5000; tick();
         if(osr!==8'h43 || ir!==0 || count!==0) $fatal(1,"OSR inhibit");
-        disable_osr=0; but_code=5; stream='h50ff; tick();
-        if (size_known !== 0) $fatal(1,"unimplemented opcode reported valid");
+        disable_osr=0;
+        // ECKAB 083-08E, grouped as OS6 through OS1 per opcode.
+        // 084-08E list OS1 for the group, then OS2-6 per opcode.
+        for (integer op=0;op<256;op=op+1)
+            widths(op[7:0],expected_sizes[op*12+:12]);
         $display("PASS native operand sizes, all 14 address offsets and stalled loads");
         $finish;
     end

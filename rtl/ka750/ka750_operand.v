@@ -37,10 +37,10 @@ module ka750_operand(
     wire [2:0] index = first ? 0 : count + 3'd1;
     wire [1:0] width_code = opcode[6:5];
     reg [11:0] sizes;
-    reg known;
+    // DPM19 E7 has a row even for reserved instructions. A size
+    // output does not imply that IRD will accept the opcode.
     always @* begin
         sizes = 0;
-        known = 1;
         if (opcode[7] && width_code != 3 && opcode[4:0] <= 5'h0e) begin
             // Two- and three-operand arithmetic, logical and MNEG.
             sizes[3:0] = {width_code,width_code};
@@ -81,8 +81,10 @@ module ka750_operand(
             8'h7c,8'h7f: sizes[1:0] = Q;
             8'h48,8'h49,8'h4a,8'h4b,8'h68,8'h69,8'h6a,8'h6b:
                 sizes[3:0] = {opcode[1] ? L : opcode[1:0],opcode[5] ? Q : L};
-            8'h4f,8'h40,8'h41,8'h42,8'h43,8'h44,8'h45,8'h46,8'h47: sizes[5:0] = {L,L,L};
-            8'h60,8'h61,8'h62,8'h63,8'h64,8'h65,8'h66,8'h67,8'h6f: sizes[5:0] = {Q,Q,Q};
+            8'h40,8'h42,8'h44,8'h46: sizes[3:0] = {L,L};
+            8'h4f,8'h41,8'h43,8'h45,8'h47: sizes[5:0] = {L,L,L};
+            8'h60,8'h62,8'h64,8'h66: sizes[3:0] = {Q,Q};
+            8'h61,8'h63,8'h65,8'h67,8'h6f: sizes[5:0] = {Q,Q,Q};
             8'h55: sizes[5:0]={B,W,L};
             8'h75: sizes[5:0]={B,W,Q};
             8'h54: sizes[9:0]={L,L,L,B,L};
@@ -105,9 +107,10 @@ module ka750_operand(
             8'h9f: sizes[1:0] = B;
             8'hf0: sizes[7:0] = {B,B,L,L};
             8'hea,8'heb,8'hec,8'hed,8'hee,8'hef: sizes[7:0] = {L,B,B,L};
-            8'h9d: sizes[7:0]={W,B,B,B};
-            8'h3d: sizes[7:0]={W,W,W,W};
-            8'hf1: sizes[7:0]={W,L,L,L};
+            // ACB displacement is read with explicit D-Type.
+            8'h9d: sizes[5:0]={B,B,B};
+            8'h3d: sizes[5:0]={W,W,W};
+            8'hf1: sizes[5:0]={L,L,L};
             8'hf2,8'hf3: sizes[5:0]={B,L,L};
             8'h5c,8'h5d: sizes[3:0]={Q,B};
             8'h5e,8'h5f: sizes[3:0]={L,Q};
@@ -117,7 +120,10 @@ module ka750_operand(
             8'he0,8'he1,8'he2,8'he3,8'he4,8'he5,8'he6,8'he7: sizes[3:0] = {B,L};
             8'hdb,8'hda,8'hd8,8'hd9,8'hde: sizes[3:0] = {L,L};
             8'he8,8'he9,8'hdd,8'hdf,8'hf4,8'hf5: sizes[1:0] = L;
-            default: known = 0;
+            8'h05: sizes[1:0]=L;
+            8'hfc: sizes={6{L}};
+            8'hfd: sizes={6{Q}};
+            default: sizes=0;
         endcase
     end
 
@@ -133,7 +139,7 @@ module ka750_operand(
             if ((first && !disable_osr) || load) osr <= specifier;
             if (first || increment) begin
                 count <= index;
-                size_known <= known && index < 6;
+                size_known <= index < 6;
                 size <= index < 6 ? sizes[{index,1'b0} +: 2] : 0;
             end
         end
