@@ -1,11 +1,13 @@
 // ECKAB1.MAR lines 1490-1513, plus distinct M and D to check Q.
 module alk_tb;
     reg clk=0,reset=1;
+    reg external_drive=0;
+    reg [5:0] external_low=0;
     reg [79:0] word=0;
     wire [31:0] wbus,d,q;
     wire driven;
     reg [31:0] m=32'h11223380,r=32'h12345678;
-    ka750_flow dut(.clk(clk),.reset(reset),.execute(1'b1),.word(word),
+    ka750_flow dut(.resolved_wbus(external_drive ? {26'b0,external_low} : wbus),.clk(clk),.reset(reset),.execute(1'b1),.word(word),
         .fpa_present(1'b0),.pc_after_stream(0),.mbus(m),.rbus(r),
         .console_data(0),.memscr(0),.status_data(0),.tu58_data(0),
         .but_code(6'b0),.wbus(wbus),.d(d),.q(q),.driven(driven));
@@ -70,7 +72,36 @@ module alk_tb;
         word[63:48]=16'h622a;#1;
         if(wbus!==32'hc0000000) $fatal(1,"ALUSHF WBUS30 %h",wbus);
         r=32'hffffffff;word[63:48]=16'h5a7e;tick();
-        if(dut.alus[0]!==1) $fatal(1,"ALUCI before ALUS0");
+        if(dut.alu_so!==1) $fatal(1,"ALUCI before ALUS0");
+        // A shift captures ASIO even if D and Q are not written.
+        m=0;word[63:48]=16'h0057;tick();word[63:48]=16'h5998; m=1; #1;
+        if(!driven || dut.serial_out!==0) $fatal(1,"XM.Q shift out");
+        // MP01024 DPM10, ECKAB 31 vector 6. Carry and sign differ.
+        reset=1;tick();reset=0;
+        word[63:48]=16'h0057; m=64; r=32'hc0000000; tick();
+        word[63:48]=16'h027e; tick();
+        word[63:48]=16'hee7f; r=0; tick();
+        if(q!==32'h102 || d!==1) $fatal(1,"DIVDA D=%h Q=%h",d,q);
+        // SRK must sample WD even while its own output is disabled.
+        external_drive=1; external_low=6'h27;
+        word[63:48]=16'hbf64;tick();
+        external_low=2;word[63:48]=16'hff64;tick();
+        external_drive=0;word[63:48]=16'hb347;#1;
+        if(wbus!==32'h37) $fatal(1,"PL43 preserves PL5 and PL2:0 %h",wbus);
+        word[77:76]=1;word[63:48]=16'he747;#1;
+        if(wbus!==32'hffffffff) $fatal(1,"MINUS1 %h",wbus);
+        // ECKAB 05F and 062. Exercise all eight FPLIT input lanes
+        // and distinguish the two four-digit halves of CVTNP.
+        word=80'h08007b4703d804701803; m=32'haaaaaaaa; #1;
+        if(wbus!==32'h4aa0) $fatal(1,"FPLIT %h",wbus);
+        m=32'h55555555; #1;
+        if(wbus!==32'h4550) $fatal(1,"FPLIT %h",wbus);
+        word[63:48]=16'h7f47;word[39:34]=1; m=0; r='1; #1;
+        if(wbus!==32'hffff0000) $fatal(1,"CVTNP %h",wbus);
+        // ALUSHF/ONE clocks one bit on setup, then two on MULFAST.
+        reset=1;tick();reset=0;word[41:40]=0;word[63:48]=16'h1279;
+        tick();tick();
+        if(q!==32'he0) $fatal(1,"QSIO7 %h",q);
         $display("PASS ECKAB 009, 00C and 00D ALPCTL R, D and Q paths");
     end
 endmodule

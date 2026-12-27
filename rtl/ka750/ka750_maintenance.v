@@ -7,7 +7,7 @@ module ka750_maintenance(
     input wire [7:0] data,
     input wire [31:0] wbus,
     input wire [13:0] micro_address,
-    input wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,
+    input wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
@@ -73,14 +73,14 @@ module ka750_maintenance(
     wire m_clock=advance && phase;
     // KA750 TD 2.3, Fig. 2-30. MICRO ADDR INH releases both
     // address drivers so the RDM can drive the match register.
-    wire disable_hi_next=inhibit || dc_low;
+    wire disable_hi_next=inhibit || dc_low || probe_service;
     assign cs_bus=inhibit ? match : execute ? cpu_next : micro_address;
     // MP01024 DPM21 E50/E58. The parallel load can come from
     // RDCTRL or the active-low control file strobe. Sample the latter
     // before the diagnostic word changes, retaining the snapshot while
     // the monitor shifts it out. Unwired probe positions remain zero.
     wire [39:0] probes={!dc_low,1'b0,probe_dsize,2'b0,probe_isize_l,
-                        probe_cm,probe_ld_osr_l,1'b0,disable_hi_next,1'b0,probe_ird1,1'b0,probe_fetch,7'b0,probe_xb,16'b0};
+                        probe_cm,probe_ld_osr_l,1'b0,disable_hi_next,1'b0,probe_ird1,!probe_service,probe_fetch,7'b0,probe_xb,8'b0,!probe_halt,7'b0};
     always @(posedge clk) begin
         if(reset) begin
             inhibit<=0;

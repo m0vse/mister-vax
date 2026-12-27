@@ -8,7 +8,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
 `ifdef KA750_RDM
-    output wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,
+    output wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     output wire [1:0] probe_dsize,probe_isize_l,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
@@ -868,7 +868,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // INT asserts UVECT 0 with DO SRVC for a software request.
     // The higher-priority interval timer overflow trap uses 0014.
     wire console_irq;
-    wire int_check = active_cycle && but_service && !timer_service && !parity_error;
+    // DC617 Tables 5/6, MP01024 DPM14/17. Console halt follows
+    // timer service, but precedes interrupts. Trace is lowest priority.
+    wire service_window=active_cycle && but_service && !timer_service && !parity_error;
+    wire halt_vector=service_window && console_halt;
+    wire int_check=service_window && !console_halt;
     // KA750 TD pp.309,326,329 and IANDE.MIC pp.909,935.
     // TOK service and the maskable IPL 18 interrupt are separate.
     wire interval_vector = int_check && timer_irq && ipl < 5'h18;
@@ -877,7 +881,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire console_vector = int_check && !interval_vector && !ubi_vector && console_irq && ipl < 5'h14;
     wire software_vector = int_check && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
     wire int_vector = software_vector || console_vector || ubi_vector || interval_vector;
-    wire service_vector = timer_vector || int_vector;
+    wire trace_vector=int_check && !int_vector && trace_pending;
+    wire service_vector = timer_vector || halt_vector || int_vector || trace_vector;
+`ifdef KA750_RDM
+    assign probe_service=service_vector;
+    assign probe_halt=console_halt;
+`endif
     // Suppress the entire FPAWAIT cycle until the answer is stable,
     // including any WRITE.NOTREG or next-instruction fetch.
     wire fp_exception = fp_read && fp_valid &&
@@ -919,7 +928,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fp_d_fallback=fp_inspect && fp_d_op(ir) && !fp_d_first && address==14'h4f3;
     always @(posedge clk) begin
         if(reset || external_enable || service_vector || trap) but_service <= 0;
-        else if(advance) but_service <= commit && native && !defer_fetch;
+        else if(advance) but_service <= commit && decode_cycle && !defer_fetch;
     end
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
     // a translated data cycle. Keep sampling while the VA is held.
@@ -1746,7 +1755,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .external_address(ipr_fault ? ipr_vector : fp_redirect ? fp_vector : external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(defer_fetch ? 11'h722 : dispatch),
         .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
-        .vector_bits(interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : vector_bits),
+        .vector_bits(interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : halt_vector ? 4'h6 : trace_vector ? 4'h5 : vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
@@ -1765,7 +1774,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset || usec) timer_phase <= 0;
         else timer_phase <= timer_phase + 1'b1;
     wire [31:0] timer_data;
-    ka750_tok timer(.clk(clk), .reset(reset || processor_init), .usec(usec), .commit(commit),
+    ka750_tok timer(.clk(clk), .b_edge(advance), .reset(reset || processor_init), .usec(usec), .commit(commit),
         .wctrl(word[30:25]), .wbus(wbus), .data(timer_data), .drive(timer_drive),
         .service(timer_service), .interrupt_req(timer_irq));
     wire read_grant_ipl = word[30:25]==6'h33 && granting;
@@ -1782,6 +1791,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // A partial arithmetic bench does not represent an installed board.
     localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;
     ka750_flow flow(
+        .resolved_wbus(wbus),
         .fpa_present(FP_INSTALLED && fp_available),
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({compatibility_mode,trace_pending,2'b0,fpd,status_data[26:8],psw_controls,nzvc}),

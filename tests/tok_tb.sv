@@ -1,4 +1,5 @@
 module tok_tb;
+    reg b_edge=1;
     reg clk=0, reset=1, usec=0, commit=0;
     reg [5:0] wctrl=0;
     reg [31:0] wbus=0;
@@ -26,6 +27,12 @@ module tok_tb;
         tick(); reset=0;
         write('ha,'h1234fffe);
         wctrl='he; check('hfffe,0,0);
+        b_edge=0;
+        write('hb,'h00100000);
+        repeat(4) tick();
+        check('h0014fffe,1,0);
+        b_edge=1;
+        check('h0004fffe,1,0);
         write('hb,'h00110000); // transfer and run
         check('h0005fffe,1,0);
         write('hb,'h00050000); // acknowledge TR

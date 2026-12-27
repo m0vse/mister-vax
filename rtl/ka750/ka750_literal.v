@@ -10,6 +10,7 @@ module ka750_literal(
     output reg [31:0] long_literal,
     output reg [31:0] wbus,
     output wire [1:0] signed_sub_cc,
+    output wire serial_out, arithmetic_carry,
     output reg driven
 );
     wire [1:0] format_code = word[77:76];
@@ -51,10 +52,13 @@ module ka750_literal(
     always @* begin
         shifter = 0;
         shift_valid = 1;
-        if (format_code == 1 && rotate == 6'h2b)
+        // Table 2-55 MINUS1 ignores the literal field in either format.
+        if (format_code<=1 && rotate==6'h39) shifter=32'hffffffff;
+        else if (format_code == 1 && rotate == 6'h2b)
             shifter = {23'b0,immediate} << position;
-        else if (format_code==1 && rotate==6'h3b) shifter = {23'h7fffff,immediate};
+        else if (format_code==1 && (rotate==6'h3b || rotate==6'h3d || rotate==6'h3f)) shifter = {23'h7fffff,immediate};
         else if (short_lit) shifter = rotated;
+        else if (format_code==1 && rotate==6'h1c) shifter=32'd1 << word[41:40];
         else if (format_code != 0) shift_valid = 0;
         else case (rotate)
             6'h00: shifter = field_pair[{1'b0,position} +: 32] & extract_mask;
@@ -84,7 +88,9 @@ module ka750_literal(
             6'h0f: shifter = {28'b0,mbus[3:0]};
             // DEFIN.MIC GETEXP and FPLIT for F- and D-floating operands.
             6'h10: shifter = {24'b0,mbus[14:7]};
-            6'h1e: shifter = {16'b0,6'b010000,mbus[5:0],4'b0};
+            // TD Fig. 2-99 and ECKAB 7709-7714. SRM passes all
+            // eight lanes, including the two high bits of a raw operand.
+            6'h1e: shifter = {16'b0,4'b0100,mbus[7:0],4'b0};
             6'h12: shifter = {mbus[31:16],16'b0};
             6'h14: shifter = {mbus[31:24],24'b0};
             6'h13: shifter = {mbus[31:8],8'b0};
@@ -95,8 +101,8 @@ module ka750_literal(
             6'h1b: shifter = {rbus[19:16],mbus[11:8],rbus[3:0],mbus[15:12],
                                rbus[7:4],mbus[3:0],rbus[3:0],mbus[7:4]};
             // EK-KA750-TD-002 Fig. 2-103, CVTNP in memory order.
-            6'h1f: shifter = {mbus[19:16],mbus[27:24],mbus[3:0],mbus[11:8],
-                               rbus[19:16],rbus[27:24],rbus[3:0],rbus[11:8]};
+            6'h1f: shifter = {rbus[19:16],rbus[27:24],rbus[3:0],rbus[11:8],
+                               mbus[19:16],mbus[27:24],mbus[3:0],mbus[11:8]};
             6'h18: shifter = {mbus[7:0],mbus[15:8],mbus[23:16],mbus[31:24]};
             6'h15: shifter = rbus << 7; // FP.ADDDOP1.30, p.322
             6'h16: shifter = 0;
@@ -104,7 +110,7 @@ module ka750_literal(
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h1d: shifter = $signed(mbus) >>> 3;
             6'h20: shifter = field_pair[end_index +: 32];
-            6'h2e: shifter = {26'b0,field_length};
+            6'h2e,6'h2f: shifter = {26'b0,field_length};
             // DEFIN.MIC RL.RR.P. INSV undoes the speculative register
             // rotation before raising a reserved operand fault (p.449).
             6'h22: shifter = rr[left_index +: 32];
@@ -123,8 +129,8 @@ module ka750_literal(
             6'h29: shifter = position==0 ? 0 : mbus << position;
             // PUSH/POP doubles PL via ALPCTL. SISR compares and
             // copies the original position (MPRCHM.MIC pp.865-866).
-            6'h2c: shifter = word[57:48]==10'h3dc ? {26'b0,position,1'b0} : {27'b0,position};
-            6'h39: shifter = 32'hffffffff;
+            6'h2c,6'h2d: shifter = word[57:48]==10'h3dc ? {25'b0,pl_high,position,1'b0} : {26'b0,pl_high,position};
+
             default: shift_valid = 0;
         endcase
     end
@@ -173,6 +179,33 @@ module ka750_literal(
                 (word[62:60]==6 && !word[50] && d_logic[31]) ||
                 (word[62:60]==7 && psl_c) ||
                 (word[62:60]==3 && (word[50] ? d_logic[31] : d_logic[0]));
+    // MP01024 DPM10, TD Tables 2-41 to 2-45. Select both ALP
+    // operands before computing shift-out and the carry/borrow pin.
+    wire [3:0] mux=word[57:54], fn=word[53:50];
+    wire use_s=mux==4 || mux==7 || mux==12 || mux==13 || mux==15;
+    wire [31:0] a=mux>=14 ? rbus : mux==13 ? 0 : mux>=8 ? d :
+                  mux>=5 ? (word[63] ? sx : xm) : mbus;
+    wire [31:0] b=use_s ? shifter : mux[1] ? q : rbus;
+    wire fixed_inputs=use_s || rotate==6'h27 || rotate==6'h2d ||
+                      rotate==6'h2f || rotate==6'h3b || rotate==6'h3d || rotate==6'h3f;
+    wire ci=!fixed_inputs && (rotate[1:0]==1 ? alkc :
+             rotate[1:0]==2 || (rotate[1:0]==3 && psl_c));
+    wire sub=!fn[2] || fn==12;
+    wire [31:0] lhs_pin=fn==12 ? b : a;
+    wire [31:0] rhs_pin=fn==12 ? a : b;
+    wire [32:0] sum_pin={1'b0,lhs_pin}+{1'b0,rhs_pin^{32{sub}}}+{32'b0,sub^ci};
+    assign arithmetic_carry=sum_pin[32]^sub;
+    wire [31:0] before_shift=fn[3] ? a & b : sum_pin[31:0];
+    assign serial_out=fn[0] ? before_shift[31] : before_shift[0];
+    wire q_shift=mux==1 || mux==3 || mux==9 || mux==11;
+    wire serial_in=!fixed_inputs && (word[62:60]==1 || word[62:60]==5 ||
+        (word[62:60]==7 && psl_c) ||
+        (word[62:60]==6 && !fn[0] && before_shift[31]) ||
+        (word[62:60]==3 && !q_shift && serial_out) ||
+        (word[62:60]==3 && q_shift && (word[48] ? q[0] : q[31])) ||
+        (word[62:60]==2 && q_shift && fn[0] && (word[48] ? q[0] : q[31])));
+    wire [31:0] shifted=fn[0] ? {before_shift[30:0],serial_in} :
+                                    {serial_in,before_shift[31:1]};
     // DQ bits select the destination independently of the ALU result.
     always @* begin
         driven = 0;
@@ -414,7 +447,7 @@ module ka750_literal(
                 8'h7d: begin driven = 1; wbus = (word[63] ? sx : xm) ^ shifter; end
                 8'hd7: begin driven = 1; wbus = shifter << 1; end
                 // BCDCHK passes the M-bus pair to the low result byte.
-                8'hf5: begin driven = 1; wbus = rotate==6'h1f ? {shifter[15:0],shifter[31:16]} : shifter; end
+                8'hf5: begin driven = 1; wbus = shifter; end
                 8'hd9, 8'hf7, 8'hd4, 8'hdc: begin driven = 1; wbus = shifter; end
                 8'hd8: begin driven = 1; wbus = ~shifter; end
                 8'hc8: begin driven = 1; wbus = d & shifter; end
@@ -444,6 +477,22 @@ module ka750_literal(
                 8'hf8: begin driven = 1; wbus = rbus & shifter; end
                 8'hf9: begin driven = 1; wbus = rbus | shifter; end
                 8'hfd: begin driven = 1; wbus = rbus ^ shifter; end
+                default: ;
+            endcase
+        end
+        // ALP W mux, ECKAB 8549. DQ3 selects the shifted
+        // D register on WX independently of the arithmetic shift-out.
+        if (format_code==0 && mux==9 && fn<8 && word[49] && fn[1]) begin
+            driven=1;
+            wbus=fn[0] ? {d[30:0],serial_in} : {serial_in,d[31:1]};
+        end
+        // Remaining ordinary ALU orders. MUX 9 also encodes the
+        // ALUOD multiply/divide sequencer and has its own result path.
+        if (!driven && format_code==0 && (!use_s || shift_valid) &&
+            !(mux==9 && fn>=8) && !(mux==13 && fn>=8)) begin
+            case(fn)
+                0,4,12: begin wbus=sum_pin[31:0]; driven=1; end
+                2,3,6,7,10,11: begin wbus=shifted; driven=1; end
                 default: ;
             endcase
         end

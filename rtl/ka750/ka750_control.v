@@ -41,13 +41,19 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     reg [13:0] selected;
     wire from_patch = WITH_PCS && address[13:10]==4'ha;
 `ifdef KA750_RDM
-    // RDM owns the diagnostic NEXT address. Preserve the base-store
-    // fetch and return stack while the DPM consumes the injected word.
+    // DPM14 MSQ, ECKAB 523-553. The DCS replaces the control
+    // store word, but PUSH still saves the preceding CS address.
+    // Preserve the suspended base ROM fetch separately.
+    reg [13:0] diagnostic_address;
+    always @(posedge clk)
+        if(reset) diagnostic_address<=0;
+        else if(advance && dcs_execute) diagnostic_address<=selected;
     wire diagnostic=dcs_execute;
     wire [79:0] dcs_word=diagnostic_word;
     assign cpu_next=selected;
 `else
     wire diagnostic=0;
+    wire [13:0] diagnostic_address=0;
     wire [79:0] dcs_word=0;
 `endif
     always @* if(diagnostic) word=dcs_word;
@@ -113,9 +119,9 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
         end
         if (reset)
             stack_pointer <= 0;
-        else if (advance && !diagnostic && !external_enable && present) begin
+        else if (advance && !external_enable && present) begin
             if (service || push) begin
-                stack[stack_pointer + 4'd1] <= {from_patch,address[12:0]};
+                stack[stack_pointer + 4'd1] <= diagnostic ? diagnostic_address : {from_patch,address[12:0]};
                 stack_pointer <= stack_pointer + 4'd1;
             end else if (returning)
                 stack_pointer <= stack_pointer - 4'd1;

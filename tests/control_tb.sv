@@ -43,6 +43,11 @@ module control_tb;
         // Run a DCS word with the base sequencer inside a subroutine.
         dcs_execute=1;tick('h1000,1);
         if(word!==diagnostic_word || cpu_next!=='h1802) $fatal(1,"DCS NEXT");
+        diagnostic_word=80'hc8000364030004701aaa;tick('h1000,1);
+        diagnostic_word=80'hc8000364030004705803;tick('h1000,2);
+        diagnostic_word=80'h080003640b0004700000;#1;
+        if(cpu_next!=='h1aaa) $fatal(1,"MSQ DCS return %h",cpu_next);
+        tick('h1000,1);
         dcs_execute=0;
 `endif
         tick('h1400,2);

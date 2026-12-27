@@ -90,7 +90,7 @@ The in-tree 8251 holds TxEMPTY low until the final character completes.
 The manual maintenance path implements WD, WBUS and WH. To exercise the
 real monitor with a local tape 1 image, add
 `ECKAA_TAPE=/absolute/path/to/BE-S029O-DE.TAP` to the make command.
-The test enters the RDM from Halt, runs `TE/C` and `DI TE:1 2B`, and
+The test enters the RDM from Halt, runs `TE/C` and `DI TE:1 2D`, and
 checks the PCS test pattern, all 8,192 patch flag writes and WH byte order.
 Add `DPM_SURVEY=1` to continue through additional groups in one monitor
 session. A failed comparison ends that group. Subsequent groups still
@@ -104,6 +104,22 @@ The DC610 condition code mux covers part of the published tables and
 uses ECKAB vectors for additional pin behaviour. These inferences still
 need independent confirmation. For the ALK serial paths see DC615 p.46
 and EK-KA750-TD-002 pp.254–256 and 273 for carry, shift and divide setup.
+
+DC615 ALUSO stores the serial shift output. DC610 ALUS<0> is a
+separate condition-code latch (KA750 TD pp.263–264 and 277). The
+shift tests use ECKAB 02C–032 alongside the ALPCTL chart and DPM10.
+Some shift combinations are inferred from ECKAB, particularly the
+interaction of ALUSHF and the multiply/divide orders. The full-width
+FPLIT vectors come from ECKAB 7709–7714. The SRK latch inputs and
+PHB branches sample the resolved WBUS, including RDM-driven data.
+
+The DCS exercises the MSQ stack while the base ROM fetch is held.
+ECKAB 065 checks the preceding control-store address on return.
+IRD1TEST allows the same service arbitration as IRD1. DPM14/17,
+DC617 tables 5–6 and ECKAB 3775–3777 and 3903–3905 specify the
+service vectors and the active-low service and halt visibility pins.
+The TOK transfer bit remains visible through the clock gap between
+the status write and read (GA750 scan 349, ECKAB 4141–4145).
 
 MP01024 DPM10 and the ALPCTL function chart on sheet D-BD-L0002-0-27
 show the R bus bypass for all six ECKAB 009 operations. D and Q can load
@@ -1051,9 +1067,9 @@ On tape 7 press Return when prompted and check the pass counter.
 
 Tapes 1 and 2 also load on the current VAX750 only. Press Ctrl-D from
 `>>>` and type `TE/C` at `RDM>` to load ECKAA. Reaching `MIC>` verifies
-the monitor load only. On tape 1, use `DI TE:1 2B` for the PCS, address,
+the monitor load only. On tape 1, use `DI TE:1 2D` for the PCS, address,
 WBUS, clock, parity, literal, scratchpad and ALU checks. The expected output ends in
-`28,29,2A,2B,` followed by `MIC>`. The PCS test changes patch
+`28,29,2A,2B,2C,2D,` followed by `MIC>`. The PCS test changes patch
 memory. Reload the core before booting VMS. Use plain `DI` to identify
 the next failure and record the tape number and subtest.
 Use an archived core only for an explicitly requested comparison, outside

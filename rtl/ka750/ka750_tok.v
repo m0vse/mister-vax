@@ -4,7 +4,7 @@
 // WCTRL write corresponds to a D-clock load. T and SC take effect
 // on the following clock, independently of microinstruction stalls.
 module ka750_tok(
-    input wire clk, reset, usec, commit,
+    input wire clk, reset, usec, commit, b_edge,
     input wire [5:0] wctrl,
     input wire [31:0] wbus,
     output wire [31:0] data,
@@ -13,11 +13,15 @@ module ka750_tok(
 );
     reg [15:0] inir, iicr;
     reg error, tvp, ir, ie, step, transfer, sr, tr, vp, run;
+    // DC timer T is clocked by D and cleared on B after INC CLK
+    // (GA750 scan 349). Keep the status pin separate from the
+    // one-shot load, so a stopped B clock cannot reload IICR.
+    reg transfer_status;
     wire write_status = commit && wctrl==6'h0b;
     wire increment = step || (run && usec);
     wire carry = !transfer && increment && (&iicr);
     wire overflow = carry && vp;
-    wire [15:0] status = {error,6'b0,tvp,ir,ie,step,transfer,sr,tr,vp,run};
+    wire [15:0] status = {error,6'b0,tvp,ir,ie,step,transfer_status,sr,tr,vp,run};
     assign drive = wctrl==6'h0e || wctrl==6'h0f;
     assign data = wctrl==6'h0e ? {16'b0,inir} : {status,iicr};
 
@@ -28,6 +32,7 @@ module ka750_tok(
             inir <= 0;
             iicr <= 0;
             {error,tvp,ir,ie,step,transfer,sr,tr,vp,run} <= 0;
+            transfer_status <= 0;
             service <= 0;
             interrupt_req <= 0;
         end else begin
@@ -36,6 +41,8 @@ module ka750_tok(
             else if(increment) iicr <= iicr + 1'b1;
 
             step <= write_status && wbus[21];
+            if(write_status) transfer_status <= wbus[20];
+            else if(b_edge) transfer_status <= 0;
             transfer <= write_status && wbus[20];
             if(write_status) begin
                 tvp <= wbus[24];

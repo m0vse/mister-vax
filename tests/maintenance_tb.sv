@@ -5,6 +5,7 @@ module maintenance_tb;
     reg [7:0] data=0;
     wire [13:0] cs_bus,trap_address;
     wire execute,enabled,parity_fault;
+    reg probe_service=0,probe_halt=0;
     reg probe_xb=0,probe_cm=0,probe_ld_osr_l=1,probe_ird1=0,probe_fetch=0;
     reg [1:0] probe_dsize=0,probe_isize_l=3;
     wire [79:0] diagnostic_word;
@@ -96,12 +97,12 @@ module maintenance_tb;
         store('hf801,0);store('hf800,'h76);repeat(10) store('hf800,0);
         store('hf800,'h73);repeat(10) store('hf800,0);
         store('hf801,0);store('hf802,'hea);store('hf802,'ha8);tick();tick();
-        probe_xb=1;probe_fetch=1;probe_ird1=1;probe_ld_osr_l=0;probe_cm=1;probe_dsize=2;probe_isize_l=1;
+        probe_service=1;probe_halt=1;probe_xb=1;probe_fetch=1;probe_ird1=1;probe_ld_osr_l=0;probe_cm=1;probe_dsize=2;probe_isize_l=1;
         store('hf802,0);tick();tick();
-        probe_xb=0;probe_fetch=0;probe_ird1=0;probe_ld_osr_l=1;probe_cm=0;probe_dsize=1;probe_isize_l=2;
+        probe_service=0;probe_halt=0;probe_xb=0;probe_fetch=0;probe_ird1=0;probe_ld_osr_l=1;probe_cm=0;probe_dsize=1;probe_isize_l=2;
         for(integer bitno=0;bitno<40;bitno=bitno+1) begin
-            if((bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
-               status[0]!==((bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
+            if((bitno==7 || bitno==25 || bitno==28 || bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
+               status[0]!==((bitno==28)||(bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
             store('hf805,'h80);store('hf805,0);
         end
         reset=1; tick(); check(0);

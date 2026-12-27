@@ -9,6 +9,7 @@ module ka750_flow #(
     input wire [79:0] word,
     input wire [31:0] pc_after_stream, mbus, rbus, console_data, memscr, status_data, tu58_data,
     input wire [5:0] but_code,
+    input wire [31:0] resolved_wbus,
     output wire commit,
     output wire [31:0] wbus, long_literal,
     output wire driven,
@@ -40,10 +41,16 @@ module ka750_flow #(
         end
     endfunction
     // TD tables 2-44 and 2-47. QSI is independent of ALU carry-in.
+    wire serial_out, arithmetic_carry;
+    wire alu_shift=word[51] && word[53:52]!=3;
     wire qsi=word[62:60]==1 || word[62:60]==4 ||
              (word[62:60]==3 && (word[48] ? q[0] : q[31])) ||
-             (word[62:60]==2 && (word[48] ? d[0] : d[31])) ||
+             (word[62:60]==2 && (alu_shift ? word[48] && !word[50] && serial_out :
+                                   wbus[31])) ||
              (word[62:60]==6 && wbus[30]) || (word[62:60]==7 && status_data[0]);
+    // DC615 Chart 4. Ordinary Q shifts use the full register.
+    // Multiply also drives the byte and word QSIO pins.
+    wire [31:0] shifted_q = word[48] ? {qsi,q[31:1]} : {q[30:0],qsi};
     wire dr_shift = word[57:54] == 9;
     wire shift_q = dr_shift || word[57:54] == 3;
     reg flag0, flag2, flag3, noint, stack_flag;
@@ -57,6 +64,8 @@ module ka750_flow #(
     // EK-KA750-TD-002 pp.267–270. Fold the setup shift and TOG
     // into Q[0]. Each MULFAST cycle after setup performs two B clocks.
     // D holds the upper product, ALKC the last bit shifted into Q.
+    wire slow_mul = word[77:76]==0 && (word[57:48]==10'h27b || word[57:48]==10'h26b);
+    reg mul_toggle;
     wire fast = word[77:76]==0 && (word[57:48]==10'h279 || word[57:48]==10'h269);
     // FLOAT.MIC pp.347–349. The low half is shifted into TEMP6.
     // Save both its carry/borrow and shifted-out bit for DIVDA/DIVDS.
@@ -65,7 +74,9 @@ module ka750_flow #(
     wire div_low = word[77:76]==0 && word[63:58]==0 &&
                    (word[57:48]==10'h00c || word[57:48]==10'h01c);
     wire div_high = word[77:76]==0 && (word[57:48]==10'h26f || word[57:48]==10'h27f);
-    reg low_sign, alkc;
+    // DC615 ALUSO (shift out) is distinct from the DC610 ALUS<0>
+    // microbranch state. Either can be clocked without the other.
+    reg alu_so, alkc;
     wire [32:0] half_result = {1'b0,div_high ? d : mbus} +
                               {1'b0,word[52] ? rbus : ~rbus} +
                               {32'b0,(div_high && alkc) ^ !word[52]};
@@ -98,9 +109,15 @@ module ka750_flow #(
     // MULF preloads STEPC separately, before the first MULFAST.
     reg [1:0] mul_size;
     wire [31:0] magnitude = word[52] ? rbus : -rbus;
+    wire [32:0] slow_partial = {1'b0,d} + (mul_toggle ? {1'b0,magnitude} : 0);
     wire [32:0] first = {1'b0,d} + (q[0] ? {1'b0,magnitude} : 0);
     wire [32:0] last = {1'b0,first[32:1]} + (q[1] ? {1'b0,magnitude} : 0);
-    wire [1:0] incoming = {last[0],first[0]};
+    // TD Table 2-44. A constant serial input applies to setup
+    // and to both multiply iterations (ECKAB 9352-9366).
+    wire force_one = word[62:60]==1 || word[62:60]==4;
+    wire [1:0] incoming = force_one ? 2'b11 : {last[0],first[0]};
+    wire divide_serial = word[62:60]==1 || word[62:60]==5 ||
+                         (word[62:60]==7 && status_data[0]) || q[top_bit];
     // IL.EMUL2 / IL.EMUL3, CMT098 p.226. ALKC transfers the
     // carry or borrow from the low half to the signed high half.
     wire add_alkc = word[77:76]==0 && word[63:58]==1 &&
@@ -121,11 +138,12 @@ module ka750_flow #(
     // WBUS while the literal shifter loads the processor type into D.
     // DECIMAL.MIC p.724 adds one packed unit above the sign nibble.
     wire decimal_literal = word[77:76]==1 && word[57:48]==10'h114;
-    wire decimal_op = decimal_literal ||
+    wire bcd_q=word[77:76]==0 && ((word[57:50]==8'h35 || word[57:50]==8'h31) && word[49:48]!=3);
+    wire decimal_op = decimal_literal || bcd_q ||
                       (word[77:76]==0 && (word[57:50]==8'h01 || word[57:50]==8'h05));
     wire decimal_carry;
     wire [31:0] decimal_result;
-    ka750_bcd decimal_alu(.a(mbus), .b(decimal_literal ? {word[38:31],24'b0} :
+    ka750_bcd decimal_alu(.a(mbus), .b(bcd_q ? q : decimal_literal ? {word[38:31],24'b0} :
         word[39:34]==6'h36 ? 32'b0 : rbus), .subtract(!word[52]),
         .carry_in(!decimal_literal && carry_in), .result(decimal_result), .carry_out(decimal_carry));
     wire read_flags = op==6'h1c && word[77:76]!=3;
@@ -134,12 +152,12 @@ module ka750_flow #(
     // MS.COUNT.ONES reads STEPC onto WBUS, CMT098 p.515.
     assign wbus = op == 6'h0c ? {27'b0,step_count} :
                   div_low ? {half_result[30:0],1'b0} :
-                  div_high ? {half_result[30:0],low_sign} :
+                  div_high ? {half_result[30:0],alu_so} :
                   decimal_op ? decimal_result :
                   read_flags ? {status_data[31:30],2'b0,status_data[27],21'b0,
                                 stack_flag,noint,flag3,flag2,flag1,flag0} :
                   revision ? {8'b0,HW_REV,16'b0} :
-                  read_aluf ? {alus[0],alkc,30'b0} :
+                  read_aluf ? {alu_so,alkc,30'b0} :
                   add_alkc ? high_result :
                   op == 4 ? status_data :
                   // DC630 drives ASTLVL on bits 26:24 (MPRCHM p.876).
@@ -148,7 +166,8 @@ module ka750_flow #(
                   op == 6'h1f ? tu58_data :
                   op == 6'h32 ? memscr : alu_bus;
 
-    ka750_literal datapath(.clk(clk), .reset(reset), .commit(commit),
+
+    ka750_literal datapath(.serial_out(serial_out),.arithmetic_carry(arithmetic_carry),.clk(clk), .reset(reset), .commit(commit),
         .word(word), .psl_c(status_data[0]), .alkc(alkc), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .pl_high(pl_high), .field_length(field_length), .long_literal(long_literal),
         .signed_sub_cc(signed_sub_cc), .wbus(alu_bus), .driven(alu_driven));
 
@@ -159,16 +178,17 @@ module ka750_flow #(
             // MPRCHM.MIC pp.878,883. FPA PRESENT? selects the odd
             // return when the optional FP750 is absent.
             6'h30: branch_mask[0] = !fpa_present;
-            6'h0a: branch_mask[0] = wbus[0];
-            6'h09: branch_mask[1:0] = wbus[1:0];
-            6'h08: branch_mask[5:0] = wbus[5:0];
+            // The PHB pins see the same resolved bus as SRK.
+            6'h0a: branch_mask[0] = resolved_wbus[0];
+            6'h09: branch_mask[1:0] = resolved_wbus[1:0];
+            6'h08: branch_mask[5:0] = resolved_wbus[5:0];
             6'h16: branch_mask[2:0] = {flag2,flag1,flag0};
             6'h15: branch_mask[1:0] = {flag1,flag2 ^ flag3};
             6'h14: branch_mask[1:0] = {flag1,flag0};
             6'h10: branch_mask[0] = flag0;
             6'h11: branch_mask[0] = noint;
             6'h13: branch_mask[0] = flag3;
-            6'h0e: branch_mask[0] = |wbus[1:0];
+            6'h0e: branch_mask[0] = |resolved_wbus[1:0];
             // DEFIN.MIC note 03. Branch on the old byte count.
             // No interrupt/timer request in the standalone engine.
             6'h0d: branch_mask[2:0] = step_count>=4 ? 3'd4 : step_count[2:0];
@@ -184,7 +204,7 @@ module ka750_flow #(
             6'h12: branch_mask[2] = flag2;
             6'h17: branch_mask[1] = flag1;
             6'h1a: branch_mask[0] = stack_flag;
-            6'h1b: branch_mask[1:0] = wbus[31:30];
+            6'h1b: branch_mask[1:0] = resolved_wbus[31:30];
             // CMT098 p.240. ASHL dispatches on the signed low byte.
             // CMT098 pp.443–445. The preceding signed ALU test
             // qualifies the position independently of a crossing field.
@@ -302,8 +322,8 @@ module ka750_flow #(
         if (reset) begin
             div_negative <= 0;
             pl_high <= 0;
+            mul_toggle <= 0;
             arithmetic_loop <= 0;
-            low_sign <= 0;
             mul_size <= 0;
             alkc <= 0;
             second <= 0;
@@ -311,6 +331,7 @@ module ka750_flow #(
             d <= 0;
             q <= 0;
             position <= 0;
+            alu_so <= 0;
             alus <= 0;
             field_length <= 0;
             flag0 <= 0;
@@ -329,11 +350,10 @@ module ka750_flow #(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
-                // DC615 p.46. A left shift exposes the old bit 31
-                // of the AND result to ALUS0, before insertion.
-                if(word[77:76]==0 && word[57:56]==2 && word[53:50]==11)
-                    alus[0]<=d[31] && (word[55] ? q[31] : rbus[31]);
-                else
+                // DC615 pp.43-46. Capture ASIO before shifting.
+                if(word[77:76]==0 && word[51] && word[53:52]!=3 &&
+                   !(word[57:54]==9 && word[53]))
+                    alu_so <= serial_out;
                 // EK-KA750-TD-002 Fig. 2-115, ALUS_DSDZ. The low
                 // nibble encodes the sign and is excluded from the zero test.
                 if (driven && word[77:76]==0 && word[32:25]==8'h06)
@@ -361,10 +381,16 @@ module ka750_flow #(
                     alus <= {decimal_carry ^ word[52],~|decimal_result};
                 else if (word[32:25]==8'h86)
                     alus <= {left_sign!=right_sign ? right_sign : wbus[top_bit],equal_result};
+                // SRK latch inputs are on the resolved WBUS, including
+                // an external RDM driver with ALP output disabled (TD p.288).
+                if (word[77:76]==0 && word[63:58]==6'h2f)
+                    {pl_high,position} <= resolved_wbus[5:0];
+                if (word[77:76]==0 && word[63:58]==6'h27)
+                    {pl_high,position} <= {1'b0,highest(mbus)};
                 if (word[77:76]==0 && word[63:58]==6'h2d)
-                    field_length <= wbus[5:0];
+                    field_length <= resolved_wbus[5:0];
                 if (word[77:76]==0 && word[63:58]==6'h3f)
-                    position[4:3] <= wbus[1:0];
+                    position[4:3] <= resolved_wbus[1:0];
                 if (word[77:76] == 1 && word[63:58] == 6'h3d)
                     field_length <= word[36:31];
                 // OLIT0.PL_LIT loads position even when ALP output is disabled.
@@ -401,25 +427,31 @@ module ka750_flow #(
                     alkc <= d[31]==alu_r[31] ? d[31] : !wbus[31];
                 else if (word[77:76]==0 && (op==6'h2e || op==6'h22) && word[57:48]==10'h080)
                     alkc <= mbus < q;
-                if (!read_aluf) arithmetic_loop <= fast || divide_order;
+                else if(word[77:76]==0 && (!word[53] || word[53:50]==12) &&
+                        word[53:50]!=1 && word[53:50]!=5 && word[57:54]!=9 &&
+                        !(word[57:54]==13 && word[53]))
+                    alkc <= arithmetic_carry;
+                if (!read_aluf) arithmetic_loop <= fast || slow_mul || divide_order;
                 if (div_low) begin
                     alkc <= half_result[32] ^ !word[52];
-                    low_sign <= half_result[31];
+                    alu_so <= half_result[31];
                 end else if (div_high) begin
                     d <= wbus;
-                    q <= {q[30:0],~half_result[31]};
+                    // TD p.276, ECKAB lines 9623-9632. The carry pin
+                    // enters Q, the saved low-half ASIO bit enters D.
+                    q <= {q[30:0],half_result[32]};
                     alus <= {half_result[31],1'b0};
                 end else if (divide_order) begin
                     if (div_setup || divslow) begin
                         alus[1] <= rem1[32];
-                        alus[0] <= rem1[31];
+                        alu_so <= rem1[31];
                     end
                     else if (but_code==2) alus[1] <= rem2[32];
                     div_negative <= div_setup || divslow ? rem1[31] : rem2[31];
                     d <= but_code==2 ? rem2[31:0] :
-                         div_setup || divslow ? {rem1[30:0],q[top_bit]} :
+                         div_setup || divslow ? {rem1[30:0],divide_serial} :
                                      {rem2[30:0],q[top_bit-1'b1]};
-                    q <= top_bit==7 ? {24'b0,div_shift[7:0]} :
+                    q <= divfast && !div_setup ? div_shift : top_bit==7 ? {24'b0,div_shift[7:0]} :
                          top_bit==15 ? {16'b0,div_shift[15:0]} : div_shift;
                 end else if (word[77:76]==0 && word[57:56]!=3 &&
                              word[55:53]==3'b010 && word[51:48]==4'h7) begin
@@ -432,8 +464,27 @@ module ka750_flow #(
                         2: q<=d;
                         default: q<=mbus;
                     endcase
+                end else if (slow_mul) begin
+                    // TD pp.267-269. Setup clocks Q0 into TOG, then
+                    // one partial-product bit is generated per clock.
+                    mul_toggle <= q[0];
+                    if (!arithmetic_loop) begin
+                        d <= 0;
+                        q <= (q >> 1) |
+                            (qsi ? (32'd1 << top_bit) : 0);
+                        alkc <= 0;
+                        alu_so <= 0;
+                        mul_size <= word[41:40];
+                    end else begin
+                        d <= slow_partial[32:1];
+                        q <= mul_size==0 ? {24'b0,slow_partial[0],q[7:1]} :
+                             mul_size==1 ? {16'b0,slow_partial[0],q[15:1]} :
+                                           {slow_partial[0],q[31:1]};
+                        alkc <= slow_partial[0];
+                    end
                 end else if (fast && !arithmetic_loop) begin
                     d <= 0;
+                    if (force_one) q <= (q >> 1) | (32'd1 << top_bit);
                     mul_size <= word[75:73]==3'b101 ? word[72:71] : word[41:40];
                     alkc <= 0;
                 end else if (fast) begin
@@ -442,9 +493,16 @@ module ka750_flow #(
                     q <= mul_size==0 ? {24'b0,incoming,q[7:2]} :
                          mul_size==1 ? {16'b0,incoming,q[15:2]} : {incoming,q[31:2]};
                 end else if (driven && word[77:76] != 3) begin
-                    if(word[77:76]==0 && (word[57:50]==8'h10 || word[57:49]==9'h160 || word[57:49]==9'h168 || word[57:50]==8'hbb)) begin
-                        q<=word[48] ? {qsi,q[31:1]} : {q[30:0],qsi};
-                        if(word[49]) d<=wbus;
+                    // TD Tables 2-46/47. DQ2 always shifts Q, even if
+                    // the destination field suppresses the D write.
+                    if(word[77:76]==0 && (word[57:54]==1 || word[57:54]==3 ||
+                       word[57:54]==11 || (word[57:54]==9 && word[53:50]<10)) && word[57:48]!=10'h05c &&
+                       // XM.OR.Q holds the source quadword across the
+                       // two page probes for an unaligned write.
+                       word[57:48]!=10'h0e4 && word[57:48]!=10'h0d7 && word[57:48]!=10'h0c7 &&
+                       word[57:48]!=10'h2c7 && word[57:48]!=10'h2d7) begin
+                        q<=shifted_q;
+                        if(word[49] || dr_shift) d<=wbus;
                     end else if(word[77:76]<=1 && (word[57:48]==10'h347 || word[57:48]==10'h357)) begin
                         q<=d;
                         if(word[52]) d<=wbus;
@@ -489,8 +547,7 @@ module ka750_flow #(
                             q <= {q[30:0],q[31]};
                         else if (!shift_q && word[48]) q <= wbus;
                     end
-                    if (word[63:58] == 6'h2f) {pl_high,position} <= wbus[5:0];
-                    else if (word[77:76] == 0 && word[63:58] == 6'h27) position <= highest(mbus);
+
                 end
                 // EK-GA750-RM-001 scan p.261, status flag inputs.
                 // Both IRD1 decodes clear all six microprogram flags.

@@ -132,10 +132,11 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign rdm_aclo=rdm_active && sync_aclo;
     wire execute,dcs_advance;
     wire [79:0] diagnostic_word;
-    wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch;
+    wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt;
     wire [1:0] probe_dsize,probe_isize_l;
     wire [13:0] cpu_next;
     ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),.received_aclo(received_aclo),
+        .probe_service(probe_service),.probe_halt(probe_halt),
         .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
         .probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .execute(execute),.retired(dcs_advance),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
@@ -208,6 +209,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                    .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
                    .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
 `ifdef KA750_RDM
+        .probe_service(probe_service),.probe_halt(probe_halt),
         .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
         .probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .dcs_execute(rdm_active && execute),.dcs_advance(dcs_advance),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),

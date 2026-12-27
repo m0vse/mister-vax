@@ -16,7 +16,7 @@ module cache_check_tb;
         .branch_mask(mask), .ird_address(11'b0), .ird_count(3'b0),
         .enable_uvect(1'b0), .do_service(1'b0), .vector_bits(4'b0),
         .address(address), .word(word), .but_code(but_code), .parity_error(parity_error));
-    ka750_flow flow(.clk(clk), .reset(reset), .execute(1'b1), .word(word),
+    ka750_flow flow(.resolved_wbus(wbus),.clk(clk), .reset(reset), .execute(1'b1), .word(word),
         .but_code(but_code), .mbus(mcesr), .rbus(32'b0), .status_data(32'b0),
         .wbus(wbus), .driven(driven), .branch_mask(mask));
 
