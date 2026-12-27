@@ -497,9 +497,9 @@ module ka750_flow #(
                     // the destination field suppresses the D write.
                     if(word[77:76]==0 && (word[57:54]==1 || word[57:54]==3 ||
                        word[57:54]==11 || (word[57:54]==9 && word[53:50]<10)) && word[57:48]!=10'h05c &&
-                       // XM.OR.Q holds the source quadword across the
-                       // two page probes for an unaligned write.
-                       word[57:48]!=10'h0e4 && word[57:48]!=10'h0d7 && word[57:48]!=10'h0c7 &&
+                       // Both OR orders preserve Q across boot reads and
+                       // page probes for an unaligned write.
+                       word[57:48]!=10'h0e4 && word[57:48]!=10'h0f4 && word[57:48]!=10'h0d7 && word[57:48]!=10'h0c7 &&
                        word[57:48]!=10'h2c7 && word[57:48]!=10'h2d7) begin
                         q<=shifted_q;
                         if(word[49] || dr_shift) d<=wbus;
