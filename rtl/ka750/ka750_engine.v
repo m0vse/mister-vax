@@ -411,7 +411,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // Preserve the word for IRDX as XB advances beyond the opcode.
     reg [15:0] cm_instruction;
     wire [7:0] cm_opcode;
-    wire [5:0] cm_specifier;
     wire [3:0] cm_offset;
     wire [10:0] cm_address;
     wire cm_known;
@@ -436,7 +435,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [7:0] instr_reg = cm_decode ? cm_instruction[15:8] : ir;
     ka750_cm_decode cm_prom(.instruction(decode_cycle ? stream[15:0] : cm_instruction),
         .first(decode_cycle),.count(ird_count[0]),.opcode(cm_opcode),
-        .specifier(cm_specifier),.offset(cm_offset),.address(cm_address),.known(cm_known));
+        .specifier(),.offset(cm_offset),.address(cm_address),.known(cm_known));
     wire raw_irdx = maintenance_cycle && irdx;
     wire prom_inhibit;
     wire [10:0] prom_address;
@@ -1606,12 +1605,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .location(fetch_address), .ready(memory_ready), .fault(memory_fault), .nxm(memory_nxm),
         .bus_error(xb_bus_error), .no_response(xb_nxm), .read_data(memory_read_data));
     // IRDx entries without a load leave the operand latches alone.
-    // TD tables 2-8 and 2-11. Direct orders load the DC622 class
-    // code and selected specifier. Capture the raw word separately.
-    wire [15:0] decode_stream=cm_decode ?
-        (decode_cycle ? {2'b0,cm_specifier,cm_opcode} : {10'b0,cm_specifier}) :
-        compatibility_mode && decode_cycle ?
-        {stream[7:0],stream[15:8]} : stream[15:0];
+    // KA750 TD table 2-8: CM always sources OSR from XBUF<7:0>.
+    // The six-bit PDP-11 specifier feeds the CM branch logic only.
+    wire [15:0] decode_stream=compatibility_mode && decode_cycle ?
+        {stream[7:0],cm_decode ? cm_opcode : stream[15:8]} : stream[15:0];
     ka750_operand operands(.clk(clk), .reset(reset), .commit(order_complete && !defer_fetch && (!irdx || destination_load)),
         .but_code(but_code), .stream(decode_stream), .disable_osr(disable_osr), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));

@@ -161,6 +161,14 @@ module dcs_path_tb;
         cpu.compatibility_mode=1;
         force cpu.available=1;
         force cpu.stream=cm_stream;
+        // ECKAB 071 and ECKAC 061, subtests 3 and 4.
+        cm_stream=32'h00ff;
+        issue(80'hc800036417000470180d);
+        cm_stream=0;
+        issue(80'hc800036403005e70180b);
+        if(cpu.mdr!==32'hff) $fatal(1,"CM OSR readback %h",cpu.mdr);
+        issue(80'h48000364030056701810);
+        if(cpu.mdr!==0) $fatal(1,"CM IR readback %h",cpu.mdr);
         for(integer n=0;n<8;n=n+1) begin
             cm_stream=32'h1000+(n<<8);
             issue(80'hc800036417000470180d);
