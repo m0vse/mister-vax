@@ -359,6 +359,6 @@ rdm-test:
 	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v; \
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
 	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAA_TAPE)" ]; then \
-	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa $(if $(filter 1,$(DPM_SURVEY)),+dpm_survey) "+tape=$$tape"); \
+	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa $(if $(filter 1,$(FULL_DI)),+full_di) $(if $(filter 1,$(DPM_SURVEY)),+dpm_survey) "+tape=$$tape"); \
 	    fi; \
 	done

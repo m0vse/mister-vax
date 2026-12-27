@@ -213,6 +213,7 @@ module mister_tb;
     always #1 clk=~clk;
     longint cycle=0;
 `ifdef KA750_RDM
+    wire full_di=$test$plusargs("full_di");
     wire surveying=$test$plusargs("dpm_survey");
     integer wh_reads=0;
     bit check_wh_order=1;
@@ -410,7 +411,7 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>($test$plusargs("dpm_survey") ? 64'd12000000000 : $test$plusargs("eckaa") ? 64'd1000000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>($test$plusargs("full_di") ? 64'd60000000000 : $test$plusargs("dpm_survey") ? 64'd12000000000 : $test$plusargs("eckaa") ? 64'd1000000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -510,12 +511,12 @@ module mister_tb;
     integer failed_groups=0,skipped_groups=0;
     task automatic dpm_range(input byte unsigned first,last);
         integer expected_number;
-        bit failed,skipped;
+        bit failed,skipped,end_pass;
         string marker,line;
         begin
-            expected_number=first;failed=0;skipped=0;
+            expected_number=first;failed=0;skipped=0;end_pass=0;
             marker=$sformatf("%02x,",first);marker=marker.toupper();
-            line=$sformatf("DI TE:%02x %02x",first,last);
+            line=full_di ? "DI" : $sformatf("DI TE:%02x %02x",first,last);
             command(line.toupper(),1);
             while(recent[31:0]!="MIC>") begin
                 @(negedge clk);
@@ -527,10 +528,11 @@ module mister_tb;
                     end
                     if(recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" ||
                        recent[31:0]=="STOP" || recent[63:0]=="?INVALID") failed=1;
+                    if(recent[111:0]=="END OF PASS 01") end_pass=1;
                     if(recent[55:0]=="SKIPPED") skipped=1;
                 end
             end
-            if(failed || expected_number!=last+1) begin
+            if(failed || expected_number!=last+1 || (full_di && !end_pass)) begin
                 failed_groups++;
                 $display(" DPM %02X-%02X FAILED or incomplete, last marker %02X",first,last,expected_number-1);
             end else if(skipped) begin
@@ -1083,6 +1085,21 @@ module mister_tb;
                     command("TE/C",1);
                     wait(recent[31:0]=="MIC>");
                     repeat(50000) @(negedge clk);
+                    if(full_di) begin
+                        // Only the DPM image performs the WH and PCS sweeps.
+                        if(dut.tape_id===2) begin
+                            check_wh_order=0;
+                            initial_checks_done=1;
+                            dpm_range('h01,'h92);
+                        end else if(dut.tape_id===1) begin
+                            dpm_range('h01,'he8);
+                            if(!pattern_read || patch_writes!=8192 || !clock_span_seen || wh_reads<24)
+                                $fatal(1,"incomplete DPM hardware sweeps");
+                        end else $fatal(1,"unknown diagnostic cartridge");
+                        if(failed_groups || skipped_groups) $fatal(1,"incomplete DI");
+                        $display("PASS uninterrupted DI on cartridge %d",dut.tape_id);
+                        break;
+                    end
                     if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
                     dpm_range('h01,'h2d);
                     if(!pattern_read || patch_writes!=8192) $fatal(1,"PCS sweep %d",patch_writes);

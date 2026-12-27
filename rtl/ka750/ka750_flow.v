@@ -150,7 +150,10 @@ module ka750_flow #(
     wire revision = op == 6'h11;
     assign driven = div_low || div_high || op == 6'h0c || decimal_op || read_flags || revision || read_aluf || add_alkc || op == 6'h1f || op == 4 || op == 6'h3a || op == 6'h1e || op == 6'h32 || alu_driven;
     // MS.COUNT.ONES reads STEPC onto WBUS, CMT098 p.515.
-    assign wbus = op == 6'h0c ? {27'b0,step_count} :
+    // ECKAB 370-374. PHB reads CM.TP.FPD.FS.STEPC together.
+    // FS is a separate stack flag, not a sixth counter bit.
+    assign wbus = op == 6'h0c ? {status_data[31:30],2'b0,status_data[27],21'b0,
+                                stack_flag,step_count} :
                   div_low ? {half_result[30:0],1'b0} :
                   div_high ? {half_result[30:0],alu_so} :
                   decimal_op ? decimal_result :
@@ -345,9 +348,9 @@ module ka750_flow #(
             if (clear_tb) second <= !second;
             if (commit) begin
                 if (driven && (op == 6'h25 || op == 6'h29 || op == 6'h2d))
-                    va <= wbus;
+                    va <= resolved_wbus;
                 else if (driven && op == 6'h20)
-                    va <= pc_after_stream + wbus;
+                    va <= pc_after_stream + resolved_wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
                 // DC615 pp.43-46. Capture ASIO before shifting.
@@ -554,7 +557,7 @@ module ka750_flow #(
                 if (but_code == 4 || but_code == 5)
                     {stack_flag,noint,flag3,flag2,flag1,flag0} <= 6'b0;
                 else if (op==6'h18 && driven && word[77:76]!=3)
-                    {stack_flag,noint,flag3,flag2,flag1,flag0} <= wbus[5:0];
+                    {stack_flag,noint,flag3,flag2,flag1,flag0} <= resolved_wbus[5:0];
                 else case (word[75:71])
                     5'h00: flag0 <= 0;
                     5'h08: flag0 <= 1;
@@ -575,7 +578,7 @@ module ka750_flow #(
                 if (but_code == 4 || but_code == 5)
                     step_count <= 0;
                 else if (driven && op == 8)
-                    step_count <= wbus[4:0];
+                    step_count <= resolved_wbus[4:0];
                 else if (but_code == 6'h0d)
                     step_count <= step_count - 5'd4;
                 else if (but_code == 6'h0c || word[75:71] == 5'h13)

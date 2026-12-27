@@ -12,10 +12,10 @@ module ddram_tb #(parameter CACHED=0);
     wire [63:0] DDRAM_DIN;
     reg [63:0] DDRAM_DOUT;
     reg [3:0] lanes=15;
-    reg disabled=1;
+    reg disabled=1, local_write=0;
     generate if (CACHED) begin : cached
         ka750_main_memory dut(.nxm(), .clear_cache(1'b0), .clear_address(24'b0),
-            .cache_disabled(disabled), .cache_write_only(1'b0), .force_parity(1'b0),
+            .cache_disabled(disabled), .cache_write_only(local_write), .force_parity(1'b0),
             .caer_write(1'b0), .caer_in(4'b0), .caer(), .*);
     end else begin : direct
         ka750_ddram dut(.*);
@@ -90,6 +90,15 @@ module ddram_tb #(parameter CACHED=0);
             // Same low 24 bits as the cached address. Never expose its payload.
             reject('h01000004);
             installed_bytes='h200000; reject('hdffffc);
+            // ECKAC 015. Vary just the tag, leaving the index unchanged.
+            local_write=1; writing=1; address='haaa000; write_data='h1234abcd; request=1; #1;
+            if(!ready || fault || DDRAM_WE) $fatal(1,"local cache write");
+            tick(); request=0; writing=0; tick();
+            reject('h2aa000);
+            request=1; address='haaa000; tick();
+            if(ready!==1 || fault!==0 || DDRAM_RD || read_data!=='h1234abcd)
+                $fatal(1,"diagnostic cache hit after NXM");
+            tick();
         end
         $display("PASS DDR3 lanes, 2 and 14 MiB bounds, backpressure, reset drain, delayed reads");
         $finish;

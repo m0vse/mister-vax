@@ -16,7 +16,7 @@ module ka750_cached_port(
     output wire cmi_request, cmi_write,
     output wire [23:0] cmi_address,
     output wire [31:0] cmi_write_data,
-    input wire cmi_ready,
+    input wire cmi_ready, cmi_fault,
     input wire [31:0] cmi_read_data
 );
     wire lookup_ready, hit, tag_fault;
@@ -26,7 +26,7 @@ module ka750_cached_port(
     // the cache RAM port on that edge, so this response cannot fill it.
     always @(posedge clk) begin
         if (reset) pending <= 0;
-        else pending <= cmi_request && !cmi_ready;
+        else pending <= cmi_request && !cmi_ready && !cmi_fault;
     end
     wire [3:0] data_fault;
     wire [31:0] cached;

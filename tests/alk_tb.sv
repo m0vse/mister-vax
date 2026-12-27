@@ -98,6 +98,19 @@ module alk_tb;
         if(wbus!==32'h4550) $fatal(1,"FPLIT %h",wbus);
         word[63:48]=16'h7f47;word[39:34]=1; m=0; r='1; #1;
         if(wbus!==32'hffff0000) $fatal(1,"CVTNP %h",wbus);
+        // ECKAB B7. PHB sees WD on WBUS even while the ALP is idle.
+        external_drive=1;external_low=6'h2a;
+        word=80'hc8000364030030701803;tick();
+        external_drive=0;word=80'hc8000364030038701804;#1;
+        if(wbus[5:0]!==6'h2a) $fatal(1,"PHB flags %h",wbus);
+        external_drive=1;external_low=6'h2a;
+        word=80'h46800364030010701803;tick();
+        external_drive=0;word=80'hc8000364030018701804;#1;
+        if(wbus!==42) $fatal(1,"PHB step counter %h",wbus);
+        // ECKAC 008, line 1153. VA receives WD via WBUS.
+        external_drive=1;word=80'hc800036403004a701802;tick();
+        if(dut.va!==42) $fatal(1,"external VA load %h",dut.va);
+        external_drive=0;
         // ALUSHF/ONE clocks one bit on setup, then two on MULFAST.
         reset=1;tick();reset=0;word[41:40]=0;word[63:48]=16'h1279;
         tick();tick();

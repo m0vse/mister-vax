@@ -8,7 +8,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
 `ifdef KA750_RDM
-    output wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    output wire probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     output wire [1:0] probe_dsize,probe_isize_l,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
@@ -850,6 +850,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign probe_fetch=decode_cycle && !defer_fetch;
     assign probe_ld_osr_l=!(probe_fetch || operand);
     assign probe_xb=ms==5'h17 && word[77:76]!=3;
+    // ECKAC 006, lines 835 and 944. The VBUS strobe captures
+    // active-low MBUS 15 while the current order reads the MDR.
+    assign probe_mbus15_l=!mbus[15];
     assign probe_cm=compatibility_mode;
     assign probe_dsize=dsize;
     assign probe_isize_l=~(word[33] ? stream_size+2'd1 : disp ? osr[6:5] : 2'd0);
@@ -1127,6 +1130,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .xb_missing({1'b0,fetch_miss}), .xb_denied({1'b0,fetch_denied}), .tb_miss(), .requests(requests));
     ka750_trap_priority priority_logic(.requests(requests), .number(),
         .microvector(vector_bits), .inhibit(inhibit));
+    // TD Table 2-27 and WCTRL 2A/2E. Rotate all four byte lanes
+    // into WDR. The CMI byte mask applies only to the later write.
+    wire [63:0] wdr_pair = {wbus,wbus};
+    always @(posedge clk) begin
+        if (trap && (vector_bits == 1 || (vector_bits >= 4 && vector_bits <= 7)))
+            wdr <= wbus;
+        else if (commit && word[30:25]==6'h2a)
+            wdr <= wbus;
+        else if (commit && word[30:25]==6'h2e)
+            wdr <= wdr_pair[{1'b0,2'b00-va[1:0],3'b000} +: 32];
+    end
     // BUT XB trap requests 19..22 are outside the data inhibit group.
     assign trap = run && (inhibit || |requests[22:19]);
     always @(posedge clk) begin
@@ -1145,7 +1159,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             split_unlock <= write_unlock;
             saved_size <= dsize;
             split_frame <= physical[23:9];
-            wdr <= wbus;
         end else if (commit && split_active) begin
             if (first_ref && bus_op == 2) first_data <= memory_write_data;
             if (but_code == 2 && word[75:71] == 5'h1b) suppress_bus <= 1;
@@ -1195,12 +1208,34 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 saved_mode[3] <= ~|word[22:21];
         end
     end
+    // EK-KA750-TD-002 Figs. 2-59 through 2-61. CAK stores
+    // the full control nibble (ECKAC 002), but only bit 0
+    // disables cache hits. UTR supplies the low MCESR bits.
+    reg [2:0] cache_control_high;
+    reg [1:0] mcesr_low;
+    reg last_tb_hit;
+    wire data_response;
+    always @(posedge clk) begin
+        if (reset || processor_init) begin
+            cache_control_high <= 0;
+            mcesr_low <= 0;
+            last_tb_hit <= 0;
+        end else begin
+            if (memscr_write && memscar == 6) cache_control_high <= wbus[27:25];
+            if (trap && fetch_error) mcesr_low[0] <= 1;
+            else if (data_response && memory_fault) mcesr_low[0] <= 0;
+            else if (memscr_write && memscar == 8) mcesr_low <= wbus[25:24];
+            if (check_translation || fetch_result) last_tb_hit <= hit;
+        end
+    end
     wire [31:0] selected_scr = memscar == 1 ? {4'b0,saved_mode,24'b0} :
         memscar == 2 ? {7'b0,vector_written,24'b0} :
         memscar == 4 ? {4'b0,caer,24'b0} :
         memscar == 9 ? {4'b0,nxm,memscr[26:0]} :
-        memscar == 8 ? {4'b0,bus_error,tb_error,memscr[25:0]} :
-        memscar == 6 ? {7'b0,cache_disabled,24'b0} :
+        memscar == 8 ? {4'b0,bus_error,tb_error,mcesr_low,24'b0} :
+        memscar == 6 ? {4'b0,cache_control_high,cache_disabled,24'b0} :
+        memscar == 12 ? {7'b0,last_tb_hit,24'b0} :
+        memscar == 14 ? {7'b0,cache_write_only,24'b0} :
         memscar == 13 ? {4'b0,tbgpr,24'b0} :
         memscar == 3 ? {4'b0,tbgdr,24'b0} :
         memscar == 0 ? {7'b0,mme,24'b0} : memscr;
@@ -1215,7 +1250,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .completed(data_request && !prefetch && (memory_ready || memory_fault)),
         .failed(memory_fault), .blocked(lock_blocked), .timeout(lock_timeout));
     wire data_done = lock_timeout || (!lock_blocked && (memory_ready || memory_fault));
-    wire data_response = data_request && !prefetch && !data_write && data_done;
+    assign data_response = data_request && !prefetch && !data_write && data_done;
     always @(posedge clk) begin
         if (reset || processor_init) begin
             response_fault <= 0;
@@ -1353,6 +1388,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          // CMT098 pp.472-473. Compare the signed index
                          // to one before decrement, then test for wrap.
                          but_code == 6'h35 && sob ? {11'b0,sob_index[31] || sob_index==0,sob_index==1,!ir[0]} :
+                         // ECKAB 4298, TD Fig. 2-111. The same TOK
+                         // service line feeds the branch and trap encoders.
+                         but_code == 6'h2b ? {flow_mask[13:1],timer_service} :
+                         // ECKAB 1092, BR.SC-4.INT-TS.
+                         but_code == 6'h0d ? flow_mask | {13'b0,timer_service} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
                          // FPS2 BOOT<1:0> selects D,C,B,A in ascending order.
                          but_code == 6'h33 ? {12'b0,boot_device} :
@@ -1403,7 +1443,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if(opcode_fault) pcback <= pc + 32'd2;
         else if(commit) begin
             // IANDE.MIC subtracts two from PCBACK for the restart PC.
-            if(native) pcback <= pc + 32'd2;
+            // IRD1TST also clocks the latch without dispatching an
+            // instruction (ECKAC 1669-1684).
+            if(native || but_code==5) pcback <= pc + 32'd2;
             // PSL_WB restores first-part-done on REI and clears it
             // when loading the handler PSL (IANDE.MIC pp.915,969).
             if(driven && word[30:25]==0) fpd <= wbus[27];

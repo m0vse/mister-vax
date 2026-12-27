@@ -1,6 +1,7 @@
 // Physical RAM only. The CPU supplies the cache clear sweep during INIT.
-// Keep local maintenance writes inside the cache. Reject out-of-range
-// references before tag lookup, including addresses above the 24-bit bus.
+// TD 2.5.5 and ECKAC 015. A local write can populate a tag beyond
+// installed memory. A read hit needs no CMI responder. Reject addresses
+// wider than the physical bus before allowing any tag comparison.
 module ka750_main_memory(
     input wire clk, reset, cpu_reset,
     input wire [7:0] base_page,
@@ -30,7 +31,7 @@ module ka750_main_memory(
     wire [23:0] cmi_address;
     wire [31:0] cmi_read_data, cmi_write_data;
     wire invalid = |address[1:0] || |address[31:24] ||
-        (!(writing && cache_write_only) && {1'b0,address[23:2],2'b11} >= installed_bytes);
+        (!cache_write_only && {1'b0,address[23:2],2'b11} >= installed_bytes);
     assign fault = parity_fault || nxm;
     assign nxm = cmi_fault ||
         (request && invalid && !reset && !cpu_reset && !clear_cache);
@@ -42,7 +43,7 @@ module ka750_main_memory(
         .address(address[23:0]), .write_data(write_data), .ready(ready),
         .parity_fault(parity_fault), .read_data(read_data),
         .cmi_request(cmi_request), .cmi_write(cmi_write), .cmi_address(cmi_address),
-        .cmi_write_data(cmi_write_data), .cmi_ready(cmi_ready), .cmi_read_data(cmi_read_data));
+        .cmi_write_data(cmi_write_data), .cmi_fault(cmi_fault), .cmi_ready(cmi_ready), .cmi_read_data(cmi_read_data));
     ka750_ddram ram(.clk(clk), .reset(reset), .cpu_reset(cpu_reset),
         .base_page(base_page), .installed_bytes(installed_bytes),
         .request(cmi_request), .writing(cmi_write), .address({8'b0,cmi_address}),
