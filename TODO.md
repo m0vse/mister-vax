@@ -13,7 +13,8 @@
 ## Hardware fidelity
 
 - [ ] **Reconstruct the ADK translation-buffer replacement circuit.** Trace DC626 REPLACE 0, its clock, preset and both group write enables through the original MIC drawings and DEC EK-GA750-RM-001 scans 33, 36 and 42. Compare the timing with EK-KA750-TD-002 scan 190 (TBGDR). Identify which clock edges occur during stalls, refills and retries before replacing the FPGA pseudorandom timing model. Verify forced selection, hit priority and disabled groups. Run the [MOVAL and MOVL collision tests](tests/tb_collision_tb.sv) with fixed and variable memory delays and repeat the DEC C workload on hardware. Check forward progress as well as the final values.
-- [ ] **Time-of-year clock.** Initialise TODR from a valid MiSTer RTC sample on cold load. Preserve guest writes and the unset state when time is unavailable. Test reset, reload and year rollover.
+- [x] **Time-of-year clock RTL.** Seed the UBI scratchpad from MiSTer local time on cold load. Simulate invalid input, guest writes, reset, reload and year boundaries.
+- [ ] **Clock on hardware.** Compare MiSTer `date` and VMS `SHOW TIME` after a cold load, confirm installed VMS boots without a date prompt, and repeat across New Year with a previously used disk.
 - [ ] **Cold control store.** Verify the reconstructed 0F59 branch against original unpatched ROM evidence and check L0008-YA startup and subsequent PCS loading separately.
 
 ## Instruction handling

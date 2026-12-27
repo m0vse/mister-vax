@@ -1,7 +1,8 @@
 // EK-KA750-TD-002 2.7.5.2, Figs. 2-113/114. The TOY is in the
 // battery domain. CPU reset and IOINIT do not erase the initial time.
 module ka750_toy(
-    input wire clk, usec, commit,
+    input wire clk, usec, commit, seed,
+    input wire [31:0] base,
     input wire [5:0] wctrl,
     input wire [31:0] wbus,
     output wire drive,
@@ -23,7 +24,16 @@ module ka750_toy(
     assign drive = wctrl==6'h09;
     assign data = {4'b0,control[5] ? ~scratch[index+:4] : 4'b0,
                    elapsed[shift+:8],16'b0};
+    // MPRCHM.MIC 0DDB and 0E5A..0E70 write the low nibble of
+    // each halfword first, starting at addresses 7 and 3 respectively.
+    // Never change the base mid-read or after the guest touches the TOY.
+    reg owned=0;
+    wire initialize = seed && !owned && !latch;
     always @(posedge clk) begin
+        if(latch || initialize) owned <= 1;
+        if(initialize)
+            scratch[31:0] <= {base[19:16],base[23:20],base[27:24],base[31:28],
+                              base[3:0],base[7:4],base[11:8],base[15:12]};
         if(latch) begin
             control <= next_control;
             // With outputs disabled the shared pins carry the address.
@@ -31,8 +41,9 @@ module ka750_toy(
             if(!next_control[5]) address <= next_control[3:0];
             else if(!next_control[4]) scratch[index+:4] <= next_control[3:0];
         end
-        if(usec) phase <= phase==9999 ? 0 : phase+1'b1;
-        if(latch ? next_control[6] : control[6]) elapsed <= 0;
+        if(initialize) phase <= 0;
+        else if(usec) phase <= phase==9999 ? 0 : phase+1'b1;
+        if(initialize || (latch ? next_control[6] : control[6])) elapsed <= 0;
         else if(usec && phase==9999) elapsed <= elapsed+1'b1;
     end
 endmodule

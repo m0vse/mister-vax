@@ -4,7 +4,7 @@ module toy_tb;
     reg [31:0] wbus=0;
     wire drive;
     wire [31:0] data;
-    ka750_toy dut(.*);
+    ka750_toy dut(.seed(1'b0),.base(32'b0),.*);
     task tick;
         begin #1; clk=1; #1; clk=0; end
     endtask

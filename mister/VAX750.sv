@@ -63,8 +63,12 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "P1O[12:10],RAM on reset,2 MB,1 MB,4 MB,6 MB,8 MB,10 MB,12 MB,14 MB;",
         "R[0],CPU reset;"
     };
+    wire [64:0] rtc;
+    wire toy_seed;
+    wire [31:0] toy_base;
+    rtc_seed clock_seed(.clk(clk),.rtc(rtc),.valid(toy_seed),.base(toy_base));
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(5),.WIDE(0),.BLKSZ(2)) hps_io(
-        .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2_key),
+        .clk_sys(clk),.RTC(rtc),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2_key),
         .ioctl_wait(1'b0),.status_menumask(16'b0),
         .img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
@@ -165,6 +169,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     end endgenerate
     ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH),.WITH_DEUNA(DEUNA)) machine(
+        .toy_seed(toy_seed), .toy_base(toy_base),
         .peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
         .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_ready(in_ready),.in_data(in_data),
         .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),

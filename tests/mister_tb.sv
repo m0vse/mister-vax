@@ -9,6 +9,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
     input wire [15:0] status_menumask,
     inout wire [45:0] HPS_BUS,
     output wire [1:0] buttons,
+    output reg [64:0] RTC=0,
     output reg [127:0] status=0,
     output reg [10:0] ps2_key=0,
     output reg [VDNUM-1:0] img_mounted=0,
@@ -23,6 +24,13 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
     input wire [7:0] sd_buff_din[VDNUM],
     output wire [13:0] sd_buff_addr
 );
+    // First complete HPS packet, then a later update after CPU reset.
+    initial if($test$plusargs("rtc")) begin
+        repeat(8) @(negedge clk_sys);
+        RTC=65'h1_4000_261227_125725;
+        repeat(256) @(negedge clk_sys);
+        RTC=65'h0_4005_270101_000000;
+    end
     reg mgl_reset=0;
     assign buttons={mgl_reset,1'b0};
     // Model the registered HPS status output. Do not drive an output port
@@ -182,6 +190,12 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
 endmodule
 module mister_tb;
     reg clk=0,reset=1,rx=1;
+    initial if($test$plusargs("rtc")) begin
+        repeat(512) @(negedge clk);
+        if(dut.machine.cpu.toy.scratch[31:0]!==32'hca9c4bc1)
+            $fatal(1,"RTC packet did not reach UBI scratchpad");
+        $display("PASS HPS RTC packet through MiSTer wrapper to UBI");
+    end
     always #1 clk=~clk;
     longint cycle=0;
 `ifdef KA750_RDM
@@ -1257,6 +1271,7 @@ module mister_tb;
                         else install_kit();
                     end else if(login) begin
                         if(recent=="PLEASE ENTER DATE AN") begin
+                            if($test$plusargs("rtc")) $fatal(1,"unexpected installed VMS time prompt");
                             wait(recent[63:0]=="HH:MM)  ");
                             repeat(30000) @(negedge clk);
                             if($test$plusargs("vms552date")) command("27-DEC-2026 12:20",1);

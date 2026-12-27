@@ -88,6 +88,8 @@ init: $(INIT_ROWS)
 	vvp build/tok
 	iverilog -g2012 -s toy_tb -o build/toy rtl/ka750/ka750_toy.v tests/toy_tb.sv
 	vvp build/toy
+	iverilog -g2012 -s rtc_tb -o build/rtc_sim rtl/ka750/*.v mister/rtc_seed.sv tests/rtc_tb.sv
+	python3 tests/rtc_vectors.py build/rtc_sim
 	iverilog -g2012 -s pushr_tb -o build/pushr $(call coverage,pushr_tb.cpu) rtl/ka750/*.v tests/pushr_tb.sv
 	vvp build/pushr
 	iverilog -g2012 -s string_tb -o build/string $(call coverage,string_tb.cpu) rtl/ka750/*.v tests/string_tb.sv
@@ -310,7 +312,7 @@ mister-test: build/synthetic.rows dual-disk-test
 	cd build/board-test && vvp paper
 	python3 -c 'for i in range(128): print("%016x" % (i*0x102030405060708 if i%32 else 0x005507d00000+(0x4444,0x4442,0x4455,0x4353)[i//32]))' > build/board-test/dd.hex
 	$(call build_board,,run-board)
-	cd build/board-test && ./run-board && ./run-board +empty && ./run-board +ram14 && ./run-board +accs && ./run-board +flags && ./run-board +auto && ./run-board +reboot
+	cd build/board-test && ./run-board && ./run-board +empty && ./run-board +ram14 +rtc && ./run-board +accs && ./run-board +flags && ./run-board +auto && ./run-board +reboot
 	cd build/board-test && ./run-board +stress
 	cd build/board-test && ./run-board +keyboard && ./run-board +keyboard +reboot && ./run-board +mba && ./run-board +warm && ./run-board +rh && ./run-board +rb
 	python3 tools/check_fp_store.py build/board-test/store.hex

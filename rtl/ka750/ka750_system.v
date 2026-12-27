@@ -7,6 +7,8 @@
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
     parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50,
     parameter WITH_FP_ARITH=0, parameter WITH_DEUNA=0) (
+    input wire toy_seed,
+    input wire [31:0] toy_base,
     input wire peer_lock_request, peer_unlock,
     output wire peer_lock_granted,
     input wire link_up, in_valid, in_last, out_ready,
@@ -200,6 +202,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),
         .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
         .parity_error(parity_error), .unsupported(unsupported), .dispatching(dispatching),
+        .toy_seed(toy_seed), .toy_base(toy_base),
         .peer_lock_request(peer_lock_request), .peer_unlock(peer_unlock),
         .peer_lock_granted(peer_lock_granted),
         .memory_read_lock(memory_read_lock), .memory_write_unlock(memory_write_unlock),

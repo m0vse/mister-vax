@@ -215,6 +215,7 @@ module init_tb #(parameter CACHED=0);
         .br5_vector(10'b0), .br5_grant(),
         .memscr(32'b0),
         .patch_lookup(), .patch_redirect(1'b0), .patch_slices(80'b0),
+        .toy_seed(1'b0), .toy_base(32'b0),
         .peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
         .memory_nxm(memory_fault), .pme(), .ird_count(), .dispatching(), .*);
 

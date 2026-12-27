@@ -22,6 +22,17 @@ feed holes, dashed margins and top and bottom tear lines.
 The interval timer, time-of-day clock, UART, memory and other devices
 continue at their normal rates.
 
+**Time of year.** Check the MiSTer Linux clock with `date` before loading
+the core. A cold load samples MiSTer local time once. The guest can set
+its own time and CPU Reset preserves it. Reloading the RBF picks up host
+time again. Missing or invalid RTC data leaves the clock unset.
+
+At the VMS prompt, check `SHOW TIME`. The VAX time-of-year register has
+no year field. VMS also uses information from the system disk to determine
+the year. An old disk may need a manual date correction. Standalone
+BACKUP and installers can still ask for a date. See the
+[OpenVMS timekeeping notes](https://www.digiater.nl/openvms/freeware/v70/vmsfaq/vmsfaq_004.html).
+
 The 1x target is the 11/750 rating of 0.65 VUPs in
 [DEC VAXcluster Systems, table C–1](https://manx-docs.org/collections/antonio/dec/MDS-2000-01/cd1/CLUSTER/VAXCTCG6.PDF#page=99).
 The measured VMS 5.5-2 DCL scores were 0.8, 1.6, 2.2, 2.8, 3.2

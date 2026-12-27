@@ -4,7 +4,8 @@ module deuna_system_tb;
     reg clk=0,reset=1,request=0,grant=0,uda=0,stall=0;
     reg [31:0] addr,data;
     reg [3:0] be;
-    ka750_system #(.IMAGE("build/init.hex"),.WITH_DEUNA(1)) dut(.peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
+    ka750_system #(.IMAGE("build/init.hex"),.WITH_DEUNA(1)) dut(.toy_seed(1'b0), .toy_base(32'b0),
+        .peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
         .fp_absent(1'b0),
         .clk(clk),.reset(reset),.cpu_advance(1'b1), .cpu_reset(1'b0),.rx(1'b1),.installed_bytes(25'h200000),
         .mba_mount(1'b0),.disk_mount(2'b0),.img_mounted(1'b0));

@@ -107,7 +107,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             if(disk_pos==511) disk_ack<=0;
         end
     end
-    ka750_system #(.IMAGE("build/init.hex"), .BIT_CLOCKS(8), .TAPE_FRAME_CLOCKS(160)) dut(.peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
+    ka750_system #(.IMAGE("build/init.hex"), .BIT_CLOCKS(8), .TAPE_FRAME_CLOCKS(160)) dut(.toy_seed(1'b0), .toy_base(32'b0),
+        .peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
         .fp_absent(1'b0),
         .clk(clk), .reset(reset), .cpu_advance(1'b1), .cpu_reset(cpu_reset), .aclo(1'b0),
         .boot_device(2'b11), .panel_action(2'b11), .panel_halt(1'b0), .panel_locked(1'b0),

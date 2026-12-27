@@ -23,6 +23,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire [31:0] memscr, tu58_data,
     output wire tu58_read, memscr_write,
     output wire memory_request, memory_write, unsupported,
+    input wire toy_seed,
+    input wire [31:0] toy_base,
     input wire peer_lock_request, peer_unlock,
     output wire peer_lock_granted,
     output wire memory_read_lock, memory_write_unlock,
@@ -1679,7 +1681,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire read_grant_ipl = word[30:25]==6'h33 && granting;
     wire toy_drive;
     wire [31:0] toy_data;
-    ka750_toy toy(.clk(clk), .usec(usec), .commit(commit && !reset),
+    // The UBI oscillator continues through CPU reset, independent of ICCS.
+    reg [PHASE_BITS-1:0] toy_phase=0;
+    wire toy_usec=toy_phase==PHASE_BITS'(CLOCKS_PER_US-1);
+    always @(posedge clk) toy_phase <= toy_usec ? 0 : toy_phase+1'b1;
+    ka750_toy toy(.seed(toy_seed), .base(toy_base), .clk(clk), .usec(toy_usec), .commit(commit && !reset),
         .wctrl(word[30:25]), .wbus(wbus), .drive(toy_drive), .data(toy_data));
     assign wbus = WITH_MAINT && wd_drive ? wd : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
     assign driven = fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
