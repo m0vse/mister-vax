@@ -932,7 +932,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // VFIELD.MIC pp.446–447 dispatches all INSV widths in the store.
     assign unsupported = !service_vector && ((unsupported_memory && !needs_split) ||
                          ((available || !stream_op) && !recognized));
-    wire mapped = mme && !read_physical && !write_physical && (translate_second || pte_read || bus_op == 5'h10 || bus_op == 5'h18);
+    // RETURN AND SUPPRESS (MM.MIC p.978) reuses the completed beats.
+    // A TB refill must not restart the reference if its first tag was evicted.
+    wire mapped = mme && !suppress_bus && !read_physical && !write_physical && (translate_second || pte_read || bus_op == 5'h10 || bus_op == 5'h18);
     // Share the synchronous TB lookup. In mapped mode request only
     // the XB word needed for the current decode. An issued CMI read
     // keeps its physical address even if PC or MME changes.

@@ -34,6 +34,7 @@ init: $(INIT_ROWS)
 	vvp build/arithmetic
 	iverilog -g2012 -s mapping_tb -o build/mapping $(call coverage,mapping_tb.cpu) rtl/ka750/*.v tests/mapping_tb.sv
 	vvp build/mapping
+	vvp build/mapping +moval_evict
 	vvp build/mapping +modified_spte
 	vvp build/mapping +invalid_pte
 	vvp build/mapping +pt_invalid

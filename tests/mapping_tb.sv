@@ -27,6 +27,7 @@ module mapping_tb;
     bit fetch_movw, fetch_movreg, fetch_move, fetch_cmp, fetch_bit, fetch_tst, fetch_cc;
     bit push_flags, fetch_bsbw, fetch_jsb, fetch_call, xb_invalid, xb_length, fetch_fault, fetch_denied;
     bit ediv_probe, ediv_denied, last_byte, saved_acv;
+    bit moval_evict, evicted;
     bit second_fault, second_length, pop_fault, pop_invalid, rewound;
     bit read_fault, modify_fault, invalid_page, length_fault;
     integer fault_walks;
@@ -72,8 +73,11 @@ module mapping_tb;
         // the instruction page. A nested miss must not lose that byte.
         // MOVL R8,(R9) stores the assembled value through P0.
         // Fault the final MOVL R8,(R9), MOVL (R9),R8 or ADDL2 R8,(R9).
-        'h14004: data=modify_fault ? 'hc05867d0 : 'hd05867d0;
-        'h14008: data=read_fault ? 'h00005869 : 'h00006958;
+        // MOVAL @0(R7),R8 reads the pointer across the P0 page boundary.
+        'h61fc: data='h78aaaaaa;
+        'h1a000: data='hbb123456;
+        'h14004: data=moval_evict ? 'h5800b7de : modify_fault ? 'hc05867d0 : 'hd05867d0;
+        'h14008: data=moval_evict ? 0 : read_fault ? 'h00005869 : 'h00006958;
         'h4004: data=invalid_page ? 'h68000000 : 'h900000d0;
         'h1a008: data=0;
         'h141fc: data='h78aaaaaa;
@@ -100,6 +104,7 @@ module mapping_tb;
     reg [67:0] expected_write[0:10];
     reg [3:0] expected_trap[0:12];
     initial begin
+        moval_evict=$test$plusargs("moval_evict");
         ediv_denied=$test$plusargs("ediv_denied");
         ediv_probe=ediv_denied || $test$plusargs("ediv_probe");
         pop_invalid=$test$plusargs("pop_invalid");
@@ -168,6 +173,9 @@ module mapping_tb;
         expected_read[8]='he008; expected_read[9]='h1018;
         expected_read[10]='ha030; expected_read[11]='ha034;
         expected_read[12]='h101c; expected_read[13]='he1fc;
+        if(moval_evict) begin
+            expected_read[16]='h61fc; expected_read[17]='h4004; expected_read[18]='h1a000;
+        end
         expected_fetch[14]='h8014;
         expected_write[0]={4'hf,32'h1010,32'h94000060};
         expected_write[1]={4'hf,32'hc004,32'h12345678};
@@ -261,6 +269,14 @@ module mapping_tb;
     always @(posedge clk) if(!reset) begin
         if(commit && address=='hcb2 && cpu.va!==(pop_fault ? fault_va : 'h80000dfe))
             $fatal(1,"incorrect exact stack probe %h STEPC %h",cpu.va,cpu.step_count);
+        // Model eviction after READ.SECOND. MM.UA.READ has both beats
+        // and the suppressed IRDX retry must not ask for the first tag.
+        if(moval_evict && commit && address=='h1520 && pc=='h80001207) begin
+            if(evicted || cpu.va!=='h203) $fatal(1,"unexpected split retry");
+            cpu.translations.bank[0].ram[0]<=40'h8000700000;
+            cpu.translations.bank[1].ram[0]<=40'h8000700000;
+            evicted<=1;
+        end
         if(cpu.trap) begin
             if(cpu.vector_bits!==expected_trap[misses]) $fatal(1,"unexpected microtrap %h",cpu.vector_bits);
             misses<=misses+1;
@@ -316,7 +332,7 @@ module mapping_tb;
         cpu.scratch[24]='h80000624;
         cpu.scratch[48]='h80000400; cpu.scratch[49]=pt_fault ? 'h481 : length_fault ? 1 : 2; cpu.scratch[33]=fault_va;
         cpu.scratch[51]='h1fff80;
-        cpu.scratch[52]='h1000; cpu.scratch[53]=(pt_fault && !pt_length) ? 12 : xb_length ? 9 : second_length ? 10 : 11; cpu.scratch[31]='h800013ff; cpu.scratch[38]='h80000dfc;
+        cpu.scratch[52]='h1000; cpu.scratch[53]=(pt_fault && !pt_length) ? 12 : xb_length ? 9 : second_length ? 10 : 11; cpu.scratch[31]=moval_evict ? 'h1ff : 'h800013ff; cpu.scratch[38]='h80000dfc;
         cpu.scratch[14]='h200; cpu.scratch[12]=0;
         last_byte=0; saved_acv=0;
         if(ediv_probe) begin
@@ -418,6 +434,13 @@ module mapping_tb;
             if(ediv_denied || !last_byte || address!=='h310 || pc!=='h80000a18 || cpu.scratch[36]!==12 || stores!=7)
                 $fatal(1,"EDIV probe handoff PC %h AP %h writes %d",pc,cpu.scratch[36],stores);
             $display("PASS mapped EDIV remainder probe and quotient writeback");
+            $finish;
+        end
+        if(moval_evict) begin
+            if(!evicted || address!=='h310 || pc!=='h8000120a || misses!=12 || fills!=10 ||
+               stores!=6 || walks!=19 || fetches!=22 || cpu.scratch[32]!=='h12345678 || cpu.depth!==0)
+                $fatal(1,"MOVAL retry PC %h R8 %h reads %d stores %d fetches %d",pc,cpu.scratch[32],walks,stores,fetches);
+            $display("PASS MOVAL deferred split read survives first-page TB eviction");
             $finish;
         end
         if(pop_fault || fetch_fault || xb_invalid || invalid_page || address!=='h310 || pc!=='h8000120c || cpu.mme!==1 || misses!=13 || fills!=11 ||
