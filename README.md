@@ -421,7 +421,13 @@ work without the FP750.
 FLOAT.MIC pp.262–267 places MOVF/D, MNEGF/D and TSTF/D in the
 base processor. CI checks register operands, short literals, nonzero
 fractions with zero exponent, sign inversion, reserved operand entry
-and the different carry rules for moves and negates. OS.FRED and
+and the different carry rules for moves and negates. For memory destinations
+OS.WRT2 saves MDR in Q. Include 030D, 0315 and 031D from pp.262, 263
+and 265 to restore it after address calculation. CI covers the AACRT060
+verification sequence `70 08 60` (MOVD of 1.0 to (R0)) across a fetch
+boundary, autoincrement, displacement and indexed stores. The indexed
+case checks the second D longword survives use of MDR for the scaled index.
+OS.FRED and
 OS.DRED (pp.1114–1115,1119–1121) read immediate, register-deferred,
 PC-relative and displaced sources. D-format memory reads save the
 low longword in TEMP1 before MDR receives the high longword. The optional

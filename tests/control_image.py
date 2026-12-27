@@ -215,6 +215,10 @@ def init_rows():
         0x183: u(0x4b8, op=47, alp=0x370, rot=48, lit=1, spw=3, size=3, but=17),
         0x4b8: u(0x4e8, alp=0x370, rot=30, msrc=18, spw=2, size=3, data=8),
         0x4e8: u(0x140, op=39, alp=0x364, size=3),
+        # FLOAT.MIC pp.262–265. MDR <- Q, D branches on IR<2:0>.
+        0x30d: u(0x311, op=35, alp=0x3a4, size=3, data=432),
+        0x315: u(0x060, op=35, alp=0x3a4, size=3, data=432, but=25),
+        0x31d: u(0x325, op=35, alp=0x3a4, size=3, data=432),
         0x60: u(0x500, alp=0x370, rot=16, msrc=1, size=3, misc=9, but=42),
         0x503: u(0x56f, op=46, bus=26, alp=0x124, rot=22, msrc=1, spw=2, size=3, data=394, misc=12),
         0x56f: u(0x530, op=34, alp=0x364, size=3, but=23),

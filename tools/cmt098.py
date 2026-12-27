@@ -69,6 +69,23 @@ def check_stack_probe(rows):
             raise ValueError("Missing precise stack access failure at 0C27")
 
 
+def check_float_moves(rows):
+    # FLOAT.MIC pp.262–265. Each memory entry restores MDR from Q.
+    # MOVD and MNEGD share the IR<2:0> branch back to 0060/0062.
+    for register, memory, target, branch in ((0x311, 0x30d, 0x311, 0),
+                                              (0x060, 0x315, 0x060, 25),
+                                              (0x325, 0x31d, 0x325, 0)):
+        if register not in rows:
+            continue
+        if memory not in rows:
+            raise ValueError(f"Missing floating move entry at {memory:04X}")
+        word = rows[memory][0][1]
+        if (word & 0x7fff != target or word >> 42 & 63 != branch or
+                word >> 25 & 63 != 35 or word >> 31 & 511 != 54 << 3 or
+                word >> 48 & 1023 != 0x3a4):
+            raise ValueError(f"Incorrect floating move entry at {memory:04X}")
+
+
 def check_float_index(rows):
     # OS.FRED and OS.DRED indexed calls and read returns, OSR.MIC
     # pp.1108 and 1113. Missing base-store words cause parity traps.
@@ -140,6 +157,7 @@ def recover(lines, survey, board=False):
         check_stack_probe(rows)
         check_queue_recovery(rows)
         check_float_index(rows)
+        check_float_moves(rows)
     for address, entries in sorted(rows.items()):
         print(f"@{address:04X} {entries[0][1]:020X}")
 

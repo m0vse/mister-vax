@@ -462,7 +462,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              (ediv && (ird_count==1 || (read_source_mode &&
                                (!register_operand || stream[3:0]<14) &&
                                (mode_offset!=4 || stream[3:0]!=15)))) ||
-                             (float_move && register_operand && (!movd || stream[3:0]<14)) ||
+                             (float_move && (mov_finish || (register_operand ? (!movd || stream[3:0]<14) : long_destination))) ||
                              (index_op && (ird_count==1 || mov_source)) || (emul && (ird_count==1 || mov_source)) || (insert_field && (ird_count==1 || read_source_mode)) || (movq && (mov_finish || mode_offset==13 || mode_offset==7 || ((mode_offset==1 || mode_offset==4 || mode_offset==8 || mode_offset==10) && stream[3:0]!=15) || mode_offset==6 || mode_offset==5 || (register_operand && stream[3:0]<14))) ||
                              cvtlp || cvtpl || ashp || packed_lengths || crc || movp_or_cmpp3 || editpc || scan_span || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
                                  mode_offset==6 || ((mode_offset==1 || mode_offset==8) && stream[3:0]!=15) ||
@@ -634,6 +634,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                       {ir[0] ? 7'h16 : 7'h11,mode_offset}) :
                               cmpf ? (ird_count==0 ? {7'h16,mode_offset} : 11'h0a6) :
                               float_test ? (ir[5] ? 11'h32d : 11'h329) :
+                              // FLOAT.MIC pp.262–265. OS.WRT2 saves MDR in Q
+                              // before address calculation. MEM restores MDR.
+                              float_move && mov_finish ? (movd ? 11'h315 : ir[1] ? 11'h31d : 11'h30d) :
+                              float_move && !register_operand ? {7'h15,mode_offset} :
                               float_move ? (movd ? (ir[1] ? 11'h062 : 11'h060) :
                                              (ir[1] ? 11'h325 : 11'h311)) :
                               // INTLOG.MIC pp.209,249. OS.WRT2 saves the source in Q.

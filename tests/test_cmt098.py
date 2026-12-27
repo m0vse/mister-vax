@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 
-from tools.cmt098 import check_queue_recovery, check_console, check_stack_probe, check_float_index, check_insert, parse, recover
+from tools.cmt098 import check_queue_recovery, check_console, check_stack_probe, check_float_index, check_float_moves, check_insert, parse, recover
 
 
 class ListingTest(unittest.TestCase):
@@ -68,6 +68,18 @@ class ListingTest(unittest.TestCase):
             del rows[entry+14]
             with self.assertRaisesRegex(ValueError, f"{entry+14:04X}"):
                 check_float_index(rows)
+
+    def test_float_memory_entries(self):
+        restore = (0x3a4 << 48) | (54 << 34) | (35 << 25)
+        for target, entry in ((0x311, 0x30d), (0x060, 0x315), (0x325, 0x31d)):
+            rows = {target: [(0, 0)]}
+            word = restore | target | ((25 if entry == 0x315 else 0) << 42)
+            check_float_moves(rows | {entry: [(0, word)]})
+            with self.assertRaisesRegex(ValueError, f"{entry:04X}"):
+                check_float_moves(rows)
+            for bit in (1, 25, 34, 42, 48):
+                with self.assertRaisesRegex(ValueError, f"{entry:04X}"):
+                    check_float_moves(rows | {entry: [(0, word ^ (1 << bit))]})
 
     def test_insert_dispatch(self):
         rows = {0x281: [(0, 0x298)], 0x299: [(0, 0x130)], 0x29b: [(0, 0xff8)],

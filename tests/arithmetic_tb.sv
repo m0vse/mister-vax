@@ -2077,6 +2077,37 @@ module arithmetic_tb;
                 $fatal(1,"inline MOVA %h PC %h R3 %h flags %h",op,pc,cpu.scratch[27],cpu.nzvc);
         end
     endtask
+    // AACRT060 IVP stops at 0140 with MOVD S^#1.0,(R0).
+    // The destination begins in a new XB word. Check both halves
+    // of D independently, including a nonzero low fraction from R3.
+    task float_store(input [7:0] op, input [7:0] dest, input bit pair);
+        integer n;
+        reg [31:0] lo,hi;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]={pair ? 8'h52 : 8'h08,op,16'h0101};
+            ram[2]={16'b0,dest==8'ha0 ? 8'h04 : dest==8'h41 ? 8'h60 : 8'h00,dest};
+            ram[3]=0; ram[4]=-1; ram[5]=-1;
+            cpu.scratch[24]=dest==8'ha0 ? 12 : dest==8'h41 ? (op[5] ? 8 : 12) : 16;
+            cpu.scratch[25]=1;
+            cpu.scratch[26]=32'h12344080;
+            cpu.scratch[27]=32'h56789abc;
+            lo=(pair ? 32'h12344080 : 32'h4080) ^ (op[1] ? 32'h8000 : 0);
+            hi=op[5] ? (pair ? 32'h56789abc : 0) : 32'hffffffff;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=7;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported)
+                    $fatal(1,"float store PC %h IR %h uPC %h",pc,cpu.ir,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==((dest==8'ha0 || dest==8'h41) ? 12 : 11) ||
+               ram[4]!==lo || ram[5]!==hi || stores!==(op[5] ? 2 : 1) || loads ||
+               cpu.nzvc!==(op[1] ? 8 : 1) ||
+               (dest==8'h80 && cpu.scratch[24]!==(op[5] ? 24 : 20)))
+                $fatal(1,"float store %h %h PC %h data %h %h stores %d flags %h",op,dest,pc,ram[4],ram[5],stores,cpu.nzvc);
+        end
+    endtask
     task inline_address(input [7:0] op, input integer width);
         integer n;
         begin
@@ -3058,6 +3089,14 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        for(i=0;i<4;i=i+1) begin
+            float_store(8'h70-(i[1]*32)+(i[0]*2),'h60,0);
+            float_store(8'h70-(i[1]*32)+(i[0]*2),'h80,1);
+            float_store(8'h70-(i[1]*32)+(i[0]*2),'ha0,1);
+            float_store(8'h70-(i[1]*32)+(i[0]*2),'h41,1);
+        end
+        $display("PASS MOVF/D and MNEGF/D memory destinations including AACRT060 IVP");
+        if($test$plusargs("floatonly")) $finish;
         inline_move('hde,4); inline_move('h9e,1); inline_move('h3e,2);
         $display("PASS MOVAL/B/W address of inline data after BGEQ");
         if($test$plusargs("inlineonly")) $finish;
