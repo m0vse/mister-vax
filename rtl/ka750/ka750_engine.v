@@ -27,6 +27,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     input wire rx_valid,
     input wire [7:0] rx_data,
     output wire rx_take, tx, tx_ready,
+    input wire rdm_vector,
+    input wire [31:0] rdm_data,
     input wire [9:0] br5_vector,
     output wire br5_grant,
     input wire [31:0] memscr, tu58_data,
@@ -1348,6 +1350,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // The granted source supplies the full SCB offset (MBA or UBI).
     reg [1:0] grant_phase;
     wire lock_timeout;
+    // KA750 TD fig. 2-67 and IPR 17<12>. A CMI master can
+    // return the data after the CPU has issued the grant.
+    wire vector_cycle=WITH_MAINT && rdm_vector;
     reg vector_written;
     wire granting = bus_op==5'h0f;
     wire grant_wait = granting && grant_phase!=2;
@@ -1359,7 +1364,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         end else begin
             if(run && grant_wait) grant_phase <= grant_phase+1'b1;
             else if(commit) grant_phase <= 0;
-            if(lock_timeout) vector_written <= 1;
+            if(lock_timeout || vector_cycle) vector_written <= 1;
             else if(commit && granting) vector_written <= |br5_vector;
             else if(memscr_write && memscar==2) vector_written <= wbus[24];
         end
@@ -1693,7 +1698,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if (commit && !bus_inhibit && ms==5'h12 && port_op==5'h10)
             second_mdr <= mdr;
-        if (br5_grant) mdr <= {22'b0,br5_vector};
+        if (vector_cycle) mdr <= rdm_data;
+        else if (br5_grant) mdr <= {22'b0,br5_vector};
         else if (commit && word[30:25] == 6'h27) mdr <= 0;
         else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};

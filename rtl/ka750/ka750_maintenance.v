@@ -2,6 +2,10 @@
 // F81D selects the WD driver and strobes the shared WH register.
 // Capture the resolved processor bus, even when WD is not driving it.
 module ka750_maintenance(
+    output wire cmi_req,cmi_wr,
+    output wire [31:0] cmi_ma,cmi_md,
+    input wire cmi_done,cmi_fault,
+    input wire [31:0] cmi_in,
     input wire clk, reset, write,
     input wire [15:0] address,
     input wire [7:0] data,
@@ -140,7 +144,15 @@ module ka750_maintenance(
     end
     assign clock_address={mode,pointer};
     assign control_byte=controls[pointer];
-    assign status={!running && !dc_low,5'b0,maintenance[0],vbus[0]};
+    // ECKAC 075 and 078, lines 5358-5367 and 5787-5794.
+    // Hold the request until the memory arbiter returns a response.
+    reg [2:0] cmi_status;
+    reg [1:0] cmi_cmd;
+    reg ctl_held;
+    wire ctl_write=write && address==16'hf81c;
+    assign cmi_req=|cmi_cmd;
+    assign cmi_wr=cmi_cmd[0];
+    assign status={!running && !dc_low,1'b0,cmi_status,1'b0,maintenance[0],vbus[0]};
     assign drive = maintenance[4] || (execute && !current_control[5]);
     always @(posedge clk) begin
         if(reset || dc_low || (write && address==16'hf802 && data[1])) begin
@@ -192,11 +204,31 @@ module ka750_maintenance(
     // the MA or MD driver. MH samples the bus on the strobe edge
     // and remains readable after the drivers are released.
     reg [31:0] ma, md, mh;
+    assign cmi_ma=ma;
+    assign cmi_md=md;
+    always @(posedge clk) begin
+        ctl_held<=ctl_write;
+        if(reset) begin
+            ctl_held<=0;
+            cmi_cmd<=0;
+            cmi_status<=0;
+        end else if(cmi_done) begin
+            cmi_cmd<=0;
+            cmi_status<={1'b1,!cmi_fault,cmi_wr && !cmi_fault};
+        end else if(ctl_write && !ctl_held && !cmi_req) begin
+            if(data[0]) cmi_status<=0;
+            else if(data[3]) cmi_cmd<=data[6:5];
+        end
+    end
     wire [31:0] cmi_drive = ({32{maintenance[7]}} & ma) |
                             ({32{maintenance[6]}} & md);
     always @(posedge clk) begin
         if(reset) begin
             ma<=0; md<=0; mh<=0;
+        end else if(m_clock && !maintenance[1] && !current_control[6]) begin
+            mh<=cmi_in;
+        end else if(cmi_done && !cmi_fault && cmi_cmd[1]) begin
+            mh<=cmi_wr ? md : cmi_in;
         end else if(write) begin
             if(address[15:2]==14'h3e04) ma[shift +: 8]<=data;
             if(address[15:2]==14'h3e05) md[shift +: 8]<=data;

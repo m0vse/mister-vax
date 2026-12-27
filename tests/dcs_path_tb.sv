@@ -4,7 +4,7 @@ module dcs_path_tb;
     reg [31:0] wd=0;
     reg [79:0] diagnostic_word=80'hc8000364030004701801;
     wire [31:0] wbus;
-    reg ready=0;
+    reg ready=0,rdm_vector=0;
     wire commit, parity_error, probe_dinh_l;
     ka750_engine #(.WITH_MAINT(1)) cpu(
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
@@ -12,7 +12,7 @@ module dcs_path_tb;
         .wd_drive(wd_drive),.wd(wd),.wbus(wbus),.commit(commit),
         .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),
         .fp_absent(1'b1),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
-        .br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
+        .rdm_vector(rdm_vector),.rdm_data(32'h0002a55a),.br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
         .memory_fault(1'b0),.memory_nxm(1'b0),.caer(4'b0));
     task tick;
         begin #1; clk=1; #1; clk=0; #1; end
@@ -210,6 +210,10 @@ module dcs_path_tb;
         aclo=0; repeat(2) issue(80'hc8000364030004701801);
         aclo=1; repeat(2) issue(80'hc8000364030004701801);
         if(cpu.power_pending!==1) $fatal(1,"second SPFI");
+        diagnostic_word=80'hc8000364030004701801;
+        rdm_vector=1; tick(); rdm_vector=0; tick();
+        if(cpu.mdr!==32'h0002a55a || cpu.vector_written!==1)
+            $fatal(1,"CMI write vector");
         $display("PASS DCS return inhibit and independent DC611 address latches");
         $finish;
     end

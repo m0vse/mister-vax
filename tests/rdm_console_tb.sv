@@ -5,7 +5,8 @@ module rdm_console_tb;
     wire [7:0] cpu_data, rx;
     wire active,take,cpu_valid,tx,got;
     reg [39:0] tail;
-    ka750_rdm #(.BIT_CLOCKS(16)) dut(.clk(clk),.reset(reset),.locked(locked),.console_poll(poll),
+    ka750_rdm #(.BIT_CLOCKS(16)) dut(.cmi_req(),.cmi_wr(),.cmi_ma(),.cmi_md(),
+        .cmi_done(1'b0),.cmi_fault(1'b0),.cmi_in(32'b0),.clk(clk),.reset(reset),.locked(locked),.console_poll(poll),
         .boot_device(3),.panel_action(3),.micro_address(14'h964),.valid(valid),.data(data),
         .take(take),.cpu_tx(1'b1),.cpu_idle(1'b1),.cpu_take(cpu_take),.cpu_valid(cpu_valid),
         .cpu_data(cpu_data),.tx(tx),.active(active),.tape_in(0),.tape_valid(0),.tape_ready(1));

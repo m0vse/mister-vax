@@ -1,5 +1,9 @@
 // ECKAA scans 39-41. Exercise the bus separately from the 8085.
 module maintenance_tb;
+    wire cmi_req,cmi_wr;
+    wire [31:0] cmi_ma,cmi_md;
+    reg cmi_done=0,cmi_fault=0;
+    reg [31:0] cmi_in=0;
     reg clk=0, reset=1, write=0;
     reg [15:0] address=0;
     reg [7:0] data=0;
@@ -53,6 +57,29 @@ module maintenance_tb;
             end
         end
         check(0);
+        // ECKAC 075/078. Stall the responder and hold the 8085 write
+        // across completion to check that a single strobe issues once.
+        store('hf813,'hf8);
+        store('hf81c,'h68);
+        write=1; repeat(4) tick();
+        if(!cmi_req || !cmi_wr || cmi_ma!==32'hf8828180 || cmi_md!==32'h3f404142)
+            $fatal(1,"CMI request changed");
+        cmi_done=1; tick(); cmi_done=0; tick(); write=0; tick();
+        if(cmi_req || status[5:3]!==7) $fatal(1,"CMI write response");
+        store('hf81c,1); tick();
+        if(status[5:3]!==0) $fatal(1,"CMI clear");
+        store('hf813,0);
+        store('hf81c,'h48);
+        if(!cmi_req || cmi_wr) $fatal(1,"CMI read");
+        cmi_in=32'h12345678; cmi_done=1; tick(); cmi_done=0;
+        if(status[5:3]!==6) $fatal(1,"CMI read response");
+        store('hf813,'hf8);
+        store('hf81c,'h68);
+        cmi_fault=1; cmi_done=1; tick(); cmi_done=0; cmi_fault=0;
+        if(status[5:3]!==4 || cmi_req) $fatal(1,"CMI NXM");
+        address='hf818; #1;
+        if(read_byte!==8'h78) $fatal(1,"NXM corrupted MH");
+        store('hf81c,1); tick();
         store('hf82c,'h78); store('hf82d,'h56); store('hf82e,'h34); store('hf82f,'h12);
         store('hf81d,'h15);
         if(wbus!==32'h12345678) $fatal(1,"WD order");

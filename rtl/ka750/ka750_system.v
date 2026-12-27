@@ -118,6 +118,10 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [7:0] rx_data=use_key ? key_data : serial_data;
     assign key_take=rx_take && use_key;
     wire [31:0] wd;
+    wire cmi_vector;
+    wire cmi_req,cmi_wr,cmi_done,cmi_fault;
+    wire [31:0] cmi_ma,cmi_md,cmi_in;
+    reg cmi_owner;
     wire wd_drive, master_halt,rdm_aclo;
     wire cpu_rx_valid,cpu_rx_take,cpu_tx,cpu_idle,rdm_active;
     wire [7:0] cpu_rx_data,rdm_tape_data;
@@ -136,7 +140,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_dst_rmode,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt;
     wire [1:0] probe_dsize,probe_isize_l;
     wire [13:0] cpu_next;
-    ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),.received_aclo(received_aclo),
+    ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.cmi_req(cmi_req),.cmi_wr(cmi_wr),.cmi_ma(cmi_ma),.cmi_md(cmi_md),
+        .cmi_done(cmi_done),.cmi_fault(cmi_fault),.cmi_in(cmi_in),.clk(clk),.reset(restarting),.received_aclo(received_aclo),
         .probe_service(probe_service),.probe_halt(probe_halt),
         .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
         .probe_irq_l(probe_irq_l),.probe_timer_l(probe_timer_l),
@@ -154,6 +159,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .tape_out(rdm_tape_data),.tape_send(rdm_tape_send),.tape_accept(rdm_tape_accept),
         .tape_break(rdm_break));
 `else
+    assign {cmi_req,cmi_wr,cmi_ma,cmi_md}=66'b0;
     assign rdm_aclo=0;
     assign {wd,wd_drive,master_halt}=0;
     assign {rdm_active,rdm_tape_data,rdm_tape_send,rdm_tape_accept,rdm_break}=12'b0;
@@ -177,7 +183,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [23:0] array_address;
     wire [31:0] array_data, checked_data;
     wire [6:0] array_checks;
-    wire io_owner=dma_owner || mba_owner;
+    wire io_owner=cmi_owner || dma_owner || mba_owner;
     wire processor_init, force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
         .clk(clk), .reset(restarting), .rx(rx), .take(rx_take && !use_key), .valid(serial_valid),
@@ -235,7 +241,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .external_address(14'b0), .aclo(aclo || rdm_aclo), .panel_action(panel_action),
         .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
         .rx_valid(cpu_rx_valid), .rx_data(cpu_rx_data), .rx_take(cpu_rx_take), .tx(cpu_tx), .tx_ready(cpu_idle),
-        .br5_vector(br5_request), .br5_grant(br5_grant),
+        .rdm_vector(cmi_vector),.rdm_data(cmi_md),.br5_vector(br5_request), .br5_grant(br5_grant),
         .memscr(memscr), .memscar(memscar), .memscr_write(memscr_write),
         .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),
         .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
@@ -391,6 +397,27 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [3:0] mba_lanes;
     wire mba_access=mba_selected && !prefetch;
     wire ram_request = memory_request && !mba_access && !boot_selected && !pcs_selected && !csr_selected && !map_selected && !ubi_csr && !port_access;
+    // A maintenance transfer owns the memory port through completion.
+    // Keep non-memory commands (including write vector) off the RAM bus.
+    // EK-KA750-TD-002 pp. 2-140, 2-143. Decode function only.
+    wire cmi_memory=cmi_ma[27:25]==(cmi_wr ? 3'b100 : 3'b000);
+    assign cmi_vector=cmi_owner && cmi_wr && cmi_ma[27:25]==3'b110;
+    always @(posedge clk) begin
+        if(restarting || cmi_done) cmi_owner<=0;
+        else if(cmi_req && !io_owner && !ram_request && !clear_cache && !ram_ready)
+            cmi_owner<=1;
+    end
+    assign cmi_done=cmi_owner && (!cmi_memory || ram_ready);
+    assign cmi_fault=cmi_memory ? ram_fault : !cmi_vector;
+    // The DCS RDM_CMI strobe follows the CPU data phase (ECKAC 076,
+    // orders 06/07). Preserve the driven data until the next transfer.
+    reg [31:0] cmi_hold;
+    always @(posedge clk) begin
+        if(restarting) cmi_hold<=0;
+        else if(!io_owner && ram_request && ram_ready && !ram_fault)
+            cmi_hold<=memory_write ? memory_write_data : ram_data;
+    end
+    assign cmi_in=cmi_owner ? ram_data : cmi_hold;
     wire [31:0] dma_address, dma_payload;
     wire [3:0] dma_lanes;
     wire dma_writing;
@@ -402,7 +429,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .address(memory_address),.write_data(memory_write_data),.lanes(memory_lanes),
         .selected(mba_selected),.ready(mba_ready),.read_data(mba_data),
         .irq(mba_irq),.irq_ack(mba_grant),
-        .bus_free(!(ram_request || clear_cache || dma_owner || uda_dma || deuna_dma)),
+        .bus_free(!(cmi_req || cmi_owner || ram_request || clear_cache || dma_owner || uda_dma || deuna_dma)),
         .ram_ready(ram_ready),.ram_fault(ram_fault),.ram_data(ram_data),
         .owner(mba_owner),.ram_write(mba_writing),.ram_address(mba_address),
         .payload(mba_payload),.ram_lanes(mba_lanes),
@@ -417,7 +444,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(restarting), .request(bus_request), .writing(network ? deuna_write : uda_write),
         .write_data(network ? deuna_payload : running ? packet_data : 16'b0), .done(bus_done), .fault(bus_fault), .read_data(dma_read),
         .lookup(lookup), .lookup_ready(lookup_ready), .response(translated),
-        .valid(mapped), .path(path), .physical(physical), .cpu_busy(ram_request || clear_cache || mba_owner),
+        .valid(mapped), .path(path), .physical(physical), .cpu_busy(cmi_req || cmi_owner || ram_request || clear_cache || mba_owner),
         .ram_ready(ram_ready), .ram_fault(ram_fault), .ram_data(ram_data), .owner(dma_owner),
         .address(dma_address), .write(dma_writing), .payload(dma_payload), .lanes(dma_lanes));
     ka750_ms750 controller(
@@ -440,11 +467,11 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .array_address(array_address), .array_data(array_data), .array_checks(array_checks),
         .checked_data(checked_data), .rds_status(rds_status),
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
-        .installed_bytes(installed_bytes), .request(ram_request || io_owner),
-        .writing(mba_owner ? mba_writing : dma_owner ? dma_writing : memory_write),
-        .address(mba_owner ? mba_address : dma_owner ? dma_address : memory_address),
-        .write_data(mba_owner ? mba_payload : dma_owner ? dma_payload : memory_write_data),
-        .lanes(mba_owner ? mba_lanes : dma_owner ? dma_lanes : memory_lanes),
+        .installed_bytes(installed_bytes), .request(cmi_owner ? cmi_memory : ram_request || io_owner),
+        .writing(cmi_owner ? cmi_wr : mba_owner ? mba_writing : dma_owner ? dma_writing : memory_write),
+        .address(cmi_owner ? {8'b0,cmi_ma[23:0]} : mba_owner ? mba_address : dma_owner ? dma_address : memory_address),
+        .write_data(cmi_owner ? cmi_md : mba_owner ? mba_payload : dma_owner ? dma_payload : memory_write_data),
+        .lanes(cmi_owner ? 4'hf : mba_owner ? mba_lanes : dma_owner ? dma_lanes : memory_lanes),
         .ready(ram_ready), .read_data(ram_data), .fault(ram_fault), .nxm(ram_nxm),
         // BUS 13 and 1B must reach CMI. The peer lock input excludes lock reads only.
         // KA750 TD pp.2-134–135 excludes competing locks, allowing normal DMA.

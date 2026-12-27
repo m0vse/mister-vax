@@ -2,6 +2,10 @@
 // External 8085, four 8251 channels and the museum ROM are board inputs.
 `ifdef KA750_RDM
 module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
+    output wire cmi_req,cmi_wr,
+    output wire [31:0] cmi_ma,cmi_md,
+    input wire cmi_done,cmi_fault,
+    input wire [31:0] cmi_in,
     input wire clk, reset, locked, console_poll,
     output reg received_aclo,
     input wire [1:0] boot_device, panel_action,
@@ -47,7 +51,8 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     // supplies the datapath. Release it for the firmware RET handshake.
     reg initialized, returning;
     assign master_halt = active && !returning && (control[3] || dcs_enabled);
-    ka750_maintenance maintenance(.clk(clk),.reset(reset),.write(wr),
+    ka750_maintenance maintenance(.cmi_req(cmi_req),.cmi_wr(cmi_wr),.cmi_ma(cmi_ma),.cmi_md(cmi_md),
+        .cmi_done(cmi_done),.cmi_fault(cmi_fault),.cmi_in(cmi_in),.clk(clk),.reset(reset),.write(wr),
         .probe_service(probe_service),.probe_halt(probe_halt),
         .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
         .probe_irq_l(probe_irq_l),.probe_timer_l(probe_timer_l),
