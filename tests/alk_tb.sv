@@ -80,8 +80,15 @@ module alk_tb;
         reset=1;tick();reset=0;
         word[63:48]=16'h0057; m=64; r=32'hc0000000; tick();
         word[63:48]=16'h027e; tick();
-        word[63:48]=16'hee7f; r=0; tick();
+        // ROT=0 admits the saved shift bit. ROT=3B clocks the
+        // position/size logic and forces the shift input low (TD 2-195).
+        word[63:48]=16'h027f; r=0; tick();
         if(q!==32'h102 || d!==1) $fatal(1,"DIVDA D=%h Q=%h",d,q);
+        reset=1;tick();reset=0;
+        word[63:48]=16'h0057; m=64; r=32'hc0000000; tick();
+        word[63:48]=16'h027e; tick();
+        word[63:48]=16'hee7f; r=0; tick();
+        if(q!==32'h102 || d!==0) $fatal(1,"DIVDA ROT load D=%h Q=%h",d,q);
         // SRK must sample WD even while its own output is disabled.
         external_drive=1; external_low=6'h27;
         word[63:48]=16'hbf64;tick();

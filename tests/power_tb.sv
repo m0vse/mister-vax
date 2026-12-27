@@ -49,7 +49,7 @@ module power_tb;
         .io_init(io_init), .present(present), .parity_error(parity_error),
         .crar(crar), .trar(trar), .console_write(console_write), .tu58_write(tu58_write));
 
-    ka750_cached_port bridge(.cmi_fault(1'b0), .force_parity(force_parity && inject), .lanes(memory_lanes), .caer(caer),
+    ka750_cached_port bridge(.force_parity(force_parity && inject), .lanes(memory_lanes), .caer(caer),
         .caer_write(caer_write), .caer_in(wbus[27:24]), .clk(clk), .reset(reset), .clear_cache(clear_cache),
         .clear_address(va[23:0]), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .request(memory_request), .writing(memory_write),

@@ -29,6 +29,16 @@
 - [ ] **Diagnostic tapes 1 and 2.** Run both full DI sequences on the current KA750. Expand VBUS probe coverage and verify trap and parity handling beyond the initial DPM tests. Record skips and the memory and FP750 settings. Keep archived-core results separate.
 - [ ] **FP750.** Complete the fraction register controls and verify accelerator detection and arithmetic with the original diagnostics, both installed and absent.
 
+## Diagnostic coverage on the current KA750
+
+The hardware table above describes the installed RBF. Earlier reference CPU passes establish the expected behaviour of the cartridges. Only a fresh run on this KA750 verifies the implementation.
+
+- [x] Original firmware simulation completed tape 1 `DI TE:01 35` in one command after the ALK changes. Keep the combined prefix as the default private firmware regression.
+- [ ] Verify both cartridges with `make rdm-test RDM_BOARD=/path/to/prepared-board ECKAA_TAPE=/path/to/cartridge.TAP FULL_DI=1`, once per tape. The monitor must emit every marker through E8 or 92, report END OF PASS 01 and return to MIC>. Repeat on the MiSTer with the FP750 enabled. Record any optional hardware exclusions.
+- [ ] **Bus and trap paths.** Audit MP01024 MIC04 E44/E84, UBI15 E16 and DPM21 against the 40 VBUS bits. Check the RDCTRL halt enables, CSTRP retention and explicit strobe priority against ECKAA pp.41 and 197. Recheck DPM 66, 68, C2–CD and MIC 1F, 22 and 7A together. MIC 1F and 22 still miss the 0028 trap after the parity decoder change.
+- [ ] **Address and cache paths.** Tape 2 has passed 01–11 across separate simulations. Trace 12 against DC626 and DC624. The diagnostic cache mode passed 15–1A. Check parity injection, tag validity and the fault response together before repeating the longer march tests.
+- [ ] **Dispatch and status.** Recheck the DC629 counter and status outputs, DC610 branches and DC621 instruction dispatch. Separate monitor runs passed B6–BF and 73–79, then stopped at C0 and 7A respectively.
+
 ## Hardware fidelity
 
 - [ ] **Reconstruct the ADK translation-buffer replacement circuit.** Trace DC626 REPLACE 0, its clock, preset and both group write enables through the original MIC drawings and DEC EK-GA750-RM-001 scans 33, 36 and 42. Compare the timing with EK-KA750-TD-002 scan 190 (TBGDR). Identify which clock edges occur during stalls, refills and retries before replacing the FPGA pseudorandom timing model. Verify forced selection, hit priority and disabled groups. Run the [MOVAL and MOVL collision tests](tests/tb_collision_tb.sv) with fixed and variable memory delays and repeat the DEC C workload on hardware. Check forward progress as well as the final values.

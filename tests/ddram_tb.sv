@@ -94,10 +94,13 @@ module ddram_tb #(parameter CACHED=0);
             local_write=1; writing=1; address='haaa000; write_data='h1234abcd; request=1; #1;
             if(!ready || fault || DDRAM_WE) $fatal(1,"local cache write");
             tick(); request=0; writing=0; tick();
-            reject('h2aa000);
+            address='h155000; request=1; tick();
+            if(ready!==1 || fault!==0 || DDRAM_RD || DDRAM_WE)
+                $fatal(1,"diagnostic miss reached CMI");
+            tick(); request=0; tick();
             request=1; address='haaa000; tick();
             if(ready!==1 || fault!==0 || DDRAM_RD || read_data!=='h1234abcd)
-                $fatal(1,"diagnostic cache hit after NXM");
+                $fatal(1,"diagnostic cache hit after conflicting miss");
             tick();
         end
         $display("PASS DDR3 lanes, 2 and 14 MiB bounds, backpressure, reset drain, delayed reads");

@@ -7,7 +7,7 @@ module ka750_maintenance(
     input wire [7:0] data,
     input wire [31:0] wbus,
     input wire [13:0] micro_address,
-    input wire probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    input wire probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
@@ -65,6 +65,11 @@ module ka750_maintenance(
     reg [13:0] match;
     reg [39:0] vbus;
     reg vclock;
+    // ECKAA pp.41,197. RDCTRL master and trap halt must both be
+    // armed. A forced CSAMR address also passes through this comparator.
+    reg trap_enabled, trap_held, sampled;
+    wire strobe=execute && !current_control[0] && !maintenance[1];
+
     assign enabled=maintenance[2];
     wire running=mode!=2'b11;
     assign execute=enabled && running && phase && !inhibit && loaded && !dc_low;
@@ -80,9 +85,13 @@ module ka750_maintenance(
     // before the diagnostic word changes, retaining the snapshot while
     // the monitor shifts it out. Unwired probe positions remain zero.
     wire [39:0] probes={!dc_low,1'b0,probe_dsize,2'b0,probe_isize_l,
-                        probe_cm,probe_ld_osr_l,1'b0,disable_hi_next,1'b0,probe_ird1,!probe_service,probe_fetch,7'b0,probe_xb,1'b0,probe_mbus15_l,6'b0,!probe_halt,7'b0};
+                        probe_cm,probe_ld_osr_l,1'b0,disable_hi_next,1'b0,probe_ird1,!probe_service,probe_fetch,7'b0,probe_xb,1'b0,probe_mbus15_l,6'b0,!probe_halt,5'b0,probe_force_cache_l,probe_force_tb_l};
+    wire departure=trap_enabled && cs_bus[13:11]!=3'b011;
     always @(posedge clk) begin
         if(reset) begin
+            trap_enabled<=0;
+            trap_held<=0;
+            sampled<=0;
             inhibit<=0;
             dc_low<=0;
             match<=0;
@@ -90,8 +99,15 @@ module ka750_maintenance(
             vclock<=0;
             trap_address<=0;
         end else begin
-            if(m_clock) trap_address<=cs_bus;
-            if(execute && !current_control[0] && !maintenance[1]) vbus<=probes;
+            if(write && address==16'hf802) sampled<=0;
+            if(strobe) sampled<=1;
+            if(m_clock && !trap_held) begin
+                trap_address<=cs_bus;
+                if(departure) trap_held<=1;
+            end
+            // Preserve an earlier explicit control-file sample on a trap.
+            if(strobe || (m_clock && departure && !trap_held && !sampled))
+                vbus<=probes;
             if(write) case(address)
                 16'hf802: inhibit<=data[7];
                 16'hf804: match[7:0]<=data;
@@ -101,6 +117,8 @@ module ka750_maintenance(
                     if(data[7] && !vclock) vbus<={!data[6],vbus[39:1]};
                 end
                 16'hf81e: begin
+                    trap_enabled<=data[3] && data[5];
+                    if(!data[3] || !data[5]) trap_held<=0;
                     dc_low<=data[6];
                     if(data[4]) vbus<=probes;
                 end
@@ -154,7 +172,7 @@ module ka750_maintenance(
             if(mode==2'b10) mode<=2'b11;
             if(phase) begin
                 pointer<=control_byte[1] ? pointer+1'b1 : 6'b0;
-                if(mode==2'b01 || !control_byte[2] || (match_enable && cs_bus==match)) mode<=2'b11;
+                if(departure || mode==2'b01 || !control_byte[2] || (match_enable && cs_bus==match)) mode<=2'b11;
             end
         end
     end

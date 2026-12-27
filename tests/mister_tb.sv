@@ -1101,14 +1101,13 @@ module mister_tb;
                         break;
                     end
                     if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
-                    dpm_range('h01,'h2d);
+                    dpm_range('h01,'h35);
                     if(!pattern_read || patch_writes!=8192) $fatal(1,"PCS sweep %d",patch_writes);
                     if(!clock_span_seen || wh_reads<24) $fatal(1,"ECKAA WH reads %d",wh_reads);
                     initial_checks_done=1;
                     if(surveying) begin
                         // Keep 1F to 20 in the uninterrupted prefix above.
-                        dpm_range('h2e,'h30);
-                        dpm_range('h31,'h35); dpm_range('h36,'h50);
+                        dpm_range('h36,'h50);
                         dpm_range('h51,'h64); dpm_range('h65,'h68);
                         dpm_range('h69,'h70); dpm_range('h71,'h7a); dpm_range('h7b,'h8e);
                         dpm_range('h8f,'h98); dpm_range('h99,'haa);

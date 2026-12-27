@@ -43,7 +43,7 @@ module ka750_main_memory(
         .address(address[23:0]), .write_data(write_data), .ready(ready),
         .parity_fault(parity_fault), .read_data(read_data),
         .cmi_request(cmi_request), .cmi_write(cmi_write), .cmi_address(cmi_address),
-        .cmi_write_data(cmi_write_data), .cmi_fault(cmi_fault), .cmi_ready(cmi_ready), .cmi_read_data(cmi_read_data));
+        .cmi_write_data(cmi_write_data), .cmi_ready(cmi_ready), .cmi_read_data(cmi_read_data));
     ka750_ddram ram(.clk(clk), .reset(reset), .cpu_reset(cpu_reset),
         .base_page(base_page), .installed_bytes(installed_bytes),
         .request(cmi_request), .writing(cmi_write), .address({8'b0,cmi_address}),

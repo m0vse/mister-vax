@@ -43,11 +43,16 @@ module ka750_flow #(
     // TD tables 2-44 and 2-47. QSI is independent of ALU carry-in.
     wire serial_out, arithmetic_carry;
     wire alu_shift=word[51] && word[53:52]!=3;
-    wire qsi=word[62:60]==1 || word[62:60]==4 ||
-             (word[62:60]==3 && (word[48] ? q[0] : q[31])) ||
+    // TD pp.255-256, ROT orders that clock the position or size
+    // latch cannot simultaneously select carry or shift input.
+    wire rot_load = word[63:58]==6'h27 || word[63:58]==6'h2d ||
+                    word[63:58]==6'h2f || word[63:58]==6'h3b ||
+                    word[63:58]==6'h3d || word[63:58]==6'h3f;
+    wire qsi=!rot_load && (word[62:60]==1 || word[62:60]==4 ||
+             (word[62:60]==3 && (alu_shift ? serial_out : (word[48] ? q[0] : q[31]))) ||
              (word[62:60]==2 && (alu_shift ? word[48] && !word[50] && serial_out :
                                    wbus[31])) ||
-             (word[62:60]==6 && wbus[30]) || (word[62:60]==7 && status_data[0]);
+             (word[62:60]==6 && wbus[30]) || (word[62:60]==7 && status_data[0]));
     // DC615 Chart 4. Ordinary Q shifts use the full register.
     // Multiply also drives the byte and word QSIO pins.
     wire [31:0] shifted_q = word[48] ? {qsi,q[31:1]} : {q[30:0],qsi};
@@ -98,7 +103,7 @@ module ka750_flow #(
     wire carry_in = word[59:58]==1 ? alkc : word[59:58]==2 ||
                     (word[59:58]==3 && status_data[0]);
     // TD pp.254-255, 273. DIVSLOW setup uses D +/- R with ALUCI.
-    wire [32:0] divisor = {word[52],rbus} + {32'b0,divslow && div_setup && carry_in};
+    wire [32:0] divisor = {word[52],rbus} + {32'b0,divslow && div_setup && !rot_load && carry_in};
     wire [32:0] rem1 = {!div_setup && div_negative,d} +
                        ((!div_setup && div_negative) ^ word[52] ? divisor : -divisor);
     wire [32:0] rem2 = {rem1[31:0],q[top_bit]} +
@@ -155,7 +160,7 @@ module ka750_flow #(
     assign wbus = op == 6'h0c ? {status_data[31:30],2'b0,status_data[27],21'b0,
                                 stack_flag,step_count} :
                   div_low ? {half_result[30:0],1'b0} :
-                  div_high ? {half_result[30:0],alu_so} :
+                  div_high ? {half_result[30:0],!rot_load && alu_so} :
                   decimal_op ? decimal_result :
                   read_flags ? {status_data[31:30],2'b0,status_data[27],21'b0,
                                 stack_flag,noint,flag3,flag2,flag1,flag0} :
@@ -467,6 +472,9 @@ module ka750_flow #(
                         2: q<=d;
                         default: q<=mbus;
                     endcase
+                end else if (word[77:76]==0 && word[57:48]==10'h27a) begin
+                    d <= d & ~rbus;
+                    q <= {q[30:0],qsi};
                 end else if (slow_mul) begin
                     // TD pp.267-269. Setup clocks Q0 into TOG, then
                     // one partial-product bit is generated per clock.
@@ -480,8 +488,9 @@ module ka750_flow #(
                         mul_size <= word[41:40];
                     end else begin
                         d <= slow_partial[32:1];
-                        q <= mul_size==0 ? {24'b0,slow_partial[0],q[7:1]} :
-                             mul_size==1 ? {16'b0,slow_partial[0],q[15:1]} :
+                        q <= force_one ? (q >> 1) | (32'd1 << top_bit) :
+                             word[41:40]==0 ? {24'b0,slow_partial[0],q[7:1]} :
+                             word[41:40]==1 ? {16'b0,slow_partial[0],q[15:1]} :
                                            {slow_partial[0],q[31:1]};
                         alkc <= slow_partial[0];
                     end
@@ -499,7 +508,8 @@ module ka750_flow #(
                     // TD Tables 2-46/47. DQ2 always shifts Q, even if
                     // the destination field suppresses the D write.
                     if(word[77:76]==0 && (word[57:54]==1 || word[57:54]==3 ||
-                       word[57:54]==11 || (word[57:54]==9 && word[53:50]<10)) && word[57:48]!=10'h05c &&
+                       word[57:54]==11 || (word[57:54]==9 && word[53:50]<10) ||
+                       word[57:48]==10'h268 || word[57:48]==10'h26d) && word[57:48]!=10'h05c &&
                        // Both OR orders preserve Q across boot reads and
                        // page probes for an unaligned write.
                        word[57:48]!=10'h0e4 && word[57:48]!=10'h0f4 && word[57:48]!=10'h0d7 && word[57:48]!=10'h0c7 &&

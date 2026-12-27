@@ -8,7 +8,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
 `ifdef KA750_RDM
-    output wire probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    output wire probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     output wire [1:0] probe_dsize,probe_isize_l,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
@@ -853,6 +853,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // ECKAC 006, lines 835 and 944. The VBUS strobe captures
     // active-low MBUS 15 while the current order reads the MDR.
     assign probe_mbus15_l=!mbus[15];
+    // UBI15 E16, ECKAC 5110-5120. Probe the active-low MISC
+    // decodes before qualifying the actual cache or TB write.
+    assign probe_force_tb_l=word[75:71]!=5'h1e;
+    assign probe_force_cache_l=!force_parity;
     assign probe_cm=compatibility_mode;
     assign probe_dsize=dsize;
     assign probe_isize_l=~(word[33] ? stream_size+2'd1 : disp ? osr[6:5] : 2'd0);
@@ -1440,7 +1444,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset) begin pcback <= 0; fpd <= 0; end
         // KA750 TD scan p.173. IRD1 captures PC+2 even when the XB
         // translation traps before the opcode can be dispatched.
-        else if(opcode_fault) pcback <= pc + 32'd2;
+        else if(opcode_fault || (trap && but_code==5)) pcback <= pc + 32'd2;
         else if(commit) begin
             // IANDE.MIC subtracts two from PCBACK for the restart PC.
             // IRD1TST also clocks the latch without dispatching an

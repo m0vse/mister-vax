@@ -4,7 +4,7 @@ module cached_port_tb;
     reg [3:0] caer_in=0;
     wire [3:0] caer;
     reg clk=0, reset=1, clear_cache=1, cache_disabled=0, cache_write_only=0;
-    reg cmi_fault=0, request=0, writing=0, cmi_ready=0;
+    reg request=0, writing=0, cmi_ready=0;
     reg [23:0] address='h140, clear_address='h140;
     reg [31:0] write_data='habcd, cmi_read_data='h1234;
     wire ready, parity_fault, cmi_request, cmi_write;

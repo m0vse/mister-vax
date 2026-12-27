@@ -6,6 +6,7 @@ module maintenance_tb;
     wire [13:0] cs_bus,trap_address;
     wire execute,enabled,parity_fault;
     reg probe_service=0,probe_halt=0;
+    reg probe_force_tb_l=1,probe_force_cache_l=0;
     reg probe_mbus15_l=0,probe_xb=0,probe_cm=0,probe_ld_osr_l=1,probe_ird1=0,probe_fetch=0;
     reg [1:0] probe_dsize=0,probe_isize_l=3;
     wire [79:0] diagnostic_word;
@@ -99,12 +100,26 @@ module maintenance_tb;
         store('hf801,0);store('hf802,'hea);store('hf802,'ha8);tick();tick();
         probe_mbus15_l=1;probe_service=1;probe_halt=1;probe_xb=1;probe_fetch=1;probe_ird1=1;probe_ld_osr_l=0;probe_cm=1;probe_dsize=2;probe_isize_l=1;
         store('hf802,0);tick();tick();
+        probe_force_tb_l=0;probe_force_cache_l=1;
         probe_mbus15_l=0;probe_service=0;probe_halt=0;probe_xb=0;probe_fetch=0;probe_ird1=0;probe_ld_osr_l=1;probe_cm=0;probe_dsize=1;probe_isize_l=2;
         for(integer bitno=0;bitno<40;bitno=bitno+1) begin
-            if((bitno==14 || bitno==7 || bitno==25 || bitno==28 || bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
-               status[0]!==((bitno==14)||(bitno==28)||(bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
+            if((bitno<2 || bitno==14 || bitno==7 || bitno==25 || bitno==28 || bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
+               status[0]!==((bitno==0)||(bitno==14)||(bitno==28)||(bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
             store('hf805,'h80);store('hf805,0);
         end
+        // ECKAA BURST_CLOCK. Drive CSAMR through the same comparator.
+        store('hf81e,'h28);
+        store('hf804,0);store('hf805,'h1a);
+        store('hf801,63);store('hf802,'h80);tick();tick();
+        if(status[7] || trap_address!=='h1a00) $fatal(1,"DCS region");
+        store('hf802,'he0);
+        store('hf804,'h28);store('hf805,0);
+        store('hf801,63);store('hf802,'h80);tick();tick();
+        if(!status[7] || trap_address!=='h28) $fatal(1,"trap halt");
+        store('hf804,'h30);store('hf802,'ha0);tick();tick();
+        if(trap_address!=='h28) $fatal(1,"lost first vector");
+        store('hf81e,'h08);store('hf802,'ha0);tick();tick();
+        if(trap_address!=='h30) $fatal(1,"trap release");
         reset=1; tick(); check(0);
         $display("PASS KC750 WD drive, WH edge capture and byte addressing");
         $finish;

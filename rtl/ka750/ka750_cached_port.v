@@ -16,7 +16,7 @@ module ka750_cached_port(
     output wire cmi_request, cmi_write,
     output wire [23:0] cmi_address,
     output wire [31:0] cmi_write_data,
-    input wire cmi_ready, cmi_fault,
+    input wire cmi_ready,
     input wire [31:0] cmi_read_data
 );
     wire lookup_ready, hit, tag_fault;
@@ -26,12 +26,15 @@ module ka750_cached_port(
     // the cache RAM port on that edge, so this response cannot fill it.
     always @(posedge clk) begin
         if (reset) pending <= 0;
-        else pending <= cmi_request && !cmi_ready && !cmi_fault;
+        else pending <= cmi_request && !cmi_ready;
     end
     wire [3:0] data_fault;
     wire [31:0] cached;
     wire active = request && !reset && !clear_cache;
+    // DC628 section 2.6.5, DISABLE CMI REG H. ECKAC 015-017
+    // probe conflicting tags without allocating a line on a miss.
     wire local_write = writing && cache_write_only;
+    wire local_read = !writing && cache_write_only;
     // A partial write does not allocate on a miss. On a hit the
     // synchronous data output stays stable until the CMI acknowledgement.
     wire merge = writing && !(&lanes);
@@ -60,18 +63,19 @@ module ka750_cached_port(
     wire [31:0] mask = {{8{lanes[3]}},{8{lanes[2]}},{8{lanes[1]}},{8{lanes[0]}}};
     wire [31:0] merged = (write_data & mask) | (cached & ~mask);
     assign cmi_request = !reset && (pending || (active && !parity_fault &&
-        (writing ? (!local_write && (!merge || lookup_ready)) : cache_disabled || (lookup_ready && !hit))));
+        (writing ? (!local_write && (!merge || lookup_ready)) : !local_read && (cache_disabled || (lookup_ready && !hit)))));
     assign cmi_write = writing;
     assign cmi_address = address;
     assign cmi_write_data = write_data;
     assign ready = (cmi_request && cmi_ready) || (active && !parity_fault &&
-        ((local_write && (!merge || lookup_ready)) || cache_hit));
+        ((local_write && (!merge || lookup_ready)) || cache_hit ||
+         (local_read && (cache_disabled || lookup_ready))));
     assign read_data = cache_hit ? cached : cmi_read_data;
 
     // The requester holds address/data through acknowledgement. Stop
     // looking up after the first edge so no previous hit can be reused.
     ka750_cache cache(.clk(clk), .lookup(lookup && !lookup_ready),
-        .fill(ready && !clear_cache && (merge ? (pending ? merge_hit : hit) : !cache_hit)), .invalidate(clear_cache),
+        .fill(ready && !local_read && !clear_cache && (merge ? (pending ? merge_hit : hit) : !cache_hit)), .invalidate(clear_cache),
         .force_parity(force_parity && writing),
         .address(clear_cache ? clear_address : address),
         .data_in(merge ? merged : writing ? write_data : cmi_read_data), .ready(lookup_ready),

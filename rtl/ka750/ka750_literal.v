@@ -489,7 +489,7 @@ module ka750_literal(
         // Remaining ordinary ALU orders. MUX 9 also encodes the
         // ALUOD multiply/divide sequencer and has its own result path.
         if (!driven && format_code==0 && (!use_s || shift_valid) &&
-            !(mux==9 && fn>=8) && !(mux==13 && fn>=8)) begin
+            !(mux==9 && fn>=8 && word[57:48]!=10'h268 && word[57:48]!=10'h26d) && !(mux==13 && fn>=8)) begin
             case(fn)
                 0,4,12: begin wbus=sum_pin[31:0]; driven=1; end
                 2,3,6,7,10,11: begin wbus=shifted; driven=1; end
