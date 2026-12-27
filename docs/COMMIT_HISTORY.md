@@ -1,0 +1,651 @@
+# Commit history through 95465a0
+
+[Changelog](../CHANGELOG.md) · [Open work](../TODO.md)
+
+This snapshot groups commit subjects by author date, newest first. Each commit appears once. Merge commits, intermediate failures and superseded changes are included. A subject describes work at that point in time.
+
+## Main (451)
+
+### 2026-12-27
+
+- [`95465a0`](https://github.com/m0vse/mister-vax/commit/95465a070c3a1b02b6de25ef21c4341f2ad747c5) Separate completed KA750 milestones and hardware baselines from open tasks
+- [`37be5fd`](https://github.com/m0vse/mister-vax/commit/37be5fd4284055e7de0711f24948a75751dddd23) Model KA750 cache error propagation, TB readback, vector probes and return inhibition
+- [`160c08e`](https://github.com/m0vse/mister-vax/commit/160c08e84ec95029be1948770b03c8a721a4a0a0) Implement diagnostic cache isolation, ALK shifts and RDM trap capture on the KA750
+- [`2fc9618`](https://github.com/m0vse/mister-vax/commit/2fc9618980721e6fdc56ba08dac094ae704bd083) Connect PHB, TOK and MIC diagnostic paths and add uninterrupted DI verification for both cartridges
+- [`ad0be88`](https://github.com/m0vse/mister-vax/commit/ad0be8844c98fde6ea34b54a2fb31f87602c99c4) Record KA750 tape 1 hardware survey for 503bf70
+- [`503bf70`](https://github.com/m0vse/mister-vax/commit/503bf702899147594c6adb9885b40f81a8fe5186) Preserve Q through bootstrap memory comparisons between walking-bit shifts
+- [`ff61071`](https://github.com/m0vse/mister-vax/commit/ff61071a941a59bef0054a2501b2a9fe218c571d) Wire KA750 ALK, SRK, MSQ and service paths to shared diagnostic buses and clocks
+- [`bd03610`](https://github.com/m0vse/mister-vax/commit/bd03610d21f7b5639e8b128d1a6171b20d41cb07) Record combined KA750 board results and remaining tape 1 stops
+- [`1372b36`](https://github.com/m0vse/mister-vax/commit/1372b36f123a0b84bc650c57c43c3da8f6b769d5) Integrate KA750 maintenance bus, scratchpad, ALK and DC610 paths and extend ECKAA coverage
+- [`99f1348`](https://github.com/m0vse/mister-vax/commit/99f1348e5c1ab82e0f9018eb44138e64f3eb5a2c) Capture KA750 size probes on the control file strobe and exercise DPM 01 through 14
+- [`550029e`](https://github.com/m0vse/mister-vax/commit/550029e12508d77e7b752627321a37ec813b9629) Resolve ALK R, D and Q transfers and run grouped DPM ranges in one MIC session
+- [`d707b7f`](https://github.com/m0vse/mister-vax/commit/d707b7ff4485bbfa746924c645e5be19442db218) Execute KC750 diagnostic words through the KA750 and verify ECKAB 01–06 including PCS writes
+- [`31cddab`](https://github.com/m0vse/mister-vax/commit/31cddab6f8d5f17c137dd4d057ecec44877c0051) Restore DEC IANDE console exception return at 0EF8 from scan 925
+- [`771aa97`](https://github.com/m0vse/mister-vax/commit/771aa97433d56cb2cb8201b9088c7a0c5abb8980) Sequence KC750 maintenance cycles and expose CS bus, trap latch and VBUS probes
+- [`71e905c`](https://github.com/m0vse/mister-vax/commit/71e905c579161c25afb211455f82633eb65bbce5) Print known TU58 cartridge labels in the slot on image mount
+- [`6361e21`](https://github.com/m0vse/mister-vax/commit/6361e213e650cfc4f86d945d66ce3c6449b3c167) Seed KA750 battery-backed TODR from the MiSTer RTC on cold configuration
+- [`e301e0e`](https://github.com/m0vse/mister-vax/commit/e301e0eb0df26da95f954186a42be26071528b8a) Track possible DEUNA stalls during sustained UCX FTP uploads
+- [`1b15aa5`](https://github.com/m0vse/mister-vax/commit/1b15aa5144f3520311ff8140388462926493a713) Record successful 4× VUPS and both CPUTEST runs on MiSTer
+- [`138913a`](https://github.com/m0vse/mister-vax/commit/138913a91322895e44e413cc06a2353c82cc4f6c) Record DEC C verification and both CPUTEST passes, defer 4× retest
+- [`56560b9`](https://github.com/m0vse/mister-vax/commit/56560b93129513e310106f03e27ed26469889321) Add standalone DEC C CPU stress test and VMS build procedure
+- [`65ece48`](https://github.com/m0vse/mister-vax/commit/65ece48528adc0aa8325ca6270b8f331eb5957ea) Keep optional comparison files, attribution and checksums local only
+- [`e975724`](https://github.com/m0vse/mister-vax/commit/e975724e5c8b11bce7c1477aea31984e25b219f0) Remove unused snapshot references from setup and engineering instructions
+- [`9bd6dc9`](https://github.com/m0vse/mister-vax/commit/9bd6dc99fc16306d4ed19b47e7febba3ad69a9c3) Clarify that CMT098 checksums refer to an optional local snapshot
+- [`9a569a8`](https://github.com/m0vse/mister-vax/commit/9a569a850038fdda7c76d9acb42bc569447c5da5) License original project code under GPL-2.0-or-later and clarify third-party scope
+- [`70db3f7`](https://github.com/m0vse/mister-vax/commit/70db3f748e3afd05ef0d4cb9d83c45fe6e2325bf) Record matched VUPS results and the 4× stall with FP750 enabled
+- [`f07f2e5`](https://github.com/m0vse/mister-vax/commit/f07f2e535ee674c2d770f0e9f5018bf56c6ff7ed) Tie off the peer lock at the KA750 system boundary and record board retests
+- [`fafa770`](https://github.com/m0vse/mister-vax/commit/fafa7702aa1db659b1844e717e8aac5da11db3d5) Check privilege and operand fault vectors in the console IPR regression
+- [`96d91c4`](https://github.com/m0vse/mister-vax/commit/96d91c4f5e53954646842c9ac76e215a6282161c) Route KA750 IPR and bit faults and exercise CMI lock timeout and split unlocks
+- [`b95dcff`](https://github.com/m0vse/mister-vax/commit/b95dcffd42c5247f125970192255ba9e0e7a5e1b) Accept inline second strings on CMPC5 and CMPC3 at OS.ADD
+- [`d40136a`](https://github.com/m0vse/mister-vax/commit/d40136a037c9f4e4b67f236e6c7c3398dca8010f) Keep the project checklist in TODO.md and link it from the coverage summary
+- [`cd9951b`](https://github.com/m0vse/mister-vax/commit/cd9951bb67bf36197618c27f0242c96882b7084a) Audit KA750 instruction gaps and consolidate the full checklist in the README
+- [`a729058`](https://github.com/m0vse/mister-vax/commit/a729058a9973f7f6d4a5ab39caa6f4fd06f1d8b7) Track KA750 hardware verification and schematic reconstruction of ADK replacement timing
+- [`01c91c4`](https://github.com/m0vse/mister-vax/commit/01c91c4e12c6a3dec0688292d51f3e0485241300) Prevent phase-locked TB eviction on mapped MOVAL and MOVL retries
+- [`a93595a`](https://github.com/m0vse/mister-vax/commit/a93595acdf9a27f2209dd40594e24398c8227bae) Show VAX/VMS 5.5-2 at the login prompt on MiSTer hardware
+- [`b3a4495`](https://github.com/m0vse/mister-vax/commit/b3a4495c196970275a275607cbbb25909de87ad1) Introduce the MiSTer VAX-11/750 and move KA750 engineering notes into docs
+- [`2b00673`](https://github.com/m0vse/mister-vax/commit/2b006732af43f12e92f447e3cf14562aeee60911) Tie off manual drive in CPU initialization bench and separate monitor pass reporting
+- [`a1dc03b`](https://github.com/m0vse/mister-vax/commit/a1dc03bc532be38f694b651f513ef687fd8e059b) Complete KC750 TU58 frames before TxEMPTY and connect manual WD/WH to the live KA750 WBUS
+- [`6e1f2e4`](https://github.com/m0vse/mister-vax/commit/6e1f2e46be2f701f71d6d2e9e9a9699fcfb42f52) Keep all diagnostic tape launches on the current VAX750
+- [`b94bd88`](https://github.com/m0vse/mister-vax/commit/b94bd888aa9a435932b5f85843b499e5e738af36) Use current VAX750 for supervisor and EVKAA, require explicit archived selection
+- [`b7aac94`](https://github.com/m0vse/mister-vax/commit/b7aac94608c6bc67087408293f27f35df7fbdec7) Clock the ADK TB replacement flip-flop between fills to prevent MOVL livelock
+- [`a0597ab`](https://github.com/m0vse/mister-vax/commit/a0597abe2edfd445ef3d1c5372f88059d819485b) Recover the cold CCS cache-error branch for unpatched memory probes
+- [`c7d1488`](https://github.com/m0vse/mister-vax/commit/c7d14882de0eb70e32a58d6daf9d383b16ff883f) Allow absolute modify operands in AOBLSS and AOBLEQ through OS.MOD
+- [`f113889`](https://github.com/m0vse/mister-vax/commit/f1138891acc7648f0204f38bbaa84a0b7d3042f7) Implement CMT098 MTPR ACCS and test the FP750 enable latch
+- [`9af7411`](https://github.com/m0vse/mister-vax/commit/9af74113f310c1f3e3b310ae0897059b1dce980f) Check RXCS and TXCS masking in kernel mode and rejection in user mode
+- [`adcf7d3`](https://github.com/m0vse/mister-vax/commit/adcf7d35e35cea83c9b4499a8c2d77a6d4cb3688) Let CONREGS sample IE on full-width MTPR from the diagnostic supervisor
+- [`dac2876`](https://github.com/m0vse/mister-vax/commit/dac2876444ec960d19d1c21a03e6f19d3b67ca0f) Exercise EVKAA ACBL and register faults and support optional initial L0008-YA contents
+- [`e9c914a`](https://github.com/m0vse/mister-vax/commit/e9c914a4ca8f8935e87dc84573f5dd15534dfc67) Suppress redundant translation on completed split transfers and cover deferred MOVAL eviction
+- [`90a3185`](https://github.com/m0vse/mister-vax/commit/90a31852fa458f9ab9758e1b745aa6b64ba04be3) Handle EVKAA deferred MOVQ writes and use PL for floating normalization
+- [`0ff7a1e`](https://github.com/m0vse/mister-vax/commit/0ff7a1e2755d078e7c0f79f09917ee67f10db20a) Restore the INSV register on reserved positions and verify CMT098 PL/SL selections
+- [`cf4b07a`](https://github.com/m0vse/mister-vax/commit/cf4b07a14b39a66ed00b749b594c414a57f17485) Route halted Ctrl-D to the KC750 V26 firmware and return via its CPU UART
+- [`893f359`](https://github.com/m0vse/mister-vax/commit/893f359deec47a19eb883072eca7ca627b71c1a5) Launch archived RDM diagnostics over SSH and gate commands on firmware prompts
+- [`d431ed6`](https://github.com/m0vse/mister-vax/commit/d431ed65ec86602b4e220d7d87d2024281fd1d13) Dispatch F/D moves and negates through the memory write and Q restore entries
+- [`7628144`](https://github.com/m0vse/mister-vax/commit/7628144b045ea1247a457b7eff45058081eb0042) Dispatch MOVAB/W/L with inline data through OS.ADD after BGEQ
+### 2026-12-26
+
+- [`c4c2cd3`](https://github.com/m0vse/mister-vax/commit/c4c2cd3bd54b1ba2b0b625f786f4bdff5e03d5f5) Prevent DEUNA self-probe reflection and follow stock Main core changes for LAN startup
+- [`d948ea6`](https://github.com/m0vse/mister-vax/commit/d948ea6f037ea2c2e495d144bbd2e59e61e14cc2) Select FP750 at reset and calibrate live 1x through 4x CPU pacing from VMS measurements
+- [`a212327`](https://github.com/m0vse/mister-vax/commit/a21232767fcf0e337dafe88fb081df68d41c5500) Dispatch EDIV dividends through the full OS.QRED addressing table
+- [`f94650c`](https://github.com/m0vse/mister-vax/commit/f94650c3062c5530b9ee9cabe76247865647f680) Handle the optional VMS mandatory update cancellation prompt in the install replay
+- [`2ea4b37`](https://github.com/m0vse/mister-vax/commit/2ea4b37507bf211e22af073d5e377aad6de0722c) Support DEUNA System ID and load server transfers before VMS network startup
+- [`e0d75a4`](https://github.com/m0vse/mister-vax/commit/e0d75a486c6fef13944287876c38ca135cc49a26) Exercise DEUNA receive grants across back-to-back frames and buffer exhaustion
+- [`c22b83c`](https://github.com/m0vse/mister-vax/commit/c22b83cab599cd0993472b558d36879f6df0a129) Release DEUNA BR5 on vector grant and verify foreground progress through REI
+- [`7ba1555`](https://github.com/m0vse/mister-vax/commit/7ba1555925f9086694e5af5d07027788c7a7e0f4) Acquire DEUNA receive buffers on START, demand and release, deferring PCB reads during ring DMA
+- [`eac4e9e`](https://github.com/m0vse/mister-vax/commit/eac4e9e8e24249d22c6bd7d6c3f6656d1847b880) Expose read-only CPU snapshots over SSH and support optional DEUNA macvlan on MiSTer
+- [`ad523b4`](https://github.com/m0vse/mister-vax/commit/ad523b44237357735ae0187e556a27273b42105b) Route DEUNA multicast list hits through normal RX and TX processing
+- [`d601882`](https://github.com/m0vse/mister-vax/commit/d60188231335b4d2a417b3f414d4c5c33d4d111d) Default to paced serial input and keep operator recovery keys usable on XOFF
+- [`cbf92ef`](https://github.com/m0vse/mister-vax/commit/cbf92ef8c3ad70d2a5c307782ce141ff9e2102cf) Allow time for slow-speed power-up and network simulations on hosted runners
+- [`f0658af`](https://github.com/m0vse/mister-vax/commit/f0658afffebcdb44bcc772a5bd5f093f41435ed6) Exercise 1x disk boot handoff and DEUNA DMA in board CI with time for repeated initialization
+- [`44bd213`](https://github.com/m0vse/mister-vax/commit/44bd213d9a6567972caf837780f83cccef763d23) Pace KA750 and FP750 live from 1x through 5x and Max, preserving TB responses
+- [`0d7e5a7`](https://github.com/m0vse/mister-vax/commit/0d7e5a717938357b34b17ec8845eb3e52e5155b3) Provide an isolated MiSTer TAP peer for VMS UCX testing
+- [`e7ea9a3`](https://github.com/m0vse/mister-vax/commit/e7ea9a3037615579ec9dd28f45b9164e562a9aec) Fetch FP750 conversion destinations at LOD.INC across 2288 operand pairs
+- [`d86de47`](https://github.com/m0vse/mister-vax/commit/d86de4784a4ac8aad54324c8481608a2a36fb672) Add paced SSH console mode for VMS text pastes with XON/XOFF
+- [`8d6288c`](https://github.com/m0vse/mister-vax/commit/8d6288c797735b3825a3db1c388b3fc795ed2fba) Retire FP750 results before consecutive LITNXT and allow OS.WRT1 memory destinations
+- [`1e90e30`](https://github.com/m0vse/mister-vax/commit/1e90e30987cf2be0aff18b89ce3dd375e3e2cbfc) Execute D arithmetic via FP750 operand fetch, LITNXT and modify orders
+- [`4b9ccfa`](https://github.com/m0vse/mister-vax/commit/4b9ccfa565b0d5b8b2f4d57269fe0255f3253675) Route F arithmetic and compare through FP750 across operand modes
+- [`ee17767`](https://github.com/m0vse/mister-vax/commit/ee17767a3380cd325efae96799a9d4bb1b696185) Restore the VAX750 launch name shared by Zaparoo and SSH
+- [`1b84e23`](https://github.com/m0vse/mister-vax/commit/1b84e23940ce22ff8199d7bdeb189b8bacf7a34c) Handle installed VMS startup with or without a date prompt in the board replay
+- [`9ac8148`](https://github.com/m0vse/mister-vax/commit/9ac81480cb71af65ebd11307bc7c26897ee25a9e) Extend disposable VMS 5.5-2 board replay through AUTOGEN SETPARAMS
+- [`c7d5f30`](https://github.com/m0vse/mister-vax/commit/c7d5f30ed42bce5a734748a2b7deec02ae996222) Normalize FP750 fractions from the FPA14 high byte using the FPA03 lanes
+- [`468ba88`](https://github.com/m0vse/mister-vax/commit/468ba88ea6dad8d21b4f95e93c7e182a4fc23498) Verify a VAX ARP exchange with the Linux kernel inside an isolated TAP namespace
+- [`ed64e3d`](https://github.com/m0vse/mister-vax/commit/ed64e3dac8a012f61a6131af83ffb0417c60f668) Exercise DEUNA with a VAX MOVW program through the serial console and DDR mailbox
+- [`5ca2444`](https://github.com/m0vse/mister-vax/commit/5ca244438d00f5e38ec26cf75cf609a8b7b07ff3) Connect DEUNA frame DMA to a dedicated MiSTer DDR mailbox and isolated Linux TAP
+- [`d108675`](https://github.com/m0vse/mister-vax/commit/d108675af1433f35e1ad30b7cb83064dc8742a27) Add DEUNA multicast filtering, port status and saturating counters to optional MiSTer configuration
+- [`23a9075`](https://github.com/m0vse/mister-vax/commit/23a9075bf356c73f208b17ab8b2828cc4c02153d) Exercise DEUNA internal loopback with chained UNIBUS descriptor DMA and frame checks
+- [`d299a35`](https://github.com/m0vse/mister-vax/commit/d299a35e05b8dd1ba296a3e6a2dfae180bdd9681) Exercise indexed INSV position independently from byte-sized field width
+- [`7ef1da7`](https://github.com/m0vse/mister-vax/commit/7ef1da732401a1620cd33fa036dd3455b4921304) Decode indexed INSV position and size via OS.RED during VMS SETPARAMS
+- [`7dc7326`](https://github.com/m0vse/mister-vax/commit/7dc73263fd44cdfd268f6176d0abace3e32987ec) Confirm CD mount and exercise VMS library and optional savesets without DECwindows
+- [`2c2780b`](https://github.com/m0vse/mister-vax/commit/2c2780b1f2b83987f38c52fee8bd60d5fc399eb2) Separate the alignment stages for Verilator 5.020 dependency analysis
+- [`6843866`](https://github.com/m0vse/mister-vax/commit/684386609a4942557bf66aecaa1b871278bc8100) Align FP750 fractions in four parallel FPA03 lanes and retain discarded tails
+- [`5908046`](https://github.com/m0vse/mister-vax/commit/590804670b953d349eea57b8d26daa17f98bde75) Verify DEC queue fault recovery, undo the busy bit and restore the original fault address
+- [`669d469`](https://github.com/m0vse/mister-vax/commit/669d469284e9de6bbed4dce9afa3cc46260c65bf) Exercise both DUA1 disk and CD slots using the five-slot HPS adapter in CI
+- [`01b9689`](https://github.com/m0vse/mister-vax/commit/01b96895a1bfd381e7deef4e3c9cfb26f878f53c) Exercise VMS2055 CD restore and BI55-2 boot with a volatile RD54 in the board bench
+- [`bc9794a`](https://github.com/m0vse/mister-vax/commit/bc9794afdb72e8e923720b5e6f7feee568292412) Dispatch PUSHAB/W/L inline operands through OS.ADD-IMMEDIATE for BI55-2
+- [`c2bcf24`](https://github.com/m0vse/mister-vax/commit/c2bcf2446613590fe310835783391a55023fbaf9) Handle mapped READ.MOD spanning two pages during VMS 5.5-2 startup
+- [`27d591c`](https://github.com/m0vse/mister-vax/commit/27d591c3067ed4dc6ef2a65c0e577979d00e0243) Require PCALL access checks, exercise RET on ACV and trace 8 MiB board boots
+- [`31663e9`](https://github.com/m0vse/mister-vax/commit/31663e9290cbb7c0da2b4aef1bb5dd564e0b58d3) Connect optional DEUNA to UI750 DMA and BR5 and program descriptor ring formats
+- [`845aa02`](https://github.com/m0vse/mister-vax/commit/845aa0238059ad43ed4c37cc9bf14e69f571969b) Mount read-only VMS CDs through DUA1 and test DEUNA control port with mapped UI750 DMA
+- [`4d1c40c`](https://github.com/m0vse/mister-vax/commit/4d1c40cd8f3613e631c1b6574a82304ac7e48064) Exercise 432 longword operand forms and dispatch indexed and deferred arithmetic and field operations
+- [`c0b07ae`](https://github.com/m0vse/mister-vax/commit/c0b07aed3e423f277df33bddc2dc44eb101b8810) Read indexed final CMPV and CMPZV operands through OS.RED as used by PATCH
+- [`73cc552`](https://github.com/m0vse/mister-vax/commit/73cc552988c2b7f4892a6996fd8e00723590ebd4) Use indexed OS.RED for remaining first sources and read ASHQ counts as bytes
+- [`5da4804`](https://github.com/m0vse/mister-vax/commit/5da4804215fd5f5f864604672328dbf6b9b09425) Cover deferred SOB destinations and sweep IRD1 memory operands in CI
+- [`52e8161`](https://github.com/m0vse/mister-vax/commit/52e81611992787787b7c53d52eb8dc36f1f0c9ba) Decode F/D memory sources and distinguish indexed bases from FP750 inputs
+- [`56db821`](https://github.com/m0vse/mister-vax/commit/56db821cb58888f29da3f29860f0a799d2eed654) Handle indexed count and data operands in VMS PATCH's ASHL
+- [`e9449d9`](https://github.com/m0vse/mister-vax/commit/e9449d968128784c0e8f470a40a344aeff3ed05c) Allow MFPR memory and indexed operands through OS.RED and OS.WRT1
+- [`aca6673`](https://github.com/m0vse/mister-vax/commit/aca66733b5e645510ee34e9d14a133e7b32170f7) Exercise indexed, deferred, relative and auto-increment MOVPSL writes
+- [`0e03a70`](https://github.com/m0vse/mister-vax/commit/0e03a70b245ede2df08a838f40610eea54d08a17) Decode MOVPSL through OS.WRT1 including VMS displaced stack destinations
+- [`09b1663`](https://github.com/m0vse/mister-vax/commit/09b1663b3f47d58341271a6d9ff2b8d37173c95a) Report sustained KA750 faults on the MiSTer host UART without driving guest state
+- [`043bdc7`](https://github.com/m0vse/mister-vax/commit/043bdc7a4973b765ba5c5ff7528cc2e9318779cb) Run INSV zero-width and reserved widths through VFIELD.MIC dispatch
+- [`634d3ca`](https://github.com/m0vse/mister-vax/commit/634d3cac438712c7530a31586c79ecda1aa1fa89) Implement MSCP per-unit software write protection and verify DU drive isolation
+- [`fed40a6`](https://github.com/m0vse/mister-vax/commit/fed40a6d34fe2216d42d63e3c1ae2a9ea2d9c739) Preserve D arithmetic on FPA fallback and decode floating source modes
+- [`31ab8f3`](https://github.com/m0vse/mister-vax/commit/31ab8f35f49417fdfecfeaa6e8683a33b9810f9a) Guard the DEC console empty Return path and test keyboard and serial prompt recovery
+- [`cc3e55c`](https://github.com/m0vse/mister-vax/commit/cc3e55c3af97c33bcf959fd5a8bbbb4e3cff75a1) Select 1–14 MiB at INIT and report MS750 slot maps for L0011, L0016 and L0022
+- [`07d5017`](https://github.com/m0vse/mister-vax/commit/07d5017d52c6da6bf59944d4287b7e040fd452f4) Select panel controls and console width over SSH and reset after automatic boot media mounts
+- [`d250eb5`](https://github.com/m0vse/mister-vax/commit/d250eb5085cd9875f5f9356051e6fe5441ed6128) Promote the independent KA750 and MiSTer implementation to main
+- [`9f6d1f9`](https://github.com/m0vse/mister-vax/commit/9f6d1f97a03d3d529dbe86093bdd94d52bb8db2d) Check the installer restore sequence through the account setup announcement
+- [`55b0a94`](https://github.com/m0vse/mister-vax/commit/55b0a9427cff9fa4cb8da578a8a5b7cfb5f42554) Drive disk slot arrays with continuous assignments for CI Verilator
+- [`6166779`](https://github.com/m0vse/mister-vax/commit/6166779ca245468e309b5b1c0734f24f66190634) Exercise separate RD54 system and kit images across the MiSTer disk boundary
+- [`4eb2346`](https://github.com/m0vse/mister-vax/commit/4eb2346659dc37019050e3a3dd590b40c6106618) Mount checked VAX750 media by absolute path in MiSTer launch descriptions
+- [`e83049c`](https://github.com/m0vse/mister-vax/commit/e83049c2818cacd5dd0ddd56d52b7b0ffd6b5076) Exercise direct DB and DU boot through both the panel and named console commands
+- [`f75ac60`](https://github.com/m0vse/mister-vax/commit/f75ac609152a8114a20339e76e57c6dfed75cc90) Boot named ROMs through the DEC console and defer XB bus errors until selected
+- [`4602f8d`](https://github.com/m0vse/mister-vax/commit/4602f8d94bdc32215f9a73474dae2156585688c5) Check FP750 integer conversions across every exponent and stalled transfers in CI
+- [`418bc84`](https://github.com/m0vse/mister-vax/commit/418bc84e351be56ff9a6b8eeb79f10f210699251) Execute 16 FP750 conversions, verify FPA bus orders and extend the console START test
+- [`e18f8f5`](https://github.com/m0vse/mister-vax/commit/e18f8f532ab1284780517084766aceafed410033) Show all panel positions in interactive RTL previews and strengthen paper perforations
+- [`a6e52e2`](https://github.com/m0vse/mister-vax/commit/a6e52e2087722021811c634ec179c2975e8c8f53) Report FP750 via MFPR ACCS, execute CMPF/D and preserve operands across CPU fallback
+- [`0d5d7a3`](https://github.com/m0vse/mister-vax/commit/0d5d7a3a12ade54acba5d92de05a8861f8ee42e5) Integrate optional FP750 arithmetic in MiSTer and test all four operations via console START
+- [`47a43fe`](https://github.com/m0vse/mister-vax/commit/47a43feb46cd569dd5bd81dcc13f940de3117272) Share FP750 fraction and rounding hardware across F/D add, subtract, multiply and divide
+- [`1cc5553`](https://github.com/m0vse/mister-vax/commit/1cc5553b919c2f04f8367c45471063b7b8d55788) Execute FP750 MULD2/3 transfers, dual writeback and mixed precision dependencies
+- [`0f2fc53`](https://github.com/m0vse/mister-vax/commit/0f2fc53015ba17f3ec68748cc350b6ed81f08e00) Capture full 80 and 132 column previews from the panel and paper RTL
+- [`ff795eb`](https://github.com/m0vse/mister-vax/commit/ff795eb10cd44ffe0c0e3b5534e99e525c81fa0a) Exercise FP750 MULF2 and MULF3 via optional CPU dispatch, FPAWAIT and WBUS writeback
+- [`bd2811f`](https://github.com/m0vse/mister-vax/commit/bd2811fa5472dc44ce1e40f94e0104f29c14dedd) Sequence FP750 F/D multiplier digits, feed back partial sums and round packed products
+- [`eee0968`](https://github.com/m0vse/mister-vax/commit/eee0968cf22b656bae5771befbbb3524fd25273b) Drive FP750 carry and branch logic from eight fraction arithmetic slices
+- [`98e6659`](https://github.com/m0vse/mister-vax/commit/98e6659bbaecbb335050ac61888b11e6bf5d83a4) Express FP750 carry ordering without vector feedback and reconcile coverage notes
+- [`9fe0b3a`](https://github.com/m0vse/mister-vax/commit/9fe0b3aad4399422273c210d2d46d1a366f3fd32) Connect FP750 fraction and increment carries, branch flags and control store disable
+- [`4582d80`](https://github.com/m0vse/mister-vax/commit/4582d801b61534ab417b62ca78a720c77943381a) Add RH750 DBA0 mapped DMA and boot tests, clarify panel legends and continuous paper in both pitches
+- [`8b68b27`](https://github.com/m0vse/mister-vax/commit/8b68b27e5cb71472ee3e04eae4932d44c6ada58f) Wire FP750 partial products, literal and exponent routing and the 19-socket PROM path
+- [`d24a86b`](https://github.com/m0vse/mister-vax/commit/d24a86bcbe43e76ff8e4251f3360e13c12713326) Pack FP750 control PROMs by DEC socket and exercise linked dispatch
+- [`72030b6`](https://github.com/m0vse/mister-vax/commit/72030b66a9ac56190941874ca60b784af7dbd63f) Connect FP750 sign, branch, step and clock circuits from FPA16-20
+- [`0838f90`](https://github.com/m0vse/mister-vax/commit/0838f901dbefe7836b9f479246fdd87ca022753b) Model FP750 FPA17 interface and document VMS reboot verification
+- [`0238361`](https://github.com/m0vse/mister-vax/commit/0238361796a3f83618c6cad6453f2a51d6918ab2) Guarantee a full HPS remount cycle after local keyboard echo
+- [`2bc3e06`](https://github.com/m0vse/mister-vax/commit/2bc3e066d7938647ed78ef22e788e3437360ca3d) Allow the installed disk test to request login via local Return
+- [`ff4b3d7`](https://github.com/m0vse/mister-vax/commit/ff4b3d7c035fabd9838f01ecd2e755ceebe9fc69) Connect a buffered local paper-terminal keyboard alongside the serial console
+- [`cba5d3b`](https://github.com/m0vse/mister-vax/commit/cba5d3b19fd8092a103ead420cc998a91e0bfffb) Exercise installed VMS through the HPS disk interface with a volatile sector overlay
+- [`fb007ca`](https://github.com/m0vse/mister-vax/commit/fb007cad533481833aeb61a7505607315dd804d2) Admit kernel TXDB reboot and exercise DEC verification through DD from RAM
+- [`24c95e0`](https://github.com/m0vse/mister-vax/commit/24c95e0f70d4f3ccf43f48e3d112641e7d0ed1cc) Align video to three pixel cycles per system clock and check raster timing
+### 2026-12-25
+
+- [`732fb9e`](https://github.com/m0vse/mister-vax/commit/732fb9ee82cf5bfe357b9d92e3d715f35c9610d3) Keep both related PLL outputs in the MiSTer template core clock group
+- [`10e99c0`](https://github.com/m0vse/mister-vax/commit/10e99c0ad88fc632f589b25eb21a199e352791a4) Register HPS panel requests before sampling INIT in the board bench
+- [`83babf1`](https://github.com/m0vse/mister-vax/commit/83babf166dc6b3b21f6c7f8110455c55d99ac2f4) Restore tractor paper and five-position key, exercise DEC restart and both fallbacks
+- [`221f113`](https://github.com/m0vse/mister-vax/commit/221f1139eb0afa8ed1e36bf2c4c0fa3c0bf169c2) Render XGA paper at two pitches, verify edge glyphs and guard DECIMAL ROM fields
+- [`d4ebf51`](https://github.com/m0vse/mister-vax/commit/d4ebf51368f47521e23c299d0e1d61f700c09544) Connect the dispatch monitor in the init bench and install Icarus for panel CI
+- [`4d9beb7`](https://github.com/m0vse/mister-vax/commit/4d9beb787a86772e8706ce6e11204c06edd24c47) Restore a live 11/750 fascia above the independent KA750 serial display
+- [`4450dc2`](https://github.com/m0vse/mister-vax/commit/4450dc24bf291633e6bc81e624476d7ff570f657) Execute EMODF/D and POLYF/D and require all 248 single-byte dispatches
+- [`0dc1a77`](https://github.com/m0vse/mister-vax/commit/0dc1a779f2ebe65fcf420dd70ee2b280846c70f6) Execute ASHP through the DEC packed-decimal shift and rounding routines
+- [`9bc5ba5`](https://github.com/m0vse/mister-vax/commit/9bc5ba5d8c8139e7387b05d090cf3e960bd2968c) Resume CMPC5 via DEC's shared comparison unpack routine after a fault
+- [`4b5f595`](https://github.com/m0vse/mister-vax/commit/4b5f5955d1a6589883512c8d645bb51b42de8e65) Source MA for mapped write probes and verify EDIV cross-page access faults
+- [`b237af2`](https://github.com/m0vse/mister-vax/commit/b237af253c6d8e5fc2f9f4754ffefe42f949e064) Recover long ASHQ microcode and test all 256 signed shift counts
+- [`2832689`](https://github.com/m0vse/mister-vax/commit/2832689165149915ae8056aa769a015ff4fc9dbc) Accept indexed LOCC and SKPC character and length operands
+- [`d4a5eac`](https://github.com/m0vse/mister-vax/commit/d4a5eac087de185246a7f9078ffe6fe158d236ce) Connect power-on Boot action and exercise CON03 interactive boot
+- [`066173b`](https://github.com/m0vse/mister-vax/commit/066173bc67312cad621cfadc1d34dd86d60e1c1f) Run console B and B/800 through mapped KA750 ROM and CPU-driven bootstrap copy
+- [`bae1e32`](https://github.com/m0vse/mister-vax/commit/bae1e32812caaa144d3b163497b2886ce4833947) Check MiSTer disk boot through the VMS date prompt and add SSH image selection
+- [`dcd1ac5`](https://github.com/m0vse/mister-vax/commit/dcd1ac561319a8ea428ad9ae4ff448c5d42b1fda) Allow indexed read operands for long strings and verify CMPC5 byte and word scaling
+- [`104ce22`](https://github.com/m0vse/mister-vax/commit/104ce2226a887e799bb98310c29bf6855502bb57) Drive HPS disk ports independently and exercise CON03 through VMB at board rates
+- [`c5680ec`](https://github.com/m0vse/mister-vax/commit/c5680ecca7b39fa65c0477d5233fa695f6e69208) Connect KA750 to MiSTer DDR3, UART, paper display, TU58 and two virtual disks
+- [`e41d352`](https://github.com/m0vse/mister-vax/commit/e41d352b63cff413222db5609134a5bbea0570d3) Implement CVTSP and CVTTP with numeric packing, digit checks and DEC conversion regressions
+- [`5491f3f`](https://github.com/m0vse/mister-vax/commit/5491f3fb3cdf3c009c667733b4e1d22dcdac4ca6) Implement CVTPS and CVTPT with DEC packed-to-numeric rotation and table lookup
+- [`fb9a5e5`](https://github.com/m0vse/mister-vax/commit/fb9a5e58a81024631500532963d493915d8c6be2) Record VMS restore through the SYSTEM account prompt in accelerated RTL simulation
+- [`a044ef0`](https://github.com/m0vse/mister-vax/commit/a044ef0a40af83b75e5f8c33ba69ef4648206b7f) Execute MULP using DEC packed partial products and verify against 256-bit results
+- [`637308a`](https://github.com/m0vse/mister-vax/commit/637308a9ac2e2db8216496a035336c612a4f2aff) Run ADDP4, ADDP6, SUBP4 and SUBP6 through shared DEC arithmetic and write paths
+- [`57114da`](https://github.com/m0vse/mister-vax/commit/57114dad04168f1313315bb38ba983684bf9b52b) Execute CVTLP through the packed decimal datapath and test all lengths
+- [`eb068f9`](https://github.com/m0vse/mister-vax/commit/eb068f94411215b6a8a851e92e9833fbf8bd81be) Isolate synthetic PUSHR helpers and reject control-store collisions
+- [`214f631`](https://github.com/m0vse/mister-vax/commit/214f6310c1abe5b4ef87b212a712ab7c158fa12f) Execute CVTPL with signed overflow checks, invalid lengths and FPD store restart
+- [`4699d76`](https://github.com/m0vse/mister-vax/commit/4699d76149e320fa12c8fc8837c777d2b0d64529) Check BITB and TSTB flags and register preservation across split instruction faults
+- [`c8ef037`](https://github.com/m0vse/mister-vax/commit/c8ef037d752cf83b59be49376db68dfd2ed7a6d6) Retire condition-code updates before an XB fault on the following split opcode
+- [`977934e`](https://github.com/m0vse/mister-vax/commit/977934ebff2bc236d7e9bff0ab542d109f0cbef1) Execute CMPP4 through the XB leading-byte loop and shared decimal compare, test length faults
+- [`11d60c3`](https://github.com/m0vse/mister-vax/commit/11d60c3fc742df126d92bfb51fc389b7f750197c) Run CMPP3 through DEC packed reads and preserve ALUS sign and borrow across transfers
+- [`c3fd785`](https://github.com/m0vse/mister-vax/commit/c3fd7851dccf735fafac502ce4c3c4fef9a8dcf9) Separate ROT zero-fill from XB recirculation on left shift
+- [`784717e`](https://github.com/m0vse/mister-vax/commit/784717e948f3d5ed04660f11eb334b58ea17da07) Execute DIVD2 and DIVD3 with split remainder shifts and test rounding and fault exits
+- [`24f3d21`](https://github.com/m0vse/mister-vax/commit/24f3d21ff8ca5fa1a79fe1f7f02d18c94b80930c) Exercise process page table access, length and validity faults across read, modify and write
+- [`6c06140`](https://github.com/m0vse/mister-vax/commit/6c06140080bd9ec830f2f5557ec9aa530fa4d622) Execute MULD2/3 using four partial products and propagate cross-product carries
+- [`d50ec70`](https://github.com/m0vse/mister-vax/commit/d50ec70dc63b21555291a865b5432ea1547fed2f) Handle MSCP ERASE during VMS library restore without host data DMA
+- [`2ffb34c`](https://github.com/m0vse/mister-vax/commit/2ffb34c812faeca62efe8a55f7cb3b47166fbf3c) Run ACBD via D-floating microcode and compare trailing fractions on high-half ties
+- [`89b98a1`](https://github.com/m0vse/mister-vax/commit/89b98a1546093ac0ba1a5d656c9b3f38e4853795) Execute ADDD2/3 and SUBD2/3 through the double precision microcode and verify 136 cases
+- [`894fff5`](https://github.com/m0vse/mister-vax/commit/894fff5f55ef2f2f8eadac3ab8050e052ba15664) Exercise ASHQ stack destinations across all short counts and record OPCOM startup
+- [`ff8221e`](https://github.com/m0vse/mister-vax/commit/ff8221e02013eeb81df5b0ee121410c1d49f9286) Allow deferred AP and PC displacements for three-operand multiply and divide
+- [`642d51a`](https://github.com/m0vse/mister-vax/commit/642d51a62cc3819177e806c843b108b9eff8c438) Read displaced EDIV dividends through both OS.QRED displacement paths
+- [`ce5320c`](https://github.com/m0vse/mister-vax/commit/ce5320c359af6e74a29474118997d0ec8f511133) Resume SCANC and SPANC after faults on the source or lookup table
+- [`1441c7e`](https://github.com/m0vse/mister-vax/commit/1441c7e729f4b62f550b324e5736c0937177045b) Expand CMPF and CMPD addressing and defer CVTD destination validation to LOD.INC
+- [`82dc9db`](https://github.com/m0vse/mister-vax/commit/82dc9db08a8b86bdc29c057e7cf6a3c7818c9053) Retire WRITE.NOTREG before fetching an unavailable next opcode
+- [`96db62b`](https://github.com/m0vse/mister-vax/commit/96db62b8b0f149a124f822cf654088dbbcfd2489) Execute INDEX via the integer multiplier and deliver signed range traps after writeback
+- [`9ffcadc`](https://github.com/m0vse/mister-vax/commit/9ffcadc5ec5de0c94370088603bde96544bcb690) Recover MATCHC comparison state and resume via REI at four fault sites
+- [`1482e64`](https://github.com/m0vse/mister-vax/commit/1482e648d4ca9bc77e5145c982a4c123806326ab) Restore the returning stack before translating the next opcode on REI
+- [`92a25a6`](https://github.com/m0vse/mister-vax/commit/92a25a6a2a4d3e0bcee63e43f7441db46b783a26) Exercise second-page MOVL faults and POPR exact-probe exceptions through mapped memory
+- [`ce84cbe`](https://github.com/m0vse/mister-vax/commit/ce84cbebe58b28e5d4685ed2fe5c96143b421e69) Recover CMPC3 fault state and use separate B2B compare and B28 restart entries
+- [`80fc560`](https://github.com/m0vse/mister-vax/commit/80fc5609f42c74d18df80120b470d63a5d6d96b2) Probe EDIV memory remainders and restore the quotient register independently of OSR
+- [`c7cb775`](https://github.com/m0vse/mister-vax/commit/c7cb7757e57f28b4c8fc7c4d9808d0de068dc3b4) Dispatch MOVP and check packed signs, negative zero and adjacent bytes
+- [`71ab602`](https://github.com/m0vse/mister-vax/commit/71ab60278849bdd573e3ad96b811fe59bb38ba37) Recover MATCHC pattern and first-character scan faults at all four alignments
+- [`ba9f4ae`](https://github.com/m0vse/mister-vax/commit/ba9f4ae30887d23c2570591121182adee8786c41) Resume CRC faults through REI with separately identified replacement microcode
+- [`f98e621`](https://github.com/m0vse/mister-vax/commit/f98e621e60643b3388770d1c0d69293044a6e37f) Route INSV through OS.VADD and test seven deferred crossing writes
+- [`0af94b8`](https://github.com/m0vse/mister-vax/commit/0af94b83d5b92ad556daa22c2e1a5b8479953a20) Fetch both MOVQ immediate longwords and record the completed two-drive BACKUP run
+- [`38f1e82`](https://github.com/m0vse/mister-vax/commit/38f1e82710400db52e09d9185bf745c4155efb99) Use OS.VADD for inline bit bases and exercise both outcomes on E0 through E7
+- [`74344ce`](https://github.com/m0vse/mister-vax/commit/74344ce73631c79ef232a4c707d6e565e19ab437) Exercise 42 deferred read-modify-write cases across seven integer families
+- [`a913ba7`](https://github.com/m0vse/mister-vax/commit/a913ba7d40db10722e19d61616e395970fd73aba) Restore LOCC and SKPC saved character and stream through FPD and REI
+- [`e53bd8f`](https://github.com/m0vse/mister-vax/commit/e53bd8f35cc58d58703e8cfe96b4066de76f575c) Read both MTPR operands from memory including PC-relative and scaled index modes
+- [`c29651e`](https://github.com/m0vse/mister-vax/commit/c29651e6772d270c4baaff8b2a8d3c314ae5f655) Follow DEC OS.BOA autoincrement bases for indexed reads at all integer widths
+- [`56508e8`](https://github.com/m0vse/mister-vax/commit/56508e8fe4eb5d8fe4f4b36e6556cf905bdbf314) Test MOVC3 and MOVC5 byte and longword exception returns through REI
+- [`e847d2b`](https://github.com/m0vse/mister-vax/commit/e847d2beeed37311ee12138941617a79eb8268c9) Accept indexed mode, length and base on PROBER and PROBEW with mapped page checks
+- [`6b95055`](https://github.com/m0vse/mister-vax/commit/6b95055fbebebddb43c25658177fc8738d52e078) Separate destination-mode checks from opcode reachability \[skip ci\]
+- [`d6e1283`](https://github.com/m0vse/mister-vax/commit/d6e1283e09d7eaef78e276cb45abfb98b4f142d5) Verify EMUL quadword results through autodecrement and autoincrement stack operands
+- [`161479a`](https://github.com/m0vse/mister-vax/commit/161479a3c8b58c26a7d8eef21f4c296df62ba3e0) Exercise autoincrement deferred CLR destinations from byte through quadword
+- [`fa090aa`](https://github.com/m0vse/mister-vax/commit/fa090aadb5f836a84cbcd678065c0cc7f2fb4013) Support deferred stack results across ADD3 SUB3 BIS3 BIC3 and XOR3
+- [`5c864a8`](https://github.com/m0vse/mister-vax/commit/5c864a8642e4c6ace98583d49ee3183112a74dea) Support ASHL deferred and autoincrement destinations during VMS startup
+- [`633e7c3`](https://github.com/m0vse/mister-vax/commit/633e7c3f63aeb22829555f25180b68d1406f6c32) Exercise MOVC5 source fetch fault packing and restart from CHAR.MIC p.566
+- [`0e14298`](https://github.com/m0vse/mister-vax/commit/0e1429835884d6f198cee4ba24696b5547b45c0b) Preserve PUSHL flags through plain IRD1 and test mapped XB refill
+- [`cc02e00`](https://github.com/m0vse/mister-vax/commit/cc02e003e2d5f022d89916b078ebffcf1f4b9b98) Acknowledge MSCP DETERMINE ACCESS PATHS for single-path disks
+- [`f4bd1d4`](https://github.com/m0vse/mister-vax/commit/f4bd1d44004b2e3fdac0096ee525473216352319) Resume MOVTC and MOVTUC after translation faults and count only consumed opcodes
+- [`ce73c3a`](https://github.com/m0vse/mister-vax/commit/ce73c3a5f7522672c0280308d0cbbd8498cd63b9) Clear DC616 backup entries on opcode faults after BSBW
+- [`dde25c6`](https://github.com/m0vse/mister-vax/commit/dde25c65eee9377811ae2c4845f03a01e4c8acae) Retire the mapped JSB stack write before a target opcode fault
+- [`475f3b0`](https://github.com/m0vse/mister-vax/commit/475f3b0f16941166a2d8d98eb25e720420721cab) Check DDR ownership during concurrent MS750 register and UDA DMA cycles
+- [`9bba5d5`](https://github.com/m0vse/mister-vax/commit/9bba5d5bb9733c32ce7cb01e2605c6d2ac684a00) Build CMIERR from the six KA750 scratch fields during MFPR
+- [`a70479b`](https://github.com/m0vse/mister-vax/commit/a70479bce373f47cbe80875eb7249b0b36230c8c) Route MFPR TBDR, MCESR and CAER through memory scratch registers
+- [`92f21cc`](https://github.com/m0vse/mister-vax/commit/92f21cc27f393ac3a776e6175efafc6b7ba2ee3e) Read ACCS through the KA750 FPA presence branch with no FP750 installed
+- [`ccb7995`](https://github.com/m0vse/mister-vax/commit/ccb799558d549abed91b6954d266e2fe80933030) Enable MFPR autoincrement, test P1 limits and record verified VMS base restore
+- [`6d1039d`](https://github.com/m0vse/mister-vax/commit/6d1039d0a8f1c93f219a7d1f750bc5b2934dc2bf) Allow CI to finish after slow package mirrors and omit recommended packages
+- [`63605ef`](https://github.com/m0vse/mister-vax/commit/63605ef09f6499ee516e91191041e0e1264dd1e8) Capture PCBACK on IRD1 translation traps and check opcode fault restart frames
+- [`ba349e8`](https://github.com/m0vse/mister-vax/commit/ba349e8f574384f267c2e94adb424ef099818c80) Exercise VMS BACKUP from read-only DU0 to temporary DU1 and compare a copied extent
+- [`fa78cf1`](https://github.com/m0vse/mister-vax/commit/fa78cf17fce3f8f8e505cdb86a7eaf1a8ce56675) Check XB fault frames and restart PC across invalid and out-of-range system pages
+- [`351d16c`](https://github.com/m0vse/mister-vax/commit/351d16c88fe842748c86ccdcbd0682ec08db69b4) Route indexed MUL3 and DIV3 destinations through OS.WRT1
+- [`3b4172d`](https://github.com/m0vse/mister-vax/commit/3b4172d55c648fffd4fe4f26bedadad1c591fc1e) Validate DIV2 destinations only when LOD INC BRA has fetched the specifier
+- [`599f770`](https://github.com/m0vse/mister-vax/commit/599f770a81269212024400c073833b1c189fbb85) Implement ACBF through the F adder, signed Q/D comparison and displacement fetch
+- [`ba6b00d`](https://github.com/m0vse/mister-vax/commit/ba6b00dd3442f713eb31959641cbdebb05e13f0a) Exercise PUSHR exact write probe after a denied 60-byte stack probe
+- [`a94a879`](https://github.com/m0vse/mister-vax/commit/a94a879d3f43302e46581ec4c90300f044d5cf05) Enable MOVQ autodecrement and deferred sources through OS.QRED
+- [`14334d2`](https://github.com/m0vse/mister-vax/commit/14334d2e6e967fb10a74594af5182e1aaff27cee) Support verified RCT writes on each drive and auto-updating VAX field bases
+- [`bde33de`](https://github.com/m0vse/mister-vax/commit/bde33de45c50383b4fa3a0339dac31c389268fd7) Report and serve the MSCP RCT control block outside each flat disk image
+- [`97097db`](https://github.com/m0vse/mister-vax/commit/97097db9833f97e8b130d101cb5fc1e6df560786) Run DIVF2 and DIVF3 on the shared KA750 divide loop
+- [`7ae8331`](https://github.com/m0vse/mister-vax/commit/7ae8331b1f4c5bf3e410309ded7dfbd81999cf99) Use the KA750 multiply loop setup for MULF2 and MULF3
+- [`cc6a793`](https://github.com/m0vse/mister-vax/commit/cc6a7935221888a23923443212d778531d66d287) Execute ADDF2, ADDF3, SUBF2 and SUBF3 through FLOAT.MIC and test rounding and faults
+- [`4ae9608`](https://github.com/m0vse/mister-vax/commit/4ae9608dc0e1b6c08a09d2feb4c462f2be37560a) Test reserved VAX address faults for read, write and modify access
+- [`4dd3fbb`](https://github.com/m0vse/mister-vax/commit/4dd3fbbc4cb44fc71d7a3abed4cfe801cf64e90a) Exercise CALLG, CALLS and RET at every stack alignment using PCALL.MIC
+- [`e2966fd`](https://github.com/m0vse/mister-vax/commit/e2966fda9497e92a98631d217dff2062ad720189) Support memory destinations for EXTV, EXTZV, FFS and FFC
+- [`4ae84de`](https://github.com/m0vse/mister-vax/commit/4ae84dedfe3fff2cee965e826d9f335c4f7cb4ac) Run MOVTC through CHAR.MIC with forward and reverse translation and fill
+- [`fa3ec57`](https://github.com/m0vse/mister-vax/commit/fa3ec571a0c634ae363d5b8e8fc0b0247d7cd3ef) Enable displacement-deferred field bases and INC/DEC through OS.VADD and OS.MOD
+- [`3f6a8b0`](https://github.com/m0vse/mister-vax/commit/3f6a8b00ebd6cdf810445f8a9cef52c68e6d9ed7) Implement MSCP AVAILABLE so VMS can release mounted media before backup
+- [`1751116`](https://github.com/m0vse/mister-vax/commit/17511165bec6b37418a838c9f69c6a6cecbe24e8) Expose optional DU1 on the MSCP controller and share a single sector buffer
+- [`4fcd067`](https://github.com/m0vse/mister-vax/commit/4fcd0672ee8f0b587074a90bf4b8094f81e5c0eb) Require a subsequent IRD1 in public CI for every recognized single-byte instruction
+- [`ea67919`](https://github.com/m0vse/mister-vax/commit/ea679192a232bee78c3696faeb49de8c5fd0121a) Execute all eight F and D floating to integer conversions through the KA750 datapath
+- [`7f43926`](https://github.com/m0vse/mister-vax/commit/7f439269c01af2bc87fa6df7e8a8327962485986) Preserve ALKC input on the CVTLF exponent carry after queue decode expansion
+- [`6f24ba8`](https://github.com/m0vse/mister-vax/commit/6f24ba8308bce1ef8b7519ddc21ad5c6b2791c23) Stage MSCP writes through UI750 DMA and verify transfers against a scratch disk
+- [`454f7c3`](https://github.com/m0vse/mister-vax/commit/454f7c389f16a66e124119bc8ac5df0351bb6c35) Implement four interlocked queue operations and exercise standalone BACKUP command parsing
+- [`791959d`](https://github.com/m0vse/mister-vax/commit/791959d2692ecf7bd38b067eb5e4d305d8af9a66) Round D to F with GETFPF and verify reserved operand and overflow fault frames
+- [`8e7839b`](https://github.com/m0vse/mister-vax/commit/8e7839b9acf2f592ce9021ff9fec3c6863f9ab4f) Execute five exact integer-to-F/D conversions through the KA750 datapath
+- [`3e6a64f`](https://github.com/m0vse/mister-vax/commit/3e6a64f19d6c3f339148d56fc77a7b2a14c80648) Track single-byte decode coverage in CI and verify the standalone BACKUP prompt locally
+- [`edfe42f`](https://github.com/m0vse/mister-vax/commit/edfe42f284f8f3db0e189839570ae24d97e174b4) Implement SCANC and SPANC with checked table reads and residual counts
+- [`21353d8`](https://github.com/m0vse/mister-vax/commit/21353d899e721114e0fdf40d195a1f26078bff90) Decode indexed quadword and shared write bases and verify VMS console input through CHME
+- [`fb6cc15`](https://github.com/m0vse/mister-vax/commit/fb6cc159226f3539a9a85046431880268a0be55a) Implement CVTFD and exercise indexed bit operations, executive stack refill and deferred MNEG
+- [`f42dc23`](https://github.com/m0vse/mister-vax/commit/f42dc23f73d4503c6006439e037776c2dec4d67d) Run CMPF and CMPD, support displaced loop counters and check the VMS date prompt
+- [`4a23f44`](https://github.com/m0vse/mister-vax/commit/4a23f44f98adbb05d108c6349b19f853266dc01d) Cover the VSUB width range and indexed CASE selectors across operand sizes
+- [`13d54a8`](https://github.com/m0vse/mister-vax/commit/13d54a86d2df962619b6d8786fdb317bd0cc9499) Implement UBI time-of-year clock and verify DEC MFPR sampling and retry paths
+- [`1393bd4`](https://github.com/m0vse/mister-vax/commit/1393bd4ea804e600067b5035797b6ef2cd0766b8) Read F and D memory operands and support indexed field and push sources
+- [`c02ebdb`](https://github.com/m0vse/mister-vax/commit/c02ebdbbf0fa0aa0f50d3ca51c900c2b58cc1c7e) Select live and saved stack pointers through the DEC MFPR and MTPR dispatch
+- [`ff43429`](https://github.com/m0vse/mister-vax/commit/ff43429fcdcbb8b65967cc7e629a54a48acf8096) Execute TSTF/D and MNEGF/D, expand MOVF/D, handle ASTLVL and indexed ROTL
+- [`970c8bf`](https://github.com/m0vse/mister-vax/commit/970c8bf0f8474dd2f53001a8ed5446c867375046) Decode UNIBUS adapter channel, check VMS driver reads and exercise REI with a pending user AST
+- [`179d106`](https://github.com/m0vse/mister-vax/commit/179d106b7e44f4f1b8cf2baec94a8caa65ea1282) Exercise SBWC, FFC, BISPSW and BICPSW through the KA750 operand and microcode paths
+- [`2848e4a`](https://github.com/m0vse/mister-vax/commit/2848e4abac997f314f0e967162977fb4a7f636da) Report MSCP unit status and support EDIV quadword autoincrement after ONLINE
+- [`73b2273`](https://github.com/m0vse/mister-vax/commit/73b227341383fd9252895d155571f0a446c68353) Signal MSCP ring transitions through DMA indicators and BR5
+- [`64c4044`](https://github.com/m0vse/mister-vax/commit/64c40449a827da5c8e05d5691cf14e280a557c95) Execute ADAWI and displaced extract stores in the VMS driver and allow CI timing margin
+- [`6263432`](https://github.com/m0vse/mister-vax/commit/62634322b6bf21d6f2ffd13a3dbe9e2d7042fea8) Probe page-crossing writes and verify VMS UDA50 initialization through mapped MOVQ
+- [`9412a48`](https://github.com/m0vse/mister-vax/commit/9412a484ea22ec5c9c33c9a21a8c2919187088e7) Deliver UDA50 initialization interrupts through BR5, CMI write vector and IANDE.MIC
+- [`587ac76`](https://github.com/m0vse/mister-vax/commit/587ac76a7a0ac2ccf588267107cf25b380d4d207) Verify VMS interval wakeup, SKPC and PCS retry through scheduler return on the boot disk
+- [`af92142`](https://github.com/m0vse/mister-vax/commit/af9214236b0ff31cc004d4b1ea8376868ad0889b) Deliver the KA750 interval interrupt and execute SKPC through the shared CHAR.MIC loop
+- [`109ceba`](https://github.com/m0vse/mister-vax/commit/109ceba1e796775d98d46d1be874539f9fb92954) Restore implicit SP on VMS page faults and dispatch BPT, XFC and reserved opcodes
+- [`c2092df`](https://github.com/m0vse/mister-vax/commit/c2092df88188ef1646d373971c227e561d5b6493) Preserve ADK read intent across page walks and verify VMS read faults
+- [`9695051`](https://github.com/m0vse/mister-vax/commit/969505155df531cc7639e60a1965fca7488b2784) Execute CHME, CHMS and CHMU and follow VMS across executive stack changes
+- [`84dd234`](https://github.com/m0vse/mister-vax/commit/84dd234ec98718350844f583349e13cae6fe1ec3) Restart VMS queue probes and partially completed MOVC5 after page faults
+- [`c187555`](https://github.com/m0vse/mister-vax/commit/c18755534790d5787a7f348a4f14c8f4a7e106ce) Run memory-index ACB in the VMS fault handler and exercise both overflow branches
+- [`32d4714`](https://github.com/m0vse/mister-vax/commit/32d4714b4cacfe1258a7a2c8ea3e7795e0df9224) Deliver a mapped write fault to VMS and execute signed CMPV in its handler
+- [`6aad226`](https://github.com/m0vse/mister-vax/commit/6aad226ebd4c892b64bc58c6a653f08e31e4e50a) Save the running VMS process and switch to a second PCB through SVPCTX
+- [`4b8207c`](https://github.com/m0vse/mister-vax/commit/4b8207c433ddbda01f5b9f7f8470a02bb0bfd43b) Preserve PCS bank across microtraps and retry mapped BBSSI in patch memory
+- [`0548cf4`](https://github.com/m0vse/mister-vax/commit/0548cf4ba754d138612a8c5c829fb0e52e862b99) Run signed EXTV and indexed INSV in VMS memory management
+- [`228e5eb`](https://github.com/m0vse/mister-vax/commit/228e5ebb8f10f7e3af9be86a28311b38676c4f7a) Write process PTEs through the PCS path and run indexed stack stores from P0
+- [`47cad7c`](https://github.com/m0vse/mister-vax/commit/47cad7cd45768ccd9e99ddc0fc94afbe62025100) Execute MOVTUC and translate READ.SECOND across noncontiguous VMS pages
+- [`f83a5f3`](https://github.com/m0vse/mister-vax/commit/f83a5f32302b61a7a421d84f5f28e83a333118b1) Run mapped PROBER and PROBEW through DEC mode selection and advance VMS through PUSHR refill
+- [`61e856a`](https://github.com/m0vse/mister-vax/commit/61e856af8c7eeda905cf9f391623c81fef92541e) Take CHMK through kernel stack probes and the VMS system service vector
+- [`f159f26`](https://github.com/m0vse/mister-vax/commit/f159f26e9bb5b49dfc5630ca3c7ee2b016911caf) Connect CMI lock qualifiers in the shared initialization bench
+- [`5677f29`](https://github.com/m0vse/mister-vax/commit/5677f29cdb9c98341b11adaf8997e54bf1dc4ac2) Execute CVTLF and interlocked bit branches, preserve procedure mask and test VMS CALLG
+- [`dfd6791`](https://github.com/m0vse/mister-vax/commit/dfd6791c9e3258c510566203e27609ef4b7c4916) Restore VMS process context, honor physical reads during LONLIT and enable indexed OS.MOD
+- [`ddd13f9`](https://github.com/m0vse/mister-vax/commit/ddd13f95357595bba1f94f6856601fcfb6722f15) Exercise interrupt return and follow VMS console functions and MOVPSL to the PCB load
+- [`f3d8d78`](https://github.com/m0vse/mister-vax/commit/f3d8d78b340311cd9182b150c0a2fdaa82561aa3) Arbitrate software and console interrupts and trace the VMS UDA port probe
+- [`52e80be`](https://github.com/m0vse/mister-vax/commit/52e80be609824fb71102b830d6ef663dd4e10663) Run signed EDIV through DIVFAST and verify the VMS unit number conversion
+- [`de71619`](https://github.com/m0vse/mister-vax/commit/de7161970100f34e620f1a5f716b71f71f23527c) Expose UI750 data path status, verify VMS adapter discovery and support MOVQ literals
+- [`f496ca4`](https://github.com/m0vse/mister-vax/commit/f496ca401102f09673b1138fbfdede1013a96fe7) Service TOK transfers and carries through DEC microcode and verify VMS timer calibration
+- [`610d984`](https://github.com/m0vse/mister-vax/commit/610d9842e3fd845a4361a540226f69c67abb8874) Implement DEC TOK interval counter and MTPR NICR split writes
+- [`cb7f28e`](https://github.com/m0vse/mister-vax/commit/cb7f28ea5026df31316aa6e3a8ee2191ea40c3f2) Handle indexed second reads and signed narrowing in KA750 VMS startup
+- [`7b31215`](https://github.com/m0vse/mister-vax/commit/7b3121530fa40c1b87dc1db5097959b1f9820668) Execute KA750 queue operations, IPL and CADR reads and inline string sources during VMS startup
+- [`743bff4`](https://github.com/m0vse/mister-vax/commit/743bff473de70768bb272496f0774a71697672c2) Exercise DEC MSRC XB page crossing and verify mapped MOVAL on the disk boot
+- [`84c858e`](https://github.com/m0vse/mister-vax/commit/84c858ed246f5e910248662b6063be765d10b1a4) Run the VMS memory scan with TBIS and indexed memory counters
+- [`f34bd77`](https://github.com/m0vse/mister-vax/commit/f34bd77199aefd11c187b5e4b3e5cc6bb0548826) Reach the VAX/VMS banner through mapped INSV, split MOVL and exact POPR stack probes
+- [`6443f5f`](https://github.com/m0vse/mister-vax/commit/6443f5f8ee096e037978eb31789fd251c868bb6a) Execute MAPEN, virtual instruction fetches and mapped MOVL through DEC translation microtraps
+- [`4592e68`](https://github.com/m0vse/mister-vax/commit/4592e6859bbcaff67344656b32756b536a80cb82) Run SYSBOOT page register writes and TBIA through the relocated MAPEN instruction boundary
+- [`47ed9d8`](https://github.com/m0vse/mister-vax/commit/47ed9d85f5eb79b6547a08163b07f4f8006d8b1d) Run indexed three-operand writes through OS.WRT1 and check SYSBOOT DDR3 result
+- [`5078dd8`](https://github.com/m0vse/mister-vax/commit/5078dd819a87100da7c9ce93b06310eac27bfa5a) Execute signed DIV3 with independent dividend and destination through SYSBOOT
+- [`18db78f`](https://github.com/m0vse/mister-vax/commit/18db78fac60a0b7e4e67a8728fb2f8391c8cb8d6) Sample MOVAB operands and results after IRD1 retirement
+- [`8cb771d`](https://github.com/m0vse/mister-vax/commit/8cb771ddccd36b837d76c0501c42d1678067f3cd) Take missing WCS faults, restore SYSBOOT via REI and support indexed and deferred operands
+- [`aeaa421`](https://github.com/m0vse/mister-vax/commit/aeaa421063c760ecc3e3d797d1f954731ea58e89) Expand F and D literals in the CPU and exercise SYSBOOT register moves
+- [`a25e960`](https://github.com/m0vse/mister-vax/commit/a25e960a097c81cafa21a24ec5370e623e415f1f) Relocate synthetic boot readback away from DEC EDITPC at 15F2
+- [`716de1b`](https://github.com/m0vse/mister-vax/commit/716de1bb0f155000f7d7a16184c953bf877172aa) Run SYSBOOT CRC through DEC nibble lookup and verify 36 streams against bit-serial reference
+- [`e4769fa`](https://github.com/m0vse/mister-vax/commit/e4769fa349b6fc8a7ded47e2201ce0b6c531bd6f) Execute SYSBOOT EDITPC MOVE and END with signed byte-lane regressions
+- [`2f659c5`](https://github.com/m0vse/mister-vax/commit/2f659c59799c4a33c2d65ed4e21594e1dec4281b) Execute SYSBOOT DIVP with packed BCD carry, borrow, sign and restart state
+- [`f11f3c0`](https://github.com/m0vse/mister-vax/commit/f11f3c0c1642b248f06e817fa9257fca900e1b82) Follow DIVP dividend fetch through the stack workspace and quotient alignment
+- [`7e2b8a0`](https://github.com/m0vse/mister-vax/commit/7e2b8a0a6fe21c589729ffacae4ff25f15e1fbd3) Normalize DIVP divisors via BCDSWP and verify the zero-divisor exception entry
+- [`6b287e4`](https://github.com/m0vse/mister-vax/commit/6b287e4b4da2116cc1ccdada048d1f6a9955fa3d) Branch on the original step count and verify packed divisor reads at all alignments
+- [`18dfc32`](https://github.com/m0vse/mister-vax/commit/18dfc32c95f767ff733a497ff13de3a345345fc5) Fetch and validate DIVP operands and prepare the divisor read via DECIMAL.MIC
+- [`f961514`](https://github.com/m0vse/mister-vax/commit/f96151439a8e1d9f2321790bb334e9c522a55f2a) Run MATCHC via the shared DEC string search, compare and retry paths
+- [`ea6e688`](https://github.com/m0vse/mister-vax/commit/ea6e688a5a0cfd176078e2232c15e8dbfe2fced8) Execute physical TBCK through the DEC probe and SET V paths in SYSBOOT
+- [`b15e359`](https://github.com/m0vse/mister-vax/commit/b15e359b850557701b4c0db0a8589c3211fa47a1) Run SYSBOOT through VAXVMSSYS.PAR and verify all 133 sectors in external RAM
+- [`c56349a`](https://github.com/m0vse/mister-vax/commit/c56349a4f9a37042ab3cc59353c3fa5774427cb8) Boot through the VMS directory search into SYSBOOT.EXE on DU0
+- [`5bb5cb2`](https://github.com/m0vse/mister-vax/commit/5bb5cb223576be43dde28a8575fead8c61cba5b1) Follow VMB through the VMS directory DMA with ASHQ, MCOM and deferred operands
+- [`845fddb`](https://github.com/m0vse/mister-vax/commit/845fddb4e4ecb8b0ad0bc6cf3a9e7265476e5879) Boot VMB through MSCP ONLINE and read VMS home and index blocks via UI750 DMA
+- [`e0ad021`](https://github.com/m0vse/mister-vax/commit/e0ad02138826c1129789ab53cdc9bbdb39216a2f) Share one synchronous UI750 map read port between CPU and DMA
+- [`aae783d`](https://github.com/m0vse/mister-vax/commit/aae783d5fabe4414a7bf5f3d9be3e9d83c8e5524) Test mapped UI750 DMA at the 14 MiB DDR3 boundary
+- [`001468e`](https://github.com/m0vse/mister-vax/commit/001468e6d091e59a6378690e0c015143b4814e53) Run VMB through UDA50 initialization, mapped DMA and the first MSCP poll
+- [`3dddae3`](https://github.com/m0vse/mister-vax/commit/3dddae3d9c95773205ca07b45d4beb22403e93a2) Report CMI NXM in BER and run VMB UNIBUS scan through the first UDA IP write
+- [`4a0f1f9`](https://github.com/m0vse/mister-vax/commit/4a0f1f9841be81aafc6ac2b7c94b431983321fdb) Implement UI750 address map and run DEC IORESET and VMB UNIBUS initialization
+- [`7a220d3`](https://github.com/m0vse/mister-vax/commit/7a220d3c1f685e17fad83bf3a645861f73a855b0) Implement KA750 DIVFAST, preserve ASHL memory bases and reach VMB adapter setup
+- [`14c1213`](https://github.com/m0vse/mister-vax/commit/14c121315e934668fcf1529470b75dda78a024ba) Recover VMB controller probes via KA750 machine-check frames and support ASHL stores
+- [`0dcaf67`](https://github.com/m0vse/mister-vax/commit/0dcaf67ce8c6cd2bba87b9d7a5898b21836a9f97) Run VMB memory verification and follow the absent controller probe into PCS
+- [`6789643`](https://github.com/m0vse/mister-vax/commit/67896433e799edebae04100cc95b8740af627079) Decode MS750 CSRs and run VMB through the 2 MiB memory sizing loop
+- [`9fe016b`](https://github.com/m0vse/mister-vax/commit/9fe016bf710f3e0f8ee4da191d0ab51f8eb6a434) Execute MOVC5 and register-pair MOVQ through the VMB parameter block saves
+- [`86339cd`](https://github.com/m0vse/mister-vax/commit/86339cd076bf851a9588595a0cf99ecb389a80db) Execute MFPR SID through the cartridge-loaded PCS redirect in VMB
+- [`1daa060`](https://github.com/m0vse/mister-vax/commit/1daa06058239989648723e7baac7eef95108f931) Run MOVC3 and boot the original VMB from CON03 with a byte-verified handoff
+- [`38711cc`](https://github.com/m0vse/mister-vax/commit/38711cc363a8c90e17cf8069fa42de8de287cac5) Execute LOCC and EMUL in the DUABOO parser and verify the saved boot registers
+- [`b183954`](https://github.com/m0vse/mister-vax/commit/b183954e3621ad1d0926fa772cd26dadb389fe95) Execute ADD3/SUB3 memory writes and INSV through the first DUABOO command line
+- [`6f16eec`](https://github.com/m0vse/mister-vax/commit/6f16eec4d63de21facba3af0b72945e8cec44750) Run MOVQ and CLRQ through paired longword transfers and verify the CON03 stack
+- [`accd14f`](https://github.com/m0vse/mister-vax/commit/accd14f8ec21d7296157e5609a92447eff5eebbc) Search nonempty bit fields with FFS and verify CON03 selects and clears bit five
+- [`f96d882`](https://github.com/m0vse/mister-vax/commit/f96d8828db9d55932f8a52ac0b0a1077f1e0a536) Execute sized fast multiply and register bit updates through the indexed bootstrap CALLG
+- [`9ac70db`](https://github.com/m0vse/mister-vax/commit/9ac70db2e48fd62d9dfa3ee781c9e51325d2894d) Execute CMPC3 through the DEC byte and longword comparison loops
+- [`942bd2b`](https://github.com/m0vse/mister-vax/commit/942bd2b925a7c68bfde94c4dcabddf2b42d7ed07) Support widening conversions, indexed address pushes and deferred bit bases
+- [`fe0ce8c`](https://github.com/m0vse/mister-vax/commit/fe0ce8cd0733f3984ba42298b5dc7c242ef4cda4) Execute CON03 field compares, indexed byte fetches, RET and CASE dispatch
+- [`84826db`](https://github.com/m0vse/mister-vax/commit/84826db83432da4f715494137083d550d14e3782) Execute indexed BIT and physical memory bit branches through CON03 C110
+- [`b6b31ce`](https://github.com/m0vse/mister-vax/commit/b6b31ce0a740f144cc9369ef18d898828d019778) Register PCS readback before slice selection to avoid 81920 shadow flip-flops
+- [`14976bb`](https://github.com/m0vse/mister-vax/commit/14976bb46119b6a26c52035c926d8bee8cf90dcf) Dispatch CALLS and verify the CON03 bootstrap stack frame
+- [`6aa795a`](https://github.com/m0vse/mister-vax/commit/6aa795ae4841d340ae8a820c0918954c9cd76f29) Execute bootstrap BIT and SCBB setup and connect standalone initialization bench
+- [`db70f34`](https://github.com/m0vse/mister-vax/commit/db70f34df4eea67a7db7d7d40ce989b9e42c1f77) Connect PCS to the microsequencer and run CON03 block zero to the C000 bootstrap
+- [`ca86bf7`](https://github.com/m0vse/mister-vax/commit/ca86bf7a91129bc3066969fc23f66cdad549f386) Program L0008-YA patch RAM through CMI from the original PCSLOD and verify every bit
+- [`d97a65f`](https://github.com/m0vse/mister-vax/commit/d97a65f36d4e5dd290860782106b28f199582668) Execute PCSLOD processor setup and install the machine check vector using BISL3
+- [`4e1298b`](https://github.com/m0vse/mister-vax/commit/4e1298b99fb93c7dc9d0a663fde3333a82f94633) Execute JSB through the ROM reader and verify all of PCS750.BIN in DDR3
+- [`355e1cd`](https://github.com/m0vse/mister-vax/commit/355e1cd832fd074e2cfb2df864d30059ce13cad9) Run the DD directory search and execute PCSLOD from a real TU58 cartridge in RTL
+- [`fa4f86a`](https://github.com/m0vse/mister-vax/commit/fa4f86a05b3532a922f8b6ca21b40cb71ab780c2) Use the second memory page for DD startup and support BRW and MOVZ memory sources
+- [`ed372d1`](https://github.com/m0vse/mister-vax/commit/ed372d1ad1ebd51cd76d672c3bda1c335d7d51c6) Restore POPR and CALLG frames and verify the DD two-block transfer through RET
+- [`eff9bd0`](https://github.com/m0vse/mister-vax/commit/eff9bd0c6fd4dd5486d669fd6eccdd7e2adf9914) Clear microprogram flags on IRD1 and run the DD bootstrap through its first TU58 sector read
+- [`18079af`](https://github.com/m0vse/mister-vax/commit/18079afec412d8a49481884f5299c3fd2088d54a) Validate the DD reply and execute bootstrap stack setup through CMP, BLB, PUSHL and MOVA
+- [`c5fa70c`](https://github.com/m0vse/mister-vax/commit/c5fa70cd7af5dc019b93dd68a4267afead302a5b) Execute DD ROM TU58 initialization through timed serial links and processor register polling
+- [`41c9e11`](https://github.com/m0vse/mister-vax/commit/41c9e113b796bebaf74b7c93c23ef9a9bc467fde) Run the DEC unaligned microtraps for physical read and write and retry with bus suppressed
+- [`f272b12`](https://github.com/m0vse/mister-vax/commit/f272b12d4de7db49928c439a55f640fcf7e8a377) Route CMI byte masks to DDR3 and execute the DD checksum word update
+- [`a3cf2b3`](https://github.com/m0vse/mister-vax/commit/a3cf2b34bae0bec040a320cb9dae6b687391bd8e) Execute original DD through console TXDB and TU58 BREAK on the KA750
+- [`10f394e`](https://github.com/m0vse/mister-vax/commit/10f394e2aea41e54a17fbe91b71ec9321da2b7d7) Branch into the shared DD bootstrap subroutine and check the saved return PC
+### 2026-12-24
+
+- [`e91785a`](https://github.com/m0vse/mister-vax/commit/e91785a215e6f0911f86008fa36d5d9196403cb3) Execute DD PUSHR through the physical probe, mask scan and DDR3 stack writes
+- [`e878ec7`](https://github.com/m0vse/mister-vax/commit/e878ec7c3423ebe1126b1dd864f3e526ee925a52) Execute DD bootstrap stack arithmetic through DEC ADDL and SUBL register flows
+- [`0a5dd8c`](https://github.com/m0vse/mister-vax/commit/0a5dd8c721c898598d599ba3ec356bde7e46c363) Stream TU58 images through a single MiSTer sector buffer without resetting the CPU
+- [`3d3438f`](https://github.com/m0vse/mister-vax/commit/3d3438f71f71ee1285532bc236a23779cfd03dce) Connect the KA750 TU58 registers to a read-only bootstrap and RSP transport
+- [`06abbb2`](https://github.com/m0vse/mister-vax/commit/06abbb220cfede3d1592a31cc5a2b1d420565b6e) Exercise bootstrap memory walks with a separate simulation-only readback routine
+- [`b0c6c08`](https://github.com/m0vse/mister-vax/commit/b0c6c081ce975f45189b7e171e46e5b7ccebb0b8) Run the initial 64 KiB DEC bootstrap memory search with delayed responses
+- [`ab96438`](https://github.com/m0vse/mister-vax/commit/ab964380a6327d3f4d1c326c1ccb03887ae7fc9f) Decode the boot device switch and test DEC adapter setup and ROM selection
+- [`31726be`](https://github.com/m0vse/mister-vax/commit/31726bea05edf118c057d59ee683d55b23651387) Connect the TU58 register interface and cold-start flag to the KA750
+- [`2e87a8d`](https://github.com/m0vse/mister-vax/commit/2e87a8d07222f92ff05ec7d329a057d96ad4c160) Exercise cold reset, serial START and DDR3 instruction fetch in the integrated KA750
+- [`df555bb`](https://github.com/m0vse/mister-vax/commit/df555bbdda84ede0b1d3c8862e156131810257b9) Connect the write-through cache to external MiSTer DDR3 and verify both CPU memory paths
+- [`cdbf5d1`](https://github.com/m0vse/mister-vax/commit/cdbf5d1cb18ec59f9f44fdc82202834bf0ebdaa7) Retire memory reads atomically with deferred MOVL addressing
+- [`9fc3769`](https://github.com/m0vse/mister-vax/commit/9fc37694fc57a2f52878607b8d6c8c743658f543) Run MOVL memory operands and pointer updates through console-deposited programs
+- [`de0f460`](https://github.com/m0vse/mister-vax/commit/de0f460b0fef2f4dda1bec6637d58c5de8ac963d) Implement native byte branches and verify a counted loop deposited over serial
+- [`85d91c3`](https://github.com/m0vse/mister-vax/commit/85d91c36c8369f3f80a510473d95f41442a063c3) Decode native MOVL, INCL and DECL through register IRDx and test from serial deposits
+- [`40511db`](https://github.com/m0vse/mister-vax/commit/40511db7e6a8143ab364f3cfa6ad413053e2b52e) Execute NOP and HALT from DDR3 via console START and CONTINUE
+- [`31f1640`](https://github.com/m0vse/mister-vax/commit/31f164018d45f7191790f78446f4362c9c3f61d9) Run cache sweep and verify uninterrupted KA750 cold reset through the serial prompt
+- [`87ef052`](https://github.com/m0vse/mister-vax/commit/87ef052cc6eb4e788105331918c8ce161d17a1f6) Vector control store parity faults and verify the forced UVERFY error
+- [`b1062bb`](https://github.com/m0vse/mister-vax/commit/b1062bb90e63129cbfea171ee7a63a517861304f) Integrate both translation groups and vector bad translations before memory issue
+- [`bae4708`](https://github.com/m0vse/mister-vax/commit/bae4708bab5c25749eecaf5ea16548608a2e7c3f) Take the deferred MDR machine check and resume the KA750 parity diagnostic
+- [`b5689b5`](https://github.com/m0vse/mister-vax/commit/b5689b5296cf9849bc7a300acacb23aef2369b17) Exercise forced cache parity and latch CAER error history
+- [`b4cec57`](https://github.com/m0vse/mister-vax/commit/b4cec5725e28916ddee78df2167084250faab5c7) Decode native operand modes and run the KA750 power-up DSIZE check
+- [`f944858`](https://github.com/m0vse/mister-vax/commit/f94485854043df29f0911748e5db7a73629adf49) Record matched control store fits and physical-clock timing baseline
+- [`3a72819`](https://github.com/m0vse/mister-vax/commit/3a72819b24afe450fe194b48ee9d04aaef67b5b9) Exercise physical console deposits and reads through an external MiSTer DDR3 bridge
+- [`3bcf45c`](https://github.com/m0vse/mister-vax/commit/3bcf45c4fa6c7a870af402dfd0582d5058a32956) Exercise every bank output with the same dense synthesis image in Yosys and Quartus
+- [`f2fd6db`](https://github.com/m0vse/mister-vax/commit/f2fd6db40f4456b8adf4151d87d353011dcfae83) Infer the complete 6K control store in three synchronous memory banks and add a Quartus engine benchmark
+- [`e59480f`](https://github.com/m0vse/mister-vax/commit/e59480f3787d5756ba6fa318f2fb8f668201c4f9) Prefetch through the shared memory port and exercise XB, IR, OSR and variable PC increments
+- [`13712c4`](https://github.com/m0vse/mister-vax/commit/13712c420d884b323efccd8912a7e39e0a97f2e7) Run KA750 scratchpad microverification and restore all registers from cache
+- [`02264ad`](https://github.com/m0vse/mister-vax/commit/02264adea83715775f428235306c5dcd07879a06) Exercise KA750 reset, cache-only saves and bus microverification
+- [`a4a38e9`](https://github.com/m0vse/mister-vax/commit/a4a38e9bd3c44541b118e7ebaf81599b3121f011) Retire physical longword requests on acknowledgement and test console D/P and E/P
+- [`29093b3`](https://github.com/m0vse/mister-vax/commit/29093b34e199030523635591de7cc6412c7fc13a) Run console HALT, deposit and examine via serial input and the indexed GPR datapath
+- [`7661cdc`](https://github.com/m0vse/mister-vax/commit/7661cdcbde32b08cd2a38f231c7903fd627359cc) Execute console output and first receive through the KA750 scratchpad and serial interface
+- [`e3c0c05`](https://github.com/m0vse/mister-vax/commit/e3c0c0545b8e87f8983ba2af0a854f2ebcf0ecdf) Follow INIT through PRINIT, Unibus reset and front-panel HALT dispatch to console entry
+- [`a4c07df`](https://github.com/m0vse/mister-vax/commit/a4c07df85823b9c24cf94e8d3e5be7eacde77bae) Run continuous KA750 INIT through TB and cache clearing in the microinstruction engine
+- [`dd55c10`](https://github.com/m0vse/mister-vax/commit/dd55c1022460b9a1534632870b2990984024a0f9) Decode CMT098 listing rows and exercise INIT literal and status paths through the sequencer
+- [`a628fe5`](https://github.com/m0vse/mister-vax/commit/a628fe5a8b5910e2e5405a9fcd85f0df90eb7db7) Provide the synthesis fixture through the Verilog preprocessor for Ubuntu Yosys
+- [`52a129b`](https://github.com/m0vse/mister-vax/commit/52a129b6b6ec9d6d8aa07392345c706b325b18c3) Implement KA750 six-bank control store and microaddress sequencing
+- [`ddfe381`](https://github.com/m0vse/mister-vax/commit/ddfe38177565243452de58867eb3e32d79cb5333) Record DEC attribution and verifiable provenance for a local CMT098 reference snapshot
+- [`7d6c6cb`](https://github.com/m0vse/mister-vax/commit/7d6c6cb580190a496f2d165c60a4a988a056fec7) Use a portable microvector port name for Verilator and update CI checkout
+- [`444bef9`](https://github.com/m0vse/mister-vax/commit/444bef989d8134218a6edba85ce55b66a6e94dcf) Start standalone KA750 logic with DC628 microtraps, two-way TB and DC630 status tests
+### 2026-12-22
+
+- [`1297bf7`](https://github.com/m0vse/mister-vax/commit/1297bf74b3481c5f1a2c7866259aa0da99ba7000) Document passing internal timing, zero clock gaps and loops, and verified CI scope
+- [`7f6ff6c`](https://github.com/m0vse/mister-vax/commit/7f6ff6cad93155f4ea9d520bc8d139d21f823997) Run fit and diagnostics concurrently and require identical input manifests
+- [`cb0a18e`](https://github.com/m0vse/mister-vax/commit/cb0a18e501433e511148c61f0c39298ecb922840) Break the remaining cache-write feedback at the documented CAK I/O-address receiver
+- [`8a019c5`](https://github.com/m0vse/mister-vax/commit/8a019c5179eee9e39381d996e4e5086f73a9580a) Sample documented PRK prefetch feedback and TLB PAD receivers; reject small timing loops
+- [`5160ead`](https://github.com/m0vse/mister-vax/commit/5160ead7ff3ec4f7b3783e99f9e4f0cd5c2a489e) Cut SRK shift-decode feedback at the WMUX-zero receiver
+- [`8aca89f`](https://github.com/m0vse/mister-vax/commit/8aca89f873ec793ac4bf0a67f9ec08f65a5f54f7) Preserve DPM stall timing and sample exported enables at the MIC boundary
+- [`b75e4c6`](https://github.com/m0vse/mister-vax/commit/b75e4c62f8bf5e1301c368317c71035df1bf23f1) Sample measured MIC stall and ALK/SRK feedback receivers in the FPGA copy
+- [`4c4b9c4`](https://github.com/m0vse/mister-vax/commit/4c4b9c4ec4d1533b756e01302ef124cbca8da1c4) Cover shared cycle-sequencer storage and microstack latches in the FPGA clock adaptation
+- [`9474f84`](https://github.com/m0vse/mister-vax/commit/9474f84e5225d3fe05f2dcacd4638ad2b8044847) Pin stable Icarus 13 for sampled-state simulation and strengthen baseline failure matching
+- [`5ce9744`](https://github.com/m0vse/mister-vax/commit/5ce97443c150da81a238a794325ebbaaa2b1a4cb) Align sampled event data, retain strict ROM tests, and require measured clock coverage
+- [`8609cc3`](https://github.com/m0vse/mister-vax/commit/8609cc37d301361e7db37be259a5b17942dbc3c2) Prototype fast-clock state enables with original storage and DPM regressions
+- [`f1bffc0`](https://github.com/m0vse/mister-vax/commit/f1bffc016a9d823ee07a76490e8974dcdcc7b7a5) Document measured panel fit, remaining timing path, and diagnostic image scope
+- [`24daf91`](https://github.com/m0vse/mister-vax/commit/24daf916469aa9b74720ccfef5c4d06fa8d517df) Register panel reset selection to remove measured half-cycle path and use exact-width ROM data
+- [`354815f`](https://github.com/m0vse/mister-vax/commit/354815fe948110f45114c34f5538ae8fb122f9a3) Verify front-panel OSD and reset wiring through complete MiSTer emu wrapper
+- [`f0f94ca`](https://github.com/m0vse/mister-vax/commit/f0f94ca86ff9f84c573dc002614a6c60919420e2) Add schematics-backed 11/750 front panel controls and FPGA video simulation
+- [`16c875e`](https://github.com/m0vse/mister-vax/commit/16c875e942897a9c6dc7eb6fe347757e29043ba2) Give control ROM address setup a full fast-clock period while retaining SRAM hold margin
+- [`61c0a1c`](https://github.com/m0vse/mister-vax/commit/61c0a1c2205100c6ab0346e7f4e98334f323c98c) Synchronize observation-only status display and retain CPU timing checks
+- [`44f7e82`](https://github.com/m0vse/mister-vax/commit/44f7e829ab1daccdbaefab95a89e79899d1467ac) Reuse hash-verified firmware cache across FPGA configuration changes
+- [`ca26852`](https://github.com/m0vse/mister-vax/commit/ca268529266e85458df0b17b657cca43587f2b41) Report measured timing violations and clock coverage separately from successful fit
+- [`75e6418`](https://github.com/m0vse/mister-vax/commit/75e6418df1ccc3413f152a2ea332eb25163f306c) Address measured setup and hold failures with 25MHz bring-up and opposite-edge memories
+- [`c09c586`](https://github.com/m0vse/mister-vax/commit/c09c586b707cf937745c536efb8d218c5cc7b22e) Verify clocked memory diagnostics efficiently and package hardware smoke programs
+- [`85f166c`](https://github.com/m0vse/mister-vax/commit/85f166cc0c0a2718c517c6f37fde308b783fc9b4) Drive MiSTer video and system clocks through a 50MHz PLL
+- [`89ba903`](https://github.com/m0vse/mister-vax/commit/89ba9036419648d899334d8833502550efb49e1f) Add fast-clock block RAM mapping and verify it with original ROM and 06B
+- [`aea0c57`](https://github.com/m0vse/mister-vax/commit/aea0c57162f677a8943288a0ad06a3d54f088807) Leave physical scratchpad power-up contents unspecified for synthesis
+- [`1d020ad`](https://github.com/m0vse/mister-vax/commit/1d020ad48b94ed15aac511d2f5aad678947d269e) Resolve separate MIC CMI drivers and preserve all 25 released data pins
+- [`6039a8a`](https://github.com/m0vse/mister-vax/commit/6039a8af7432679a9eff01af7ba7dca46bdf1cf3) Implement SAC IRD counter from DC617 Table 7 and verify original ROM initialization in CI
+- [`493724f`](https://github.com/m0vse/mister-vax/commit/493724f3224782ec1febbd7480630569d7d39b48) Repair UTR vector output pin ownership against DC628 and add removal regression
+- [`8c00a7a`](https://github.com/m0vse/mister-vax/commit/8c00a7a1730d154ca993068ef591cb6094a4315d) Remove duplicate CAK invalidation flip-flop and pin Quartus toolchain
+- [`77597ca`](https://github.com/m0vse/mister-vax/commit/77597ca3357761984b641b627f0e1bbc57e9479f) Express FPGA asynchronous resets with explicit assertion edges
+- [`d78f5ad`](https://github.com/m0vse/mister-vax/commit/d78f5ad061dc9ed89968a7e4794da3618e9329d9) Expose diagnostic store pointer for synthesis and regress the MiSTer system boundary
+- [`5ad4a38`](https://github.com/m0vse/mister-vax/commit/5ad4a38fe0b4b3ee5c71a11b52140abf0a945276) Avoid Quartus 17 nested scratchpad token-paste parsing defect
+- [`158760e`](https://github.com/m0vse/mister-vax/commit/158760e66147c887d67022880d2ca2e4a2ca541c) Compile upstream macro sources as SystemVerilog and connect power-on reset
+- [`ed3a027`](https://github.com/m0vse/mister-vax/commit/ed3a02725516f851070cb0ae9c026b17cdc91191) Add pinned ROM inputs and full-framework MiSTer Quartus fit experiment
+- [`ad2c1ea`](https://github.com/m0vse/mister-vax/commit/ad2c1ea1533ba540e9dee453c7ce367982970055) Verify MIC status phases and reset wiring; retain request-overlap counterexample
+- [`7b4ad0e`](https://github.com/m0vse/mister-vax/commit/7b4ad0e9e3bc63ce8bc6e5e22d1a2af99edb6441) Run original 06B on connected DPM/MIC with bus initialization and fault checks
+- [`2733ffa`](https://github.com/m0vse/mister-vax/commit/2733ffa78d560daa4a5c84e98c603a65768d400c) Record MIC address-chain schematic and monitor initialization dependencies
+- [`04f3df4`](https://github.com/m0vse/mister-vax/commit/04f3df42eabd3f9c7d2b081c07e40db3f20e3970) Fix five DPM comparison diagnostics and verify ADD and CCS hardware repairs
+- [`da9e586`](https://github.com/m0vse/mister-vax/commit/da9e586fcabfd8614a25dffd96c78e27abd8629b) Sweep remaining DPM catalog and enforce 25 additional diagnostics in CI
+- [`5d0fe14`](https://github.com/m0vse/mister-vax/commit/5d0fe14ec9ee1198d1a47df31858262de656796a) Run D register diagnostic 00D against actual DPM RTL in CI
+- [`989c626`](https://github.com/m0vse/mister-vax/commit/989c6266a6b403c4887b57cc4768f1cebe285733) Run Q register diagnostic 00C on actual DPM RTL in CI
+- [`8169bb9`](https://github.com/m0vse/mister-vax/commit/8169bb934394ef37be7affbf4a7ac559553ffc0b) Run IPR0 diagnostic 00B on actual DPM RTL with bank isolation checks
+- [`1cd302d`](https://github.com/m0vse/mister-vax/commit/1cd302d7ba40fa1a40f8b6260d96937e26899fe4) Run RTMP0 diagnostic 00A and restore DPM destination-inhibit input
+### 2026-12-21
+
+- [`266a634`](https://github.com/m0vse/mister-vax/commit/266a634bf6f51809fa48fd42be60481818fbe749) Run DPM diagnostic 009 opcode decode against actual RTL in CI
+- [`99d7f31`](https://github.com/m0vse/mister-vax/commit/99d7f31fce7a4a57f0a98102666b2691eaaaf183) Fix ALP BCD bypass decode and verify literal storage faults in CI
+- [`ad93426`](https://github.com/m0vse/mister-vax/commit/ad934269454a26d3928f142c082206b3466eea17) Run six-pattern long-literal integrity diagnostic on DPM in CI
+- [`23ecdc5`](https://github.com/m0vse/mister-vax/commit/23ecdc573c671b22b28f690b5c3df459937f6589) Execute original long-literal to WBUS microcode on DPM in CI
+- [`5f4db15`](https://github.com/m0vse/mister-vax/commit/5f4db150a3bc6bd65df1e04cb1cd73f71b37be52) Execute original Control Store Bus Integrity diagnostic on DPM in CI
+- [`529a9ca`](https://github.com/m0vse/mister-vax/commit/529a9caa1d76a80051fc9f74aabf9d7d87602c1c) Restore DPM20 Q4 high-next parity inversion with module regression
+- [`31955b9`](https://github.com/m0vse/mister-vax/commit/31955b9ac216780e7845694c4b862596f006e265) Run original single tick and step diagnostic against the DPM in CI
+- [`e07d31d`](https://github.com/m0vse/mister-vax/commit/e07d31d9daa9f21c15751fa0cddd9b6166a4a177) Restore SAC delayed clock control and add individual clock-module regression
+- [`08912e2`](https://github.com/m0vse/mister-vax/commit/08912e2ceda40388c1616ffda8d1dd09cac39139) Run original CPU Clock diagnostic against the KA750 DPM in CI
+- [`5deef4d`](https://github.com/m0vse/mister-vax/commit/5deef4d27c4201641434149c0f7b0fc4ac4f4d2d) Cache verified TU58 media and share it with diagnostic CI
+- [`515a44e`](https://github.com/m0vse/mister-vax/commit/515a44eb895239b9ba732bd7b7b1b2aa828a3992) Retry transient source-media failures without weakening hash verification
+- [`da2221b`](https://github.com/m0vse/mister-vax/commit/da2221b40837ca6bf790ba37d77d1f83a1082466) Execute original TU58 WBUS diagnostic against RDM register RTL in CI
+- [`03753fb`](https://github.com/m0vse/mister-vax/commit/03753fbd48d3d4faf5ccb8c401f98e5d7bdb5715) Validate original DPM diagnostic overlays and decode WBUS entry in CI
+- [`a191794`](https://github.com/m0vse/mister-vax/commit/a191794b4ad75ce99377896d99d146ea8f7945f6) Record posted upstream microcode and testbench request
+- [`445f75d`](https://github.com/m0vse/mister-vax/commit/445f75df818cca29dfddd80926871d47eb3cb0e0) Recover original PCS update and diagnostic media with CI integrity checks
+- [`7b40643`](https://github.com/m0vse/mister-vax/commit/7b406438f6147c883f0f697a58abbb544a7a0162) Restore KA750 board elaboration with documented component models and CI tests
+- [`8eeffff`](https://github.com/m0vse/mister-vax/commit/8eeffff0d8620d02da7c085a50eef8d6991a48f6) Index original KA750 schematics and record initial CI baseline
+- [`c1a2840`](https://github.com/m0vse/mister-vax/commit/c1a28403c0eed68325dca39f180b18028401f929) Establish VAX-11/750 investigation baseline and CI
+
+## TU58 media tag (26)
+
+Additional commits reachable from the `tu58-media-20261223` tag.
+
+### 2026-12-23
+
+- [`074f653`](https://github.com/m0vse/mister-vax/commit/074f653301fbdba167e4e57506dd6997897e1be8) Select the RDM console when loading or ejecting a cartridge
+- [`270b373`](https://github.com/m0vse/mister-vax/commit/270b373de12ccc993f759177a6b751bb96ebfa5d) Integrate the original RDM and TU58 into MiSTer
+- [`9acf4b5`](https://github.com/m0vse/mister-vax/commit/9acf4b57c007507705cf033a83e0d8dec2cdc59e) Boot the original RDM monitor from an emulated TU58 in CI
+- [`b0bf379`](https://github.com/m0vse/mister-vax/commit/b0bf379643c9781e810c845dde8c4dddffd03f85) Limit 8085 word loads to their two addressed bytes
+- [`e856be8`](https://github.com/m0vse/mister-vax/commit/e856be852e908c52268ff7210f8f159125e44d7d) Boot original RDM console with corrected 8085 interrupts and UARTs
+- [`c4f6eab`](https://github.com/m0vse/mister-vax/commit/c4f6eab898d74c08172ef91ad576dbc00ebed8d9) Record reproduced qualification failures in alternate 8085 core
+- [`066773c`](https://github.com/m0vse/mister-vax/commit/066773c62fb77857c541fa6ef3ce922507d51fa9) Run original RDM startup memory checks on existing 8085 RTL
+- [`507518b`](https://github.com/m0vse/mister-vax/commit/507518be1312b1bafeef819b6a5d9b82dec228ec) Verify preserved RDM firmware and document TU58 boot dependencies
+- [`9d11672`](https://github.com/m0vse/mister-vax/commit/9d116728852c48f10b44f32b5bcafb78908a056a) Recover native integer IRDX tables and verify ROM execution
+- [`552b1ae`](https://github.com/m0vse/mister-vax/commit/552b1aed662f5da53752d9ebb66ef1c87c52e975) Parallelize HDMI scaler maximum and exhaustively check pixels
+- [`3728d9a`](https://github.com/m0vse/mister-vax/commit/3728d9a33de3c9c346161beb7824696be03ea0af) Prime START regression and correct program test guide \[skip ci\]
+### 2026-12-22
+
+- [`8c30f41`](https://github.com/m0vse/mister-vax/commit/8c30f41a29786daefe8dd6b3665310241d08506a) Execute RAM programs through original console START and CONTINUE
+- [`05812fb`](https://github.com/m0vse/mister-vax/commit/05812fb429775e518f1cf6e7de12422d662f640d) Package verified configurable CMI RAM image and test guide \[skip ci\]
+- [`b70c9a9`](https://github.com/m0vse/mister-vax/commit/b70c9a973cc2255da8029db40b296cb7dae79cad) Hold CPU reset until changed RAM capacity is initialized
+- [`83ca8fd`](https://github.com/m0vse/mister-vax/commit/83ca8fd8338da61baf6571ec96407203616eb300) Recover console NXM errors using documented microtrap routing
+- [`8f49fd1`](https://github.com/m0vse/mister-vax/commit/8f49fd1ea80642009470a0b96b9e1978018d0b50) Update reference fixtures for documented CMI latch behavior
+- [`4abfc00`](https://github.com/m0vse/mister-vax/commit/4abfc0095b5fab71470c80bdb97b38f9bfdb344e) Add configurable CMI main RAM and original console memory regressions
+- [`2c5eec3`](https://github.com/m0vse/mister-vax/commit/2c5eec3b520dbc5e08f306e7b59fcdc1e474dc47) Package the verified original-ROM console image and hardware test guide
+- [`4d3d452`](https://github.com/m0vse/mister-vax/commit/4d3d45228745e44338738d8f34f20e2942e33895) Update the panel footer for the working ROM console
+- [`e7b64d9`](https://github.com/m0vse/mister-vax/commit/e7b64d93a17c9373948ec9d6015a0475a6aca895) Follow the panel's second XOR output so Local accepts console input and Secure rejects it
+- [`b3cac7c`](https://github.com/m0vse/mister-vax/commit/b3cac7cd00688ee7e0fd3c55c1c96f04ee7d6080) Run the original KA750 console microcode through CON/TOK registers and a MiSTer keyboard terminal
+- [`f3444f2`](https://github.com/m0vse/mister-vax/commit/f3444f216b98957c73672c0e5e501b28c158f965) Package the verified readable-console image with one-action instructions and preview
+- [`13acd0f`](https://github.com/m0vse/mister-vax/commit/13acd0f487e46c5757327a585c61d98271ee50d1) Report each file's actual byte count, including an immediate first transfer
+- [`a226b13`](https://github.com/m0vse/mister-vax/commit/a226b13f3b3595513cde092b7c0885bf8d2859e8) Close the OSD automatically after running CPU tests or resetting
+- [`0487d0c`](https://github.com/m0vse/mister-vax/commit/0487d0c951aa6f94e1f0e7f4b37a45c2991a71ea) Keep the front panel visible above a readable console and one-action CPU smoke tests
+- [`0f0cd68`](https://github.com/m0vse/mister-vax/commit/0f0cd680633ebda548cd56af0b5a7af190132f8a) Package the verified MiSTer test image with CPU readback files and front-panel test guide
+
+## Local branch history (136)
+
+These commits were reachable only from local refs at the time of this review. Hashes are provided for local comparison. This section includes experiments with the earlier CPU and does not establish support in the current KA750.
+
+### 2026-12-24
+
+- `42a8d6c` Preserve the PSL and AST level written by the KA750 INIT microroutine
+- `ca719aa` Run translation tests before switching to 128 KiB and resetting the guest
+- `0198905` Exercise colliding system translations and seven-page P0 copies through the ROM console
+- `381fdcd` OR simultaneous DC628 TB miss conditions per EK-GA750 p.383
+- `52bae80` Record VMS P0 mapping failure and isolated physical instruction checks
+- `b723c39` Set ASTLVL after START in the console IRQ test and record CMT098 and FP750 results
+- `7ebac5d` Initialize ASTLVL in the TX regression and verify six PCS patterns independently
+- `18c2e5d` Latch DC611 console interrupts and acknowledge TX via CSR bit 5
+- `2962585` Merge branch 'fp750-stages' into native-boot-fp750
+- `1960dc5` Exercise nested KA750 reserved instruction faults and add an optional CMT098 tape boot probe
+- `fa025e8` Execute CVTFW, CVTFL and CVTRFL through FP750 and check signed destinations
+- `6fbae76` Document CMT098 applicability and the VMS 4.6 queue comparison
+- `bed9f4a` Pipeline FP750 arithmetic and register outputs before the shared WBUS
+- `e0477a0` Capture inhibit class with the DC628 trap vector and probe VMS queue insertion
+- `0b9c8a0` Use explicit generate scope and exponent widths for Quartus 17
+- `44cbf75` Normalize FP750 sums and fractional products in five conditional shifts
+- `07bce9c` Preserve IRD operand request through XB miss and exclude idle UTR priority from destination inhibit
+- `7948a11` Record DEC revision matrix and physical CMT098 boot result
+- `f576fce` Check WHREG at the ECKAB1 normal clock-stop branch
+- `3f75f41` Merge branch 'pcs750-loader' into native-boot-fp750
+- `1cf21ed` Integrate PCS readback with optional FP750 configuration
+- `fc32357` Return physical L0008 slices on CMI reads and distinguish installed and absent PCS probes
+- `5934b1a` Combine optional FP750 and CMI patch store with TBIS timing correction
+- `086af0a` Implement FP750 EMODF and verify native floating point instructions through CPU and WBUS
+- `3f826b4` Load DEC CMT098 into L0008 through CMI and verify SID from the original ROM console
+- `e7e8097` Release the MIC address latch on PA completion and test TBIS through the ROM console
+- `2538db2` Exercise experimental FP750 through E8 with multiply, narrowing and underflow faults
+- `6267cbd` Merge branch 'install-disk' into fp750-arithmetic
+- `c85d976` Latch first-phase FP operands and verify ECKAB DE through E4 with traps and CC
+- `dd36aa3` Verify power-up SID and exercise the L0008 patch load sequence with DEC CMT098
+- `8d22119` Check 8 MB conversational SYSBOOT through VMB and record MiSTer dual-pack checks
+- `c8c18e5` Explain why live SSH swaps keep a two-bank S0 file open
+- `4b390fb` Keep all mounted media and live TU58 swaps under games/VAX750
+- `16f1836` Probe actual CIFS access and allow full shared packs without a cache
+- `c77b180` Connect F-floating add, subtract and operand stall to the experimental L0001 interface
+- `bb96444` Check final-sector rollover for six MASSBUS geometries and document persistent packs
+- `19d2e4d` Exercise the L0001 enable latch in a separate native monitor configuration
+- `18829f3` Model independent RP06 Permit/Protect switches and launch persistent local packs
+- `476fd69` Add a separate writable MASSBUS unit with reverse page DMA and RM80 geometry
+- `2ad0ff4` Allow slower CI runners an hour for the two cold RDM simulations
+- `24f757b` Default SSH launches to 2 MB with per-launch RAM selection and document physical SYSBOOT results
+- `5d97d33` Evict MiSTer Main's 16 KiB sector cache between TU58 selector reads
+- `497024a` Prioritize DC628 translation misses before access violations at MAPEN
+- `a723ed2` Use explicit map generate for Quartus 17 and pace KC750 watchdog reads against the divided CPU oscillator
+- `66a251c` Change a live TU58 bank from SSH without reloading the core
+- `d44231e` Keep KC750 and terminal running across TU58 changes and accept a live S0 slot
+- `e2b8006` Infer synchronous FPGA RAM for the independent RH750 map ports
+- `fc5d7d2` Select the boot device, power-on action and key switch via native MGL options
+- `940e2ae` Cache read-only SMB media on MiSTer when Main cannot open images for writing
+- `3c655b3` Check private ODS-2 installation media through original VMB to SYSBOOT entry
+- `bdd096c` List and select DB0 disks with the console cartridge over SSH
+- `3e425f0` Boot a read-only RP06 sector through RH750 MBA0, mapped DMA and original VMB
+- `38835f8` Power up at CCS zero, follow panel switches and mount TU58 images via MiSTer S0
+- `23626c2` Compare UART with bytes accepted from both ROM and RDM on the paper terminal
+- `6a81d32` Report 1 MB L0016 slots in CSR2 and check 4/8 MB ECKAC inventory over UART
+- `8b2edeb` Record both hardware DI passes, verify WCS presence branch and combine tested CI spans
+- `c354f9a` Preserve DC610 compatibility logical carry and catch ECKAB 098 vector 09 in four-state simulation
+- `2bec9a5` Stage timing-checked test images against matching local UART spans while full DI runs
+- `51f4526` Model six DC616 stack words, test direct 1F to 20, extend DC610 flags and require plain tape 1 DI
+- `587a2a0` Route DC610 compatibility carry and overflow signals per ECKAB 096 and 098
+- `f504365` Verify ECKAB 08F through 094 together and stage green MiSTer fits with SSH checksums
+- `cb020ff` Mirror the VAX terminal over HPS UART, discover SSH launch images dynamically and regress ECKAB 094
+- `9135831` Select DC610 zero lanes on CCOP2 and require all 27 ECKAB 093 comparisons
+- `5ba9e0b` Extend DC610 sign selection and require uninterrupted ECKAB 090–092
+- `da37262` Decode DC610 compatibility flags and verify ECKAB 090 through the monitor
+- `3d0aa4b` Declare parity before VBUS readback and check original instruction-fetch sequencing in CI
+- `c85e865` Reproduce state-dependent monitor commands and verify the SPA fetch and retry paths
+- `c318bcb` Record the original FP750 absence probes explicitly as skipped diagnostics
+- `d43cdcf` Restore ALU state, decimal trap codes, BCD and odd-address branches, and continuous RDM tests
+- `0899b25` Complete ECKAF counter, trace and parity-stop diagnostics
+- `c241de6` Wire the RDM maintenance trap-off readback and strobe inhibit
+- `6c17f42` Require the remaining original array tests and ECKAB AC
+- `560436d` Model RDM serial visibility and a forced non-DCS trap halt
+- `fc6a21e` Verify the released PCS bus and require the original array-0 completion
+- `5f220f0` Cover additional original board tests and install the march-test simulator
+- `25f9206` Drive high-NEXT parity from the active RDM diagnostic store
+- `e88bf09` Run original ECKAF diagnostics with accurate RDM clock and control-file readback
+- `7757603` Retain an explicit RDM visibility strobe through trap capture
+- `ec35ed2` Cover native ECKAC 08D to 091 and report the optional WCS skip
+- `8c65d53` Hold locked CMI requests through the native read-lock timeout
+- `3998219` Run the original cache marches independently and require ECKAC 082
+- `a15b0b9` Correct the translated and untranslated access probe vectors
+- `6047196` Separate DC625 fault requests from the probe vector feedback
+- `b4b1b44` Accept verified panel reports and split long rotator diagnostics in CI
+- `b11f424` Halt CPU clocks on an RDM address match and run the original array test
+- `f2db1da` Verify the original VMB tape load and PTE access vector
+- `9b29aac` Decode enabled DC628 unaligned and other bus microtraps
+- `10ffc24` Require additional native MIC spans and handle bridge exit cleanly
+- `6aa8c73` Capture original MIC visibility with the RDM trap vector
+- `9198083` Deliver write bus error interrupts and decode the selected XB status
+- `2f2ed67` Match MIC interrupt inhibit and count each ECC response once
+- `b42e61d` Model MS750 ECC and verify native memory-controller registers
+- `244474f` Execute RDM CMI maintenance and write-vector cycles
+- `66e42e2` Verify BOOT58 prompt and native CCS parity scan
+- `ed5ce27` Preserve ALP state during literals and hold CMI read rotation
+- `1fbbc33` Verify native BOOT58 loading and expand required MIC tests
+- `b915970` Finish compatibility branch diagnostics and extend MIC and TU58 coverage
+- `5245ec4` Recover compatibility decode and preserve RDM execution after forced fetches
+- `71e6a7f` Verify native prefetch after CPU initialization and require TU58 directory copies
+- `13afc4a` Recover complete native decode PROMs and verify original TU58 payload
+- `7a70530` Recover control and procedure-call dispatch and settle DPM stack writes
+- `cbd9766` Verify native bootstrap ROM transfer, recover MPRCHM dispatch and extend diagnostics
+- `96e394f` Complete native boot microverification parity paths and interval timer diagnostics
+- `a459672` Implement native MS750 boot ROMs and UBI DMA, correct SAC service vectors
+- `de05527` Pace running RDM address polls to the real CPU clock and extend native diagnostics
+- `231c8c5` Restore IRD1TST and instruction fetch, infer UBI map RAM, expand native MIC tests
+- `84f4ea7` Archive KA750 engineering reference inventory
+- `6748671` Document independent KA750 RTL replacement roadmap
+- `462f5f5` Correct DC624 TB source selection and require native DPM test 020
+- `d1637cf` Restore MDR diagnostic orders, add UBI CMI registers and shorten HDMI sweep timing
+### 2026-12-23
+
+- `3f36dfc` Declare UBI parity signal before visibility scan for Icarus
+- `5855ae7` Restore MIC and UBI visibility, parity orders and return-inhibit wiring
+- `147af77` Implement UBI interrupt vectors and CPU TU58 register path; expand native DPM CI
+- `176fa77` Restore MIC status register latches and initialization; extend native diagnostics
+- `e8be472` Repair ALK carry and Q shift routing, release SRK bus and exercise MIC cartridge
+- `6b1137a` Restore UBI reset sequencing, PHB flags and ALK shift output routing
+- `d7a80f1` Sequence native DCS independently, repair SPA stack and PSL T readback, light TU58 during tape motion
+- `5366931` Isolate native RDM simulation outputs and validate complete screenshots
+- `3e94c40` Capture native control-file visibility strobes and verify tests 001–01E
+- `9b35c26` Correct native clock stop and trap halt, verify DPM tests 001–013
+- `c3cdec5` Read original RDM control-file bytes and verify native DPM tests 002–00D
+- `704b826` Parallelize FPGA CI and add native MIC diagnostic span runner
+- `4bf629d` Synchronize frame edges before host counter and HDMI acknowledgement
+- `2ce4668` Apply video synchronizer constraints to sampled-state builds
+- `d546b52` Synchronize MiSTer video configuration across clock domains
+- `acbdccd` Move removable TU58 media to shared MiSTer DDR3
+- `1b9ce9f` Infer dedicated dual-clock terminal character RAM
+- `3f0ddd5` Pipeline XGA terminal geometry and synchronize host video measurements
+- `5ebd83c` Keep terminal character height identical in 80 and 132 columns
+- `8f82136` Render XGA console and native antialiased panel with timed pixel clock
+- `8d50312` Run native MIC WBUS diagnostic and add 80/132-column paper console
+- `0f954ca` Update package replay for RDM reset ownership and clock readback \[skip ci\]
+- `d2ad677` Recognize RDM prompts directly from emitted UART bytes
+- `552e751` Record MP01024 and MP01377 sheet-index verification
+- `0fb3e35` Index supplied Bitsavers manuals and RDM revision differences
+- `507a34f` Use hash-verified cartridge mirror for reproducible CI inputs
