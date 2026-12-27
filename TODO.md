@@ -12,13 +12,15 @@
 - [ ] **Time-of-year clock.** Initialise TODR from a valid MiSTer RTC sample on cold load. Preserve guest writes and the unset state when time is unavailable. Test reset, reload and year rollover.
 - [ ] **Cold control store.** Verify the reconstructed 0F59 branch against original unpatched ROM evidence and check L0008-YA startup and subsequent PCS loading separately.
 
-## Instruction handling gaps
+## Instruction handling
 
-The [CPU engine](rtl/ka750/ka750_engine.v) currently reports some cases as unsupported. These need architectural handling.
+The [fault and interlock regression](tests/instruction_fault_tb.sv) runs in CI.
+See the [engineering notes](docs/KA750.md#instruction-faults-and-cmi-locks) for scope.
 
-- [ ] **Processor registers.** Complete MFPR/MTPR privilege and reserved-operand faults, including ASTLVL 5–7 and invalid page-register writes. Check that rejected writes preserve state. Audit remaining IPR and TXDB functions against the KA750 register map.
-- [ ] **Bit branches.** Deliver the reserved-operand fault for out-of-range register bit positions. Check that the base register and condition codes remain intact.
-- [ ] **Interlocks.** Implement contention between lock masters and the 64 µs timeout. Verify cross-page write unlock and recovery. The [queue tests](tests/interlock_tb.sv) already check rollback and header unlock with a single requester.
+- [x] Route nonkernel MFPR/MTPR and invalid processor register accesses to the DEC fault entries. Check ASTLVL, page-register writes, TXDB and diagnostic register access.
+- [x] Check the reserved operand entry, unchanged register and condition codes for E0–E7 register positions −1 and 32.
+- [x] Exercise a competing CMI lock requester, the 64 µs timeout, split unlock and second-page denial in simulation.
+- [ ] Trace exception delivery through SCB entry and restart for these fault cases. Check lock recovery after a denied page with a second master connected. The MiSTer currently has one lock requester.
 
 ## Instruction verification
 

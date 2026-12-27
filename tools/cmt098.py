@@ -179,6 +179,52 @@ def recover_cache_branch(rows):
     rows[0xf59] = [(page, branch)]
 
 
+# Additional CMT098 rows for incomplete local transcriptions. Keep any
+# supplied rows and never extend an unrelated component-only store.
+# Keys are the entry words which call each sequence. The two second
+# references differ: 0034 uses BUS 0B, 15ED uses BUS 0A after a probe.
+def complete_entries(rows):
+    groups = {
+        0x397: [
+            (464, 0x734, 0xC8000364030004700FF8),
+        ],
+        0x390: [
+            (862, 0xdfb, 0xC8005BE403A04A700E95),
+            (862, 0xdfd, 0x4800339803D828700E78),
+            (872, 0xe95, 0x88414770030404700E96),
+            (872, 0xe96, 0x081B5BE4030450700E78),
+            (878, 0xe3b, 0x48005BE403A04A700EB5),
+            (878, 0xe3d, 0xC8615BE4039404700EB8),
+            (883, 0xeb5, 0x085F5924030005F00EB6),
+            (883, 0xeb6, 0xC8402F70030004700EB7),
+            (883, 0xeb7, 0x88625BE4030004700DA6),
+            (883, 0xeb8, 0x1801C110032E4A700EB9),
+            (883, 0xeb9, 0x1862CB70034004000EBA),
+            (883, 0xeba, 0xC852302C030804700DA6),
+
+            (861, 0xddc, 0xD800D370034026700E67),
+            (861, 0xde4, 0xC8000B803BD804708E76),
+            (861, 0xde7, 0x9800CB70030268700E8E),
+            (870, 0xe77, 0x1800CB700301E8700E8B),
+        ],
+        0x1766: [
+            (976, 0x024, 0x48000364030004C05766),
+            (976, 0x034, 0xC8000364030004B01767),
+            (977, 0x026, 0x4853592403BC4C7015EC),
+            (977, 0x15ec, 0x581BC11003044A70533D),
+            (977, 0x15ed, 0x080058E403BC54A01339),
+        ],
+    }
+    for caller, additions in groups.items():
+        if caller not in rows:
+            continue
+        for page, address, word in additions:
+            digits = f'{word:021X}'
+            parse(f'{page} U {address:04X},' + ','.join(
+                digits[i:i+4] for i in range(0, 21, 4)))
+            rows.setdefault(address, [(page, word)])
+
+
 def recover(lines, survey, board=False):
     rows = defaultdict(list)
     for number, line in enumerate(lines, 1):
@@ -205,6 +251,7 @@ def recover(lines, survey, board=False):
         if len(entries) != 1:
             raise ValueError(f"duplicate address {address:04X}")
     if board:
+        complete_entries(rows)
         recover_cache_branch(rows)
         check_console(rows)
         check_accs(rows)

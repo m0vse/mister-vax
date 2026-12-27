@@ -7,6 +7,8 @@
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
     parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50,
     parameter WITH_FP_ARITH=0, parameter WITH_DEUNA=0) (
+    input wire peer_lock_request, peer_unlock,
+    output wire peer_lock_granted,
     input wire link_up, in_valid, in_last, out_ready,
     input wire [7:0] in_data,
     output wire in_ready, out_valid, out_last, net_enabled,
@@ -183,11 +185,11 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             br5_request<={1'b1,9'o120}; deuna_vector<=1;
         end
     end
-    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .WITH_MAINT(1), .CLOCKS_PER_US(CLOCKS_PER_US),
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .WITH_MAINT(1), .WITH_CMI_PEER(1), .CLOCKS_PER_US(CLOCKS_PER_US),
                    .WITH_FP_MULF(WITH_FP_ARITH), .WITH_FP_MULD(WITH_FP_ARITH),
                    .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
                    .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
-        .wd_drive(master_halt && wd_drive), .wd(wd),
+        .pme(), .wd_drive(master_halt && wd_drive), .wd(wd),
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(restarting), .advance(cpu_advance && !master_halt), .fp_absent(fp_absent), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
@@ -198,6 +200,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),
         .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
         .parity_error(parity_error), .unsupported(unsupported), .dispatching(dispatching),
+        .peer_lock_request(peer_lock_request), .peer_unlock(peer_unlock),
+        .peer_lock_granted(peer_lock_granted),
         .memory_read_lock(memory_read_lock), .memory_write_unlock(memory_write_unlock),
         .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
@@ -394,7 +398,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .write_data(mba_owner ? mba_payload : dma_owner ? dma_payload : memory_write_data),
         .lanes(mba_owner ? mba_lanes : dma_owner ? dma_lanes : memory_lanes),
         .ready(ram_ready), .read_data(ram_data), .fault(ram_fault), .nxm(ram_nxm),
-        // BUS 13 and 1B must reach CMI. Only the CPU issues lock cycles.
+        // BUS 13 and 1B must reach CMI. The peer lock input excludes lock reads only.
         // KA750 TD pp.2-134–135 excludes competing locks, allowing normal DMA.
         .clear_cache(clear_cache), .clear_address(va[23:0]),
         .cache_disabled(cache_disabled || io_owner || memory_read_lock),

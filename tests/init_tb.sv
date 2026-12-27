@@ -215,7 +215,8 @@ module init_tb #(parameter CACHED=0);
         .br5_vector(10'b0), .br5_grant(),
         .memscr(32'b0),
         .patch_lookup(), .patch_redirect(1'b0), .patch_slices(80'b0),
-        .memory_nxm(memory_fault), .ird_count(), .dispatching(), .*);
+        .peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
+        .memory_nxm(memory_fault), .pme(), .ird_count(), .dispatching(), .*);
 
     reg seed=0, probe=0;
     reg [31:0] test_address=0;

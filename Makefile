@@ -39,6 +39,8 @@ init: $(INIT_ROWS)
 	for delay in 0 1 2 3 4 5 6 7 8; do vvp build/tb_collision +lat=$$delay || exit 1; done
 	for delay in 0 1 2 3 16 17 18 19 64 65 66 67 80 81 82 83; do \
 	    for op in +movl +moval; do vvp build/tb_collision +mixed $$op +lat=$$delay || exit 1; done; done
+	iverilog -g2012 -s instruction_fault_tb -o build/instruction_fault rtl/ka750/*.v tests/instruction_fault_tb.sv
+	vvp build/instruction_fault
 	vvp build/mapping +modified_spte
 	vvp build/mapping +invalid_pte
 	vvp build/mapping +pt_invalid

@@ -981,6 +981,12 @@ def start_program(u):
         # MM.MIC pp.718,978–980. Probe the next page before writing.
         0x1339: u(0x1767, 0x18, rot=22, alp=0x3e4, size=3, data=0xf8),
         0x133d: u(0x161c, 0x1c, spw=2, alp=0x364, data=0xf8, but=30, bus=29),
+        # MM.PB.WRITE.UNLOCK and MM.UA.WRITE.UNLOCK (scans 976-977).
+        0x024: u(0x1766, bus=12, push=1),
+        0x034: u(0x1767, bus=11),
+        0x026: u(0x15ec, 0x26, msrc=19, spw=2, rot=22, alp=0x124, size=3, data=0x178),
+        0x15ec: u(0x133d, 0x25, lit=1, msrc=27, rot=0x30, alp=0x110, size=3, data=8, push=1),
+        0x15ed: u(0x1339, 0x2a, rot=22, alp=0xe4, size=3, data=0x178, bus=10),
         0x027: u(0x15f4, 0x26, msrc=19, spw=2, rot=22, alp=0x124, size=3, data=0x178),
         0x15f4: u(0x133d, 0x25, lit=1, msrc=27, rot=0x30, alp=0x110, size=3, data=8, push=1),
         0x15f5: u(0x1339, 0x2a, rot=22, alp=0xe4, size=3, data=0x178, bus=10),
@@ -1213,6 +1219,7 @@ def start_program(u):
         0x729: u(0, but=4),
         # VAX register bit branches, RSB and rotate.
         0x397: u(0x734, msrc=18, lit=1, rot=0x30, alp=0x138, data=31, but=0x28),
+        0x734: u(0xff8, alp=0x364, size=3),
         0x735: u(0x750, msrc=18, rot=0x2f, alp=0x24, data=0x36 << 3),
         0x750: u(0x736, lit=1, rot=0x2b, alp=0x371, data=1, but=0x19),
         **{0x736+i: u(0x746, data=0x33 << 3, alp=0x3a0, but=0x29-i) for i in range(2)},

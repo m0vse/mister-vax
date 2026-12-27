@@ -149,7 +149,8 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         deuna_mailbox mailbox_port(.clk(clk),.reset(reset),.enabled(net_enabled),
             .micro_commit(micro_commit),.dispatching(dispatching),
             .io_sample(io_sample),.cpu_sample({8'h75,cpu_reset,!present || parity_error || unsupported,micro_address,ir,pc}),
-            .read_data(DDRAM_DOUT),.link_up(link_up),.in_valid(in_valid),.in_last(in_last),
+            .read_data(DDRAM_DOUT),.peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
+        .link_up(link_up),.in_valid(in_valid),.in_last(in_last),
             .in_ready(in_ready),.in_data(in_data),.out_ready(out_ready),.out_valid(out_valid),
             .out_last(out_last),.out_data(out_data),.net_req(net_req),.net_wr(net_wr),
             .net_index(net_index),.net_data(net_data),.net_done(net_done));

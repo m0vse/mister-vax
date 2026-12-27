@@ -329,7 +329,10 @@ module ka750_literal(
             driven = 1; wbus = d | rbus;
         end else if (format_code == 0 && word[57:50] == 8'h8d) begin
             driven = 1; wbus = d ^ rbus;
-        end else if (format_code == 0 && word[57:48] == 10'h399 && rotate == 6'h0c) begin
+        end else if (format_code == 0 && word[57:48] == 10'h02c && rotate == 6'h0c) begin
+            // MP.MFPR.PMR, CMT098 line 36148. (M AND R).RL.1
+            driven = 1; wbus = {mbus[30:0] & rbus[30:0],mbus[31] & rbus[31]};
+        end else if (format_code == 0 && word[57:49] == 9'h1cc && rotate == 6'h0c) begin
             // BO.WRITE_WALK0, CMT098 line 5587. Rotate the sum right one bit.
             driven = 1; wbus = {rq_sum[0],rq_sum[31:1]};
         end else if (format_code == 0 && word[57:50] == 8'he7) begin
