@@ -43,3 +43,33 @@ module ka750_ms750(
     // CSR0 remains clear on the error-free DDR path. No ECC injection yet.
     assign read_data = csr==2 ? {6'b0,configuration[17:16],7'b0,cold,configuration[15:0]} : csr==1 ? control : 32'b0;
 endmodule
+
+// EK-MS750-TD-001 Figure 3-18. Rows C4 through C32 have odd
+// parity. CT covers the even-weight columns of the other six rows.
+module ka750_ms750_ecc(
+    input wire [31:0] data,
+    input wire [6:0] checks,
+    output wire [6:0] generated, syndrome,
+    output wire single_error, double_error,
+    output wire [31:0] corrected
+);
+    assign generated = {
+         ^(data & 32'h96696969),
+        ~^(data & 32'hffffff00),
+        ~^(data & 32'hffff00ff),
+        ~^(data & 32'hff00ffff),
+        ~^(data & 32'hf0f0f0f0),
+         ^(data & 32'hcccccccc),
+         ^(data & 32'haaaaaaaa)
+    };
+    assign syndrome = generated ^ checks;
+    assign single_error = ^syndrome;
+    assign double_error = |syndrome && !single_error;
+    // Every data column has odd weight. The seven unit columns
+    // represent check-bit errors and leave the data unchanged.
+    for(genvar i=0;i<32;i=i+1) begin: column
+        localparam [5:0] position = {i>=8, i<8 || i>=16, i<16 || i>=24, i[2:0]};
+        localparam [6:0] code = {~^position,position};
+        assign corrected[i] = data[i] ^ (syndrome==code);
+    end
+endmodule
