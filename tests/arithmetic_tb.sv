@@ -3226,6 +3226,9 @@ module arithmetic_tb;
         console_status('h40);
         console_status('h10000); // S199T MTPR at PC 21AEF
         console_status('h10040);
+        // Kernel counterparts of the txdb_tb user-mode interlocks.
+        console_status('h41);
+        console_status('h80);
         for(i=0;i<2;i=i+1) begin
             auto_bit_branch('h73,i[0]);
             auto_bit_branch('h83,i[0]);
