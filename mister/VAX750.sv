@@ -173,7 +173,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         assign {cpu_busy,cpu_valid}={DDRAM_BUSY,DDRAM_DOUT_READY};
         assign {DDRAM_RD,DDRAM_WE,DDRAM_ADDR,DDRAM_DIN,DDRAM_BE}={cpu_rd,cpu_wr,cpu_addr,cpu_data,cpu_be};
     end endgenerate
-    ka750_system #(.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
+    ka750_system #(.WITH_ECC(1),.IMAGE("store.hex"),.BOOT_IMAGE("dd.hex"),.BIT_CLOCKS(174),.TAPE_FRAME_CLOCKS(5208),
                    .CLOCKS_PER_US(20),.WITH_FP_ARITH(FP_ARITH),.WITH_DEUNA(DEUNA)) machine(
         .toy_seed(toy_seed), .toy_base(toy_base),
         .peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),

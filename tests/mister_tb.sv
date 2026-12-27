@@ -257,9 +257,15 @@ module mister_tb;
     reg [63:0] ram[0:2097151];
     reg [63:0] expected[0:127];
     reg [20:0] last_read;
+    reg last_upper;
+    reg [13:0] check_ram[0:2097151];
+    // RAM uses one external beat per longword. Keep the existing
+    // guest-oriented views for the disk and console assertions.
+    wire [63:0] read_beat = last_read[20:10]==11'h7ff ? ram[last_read] :
+        {25'b0,check_ram[last_read][last_upper*7+:7],ram[last_read][last_upper*32+:32]};
     emu #(.VIDEO_BIT_CLOCKS(174)) dut(.CLK_50M(clk),.RESET(reset),.OSD_STATUS(1'b0),.UART_RXD(rx),.UART_TXD(tx),
         .DDRAM_BUSY(busy),.DDRAM_ADDR(addr),.DDRAM_BE(be),.DDRAM_BURSTCNT(burst),
-        .DDRAM_DIN(data),.DDRAM_DOUT(ram[last_read]),.DDRAM_DOUT_READY(delay_count==1),
+        .DDRAM_DIN(data),.DDRAM_DOUT(read_beat),.DDRAM_DOUT_READY(delay_count==1),
         .DDRAM_RD(rd),.DDRAM_WE(wr));
     localparam CRLF=16'h0d0a;
     localparam PROMPT={CRLF,"%%",CRLF,CRLF,"00000000  16",CRLF,">>>"};
@@ -417,12 +423,18 @@ module mister_tb;
         stalled<=wr && busy;
         previous<={addr,be,data};
         if((wr || rd) && !busy) begin
-            if(rd===wr || burst!==1 || addr[28:21]!==8'h30 ||
+            if(rd===wr || burst!==1 || addr[28:22]!==7'h18 ||
                ({1'b0,addr[20:0],3'b0}>=dut.machine.installed_bytes &&
                 !(dut.DEUNA && addr[28:10]==19'h187ff && !((dut.cpu_rd || dut.cpu_wr) && !dut.cpu_busy))) || delay_count!=0)
                 $fatal(1,"DDR address/command %h",addr);
-            if(rd) begin last_read<=addr[20:0];delay_count<=5;end
-            else for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[20:0]][8*i+:8]<=data[8*i+:8];
+            if(rd) begin last_read<=addr[20:0];last_upper<=addr[21];delay_count<=5;end
+            else if(addr[28:10]==19'h187ff) begin
+                for(integer i=0;i<8;i=i+1) if(be[i]) ram[addr[20:0]][8*i+:8]<=data[8*i+:8];
+            end else begin
+                if(be!==8'hff) $fatal(1,"partial ECC beat");
+                ram[addr[20:0]][addr[21]*32+:32]<=data[31:0];
+                check_ram[addr[20:0]][addr[21]*7+:7]<=data[38:32];
+            end
         end
         if(dut.machine.boot_selected && dut.machine.memory_request && dut.machine.memory_ready) begin
             if(dut.machine.memory_write) $fatal(1,"write to boot ROM");
@@ -1011,7 +1023,10 @@ module mister_tb;
         if($test$plusargs("warm") || $test$plusargs("rh") || $test$plusargs("rb")) begin
             dut.hps_io.requested[5:4]=$test$plusargs("rb") ? 3 : 2;
             // Self pointer zero, restart PC 400, zero checksum and warm flag.
-            if($test$plusargs("warm")) ram[0]=64'h0000040000000000;
+            if($test$plusargs("warm")) begin
+                ram[0]=64'h0000040000000000;
+                check_ram[0][13:7]=7'h2a; // column 10 of the MS750 matrix
+            end
             reset=0;
             wait(dut.machine.address=='h804 || dut.machine.address=='h805);
             wait(dut.machine.address=='h831 || dut.machine.address=='h803 ||

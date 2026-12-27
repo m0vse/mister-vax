@@ -4,6 +4,13 @@
 // pp. 7-8 and READ MEMORY CONFIGURATION MAP lines 1788-1814.
 module ka750_ms750(
     input wire clk, reset, io_init,
+    // CMI completion, downstream of the cache and DMA arbiter.
+    input wire array_read, array_write, array_merge,
+    input wire [23:0] array_address,
+    input wire [31:0] array_data,
+    input wire [6:0] array_checks,
+    output wire [31:0] checked_data,
+    output wire corrected_status, rds_status,
     input wire [24:0] installed_bytes,
     input wire request, writing, ram_write_done,
     input wire [31:0] address, write_data,
@@ -33,15 +40,54 @@ module ka750_ms750(
     reg cold;
     reg [31:0] control;
     wire [31:0] mask = {{8{lanes[3]}},{8{lanes[2]}},{8{lanes[1]}},{8{lanes[0]}}};
+    // EK-MS750-TD-001 tables 3-3 and 3-4. Diagnostic check
+    // substitution is confined to the selected 512-byte page.
+    wire page_match = array_address[23:9]==control[23:9];
+    wire off = control[25] && (!control[27] || page_match);
+    wire diagnostic = control[26] && control[27];
+    wire substitute = diagnostic && page_match;
+    wire [6:0] syndrome;
+    wire single_error, double_error;
+    wire [31:0] repaired;
+    ka750_ms750_ecc decoder(.data(array_data),
+        .checks(substitute ? control[6:0] : array_checks),
+        .syndrome(syndrome),.single_error(single_error),
+        .double_error(double_error),.corrected(repaired),.generated());
+    assign checked_data = off ? array_data : repaired;
+    assign corrected_status = array_read && !array_merge && !off && control[28] && single_error;
+    assign rds_status = array_read && !off && double_error;
+    reg crd, high_rate, rds;
+    reg [14:0] error_page;
+    reg [6:0] error_code;
+    wire [31:0] errors = {rds,high_rate,crd,5'b0,error_page,2'b0,error_code};
+    always @(posedge clk) begin
+        if(reset || io_init) begin
+            crd<=0; high_rate<=0; rds<=0; error_page<=0; error_code<=0;
+        end else if((corrected_status || rds_status) && (!diagnostic || page_match)) begin
+            if(!rds && !high_rate) begin
+                error_page<=array_address[23:9];
+                error_code<=syndrome;
+            end
+            if(corrected_status) crd<=1;
+            if(rds_status) begin
+                rds<=1;
+                if(rds) high_rate<=1;
+            end
+        end else if(request && selected && writing && csr==0 && lanes[3]) begin
+            if(write_data[29]) crd<=0;
+            if(write_data[30]) high_rate<=0;
+            if(write_data[31] && (!high_rate || write_data[30])) rds<=0;
+        end
+    end
     always @(posedge clk) begin
         if(reset) cold <= 1;
         else if(ram_write_done && &lanes) cold <= 0;
         if(reset || io_init) control <= 0;
         else if(request && selected && writing && csr==1)
             control <= (control & ~mask) | (write_data & mask & 32'h1efffe7f);
+        else if(off && (array_read || array_write)) control[6:0]<=array_checks;
     end
-    // CSR0 remains clear on the error-free DDR path. No ECC injection yet.
-    assign read_data = csr==2 ? {6'b0,configuration[17:16],7'b0,cold,configuration[15:0]} : csr==1 ? control : 32'b0;
+    assign read_data = csr==2 ? {6'b0,configuration[17:16],7'b0,cold,configuration[15:0]} : csr==1 ? control : errors;
 endmodule
 
 // EK-MS750-TD-001 Figure 3-18. Rows C4 through C32 have odd

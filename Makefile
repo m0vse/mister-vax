@@ -175,6 +175,8 @@ endif
 	vvp build/ms750
 	iverilog -g2012 -s ms750_ecc_tb -o build/ms750_ecc rtl/ka750/ka750_ms750.v tests/ms750_ecc_tb.sv
 	vvp build/ms750_ecc
+	iverilog -g2012 -s ms750_array_tb -o build/ms750_array rtl/ka750/*.v tests/ms750_array_tb.sv
+	vvp build/ms750_array
 	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v rtl/ka750/ka750_control.v tests/pcs_tb.sv
 	vvp build/pcs
 	iverilog -g2012 -s cc_mux_tb -o build/cc_mux rtl/ka750/ka750_cc_mux.v tests/cc_mux_tb.sv

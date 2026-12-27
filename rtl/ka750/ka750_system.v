@@ -6,7 +6,7 @@
 `endif
 module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434,
     parameter BOOT_IMAGE="", parameter integer TAPE_FRAME_CLOCKS=13020, parameter integer CLOCKS_PER_US=50,
-    parameter WITH_FP_ARITH=0, parameter WITH_DEUNA=0) (
+    parameter WITH_ECC=0, parameter WITH_FP_ARITH=0, parameter WITH_DEUNA=0) (
     input wire toy_seed,
     input wire [31:0] toy_base,
     input wire peer_lock_request, peer_unlock,
@@ -173,6 +173,10 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire memory_read_lock, memory_write_unlock;
     wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm, prefetch, dma_owner;
     wire mba_owner;
+    wire array_read, array_write, array_merge, corrected_status, rds_status;
+    wire [23:0] array_address;
+    wire [31:0] array_data, checked_data;
+    wire [6:0] array_checks;
     wire io_owner=dma_owner || mba_owner;
     wire processor_init, force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
@@ -208,7 +212,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             br5_request<={1'b1,9'o120}; deuna_vector<=1;
         end
     end
-    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .WITH_MAINT(1), .WITH_CMI_PEER(1), .CLOCKS_PER_US(CLOCKS_PER_US),
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .WITH_MAINT(1), .WITH_CMI_PEER(1), .WITH_ECC(WITH_ECC), .CLOCKS_PER_US(CLOCKS_PER_US),
                    .WITH_FP_MULF(WITH_FP_ARITH), .WITH_FP_MULD(WITH_FP_ARITH),
                    .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
                    .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
@@ -243,7 +247,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
         .memory_read_data(memory_read_data), .memory_lanes(memory_lanes),
-        .memory_ready(memory_ready), .memory_fault(memory_fault), .memory_nxm(ram_nxm && !io_owner),
+        .memory_ready(memory_ready), .memory_corrected(corrected_status && !io_owner), .memory_fault(memory_fault), .memory_nxm(ram_nxm && !io_owner),
         .clear_cache(clear_cache), .va(va), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .force_parity(force_parity),
         .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(prefetch), .ir(ir), .osr(),
@@ -417,6 +421,10 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .ram_ready(ram_ready), .ram_fault(ram_fault), .ram_data(ram_data), .owner(dma_owner),
         .address(dma_address), .write(dma_writing), .payload(dma_payload), .lanes(dma_lanes));
     ka750_ms750 controller(
+        .array_read(array_read), .array_write(array_write), .array_merge(array_merge),
+        .array_address(array_address), .array_data(array_data), .array_checks(array_checks),
+        .checked_data(checked_data), .rds_status(rds_status),
+        .corrected_status(corrected_status),
         .clk(clk), .reset(reset), .io_init(io_init), .installed_bytes(installed_bytes),
         .request(memory_request), .writing(memory_write), .address(memory_address),
         .write_data(memory_write_data), .lanes(memory_lanes),
@@ -427,7 +435,10 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign memory_read_data = mba_access ? mba_data : boot_selected ? boot_data : pcs_selected ? pcs_data : csr_selected ? csr_data :
                               ubi_csr ? ubi_status : map_selected ? map_data : port_access ? (deuna_selected ? deuna_data : uda_data) : ram_data;
     assign memory_fault = boot_selected ? memory_write : map_selected ? map_fault : ram_request && !io_owner && ram_fault;
-    ka750_main_memory memory(
+    ka750_main_memory #(.WITH_ECC(WITH_ECC)) memory(
+        .array_read(array_read), .array_write(array_write), .array_merge(array_merge),
+        .array_address(array_address), .array_data(array_data), .array_checks(array_checks),
+        .checked_data(checked_data), .rds_status(rds_status),
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
         .installed_bytes(installed_bytes), .request(ram_request || io_owner),
         .writing(mba_owner ? mba_writing : dma_owner ? dma_writing : memory_write),

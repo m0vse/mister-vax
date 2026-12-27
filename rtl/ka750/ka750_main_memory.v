@@ -2,7 +2,13 @@
 // TD 2.5.5 and ECKAC 015. A local write can populate a tag beyond
 // installed memory. A read hit needs no CMI responder. Reject addresses
 // wider than the physical bus before allowing any tag comparison.
-module ka750_main_memory(
+module ka750_main_memory #(parameter WITH_ECC=0) (
+    output wire array_read, array_write, array_merge,
+    output wire [23:0] array_address,
+    output wire [31:0] array_data,
+    output wire [6:0] array_checks,
+    input wire [31:0] checked_data,
+    input wire rds_status,
     input wire clk, reset, cpu_reset,
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
@@ -32,7 +38,7 @@ module ka750_main_memory(
     wire [31:0] cmi_read_data, cmi_write_data;
     wire invalid = |address[1:0] || |address[31:24] ||
         (!cache_write_only && {1'b0,address[23:2],2'b11} >= installed_bytes);
-    assign fault = parity_fault || nxm;
+    assign fault = parity_fault || nxm || (WITH_ECC && rds_status);
     assign nxm = cmi_fault ||
         (request && invalid && !reset && !cpu_reset && !clear_cache);
     ka750_cached_port port(.clk(clk), .reset(reset || cpu_reset),
@@ -44,7 +50,11 @@ module ka750_main_memory(
         .parity_fault(parity_fault), .read_data(read_data),
         .cmi_request(cmi_request), .cmi_write(cmi_write), .cmi_address(cmi_address),
         .cmi_write_data(cmi_write_data), .cmi_ready(cmi_ready), .cmi_read_data(cmi_read_data));
-    ka750_ddram ram(.clk(clk), .reset(reset), .cpu_reset(cpu_reset),
+    ka750_ddram #(.WITH_ECC(WITH_ECC)) ram(
+        .array_read(array_read), .array_write(array_write), .array_merge(array_merge),
+        .array_address(array_address), .array_data(array_data), .array_checks(array_checks),
+        .checked_data(checked_data), .rds_status(rds_status),
+        .clk(clk), .reset(reset), .cpu_reset(cpu_reset),
         .base_page(base_page), .installed_bytes(installed_bytes),
         .request(cmi_request), .writing(cmi_write), .address({8'b0,cmi_address}),
         .write_data(cmi_write_data), .lanes(lanes), .ready(cmi_ready), .fault(cmi_fault),
