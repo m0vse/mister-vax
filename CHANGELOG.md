@@ -6,6 +6,10 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 27 December 2026
 
+- The independent KA750 ran ECKAB DE–E8 with the FP750 enabled through the original monitor in RTL simulation. Updated EMODF product splitting, condition code reads and FPA service handling. This was a selected range.
+- Added complete local PROM import, banked parity scanning and a regression for the two-address stop delay. ECKAB DC and 06 passed individually with the full PROM. [PCS test 068](docs/ECKAB-068.md) remains open on original media.
+- Restored the full compatibility-mode OSR byte per DEC table 2-8. The monitor passed tape 1 71–7A and tape 2 61–65 on RTL revision `f0a4993`. Added DPM19 instruction-size and idle accelerator condition code regressions.
+
 - Documented the VMS 5.5-2 login prompt on MiSTer ([`a93595a`](https://github.com/m0vse/mister-vax/commit/a93595acdf9a27f2209dd40594e24398c8227bae)) and published the licence for original project code ([`9a569a8`](https://github.com/m0vse/mister-vax/commit/9a569a850038fdda7c76d9acb42bc569447c5da5)).
 - Corrected MOVAL and MOVL retries when translations collide and suppressed redundant translation after split transfers ([`01c91c4`](https://github.com/m0vse/mister-vax/commit/01c91c4e12c6a3dec0688292d51f3e0485241300), [`e9c914a`](https://github.com/m0vse/mister-vax/commit/e9c914a4ca8f8935e87dc84573f5dd15534dfc67)). Recorded the 4× retest in [`1b15aa5`](https://github.com/m0vse/mister-vax/commit/1b15aa5144f3520311ff8140388462926493a713).
 - Restored cartridge labels inside the TU58 slot ([`71e905c`](https://github.com/m0vse/mister-vax/commit/71e905c579161c25afb211455f82633eb65bbce5)) and seeded the time-of-year register from the MiSTer clock ([`6361e21`](https://github.com/m0vse/mister-vax/commit/6361e213e650cfc4f86d945d66ce3c6449b3c167)).
