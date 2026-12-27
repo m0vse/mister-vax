@@ -24,6 +24,10 @@ module cc_mux_tb;
         if(!flags[3]) $fatal(1,"signed correction");
         opcode=8'h90; #1;
         if(flags[3]) $fatal(1,"MOV sign");
+        opcode=8'hb7; carry=0; #1;
+        if(flags[0]!==1) $fatal(1,"DECW borrow");
+        carry=1; #1;
+        if(flags[0]!==0) $fatal(1,"DECW carry");
         compat=1; opcode=8'hb3;
         for(integer c=0;c<2;c=c+1) begin
             old_flags[0]=c[0]; carry=!c[0]; #1;

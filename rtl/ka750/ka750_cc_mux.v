@@ -66,7 +66,8 @@ module ka750_cc_mux(
                 default: flags[3]=negative;
             endcase
             case(opcode)
-                8'h9e,8'h3e,8'hde,8'h59,8'he4,8'h91,8'hb1,8'hd1: flags[0]=!carry;
+                8'h9e,8'h3e,8'hde,8'h59,8'he4,8'h91,8'hb1,8'hd1,
+                8'h97,8'hb7,8'hd7,8'h8f,8'haf,8'hcf: flags[0]=!carry;
                 0,8'h90,8'hb0,8'hd0: flags[0]=1;
                 8'h80,8'h81,8'ha0,8'ha1,8'hc0,8'hc1,8'hd8,8'h96,8'hb6,8'hd6: flags[0]=carry;
                 default: flags[0]=0;
@@ -79,15 +80,14 @@ endmodule
 // applies in compatibility mode, which the caller qualifies.
 module ka750_overflow_decode(input wire [7:0] ir, output reg dv_op,iv_op);
     always @* begin
-        casez(ir)
-            8'b00??10??, 8'b111?10??, 8'b00100???: dv_op=1;
-            default: dv_op=0;
-        endcase
-        casez(ir)
-            8'b01?010??, 8'b1??0????, 8'b???10?00,
-            8'b?10?1000, 8'b1?0?????, 8'b?0?10???,
-            8'b111?0???, 8'b0?1111??, 8'b01111???: iv_op=1;
-            default: iv_op=0;
-        endcase
+        // These PLA terms overlap. Each matching product drives
+        // the same output, with no priority between products.
+        dv_op = (ir & 8'hcc)==8'h08 || (ir & 8'hec)==8'he8 ||
+                (ir & 8'hf8)==8'h20;
+        iv_op = (ir & 8'hdc)==8'h48 || (ir & 8'h90)==8'h80 ||
+                (ir & 8'h1b)==8'h10 || (ir & 8'h6f)==8'h48 ||
+                (ir & 8'ha0)==8'h80 || (ir & 8'h58)==8'h10 ||
+                (ir & 8'he8)==8'he0 || (ir & 8'hbc)==8'h3c ||
+                (ir & 8'hf8)==8'h78;
     end
 endmodule

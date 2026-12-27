@@ -43,6 +43,37 @@ module dcs_path_tb;
         release cpu.stream;
         release cpu.available;
         reset=1; tick(); reset=0;
+        // DC622 class B1. ECKAB D6, D8 and DA all exercise 4000.
+        cpu.compatibility_mode=1;
+        force cpu.stream=32'h4000;
+        force cpu.available=1;
+        diagnostic_word=80'h8800036413000470180e; #1;
+        if(cpu.dispatch!==11'h2d0 || !cpu.recognized) $fatal(1,"CM first");
+        issue(80'h48000364170004701811);
+        force cpu.stream=0;
+        diagnostic_word=80'h08000364070004701812; #1;
+        if(cpu.ir!==8'h44 || cpu.dispatch!==11'h354) $fatal(1,"CM saved IR");
+        tick();
+        if(cpu.dispatch!==11'h3e5) $fatal(1,"CM second IRDX");
+        release cpu.stream;
+        release cpu.available;
+        // ECKAB6 lines 1688-1701. PC uses special offsets for
+        // automatic decrement and increment in compatibility mode.
+        force cpu.stream=32'h19c0; diagnostic_word=80'h8800036413000470180e; #1;
+        if(cpu.dispatch!==11'h2db) $fatal(1,"CM autodecrement PC");
+        force cpu.stream=32'h15c0; #1;
+        if(cpu.dispatch!==11'h2df) $fatal(1,"CM immediate");
+        release cpu.stream;
+        // ECKAC 062 and TD Table 2-23. Changing the bus function
+        // exposes the entire address again without reloading VA.
+        wd_drive=1; wd=32'hffffffff;
+        issue(80'hc800036403004a701802);
+        wd_drive=0;
+        diagnostic_word=80'h081b002403d804701803; #1;
+        if(wbus!==32'hffff) $fatal(1,"CM VA %h",wbus);
+        diagnostic_word[24:20]=8; #1;
+        if(cpu.va!==32'hffffffff) $fatal(1,"CM physical");
+        reset=1; tick(); reset=0;
         // 06D and 06F. Keep the two address latches distinct.
         for(integer i=0;i<4;i++) begin
             wd_drive=1;

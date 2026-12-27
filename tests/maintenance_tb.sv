@@ -115,7 +115,11 @@ module maintenance_tb;
         // ECKAA BURST_CLOCK. Drive CSAMR through the same comparator.
         store('hf81e,'h28);
         store('hf804,0);store('hf805,'h1a);
-        store('hf801,63);store('hf802,'h80);tick();tick();
+        // DCS address inhibit drives CSAMR without freezing the
+        // previously loaded order (ECKAB6 DA first IRDX).
+        store('hf801,63);store('hf802,'h80);tick();
+        if(!execute || cs_bus!=='h1a00) $fatal(1,"forced burst datapath");
+        tick();
         if(status[7] || trap_address!=='h1a00) $fatal(1,"DCS region");
         store('hf802,'he0);
         store('hf804,'h28);store('hf805,0);

@@ -395,6 +395,29 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `endif
     // Direct control-store orders use the physical IRDX pins even for
     // opcodes with no operand handler in the native execution sequence.
+    // DC622. Compatibility operands are both in the first word.
+    // Preserve the word for IRDX as XB advances beyond the opcode.
+    reg [15:0] cm_instruction;
+    wire [7:0] cm_opcode;
+    wire [5:0] cm_specifier;
+    wire [3:0] cm_offset;
+    wire [10:0] cm_address;
+    wire cm_known;
+    // DPM19 E7, ECKAB6 D4/D5. Byte forms of the two-operand
+    // group and the single-operand class have the byte flag in IR3.
+    // Branches, trap instructions and SWAB have byte-sized operands.
+    wire cm_byte = ir[7:4]==1 || ir==8'hc3 || ir==8'hc4 ||
+                   (ir[7:5]==3'b010 && ir[3] && ir[2:0]!=6) ||
+                   (ir[7:6]==2'b10 && ir[3] && ir!=8'had && ir!=8'hbc);
+
+    wire cm_decode = compatibility_mode && maintenance_cycle;
+    always @(posedge clk) begin
+        if (reset) cm_instruction<=0;
+        else if (order_complete && decode) cm_instruction<=stream[15:0];
+    end
+    ka750_cm_decode cm_prom(.instruction(decode_cycle ? stream[15:0] : cm_instruction),
+        .first(decode_cycle),.count(ird_count[0]),.opcode(cm_opcode),
+        .specifier(cm_specifier),.offset(cm_offset),.address(cm_address),.known(cm_known));
     wire raw_irdx = maintenance_cycle && irdx;
     wire prom_inhibit;
     wire [10:0] prom_address;
@@ -402,7 +425,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .register_mode(stream[7:4]==5),.inhibit(prom_inhibit),.address(prom_address));
     wire [10:0] raw_address = prom_address[10:7]==4'h2 ?
         {prom_address[10:4],mode_offset} : prom_address;
-    wire destination_load = raw_irdx ? !prom_inhibit : irdx && !((fp_convert || fp_from_int || fp_to_int) && fp_first) && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+    wire destination_load = cm_decode && irdx ? ird_count==0 : raw_irdx ? !prom_inhibit : irdx && !((fp_convert || fp_from_int || fp_to_int) && fp_first) && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -507,7 +530,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // and 014D are shared by MOVPSL and longword result stores.
     wire long_destination = mov_dest || mode_offset==13;
     wire read_source_mode = mov_source || mode_offset==13;
-    wire recognized = (raw_irdx || (maintenance_cycle && (but_code==6 || but_code==7))) ? 1'b1 : defer_fetch ? 1'b1 : select_ipr ? 1'b1 : native ? ((stream[7:0]==8'hdc && long_destination) ||
+    wire recognized = cm_decode && (native || irdx) ? cm_known : (raw_irdx || (maintenance_cycle && (but_code==6 || but_code==7))) ? 1'b1 : defer_fetch ? 1'b1 : select_ipr ? 1'b1 : native ? ((stream[7:0]==8'hdc && long_destination) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && read_source_mode) ||
                                ((decode_double_math || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==2 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
@@ -829,7 +852,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             default: restart_address=11'h3b0;
         endcase
     endfunction
-    wire [10:0] dispatch = raw_irdx ? raw_address : irdx ? next_operand :
+    wire [10:0] dispatch = cm_decode ? cm_address : raw_irdx ? raw_address : irdx ? next_operand :
                            fpd ? restart_address(stream[7:0],fp_available) :
                            stream[7:0]==8'hdc ? {7'h14,mode_offset} :
                            stream[7:0]==8'h06 ? 11'h3a0 :
@@ -866,12 +889,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire operand = but_code == 6 || but_code == 7 || destination_load;
     // Binary arithmetic needs the next specifier to choose the order.
     wire fp_inspect = !raw_irdx && irdx && ird_count==0 && (fp_d_math || fp_f_math);
-    wire consume_stream = ms == 5'h17 || decode || operand;
+    wire consume_stream = ms == 5'h17 || decode || (operand && !cm_decode);
     wire stream_op = consume_stream || fp_inspect;
     wire [1:0] operand_size;
     wire size_known;
     // Quadword transfers issue two distinct longword CMI references.
-    wire [1:0] register_size = word[41:40]==3 && size_known ? operand_size : word[41:40];
+    wire [1:0] register_size = cm_decode && word[41:40]==3 ? {1'b0,!cm_byte} :
+                               word[41:40]==3 && size_known ? operand_size : word[41:40];
     // ASHQ reads a byte count through OS.RED before OS.QRED reads the quadword.
     wire [1:0] dsize = quad && !(ashq && ird_count==0) && word[41:40]==3 &&
                        (word[24:20]==5'h10 || word[24:20]==5'h14 || word[24:20]==5'h1a) ? 2'd2 : register_size;
@@ -1042,6 +1066,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire read_physical = word[24:20]==0;
     // CONTRL.MIC pp.461–463 explicitly aligns VA before BUS 13.
     // KA750 TD pp.2-134–135. Lock reads require write permission.
+    // TD 2.5.2.1 and 2.5.7.1. ADK masks MA, leaving VA intact
+    // for a subsequent physical, no-microtrap or TB probe cycle.
+    wire [31:0] va_latch;
+    wire full_address = word[24:20]==0 || word[24:20]==2 ||
+                        word[24:20]==8 || word[24:20]==12 ||
+                        word[24:20]==14 || word[24:22]==7;
+    assign va=compatibility_mode && !full_address ? {16'b0,va_latch[15:0]} : va_latch;
     wire read_lock = word[24:20]==5'h13;
     wire write_unlock = word[24:20]==5'h1b;
     wire aligned_read = read_physical || word[24:20] == 5'h11 || word[24:20] == 5'h15;
@@ -1078,7 +1109,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // assembles it before the later write probes both pages. Locked
     // writes have dedicated UTR vectors 0024 and 0026.
     wire page_cross = dsize==1 ? &va[8:0] : dsize==2 && &va[8:2] && |va[1:0];
-    wire needs_split = !aligned_access && access_data && crosses && !split_active &&
+    wire needs_split = !aligned_access && access_data && crosses &&
+                       (!split_active || (maintenance_cycle && !suppress_bus)) &&
                        (!mme || !page_cross || !read_lock);
     wire unaligned = needs_split && (!mme || tb_ready) &&
                      recognized && (!stream_op || available);
@@ -1222,7 +1254,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // With mapping off no TB lookup is required. Keep the unaligned
     // request below parity and deferred bus errors in DC628 priority.
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
-        .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed && !pte_write),
+        .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed && !pte_write && !pte_read),
         .bus_error(cache_check || (mdr_fault && ms == 5'h12 && word[77:76] != 3)),
         .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? (write_unlock ? (mme && page_cross ? 3'd3 : 3'd5) :
             mme && page_cross && bus_op==5'h18 ? 3'd2 : 3'd1) : 3'd0), .select_xb(ms==5'h17), .xb_active({fetch_error,fetch_result}),
@@ -1434,14 +1466,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .location(fetch_address), .ready(memory_ready), .fault(memory_fault), .nxm(memory_nxm),
         .bus_error(xb_bus_error), .no_response(xb_nxm), .read_data(memory_read_data));
     // IRDx entries without a load leave the operand latches alone.
-    // TD tables 2-8 and 2-11. Compatibility mode latches the high
-    // byte in INSTR REG and the low byte in OSR. The encoded IR PROM
-    // address is separate from these raw maintenance readbacks.
-    wire [15:0] decode_stream=compatibility_mode && decode_cycle ?
+    // TD tables 2-8 and 2-11. Direct orders load the DC622 class
+    // code and selected specifier. Capture the raw word separately.
+    wire [15:0] decode_stream=cm_decode ?
+        (decode_cycle ? {2'b0,cm_specifier,cm_opcode} : {10'b0,cm_specifier}) :
+        compatibility_mode && decode_cycle ?
         {stream[7:0],stream[15:8]} : stream[15:0];
     ka750_operand operands(.clk(clk), .reset(reset), .commit(order_complete && !defer_fetch && (!irdx || destination_load)),
         .but_code(but_code), .stream(decode_stream), .disable_osr(disable_osr), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
+    // TD 2.5.7.1: WRITE.LONG uses the latched WDR when the same
+    // order uses WBUS to replace VA. The request captures the old VA.
+    wire store_from_wdr=word[24:20]==5'h19 && word[30:25]!=6'h2e && word[30:25]!=6'h2a;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
         .bus_op(port_op), .wctrl(split_ref || aligned_write || write_unlock ? 6'h2e : word[30:25]), .size(split_ref || aligned_access || pte_read ? 2'd2 : dsize),
@@ -1450,8 +1486,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .va(split_ref ? (mme ? {8'b0,translate_second ? physical[23:9] : split_frame,va[8:2],2'b0} : {va[31:2],2'b0}) :
             mapped ? {8'b0,physical[23:9],va[8:2],aligned_access ? 2'b0 : va[1:0]} :
             aligned_access ? {va[31:2],2'b0} : va),
-        .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : wbus),
-        .lanes(port_lanes), .driven(split_ref || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
+        .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : store_from_wdr ? wdr : wbus),
+        .lanes(port_lanes), .driven(split_ref || store_from_wdr || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
         .unsupported(unsupported_memory), .request(data_request), .writing(data_write),
         .location(data_address), .read_data(memory_read_data),
@@ -1484,7 +1520,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         rnum==14 ? 2'd1 : rnum==7 ? 2'd2 : rnum==6 ? 2'd3 : 2'd0;
     reg [1:0] alu_state;
     wire [1:0] ccbr, srk_status;
-    assign branch_mask = maintenance_cycle && but_code==6'h37 ? {12'b0,srk_status} :
+    // DPM19 E31 odd-address check and DPM16 E66 compound branches.
+    assign branch_mask = cm_decode && but_code==6'h21 ? {13'b0,va[0] && !cm_byte} :
+                         cm_decode && but_code==6'h18 ? {10'b0,cm_offset} :
+                         maintenance_cycle && but_code==6'h36 ? {12'b0,ccbr[0],srk_status[0]} :
+                         maintenance_cycle && but_code==6'h37 ? {12'b0,srk_status} :
                          maintenance_cycle && but_code==6'h35 ? {11'b0,ccbr,!ir[0]} :
                          maintenance_cycle && but_code==6'h2e ? {12'b0,spa_status} : stack_ipr ? 14'd3 : but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
                          select_ipr ? {12'b0,current_mode} :
@@ -1497,7 +1537,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          but_code == 6'h1e && probe ? (mme ? {10'b0,probe_status} : 14'hf) :
                          maintenance_cycle && but_code==6'h2d && word[32:25]!=8'hc7 && word[30:25]!=6'h2f ? {12'b0,ccbr} :
                          but_code == 6'h2d && (word[30:25] == 6'h2f || word[32:25]==8'hc7) ? {13'b0,maintenance_cycle ? branch_pin : branch_taken} :
-                         operand || but_code == 6'h18 ? {10'b0,mode_offset} :
+                         operand || but_code == 6'h18 ? {10'b0,cm_decode ? cm_offset : mode_offset} :
                          but_code == 6'h23 ? {13'b0,ir[5]} :
                          but_code == 6'h22 ? {13'b0,ir[2]} :
                          but_code == 6'h19 ? {11'b0,ir[2:0]} :
@@ -2038,7 +2078,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({compatibility_mode,trace_pending,2'b0,fpd,status_data[26:8],psw_controls,nzvc}),
         .tu58_data(tu58_data),
         .but_code(defer_fetch ? 6'd0 : but_code), .commit(commit), .wbus(flow_wbus), .long_literal(long_literal),
-        .driven(flow_driven), .va(va), .d(d), .q(q), .step_count(step_count), .flag1(flag1),
+        .driven(flow_driven), .va(va_latch), .d(d), .q(q), .step_count(step_count), .flag1(flag1),
         .branch_mask(flow_mask), .clear_cache(clear_cache), .clear_tb(clear_tb),
         .tb_address(tb_address));
     ka750_status status(

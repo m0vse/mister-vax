@@ -73,7 +73,10 @@ module ka750_maintenance(
 
     assign enabled=maintenance[2];
     wire running=mode!=2'b11;
-    assign execute=enabled && running && phase && !inhibit && loaded && !dc_low;
+    // TD Fig. 2-30, ECKAB6 lines 4125-4133,4166-4173. Address
+    // inhibit selects CSAMR at the pins. Loaded DCS orders still
+    // clock the IR, OSR and operand counter during a forced burst.
+    assign execute=enabled && running && phase && loaded && !dc_low;
     // A pending CMI transfer stretches the second phase until retirement.
     wire advance=enabled && running && (!execute || retired);
     wire m_clock=advance && phase;
