@@ -46,3 +46,9 @@ The [opcode sweep](tests/opcode_tb.sv) checks **248 of 248 defined single-byte o
 For each opcode, [the execution monitor](tests/native_coverage.sv) requires another instruction dispatch without a reset or external entry. An exception handler can supply that next dispatch. A pass therefore establishes reachability. Individual tests must still check results, flags, memory writes and recovery after a fault.
 
 See the [project to-do list](TODO.md) for remaining hardware and instruction tests.
+
+## Licence
+
+You may redistribute and modify the project's original code, including the RTL, tests and tools, under the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 2 or any later version at your option (`GPL-2.0-or-later`). The code comes without warranty.
+
+DEC microcode and firmware, diagnostic and operating system media, and other third-party material remain subject to their own terms. See the [CMT098 attribution and provenance](firmware/cmt098/NOTICE.md). The build preserves the [MiSTer template licence](https://github.com/MiSTer-devel/Template_MiSTer/blob/d6324f239f43d3b357ddcd82326e10533e32af6e/LICENSE).
