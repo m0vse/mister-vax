@@ -945,7 +945,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign probe_cm=compatibility_mode;
     assign probe_dst_rmode=dst_rmode;
     assign probe_dsize=dsize;
-    assign probe_isize_l=~(word[33] ? stream_size+2'd1 : disp ? osr[6:5] : 2'd0);
+    // TD tables 2-21 and 2-34, DPM19 E32/E33. Quad uses a
+    // longword on XB. DISP is visible even when MSRC is not XB.
+    wire [1:0] disp_isize=osr[7] ? osr[6:5] : 2'd0;
+    wire [1:0] idep_isize=register_size[1] ? 2'd3 : register_size+2'd1;
+    assign probe_isize_l=~(word[33] && !word[76] ? idep_isize : disp_isize);
 `endif
     wire [31:0] fetch_address, data_address;
     wire lock_expired,data_response;
@@ -1897,8 +1901,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fp_status_v = fp_to_int || emod ? fp_int_overflow : !fp_compare && fp_overflow;
     wire fp_status_z = fp_compare ? fp_compare_zero :
                        !fp_status_v && (fp_to_int ? !(|fp_result) : !(|fp_result[14:7]));
+    // Until a result has been read, IR alone cannot supply FP status.
+    // ECKAB 095 exercises CCC with a floating opcode and no FPA read.
+    reg fp_zv_valid;
     reg [1:0] fp_zv;
     always @(posedge clk) begin
+        if(reset || processor_init || (commit && decode)) fp_zv_valid<=0;
+        else if(advance && fp_status_valid) fp_zv_valid<=1;
         if(reset || processor_init || (commit && decode)) fp_zv<=0;
         else if(advance && fp_status_valid) fp_zv<={fp_status_z,fp_status_v};
     end
@@ -2095,7 +2104,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          ir[0] ? operand_zero : math_z};
         end
         if(commit && maintenance_cycle && !compatibility_mode && fp_available &&
-           fp_cc_op && word[30:25]==2 && (word[32:31]==1 || word[32:31]==2))
+           (fp_status_valid || fp_zv_valid) && fp_cc_op && word[30:25]==2 && (word[32:31]==1 || word[32:31]==2))
             next_nzvc[2:1]=fp_status_valid ? {fp_status_z,fp_status_v} : fp_zv;
     end
     always @(posedge clk) nzvc<=next_nzvc;

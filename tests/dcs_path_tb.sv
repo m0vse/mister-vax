@@ -156,6 +156,19 @@ module dcs_path_tb;
         release cpu.stream;
         release cpu.available;
         reset=1; tick(); reset=0;
+        // ECKAB 083. HALT size PROM entries B,W,L,Q,W,L.
+        force cpu.stream=0;
+        force cpu.available=1;
+        issue(80'h48000364170004701806);
+        for(integer k=0;k<6;k=k+1) begin
+            if(k!=0) issue(80'h480003641b000470180a);
+            diagnostic_word=80'h88000364c70204701800; #1;
+            if(cpu.probe_dsize!==(k%4+(k>=4)) ||
+               cpu.probe_isize_l!==(k==0 ? 2 : k==1 || k==4 ? 1 : 0))
+                $fatal(1,"size %d D=%h I_L=%h",k,cpu.probe_dsize,cpu.probe_isize_l);
+        end
+        release cpu.stream; release cpu.available;
+        reset=1; tick(); reset=0;
         // ECKAB CF. In class B1 the PROM code is 41 for all
         // eight words. BUT and XB must still see the original byte.
         cpu.compatibility_mode=1;
@@ -353,6 +366,17 @@ module dcs_path_tb;
             $fatal(1,"FP service %h",cpu.cpu_next);
         tick(); tick();
         if(cpu.fp_trap_pending!==0) $fatal(1,"FP service retrigger");
+        // ECKAB 095 iteration 8, byte ALU overflow with IR=48.
+        reset=1; tick(); reset=0;
+        force cpu.available=1; force cpu.stream=32'h48;
+        issue(80'h48000364170004701809);
+        release cpu.stream; release cpu.available;
+        force cpu.rbus=32'hff;
+        issue(80'h08005be5030c0470180a);
+        force cpu.rbus=0;
+        issue(80'h8800039000050470180b);
+        release cpu.rbus;
+        if(cpu.nzvc[1]!==1) $fatal(1,"CCC lost ALU overflow with idle FPA");
         // ECKAB E7. The first MBUS tick starts the sequencer.
         // Order 5 drives the saved condition codes without FPAWAIT.
         for(integer negative=0;negative<2;negative=negative+1) begin
