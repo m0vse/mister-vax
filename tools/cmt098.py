@@ -16,18 +16,40 @@ def parse(line):
     raw = int(''.join(groups), 16)
     if address >= 6144 or raw >> 80:
         raise ValueError("outside base PROM")
+    validate_parity(address, raw, line.rstrip().endswith(" # PAR1/1,PAR2/0"))
+    return int(page), address, raw
+
+
+def validate_parity(address, raw, forced):
     # PAR1 even, PAR2 odd. The printed final digit carries NEXT<3:0>.
     even = sum((raw >> bit) & 1 for bit in (31, 32, *range(34, 71), 78))
     # UVERFY.MIC p.1162 explicitly forces both parity bits at MV.CS.PARITY.
     # Require an annotated transcription and both faulty groups. Never
     # infer an exception from an OCR error or repair the stored bits.
     odd = bin(raw).count('1') - even
-    if line.rstrip().endswith(' # PAR1/1,PAR2/0'):
+    if forced:
         if address != 0x17fd or raw >> 78 != 1 or even % 2 != 1 or odd % 2:
             raise ValueError("forced parity")
     elif even % 2 or odd % 2 != 1:
         raise ValueError("parity")
-    return int(page), address, raw
+
+
+def read_prom(stream):
+    """Read a sequential base PROM without applying listing corrections."""
+    words = stream.read().split()
+    if len(words) != 6144:
+        raise ValueError(f"expected 6144 PROM words, got {len(words)}")
+    result = []
+    for address, text in enumerate(words):
+        if not re.fullmatch(r"[0-9A-Fa-f]{20}", text):
+            raise ValueError(f"invalid PROM word at {address:04X}")
+        raw = int(text, 16)
+        try:
+            validate_parity(address, raw, address == 0x17fd)
+        except ValueError as error:
+            raise ValueError(f"{error} at {address:04X}") from error
+        result.append(raw)
+    return result
 
 
 # The scan makes B and 8 easy to confuse, and they differ by two bits.
@@ -284,12 +306,19 @@ def recover(lines, survey, board=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("listing", type=argparse.FileType("r"))
+    parser.add_argument("--prom", action="store_true", help="read a complete sequential 80-bit PROM dump")
     parser.add_argument("--survey", action="store_true",
                         help="report OCR candidates only, never generate a ROM")
     parser.add_argument("--board", action="store_true",
                         help="check transcription against known DECIMAL.MIC and CONSOL.MIC fields")
     args = parser.parse_args()
     try:
-        recover(args.listing, args.survey, args.board)
+        if args.prom:
+            if args.survey or args.board:
+                parser.error("--prom cannot be combined with listing options")
+            for address, raw in enumerate(read_prom(args.listing)):
+                print(f"@{address:04X} {raw:020X}")
+        else:
+            recover(args.listing, args.survey, args.board)
     except ValueError as error:
         parser.error(str(error))

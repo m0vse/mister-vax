@@ -25,7 +25,11 @@ cp mister/clocks.v "$out/rtl/pll.v"
 cp mister/*.sv "$out/"
 python3 mister/font.py "$out/glyph.hex"
 python3 mister/panel.py "$out/panel.hex"
-python3 tools/cmt098.py --board "$2" >"$out/store.hex"
+case "${KA750_STORE_FORMAT:-listing}" in
+    listing) python3 tools/cmt098.py --board "$2" >"$out/store.hex" ;;
+    prom) python3 tools/cmt098.py --prom "$2" >"$out/store.hex" ;;
+    *) echo 'KA750_STORE_FORMAT must be listing or prom' >&2; exit 2 ;;
+esac
 case "${KA750_FP_ARITH:-0}" in
     0) ;;
     1) python3 tools/check_fp_store.py "$out/store.hex"
