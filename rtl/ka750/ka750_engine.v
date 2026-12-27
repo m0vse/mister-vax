@@ -972,7 +972,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [2:0] data_fault;
     wire [23:0] physical;
     wire tb_write = commit && driven && load_tb;
-    wire group = tbgdr[3] ? tbgdr[2] : replace_group;
+    wire group = replace_group;
     wire [1:0] write_groups = hits | ({group,!group} & ~{hits[0],hits[1]});
     wire [1:0] update = clear_tb ? 2'b11 : tb_write ? write_groups : 2'b00;
     wire [3:0] group_faults = {tag_fault, hits & {2{|data_fault}}};
@@ -1011,7 +1011,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             tbgpr <= 0;
             replace_group <= 0;
         end else begin
-            if (tb_write) replace_group <= !group;
+            // EK-GA750-RM-001 ADK scan 36. REPLACE 0 is preset on
+            // INIT and toggles on CPU clocks, including non-fill cycles.
+            // We store its complement. TB CTL 3 selects forced steering.
+            if (advance) replace_group <= tbgdr[3] ? tbgdr[2] : !replace_group;
             if (memscr_write && memscar == 0) mme <= wbus[24];
             if (memscr_write && memscar == 3) tbgdr <= wbus[27:24];
             if (check_translation) tbgpr <= tbgpr | group_faults;

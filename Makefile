@@ -35,6 +35,8 @@ init: $(INIT_ROWS)
 	iverilog -g2012 -s mapping_tb -o build/mapping $(call coverage,mapping_tb.cpu) rtl/ka750/*.v tests/mapping_tb.sv
 	vvp build/mapping
 	vvp build/mapping +moval_evict
+	iverilog -g2012 -s tb_collision_tb -o build/tb_collision rtl/ka750/*.v tests/tb_collision_tb.sv
+	for delay in 0 1 2 3 4 5 6 7 8; do vvp build/tb_collision +lat=$$delay || exit 1; done
 	vvp build/mapping +modified_spte
 	vvp build/mapping +invalid_pte
 	vvp build/mapping +pt_invalid
