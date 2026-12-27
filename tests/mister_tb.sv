@@ -169,12 +169,13 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
             sending<=1;
             disk_active<=1;
         end else if(sd_rd[0]) begin
-            if(sd_lba[0]!==expected_lba || sd_blk_cnt[0]!==0 || sectors>=(dbboot ? 157 : 159))
+            if(sd_blk_cnt[0]!==0 || sd_lba[0]>511 ||
+               (!$test$plusargs("eckaa") && (sd_lba[0]!==expected_lba || sectors>=(dbboot ? 157 : 159))))
                 $fatal(1,"CON03 request %d LBA %d expected %d",sectors,sd_lba[0],expected_lba);
             block_no<=sd_lba[0][8:0];
             sending<=1;
             sectors<=sectors+1;
-            if(sectors==0 || sectors==43 || sectors==69 || sectors==97 || sectors==102)
+            if(!$test$plusargs("eckaa") && (sectors==0 || sectors==43 || sectors==69 || sectors==97 || sectors==102))
                 $display("CON03 sector %d LBA %d",sectors,sd_lba[0]);
         end
     end
@@ -183,6 +184,19 @@ module mister_tb;
     reg clk=0,reset=1,rx=1;
     always #1 clk=~clk;
     longint cycle=0;
+`ifdef KA750_RDM
+    integer wh_reads=0;
+    bit test_three_seen=0;
+    always @(posedge clk) if($test$plusargs("eckaa")) begin
+        if(recent[23:0]=="03,") test_three_seen<=1;
+        if(recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" || recent[31:0]=="STOP")
+            $fatal(1,"ECKAA reported a failure");
+        if(dut.machine.rdm.rd && dut.machine.rdm.addr[15:2]==14'h3e0c) begin
+            if(dut.machine.rdm.addr[1:0]!==wh_reads[1:0]) $fatal(1,"WH byte order");
+            wh_reads<=wh_reads+1;
+        end
+    end
+`endif
     integer beats=0,delay_count=0,n=0;
     wire login=$test$plusargs("login");
     wire autogen=$test$plusargs("vms552params");
@@ -352,7 +366,7 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>($test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>($test$plusargs("eckaa") ? 250000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -966,7 +980,10 @@ module mister_tb;
            dut.terminal.paper[530]!==62) $fatal(1,"missing video prompt");
 `ifdef KA750_RDM
         if($test$plusargs("rdm")) begin
-            command("D/G 0 12345678",5);
+            if($test$plusargs("eckaa")) begin
+                if(!dut.hps_io.loaded) $fatal(1,"missing ECKAA tape");
+                repeat(250000) @(negedge clk);
+            end else command("D/G 0 12345678",5);
             for(integer attempt=0; attempt<2; attempt++) begin
                 if(attempt==0) begin
                     rx=0; repeat(174*3) @(negedge clk);
@@ -980,6 +997,17 @@ module mister_tb;
                     dut.hps_io.key_event={~dut.hps_io.key_event[10],1'b0,9'h014};
                 end
                 wait(recent[39:0]=="RDM> ");
+                if($test$plusargs("eckaa")) begin
+                    command("TE/C",1);
+                    wait(recent[31:0]=="MIC>");
+                    repeat(50000) @(negedge clk);
+                    command("DI TE:3 3",1);
+                    wait(recent[31:0]=="MIC>");
+                    if(!test_three_seen || wh_reads!=24) $fatal(1,"ECKAA WH reads %d",wh_reads);
+                    $display("PASS original ECKAA DPM WBUS test on current KA750");
+                    $finish;
+                    wait(0);
+                end
                 command("SH/V",1);
                 wait(recent[39:0]=="RDM> ");
                 if(recent[159:0]!={"2/1/81 V=26",CRLF,CRLF,"RDM> "}) $fatal(1,"RDM version");

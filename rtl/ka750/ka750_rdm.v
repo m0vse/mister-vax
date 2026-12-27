@@ -5,6 +5,9 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     input wire clk, reset, locked, console_poll,
     input wire [1:0] boot_device, panel_action,
     input wire [13:0] micro_address,
+    input wire [31:0] wbus,
+    output wire [31:0] wd,
+    output wire drive, master_halt,
     input wire valid, input wire [7:0] data, output wire take,
     input wire cpu_tx, cpu_idle, cpu_take, output wire cpu_valid,
     output wire [7:0] cpu_data, output wire tx,
@@ -28,7 +31,11 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     wire [7:0] din = source==0 ? rom_q : source==1 ? (odd ? odd_q : even_q) : io_data;
     wire uart_sel = addr[15:3]==13'h1f01;
     reg [7:0] dcs;
-    reg [2:0] control;
+    reg [3:0] control;
+    wire [7:0] wh_byte;
+    assign master_halt = active && control[3];
+    ka750_maintenance maintenance(.clk(clk),.reset(reset),.write(wr),
+        .address(addr),.data(dout),.wbus(wbus),.wd(wd),.drive(drive),.read_byte(wh_byte));
     always @(posedge clk) begin
         ready <= rd && !reset;
         source <= addr<8192 ? 0 : ram ? 1 : 2;
@@ -42,16 +49,17 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
             odd_ram[odd_index] <= stack ? (sp_addr[0] ? sp_lo : sp_hi) : dout;
         if(reset) begin control<=0; dcs<=0; end
         else if(wr) begin
-            if(addr==16'hf81e) control<=dout[2:0];
+            if(addr==16'hf81e) control<=dout[3:0];
             if(addr==16'hf802) dcs<=dout;
         end
         case(addr)
             16'hf806: io_data<=8'h02; // idle maintenance bus
             16'hf820: io_data<={4'b1100,panel_action,boot_device};
-            16'hf821: io_data<={locked,4'b1111,control};
+            16'hf821: io_data<={locked,4'b1111,control[2:0]};
             16'hf822: io_data<=micro_address[7:0];
             16'hf823: io_data<={2'b0,micro_address[13:8]};
             16'hf827: io_data<={dcs[5],dcs[6],6'b0};
+            16'hf830,16'hf831,16'hf832,16'hf833: io_data<=wh_byte;
             default: io_data<=uart_sel ? uart_rd : 0;
         endcase
     end

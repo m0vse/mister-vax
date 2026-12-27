@@ -4,11 +4,13 @@
 `ifndef KA750_IMAGE
 `define KA750_IMAGE ""
 `endif
-module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0,
+module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0, parameter WITH_MAINT=0,
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
     input wire clk, reset, advance, external_enable, fp_absent,
     input wire [13:0] external_address,
+    input wire wd_drive,
+    input wire [31:0] wd,
     input wire patch_redirect,
     input wire [79:0] patch_slices,
     output wire [12:0] patch_lookup,
@@ -1641,7 +1643,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] toy_data;
     ka750_toy toy(.clk(clk), .usec(usec), .commit(commit && !reset),
         .wctrl(word[30:25]), .wbus(wbus), .drive(toy_drive), .data(toy_data));
-    assign wbus = fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
+    assign wbus = WITH_MAINT && wd_drive ? wd : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
     assign driven = fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     // A partial arithmetic bench does not represent an installed board.
     localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;

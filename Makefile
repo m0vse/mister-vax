@@ -169,6 +169,10 @@ endif
 	vvp build/ms750
 	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v rtl/ka750/ka750_control.v tests/pcs_tb.sv
 	vvp build/pcs
+	iverilog -g2012 -s maintenance_tb -o build/maintenance rtl/ka750/ka750_maintenance.v tests/maintenance_tb.sv
+	vvp build/maintenance
+	iverilog -g2012 -s rdm_uart_tb -o build/rdm_uart rtl/ka750/ka750_rdm_uart8251.v tests/rdm_uart_tb.sv
+	vvp build/rdm_uart
 	python3 tools/cmt098.py --board tests/cache_check.rows > build/cache_check.hex
 	iverilog -g2012 -s cache_check_tb -o build/cache_check rtl/ka750/*.v tests/cache_check_tb.sv
 	vvp build/cache_check +branch=$$(awk '/^@0F59 / {print $$2}' build/cache_check.hex)
@@ -337,6 +341,9 @@ rdm-test:
 	    verilator --binary --timing -j 4 --top-module $$top --Mdir "$$obj" \
 	        -Wno-PINMISSING -Wno-WIDTH -DKA750_RDM -Ibuild/template \
 	        tests/$$top.sv rtl/ka750/*.v mister/*.sv \
-	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v "$(RDM_BOARD)"/rtl/ka750/uart*.v; \
+	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v; \
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
+	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAA_TAPE)" ]; then \
+	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa "+tape=$(abspath $(ECKAA_TAPE))"); \
+	    fi; \
 	done

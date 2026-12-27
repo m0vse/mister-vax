@@ -68,14 +68,18 @@ unchanged. DEC documents this transition in
 [ULTRIX console(4)](https://ftpmirror.your.org/pub/misc/bitsavers/pdf/dec/vax/ultrix-32/4.0_Jun90/AA-LY17B-TE_ULTRIX_4.0_Reference_Pages_Section_4_Special_Files_Jun90.pdf#page=20).
 
 The optional board build uses `KA750_RDM_DIR` pointing to the corrected
-apullin/xls_8085 sources, project 8251 models and the V26 museum ROM
+apullin/xls_8085 sources and the V26 museum ROM
 listed in `mister/rdm_inputs.py`. The local copies are verified by SHA-256.
 For the private board regression run `make rdm-test RDM_BOARD=build/...`
 with the directory produced by `mister/prepare.sh`. The test uses a real
 serial frame and PS/2 key events, and checks R0 across both transitions.
-The local console and tape port are wired. The current maintenance bus
-cannot run ECKAA DPM or MIC diagnostics. Remote modem
-operation is unavailable.
+The in-tree 8251 holds TxEMPTY low until the final character completes.
+The manual maintenance path implements WD, WBUS and WH. To exercise the
+real monitor with a local tape 1 image, add
+`ECKAA_TAPE=/absolute/path/to/BE-S029O-DE.TAP` to the make command.
+The test enters the RDM from Halt, runs `TE/C` and `DI TE:3 3`, and
+checks 24 WH byte reads. Public CI uses separate register and UART tests.
+The DCS microsequencer and remote modem are still missing.
 
 ## Display previews
 

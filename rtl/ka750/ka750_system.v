@@ -113,24 +113,31 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire rx_valid=serial_valid || key_valid;
     wire [7:0] rx_data=use_key ? key_data : serial_data;
     assign key_take=rx_take && use_key;
+    wire [31:0] wd;
+    wire wd_drive, master_halt;
     wire cpu_rx_valid,cpu_rx_take,cpu_tx,cpu_idle,rdm_active;
     wire [7:0] cpu_rx_data,rdm_tape_data;
     wire rdm_tape_send,rdm_tape_accept,rdm_break;
 `ifdef KA750_RDM
     ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),
+        .wbus(wbus),.wd(wd),.drive(wd_drive),.master_halt(master_halt),
         .locked(panel_locked),.console_poll(address==14'h964),
         .boot_device(boot_device),.panel_action(panel_action),.micro_address(address),
         .valid(rx_valid),.data(rx_data),.take(rx_take),.cpu_tx(cpu_tx),.cpu_idle(cpu_idle),
         .cpu_take(cpu_rx_take),.cpu_valid(cpu_rx_valid),.cpu_data(cpu_rx_data),
         .tx(tx),.active(rdm_active),.tape_in(port_rx_data),
-        .tape_valid(port_rx_valid && rdm_active),.tape_ready(port_tx_ready && rdm_active),
+        .tape_valid(port_rx_valid && rdm_active),.tape_ready(tape_tx_valid && tape_tx_ready && rdm_active),
         .tape_out(rdm_tape_data),.tape_send(rdm_tape_send),.tape_accept(rdm_tape_accept),
         .tape_break(rdm_break));
 `else
+    assign {wd,wd_drive,master_halt}=0;
     assign {rdm_active,rdm_tape_data,rdm_tape_send,rdm_tape_accept,rdm_break}=12'b0;
     assign {cpu_rx_valid,cpu_rx_data,rx_take,tx}={rx_valid,rx_data,cpu_rx_take,cpu_tx};
 `endif
-    assign port_tx_valid=rdm_active ? rdm_tape_send : cpu_tape_send;
+    // The 8251 already owns a holding register and a shift register.
+    // Keep the shift byte busy for its entire frame. Acknowledge it at
+    // the transport, and do not enqueue it again on the completion edge.
+    assign port_tx_valid=rdm_active ? rdm_tape_send && !tape_tx_valid : cpu_tape_send;
     assign port_tx_data=rdm_active ? rdm_tape_data : cpu_tape_data;
     assign port_rx_ready=rdm_active ? rdm_tape_accept : cpu_tape_accept;
     assign tape_break=rdm_active ? rdm_break : cpu_break;
@@ -176,12 +183,13 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             br5_request<={1'b1,9'o120}; deuna_vector<=1;
         end
     end
-    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .CLOCKS_PER_US(CLOCKS_PER_US),
+    ka750_engine #(.IMAGE(IMAGE), .BIT_CLOCKS(BIT_CLOCKS), .WITH_PCS(1), .WITH_MAINT(1), .CLOCKS_PER_US(CLOCKS_PER_US),
                    .WITH_FP_MULF(WITH_FP_ARITH), .WITH_FP_MULD(WITH_FP_ARITH),
                    .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
                    .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
+        .wd_drive(master_halt && wd_drive), .wd(wd),
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
-        .clk(clk), .reset(restarting), .advance(cpu_advance), .fp_absent(fp_absent), .external_enable(1'b0),
+        .clk(clk), .reset(restarting), .advance(cpu_advance && !master_halt), .fp_absent(fp_absent), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
         .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
         .rx_valid(cpu_rx_valid), .rx_data(cpu_rx_data), .rx_take(cpu_rx_take), .tx(cpu_tx), .tx_ready(cpu_idle),
