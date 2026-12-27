@@ -2,8 +2,10 @@
 
 ## Hardware verification
 
-- [ ] **DEC C installation.** Repeat `@SYS$TEST:DECC$IVP.COM` on the MiSTer with the CMPC5 fix in `b95dcff` and translation-buffer change in `01c91c4`. Check for repeated stalls at MOVAL and MOVL under varying memory timing.
-- [ ] **VUPS.** Repeat 4× after the translation-buffer change. On `b7aac94` with FP750 both disabled and enabled, the 1×, 2×, 3×, 4× and Max runs measured 0.6, 1.2, 1.8, 2.6 and 3.4 VUPS. Both 4× runs stalled. With FP750 disabled, the CPU recovered after a stall at PC 8044828E. With it enabled, switching to Max restored progress, so repeat 4× without changing speed.
+- [x] **DEC C installation verification.** On MiSTer build `b95dcff`, `@SYS$TEST:DECC$IVP.COM` passed after running `@SYS$STARTUP:CCXX$STARTUP.COM`.
+- [x] **CPU stress test.** Both DEC C builds of [CPUTEST](tests/CPUTEST/CPUTEST.C) passed all ten rounds on the MiSTer with `/NOOPTIMIZE` and `/OPTIMIZE`. The [build procedure](tests/CPUTEST/BUILD.COM) runs both variants.
+- [ ] **Translation-buffer retries.** Check for repeated MOVAL and MOVL stalls under varying memory timing after `01c91c4`.
+- [ ] **4× retest (deferred).** Repeat VUPS and CPUTEST at a fixed 4× after the translation-buffer change. On `b7aac94` with FP750 both disabled and enabled, the 1×, 2×, 3×, 4× and Max runs measured 0.6, 1.2, 1.8, 2.6 and 3.4 VUPS. Both 4× runs stalled. With FP750 disabled, the CPU recovered after a stall at PC 8044828E. With it enabled, switching to Max restored progress.
 - [ ] **Diagnostic tapes 1 and 2.** Verify the original monitor and WBUS test on the board, complete the diagnostic control store sequencer and clock controls, then run both full DI sequences. Record skips and the memory and FP750 settings. Keep archived-core results separate.
 - [ ] **FP750.** Complete the fraction register controls and verify accelerator detection and arithmetic with the original diagnostics, both installed and absent.
 
