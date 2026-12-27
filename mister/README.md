@@ -186,7 +186,21 @@ run through to `BOOT58>`.
 
 ### Optional initial L0008-YA contents
 
-The default build starts with patches disabled. To preload the writable
+The default build starts with patches disabled.
+
+For a cold boot, the board ROM generator reconstructs the MCESR branch
+at 0F59. The mixed CCS/PCS listing (CMT098 IANDE.MIC scan 926, line
+37694) prints a direct NEXT to 2B48. MP01390 PCS01 shows that disabling
+patch redirection still allows a direct NEXT to select that bank. With
+empty patch RAM, both the EVKAA high-address probe and the ECSAA probe
+above installed RAM loop on parity errors. Scan 929, lines 37829–37838,
+gives DEC's equivalent cache test at 2B6D and both original CCS exits.
+The board generator uses that test after verifying the surrounding
+words. This is a functional reconstruction pending an independent
+base PROM readback. Raw transcription and survey output remain unchanged.
+The normal PCS redirect from 0F7D still applies after loading CON03.
+
+To preload the writable
 patch store in a private build, set `KA750_PCS_TAPE` to the verified
 CON03.TAP path when running `mister/prepare.sh`. Include the five
 `pcs*.hex` files in the Quartus project directory. These contain DEC

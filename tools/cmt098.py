@@ -155,6 +155,30 @@ def check_console(rows):
             raise ValueError(f"Incorrect console Return path at {address:04X}")
 
 
+def recover_cache_branch(rows):
+    # IANDE.MIC scans 926 and 929. The mixed ROM/PCS listing prints
+    # WX.EQ.0 -> 2B48 at 0F59. That is a direct NEXT into patch RAM,
+    # even when PCS01 inhibits flag redirection. Reassemble the shared
+    # MCESR test from DEC's PCS.IE.CHECK.FOR.CACHE continuation (2B6D).
+    # This reconstructs behaviour, not a verified dump of the base PROM.
+    if 0xf59 not in rows:
+        return
+    page, word = rows[0xf59][0]
+    if page != 926 or word != 0x1809C920A3040470AB48:
+        if (word & 0x3fff) >= 0x1800:
+            raise ValueError("Unverified base ROM cache branch at 0F59")
+        return
+    for address, expected in ((0xf4b, 0x48690364030064700F59),
+                              (0xbfa, 0xC60003643F0004700ED0),
+                              (0xbfb, 0x9600CB70030268700BF7)):
+        if rows.get(address, [(0, None)])[0][1] != expected:
+            raise ValueError(f"Missing or incorrect cache check at {address:04X}")
+    # WX.NE.0 selects 0BFB for a bus error, otherwise 0BFA.
+    # Use DEC's complete 2B6D encoding including CLKX and parity.
+    branch = 0x5809C920A70404700BFA
+    rows[0xf59] = [(page, branch)]
+
+
 def recover(lines, survey, board=False):
     rows = defaultdict(list)
     for number, line in enumerate(lines, 1):
@@ -181,6 +205,7 @@ def recover(lines, survey, board=False):
         if len(entries) != 1:
             raise ValueError(f"duplicate address {address:04X}")
     if board:
+        recover_cache_branch(rows)
         check_console(rows)
         check_accs(rows)
         check_insert(rows)

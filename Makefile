@@ -167,6 +167,9 @@ endif
 	vvp build/ms750
 	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v rtl/ka750/ka750_control.v tests/pcs_tb.sv
 	vvp build/pcs
+	python3 tools/cmt098.py --board tests/cache_check.rows > build/cache_check.hex
+	iverilog -g2012 -s cache_check_tb -o build/cache_check rtl/ka750/*.v tests/cache_check_tb.sv
+	vvp build/cache_check +branch=$$(awk '/^@0F59 / {print $$2}' build/cache_check.hex)
 	iverilog -g2012 -s flags_tb -o build/flags rtl/ka750/*.v tests/flags_tb.sv
 	vvp build/flags
 	iverilog -g2012 -s tu58_tb -o build/tu58 rtl/ka750/ka750_tu58.v tests/tu58_tb.sv

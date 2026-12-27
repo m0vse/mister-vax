@@ -1,6 +1,7 @@
 import contextlib
 import io
 import unittest
+from pathlib import Path
 
 from tools.cmt098 import check_accs, check_queue_recovery, check_console, check_stack_probe, check_float_index, check_float_moves, check_insert, parse, recover
 
@@ -133,6 +134,33 @@ class ListingTest(unittest.TestCase):
         del rows[0x928]
         with self.assertRaisesRegex(ValueError, "0928"):
             check_console(rows)
+
+    def test_cold_cache_check(self):
+        listing = Path(__file__).with_name("cache_check.rows").read_text().splitlines()
+
+        def image(lines, board=True):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                recover(lines, False, board)
+            return {int(a[1:], 16): int(w, 16)
+                    for a, w in map(str.split, out.getvalue().splitlines())}
+
+        raw = image(listing, False)
+        rom = image(listing)
+        self.assertEqual(raw[0xf59] & 0x3fff, 0x2b48)
+        self.assertEqual([a for a in rom if rom[a] != raw[a]], [0xf59])
+        branch = rom[0xf59]
+        self.assertEqual(branch, 0x5809C920A70404700BFA)  # DEC 2B6D
+        self.assertEqual(branch >> 42 & 63, 0x29)  # WX.NE.0
+        for error in (0, 1):
+            dest = (branch & 0x3fff) | error
+            self.assertEqual(dest, 0xbfa + error)
+            self.assertEqual(rom[dest] & 0x3fff, (0xed0, 0xbf7)[error])
+        for i in (0, 2, 3):
+            with self.assertRaisesRegex(ValueError, "cache check"):
+                image(listing[:i] + listing[i+1:])
+        with self.assertRaisesRegex(ValueError, "Unverified"):
+            image([line.replace("926 U 0F59", "925 U 0F59") for line in listing])
 
     def test_reject_bad_input(self):
         good = "1 U 0000, 0800,0000,0000,0000,0000,0"
