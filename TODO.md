@@ -2,7 +2,8 @@
 
 ## Hardware verification
 
-- [ ] **DEC C installation.** Run the installer and IVP on the MiSTer with the translation-buffer change in `01c91c4`. Check for repeated stalls at MOVAL and MOVL under varying memory timing.
+- [ ] **DEC C installation.** Repeat `@SYS$TEST:DECC$IVP.COM` on the MiSTer with the CMPC5 fix in `b95dcff` and translation-buffer change in `01c91c4`. Check for repeated stalls at MOVAL and MOVL under varying memory timing.
+- [ ] **VUPS.** Repeat 4× after the translation-buffer change. On `b7aac94` with FP750 disabled, the 1×, 2×, 3×, 4× and Max runs measured 0.6, 1.2, 1.8, 2.6 and 3.4 VUPS. The 4× run recovered after a temporary stall at PC 8044828E.
 - [ ] **Diagnostic tapes 1 and 2.** Verify the original monitor and WBUS test on the board, complete the diagnostic control store sequencer and clock controls, then run both full DI sequences. Record skips and the memory and FP750 settings. Keep archived-core results separate.
 - [ ] **FP750.** Complete the fraction register controls and verify accelerator detection and arithmetic with the original diagnostics, both installed and absent.
 
