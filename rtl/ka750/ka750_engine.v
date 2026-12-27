@@ -57,6 +57,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] stream, rbus, mbus;
     wire available;
     reg mme, replace_group;
+    reg [15:0] replacement_phase;
     // CMT098 p.479, 0774 combines WRITE and IRD1. The old
     // instruction must complete its store before a missing opcode
     // can vector to MM.MIC. Use the plain IRD1 at 0722 (p.457)
@@ -1012,11 +1013,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             tbgdr <= 0;
             tbgpr <= 0;
             replace_group <= 0;
+            replacement_phase <= 16'h0001;
         end else begin
-            // EK-GA750-RM-001 ADK scan 36. REPLACE 0 is preset on
-            // INIT and toggles on CPU clocks, including non-fill cycles.
-            // We store its complement. TB CTL 3 selects forced steering.
-            if (advance) replace_group <= tbgdr[3] ? tbgdr[2] : !replace_group;
+            // EK-KA750-TD-002, TBGDR (scan 190): random unless forced.
+            // ADK (EK-GA750-RM-001 scan 36) uses a toggling flop.
+            // FPGA memory waits can phase-lock that flop to the same
+            // victim on every retry. Model random timing with a free-
+            // running Galois LFSR. Retain forced steering and hit priority.
+            replacement_phase <= (replacement_phase >> 1) ^
+                                 (16'hb400 & {16{replacement_phase[0]}});
+            if (advance) replace_group <= tbgdr[3] ? tbgdr[2] : replacement_phase[0];
             if (memscr_write && memscar == 0) mme <= wbus[24];
             if (memscr_write && memscar == 3) tbgdr <= wbus[27:24];
             if (check_translation) tbgpr <= tbgpr | group_faults;

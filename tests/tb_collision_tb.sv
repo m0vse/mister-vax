@@ -11,7 +11,12 @@ module tb_collision_tb;
     wire memory_request, memory_write, parity_error, unsupported, commit;
     reg [31:0] data;
     integer delay_count=0, latency=2, reads=0;
-    wire memory_ready=memory_request && delay_count==latency;
+    bit moval, mixed;
+    initial moval = $test$plusargs("moval");
+    initial mixed = $test$plusargs("mixed");
+    // Independently vary the response time of each physical region.
+    wire memory_ready=memory_request && delay_count==
+        (mixed ? 1+latency[memory_address[15:12]] : latency);
     ka750_engine #(.IMAGE("build/init.hex")) cpu(.fp_absent(1'b0),
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
@@ -39,8 +44,12 @@ module tb_collision_tb;
         'h1208: data='h98000021;
         'h4000: data='h90000030;
         'h4200: data='h90000040;
-        'h6004: data='hd0ffffff;
-        'h6008: data='h00005160;
+        // Two NOPs align the MOVAL @0(R0),R1 destination specifier
+        // with a new XB longword. READ.SAV.EXIT (04D2) needs both
+        // translations. Previously a fixed delay could repeat forever.
+        'h6004: data=moval ? 'h01ffffff : 'hd0ffffff;
+        'h6008: data=moval ? 'h00b0de01 : 'h00005160;
+        'h600c: data='h00000051;
         'h8000: data='h12345678;
         default: data='x;
     endcase
@@ -63,11 +72,11 @@ module tb_collision_tb;
         cpu.scratch[52]='h1000; cpu.scratch[53]='h83;
         cpu.scratch[14]='h200; cpu.scratch[12]=0;
         enter('h81e);tick();enter('h817);
-        for(n=0;n<700 && address!=='h310;n=n+1) tick();
-        if(address!=='h310 || pc!==12 || cpu.scratch[25]!=='h12345678 ||
+        for(n=0;n<4000 && address!=='h310;n=n+1) tick();
+        if(address!=='h310 || pc!==(moval ? 15 : 12) || cpu.scratch[25]!=='h12345678 ||
            reads!=1 || cpu.depth!==0)
             $fatal(1,"TB collision PC %h uPC %h R1 %h reads %d",pc,address,cpu.scratch[25],reads);
-        $display("PASS MOVL with colliding P0 and system translations, delay %0d",latency);
+        $display("PASS %s with colliding P0 and system translations, mixed=%b delay=%0d",moval ? "MOVAL" : "MOVL",mixed,latency);
         $finish;
     end
 endmodule
