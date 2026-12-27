@@ -54,12 +54,13 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         "O[2:1],Boot device,A,B,C,D;",
         "O[9:7],Key,Local,Secure,Off,Remote,Remote Secure;",
         "O[5:4],Power-on action,Halt,Boot,Restart then Halt,Restart then Boot;",
-        "O[6],Console columns,80,132;",
-        "O[15:13],CPU speed,Max,1x,2x,3x,4x;",
+        "P1,Machine settings;",
+        "P1O[6],Console columns,80,132;",
+        "P1O[15:13],CPU speed,Max,1x,2x,3x,4x;",
 `ifdef KA750_FP_ARITH
-        "O[16],FP750 on reset,Installed,Absent;",
+        "P1O[16],FP750 on reset,Installed,Absent;",
 `endif
-        "O[12:10],RAM on reset,2 MB,1 MB,4 MB,6 MB,8 MB,10 MB,12 MB,14 MB;",
+        "P1O[12:10],RAM on reset,2 MB,1 MB,4 MB,6 MB,8 MB,10 MB,12 MB,14 MB;",
         "R[0],CPU reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(5),.WIDE(0),.BLKSZ(2)) hps_io(

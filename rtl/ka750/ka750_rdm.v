@@ -1,0 +1,107 @@
+// KC750 local console. The RDM firmware owns its parser and its RAM.
+// External 8085, four 8251 channels and the museum ROM are board inputs.
+`ifdef KA750_RDM
+module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
+    input wire clk, reset, locked, console_poll,
+    input wire [1:0] boot_device, panel_action,
+    input wire [13:0] micro_address,
+    input wire valid, input wire [7:0] data, output wire take,
+    input wire cpu_tx, cpu_idle, cpu_take, output wire cpu_valid,
+    output wire [7:0] cpu_data, output wire tx,
+    output reg active,
+    input wire [7:0] tape_in, input wire tape_valid, tape_ready,
+    output wire [7:0] tape_out, output wire tape_send, tape_accept, tape_break
+);
+    wire [15:0] addr, sp_addr;
+    wire [7:0] dout, sp_lo, sp_hi, uart_rd;
+    wire rd, wr, push;
+    reg ready, odd;
+    reg [7:0] io_data, rom_q, even_q, odd_q;
+    reg [1:0] source;
+    reg [7:0] rom [0:8191];
+    reg [7:0] even_ram [0:7167], odd_ram [0:7167];
+    initial $readmemh("RDM.mem",rom);
+    wire ram = addr>=16'h8000 && addr<16'hb800;
+    wire stack = push && sp_addr>=16'h8000 && sp_addr<16'hb7ff;
+    wire [12:0] even_index = stack ? sp_addr[13:1]+{12'b0,sp_addr[0]} : addr[13:1];
+    wire [12:0] odd_index = stack ? sp_addr[13:1] : addr[13:1];
+    wire [7:0] din = source==0 ? rom_q : source==1 ? (odd ? odd_q : even_q) : io_data;
+    wire uart_sel = addr[15:3]==13'h1f01;
+    reg [7:0] dcs;
+    reg [2:0] control;
+    always @(posedge clk) begin
+        ready <= rd && !reset;
+        source <= addr<8192 ? 0 : ram ? 1 : 2;
+        rom_q <= rom[addr[12:0]];
+        even_q <= even_ram[even_index];
+        odd_q <= odd_ram[odd_index];
+        odd <= addr[0];
+        if(stack || (ram && wr && !addr[0]))
+            even_ram[even_index] <= stack ? (sp_addr[0] ? sp_hi : sp_lo) : dout;
+        if(stack || (ram && wr && addr[0]))
+            odd_ram[odd_index] <= stack ? (sp_addr[0] ? sp_lo : sp_hi) : dout;
+        if(reset) begin control<=0; dcs<=0; end
+        else if(wr) begin
+            if(addr==16'hf81e) control<=dout[2:0];
+            if(addr==16'hf802) dcs<=dout;
+        end
+        case(addr)
+            16'hf806: io_data<=8'h02; // idle maintenance bus
+            16'hf820: io_data<={4'b1100,panel_action,boot_device};
+            16'hf821: io_data<={locked,4'b1111,control};
+            16'hf822: io_data<=micro_address[7:0];
+            16'hf823: io_data<={2'b0,micro_address[13:8]};
+            16'hf827: io_data<={dcs[5],dcs[6],6'b0};
+            default: io_data<=uart_sel ? uart_rd : 0;
+        endcase
+    end
+
+    wire [3:0] enabled, sending, tx_irq, rx_irq;
+    wire [3:0] irq=tx_irq|rx_irq;
+    wire [31:0] bytes, commands;
+    i8085_cpu processor(.clk(clk),.reset_n(!reset),.bus_addr(addr),.bus_rd(rd),
+        .bus_wr(wr),.bus_data_out(dout),.bus_data_in(din),.bus_ready(ready),
+        .stack_wr(push),.stack_wr_addr(sp_addr),.stack_wr_data_lo(sp_lo),
+        .stack_wr_data_hi(sp_hi),.io_data_in(8'b0),.sid(1'b0),
+        .int_req(irq[0] || irq[1] || irq[3]),.int_is_trap(1'b0),
+        .int_vector(irq[0] ? 16'h10 : irq[1] ? 16'h18 : 16'h08),
+        .rst55_level(1'b0),.rst65_level(tx_irq[2]),.rst75_level(rx_irq[2]));
+
+    // CN.GET.CHAR polls RXCS at 0964. Never intercept a guest read.
+    // The ROM sends CR to its CPU UART on power up and again on RET.
+    reg initialized, returning;
+    wire enter = console_poll && !locked && valid && data==4;
+    wire local_ready, local_tx;
+    wire local_rx = active && !returning && valid && enabled[1] && !rx_irq[1] && initialized;
+    always @(posedge clk) begin
+        if(reset) begin initialized<=0; active<=0; returning<=0; end
+        else begin
+            if(enter) active<=1;
+            if(sending[0] && bytes[7:0]==13) begin
+                initialized<=1;
+                if(initialized && active) returning<=1;
+            end
+            if(returning && cpu_take) begin active<=0; returning<=0; end
+        end
+    end
+    assign cpu_valid = active ? returning && local_ready && !sending[1] : valid && !enter;
+    assign cpu_data = active ? 8'd13 : data;
+    assign take = active ? local_rx : cpu_take;
+    assign tx = active && cpu_idle ? local_tx : cpu_tx;
+    assign tape_send = sending[2];
+    assign tape_out = bytes[23:16];
+    assign tape_break = commands[19];
+    assign tape_accept = enabled[2] && !rx_irq[2];
+    ka750_rdm_uart_bank ports(.clk(clk),.reset(reset),.select(uart_sel),.rd(rd),.wr(wr),
+        .address(addr[2:0]),.data_in(dout),.data_out(uart_rd),.cts(4'h7),.dsr(4'h7),
+        .rx_valid({1'b0,tape_valid && tape_accept,local_rx,1'b0}),
+        .rx_data({8'b0,tape_in,data,8'b0}),.rx_parity_error(4'b0),.rx_framing_error(4'b0),
+        .rx_break(4'b0),.rx_enabled(enabled),.tx_valid(sending),.tx_data(bytes),
+        .tx_ready({1'b1,tape_ready,local_ready && (!active || cpu_idle),1'b1}),
+        .tx_irq(tx_irq),.rx_irq(rx_irq),.commands(commands));
+    ka750_console #(.BIT_CLOCKS(BIT_CLOCKS)) serial(.clk(clk),.reset(reset),.crar(2'b0),
+        .read_enable(1'b0),.write_enable(active && cpu_idle && sending[1] && local_ready),
+        .write_data({8'b0,bytes[15:8],16'b0}),.rx_valid(1'b0),.rx_data(8'b0),
+        .tx(local_tx),.tx_ready(local_ready));
+endmodule
+`endif

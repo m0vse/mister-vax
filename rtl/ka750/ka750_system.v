@@ -92,11 +92,13 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(link_reset || tape_break), .in_data(tape_rx_data),
         .in_valid(tape_rx_valid), .in_ready(tape_rx_ready),
         .out_data(port_rx_data), .out_valid(port_rx_valid), .out_ready(port_rx_ready));
+    wire cpu_tape_send,cpu_tape_ready,cpu_tape_valid,cpu_break,cpu_tape_accept;
+    wire [7:0] cpu_tape_data;
     ka750_tu58 tape(.clk(clk), .reset(reset), .io_init(io_init), .trar(trar),
         .read_reg(tu58_read), .write_reg(tu58_write), .wbus(wbus), .read_data(tu58_data),
-        .irq(tape_irq), .rx_data(port_rx_data), .rx_valid(port_rx_valid),
-        .rx_ready(port_rx_ready), .tx_data(port_tx_data), .tx_valid(port_tx_valid),
-        .tx_ready(port_tx_ready), .start_break(tape_break));
+        .irq(tape_irq), .rx_data(port_rx_data), .rx_valid(cpu_tape_valid),
+        .rx_ready(cpu_tape_accept), .tx_data(cpu_tape_data), .tx_valid(cpu_tape_send),
+        .tx_ready(cpu_tape_ready), .start_break(cpu_break));
     wire restarting = reset || cpu_reset;
     // Keep the selected character stable until the CPU takes it. Serial
     // wins simultaneous arrivals. The other input stays queued.
@@ -111,6 +113,29 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire rx_valid=serial_valid || key_valid;
     wire [7:0] rx_data=use_key ? key_data : serial_data;
     assign key_take=rx_take && use_key;
+    wire cpu_rx_valid,cpu_rx_take,cpu_tx,cpu_idle,rdm_active;
+    wire [7:0] cpu_rx_data,rdm_tape_data;
+    wire rdm_tape_send,rdm_tape_accept,rdm_break;
+`ifdef KA750_RDM
+    ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),
+        .locked(panel_locked),.console_poll(address==14'h964),
+        .boot_device(boot_device),.panel_action(panel_action),.micro_address(address),
+        .valid(rx_valid),.data(rx_data),.take(rx_take),.cpu_tx(cpu_tx),.cpu_idle(cpu_idle),
+        .cpu_take(cpu_rx_take),.cpu_valid(cpu_rx_valid),.cpu_data(cpu_rx_data),
+        .tx(tx),.active(rdm_active),.tape_in(port_rx_data),
+        .tape_valid(port_rx_valid && rdm_active),.tape_ready(port_tx_ready && rdm_active),
+        .tape_out(rdm_tape_data),.tape_send(rdm_tape_send),.tape_accept(rdm_tape_accept),
+        .tape_break(rdm_break));
+`else
+    assign {rdm_active,rdm_tape_data,rdm_tape_send,rdm_tape_accept,rdm_break}=12'b0;
+    assign {cpu_rx_valid,cpu_rx_data,rx_take,tx}={rx_valid,rx_data,cpu_rx_take,cpu_tx};
+`endif
+    assign port_tx_valid=rdm_active ? rdm_tape_send : cpu_tape_send;
+    assign port_tx_data=rdm_active ? rdm_tape_data : cpu_tape_data;
+    assign port_rx_ready=rdm_active ? rdm_tape_accept : cpu_tape_accept;
+    assign tape_break=rdm_active ? rdm_break : cpu_break;
+    assign cpu_tape_ready=port_tx_ready && !rdm_active;
+    assign cpu_tape_valid=port_rx_valid && !rdm_active;
     wire [31:0] va, memory_address, memory_write_data, memory_read_data;
     wire [3:0] memory_lanes, caer;
     wire memory_read_lock, memory_write_unlock;
@@ -159,7 +184,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(restarting), .advance(cpu_advance), .fp_absent(fp_absent), .external_enable(1'b0),
         .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
         .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
-        .rx_valid(rx_valid), .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(),
+        .rx_valid(cpu_rx_valid), .rx_data(cpu_rx_data), .rx_take(cpu_rx_take), .tx(cpu_tx), .tx_ready(cpu_idle),
         .br5_vector(br5_request), .br5_grant(br5_grant),
         .memscr(memscr), .memscar(memscar), .memscr_write(memscr_write),
         .tu58_data(tu58_data), .trar(trar), .tu58_write(tu58_write), .tu58_read(tu58_read),

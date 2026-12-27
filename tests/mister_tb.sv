@@ -352,7 +352,7 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>(autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>($test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -383,7 +383,8 @@ module mister_tb;
             if(autogen) phase_message<={phase_message[335:0],dut.terminal.raw};
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if(stress_test) begin
+            if($test$plusargs("rdm")) $write("%c",dut.terminal.raw);
+            else if(stress_test) begin
                 if(n<$bits(PROMPT)/8 && dut.terminal.raw!==PROMPT[8*($bits(PROMPT)/8-1-n)+:8])
                     $fatal(1,"stress startup byte %d",n);
             end else if(net_test) begin
@@ -963,6 +964,35 @@ module mister_tb;
            dut.machine.disk.protection!==2) $fatal(1,"wrong drive selection");
         if(dut.terminal.paper[528]!==62 || dut.terminal.paper[529]!==62 ||
            dut.terminal.paper[530]!==62) $fatal(1,"missing video prompt");
+`ifdef KA750_RDM
+        if($test$plusargs("rdm")) begin
+            command("D/G 0 12345678",5);
+            for(integer attempt=0; attempt<2; attempt++) begin
+                if(attempt==0) begin
+                    rx=0; repeat(174*3) @(negedge clk);
+                    rx=1; repeat(174) @(negedge clk);
+                    rx=0; repeat(174*5) @(negedge clk);
+                    rx=1;
+                end else begin
+                    dut.hps_io.key_event={~dut.hps_io.key_event[10],1'b1,9'h014};
+                    repeat(4) @(negedge clk);
+                    local_key(9'h023);
+                    dut.hps_io.key_event={~dut.hps_io.key_event[10],1'b0,9'h014};
+                end
+                wait(recent[39:0]=="RDM> ");
+                command("SH/V",1);
+                wait(recent[39:0]=="RDM> ");
+                if(recent[159:0]!={"2/1/81 V=26",CRLF,CRLF,"RDM> "}) $fatal(1,"RDM version");
+                command("RET",1);
+                wait(recent[23:0]==">>>");
+                command("E/G 0",1);
+                wait(recent[23:0]==">>>");
+                if(recent[103:0]!={"12345678",CRLF,">>>"}) $fatal(1,"lost R0");
+            end
+            $display("PASS serial and keyboard Ctrl-D, firmware SH/V, RET and preserved R0");
+            $finish;
+        end
+`endif
         dut.hps_io.img_size=0;dut.hps_io.img_mounted=1;
         @(negedge clk);
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||

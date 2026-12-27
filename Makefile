@@ -321,3 +321,16 @@ tap-test:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DKA750_TAP_TEST mister/ka750-tap.c -o build/board-test/testtap
 	sudo -n unshare --net python3 -I tests/deuna_tap.py build/board-test/testtap --macvlan
 	cd build/board-test && python3 -I ../../tests/deuna_exchange.py ./run-fp sudo -n unshare --net python3 -I ../../tests/deuna_tap.py ./testtap --stdio
+
+# Private KC750 regression, using only the inputs from a prepared board.
+.PHONY: rdm-test
+rdm-test:
+	test -f "$(RDM_BOARD)/RDM.mem"
+	@set -e; obj=$$(mktemp -d /tmp/ka750-rdm.XXXXXXXX); \
+	for top in rdm_console_tb mister_tb; do \
+	    verilator --binary --timing -j 4 --top-module $$top --Mdir "$$obj" \
+	        -Wno-PINMISSING -Wno-WIDTH -DKA750_RDM -Ibuild/template \
+	        tests/$$top.sv rtl/ka750/*.v mister/*.sv \
+	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v "$(RDM_BOARD)"/rtl/ka750/uart*.v; \
+	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
+	done

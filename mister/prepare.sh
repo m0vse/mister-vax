@@ -13,6 +13,9 @@ tar xf "$out/template.tar" -C "$out"
 mv "$out/Template.qsf" "$out/VAX750.qsf"
 echo 'PROJECT_REVISION = "VAX750"' >"$out/VAX750.qpf"
 cp -R rtl/ka750 "$out/rtl/"
+if [ -n "${KA750_RDM_DIR:-}" ]; then
+    python3 -I mister/rdm_inputs.py "$KA750_RDM_DIR" "$out"
+fi
 cp mister/clocks.v "$out/rtl/pll.v"
 cp mister/*.sv "$out/"
 python3 mister/font.py "$out/glyph.hex"

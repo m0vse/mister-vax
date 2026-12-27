@@ -35,7 +35,7 @@ def launch(*options):
 
 # Use the exact menu titles and values that Main matches in CONF_STR.
 menu = {title: values.split(",") for title, values in re.findall(
-    r'"O\[[^\]]+\],([^,]+),([^;]+);"', Path("mister/VAX750.sv").read_text())}
+    r'"(?:P1)?O\[[^\]]+\],([^,]+),([^;]+);"', Path("mister/VAX750.sv").read_text())}
 plain = launch()
 assert plain.findtext("rbf") == "_Computer/VAX750", "match the Zaparoo core name"
 assert not plain.findall("option") and plain.find("reset") is None

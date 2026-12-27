@@ -10,7 +10,7 @@ The keyboard sends US ASCII with both Shift and Control keys, Caps Lock,
 Tab, Escape, Return, numeric keypad and DEC rubout (Backspace/Delete).
 DEC software supplies echo. Menu keystrokes are suppressed. Arrow keys
 and function keys do not send escape sequences on the paper console.
-The front panel stays above 25 lines of paper. F12 → Console columns
+The front panel stays above 25 lines of paper. F12 → Machine settings → Console columns
 selects 80 (default) or 132. Both show full lines at the same 21-pixel
 glyph height, with 12- or 7-pixel character spacing. Both use the same
 5×7 ASCII artwork. Switching pitch preserves the paper, hiding columns
@@ -18,7 +18,7 @@ glyph height, with 12- or 7-pixel character spacing. Both use the same
 host terminal width separately when needed. Both pitches retain the tractor
 feed holes, dashed margins and top and bottom tear lines.
 
-**F12 → CPU speed** changes speed while VMS runs. Choose 1x, 2x,
+**F12 → Machine settings → CPU speed** changes speed while VMS runs. Choose 1x, 2x,
 3x, 4x or Max (default). Only the CPU and FP750 change speed.
 The interval timer, time-of-day clock, UART, memory and other devices
 continue at their normal rates.
@@ -31,7 +31,7 @@ Interpolation gives 33, 65, 108 and 160 enables for targets of
 0.65, 1.30, 1.95 and 2.60. Max enables every cycle. These are
 estimates. Memory waits and the instruction mix affect the result.
 
-**F12 → FP750 on reset** selects Installed (default) or Absent in
+**F12 → Machine settings → FP750 on reset** selects Installed (default) or Absent in
 accelerator builds. Shut down VMS before resetting. The setting takes
 effect on CPU reset or core startup. Absent selects the base processor
 floating-point paths and makes MFPR ACCS return zero. The accelerator
@@ -57,7 +57,26 @@ RUN shows
 instruction dispatch. ERROR shows missing control store, parity or
 unsupported execution. The red TU58 lamp follows transport activity.
 The slot shows a generic TU58 label because the image interface supplies
-mount state and size without a filename. RDM remains absent.
+mount state and size without a filename.
+
+### Local RDM console
+
+On RDM builds, select Local and Halt. At `>>>`, type Ctrl-D using
+the keyboard or SSH. At `RDM>`, `SH/V` shows the original ROM revision
+and `RET` returns to the same console session. No cartridge is needed.
+The secure positions inhibit entry. Normal VMS input passes through
+unchanged. DEC documents this transition in
+[ULTRIX console(4)](https://ftpmirror.your.org/pub/misc/bitsavers/pdf/dec/vax/ultrix-32/4.0_Jun90/AA-LY17B-TE_ULTRIX_4.0_Reference_Pages_Section_4_Special_Files_Jun90.pdf#page=20).
+
+The optional board build uses `KA750_RDM_DIR` pointing to the corrected
+apullin/xls_8085 sources, project 8251 models and the V26 museum ROM
+listed in `mister/rdm_inputs.py`. The local copies are verified by SHA-256.
+For the private board regression run `make rdm-test RDM_BOARD=build/...`
+with the directory produced by `mister/prepare.sh`. The test uses a real
+serial frame and PS/2 key events, and checks R0 across both transitions.
+The local console and tape port are wired. The maintenance bus is incomplete,
+so use the separate reference build for ECKAA diagnostics. Remote modem
+operation is unavailable.
 
 ## Display previews
 
