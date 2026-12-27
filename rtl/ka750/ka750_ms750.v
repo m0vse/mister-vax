@@ -115,9 +115,11 @@ module ka750_ms750_ecc(
     assign double_error = |syndrome && !single_error;
     // Every data column has odd weight. The seven unit columns
     // represent check-bit errors and leave the data unchanged.
-    for(genvar i=0;i<32;i=i+1) begin: column
+    genvar i;
+    generate for(i=0;i<32;i=i+1) begin: column
         localparam [5:0] position = {i>=8, i<8 || i>=16, i<16 || i>=24, i[2:0]};
         localparam [6:0] code = {~^position,position};
         assign corrected[i] = data[i] ^ (syndrome==code);
     end
+    endgenerate
 endmodule
