@@ -1884,3 +1884,14 @@ With mask 0106 it checks a second write probe at SP minus 12, followed
 by the three stores in descending register order. This isolates the
 retry logic. Full mapped fault handling and word-sized memory sources
 for PUSHR still need coverage.
+
+### EVKAA register field faults
+
+On tape 7 (BE-S200I-DE), EVKAA V7.2 exercises INSV R3,R4,R5,R6 at
+5BD0. A position above 31 with a nonzero size must leave R6 intact.
+CMT098 VFIELD.MIC pp.446–449 rotates R6 right at 0285 and reverses
+that rotation via RL.RR.P at 0268 or 0269 before IE.OPER.FAULT. Include
+both entries when preparing a board image. On p.437 check 026C and 026D
+against the symbolic PL and SL sources (ROT 2C and 2E). Reading B as 8
+in those rows preserves parity but selects different rotate operations.
+The regression checks the register pair and flags at fault entry.

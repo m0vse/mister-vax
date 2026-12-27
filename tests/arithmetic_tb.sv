@@ -1572,6 +1572,26 @@ module arithmetic_tb;
                 $fatal(1,"INSV %h PC %h data %h R3 %h",spec,pc,{ram[6],ram[5]},cpu.scratch[27]);
         end
     endtask
+    // EVKAA V7.2 at 5BD0. OS.VADD flags an out-of-range register
+    // position after rotating the destination. Undo it before the fault.
+    task invalid_register_field(input [31:0] pos, input [7:0] width);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]='h555453f0; ram[2]='h51dc56;
+            cpu.scratch[27]='haaaaaaaa; cpu.scratch[28]=pos; cpu.scratch[29]=width;
+            cpu.scratch[30]='hfe123456; cpu.scratch[31]='h01234567;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=4'hb;
+            for(n=0;n<100 && address!=='hff8;n=n+1) begin
+                if(parity_error || unsupported || !cpu.present)
+                    $fatal(1,"missing register INSV step %h",address);
+                tick();
+            end
+            if(address!=='hff8 || loads || stores || cpu.nzvc!==4'hb ||
+               {cpu.scratch[31],cpu.scratch[30]}!==64'h01234567_fe123456)
+                $fatal(1,"INSV failed to restore register pos=%h width=%d at %h",pos,width,address);
+        end
+    endtask
     task insert_bits(input [7:0] pos,size, input bit reg_dest=0);
         integer n,refs;
         reg [63:0] mask,expected;
@@ -3365,6 +3385,8 @@ module arithmetic_tb;
             insert_bits(i,1,1); insert_bits(i,7,1); insert_bits(i,32-i,1); insert_bits(i,32,1);
             insert_bits(i,1); insert_bits(i,7); insert_bits(i,32-i); insert_bits(i,32);
         end
+        invalid_register_field(32,32); invalid_register_field(33,32);
+        invalid_register_field(63,1); invalid_register_field(-1,2);
         sysgen_insert(0); sysgen_insert(1); indexed_insert();
         $display("PASS INSV indexed source, register and memory fields, including crossing writes and preserved flags");
         move_quad(1,8,64'h45678901_abcdef00);

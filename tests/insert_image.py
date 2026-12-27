@@ -20,6 +20,9 @@ def insert_program(u):
         # Register base. OS.VADD tests position and returns at +4.
         0x130: u(4, 6, msrc=18, rot=9, alp=0x118, size=2, data=11, but=1),
         0x285: rotate(0x268, 0, 51, 6, but=54),
+        # INSV restores GPR.R for positions above 31 before IE.OPER.FAULT.
+        0x268: rotate(0xff8, 0, 51, 34, size=3),
+        0x269: rotate(0xff8, 0, 51, 34, size=3),
         0x26a: u(0x27a, spw=3, msrc=5, rot=7, data=51<<3, alp=0x370, but=19),
         0x26b: rotate(0x38f, 5, 51, 35, misc=8),
         0x38f: rotate(0x395, 5, 5, 33),

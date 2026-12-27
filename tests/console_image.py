@@ -1336,7 +1336,7 @@ def start_program(u):
         0xf0: u(0x17e4, msrc=3, spw=3, rot=22, alp=0x3f0, data=16),
         0x17e4: u(0x267, msrc=3, spw=3, alp=0x20, data=16),
         0x267: u(0x26c, msrc=3, rot=39, alp=0x24, size=3, data=(54<<3)|1, but=40),
-        **{0x26c+i: u(0, 0x2e, bus=26, msrc=1, spw=2, rot=32+2*i,
+        **{0x26c+i: u(0, 0x2e, bus=26, msrc=1, spw=2, rot=0x2c+2*i,
                        alp=0x110, size=3, data=49<<3, but=4) for i in range(2)},
         # VFIELD.MIC pp.440,443–445. Signed extraction through PL.
         0x22f: u(0x17e8, msrc=18, rot=0x2d, alp=0x166, size=3, data=0x1b0, but=0x37, push=1),

@@ -100,6 +100,16 @@ def check_float_index(rows):
 def check_insert(rows):
     # VFIELD.MIC pp.446–447. A partial listing may have only the
     # common sizes. Don't install a board store with holes in this path.
+    # VF.FFSFOUND p.437 uses PL/SL. OCR 8 for B preserves both parities
+    # but selects RL.RM.PS or RL.RR.P instead of the latch.
+    for address, rotate in ((0x26c, 0x2c), (0x26d, 0x2e)):
+        if address in rows and rows[address][0][1] >> 58 & 63 != rotate:
+            raise ValueError(f"Incorrect FFS/FFC latch at {address:04X}")
+    # VF.INSV.REG p.449 restores the rotated GPR on either fault path.
+    if 0x285 in rows:
+        for address in (0x268, 0x269):
+            if address not in rows or rows[address][0][1] != 0x88408B7003CC04700FF8:
+                raise ValueError(f"Missing or incorrect INSV rollback at {address:04X}")
     if 0x281 not in rows:
         return
     for address, target in ((0x281, 0x298), (0x299, 0x130), (0x29b, 0xff8),

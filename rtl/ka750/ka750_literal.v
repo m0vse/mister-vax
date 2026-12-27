@@ -103,9 +103,11 @@ module ka750_literal(
             6'h17: shifter = rbus << word[41:40]; // ASL.SIZ
             6'h1c: shifter = 32'd1 << word[41:40];
             6'h1d: shifter = $signed(mbus) >>> 3;
-            6'h20: shifter = word[57:48]==10'h110 ? {27'b0,position} : field_pair[end_index +: 32];
+            6'h20: shifter = field_pair[end_index +: 32];
             6'h2e: shifter = {26'b0,field_length};
-            6'h22: shifter = {26'b0,field_length};
+            // DEFIN.MIC RL.RR.P. INSV undoes the speculative register
+            // rotation before raising a reserved operand fault (p.449).
+            6'h22: shifter = rr[left_index +: 32];
             6'h23: shifter = field_pair[left_index +: 32];
             // VFIELD.MIC pp.443–445. Rotate the field sign bit
             // into bit 31 before the arithmetic shift by -size.

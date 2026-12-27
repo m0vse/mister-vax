@@ -81,6 +81,15 @@ class ListingTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"{entry:04X}"):
                     check_float_moves(rows | {entry: [(0, word ^ (1 << bit))]})
 
+    def test_field_rollback_and_latches(self):
+        restore = 0x88408B7003CC04700FF8
+        rows = {0x285: [(446, 0x268)], 0x268: [(449, restore)], 0x269: [(449, restore)],
+                0x26c: [(437, 0x2c << 58)], 0x26d: [(437, 0x2e << 58)]}
+        check_insert(rows)
+        for address in (0x268, 0x269, 0x26c, 0x26d):
+            with self.assertRaisesRegex(ValueError, f"{address:04X}"):
+                check_insert(rows | {address: [(0, rows[address][0][1] ^ (3 << 60))]})
+
     def test_insert_dispatch(self):
         rows = {0x281: [(0, 0x298)], 0x299: [(0, 0x130)], 0x29b: [(0, 0xff8)],
                 0x29c: [(0, 0x3f9)], 0x29d: [(0, 0x3f9)]}
