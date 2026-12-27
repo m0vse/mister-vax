@@ -2,7 +2,7 @@
 // and FPA_WB separately or together, then one or two FPA reads.
 // Use decoded arithmetic controls until the E15..24 ROMs are recovered.
 module ka750_fp_arithmetic(
-    input wire clk, reset, advance, commit, precision_d, high_half, add_sub, subtract, divide, compare, convert, from_int, to_int,
+    input wire clk, reset, advance, commit, emod_f, precision_d, high_half, add_sub, subtract, divide, compare, convert, from_int, to_int,
     output wire int_overflow,
     input wire [1:0] int_size,
     input wire [3:0] order,
@@ -29,7 +29,18 @@ module ka750_fp_arithmetic(
             launch<=0;
             if(commit && (order==1 || order==2 || order==3))
                 literal_next<=order==2;
-            if(precision_d && commit && literal_next && (order==1 || order==2 || order==3)) begin
+            // FLOAT.MIC pp.405-406. Multiplier, extension byte,
+            // multiplicand on MBUS, then integer and fraction on WBUS.
+            if(emod_f && commit && order==1) begin
+                case(received)
+                    0: first<=mbus;
+                    1: first_hi<=mbus;
+                    2: second<=mbus;
+                    default: ;
+                endcase
+                launch<=received==2;
+                received<=received+1'b1;
+            end else if(precision_d && commit && literal_next && (order==1 || order==2 || order==3)) begin
                 if(received==0) begin
                     first<=short_value;
                     first_hi<=0;
@@ -90,7 +101,8 @@ module ka750_fp_arithmetic(
 
     // Each longword is two PDP-11 words, low word first.
     wire [63:0] nsbus={1'b1,first[6:0],first[31:16],
-                       precision_d ? {first_hi[15:0],first_hi[31:16]} : 32'b0,8'b0};
+                       precision_d ? {first_hi[15:0],first_hi[31:16]} :
+                       emod_f ? {first_hi[7:0],24'b0} : 32'b0,8'b0};
     wire [63:0] csbus={1'b1,second[6:0],second[31:16],
                        precision_d ? {second_hi[15:0],second_hi[31:16]} : 32'b0,8'b0};
     wire [63:0] fpbus, ppr, big, small_frac;
@@ -101,6 +113,7 @@ module ka750_fp_arithmetic(
     wire signed [9:0] add_exp,div_exp;
     wire [56:0] add_norm,div_norm,remainder;
     wire [31:0] integer_result;
+    wire cvt_overflow;
     wire mul_start=launch && !to_int && !add_sub && !divide;
     ka750_fp_divide divider(.clk(clk),.reset(reset),.advance(advance),.start(launch && divide),
         .precision_d(precision_d),.first(first[15:7]),.second(second[15:7]),
@@ -113,7 +126,7 @@ module ka750_fp_arithmetic(
     ka750_fp_product partials(.clk(clk),.fp_clk_l_rise(advance),.ldppr(busy),.ppoen(busy),
         .nsbus(nsbus[63:8]),.mier(mier),.ppr(ppr),.bbus_oe());
     ka750_fp_add adder(.clk(clk),.reset(reset),.advance(advance),.start(launch && (add_sub || to_int)),
-        .to_int(to_int),.int_size(int_size),.int_overflow(int_overflow),.integer_result(integer_result),
+        .to_int(to_int),.int_size(int_size),.int_overflow(cvt_overflow),.integer_result(integer_result),
         .from_int(from_int),.integer_data(first),.subtract(subtract),.first(first[15:7]),.second(second[15:7]),
         .nsbus(nsbus),.csbus(csbus),.fpbus(fpbus),.fs(fs),.fov(fov),
         .big(big),.small_frac(small_frac),.difference(difference),.sticky(sticky),
@@ -133,11 +146,50 @@ module ka750_fp_arithmetic(
                               10'sd129+$signed({9'b0,product[111]});
     assign reserved=!from_int && ((first[15] && ea==0) || (!convert && !to_int && second[15] && eb==0));
     assign divzero=divide && ea==0 && !reserved;
-    assign valid=convert ? converted : divide ? div_valid : (add_sub || to_int) ? add_valid : mul_valid;
+    // FPA09-13 supply the full 32 by 24 bit product including the
+    // extension. Shift out the integer bits before normalizing the
+    // remainder. Keep the low 32 bits even on integer overflow.
+    reg splitting, split_done, fraction_read, lost_integer;
+    reg [55:0] remainder_f;
+    reg [31:0] whole;
+    reg signed [9:0] shift_f;
+    wire sign_f=first[15]^second[15];
+    wire [7:0] exp_f=shift_f[7:0]+8'd128;
+    wire [31:0] fraction_f=(!(|remainder_f) || shift_f<=-128) ? 0 :
+                           {remainder_f[47:32],sign_f,exp_f,remainder_f[54:48]};
+    always @(posedge clk) begin
+        if(reset || !emod_f) begin
+            splitting<=0;
+            split_done<=0;
+            fraction_read<=0;
+        end else if(advance) begin
+            if(mul_valid && !splitting && !split_done) begin
+                splitting<=1;
+                whole<=0;
+                lost_integer<=0;
+                remainder_f<=ea==0 || eb==0 ? 0 : product[111:56];
+                shift_f<=$signed({2'b0,ea})+$signed({2'b0,eb})-10'sd256;
+            end else if(splitting) begin
+                if(shift_f>0 || (|remainder_f && !remainder_f[55])) begin
+                    if(shift_f>0) begin
+                        lost_integer<=lost_integer || whole[31];
+                        whole<={whole[30:0],remainder_f[55]};
+                    end
+                    remainder_f<={remainder_f[54:0],1'b0};
+                    shift_f<=shift_f-1'b1;
+                end else begin
+                    splitting<=0;
+                    split_done<=1;
+                end
+            end else if(commit && order==4 && split_done) fraction_read<=1;
+        end
+    end
+    assign int_overflow=emod_f ? lost_integer || (whole[31] && (!sign_f || |whole[30:0])) : cvt_overflow;
+    assign valid=emod_f ? split_done : convert ? converted : divide ? div_valid : (add_sub || to_int) ? add_valid : mul_valid;
     wire [63:0] packed_words;
     wire pack_overflow, pack_underflow;
-    assign overflow=!to_int && pack_overflow;
-    assign underflow=!to_int && pack_underflow;
+    assign overflow=!emod_f && !to_int && pack_overflow;
+    assign underflow=emod_f ? |remainder_f && shift_f<=-128 : !to_int && pack_underflow;
     ka750_fp_round packer(.norm(convert ? nsbus[63:7] : divide ? div_norm : add_sub ? add_norm : mul_norm),
         .base_exp(convert ? $signed({2'b0,ea}) : divide ? div_exp : add_sub ? add_exp : mul_exp),
         .negative(convert ? first[15] : add_sub ? add_negative : first[15]^second[15]),
@@ -149,7 +201,8 @@ module ka750_fp_arithmetic(
     // still order the operands without arithmetic traps.
     assign compare_zero=add_zero;
     wire [3:0] convert_cc={packed_words[15],~|packed_words[14:7],2'b00};
-    assign result=to_int ? integer_result : compare ? {16'b0,!add_negative && !add_zero,15'b0} :
+    assign result=emod_f ? (fraction_read ? fraction_f : sign_f ? -whole : whole) :
+                  to_int ? integer_result : compare ? {16'b0,!add_negative && !add_zero,15'b0} :
                   convert && order==5 ? {28'b0,convert_cc} :
                   high_half ? packed_words[63:32] : packed_words[31:0];
 endmodule

@@ -6,7 +6,7 @@ module fp_muldiv_tb;
     reg [31:0] mbus,wbus;
     wire valid,reserved,divzero,overflow,underflow;
     wire [31:0] result;
-    ka750_fp_arithmetic dut(.add_sub(1'b0),.subtract(1'b0),.to_int(1'b0),
+    ka750_fp_arithmetic dut(.emod_f(1'b0),.add_sub(1'b0),.subtract(1'b0),.to_int(1'b0),
         .int_overflow(),.from_int(1'b0),.int_size(2'b0),.convert(1'b0),
         .compare(1'b0),.compare_zero(),.*);
 

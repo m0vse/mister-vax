@@ -6,7 +6,7 @@ module dcs_path_tb;
     wire [31:0] wbus;
     reg absent=1,corrected=0,peer=0,unlock=0,nxm=0,ready=0,rdm_vector=0;
     wire commit, parity_error, probe_dinh_l;
-    ka750_engine #(.WITH_FP_CVT(1),.WITH_FP_ADD(1),.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
+    ka750_engine #(.WITH_FP_MULF(1),.WITH_FP_CVT(1),.WITH_FP_ADD(1),.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
         .peer_lock_request(peer),.peer_unlock(unlock),
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
         .dcs_execute(1'b1),.diagnostic_word(diagnostic_word),
@@ -35,6 +35,33 @@ module dcs_path_tb;
             if(!commit) $fatal(1,"no read retirement");
             tick();
             if(cpu.mdr!==expected) $fatal(1,"MDR %h expected %h",cpu.mdr,expected);
+        end
+    endtask
+    // ECKAB E5, FLOAT.MIC FI.EMODF. Exercise both reads and
+    // the extension byte through the shared FPA multiplier.
+    reg [31:0] emod_bus;
+    task emod_pair(input [31:0] a,ext,b,integer_part,fraction_part);
+        begin
+            reset=1; tick(); reset=0;
+            force cpu.available=1; force cpu.stream=32'h54;
+            issue(80'h48000364170004701806);
+            release cpu.stream; release cpu.available;
+            issue(80'h48000364030004711807);
+            force cpu.mbus=emod_bus;
+            emod_bus=a; issue(80'h48000364030004711808);
+            emod_bus=ext; issue(80'hc8000364030004711809);
+            emod_bus=b; issue(80'hc800036403000471180a);
+            release cpu.mbus;
+            diagnostic_word=80'he800036403000474180b; #1;
+            repeat(300) if(!commit) tick();
+            if(commit!==1 || wbus!==integer_part)
+                $fatal(1,"EMODF integer %h expected %h",wbus,integer_part);
+            tick();
+            diagnostic_word=80'h2800036403010474180c; #1;
+            if(commit!==1 || wbus!==fraction_part)
+                $fatal(1,"EMODF fraction %h expected %h",wbus,fraction_part);
+            tick();
+            if(cpu.nzvc[2] !== (fraction_part==0)) $fatal(1,"EMODF zero");
         end
     endtask
     initial begin
@@ -317,6 +344,27 @@ module dcs_path_tb;
             $fatal(1,"FP service %h",cpu.cpu_next);
         tick(); tick();
         if(cpu.fp_trap_pending!==0) $fatal(1,"FP service retrigger");
+        // ECKAB E7. The first MBUS tick starts the sequencer.
+        // Order 5 drives the saved condition codes without FPAWAIT.
+        for(integer negative=0;negative<2;negative=negative+1) begin
+            reset=1; tick(); reset=0;
+            force cpu.available=1; force cpu.stream=32'h76;
+            issue(80'h48000364170004701805);
+            release cpu.stream; release cpu.available;
+            force cpu.mbus=emod_bus;
+            emod_bus='h4080; issue(80'hc8000364030004711806);
+            emod_bus=negative ? 'hc080 : 0; issue(80'h48000364030004711807);
+            emod_bus=0; issue(80'h48000364030004711808);
+            release cpu.mbus;
+            issue(80'h68000364030004741809);
+            diagnostic_word=80'h4800036403000475180a; #1;
+            if(wbus!==(negative ? 8 : 4)) $fatal(1,"FPA.CC %h",wbus);
+        end
+        emod_pair(0,0,0,0,0);
+        emod_pair('h4000,0,'h4000,0,'h3f80);
+        emod_pair('h40c0,0,'h4080,1,'h4000);
+        emod_pair('hc0c0,0,'h4080,-1,'hc000);
+        emod_pair('h4080,'h80,'h4080,1,'h3480);
         tick(); absent=1;
         // ECKAB 09B, GA750 p.92. The request survives until the
         // read phase of IE.ATCR, even with DCS selected at departure.

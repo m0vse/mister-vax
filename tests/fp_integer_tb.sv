@@ -7,7 +7,7 @@ module fp_integer_tb;
     reg [31:0] mbus;
     wire valid,reserved,overflow,underflow,int_overflow;
     wire [31:0] result;
-    ka750_fp_arithmetic dut(.to_int(!from_int),.convert(1'b0),
+    ka750_fp_arithmetic dut(.emod_f(1'b0),.to_int(!from_int),.convert(1'b0),
         .add_sub(1'b1),.subtract(1'b0),.divide(1'b0),.compare(1'b0),
         .compare_zero(),.wbus(32'b0),.divzero(),.*);
     task tick;

@@ -15,6 +15,7 @@ module control_tb;
     wire [3:0] stack_pointer;
 `ifdef KA750_RDM
     reg dcs_execute=0;
+    wire vector_atcr_read,vector_fptcr_read;
     reg [79:0] diagnostic_word=80'hc8000364030004701802;
     wire [13:0] cpu_next;
 `endif

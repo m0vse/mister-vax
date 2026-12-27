@@ -304,8 +304,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg fp_selected;
     localparam FP_ENABLED = WITH_FP_MULF || WITH_FP_MULD || WITH_FP_ADD || WITH_FP_DIV || WITH_FP_CVT;
     // FLOAT.MIC p.404. CC_FPA uses order 5 following the data read(s).
-    wire fp_read = FP_ENABLED && fp_selected && word[77:76]==2 &&
-                   (word[19:16]==4 || (fp_convert && word[19:16]==5));
+    // FPA17 E7 decodes order 5 separately from FPAWAIT.
+    // ECKAB6 line 6862 reads the CC copy with WAIT deasserted.
+    wire fp_read = FP_ENABLED && fp_selected &&
+                   ((word[77:76]==2 && word[19:16]==4) || (fp_convert && word[19:16]==5));
     wire fp_valid, fp_reserved, fp_divzero, fp_overflow, fp_underflow;
     wire [31:0] fp_result;
     wire subf = ir[7:1]==7'h21;
@@ -1086,7 +1088,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         // the accelerator from XB. DCS can send operands directly
         // without following the native IRDx specifier sequence.
         else if(commit && maintenance_cycle && decode)
-            fp_selected<=fp_f_op(stream[7:0]) || fp_d_op(stream[7:0]);
+            fp_selected<=fp_f_op(stream[7:0]) || fp_d_op(stream[7:0]) ||
+                         (WITH_FP_MULF && fp_available && stream[7:0]==8'h54);
         else if(commit && irdx && ird_count==0) fp_selected<=fp_first;
     generate if(FP_ENABLED) begin: accelerator
         // The final FPA read can dispatch the next opcode. A following
@@ -1095,6 +1098,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         wire end_order = fp_starting || (trap && fp_fault) || (commit && (native || (maintenance_cycle && decode)));
         ka750_fp_arithmetic unit(.clk(clk),
             .reset(reset || external_enable || end_order || !(fp_selected || (irdx && fp_d_first))),
+            .emod_f(maintenance_cycle && ir==8'h54),
             .to_int(fp_to_int),.int_overflow(fp_int_overflow),
             .from_int(fp_from_int),.int_size(ir[1:0]),
             .convert(fp_convert),.divide(WITH_FP_DIV && ir[2:1]==3 && !fp_convert && !fp_from_int),.divzero(fp_divzero),
@@ -1890,7 +1894,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fp_cc_op = ir[7:6]==2'b01 &&
         (!ir[4] || (!ir[3] && ir[1:0]==1) || ir[3:1]==3'b010);
     wire fp_status_valid = fp_read && fp_valid;
-    wire fp_status_v = fp_to_int ? fp_int_overflow : !fp_compare && fp_overflow;
+    wire fp_status_v = fp_to_int || emod ? fp_int_overflow : !fp_compare && fp_overflow;
     wire fp_status_z = fp_compare ? fp_compare_zero :
                        !fp_status_v && (fp_to_int ? !(|fp_result) : !(|fp_result[14:7]));
     reg [1:0] fp_zv;
