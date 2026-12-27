@@ -2,7 +2,7 @@
 // Align the physical CMI beat. References crossing its boundary
 // require the unaligned read/write microtraps (0021/0025).
 module ka750_memory_port(
-    input wire clk, reset, execute,
+    input wire clk, reset, execute, posted,
     input wire [4:0] bus_op,
     input wire [5:0] wctrl,
     input wire [1:0] size,
@@ -39,7 +39,7 @@ module ka750_memory_port(
                 // Hold the response until retirement in the idle write buffer.
                 if (!writing) write_data <= aligned &
                     {{16{width_code==2}},{8{width_code!=0}},8'hff};
-                complete <= 1;
+                complete <= !posted;
             end
         end else if (execute) begin
             if (complete) complete <= 0;

@@ -119,6 +119,12 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign key_take=rx_take && use_key;
     wire [31:0] wd;
     wire cmi_vector;
+    // KA750 TD p.2-140, CMI functions 001 and 101. RDM is
+    // another master of the same interlock as the external peer.
+    wire rdm_lock,rdm_unlock,shared_grant;
+    reg rdm_owns_lock;
+    assign peer_lock_granted=shared_grant && !rdm_owns_lock;
+
     wire cmi_req,cmi_wr,cmi_done,cmi_fault;
     wire [31:0] cmi_ma,cmi_md,cmi_in;
     reg cmi_owner;
@@ -247,8 +253,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .io_init(io_init), .wbus(wbus), .pc(pc), .address(address), .present(present),
         .parity_error(parity_error), .unsupported(unsupported), .dispatching(dispatching),
         .toy_seed(toy_seed), .toy_base(toy_base),
-        .peer_lock_request(peer_lock_request), .peer_unlock(peer_unlock),
-        .peer_lock_granted(peer_lock_granted),
+        .peer_lock_request(peer_lock_request || rdm_lock),
+        .peer_unlock(rdm_owns_lock ? rdm_unlock : peer_unlock),
+        .peer_lock_granted(shared_grant),
         .memory_read_lock(memory_read_lock), .memory_write_unlock(memory_write_unlock),
         .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
@@ -400,11 +407,19 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // A maintenance transfer owns the memory port through completion.
     // Keep non-memory commands (including write vector) off the RAM bus.
     // EK-KA750-TD-002 pp. 2-140, 2-143. Decode function only.
-    wire cmi_memory=cmi_ma[27:25]==(cmi_wr ? 3'b100 : 3'b000);
+    wire cmi_memory=cmi_ma[27:26]=={cmi_wr,1'b0};
+    assign rdm_lock=cmi_req && !cmi_wr && cmi_ma[27:25]==3'b001 &&
+                    !peer_lock_request && (!shared_grant || rdm_owns_lock);
+    assign rdm_unlock=cmi_done && (cmi_fault || (cmi_wr && cmi_ma[27:25]==3'b101));
+    always @(posedge clk) begin
+        if(restarting || processor_init || rdm_unlock) rdm_owns_lock<=0;
+        else if(!shared_grant) rdm_owns_lock<=rdm_lock;
+    end
+    wire lock_wait=!cmi_wr && cmi_ma[27:25]==3'b001 && !(rdm_owns_lock && shared_grant);
     assign cmi_vector=cmi_owner && cmi_wr && cmi_ma[27:25]==3'b110;
     always @(posedge clk) begin
         if(restarting || cmi_done) cmi_owner<=0;
-        else if(cmi_req && !io_owner && !ram_request && !clear_cache && !ram_ready)
+        else if(cmi_req && !lock_wait && !io_owner && !ram_request && !clear_cache && !ram_ready)
             cmi_owner<=1;
     end
     assign cmi_done=cmi_owner && (!cmi_memory || ram_ready || ram_fault);
@@ -469,9 +484,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
         .installed_bytes(installed_bytes), .request(cmi_owner ? cmi_memory : ram_request || io_owner),
         .writing(cmi_owner ? cmi_wr : mba_owner ? mba_writing : dma_owner ? dma_writing : memory_write),
-        .address(cmi_owner ? {8'b0,cmi_ma[23:0]} : mba_owner ? mba_address : dma_owner ? dma_address : memory_address),
+        .address(cmi_owner ? {8'b0,cmi_ma[23:2],2'b0} : mba_owner ? mba_address : dma_owner ? dma_address : memory_address),
         .write_data(cmi_owner ? cmi_md : mba_owner ? mba_payload : dma_owner ? dma_payload : memory_write_data),
-        .lanes(cmi_owner ? 4'hf : mba_owner ? mba_lanes : dma_owner ? dma_lanes : memory_lanes),
+        .lanes(cmi_owner ? cmi_ma[31:28] : mba_owner ? mba_lanes : dma_owner ? dma_lanes : memory_lanes),
         .ready(ram_ready), .read_data(ram_data), .fault(ram_fault), .nxm(ram_nxm),
         // BUS 13 and 1B must reach CMI. The peer lock input excludes lock reads only.
         // KA750 TD pp.2-134–135 excludes competing locks, allowing normal DMA.

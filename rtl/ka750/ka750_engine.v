@@ -940,6 +940,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign probe_isize_l=~(word[33] ? stream_size+2'd1 : disp ? osr[6:5] : 2'd0);
 `endif
     wire [31:0] fetch_address, data_address;
+    wire lock_expired,data_response;
+    reg lock_waiting,lock_return;
+    wire lock_blocked;
     wire data_request, data_write;
     wire relative_pc = word[30:25] == 6'h2c;
     // EK-KA750-TD-002 scan 118, ECKAB 066 lines 657-662.
@@ -1317,7 +1320,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // request below parity and deferred bus errors in DC628 priority.
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
         .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed && !pte_write && !pte_read),
-        .bus_error(cache_check || (mdr_fault && ms == 5'h12 && word[77:76] != 3)),
+        .bus_error(lock_expired || cache_check || (mdr_fault && ms == 5'h12 && word[77:76] != 3)),
         .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? (write_unlock ? (mme && page_cross ? 3'd3 : 3'd5) :
             mme && page_cross && bus_op==5'h18 ? 3'd2 : 3'd1) : 3'd0), .select_xb(ms==5'h17), .xb_active({fetch_error,fetch_result}),
         .xb_bad_translation({1'b0,fetch_bad}), .xb_bus_error({fetch_error,1'b0}), .xb_unaligned(2'b0),
@@ -1366,7 +1369,25 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // the grant microinstruction during CMI address and data phases.
     // The granted source supplies the full SCB offset (MBA or UBI).
     reg [1:0] grant_phase;
-    wire lock_timeout;
+    wire lock_timeout,port_timeout;
+    // TD 2-134, 2-151, 2-154. While a READ LOCK awaits CMI,
+    // independent microorders can still retire. DC623 section 2.3
+    // clocks its 8-bit counter on alternate B clocks. ECKAC4 6366–6375,
+    // 6510–6513 identify the 8-bit CMK counter in M clocks.
+    reg [7:0] lock_age;
+    assign lock_expired=lock_waiting && lock_blocked && &lock_age;
+    wire post_lock=maintenance_cycle && lock_blocked && !lock_waiting;
+    assign lock_timeout=(port_timeout && !lock_waiting) || (active_cycle && lock_expired);
+    always @(posedge clk) begin
+        lock_return<=lock_waiting && data_response && !lock_timeout;
+        if(reset || processor_init || lock_timeout || (lock_waiting && data_response)) begin
+            if(reset || processor_init) lock_return<=0;
+            lock_waiting<=0;
+            lock_age<=0;
+        end else if(commit && post_lock)
+            lock_waiting<=1;
+        else if(lock_waiting && active_cycle) lock_age<=lock_age+1'b1;
+    end
     // KA750 TD fig. 2-67 and IPR 17<12>. A CMI master can
     // return the data after the CPU has issued the grant.
     wire vector_cycle=WITH_MAINT && rdm_vector;
@@ -1415,7 +1436,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [2:0] cache_control_high;
     reg [1:0] mcesr_low;
     reg last_tb_hit;
-    wire data_response;
     always @(posedge clk) begin
         if (reset || processor_init) begin
             cache_control_high <= 0;
@@ -1442,14 +1462,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         memscar == 0 ? {7'b0,mme,24'b0} : memscr;
     // Count physical time even while CPU speed is throttled. A blocked
     // request must never reach a slave, including on the timeout edge.
-    wire lock_blocked;
     ka750_cmi_lock #(.CLOCKS_PER_US(CLOCKS_PER_US)) locks(
         .clk(clk), .reset(reset || processor_init),
         .peer_request(WITH_CMI_PEER && peer_lock_request),
-        .peer_release(WITH_CMI_PEER && peer_unlock), .peer_granted(peer_lock_granted),
+        // DC623 LOCK SET K input includes TIMEOUT as well as WRITE UNLOCK.
+        .peer_release(lock_timeout || (WITH_CMI_PEER && peer_unlock)), .peer_granted(peer_lock_granted),
         .read_lock(memory_read_lock), .write_unlock(memory_write_unlock),
         .completed(data_request && !prefetch && (memory_ready || memory_fault)),
-        .failed(memory_fault), .blocked(lock_blocked), .timeout(lock_timeout));
+        .failed(memory_fault), .blocked(lock_blocked), .timeout(port_timeout));
     wire data_done = lock_timeout || (!lock_blocked && (memory_ready || memory_fault));
     wire write_error=memory_request && memory_write && memory_fault;
     always @(posedge clk) begin
@@ -1491,7 +1511,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 lost_error <= 0;
             end
             if (data_response) response_fault <= lock_timeout || memory_fault || (second_ref && response_fault);
-            if (commit && (bus_op == 5'h10 || full_beat)) mdr_fault <= response_fault;
+            if (lock_return || (commit && !post_lock && (bus_op == 5'h10 || full_beat))) mdr_fault <= response_fault;
             else if (trap || (commit && (word[30:25] == 6'h27 || word[30:25] == 6'h2b ||
                      word[30:25] == 6'h2f || (word[30:25] == 6'h23 && driven)))) mdr_fault <= 0;
             if (lock_timeout || ((data_response || write_error) && memory_nxm) || (trap && fetch_error && xb_nxm)) nxm <= 1;
@@ -1504,7 +1524,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // microword takes priority over starting a speculative fetch.
     assign memory_request = prefetch || (data_request && !lock_blocked);
     assign memory_write = !prefetch && data_write;
-    assign memory_read_lock = !prefetch && data_request && read_lock;
+    assign memory_read_lock = !prefetch && data_request && (read_lock || lock_waiting);
     assign memory_write_unlock = !prefetch && data_request && (write_unlock || (direct_second && word[20]) || (second_ref && split_unlock));
     reg [23:0] fetch_pa;
     // MM.GET.PTE temporarily clears MME for the SPTE read. Do not
@@ -1561,8 +1581,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // TD 2.5.7.1: WRITE.LONG uses the latched WDR when the same
     // order uses WBUS to replace VA. The request captures the old VA.
     wire store_from_wdr=word[24:20]==5'h19 && word[30:25]==6'h25;
+    // The port holds the original address until the peer releases or
+    // the timer expires. A second transfer and MDR consumers must wait.
+    wire port_retire;
+    assign retire=port_retire || (execute_enable && post_lock);
     ka750_memory_port memory(
-        .clk(clk), .reset(reset), .execute(execute_enable),
+        .posted(lock_waiting),
+        .clk(clk), .reset(reset || (lock_waiting && processor_init)),
+        .execute(execute_enable && !lock_return && !(lock_waiting && ms==5'h12)),
         .bus_op(port_op), .wctrl(split_ref || aligned_write || write_unlock ? 6'h2e : word[30:25]), .size(split_ref || aligned_access || full_beat ? 2'd2 : dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
@@ -1571,7 +1597,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             (aligned_access || full_beat) ? {va[31:2],2'b0} : va),
         .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : (store_from_wdr || (direct_second && word[30:25]!=6'h2a)) ? wdr : wbus),
         .lanes(port_lanes), .driven(split_ref || direct_second || store_from_wdr || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
-        .retire(retire),
+        .retire(port_retire),
         .unsupported(unsupported_memory), .request(data_request), .writing(data_write),
         .location(data_address), .read_data(memory_read_data),
         .write_data(memory_write_data), .ready(data_done && !prefetch));
@@ -1721,14 +1747,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if (commit && !bus_inhibit && ms==5'h12 && port_op==5'h10)
             second_mdr <= mdr;
-        if (vector_cycle) mdr <= rdm_data;
+        if (lock_return) mdr <= memory_write_data;
+        else if (vector_cycle) mdr <= rdm_data;
         else if (br5_grant) mdr <= {22'b0,br5_vector};
         else if (commit && word[30:25] == 6'h27) mdr <= 0;
         else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};
         // CMT098 0496/04DD save the previous MDR in Q on the same
         // edge that retires the pointer read. Publish data and fault together.
-        else if (commit && (!bus_inhibit || suppress_bus) && (bus_op == 5'h10 || full_beat)) mdr <= mdr_input;
+        else if (commit && !post_lock && (!bus_inhibit || suppress_bus) && (bus_op == 5'h10 || full_beat)) mdr <= mdr_input;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (order_complete && decode) rnum <= stream[11:8];

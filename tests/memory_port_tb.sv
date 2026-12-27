@@ -1,4 +1,5 @@
 module memory_port_tb;
+    reg posted=0;
     wire [3:0] lanes;
     reg [31:0] read_data;
     reg clk=0, reset=1, execute=0, ready=0, driven=1;

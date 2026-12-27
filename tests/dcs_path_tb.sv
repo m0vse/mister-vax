@@ -4,9 +4,10 @@ module dcs_path_tb;
     reg [31:0] wd=0;
     reg [79:0] diagnostic_word=80'hc8000364030004701801;
     wire [31:0] wbus;
-    reg nxm=0,ready=0,rdm_vector=0;
+    reg peer=0,unlock=0,nxm=0,ready=0,rdm_vector=0;
     wire commit, parity_error, probe_dinh_l;
-    ka750_engine #(.WITH_MAINT(1)) cpu(
+    ka750_engine #(.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
+        .peer_lock_request(peer),.peer_unlock(unlock),
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
         .dcs_execute(1'b1),.diagnostic_word(diagnostic_word),
         .wd_drive(wd_drive),.wd(wd),.wbus(wbus),.commit(commit),
@@ -211,6 +212,33 @@ module dcs_path_tb;
             end
         end
         release cpu.rbus; release cpu.va;
+        // ECKAC4 6366–6375. The read-lock runs concurrently with
+        // unrelated microorders. Exercise both release and expiry.
+        for(integer expire=0;expire<2;expire++) begin
+            reset=1; tick(); reset=0;
+            peer=1; issue(80'hc8000364030004701801); peer=0;
+            force cpu.va=32'h100;
+            diagnostic_word=80'h88000364020005301808; tick();
+            if(cpu.memory_request!==0 || !cpu.memory_read_lock) $fatal(1,"lock escaped");
+            tick(); release cpu.va;
+            if(!cpu.lock_waiting) $fatal(1,"read lock did not issue");
+            repeat(4) issue(80'hc8000364030004701801);
+            if(!expire) begin
+                unlock=1; tick(); unlock=0;
+                if(!cpu.memory_request || cpu.memory_address!==32'h100 || !cpu.memory_read_lock)
+                    $fatal(1,"lock address lost");
+                ready=1; tick(); ready=0; tick();
+                if(cpu.mdr!==32'h44332211 || cpu.lock_waiting || cpu.nxm)
+                    $fatal(1,"lock release MDR %h",cpu.mdr);
+            end else begin
+                repeat(251) issue(80'hc8000364030004701801);
+                if(cpu.cpu_next!==14'h28 || cpu.memory_request)
+                    $fatal(1,"lock timeout vector %h",cpu.cpu_next);
+                tick();
+                if(cpu.peer_lock_granted || cpu.lock_waiting || !cpu.nxm || !cpu.bus_error || !cpu.vector_written)
+                    $fatal(1,"lock timeout status");
+            end
+        end
         // ECKAC 07A orders 0D–11. An unanswered write raises WEIR
         // at the next service window, without poisoning MDR.
         reset=1; tick(); reset=0;
