@@ -90,7 +90,7 @@ The in-tree 8251 holds TxEMPTY low until the final character completes.
 The manual maintenance path implements WD, WBUS and WH. To exercise the
 real monitor with a local tape 1 image, add
 `ECKAA_TAPE=/absolute/path/to/BE-S029O-DE.TAP` to the make command.
-The test enters the RDM from Halt, runs `TE/C` and `DI TE:1 D`, and
+The test enters the RDM from Halt, runs `TE/C` and `DI TE:1 14`, and
 checks the PCS test pattern, all 8,192 patch flag writes and WH byte order.
 Add `DPM_SURVEY=1` to continue through additional groups in one monitor
 session. A failed comparison ends that group. Subsequent groups still
@@ -102,6 +102,11 @@ show the R bus bypass for all six ECKAB 009 operations. D and Q can load
 independently. Tests 00C and 00D also require Q to see the selected R
 source, including the long literal, and to expose its old value on WBUS
 during exchange. See ECKAB scans 88–89 and 95–98.
+
+For test 014, the active-low CF_STROBE captures the live instruction and
+data size lines before the diagnostic word changes. The RDM then shifts
+out that snapshot over VBUS. See MP01024 DPM21 E50/E58, ECKAB scans
+117–119 and EK-KA750-TD-002 scans 155 and 221.
 
 Public CI exercises the DCS wiring, parity, control store selection, clock,
 address registers, WBUS and UART independently of private media.
@@ -1038,9 +1043,9 @@ On tape 7 press Return when prompted and check the pass counter.
 
 Tapes 1 and 2 also load on the current VAX750 only. Press Ctrl-D from
 `>>>` and type `TE/C` at `RDM>` to load ECKAA. Reaching `MIC>` verifies
-the monitor load only. On tape 1, use `DI TE:1 D` for the PCS, address,
+the monitor load only. On tape 1, use `DI TE:1 14` for the PCS, address,
 WBUS, clock, parity, literal, scratchpad and ALU checks. The expected output ends in
-`01,02,03,04,05,06,07,08,09,0A,0B,0C,0D,` followed by `MIC>`. The PCS test changes patch
+`01,02,03,04,05,06,07,08,09,0A,0B,0C,0D,0E,0F,10,11,12,13,14,` followed by `MIC>`. The PCS test changes patch
 memory. Reload the core before booting VMS. Use plain `DI` to identify
 the next failure and record the tape number and subtest.
 Use an archived core only for an explicitly requested comparison, outside

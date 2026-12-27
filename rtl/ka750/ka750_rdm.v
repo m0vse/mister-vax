@@ -6,6 +6,7 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     input wire [1:0] boot_device, panel_action,
     input wire [13:0] micro_address,
     input wire [31:0] wbus,
+    input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
     output wire execute,
@@ -44,6 +45,7 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     reg initialized, returning;
     assign master_halt = active && !returning && (control[3] || dcs_enabled);
     ka750_maintenance maintenance(.clk(clk),.reset(reset),.write(wr),
+        .probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .enabled(dcs_enabled),.parity_fault(parity_fault),
         .execute(execute),.retired(retired),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
         .cs_bus(cs_bus),.trap_address(trap_address),.micro_address(micro_address),

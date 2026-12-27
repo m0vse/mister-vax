@@ -8,6 +8,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
 `ifdef KA750_RDM
+    output wire [1:0] probe_dsize,probe_isize_l,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
     output wire [13:0] cpu_next,
@@ -813,6 +814,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [1:0] stream_size = disp ? osr[6:5] - 2'd1 : register_size;
     wire [2:0] bytes = decode_cycle ? 3'd2 : fp_inspect || operand || (!word[33] && !disp) ? 3'd1 :
                        stream_size == 0 ? 3'd1 : stream_size == 1 ? 3'd2 : 3'd4;
+`ifdef KA750_RDM
+    // DPM19 and KA750 TD scan 221. ISIZE uses 01/10/11 for
+    // byte/word/long. DPM21 samples the active-low pins.
+    assign probe_dsize=dsize;
+    assign probe_isize_l=~(word[33] ? stream_size+2'd1 : disp ? osr[6:5] : 2'd0);
+`endif
     wire [31:0] fetch_address, data_address;
     wire data_request, data_write;
     wire relative_pc = word[30:25] == 6'h2c;

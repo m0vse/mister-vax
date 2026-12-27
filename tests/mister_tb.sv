@@ -1080,13 +1080,13 @@ module mister_tb;
                     wait(recent[31:0]=="MIC>");
                     repeat(50000) @(negedge clk);
                     if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
-                    dpm_range('h01,'h0d);
+                    dpm_range('h01,'h14);
                     if(!pattern_read || patch_writes!=8192) $fatal(1,"PCS sweep %d",patch_writes);
                     if(!clock_span_seen || wh_reads<24) $fatal(1,"ECKAA WH reads %d",wh_reads);
                     initial_checks_done=1;
                     if(surveying) begin
                         // Preserve stateful transitions, especially 1F to 20.
-                        dpm_range('h0e,'h14); dpm_range('h15,'h1e);
+                        dpm_range('h15,'h1e);
                         dpm_range('h1f,'h20); dpm_range('h21,'h30);
                         dpm_range('h31,'h50); dpm_range('h51,'h68);
                         dpm_range('h69,'h70); dpm_range('h71,'h8e);

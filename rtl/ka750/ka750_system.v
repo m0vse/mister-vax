@@ -125,8 +125,10 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `ifdef KA750_RDM
     wire execute;
     wire [79:0] diagnostic_word;
+    wire [1:0] probe_dsize,probe_isize_l;
     wire [13:0] cpu_next;
     ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),
+        .probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .execute(execute),.retired(micro_commit),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
         .wbus(wbus),.wd(wd),.drive(wd_drive),.master_halt(master_halt),
         .locked(panel_locked),.console_poll(address==14'h964),
@@ -196,6 +198,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                    .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
                    .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
 `ifdef KA750_RDM
+        .probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .dcs_execute(rdm_active && execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
         .advance((rdm_active && execute) || (cpu_advance && !master_halt)),
         .wd_drive(master_halt && wd_drive),

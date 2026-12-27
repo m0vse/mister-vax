@@ -5,6 +5,7 @@ module maintenance_tb;
     reg [7:0] data=0;
     wire [13:0] cs_bus,trap_address;
     wire execute,enabled,parity_fault;
+    reg [1:0] probe_dsize=0,probe_isize_l=3;
     wire [79:0] diagnostic_word;
     reg retired=1;
     reg [13:0] micro_address='h966;
@@ -89,6 +90,18 @@ module maintenance_tb;
             if(parity_fault!==flip[0]) $fatal(1,"DCS parity");
             store('hf802,'ha8);tick();tick();
             if(!flip && diagnostic_word!==80'hc8000364030004701802) $fatal(1,"DCS wiring");
+        end
+        // DPM21 parallel capture via the diagnostic control file alone.
+        store('hf801,0);store('hf800,'h76);repeat(10) store('hf800,0);
+        store('hf800,'h73);repeat(10) store('hf800,0);
+        store('hf801,0);store('hf802,'hea);store('hf802,'ha8);tick();tick();
+        probe_dsize=2;probe_isize_l=1;
+        store('hf802,0);tick();tick();
+        probe_dsize=1;probe_isize_l=2;
+        for(integer bitno=0;bitno<40;bitno=bitno+1) begin
+            if((bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
+               status[0]!==((bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
+            store('hf805,'h80);store('hf805,0);
         end
         reset=1; tick(); check(0);
         $display("PASS KC750 WD drive, WH edge capture and byte addressing");
