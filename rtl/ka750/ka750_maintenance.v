@@ -12,7 +12,7 @@ module ka750_maintenance(
     input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
-    output wire execute, enabled,
+    output wire execute, dcs_selected, enabled,
     output reg parity_fault,
     output reg [79:0] diagnostic_word,
     output wire [13:0] cs_bus,
@@ -76,14 +76,18 @@ module ka750_maintenance(
     // TD Fig. 2-30, ECKAB6 lines 4125-4133,4166-4173. Address
     // inhibit selects CSAMR at the pins. Loaded DCS orders still
     // clock the IR, OSR and operand counter during a forced burst.
-    assign execute=enabled && running && phase && loaded && !dc_low;
+    // ECKAB4 6050–6056. The last latched order continues to
+    // drive NEXT after STOP CLOCK, even when CSAMR is released
+    // later. Only the execute pulse advances the CPU.
+    assign dcs_selected=enabled && loaded && !dc_low;
+    assign execute=dcs_selected && running && phase;
     // A pending CMI transfer stretches the second phase until retirement.
     wire advance=enabled && running && (!execute || retired);
     wire m_clock=advance && phase;
     // KA750 TD 2.3, Fig. 2-30. MICRO ADDR INH releases both
     // address drivers so the RDM can drive the match register.
     wire disable_hi_next=inhibit || dc_low || probe_service || probe_trap;
-    assign cs_bus=inhibit ? match : execute ? cpu_next : micro_address;
+    assign cs_bus=inhibit ? match : dcs_selected ? cpu_next : micro_address;
     // MP01024 DPM21 E50/E58. The parallel load can come from
     // RDCTRL or the active-low control file strobe. Sample the latter
     // before the diagnostic word changes, retaining the snapshot while

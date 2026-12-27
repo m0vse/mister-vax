@@ -33,6 +33,11 @@ module dcs_path_tb;
         if(cpu.cpu_next!==14'h1803 || cpu.probe_vector!==4'hc) $fatal(1,"valid PTE");
         wd='h38; #1;
         if(cpu.cpu_next!==14'h1800 || cpu.probe_vector!==0) $fatal(1,"denied PTE");
+        // ECKAC 06A, access denied on a valid TB hit.
+        diagnostic_word=80'h08005be47a1405e09800;
+        force cpu.mme=1; force cpu.hits=1; force cpu.allowed=0; #1;
+        if(cpu.branch_mask!==2 || cpu.probe_vector!==4) $fatal(1,"probe readback %h %h",cpu.branch_mask,cpu.probe_vector);
+        release cpu.mme; release cpu.hits; release cpu.allowed;
         release cpu.current_mode;
         wd_drive=0;
         // ECKAB A7. BUTXB sees the preceding clock, including a

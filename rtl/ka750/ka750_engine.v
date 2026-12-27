@@ -66,7 +66,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [31:0] tb_address
 );
     wire [13:0] branch_mask, flow_mask;
-    wire pte_branch;
+    wire pte_branch, probe;
     wire [5:0] but_code;
     wire [4:0] ms = word[68:64];
     wire [31:0] stream, rbus, mbus;
@@ -999,9 +999,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign probe_trap=trap;
     // MP01024 MIC04 serial order. Position 08 samples the MSB.
     // ECKAC 02A samples A and ECKAB 07A samples B (TD table 2-61).
-    // ECKAC3 1967–1974, 2038–2067. ACV drives the same PTE
+    // ECKAC3 1967–1974, 2038–2067, 2917–2923. ACV drives the same
     // status onto MIC04 as the low bits of the microbranch.
-    wire [3:0] visible_vector = !trap && pte_branch ? branch_mask[3:0] : int_vector ?
+    wire [3:0] visible_vector = !trap && (pte_branch || probe) ? branch_mask[3:0] : int_vector ?
         {1'b1, power_vector ? 3'd7 : interval_vector ? 3'd3 : ubi_vector ? 3'd2 : console_vector ? 3'd1 : 3'd0} : vector_bits;
     assign probe_vector={visible_vector[0],visible_vector[1],visible_vector[2],visible_vector[3]};
     assign probe_halt=console_halt;
@@ -1092,7 +1092,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire read_modify = read_lock || word[24:21] == 4'ha;
     wire [4:0] bus_op = aligned_write || write_unlock ? 5'h18 : aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
                         (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
-    wire probe = but_code==6'h1e && bus_op[4:2]==3'b111;
+    assign probe = but_code==6'h1e && bus_op[4:2]==3'b111;
     // CMT098 pp.975–978 and EK-KA750-TD-002 table 2-1. The
     // unaligned trap saves the failing microaddress. Its handler emits
     // two explicit CMI references, restores VA, then retries without
