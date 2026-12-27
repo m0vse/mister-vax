@@ -20,7 +20,7 @@ This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logi
 
 ## Getting started
 
-1. Follow the [MiSTer build guide](mister/README.md#build-and-test) for Quartus, the pinned MiSTer template and locally supplied firmware. See the [microcode notes](firmware/cmt098/NOTICE.md) for provenance.
+1. Follow the [MiSTer build guide](mister/README.md#build-and-test) for Quartus, the pinned MiSTer template and locally supplied firmware.
 2. Place the built VAX750 RBF in `/media/fat/_Computer/` and your media in `/media/fat/games/VAX750/`. Keep a backup of writable system disks.
 3. Start with the key at **Local** and the action switch at **Halt**. At `>>>`, type `E/G 0` to examine register R0. Follow the [console check](mister/README.md#console-check) to run a short program.
 4. To boot an installed system, attach a suitable console cartridge and a bootable system disk as DUA0, then enter `B DUA0`. The [SSH launcher](mister/README.md#remote-launch) can select media and panel settings remotely.
