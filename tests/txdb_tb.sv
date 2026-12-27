@@ -101,16 +101,16 @@ module txdb_tb;
             enter('h81e); tick(); enter('h817);
             cpu.status.mode=user_mode ? 3 : 0;
             n=0;
-            while(address!=='h310 && !unsupported && n<100) begin
+            while(address!=='h310 && address!=='h3b0 && address!=='hff8 && !unsupported && n<100) begin
                 if(parity_error!==0) $fatal(1,"parity at %h",address);
                 tick(); n=n+1;
             end
             if(valid_write) begin
                 if(address!=='h310 || tape_writes!=1 || writes!=0) $fatal(1,"CSTD");
             end else begin
-                repeat(5) tick();
-                if(unsupported!==1 || commit!==0 || writes!=0 || tape_writes!=0)
-                    $fatal(1,"unsupported IPR %h at %h",ipr,address);
+                if(address!==(user_mode ? 14'h3b0 : 14'hff8) ||
+                   unsupported!==0 || writes!=0 || tape_writes!=0)
+                    $fatal(1,"invalid IPR %h at %h",ipr,address);
             end
         end
     endtask
@@ -200,7 +200,7 @@ module txdb_tb;
         check_ipr('h23,'h5a,1,0);
         check_ipr('h23,'h15a,0,0);
         check_ipr('h123,'h5a,0,0);
-        $display("PASS TU58 data write and unsupported IPR, mode and function interlocks");
+        $display("PASS TU58 data write and invalid IPR, mode and function interlocks");
         poll();
         $finish;
     end
