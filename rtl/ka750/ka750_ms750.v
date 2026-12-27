@@ -57,26 +57,28 @@ module ka750_ms750(
     assign corrected_status = array_read && !array_merge && !off && control[28] && single_error;
     assign rds_status = array_read && !off && double_error;
     reg crd, high_rate, rds;
-    reg [14:0] error_page;
-    reg [6:0] error_code;
-    wire [31:0] errors = {rds,high_rate,crd,5'b0,error_page,2'b0,error_code};
+    // MS750 TD pp. 3-29, 3-31 and ECKAC 07B lines 6317,6340.
+    // CPU writes load the MDL byte latches even in unused positions.
+    // Only the top three CSR0 bits are write-one-to-clear.
+    reg [28:0] error_data;
+    wire [31:0] errors = {rds,high_rate,crd,error_data};
     always @(posedge clk) begin
         if(reset || io_init) begin
-            crd<=0; high_rate<=0; rds<=0; error_page<=0; error_code<=0;
+            crd<=0; high_rate<=0; rds<=0; error_data<=0;
         end else if((corrected_status || rds_status) && (!diagnostic || page_match)) begin
             if(!rds && !high_rate) begin
-                error_page<=array_address[23:9];
-                error_code<=syndrome;
+                error_data<={5'b0,array_address[23:9],2'b0,syndrome};
             end
             if(corrected_status) crd<=1;
             if(rds_status) begin
                 rds<=1;
                 if(rds) high_rate<=1;
             end
-        end else if(request && selected && writing && csr==0 && lanes[3]) begin
-            if(write_data[29]) crd<=0;
-            if(write_data[30]) high_rate<=0;
-            if(write_data[31] && (!high_rate || write_data[30])) rds<=0;
+        end else if(request && selected && writing && csr==0) begin
+            error_data<=(error_data & ~mask[28:0]) | (write_data[28:0] & mask[28:0]);
+            if(lanes[3] && write_data[29]) crd<=0;
+            if(lanes[3] && write_data[30]) high_rate<=0;
+            if(lanes[3] && write_data[31] && (!high_rate || write_data[30])) rds<=0;
         end
     end
     always @(posedge clk) begin
@@ -84,7 +86,7 @@ module ka750_ms750(
         else if(ram_write_done && &lanes) cold <= 0;
         if(reset || io_init) control <= 0;
         else if(request && selected && writing && csr==1)
-            control <= (control & ~mask) | (write_data & mask & 32'h1efffe7f);
+            control <= (control & ~mask) | (write_data & mask);
         else if(off && (array_read || array_write)) control[6:0]<=array_checks;
     end
     assign read_data = csr==2 ? {6'b0,configuration[17:16],7'b0,cold,configuration[15:0]} : csr==1 ? control : errors;

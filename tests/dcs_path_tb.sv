@@ -4,7 +4,7 @@ module dcs_path_tb;
     reg [31:0] wd=0;
     reg [79:0] diagnostic_word=80'hc8000364030004701801;
     wire [31:0] wbus;
-    reg ready=0,rdm_vector=0;
+    reg nxm=0,ready=0,rdm_vector=0;
     wire commit, parity_error, probe_dinh_l;
     ka750_engine #(.WITH_MAINT(1)) cpu(
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
@@ -13,7 +13,7 @@ module dcs_path_tb;
         .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),
         .fp_absent(1'b1),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
         .rdm_vector(rdm_vector),.rdm_data(32'h0002a55a),.br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
-        .memory_fault(1'b0),.memory_nxm(1'b0),.caer(4'b0));
+        .memory_fault(nxm),.memory_nxm(nxm),.caer(4'b0));
     task tick;
         begin #1; clk=1; #1; clk=0; #1; end
     endtask
@@ -188,6 +188,25 @@ module dcs_path_tb;
         tick();
         issue(80'h48005be4030004701806);
         if(wbus!==0 || probe_dinh_l!==1) $fatal(1,"RTEMP0 %h",wbus);
+        // ECKAC 07A orders 0D–11. An unanswered write raises WEIR
+        // at the next service window, without poisoning MDR.
+        reset=1; tick(); reset=0;
+        force cpu.va=32'h00f10000;
+        nxm=1; diagnostic_word=80'hc800036403000480180e; tick(); #1;
+        if(!cpu.memory_request || !cpu.memory_write) $fatal(1,"WRITE.PHY");
+        tick(); nxm=0; release cpu.va;
+        repeat(2) issue(80'hc8000364030004701801);
+        if(!cpu.nxm || !cpu.bus_error || !cpu.we_pending || cpu.mdr_fault)
+            $fatal(1,"write error status");
+        force cpu.available=1;
+        force cpu.stream=32'h50505000;
+        issue(80'h48000364170004701806);
+        release cpu.stream; release cpu.available;
+        diagnostic_word=80'hc8000364030004701807; #1;
+        if(cpu.cpu_next!==14'h3e || cpu.probe_vector!==7)
+            $fatal(1,"WEIR vector %h %h",cpu.cpu_next,cpu.probe_vector);
+        tick();
+        if(cpu.we_pending || !cpu.nxm) $fatal(1,"WEIR acknowledge");
         // UBI14/15 and DC630. Ignore the initial ACLO pulse, then
         // capture ACLO when RSBC coincides with its second M clock.
         reset=1; tick(); reset=0;

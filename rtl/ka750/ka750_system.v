@@ -407,7 +407,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if(cmi_req && !io_owner && !ram_request && !clear_cache && !ram_ready)
             cmi_owner<=1;
     end
-    assign cmi_done=cmi_owner && (!cmi_memory || ram_ready);
+    assign cmi_done=cmi_owner && (!cmi_memory || ram_ready || ram_fault);
     assign cmi_fault=cmi_memory ? ram_fault : !cmi_vector;
     // The DCS RDM_CMI strobe follows the CPU data phase (ECKAC 076,
     // orders 06/07). Preserve the driven data until the next transfer.

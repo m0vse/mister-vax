@@ -997,23 +997,28 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // sets BER<0> and requests IPL 1A independently of the BER latch.
     wire corrected_response = WITH_ECC && memory_corrected;
     reg crd_pending, crd_seen;
+    // KA750 TD pp. 326, 330 (WEIR). Writes report a bus failure
+    // asynchronously, independent of the MDR read-fault path.
+    reg we_pending;
+    wire we_request=we_pending && ipl<5'h1d;
     wire crd_request = crd_pending && ipl<5'h1a;
     wire power_request = power_pending && ipl<5'h1e;
     wire power_vector = int_check && power_request;
-    wire irq_pending=power_request || crd_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<5'h15) ||
+    wire irq_pending=power_request || we_request || crd_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<5'h15) ||
                      (console_irq && ipl<5'h14) || software_level>ipl;
-    wire crd_vector = int_check && !power_request && crd_request;
+    wire we_vector=int_check && !power_request && we_request;
+    wire crd_vector = int_check && !power_request && !we_request && crd_request;
     always @(posedge clk) begin
         if(reset || processor_init) crd_pending<=0;
         else if(corrected_response) crd_pending<=1;
         else if(crd_vector) crd_pending<=0;
     end
-    wire interval_vector = int_check && !power_request && !crd_request && timer_irq && ipl < 5'h18;
+    wire interval_vector = int_check && !power_request && !we_request && !crd_request && timer_irq && ipl < 5'h18;
     // UI750 pp.71–74. A nonzero vector requests BR5 (IPL 15).
-    wire ubi_vector = int_check && !power_request && !crd_request && !interval_vector && |br5_vector && ipl < 5'h15;
-    wire console_vector = int_check && !power_request && !crd_request && !interval_vector && !ubi_vector && console_irq && ipl < 5'h14;
-    wire software_vector = int_check && !power_request && !crd_request && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
-    wire int_vector = power_vector || crd_vector || software_vector || console_vector || ubi_vector || interval_vector;
+    wire ubi_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && |br5_vector && ipl < 5'h15;
+    wire console_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && !ubi_vector && console_irq && ipl < 5'h14;
+    wire software_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
+    wire int_vector = power_vector || we_vector || crd_vector || software_vector || console_vector || ubi_vector || interval_vector;
     wire trace_vector=int_check && !int_vector && trace_pending;
     wire service_vector = arithmetic_vector || timer_vector || halt_vector || int_vector || trace_vector;
 `ifdef KA750_RDM
@@ -1029,7 +1034,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // ECKAC3 1967–1974, 2038–2067, 2917–2923. ACV drives the same
     // status onto MIC04 as the low bits of the microbranch.
     wire [3:0] visible_vector = !trap && (pte_branch || probe) ? branch_mask[3:0] : int_vector ?
-        {1'b1, power_vector ? 3'd7 : crd_vector ? 3'd4 : interval_vector ? 3'd3 : ubi_vector ? 3'd2 : console_vector ? 3'd1 : 3'd0} : vector_bits;
+        {1'b1, power_vector ? 3'd7 : we_vector ? 3'd6 : crd_vector ? 3'd4 : interval_vector ? 3'd3 : ubi_vector ? 3'd2 : console_vector ? 3'd1 : 3'd0} : vector_bits;
     assign probe_vector={visible_vector[0],visible_vector[1],visible_vector[2],visible_vector[3]};
     assign probe_halt=console_halt;
 `endif
@@ -1434,6 +1439,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .completed(data_request && !prefetch && (memory_ready || memory_fault)),
         .failed(memory_fault), .blocked(lock_blocked), .timeout(lock_timeout));
     wire data_done = lock_timeout || (!lock_blocked && (memory_ready || memory_fault));
+    wire write_error=memory_request && memory_write && memory_fault;
+    always @(posedge clk) begin
+        if(reset || processor_init) we_pending<=0;
+        else if(write_error) we_pending<=1;
+        else if(we_vector) we_pending<=0;
+    end
     assign data_response = data_request && !prefetch && !data_write && data_done;
     always @(posedge clk) begin
         if (reset || processor_init) begin
@@ -1456,7 +1467,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // TD p.229. A parity response is recorded at prefetch
             // completion. DC628 reports the buffered status again
             // when the operand references the failed XB (ECKAC 05F/060).
-            if ((data_response && memory_fault && !memory_nxm && !lock_timeout) ||
+            if (((data_response || write_error) && memory_fault && !memory_nxm && !lock_timeout) ||
                 (prefetch && memory_fault && !memory_nxm) ||
                 (trap && fetch_error && !xb_nxm)) begin
                 uncorrectable <= 1;
@@ -1471,9 +1482,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             if (commit && (bus_op == 5'h10 || full_beat)) mdr_fault <= response_fault;
             else if (trap || (commit && (word[30:25] == 6'h27 || word[30:25] == 6'h2b ||
                      word[30:25] == 6'h2f || (word[30:25] == 6'h23 && driven)))) mdr_fault <= 0;
-            if (lock_timeout || (data_response && memory_nxm) || (trap && fetch_error && xb_nxm)) nxm <= 1;
+            if (lock_timeout || ((data_response || write_error) && memory_nxm) || (trap && fetch_error && xb_nxm)) nxm <= 1;
             else if (memscr_write && memscar == 8 && !wbus[27]) nxm <= 0;
-            if (corrected_response || lock_timeout || (data_response && memory_fault) || (trap && fetch_error)) bus_error <= 1;
+            if (write_error || corrected_response || lock_timeout || (data_response && memory_fault) || (trap && fetch_error)) bus_error <= 1;
             else if (memscr_write && memscar == 8) bus_error <= wbus[27];
         end
     end
@@ -2100,7 +2111,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .external_address(ipr_fault ? ipr_vector : fp_redirect ? fp_vector : external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(defer_fetch ? 11'h722 : dispatch),
         .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
-        .vector_bits(arithmetic_vector ? 4'h1 : power_vector ? 4'h7 : crd_vector ? 4'h4 : interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : halt_vector ? 4'h6 : trace_vector ? 4'h5 : vector_bits),
+        .vector_bits(arithmetic_vector ? 4'h1 : power_vector ? 4'h7 : we_vector ? 4'h6 : crd_vector ? 4'h4 : interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : halt_vector ? 4'h6 : trace_vector ? 4'h5 : vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
