@@ -31,7 +31,12 @@ module ka750_pcs(
 `endif
     wire select_mode = address == 32'h00f0c000;
     wire select_flag = flag_mode && address[31:15] == 17'h001e0;
-    wire select_data = !flag_mode && address[31:14] == 18'h003c2;
+    // MP01390 parts list A3 item 39, PCS05 E186/E195: YA fits W1.
+    // Only A15 qualifies the upper half in data mode. PCS07 uses
+    // A13:4 for the row and PCS05 A3:2 for the slice. A14 participates
+    // in the E181 mode write decode, not in the RAM read address.
+    wire select_data = !flag_mode && address[31:15] == 17'h001e1 &&
+                       (!writing || !address[14]);
     // Only the aligned, full-width programming transfers are implemented.
     assign selected = address[1:0]==0 && lanes==4'hf &&
                       (select_data || (writing && (select_mode || select_flag)));

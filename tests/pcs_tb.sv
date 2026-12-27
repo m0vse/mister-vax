@@ -51,7 +51,13 @@ module pcs_tb;
         for(i=0;i<8192;i=i+1) access(1,'hf00000+4*i,^(i&'h1fff));
         access(1,'hf0c000,0);
         for(i=4095;i>=0;i=i-1) access(1,'hf08000+4*i,pattern(i));
-        for(i=0;i<4096;i=i+1) access(0,'hf08000+4*i,pattern(i));
+        // L0008-YA W1. A14 selects neither a row nor a slice on reads.
+        for(i=0;i<4096;i=i+1) begin
+            access(0,'hf08000+4*i,pattern(i));
+            access(0,'hf0c000+4*i,pattern(i));
+        end
+        address='hf10000; #1;
+        if(selected) $fatal(1,"PCS select escaped F0 page");
         // Both ports read independently. Changing the CMI address after
         // the sampling edge must not change the acknowledged slice.
         lookup=13'd2;
