@@ -278,6 +278,9 @@ def ipr_program(u):
         0x399: u(0xda6, 0x27, alp=0x364, size=3),
         0x391: u(0xdb6, msrc=29, rot=22, alp=0x3e4, size=3, data=8, but=0x2e),
         0x393: u(0xd9d, msrc=1, spw=3, alp=0x3a4, size=3, data=0x1b0),
+        # MPRCHM.MIC lines 35114–5, 35551. PL=10 shifts bit 15 to WB5.
+        0xde8: u(0xe90, lit=1, rot=0x3b, alp=0x364, size=3, data=10),
+        0xe90: u(0xe78, 0x15, msrc=1, rot=5, alp=0x370, size=3),
         # MFPR ACCS. The two branches return different presence bits.
         0xe28: u(0xffe, alp=0x364, size=3, but=0x30),
         0xffe: u(0xda6, lit=1, msrc=2, spw=3, rot=0x30, alp=0x370, size=3, data=1),

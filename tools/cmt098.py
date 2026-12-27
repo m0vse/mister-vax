@@ -100,6 +100,15 @@ def check_float_index(rows):
                 raise ValueError(f"Missing or incorrect floating index path at {address:04X}")
 
 
+def check_accs(rows):
+    # MPRCHM.MIC 35114–5, 35551. A store supporting MTPR and MFPR
+    # ACCS also needs PL=10 and the write of the rotated source.
+    if 0x390 in rows and 0xe28 in rows:
+        for address, word in ((0xde8, 0x1800EF64030504700E90), (0xe90, 0x8801177003002A700E78)):
+            if address not in rows or rows[address][0][1] != word:
+                raise ValueError(f"Missing or incorrect MTPR ACCS at {address:04X}")
+
+
 def check_insert(rows):
     # VFIELD.MIC pp.446–447. A partial listing may have only the
     # common sizes. Don't install a board store with holes in this path.
@@ -173,6 +182,7 @@ def recover(lines, survey, board=False):
             raise ValueError(f"duplicate address {address:04X}")
     if board:
         check_console(rows)
+        check_accs(rows)
         check_insert(rows)
         check_stack_probe(rows)
         check_queue_recovery(rows)

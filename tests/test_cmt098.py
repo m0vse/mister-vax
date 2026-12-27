@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 
-from tools.cmt098 import check_queue_recovery, check_console, check_stack_probe, check_float_index, check_float_moves, check_insert, parse, recover
+from tools.cmt098 import check_accs, check_queue_recovery, check_console, check_stack_probe, check_float_index, check_float_moves, check_insert, parse, recover
 
 
 class ListingTest(unittest.TestCase):
@@ -94,6 +94,14 @@ class ListingTest(unittest.TestCase):
         for address in (0x268, 0x269, 0x26c, 0x26d):
             with self.assertRaisesRegex(ValueError, f"{address:04X}"):
                 check_insert(rows | {address: [(0, rows[address][0][1] ^ (3 << 60))]})
+
+    def test_accs_write(self):
+        rows = {0x390: [(0, 0)], 0xe28: [(0, 0)]}
+        for address, word in ((0xde8, 0x1800EF64030504700E90), (0xe90, 0x8801177003002A700E78)):
+            with self.assertRaisesRegex(ValueError, f"{address:04X}"):
+                check_accs(rows)
+            rows[address] = [(0, word)]
+        check_accs(rows)
 
     def test_field_fault_targets(self):
         for entry, base in ((0x244, 0x248), (0x245, 0x254), (0x246, 0x25c)):

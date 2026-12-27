@@ -2634,6 +2634,7 @@ module arithmetic_tb;
             if(address!=='h310 || pc!==9 || stores!=0 || loads!=0 ||
                (ipr=='h19 && (cpu.scratch[54]!=={value[31:16],16'h5aa5} ||
                    cpu.timer.inir!==value[15:0] || cpu.timer.tvp!==(&value[31:16]) || cpu.timer.iicr!==0)) ||
+               (ipr=='h28 && cpu.fp_enabled!==value[15]) ||
                (ipr=='h3f && cpu.nzvc[3:1]!=={value[31],~|value,1'b1}) ||
                cpu.nxm!==(ipr=='h26 ? ~value[3] : 1'b1) ||
                resets!=(ipr=='h37 ? 800 : 0) ||
@@ -3668,6 +3669,10 @@ module arithmetic_tb;
         interval_transfer('hfffeffff,1);
         interval_transfer('hffffffff,1);
         $display("PASS ICCS transfer, carry, overflow, timer reads, BUT service and INCL restart");
+        cache_ipr('h28,0);
+        cache_ipr('h28,'hffff7fff);
+        cache_ipr('h28,'h8000);
+        $display("PASS MTPR ACCS samples source bit 15");
         cache_ipr('h19,0);
         cache_ipr('h19,'hffff1234);
         cache_ipr('h19,'h1234ffff);

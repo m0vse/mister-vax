@@ -463,6 +463,12 @@ MPRCHM.MIC pp.877–879 and 883 cover the kernel's MFPR reads of
 ACCS, TBDR, CADR, MCESR, CAER and CMIERR. ACCS returns zero in
 the base build or with FP750 absent, and one with FP750 installed.
 The original MPRCHM.MIC branch selects the corresponding constant.
+Although EK-KA750-TD-002 table 1-5 lists ACCS as read-only, the later
+CMT098 listing implements MTPR ACCS at 0DE8 and 0E90. Lines 35114–35115
+and 35551 load PL with 10 and pass bit 15 of the source to the FP750
+enable latch via WBUS bit 5. This changes instruction dispatch while
+MFPR still reports physical presence. Reset assumes an installed FP750
+is enabled. The exact power-up state remains unverified.
 CMIERR builds a longword from memory scratch selectors E, 1, 2,
 D, C and 9 in that order. The arithmetic bench combines saved mode,
 vector status, translation parity and NXM into 00041A08 hex and checks

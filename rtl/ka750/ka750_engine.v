@@ -205,14 +205,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fmath = float_math(ir);
     // CMT098 pp.400-404,426-430. OS.FIDRED sends the first D
     // longword on the IRDX cycle. The initial Q order is discarded.
-    // The same reset-latched board strap controls IRD and MFPR ACCS.
-    wire fp_cvt_enabled = WITH_FP_CVT && !fp_absent;
+    // CMT098 lines 35114–5, 35551 and DEFIN.MIC FPA.ENABLE-WB5.
+    // MFPR reports physical presence independently of the dispatch latch.
+    reg fp_enabled;
+    always @(posedge clk) begin
+        if(reset || processor_init) fp_enabled <= 1;
+        else if(commit && driven && word[77:76]!=3 && word[30:25]==6'h15)
+            fp_enabled <= wbus[5];
+    end
+    wire fp_available = !fp_absent && fp_enabled;
+    wire fp_cvt_enabled = WITH_FP_CVT && fp_available;
     function automatic fp_d_op(input [7:0] code);
-        fp_d_op = !fp_absent && ((WITH_FP_MULD && code[7:1]==7'h32) || (WITH_FP_ADD && (code[7:2]==6'h18 || code==8'h71)) ||
+        fp_d_op = fp_available && ((WITH_FP_MULD && code[7:1]==7'h32) || (WITH_FP_ADD && (code[7:2]==6'h18 || code==8'h71)) ||
                   (WITH_FP_DIV && code[7:1]==7'h33) || (WITH_FP_CVT && (code==8'h76 || code[7:2]==6'h1a)));
     endfunction
     function automatic fp_f_op(input [7:0] code);
-        fp_f_op = !fp_absent && ((WITH_FP_MULF && code[7:1]==7'h22) || (WITH_FP_ADD && (code[7:2]==6'h10 || code==8'h51)) ||
+        fp_f_op = fp_available && ((WITH_FP_MULF && code[7:1]==7'h22) || (WITH_FP_ADD && (code[7:2]==6'h10 || code==8'h51)) ||
                   (WITH_FP_DIV && code[7:1]==7'h23) || (WITH_FP_CVT && (code==8'h56 || integer_float(code) || code[7:2]==6'h12)));
     endfunction
     wire fp_d_entry = fp_d_op(stream[7:0]);
@@ -249,7 +257,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] fmath_entry = ir[2] ? (ir[1] ? 11'h095 : 11'h081) :
                                       (ir[1] ? 11'h351 : 11'h088);
     wire cmpf = ir==8'h51;
-    wire fp_compare = WITH_FP_ADD && !fp_absent && (cmpf || cmpd);
+    wire fp_compare = WITH_FP_ADD && fp_available && (cmpf || cmpd);
     wire fp_compare_zero;
     wire float_test = ir==8'h53 || ir==8'h73;
     wire movd = ir==8'h70 || ir==8'h72;
@@ -391,7 +399,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                    // MPRCHM.MIC MP.MTPR.CONSOLE (line 35445) rotates
                                    // the full source into CONREGS. RXCS and TXCS
                                    // sample IE at bit 22, originally source bit 6.
-                                   mdr == 32'h20 || mdr == 32'h22 ||
+                                   mdr == 32'h20 || mdr == 32'h22 || mdr == 32'h28 ||
                                    // MPRCHM.MIC pp.869-870. ID 0F functions 0,1,3
                                    // have no effect. 4 clears cold start. 2 enters BO.BOOT.
                                    (mdr == 32'h23 && (q[31:8]==0 ||
