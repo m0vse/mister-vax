@@ -6,6 +6,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
     output wire [13:0] cpu_next,
+    output wire vector_atcr_read,
 `endif
     input wire clk, reset, advance,
     input wire external_enable,
@@ -110,10 +111,24 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
 
     end
 
+    // The service vector selects CCS bank zero even when the RDM
+    // stops the clock on departure. Decode the read phase without
+    // retiring that order. Restore the suspended address afterwards.
+`ifdef KA750_RDM
+    reg vector_phase;
+    wire vector_fetch = diagnostic && advance && service && !external_enable;
+    always @(posedge clk) vector_phase <= !reset && vector_fetch;
+    assign vector_atcr_read = vector_phase && !q0[76] && q0[32:25]==8'h07;
+`else
+    wire vector_fetch=0, vector_phase=0;
+`endif
+    wire base_fetch = reset || (advance && !diagnostic);
+    wire [10:0] bank0_index = base_fetch || vector_fetch ? fetch[10:0] : address[10:0];
     always @(posedge clk) begin
-        if (reset || (advance && !diagnostic)) begin
+        if(base_fetch || vector_fetch || vector_phase)
+            q0 <= bank0[bank0_index];
+        if (base_fetch) begin
             address <= fetch;
-            q0 <= bank0[fetch[10:0]];
             q1 <= bank1[fetch[10:0]];
             q2 <= bank2[fetch[10:0]];
         end

@@ -1,18 +1,18 @@
 // Exercise real ECKAB orders without requiring a diagnostic tape in CI.
 module dcs_path_tb;
     reg aclo=0, clk=0, reset=1, wd_drive=0;
-    reg [31:0] wd=0;
+    reg [31:0] wd=0, cm_stream=0;
     reg [79:0] diagnostic_word=80'hc8000364030004701801;
     wire [31:0] wbus;
-    reg corrected=0,peer=0,unlock=0,nxm=0,ready=0,rdm_vector=0;
+    reg absent=1,corrected=0,peer=0,unlock=0,nxm=0,ready=0,rdm_vector=0;
     wire commit, parity_error, probe_dinh_l;
-    ka750_engine #(.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
+    ka750_engine #(.WITH_FP_ADD(1),.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
         .peer_lock_request(peer),.peer_unlock(unlock),
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
         .dcs_execute(1'b1),.diagnostic_word(diagnostic_word),
         .wd_drive(wd_drive),.wd(wd),.wbus(wbus),.commit(commit),
         .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),
-        .fp_absent(1'b1),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
+        .fp_absent(absent),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
         .rdm_vector(rdm_vector),.rdm_data(32'h0002a55a),.br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
         .memory_corrected(corrected && ready),.memory_fault(nxm),.memory_nxm(nxm),.caer(4'b0));
     task tick;
@@ -128,6 +128,23 @@ module dcs_path_tb;
         release cpu.stream;
         release cpu.available;
         reset=1; tick(); reset=0;
+        // ECKAB CF. In class B1 the PROM code is 41 for all
+        // eight words. BUT and XB must still see the original byte.
+        cpu.compatibility_mode=1;
+        force cpu.available=1;
+        force cpu.stream=cm_stream;
+        for(integer n=0;n<8;n=n+1) begin
+            cm_stream=32'h1000+(n<<8);
+            issue(80'hc800036417000470180d);
+            cm_stream=0;
+            diagnostic_word=80'h08000364670004701800; #1;
+            if(cpu.ir!==8'h41 || cpu.cpu_next!==14'h1800+n)
+                $fatal(1,"CM branch %d IR=%h next=%h",n,cpu.ir,cpu.cpu_next);
+            issue(80'h48000364030056701810);
+            if(cpu.mdr!==16+n) $fatal(1,"CM INSTR REG %h",cpu.mdr);
+        end
+        release cpu.stream; release cpu.available;
+        reset=1; tick(); reset=0;
         // DC622 class B1. ECKAB D6, D8 and DA all exercise 4000.
         cpu.compatibility_mode=1;
         force cpu.stream=32'h4000;
@@ -239,6 +256,44 @@ module dcs_path_tb;
                     $fatal(1,"lock timeout status");
             end
         end
+        // FPA17 and ECKAB DF/E0. The accelerator starts at
+        // IRD1TEST, stalls an early read and accepts a paired transfer.
+        reset=1; tick(); reset=0; absent=0;
+        force cpu.available=1; force cpu.stream=32'h40;
+        issue(80'h48000364170004701806);
+        release cpu.stream; release cpu.available;
+        diagnostic_word=80'h68000364030004741806; #1;
+        if(commit!==0 || !cpu.fp_read) $fatal(1,"missing FPA stall");
+        issue(80'h48000364030004711807);
+        force cpu.mbus=32'haaaaaaaa;
+        wd_drive=1; wd=32'haaaaaaaa;
+        issue(80'hc8005be4030004731808);
+        release cpu.mbus; wd_drive=0;
+        diagnostic_word=80'h68000364030004741809; #1;
+        repeat(40) if(!commit) tick();
+        if(commit!==1 || wbus!==32'haaaaab2a)
+            $fatal(1,"FP paired sum %h valid %b",wbus,cpu.fp_valid);
+        tick(); absent=1;
+        // ECKAB 09B, GA750 p.92. The request survives until the
+        // read phase of IE.ATCR, even with DCS selected at departure.
+        reset=1; tick(); reset=0;
+        cpu.control.bank0[17]=80'h086b036403000e700f84;
+        force cpu.ir=8'h58;
+        force cpu.psw_controls=4'h2;
+        issue(80'h0800036403008e70180a);
+        release cpu.ir; release cpu.psw_controls;
+        force cpu.available=1; force cpu.stream=32'h50505000;
+        issue(80'hc800036417000470180b);
+        release cpu.stream; release cpu.available;
+        diagnostic_word=80'h4800036403000470180c; #1;
+        if(cpu.cpu_next!==14'h11 || !cpu.overflow_pending)
+            $fatal(1,"arithmetic service %h",cpu.cpu_next);
+        tick();
+        if(cpu.vector_atcr_read!==1 || cpu.overflow_pending!==1)
+            $fatal(1,"missing ATCR read phase");
+        tick();
+        if(cpu.overflow_pending!==0 || cpu.vector_atcr_read!==0)
+            $fatal(1,"ATCR read did not clear request");
         // ECKAC 07F. An I/O operand inhibits interrupt presentation
         // across a corrected RAM read until the instruction fetch.
         reset=1; tick(); reset=0;

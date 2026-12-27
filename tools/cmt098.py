@@ -185,6 +185,9 @@ def recover_cache_branch(rows):
 # references differ: 0034 uses BUS 0B, 15ED uses BUS 0A after a probe.
 def complete_entries(rows):
     groups = {
+        # IANDE.MIC scan 947, IE.ATCR saves the trap code before
+        # continuing at IE.ARITH.TRP.
+        0xf84: [(947, 0x011, 0x086B036403000E700F84)],
         # OS.ADD register mode enters the addressing mode exception.
         0x121: [(1105, 0x120, 0xC8000364030004700FDC),
                 (951, 0xfdc, 0x150EC112030E04700F64)],

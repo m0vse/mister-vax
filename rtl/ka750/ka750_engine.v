@@ -425,6 +425,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if (reset) cm_instruction<=0;
         else if (order_complete && decode) cm_instruction<=stream[15:0];
     end
+    // DC622 chart 1 (IRD ADD CTL=3), KA750 TD 2.4.2.4 and
+    // 2.4.2.9. Both the branch and XB use INSTR REG directly.
+    // The compatibility PROM address on IR is separately encoded.
+    wire [7:0] instr_reg = cm_decode ? cm_instruction[15:8] : ir;
     ka750_cm_decode cm_prom(.instruction(decode_cycle ? stream[15:0] : cm_instruction),
         .first(decode_cycle),.count(ird_count[0]),.opcode(cm_opcode),
         .specifier(cm_specifier),.offset(cm_offset),.address(cm_address),.known(cm_known));
@@ -1067,12 +1071,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire run = !ipr_fault && active_cycle && !service_vector && !(fp_read && !fp_valid) && !fp_redirect;
     always @(posedge clk)
         if(reset || external_enable || fp_redirect || (commit && native)) fp_selected<=0;
+        // MP01269 L0001 FPA17 E28/E33. IRD1TEST also starts
+        // the accelerator from XB. DCS can send operands directly
+        // without following the native IRDx specifier sequence.
+        else if(commit && maintenance_cycle && decode)
+            fp_selected<=fp_f_op(stream[7:0]) || fp_d_op(stream[7:0]);
         else if(commit && irdx && ird_count==0) fp_selected<=fp_first;
     generate if(FP_ENABLED) begin: accelerator
         // The final FPA read can dispatch the next opcode. A following
         // 01B3 immediately sends LITNXT, leaving no idle cycle to drop
         // the previous valid result. Retire it on the IRD1 edge itself.
-        wire end_order = fp_redirect || (commit && native);
+        wire end_order = fp_redirect || (commit && (native || (maintenance_cycle && decode)));
         ka750_fp_arithmetic unit(.clk(clk),
             .reset(reset || external_enable || end_order || !(fp_selected || (irdx && fp_d_first))),
             .to_int(fp_to_int),.int_overflow(fp_int_overflow),
@@ -1660,7 +1669,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          operand || but_code == 6'h18 ? {10'b0,cm_decode ? cm_offset : mode_offset} :
                          but_code == 6'h23 ? {13'b0,ir[5]} :
                          but_code == 6'h22 ? {13'b0,ir[2]} :
-                         but_code == 6'h19 ? {11'b0,ir[2:0]} :
+                         but_code == 6'h19 ? {11'b0,instr_reg[2:0]} :
                          // CMT098 pp.470-471. Compare the limit against
                          // the updated index, distinguishing equality by IR0.
                          but_code == 6'h24 ? {13'b0,dst_rmode} :
@@ -1761,7 +1770,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (vector_cycle) mdr <= rdm_data;
         else if (br5_grant) mdr <= {22'b0,br5_vector};
         else if (commit && word[30:25] == 6'h27) mdr <= 0;
-        else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
+        else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,instr_reg};
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};
         // CMT098 0496/04DD save the previous MDR in Q on the same
         // edge that retires the pointer read. Publish data and fault together.
@@ -2068,13 +2077,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire trap_cc=cc_set_v || (driven && (word[30:25]==5 || (cc_alu && !fp_read)));
     wire integer_enabled=iv_op && psw_controls[1];
     wire decimal_enabled=dv_op && psw_controls[3];
+`ifdef KA750_RDM
+    wire vector_atcr_read;
+`else
+    wire vector_atcr_read=0;
+`endif
     wire read_atcr=!word[76] && word[32:25]==8'h07;
     // ECKAB 09C reads code 6 after masked integer operations. Only
     // enabled operations update the code. Reading clears the request,
     // while the code survives both a read and processor initialization.
     always @(posedge clk) begin
         if(reset) atcr_decimal<=0;
-        if(reset || processor_init || (commit && read_atcr)) overflow_pending<=0;
+        if(reset || processor_init || vector_atcr_read || (commit && read_atcr)) overflow_pending<=0;
         else if(commit && trap_cc && !compatibility_mode &&
                 (integer_enabled || decimal_enabled)) begin
             atcr_decimal<=decimal_enabled;
@@ -2152,7 +2166,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `endif
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
 `ifdef KA750_RDM
-        .dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
+        .vector_atcr_read(vector_atcr_read),.dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
 `endif
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(reset), .advance(sequencer_advance),
