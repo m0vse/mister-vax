@@ -210,7 +210,7 @@ endif
 	vvp build/ddram_cached
 	iverilog -g2012 -s memory_port_tb -o build/memory rtl/ka750/ka750_memory_port.v tests/memory_port_tb.sv
 	vvp build/memory
-	iverilog -g2012 -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
+	iverilog -g2012 -DKA750_RDM -s control_tb -o build/control rtl/ka750/ka750_control.v tests/control_tb.sv
 	vvp build/control
 
 .PHONY: fp-test

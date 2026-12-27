@@ -215,8 +215,20 @@ module mister_tb;
 `ifdef KA750_RDM
     integer wh_reads=0;
     bit clock_span_seen=0;
+    integer patch_writes=0;
+    bit pattern_written=0,pattern_read=0;
     always @(posedge clk) if($test$plusargs("eckaa")) begin
-        if(recent[95:0]=="02,03,04,05,") clock_span_seen<=1;
+        if(recent[143:0]=="01,02,03,04,05,06,") clock_span_seen<=1;
+        if(dut.machine.pcs.store && dut.machine.pcs.select_flag) begin
+            if(dut.machine.pcs.address!==32'hf00000+patch_writes*4 ||
+               !dut.machine.pcs.write_data[0]) $fatal(1,"PCS flag %d",patch_writes);
+            patch_writes<=patch_writes+1;
+        end
+        if(dut.machine.pcs.store && dut.machine.pcs.address=='hf08000 &&
+           dut.machine.pcs.write_data=='haaaaa) pattern_written<=1;
+        if(pattern_written && dut.machine.execute && dut.machine.micro_commit &&
+           dut.machine.wbus=='haaaaa && dut.machine.diagnostic_word[68:64]=='h12)
+            pattern_read<=1;
         if(recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" || recent[31:0]=="STOP")
             $fatal(1,"ECKAA reported a failure");
         if(dut.machine.rdm.rd && dut.machine.rdm.addr[15:2]==14'h3e0c) begin
@@ -1030,10 +1042,11 @@ module mister_tb;
                     wait(recent[31:0]=="MIC>");
                     repeat(50000) @(negedge clk);
                     if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
-                    command("DI TE:2 5",1);
+                    command("DI TE:1 6",1);
                     wait(recent[31:0]=="MIC>");
-                    if(!clock_span_seen || wh_reads!=24) $fatal(1,"ECKAA WH reads %d",wh_reads);
-                    $display("PASS original ECKAA DPM address, WBUS and clock tests on current KA750");
+                    if(!pattern_read || patch_writes!=8192) $fatal(1,"PCS sweep %d",patch_writes);
+                    if(!clock_span_seen || wh_reads<24) $fatal(1,"ECKAA WH reads %d",wh_reads);
+                    $display("PASS original ECKAA DPM PCS, address, WBUS, clock and parity tests on current KA750");
                     break;
                 end
                 command("SH/V",1);

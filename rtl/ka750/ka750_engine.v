@@ -7,6 +7,11 @@
 module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOCKS=434, parameter WITH_PCS=0, parameter WITH_MAINT=0, parameter WITH_CMI_PEER=0,
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
+`ifdef KA750_RDM
+    input wire dcs_execute,
+    input wire [79:0] diagnostic_word,
+    output wire [13:0] cpu_next,
+`endif
     input wire clk, reset, advance, external_enable, fp_absent,
     input wire [13:0] external_address,
     input wire wd_drive,
@@ -1650,6 +1655,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     end
 
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
+`ifdef KA750_RDM
+        .dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
+`endif
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(reset), .advance(commit || trap || service_vector || fp_redirect || ipr_fault || (external_enable && advance)),
         .external_enable(external_enable || fp_redirect || ipr_fault),

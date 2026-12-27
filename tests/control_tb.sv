@@ -13,6 +13,11 @@ module control_tb;
     wire present, parity_error;
     wire [5:0] but_code;
     wire [3:0] stack_pointer;
+`ifdef KA750_RDM
+    reg dcs_execute=0;
+    reg [79:0] diagnostic_word=80'hc8000364030004701802;
+    wire [13:0] cpu_next;
+`endif
     ka750_control #(.IMAGE("build/control.hex")) dut(.*);
 
     task tick(input [13:0] expected, input [3:0] depth);
@@ -33,7 +38,14 @@ module control_tb;
         tick(0,0); reset=0; advance=1;
         tick('h83f,0);
         advance=0; tick('h83f,0); advance=1;
-        tick('h1000,1); tick('h1400,2);
+        tick('h1000,1);
+`ifdef KA750_RDM
+        // Run a DCS word with the base sequencer inside a subroutine.
+        dcs_execute=1;tick('h1000,1);
+        if(word!==diagnostic_word || cpu_next!=='h1802) $fatal(1,"DCS NEXT");
+        dcs_execute=0;
+`endif
+        tick('h1400,2);
         tick('h1001,1); tick('h800,0); // 83f + 1 wraps within block
         tick('h400,0); tick('hc03,0); tick('h500,0);
         ird_count=1; tick('h500,0);

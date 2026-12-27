@@ -1,4 +1,4 @@
-// KC750 manual WBUS path. ECKAA equates, scans 39-41.
+// KC750 maintenance clock, diagnostic store and WBUS. ECKAA scans 39-42.
 // F81D selects the WD driver and strobes the shared WH register.
 // Capture the resolved processor bus, even when WD is not driving it.
 module ka750_maintenance(
@@ -7,6 +7,11 @@ module ka750_maintenance(
     input wire [7:0] data,
     input wire [31:0] wbus,
     input wire [13:0] micro_address,
+    input wire retired,
+    input wire [13:0] cpu_next,
+    output wire execute, enabled,
+    output reg parity_fault,
+    output reg [79:0] diagnostic_word,
     output wire [13:0] cs_bus,
     output reg [13:0] trap_address,
     output reg [31:0] wd,
@@ -20,20 +25,54 @@ module ka750_maintenance(
     // ECKAA equates pp. 13-15. F800 writes the active-low control
     // byte first, followed by ten bytes of diagnostic microinstruction.
     reg [7:0] controls[0:63];
+    reg [79:0] store[0:63];
+    reg [79:0] shift_data;
     reg [5:0] pointer;
+    // One RAM read on the first B phase, output latch on M. ECKAA V08.05
+    // bit routing table (tape offset 1C84), verified against the U rows
+    // of ECKAB V09.01 scans 62-63. First serial byte occupies raw[7:0].
+    reg [79:0] raw;
+    always @(posedge clk) raw<=store[pointer];
+    wire [79:0] unpacked_word={
+        raw[19],raw[46],raw[32],raw[77],raw[50],raw[66],raw[51],raw[71],
+        raw[65],raw[36],raw[37],raw[79],raw[67],raw[52],raw[44],raw[42],
+        raw[8],raw[27],raw[28],raw[31],raw[12],raw[10],raw[60],raw[24],
+        raw[39],raw[61],raw[62],raw[40],raw[55],raw[64],raw[53],raw[63],
+        raw[43],raw[47],raw[38],raw[48],raw[78],raw[74],raw[72],raw[34],
+        raw[41],raw[33],raw[76],raw[49],raw[75],raw[45],raw[54],raw[56],
+        raw[15],raw[57],raw[18],raw[13],raw[14],raw[58],raw[16],raw[73],
+        raw[21],raw[17],raw[22],raw[23],raw[9],raw[11],raw[59],raw[20],
+        raw[35],raw[25],raw[7],raw[6],raw[5],raw[4],raw[3],raw[2],
+        raw[1],raw[0],raw[69],raw[29],raw[70],raw[30],raw[26],raw[68]};
+    reg [7:0] current_control;
+    reg phase, inhibit, dc_low;
+    reg match_enable,loaded,parity_check;
+    wire bad_even=^{unpacked_word[78],unpacked_word[70:34],unpacked_word[32:31]};
+    wire bad_odd=~^{unpacked_word[79],unpacked_word[77:71],unpacked_word[33],unpacked_word[30:0]};
+    // ECKAB test 006 pulses DC LOW to sample the inhibited control store.
+    always @(posedge clk) begin
+        if(reset) begin parity_fault<=0;parity_check<=0;end
+        else begin
+            if(write && address==16'hf802) parity_check<=data[3];
+            if(dc_low) parity_fault<=inhibit && parity_check && (bad_even || bad_odd);
+        end
+    end
+
     reg [3:0] byte_index;
     reg [1:0] mode;
-    reg phase, inhibit, dc_low;
     reg [13:0] match;
     reg [39:0] vbus;
     reg vclock;
-    wire enabled=maintenance[2];
+    assign enabled=maintenance[2];
     wire running=mode!=2'b11;
-    wire m_clock=enabled && running && phase;
+    assign execute=enabled && running && phase && !inhibit && loaded && !dc_low;
+    // A pending CMI transfer stretches the second phase until retirement.
+    wire advance=enabled && running && (!execute || retired);
+    wire m_clock=advance && phase;
     // KA750 TD 2.3, Fig. 2-30. MICRO ADDR INH releases both
     // address drivers so the RDM can drive the match register.
     wire disable_hi_next=inhibit || dc_low;
-    assign cs_bus=inhibit ? match : micro_address;
+    assign cs_bus=inhibit ? match : execute ? cpu_next : micro_address;
     // ECKAB frames L5 and N5. Only the MSQ and initialisation
     // probes are wired so far. Serial input to VBUS is active low.
     wire [39:0] probes={!dc_low,10'b0,disable_hi_next,28'b0};
@@ -66,12 +105,23 @@ module ka750_maintenance(
     assign clock_address={mode,pointer};
     assign control_byte=controls[pointer];
     assign status={!running && !dc_low,5'b0,maintenance[0],vbus[0]};
-    assign drive = maintenance[4] || (enabled && running && !control_byte[5]);
+    assign drive = maintenance[4] || (execute && !current_control[5]);
+    always @(posedge clk) begin
+        if(reset || dc_low || (write && address==16'hf802 && data[1])) begin
+            loaded<=0;
+            current_control<=8'hff;
+        end else if(m_clock) begin
+            loaded<=1;
+            diagnostic_word<=unpacked_word;
+            current_control<=control_byte;
+        end
+    end
 
     // KA750 Technical Description 2.1.2.3. Two B clocks per unstalled
     // M clock. Clock enables keep both phases in the board clock domain.
     always @(posedge clk) begin
         if(reset) begin
+            match_enable<=0;
             pointer<=0;
             byte_index<=0;
             mode<=2'b11;
@@ -84,18 +134,21 @@ module ka750_maintenance(
             byte_index<=0;
         end else if(write && address==16'hf800) begin
             if(byte_index==0) controls[pointer]<=data;
+            shift_data<={data,shift_data[79:8]};
             if(byte_index==10) begin
+                store[pointer]<={data,shift_data[79:8]};
                 byte_index<=0;
                 pointer<=pointer+1'b1;
             end else byte_index<=byte_index+1'b1;
         end else if(write && address==16'hf802) begin
             mode<=data[6:5];
-        end else if(enabled && running) begin
+            match_enable<=data[0];
+        end else if(advance) begin
             phase<=!phase;
             if(mode==2'b10) mode<=2'b11;
             if(phase) begin
                 pointer<=control_byte[1] ? pointer+1'b1 : 6'b0;
-                if(mode==2'b01 || !control_byte[2]) mode<=2'b11;
+                if(mode==2'b01 || !control_byte[2] || (match_enable && cs_bus==match)) mode<=2'b11;
             end
         end
     end
@@ -105,11 +158,10 @@ module ka750_maintenance(
             maintenance <= 0;
             wd <= 0;
             wh <= 0;
-        end else if(m_clock && !maintenance[1] && !control_byte[4]) begin
-            wh<=wbus;
-        end else if(write) begin
-            if(address[15:2]==14'h3e0b) wd[shift +: 8] <= data;
-            if(address==16'hf81d) begin
+        end else begin
+            if(m_clock && !maintenance[1] && !current_control[4]) wh<=wbus;
+            if(write && address[15:2]==14'h3e0b) wd[shift +: 8] <= data;
+            if(write && address==16'hf81d) begin
                 maintenance <= data;
                 if(data[3] && !maintenance[3]) wh <= wbus;
             end

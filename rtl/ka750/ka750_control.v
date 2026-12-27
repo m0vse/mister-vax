@@ -2,6 +2,11 @@
 // One enabled edge represents the next microinstruction latch event.
 // IMAGE is the prefix for three $readmemh files from tools/split_store.py.
 module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
+`ifdef KA750_RDM
+    input wire dcs_execute,
+    input wire [79:0] diagnostic_word,
+    output wire [13:0] cpu_next,
+`endif
     input wire clk, reset, advance,
     input wire external_enable,
     input wire patch_redirect,
@@ -33,8 +38,20 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     end
     // MP01390 PCS01, PCS13–18. PCS18 outputs NEXT<13:6> active low.
     // Bits 5:0, the control fields and both parity bits are positive logic.
+    reg [13:0] selected;
     wire from_patch = WITH_PCS && address[13:10]==4'ha;
-    always @* if(from_patch) word = patch_slices ^ 80'h3fc0;
+`ifdef KA750_RDM
+    // RDM owns the diagnostic NEXT address. Preserve the base-store
+    // fetch and return stack while the DPM consumes the injected word.
+    wire diagnostic=dcs_execute;
+    wire [79:0] dcs_word=diagnostic_word;
+    assign cpu_next=selected;
+`else
+    wire diagnostic=0;
+    wire [79:0] dcs_word=0;
+`endif
+    always @* if(diagnostic) word=dcs_word;
+    else if(from_patch) word = patch_slices ^ 80'h3fc0;
     else case (address[13:11])
         0: word = q0;
         1: word = q1;
@@ -61,7 +78,6 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     reg [13:0] stack [0:15];
     wire [13:0] saved = stack[stack_pointer];
     wire [5:0] offset_sum = saved[5:0] + target[5:0];
-    reg [13:0] selected;
     // PCS01 E140/E148 and EK-KA750-TD-002 p.126. The flag
     // qualifies NEXT, never a service vector, IR decode or stack return.
     // Use the low ten bits after applying the microbranch mask.
@@ -89,7 +105,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     end
 
     always @(posedge clk) begin
-        if (reset || advance) begin
+        if (reset || (advance && !diagnostic)) begin
             address <= fetch;
             q0 <= bank0[fetch[10:0]];
             q1 <= bank1[fetch[10:0]];
@@ -97,7 +113,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
         end
         if (reset)
             stack_pointer <= 0;
-        else if (advance && !external_enable && present) begin
+        else if (advance && !diagnostic && !external_enable && present) begin
             if (service || push) begin
                 stack[stack_pointer + 4'd1] <= {from_patch,address[12:0]};
                 stack_pointer <= stack_pointer + 4'd1;

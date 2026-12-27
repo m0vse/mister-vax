@@ -90,15 +90,25 @@ The in-tree 8251 holds TxEMPTY low until the final character completes.
 The manual maintenance path implements WD, WBUS and WH. To exercise the
 real monitor with a local tape 1 image, add
 `ECKAA_TAPE=/absolute/path/to/BE-S029O-DE.TAP` to the make command.
-The test enters the RDM from Halt, runs `TE/C` and `DI TE:2 5`, and
-checks 24 WH byte reads. Public CI uses separate register and UART tests.
-The maintenance clock implements the B/M phase relationship and the
-diagnostic control byte, including stop, address clear and WD/WH strobes.
-The address match register can drive the CS bus during inhibit. VBUS covers
-DISABLE HI NEXT and MSEQ INIT. See KA750 Technical Description sections
-2.1.2.3 and 2.3, ECKAA register definitions pp. 13–15 and ECKAB scans
-66–72. Full 80-bit DCS execution and the remote modem remain outstanding.
-Test 01 also needs the real PCS programming path.
+The test enters the RDM from Halt, runs `TE/C` and `DI TE:1 6`, and
+checks the PCS test pattern, all 8,192 patch flag writes and WH byte order.
+Public CI exercises the DCS wiring, parity, control store selection, clock,
+address registers, WBUS and UART independently of private media.
+
+The RDM loads one control byte and ten data bytes per diagnostic row.
+The 64-word store has its own address counter. Each M clock latches an
+80-bit word for the KA750 datapath. A pending memory transfer holds the
+second B phase until the transaction retires. The RDM can stop on an
+address match or a control byte and capture the resolved WBUS into WH.
+The base microsequencer remains parked during diagnostic execution.
+VBUS currently covers DISABLE HI NEXT and MSEQ INIT. Other probes,
+additional maintenance functions and the remote modem remain incomplete.
+
+See the KA750 Technical Description sections 2.1.2.3 and 2.3, ECKAA
+register definitions pp. 13–15 and ECKAB scans 59–82. ECKAA V08.05's
+bit routing table at tape offset `1C84` maps each logical CS bit to its
+serial bit position. The printed U rows on scans 62–63 provide an
+independent check of the resulting instructions.
 
 ## Display previews
 
@@ -1017,6 +1027,10 @@ On tape 7 press Return when prompted and check the pass counter.
 
 Tapes 1 and 2 also load on the current VAX750 only. Press Ctrl-D from
 `>>>` and type `TE/C` at `RDM>` to load ECKAA. Reaching `MIC>` verifies
-the monitor load only. Maintenance diagnostics require additional hardware.
+the monitor load only. On tape 1, use `DI TE:1 6` for the PCS, address,
+WBUS, clock and parity checks. The expected output ends in
+`01,02,03,04,05,06,` followed by `MIC>`. The PCS test changes patch
+memory. Reload the core before booting VMS. Use plain `DI` to identify
+the next failure and record the tape number and subtest.
 Use an archived core only for an explicitly requested comparison, outside
 the normal launcher. Record its results separately.

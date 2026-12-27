@@ -4,7 +4,11 @@ module maintenance_tb;
     reg [15:0] address=0;
     reg [7:0] data=0;
     wire [13:0] cs_bus,trap_address;
+    wire execute,enabled,parity_fault;
+    wire [79:0] diagnostic_word;
+    reg retired=1;
     reg [13:0] micro_address='h966;
+    wire [13:0] cpu_next=micro_address;
     wire [31:0] wd;
     wire drive;
     reg [31:0] other=32'h01234567;
@@ -50,7 +54,9 @@ module maintenance_tb;
         if(status[7] || clock_address!==63) $fatal(1,"first B clock");
         tick();
         if(clock_address!==0 || status[7]) $fatal(1,"wrap");
-        tick();tick();
+        retired=0;tick();tick();tick();
+        if(!execute || clock_address!==0) $fatal(1,"CMI wait");
+        retired=1;tick();
         if(clock_address!=='hc1 || !status[7]) $fatal(1,"STOP.CLOCK");
         check('h12345678);
         store('hf801,63);
@@ -71,6 +77,19 @@ module maintenance_tb;
         if(status[0]!==1) $fatal(1,"VBUS DISABLE HI NEXT");
         repeat(11) begin store('hf805,'h80);store('hf805,0);end
         if(status[0]!==0) $fatal(1,"VBUS MSEQ INIT");
+        // ECKAB scan 62, row 00 (NOP, NEXT/1802). Invert one
+        // serial bit to check parity detection independently of execution.
+        store('hf81e,0);
+        for(integer flip=0;flip<2;flip=flip+1) begin
+            store('hf801,0);store('hf800,'h77);
+            for(integer k=0;k<10;k=k+1)
+                store('hf800,(80'h01017404400405ca0060 >> (8*k)) ^ (k==0 && flip));
+            store('hf801,0);store('hf802,'he8);
+            store('hf81e,'h40);store('hf81e,0);
+            if(parity_fault!==flip[0]) $fatal(1,"DCS parity");
+            store('hf802,'ha8);tick();tick();
+            if(!flip && diagnostic_word!==80'hc8000364030004701802) $fatal(1,"DCS wiring");
+        end
         reset=1; tick(); check(0);
         $display("PASS KC750 WD drive, WH edge capture and byte addressing");
         $finish;
