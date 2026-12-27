@@ -8,6 +8,8 @@ module cc_mux_tb;
     wire [3:0] flags;
     ka750_cc_mux dut(.*);
     initial begin
+        opcode=8'h76;bus=32'hffffff00; #1;
+        if(!flags[2]) $fatal(1,"sized zero");
         opcode=8'h41;bus=32'hffff0000; #1;
         if(!flags[3]) $fatal(1,"zero low word");
         carry=1; #1;

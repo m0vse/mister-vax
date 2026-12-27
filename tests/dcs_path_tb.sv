@@ -1,0 +1,101 @@
+// Exercise real ECKAB orders without requiring a diagnostic tape in CI.
+module dcs_path_tb;
+    reg aclo=0, clk=0, reset=1, wd_drive=0;
+    reg [31:0] wd=0;
+    reg [79:0] diagnostic_word=80'hc8000364030004701801;
+    wire [31:0] wbus;
+    wire commit, parity_error, probe_dinh_l;
+    ka750_engine #(.WITH_MAINT(1)) cpu(
+        .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
+        .dcs_execute(1'b1),.diagnostic_word(diagnostic_word),
+        .wd_drive(wd_drive),.wd(wd),.wbus(wbus),.commit(commit),
+        .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),
+        .fp_absent(1'b1),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
+        .br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(1'b0),
+        .memory_fault(1'b0),.memory_nxm(1'b0),.caer(4'b0));
+    task tick;
+        begin #1; clk=1; #1; clk=0; #1; end
+    endtask
+    task issue(input [79:0] u);
+        begin
+            diagnostic_word=u; #1;
+            if(commit!==1 || parity_error!==0) $fatal(1,"order %h",u);
+            tick();
+        end
+    endtask
+    initial begin
+        tick(); reset=0;
+        // DPM18 and OSR.MIC. MOVL at CNT0 selects OS.WRT for
+        // memory or the register destination, then inhibits at CNT1.
+        force cpu.available=1;
+        force cpu.stream=32'h000060d0;
+        issue(80'hc8000364170004701808);
+        force cpu.stream=32'h00000060;
+        diagnostic_word=80'h88000364070004701813; #1;
+        if(cpu.dispatch!==11'h158 || cpu.probe_ld_osr_l!==0) $fatal(1,"memory IRDX %h",cpu.dispatch);
+        force cpu.stream=32'h00000050; #1;
+        if(cpu.dispatch!==11'h0f1 || cpu.probe_ld_osr_l!==0) $fatal(1,"register IRDX");
+        tick();
+        if(cpu.dispatch!==11'h0ee || cpu.probe_ld_osr_l!==1) $fatal(1,"CNT1 IRDX %h",cpu.dispatch);
+        force cpu.stream=32'h00000008;
+        cpu.fpd=1; diagnostic_word=80'h080003641300047003f9; #1;
+        if(cpu.dispatch!==11'h378 || cpu.probe_ld_osr_l!==1) $fatal(1,"FPD restart");
+        release cpu.stream;
+        release cpu.available;
+        reset=1; tick(); reset=0;
+        // 06D and 06F. Keep the two address latches distinct.
+        for(integer i=0;i<4;i++) begin
+            wd_drive=1;
+            wd=i<<22; issue(80'h48000364030024701802);
+            wd=(3-i)<<22; issue(80'hc8000364030026701802);
+            wd_drive=0;
+            issue(80'h48000364030034701803);
+            if(wbus[25:24]!==i[1:0]) $fatal(1,"CRAR %h",wbus);
+            issue(80'hc8000364030036701803);
+            if(wbus[25:24]!==~i[1:0]) $fatal(1,"TRAR %h",wbus);
+        end
+        // ECKAB 06E, iterations 5 and 6. Command status bit 6
+        // follows the halt latch independently of bit 7.
+        wd_drive=1; wd='hc00000; issue(80'h48000364030024701802);
+        wd='h100000; issue(80'h08005be403082c701803);
+        wd_drive=0; issue(80'h4800036403003c701804);
+        if(wbus[23:22]!==1) $fatal(1,"CON halt not set");
+        wd_drive=1; wd='hc00000; issue(80'h48005be4030c2c701803);
+        wd_drive=0; issue(80'h4800036403003c701804);
+        if(wbus[23:22]!==2) $fatal(1,"CON cold status");
+        // 066. The first destination after RET.DINH must be suppressed.
+        issue(80'hc8405b70030004701802);
+        issue(80'hc8000364030004705803);
+        issue(80'hc80003640f0004701804);
+        if(probe_dinh_l!==0) $fatal(1,"missing inhibit");
+        diagnostic_word=80'h0840e770030004701805; #1;
+        if(commit!==0 || cpu.dcs_advance!==1 || parity_error!==0) $fatal(1,"retry clocks");
+        tick();
+        issue(80'h48005be4030004701806);
+        if(wbus!==0 || probe_dinh_l!==1) $fatal(1,"RTEMP0 %h",wbus);
+        // UBI14/15 and DC630. Ignore the initial ACLO pulse, then
+        // capture ACLO when RSBC coincides with its second M clock.
+        reset=1; tick(); reset=0;
+        aclo=1; repeat(2) issue(80'hc8000364030004701801);
+        if(cpu.power_pending!==0) $fatal(1,"ACLO during init");
+        aclo=0; repeat(2) issue(80'hc8000364030004701801);
+        aclo=1; issue(80'hc8000364030004701801);
+        issue(80'h4d800364030004701802);
+        if(cpu.power_pending!==1 || cpu.probe_irq_l!==0) $fatal(1,"missing SPFI");
+        force cpu.available=1;
+        force cpu.stream=32'h50505000;
+        issue(80'h48000364170004701806);
+        release cpu.stream;
+        release cpu.available;
+        diagnostic_word=80'hc8000364030004701807; #1;
+        if(cpu.cpu_next!==14'h3f || cpu.probe_vector!==15) $fatal(1,"power vector %h",cpu.cpu_next);
+        tick();
+        repeat(2) issue(80'hc8000364030004701801);
+        if(cpu.power_pending!==0) $fatal(1,"held ACLO retriggered");
+        aclo=0; repeat(2) issue(80'hc8000364030004701801);
+        aclo=1; repeat(2) issue(80'hc8000364030004701801);
+        if(cpu.power_pending!==1) $fatal(1,"second SPFI");
+        $display("PASS DCS return inhibit and independent DC611 address latches");
+        $finish;
+    end
+endmodule

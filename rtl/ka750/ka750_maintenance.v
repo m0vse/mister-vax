@@ -7,8 +7,8 @@ module ka750_maintenance(
     input wire [7:0] data,
     input wire [31:0] wbus,
     input wire [13:0] micro_address,
-    input wire [3:0] probe_vector_l,
-    input wire probe_trap,probe_init_l,probe_dinh_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    input wire [3:0] probe_vector,
+    input wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
@@ -85,8 +85,12 @@ module ka750_maintenance(
     // RDCTRL or the active-low control file strobe. Sample the latter
     // before the diagnostic word changes, retaining the snapshot while
     // the monitor shifts it out. Unwired probe positions remain zero.
-    wire [39:0] probes={!dc_low,1'b0,probe_dsize,2'b0,probe_isize_l,
-                        probe_cm,probe_ld_osr_l,1'b0,disable_hi_next,probe_trap,probe_ird1,!probe_service,probe_fetch,7'b0,probe_xb,probe_init_l,probe_mbus15_l,!probe_trap,1'b0,probe_vector_l,!probe_halt,3'b0,probe_dinh_l,1'b0,probe_force_cache_l,probe_force_tb_l};
+    // DC630, ECKAB 07D lines 5382 and 5433. REI CHECK uses
+    // the microvector branch lines without requesting a trap.
+    wire vector_branch=probe_trap || (execute &&
+        diagnostic_word[47:42]==6'h1e && diagnostic_word[30:25]==6'h37);
+    wire [39:0] probes={!dc_low,1'b0,probe_dsize,probe_timer_l,1'b0,probe_isize_l,
+                        probe_cm,probe_ld_osr_l,1'b0,disable_hi_next,vector_branch,probe_ird1,!probe_service,probe_fetch,7'b0,probe_xb,probe_init_l,probe_mbus15_l,!probe_trap,probe_gen_dest_l,probe_vector,!probe_halt,1'b0,probe_irq_l,1'b0,probe_dinh_l,1'b0,probe_force_cache_l,probe_force_tb_l};
     wire departure=trap_enabled && cs_bus[13:11]!=3'b011;
     always @(posedge clk) begin
         if(reset) begin

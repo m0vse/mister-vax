@@ -165,6 +165,10 @@ module instruction_fault_tb;
         end
     endtask
     initial begin
+        // Address operands cannot be register direct. Dispatch OS.ADD
+        // and take IE.ADDR.MODE rather than hanging on the IRD1 order.
+        check('h00005117,0,0,'hf64); // JMP R1
+        check('h005251de,0,0,'hf64); // MOVAL R1,R2
         check('h003d51da,2,0,'hff8);
         check('h003d51da,1,0,'h310);
         if(!cpu.pme) $fatal(1,"PME");

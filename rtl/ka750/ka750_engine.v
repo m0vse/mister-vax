@@ -8,8 +8,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
 `ifdef KA750_RDM
-    output wire [3:0] probe_vector_l,
-    output wire probe_trap,probe_init_l,probe_dinh_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    output wire [3:0] probe_vector,
+    output wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     output wire [1:0] probe_dsize,probe_isize_l,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
@@ -106,21 +106,26 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // outside the native conditional opcode range. The 10 select
     // is inferred from ECKAB 099/09A, including both N and Z set.
     reg compatibility_mode,trace_pending;
-    reg console_halt;
+    reg console_halt,console_cold;
     always @(posedge clk) begin
-        if(reset) console_halt<=0;
+        if(reset) console_cold<=0;
+        else if(console_write && crar==3) console_cold<=wbus[23];
+        if(reset || io_init) console_halt<=0;
         else if(console_write && crar==3)
             console_halt<=wbus[20] || (console_halt && !wbus[22]);
     end
     wire conditional, branch_taken;
     wire branch_nv=nzvc[3]^nzvc[1];
-    wire branch_pin=ir==8'h10 ? nzvc[3]^nzvc[2] :
+    // ECKAB 09A lines 2837-2849. CM selects the V input as
+    // well, separating NZ=11 with V clear from NZ=11 with V set.
+    wire branch_pin=ir==8'h10 ? ((nzvc[3]^nzvc[2]) || (compatibility_mode && nzvc[1])) :
         compatibility_mode && ir==8'h11 ? 1'b1 :
         compatibility_mode && ir[7:2]==6'h05 ?
             ((branch_nv || (ir[1] && nzvc[2]))==ir[0]) : branch_taken;
     ka750_branch branch_decode(.opcode(stream[7:0]), .nzvc(nzvc), .conditional(conditional), .taken());
     ka750_branch branch_test(.opcode(ir), .nzvc(nzvc), .conditional(), .taken(branch_taken));
     wire order_complete;
+    reg return_inhibit;
     wire native = but_code == 4;
     assign dispatching = order_complete && native;
     wire irdx = but_code == 1 && ird_count < 2;
@@ -383,7 +388,21 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // CMT098 p.253 CNT0 loads the destination. For a memory
     // destination CNT1 keeps OSR and uses the value saved in Q.
     // VFIELD.MIC p.452. INSV CNT1 leaves the size for LOD.INC at 0280.
-    wire destination_load = irdx && !((fp_convert || fp_from_int || fp_to_int) && fp_first) && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
+`ifdef KA750_RDM
+    wire maintenance_cycle=dcs_execute;
+`else
+    wire maintenance_cycle=0;
+`endif
+    // Direct control-store orders use the physical IRDX pins even for
+    // opcodes with no operand handler in the native execution sequence.
+    wire raw_irdx = maintenance_cycle && irdx;
+    wire prom_inhibit;
+    wire [10:0] prom_address;
+    ka750_irdx_prom irdx_table(.opcode(ir),.count(ird_count[0]),.fp_enabled(fp_available),
+        .register_mode(stream[7:4]==5),.inhibit(prom_inhibit),.address(prom_address));
+    wire [10:0] raw_address = prom_address[10:7]==4'h2 ?
+        {prom_address[10:4],mode_offset} : prom_address;
+    wire destination_load = raw_irdx ? !prom_inhibit : irdx && !((fp_convert || fp_from_int || fp_to_int) && fp_first) && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
     wire write1_mode = mode_offset == 0 ? mov_dest :
@@ -468,6 +487,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // IANDE.MIC pp.971–972. Only FD fetches a second opcode.
     wire reserved_op = stream[7:1]==7'h7f || stream[7:0]==8'h57 ||
                        stream[7:0]==8'h59 || stream[7:1]==7'h2d || stream[7:0]==8'h77;
+    // GA750 p.257. The IRD PROM inhibits OSR for instructions
+    // without a specifier. IRD1TST bypasses the native opcode decode.
+    wire disable_osr=native && !compatibility_mode &&
+                     (fpd || stream[7:3]==0 || reserved_op || stream[7:2]==6'h3f);
     // CMT098 OS.FRED and OS.DRED (pp.1114–1115,1119–1121).
     // OS.FRED and OS.DRED share the pointer and auto modes. Only
     // the final transfer and direct register increment use F/D width.
@@ -484,7 +507,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // and 014D are shared by MOVPSL and longword result stores.
     wire long_destination = mov_dest || mode_offset==13;
     wire read_source_mode = mov_source || mode_offset==13;
-    wire recognized = defer_fetch ? 1'b1 : select_ipr ? 1'b1 : native ? ((stream[7:0]==8'hdc && long_destination) ||
+    wire recognized = (raw_irdx || (maintenance_cycle && (but_code==6 || but_code==7))) ? 1'b1 : defer_fetch ? 1'b1 : select_ipr ? 1'b1 : native ? ((stream[7:0]==8'hdc && long_destination) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && read_source_mode) ||
                                ((decode_double_math || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==2 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
@@ -493,7 +516,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                // CMT098 OSR.MIC scans 1105–1106, 0122/04CD.
                                // MOVAB/W/L and PUSHAB/W/L take the inline address.
                                // XB can skip up to one longword here.
-                               (address_op && (address_mode || mode_offset==13 ||
+                               // OS.ADD 0120 (CMT098 p.1105) dispatches illegal register mode to IE.ADDR.MODE.
+                               (address_op && (mode_offset==0 || address_mode || mode_offset==13 ||
                                 (mode_offset==2 && (is_pusha(stream[7:0]) || is_mova(stream[7:0])) && stream[7:5]!=3'b011))) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
@@ -781,21 +805,32 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               is_mcom(ir) ? (mov_finish ? 11'h1af : mode_offset==0 ? 11'h1bf : {7'h15,mode_offset}) :
                               negate ? (mov_finish ? 11'h1cf : mode_offset==0 ? 11'h1d0 : {7'h15,mode_offset}) :
                               mov_finish ? 11'h0ee : mode_offset == 0 ? 11'h0f1 : {7'h15,mode_offset};
-    wire [10:0] dispatch = irdx ? next_operand :
-                           // FLOAT.MIC CR.CRC.RES, location index p.1401 line 17602.
-                           // DECIMAL.MIC p.735 resumes the final CVTPL store.
-                           fpd && stream[7:0]==8'h36 ? 11'h358 :
-                           fpd && stream[7:0]==8'h0b ? 11'h278 :
-                           // CHAR.MIC pp.615,619–620,623. Resume scan and comparison loops.
-                           fpd && stream[7:1]==7'h15 ? 11'h338 :
-                           // CHAR.MIC pp.608–614. CMPC3 and CMPC5 share CS.CMP.UNPACK.
-                           fpd && (stream[7:0]==8'h29 || stream[7:0]==8'h2d) ? 11'h330 :
-                           fpd && stream[7:0]==8'h39 ? 11'h348 :
-                           // CHAR.MIC pp.616–617. LOCC and SKPC restore the
-                           // saved character, length and stream pointer from R0:R1.
-                           fpd && stream[7:1]==7'h1d ? 11'h340 :
-                           // CHAR.MIC pp.604,623–624. Resume the packed move.
-                           fpd && (stream[7:0]==8'h28 || stream[7:0]==8'h2c || stream[7:1]==7'h17) ? 11'h328 :
+    // DC622 restart decode. FPD selects an independent PROM bank
+    // and inhibits OSR. ECKAB 0C4, both banks, and CMT098 CHAR.MIC
+    // pp.604–624. Reserved combinations enter IE.OPCOD.DEC.
+    function automatic [10:0] restart_address(input [7:0] op, input fp);
+        case(op)
+            8'h08,8'h09,8'h24,8'h26: restart_address=11'h378;
+            8'h0b: restart_address=11'h278;
+            8'h20,8'h21,8'h22,8'h23,8'h25,8'h34,8'h35,8'h37,8'hf8:
+                restart_address=11'h380;
+            8'h27: restart_address=11'h350;
+            8'h28,8'h2c,8'h2e,8'h2f: restart_address=11'h328;
+            8'h29,8'h2d: restart_address=11'h330;
+            8'h2a,8'h2b: restart_address=11'h338;
+            8'h36: restart_address=11'h358;
+            8'h38: restart_address=11'h388;
+            8'h39: restart_address=11'h348;
+            8'h3a,8'h3b: restart_address=11'h340;
+            8'h55: restart_address=fp ? 11'h240 : 11'h200;
+            8'h75: restart_address=fp ? 11'h258 : 11'h220;
+            8'hfc: restart_address=11'h2c8;
+            8'hfd: restart_address=11'h3f0;
+            default: restart_address=11'h3b0;
+        endcase
+    endfunction
+    wire [10:0] dispatch = raw_irdx ? raw_address : irdx ? next_operand :
+                           fpd ? restart_address(stream[7:0],fp_available) :
                            stream[7:0]==8'hdc ? {7'h14,mode_offset} :
                            stream[7:0]==8'h06 ? 11'h3a0 :
                            stream[7:0]==8'h07 ? 11'h3a8 :
@@ -804,7 +839,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0]==8'hfc ? 11'h2c8 :
                            reserved_op ? 11'h3b0 :
                            stream[7:0]==8'hfd ? 11'h3c0 :
-                           fp_d_entry ? {7'h1b,mode_offset} :
+                           // ECKAB IRD1 tables (pp.975–976). Extended multiply
+                           // and polynomial decode also select the FP operand group.
+                           (fp_d_entry || (fp_available && stream[7:1]==7'h3a && mode_offset==0)) ? {7'h1b,mode_offset} :
+                           fp_available && stream[7:0]==8'h54 && mode_offset==0 ? 11'h100 :
                            fp_f_op(stream[7:0]) &&
                            (mode_offset==0 || mode_offset==8) ? {7'h10,mode_offset} :
                            (decode_double_math || stream[7:1]==7'h3a || stream[7:2]==6'h1c || stream[7:2]==6'h1a || stream[7:0]==8'h76) ? {7'h18,mode_offset} :
@@ -818,14 +856,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0] == 8'h30 ? {8'h43,mode_offset[2:0]} :
                            stream[7:0] == 8'h11 ? {8'h0f,mode_offset[2:0]} :
                            inc_dec(stream[7:0]) ? {7'h11,mode_offset} :
-                           stream[7:1] == 7'h7a ? {7'h11,mode_offset} :
+                           // OS.SOB (CMT098 p.1125) fetches the displacement
+                           // directly in register mode, bypassing OS.MOD.
+                           stream[7:1] == 7'h7a ? (mode_offset==0 ? 11'h1a0 : {7'h11,mode_offset}) :
                            stream[7:0] == 4 ? 11'h2b8 :
                            stream[7:0] == 5 ? 11'h2a0 :
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h300 : {7'h10,mode_offset};
     wire operand = but_code == 6 || but_code == 7 || destination_load;
     // Binary arithmetic needs the next specifier to choose the order.
-    wire fp_inspect = irdx && ird_count==0 && (fp_d_math || fp_f_math);
+    wire fp_inspect = !raw_irdx && irdx && ird_count==0 && (fp_d_math || fp_f_math);
     wire consume_stream = ms == 5'h17 || decode || operand;
     wire stream_op = consume_stream || fp_inspect;
     wire [1:0] operand_size;
@@ -850,7 +890,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // instruction register and OSR, but does not dispatch an opcode.
     assign probe_ird1=decode_cycle;
     assign probe_fetch=decode_cycle && !defer_fetch;
-    assign probe_ld_osr_l=!(probe_fetch || operand);
+    assign probe_ld_osr_l=!((probe_fetch && !disable_osr) || operand);
     assign probe_xb=ms==5'h17 && word[77:76]!=3;
     // ECKAC 006, lines 835 and 944. The VBUS strobe captures
     // active-low MBUS 15 while the current order reads the MDR.
@@ -874,7 +914,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // issue has no completed destination to suppress on return. Track
     // that distinction through nested microcode calls.
     reg [15:0] before_issue;
-    reg return_inhibit;
     wire retire;
     assign order_complete = commit || (return_inhibit && retire);
     always @(posedge clk) begin
@@ -888,33 +927,56 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire timer_drive, timer_service, timer_irq, trap;
     reg but_service;
     wire active_cycle = advance && !reset && !external_enable && present;
-    wire timer_vector = active_cycle && but_service && timer_service && !parity_error;
+    // DC610 pp.92–93. Native overflow classes are products of IR
+    // bits, independent of the microinstruction that supplies V.
+    wire dv_op,iv_op;
+    ka750_overflow_decode overflow_decode(.ir(ir),.dv_op(dv_op),.iv_op(iv_op));
+    reg overflow_pending,atcr_decimal;
+    wire arithmetic_vector=active_cycle && but_service && overflow_pending && !parity_error;
+    wire timer_vector = active_cycle && but_service && !overflow_pending && timer_service && !parity_error;
     // KA750 TD pp.2-58,2-60, GA750 p.161 and IANDE.MIC p.909.
     // INT asserts UVECT 0 with DO SRVC for a software request.
     // The higher-priority interval timer overflow trap uses 0014.
     wire console_irq;
     // DC617 Tables 5/6, MP01024 DPM14/17. Console halt follows
     // timer service, but precedes interrupts. Trace is lowest priority.
-    wire service_window=active_cycle && but_service && !timer_service && !parity_error;
+    wire service_window=active_cycle && but_service && !overflow_pending && !timer_service && !parity_error;
     wire halt_vector=service_window && console_halt;
     wire int_check=service_window && !console_halt;
     // KA750 TD pp.309,326,329 and IANDE.MIC pp.909,935.
     // TOK service and the maskable IPL 18 interrupt are separate.
-    wire interval_vector = int_check && timer_irq && ipl < 5'h18;
+    // TD scan 329. INT PENDING is visible before the IRD1 service
+    // window. ECKAB 07A samples it again via BUT/INT-TIMSERV.
+    // UBI15 E127 and UBI14 E132/E65 (TD p.64). Only M clocks
+    // advance the synchronizer. RSBC enables the pulse path on
+    // the same edge that can retire the first ACLO sample.
+    reg aclo_sample, aclo_previous, power_armed, power_pending;
+    wire rsbc = commit && word[77:76]!=3 && word[75:71]==5'h1b;
+    wire power_request = power_pending && ipl<5'h1e;
+    wire power_vector = int_check && power_request;
+    wire irq_pending=power_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<5'h15) ||
+                     (console_irq && ipl<5'h14) || software_level>ipl;
+    wire interval_vector = int_check && !power_request && timer_irq && ipl < 5'h18;
     // UI750 pp.71–74. A nonzero vector requests BR5 (IPL 15).
-    wire ubi_vector = int_check && !interval_vector && |br5_vector && ipl < 5'h15;
-    wire console_vector = int_check && !interval_vector && !ubi_vector && console_irq && ipl < 5'h14;
-    wire software_vector = int_check && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
-    wire int_vector = software_vector || console_vector || ubi_vector || interval_vector;
+    wire ubi_vector = int_check && !power_request && !interval_vector && |br5_vector && ipl < 5'h15;
+    wire console_vector = int_check && !power_request && !interval_vector && !ubi_vector && console_irq && ipl < 5'h14;
+    wire software_vector = int_check && !power_request && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
+    wire int_vector = power_vector || software_vector || console_vector || ubi_vector || interval_vector;
     wire trace_vector=int_check && !int_vector && trace_pending;
-    wire service_vector = timer_vector || halt_vector || int_vector || trace_vector;
+    wire service_vector = arithmetic_vector || timer_vector || halt_vector || int_vector || trace_vector;
 `ifdef KA750_RDM
     assign probe_service=service_vector;
-    // ECKAC 005 and 02A lines 7012-18. MIC drives active-low
-    // vector and trap lines. The DPM selects the vector on a trap.
+    assign probe_irq_l=!irq_pending;
+    assign probe_timer_l=!timer_irq;
+    // ECKAC 005 and 02A lines 7012-18. MIC drives the vector
+    // and active-low trap line. The DPM selects the vector on a trap.
     assign probe_init_l=!processor_init;
     assign probe_trap=trap;
-    assign probe_vector_l=~vector_bits;
+    // MP01024 MIC04 serial order. Position 08 samples the MSB.
+    // ECKAC 02A samples A and ECKAB 07A samples B (TD table 2-61).
+    wire [3:0] visible_vector = int_vector ?
+        {1'b1, power_vector ? 3'd7 : interval_vector ? 3'd3 : ubi_vector ? 3'd2 : console_vector ? 3'd1 : 3'd0} : vector_bits;
+    assign probe_vector={visible_vector[0],visible_vector[1],visible_vector[2],visible_vector[3]};
     assign probe_halt=console_halt;
 `endif
     // Suppress the entire FPAWAIT cycle until the answer is stable,
@@ -956,7 +1018,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     end endgenerate
     // OS.FIDRED sets FLAG0 for the FPA register path. On fallback
     // OS.DRED would leave it clear (CMT098 scans 1119,1127,1129).
-    wire fp_d_fallback=fp_inspect && fp_d_op(ir) && !fp_d_first && address==14'h4f3;
+    wire fp_d_fallback=address==14'h4f3 && !fp_d_first &&
+                       ((fp_inspect && fp_d_op(ir)) || ir[7:1]==7'h3a);
     always @(posedge clk) begin
         if(reset || external_enable || service_vector || trap) but_service <= 0;
         else if(advance) but_service <= commit && decode_cycle && !defer_fetch;
@@ -1104,9 +1167,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire fetch_ok = fetch_result && hit && allowed && !fetch_bad;
     ka750_tb_store translations(.clk(clk), .advance(advance || reset || external_enable), .lookup(run && !parity_error &&
         ((lookup_data && !commit && !trap) || (fetch_needed && !tb_ready))),
-        .force_parity(tb_write && word[75:71] == 5'h1e), .disabled(tbgdr[1:0]),
+        .force_parity((load_tb || mapped || fetch_needed) && word[75:71] == 5'h1e), .disabled(tbgdr[1:0]),
         .address(clear_tb ? tb_address : fetch_needed ? candidate : va), .update(update),
-        .rotated_pte(clear_tb ? 24'b0 : wbus[23:0]), .ready(tb_ready),
+        // TD p.225 and ECKAC 04E lines 6609–6610. WCTRL 29
+        // selects both banks. WB08 supplies VALID even for a clear.
+        .rotated_pte(wbus[23:0]), .ready(tb_ready),
         .hits(hits), .physical(physical), .modified(modified), .protection(protection),
         .tag_fault(tag_fault), .data_fault(data_fault));
     wire check_translation = run && !parity_error && lookup_data && mapped && tb_ready;
@@ -1131,14 +1196,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             else if (order_complete && word[15]) replace_group <= !replace_group;
             if (memscr_write && memscar == 0) mme <= wbus[24];
             if (memscr_write && memscar == 3) tbgdr <= wbus[27:24];
-            if (check_translation) tbgpr <= tbgpr | group_faults;
+            if (check_translation || (trap && fetch_bad)) tbgpr <= tbgpr | group_faults;
             else if (memscr_write && memscar == 13) tbgpr <= wbus[27:24];
         end
     end
     reg tb_error;
     always @(posedge clk) begin
         if (reset || processor_init) tb_error <= 0;
-        else if (check_translation && |group_faults) tb_error <= 1;
+        else if ((check_translation && (|group_faults || &hits)) || (trap && fetch_bad)) tb_error <= 1;
         else if (memscr_write && memscar == 8) tb_error <= wbus[26];
     end
 
@@ -1151,6 +1216,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg nxm;
     wire [22:1] requests;
     wire inhibit;
+`ifdef KA750_RDM
+    assign probe_gen_dest_l = !inhibit;
+`endif
     // With mapping off no TB lookup is required. Keep the unaligned
     // request below parity and deferred bus errors in DC628 priority.
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
@@ -1254,7 +1322,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             last_tb_hit <= 0;
         end else begin
             if (memscr_write && memscar == 6) cache_control_high <= wbus[27:25];
-            if (trap && fetch_error) mcesr_low[0] <= 1;
+            if (trap && (fetch_error || fetch_bad)) mcesr_low[0] <= 1;
             else if (data_response && memory_fault) mcesr_low[0] <= 0;
             else if (memscr_write && memscar == 8) mcesr_low <= wbus[25:24];
             if (check_translation || fetch_result) last_tb_hit <= hit;
@@ -1298,7 +1366,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             if (trap) cache_check <= 0;
             else if (commit && (bus_op == 5'h10 || pte_read)) cache_check <= response_parity;
             // TD Fig. 2-61. Count completed responses, not wait cycles.
-            if (data_response && memory_fault && !memory_nxm && !lock_timeout) begin
+            // TD p.229. A parity response is recorded at prefetch
+            // completion. DC628 reports the buffered status again
+            // when the operand references the failed XB (ECKAC 05F/060).
+            if ((data_response && memory_fault && !memory_nxm && !lock_timeout) ||
+                (prefetch && memory_fault && !memory_nxm) ||
+                (trap && fetch_error && !xb_nxm)) begin
                 uncorrectable <= 1;
                 if (uncorrectable || nxm) lost_error <= 1;
             end else if (memscr_write && memscar == 8 && !wbus[27]) begin
@@ -1367,7 +1440,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [15:0] decode_stream=compatibility_mode && decode_cycle ?
         {stream[7:0],stream[15:8]} : stream[15:0];
     ka750_operand operands(.clk(clk), .reset(reset), .commit(order_complete && !defer_fetch && (!irdx || destination_load)),
-        .but_code(but_code), .stream(decode_stream), .ir(ir), .osr(osr),
+        .but_code(but_code), .stream(decode_stream), .disable_osr(disable_osr), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
@@ -1392,11 +1465,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [1:0] rbs_status, rei_check;
     // SPA drives only WBUS<3:0> (DC616 2.3.13). Preserve the
     // unconnected high lines during maintenance bus captures.
-`ifdef KA750_RDM
-    wire maintenance_cycle=dcs_execute;
-`else
-    wire maintenance_cycle=0;
-`endif
     reg [3:0] rnum;
     wire read_rnum=maintenance_cycle && word[77:76]!=3 && ms==5'h16;
     wire rbs_output = word[77:76]!=3 && (ms==5'h1c || ms==5'h1e);
@@ -1414,7 +1482,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [1:0] spa_status=rbs_output ? rbs_status :
         ms==5'h1d ? (wbus[3:0]<=4 ? 2'd3 : wbus[3:0]<8 || wbus[3:0]>=14 ? 2'd2 : 2'd0) :
         rnum==14 ? 2'd1 : rnum==7 ? 2'd2 : rnum==6 ? 2'd3 : 2'd0;
-    assign branch_mask = maintenance_cycle && but_code==6'h2e ? {12'b0,spa_status} : stack_ipr ? 14'd3 : but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
+    reg [1:0] alu_state;
+    wire [1:0] ccbr, srk_status;
+    assign branch_mask = maintenance_cycle && but_code==6'h37 ? {12'b0,srk_status} :
+                         maintenance_cycle && but_code==6'h35 ? {11'b0,ccbr,!ir[0]} :
+                         maintenance_cycle && but_code==6'h2e ? {12'b0,spa_status} : stack_ipr ? 14'd3 : but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
                          select_ipr ? {12'b0,current_mode} :
                          // IANDE.MIC p.967. DC630 validates the proposed PSL.
                          but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
@@ -1423,6 +1495,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          but_code == 6'h20 ? {13'b0,but_xb_trap} :
                          but_code == 6'h1e && (bus_op[4:1]==4'hb || bus_op==5'h12) ? {11'b0,pte_valid && wbus[3],pte_valid,pte_access} :
                          but_code == 6'h1e && probe ? (mme ? {10'b0,probe_status} : 14'hf) :
+                         maintenance_cycle && but_code==6'h2d && word[32:25]!=8'hc7 && word[30:25]!=6'h2f ? {12'b0,ccbr} :
                          but_code == 6'h2d && (word[30:25] == 6'h2f || word[32:25]==8'hc7) ? {13'b0,maintenance_cycle ? branch_pin : branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h23 ? {13'b0,ir[5]} :
@@ -1438,7 +1511,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          but_code == 6'h35 && sob ? {11'b0,sob_index[31] || sob_index==0,sob_index==1,!ir[0]} :
                          // ECKAB 4298, TD Fig. 2-111. The same TOK
                          // service line feeds the branch and trap encoders.
-                         but_code == 6'h2b ? {flow_mask[13:1],timer_service} :
+                         // ECKAB C0, lines 1380-1426. Only branch with
+                         // an outstanding request and MMNOINT clear.
+                         but_code == 6'h0b ? {12'b0,flow_mask[1] && (timer_service || irq_pending),1'b0} :
+                         but_code == 6'h2b ? {flow_mask[13:2],!irq_pending,timer_service} :
                          // ECKAB 1092, BR.SC-4.INT-TS.
                          but_code == 6'h0d ? flow_mask | {13'b0,timer_service} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
@@ -1580,8 +1656,27 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire math_z = dsize == 0 ? ~|wbus[7:0] : dsize == 1 ? ~|wbus[15:0] : ~|wbus;
     // DC610 tables 2–6. Orders using Q and M present the size-selected
     // ALU carry and overflow, and all four byte zero signals, to CCC.
-    wire add_c=mbus[sign_bit]==q[sign_bit] ? mbus[sign_bit] : !result_sign;
-    wire add_v=mbus[sign_bit]==q[sign_bit] && result_sign!=mbus[sign_bit];
+    wire cc_a=word[57:50]==8'he4 ? rbus[sign_bit] : mbus[sign_bit];
+    wire add_c=cc_a==q[sign_bit] ? cc_a : !result_sign;
+    wire add_v=cc_a==q[sign_bit] && result_sign!=cc_a;
+    // TD Fig. 2-119, DC610 p.94. CCBR sees the state from the
+    // preceding D clock. Compare signs substitutes only the low bit.
+    wire signed_less = result_sign ^ (word[57:48]==10'h390 && add_v);
+    assign ccbr = word[32:25]==8'h46 ? {alu_state[1],signed_less} :
+                  word[32:31]==3 || word[30:25]==6 ? alu_state :
+                  {signed_less,math_z};
+    always @(posedge clk) begin
+        if (reset) alu_state <= 0;
+        else if (commit && !word[76] && word[30:25]==6) begin
+            case (word[32:31])
+                // ECKAB 09D includes digit 25 and tests byte zero.
+                0: alu_state <= {wbus[0] && wbus[3:0]!=7 && wbus[3:0]!=15,math_z};
+                2: alu_state <= {!add_c,math_z};
+                3: alu_state <= {signed_less,math_z};
+                default: ;
+            endcase
+        end
+    end
     wire [3:0] alu_flags;
     ka750_cc_mux cc_mux(.opcode(ir),.compat(compatibility_mode),.second(word[32]),
         .old_flags(nzvc),.bus(wbus),.negative(result_sign),.zero(math_z),
@@ -1601,201 +1696,231 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // already recorded its flags, even if XB needed another cycle.
     wire dispatch_only = native && word[57:48]==10'h364 && word[30:25]==6'h02 &&
                          word[24:20]==7 && word[32:31]==0;
-    always @(posedge clk) begin
-        if (reset) nzvc <= 0;
+    reg [3:0] next_nzvc;
+    always @* begin
+        next_nzvc=nzvc;
+        if (reset) next_nzvc = 0;
         // CCMISC/SETV.CCBR_SIGND (ECKAB 7446) is independent of IR.
-        else if(commit && word[77:76]==0 && word[32:25]==8'h47) nzvc[1]<=1;
+        else if(commit && word[77:76]==0 && word[32:25]==8'h47) next_nzvc[1] =1;
         // SET V is a control strobe and does not drive WBUS.
         else if (commit && (((ashl || ashq || multiply || index_op || divide || ediv || emod || float_integer) && native) || mtpr || ir==8'h2f ||
                             ((cvtpt || cvtps || cvtsp || cvttp || divp || mulp || addsubp || cvtpl) && word[32:25]==8'h47)) &&
-                 word[30:25]==6'h07) nzvc[1] <= 1;
+                 word[30:25]==6'h07) next_nzvc[1] = 1;
         else if (commit && driven && !dispatch_only) begin
-            if (word[30:25] == 0 || word[30:25] == 1 || word[30:25] == 5) nzvc <= wbus[3:0];
-            else if(maintenance_cycle && word[77:76]==0 && word[57:50]==8'h24 &&
+            if (word[30:25] == 0 || word[30:25] == 1 || word[30:25] == 5) next_nzvc = wbus[3:0];
+            else if(maintenance_cycle && word[77:76]==0 &&
                     (word[32:31]==1 || word[32:31]==2) && word[30:25]==2)
-                nzvc<=alu_flags;
+                next_nzvc =alu_flags;
             // CMT098 CHARTS.MIC p.50 note 2 and FLOAT.MIC p.269.
             // Low word holds sign and exponent. When that word ties,
             // the borrow from the high fraction word breaks the tie.
             else if (fp_read && fp_compare && word[32:31]==2)
-                nzvc <= {wbus[15],fp_compare_zero,2'b00};
+                next_nzvc = {wbus[15],fp_compare_zero,2'b00};
             else if ((cmpf || cmpd) && word[32:31]==2)
-                nzvc <= {wbus[15] || (wbus[15:0]==0 && float_borrow),~|wbus,2'b00};
+                next_nzvc = {wbus[15] || (wbus[15:0]==0 && float_borrow),~|wbus,2'b00};
             else if ((cmpf || cmpd) && word[32:31]==1)
                 // CMPD rotates the trailing words before the unsigned subtraction.
-                nzvc <= {cmpd ? float_borrow : wbus[15],~|wbus,2'b00};
+                next_nzvc = {cmpd ? float_borrow : wbus[15],~|wbus,2'b00};
             // PRLDSV.MIC p.894 drives 1 for access, 0 for denial.
             // EK-GA750-RM-001 p.106 CCOP2 preserves carry.
             else if (probe_op && word[32:31]==2)
-                nzvc <= {1'b0,wbus==0,1'b0,nzvc[0]};
+                next_nzvc = {1'b0,wbus==0,1'b0,nzvc[0]};
             // CMT098 pp.240–241. Overflow writes the result first and
             // follows IL.MULSETV (p.223), even when the result is zero.
             else if (ediv && word[32:31]==1 && word[75:71]==5'h0c)
-                nzvc <= {result_sign,math_z,2'b00};
+                next_nzvc = {result_sign,math_z,2'b00};
             else if ((multiply || index_op || divide) && word[24:20]==5'h1a)
-                nzvc <= {result_sign,math_z,2'b00};
+                next_nzvc = {result_sign,math_z,2'b00};
             else if (multiply && native && word[57:48]==10'h224)
-                nzvc[1] <= |wbus;
+                next_nzvc[1] = |wbus;
             else if (ashl && word[70:69]==2 && rs==6'h31 && word[32:31]==1)
-                nzvc <= {wbus[31],~|wbus,2'b00};
+                next_nzvc = {wbus[31],~|wbus,2'b00};
             // CMT098 p.439. Test the isolated bit before adding
             // the starting position. Z means no bit was found.
             else if (find_bit && (word[63:58]==6'h27 || word[63:58]==6'h2c) && word[32:31]==1)
-                nzvc <= {1'b0,~|wbus,2'b00};
+                next_nzvc = {1'b0,~|wbus,2'b00};
             else if (extract_field && native)
-                nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
+                next_nzvc[3:1] = {wbus[31],~|wbus,1'b0};
             // DECIMAL.MIC p.733. Final digit addition or negation.
             // The overflow path sets V separately on p.734.
             else if ((cvtpl || cvtlp) && word[32:31]==1)
-                nzvc <= {wbus[31],~|wbus,2'b00};
+                next_nzvc = {wbus[31],~|wbus,2'b00};
             else if (test_op && native)
-                nzvc <= {result_sign,math_z,2'b00};
+                next_nzvc = {result_sign,math_z,2'b00};
             // CONTRL.MIC p.467. OS.MOD reads the memory index into
             // MDR after saving the step in Q. Preserve C on writeback.
             else if (acb && word[24:20]==5'h18 && word[57:48]==10'h090)
-                nzvc[3:1] <= {result_sign,math_z,(mdr[sign_bit]==q[sign_bit]) &&
+                next_nzvc[3:1] = {result_sign,math_z,(mdr[sign_bit]==q[sign_bit]) &&
                              (q[sign_bit]!=result_sign)};
             // CONTRL.MIC p.469. Preserve C while adding the step
             // to the index. The following signed tests only drive CCBR.
             else if (acb && rs==6'h33 && word[57:48]==10'h010)
-                nzvc[3:1] <= {result_sign,math_z,(mdr[sign_bit]==rbus[sign_bit]) &&
+                next_nzvc[3:1] = {result_sign,math_z,(mdr[sign_bit]==rbus[sign_bit]) &&
                              (rbus[sign_bit]!=result_sign)};
             else if (aob && word[70:69]==3 && word[24:20]==5'h18 && word[32:31]==2)
-                nzvc[3:1] <= {wbus[31],~|wbus,mdr==32'h7fffffff};
+                next_nzvc[3:1] = {wbus[31],~|wbus,mdr==32'h7fffffff};
             else if (aob && word[70:69]==2 && rs==6'h33 && word[32:31]==2)
-                nzvc[3:1] <= {wbus[31],~|wbus,rbus==32'h7fffffff};
+                next_nzvc[3:1] = {wbus[31],~|wbus,rbus==32'h7fffffff};
             else if (sob && but_code == 6'h35)
-                nzvc[3:1] <= {wbus[31],~|wbus,sob_index==32'h80000000};
+                next_nzvc[3:1] = {wbus[31],~|wbus,sob_index==32'h80000000};
             // BIT shares CMP's source modes but preserves carry.
             else if (compare && ir[1] && native)
-                nzvc[3:1] <= {result_sign,math_z,1'b0};
+                next_nzvc[3:1] = {result_sign,math_z,1'b0};
             // CMP computes src1 - src2, with the opposite operand
             // order to SUB. N and C report signed and unsigned less-than.
             // FLOAT.MIC pp.421–422. Both the seed and each byte set NZ and clear VC.
             else if(crc && word[32:31]==2 && rs==16)
-                nzvc <= {wbus[31],wbus==0,2'b0};
+                next_nzvc = {wbus[31],wbus==0,2'b0};
             // CHAR.MIC pp.550,591–592. SCANC/SPANC test the residual count.
             else if(scan_span && rs==16 && word[32:31]==2)
-                nzvc <= {1'b0,~|wbus[15:0],2'b00};
+                next_nzvc = {1'b0,~|wbus[15:0],2'b00};
             // CHAR.MIC pp.553,596–599. MATCHC sets Z when the
             // remaining object length is zero. N, V and C are clear.
             else if(matchc && word[32:31]==1 && (rs==18 || rs==16))
-                nzvc <= {1'b0,~|wbus[15:0],2'b00};
+                next_nzvc = {1'b0,~|wbus[15:0],2'b00};
             // CHAR.MIC pp.552,594–595. Both instructions set Z from
             // the remaining word count, including the SKPC exit at AFF.
             else if(locc_skpc && rs==16 && word[32:31]==1)
-                nzvc <= {1'b0,~|wbus[15:0],2'b00};
+                next_nzvc = {1'b0,~|wbus[15:0],2'b00};
             // CHAR.MIC p.547 CCOP1 compares the original word lengths.
             else if((movc5 || translate_string) && word[57:48]==0 && word[32:31]==1)
-                nzvc <= {mbus[15]!=rbus[15] ? mbus[15] : wbus[15],~|wbus[15:0],1'b0,wbus[31]};
+                next_nzvc = {mbus[15]!=rbus[15] ? mbus[15] : wbus[15],~|wbus[15:0],1'b0,wbus[31]};
             else if(movc3 && word[57:48]==10'h200 && word[32:31]==2)
-                nzvc <= {wbus[31],~|wbus,1'b0,d<rbus};
+                next_nzvc = {wbus[31],~|wbus,1'b0,d<rbus};
             // CMPC3 compares source and destination bytes on CCOP1.
             // A longword mismatch is retried bytewise in CHAR.MIC.
             // CHAR.MIC pp.586–587. Source 1 in XB precedes the fill
             // byte in TEMP5, reversing the usual string comparison.
             else if(ir==8'h2d && word[32:31]==1 && word[57:48]==10'h140)
-                nzvc <= {mbus[7]!=rbus[7] ? mbus[7] : wbus[7],~|wbus[7:0],1'b0,
+                next_nzvc = {mbus[7]!=rbus[7] ? mbus[7] : wbus[7],~|wbus[7:0],1'b0,
                          mbus[7]!=rbus[7] ? rbus[7] : wbus[7]};
             else if((cmpc3 || ir==8'h2d) && word[32:31]==1 && word[30:25]==2)
-                nzvc <= word[57:48]==10'h300 ? 4'b0100 :
+                next_nzvc = word[57:48]==10'h300 ? 4'b0100 :
                         {rbus[7]!=mbus[7] ? rbus[7] : wbus[7],~|wbus[7:0],1'b0,
                          rbus[7]!=mbus[7] ? mbus[7] : wbus[7]};
             // MISQUE.MIC p.521. CCOP1 compares the neighbours.
             // CCOP2 sets V when the entry is its own predecessor.
             else if(remque && word[57:48]==0 && word[32:31]==1)
-                nzvc <= {$signed(mbus)<$signed(rbus),mbus==rbus,1'b0,mbus<rbus};
+                next_nzvc = {$signed(mbus)<$signed(rbus),mbus==rbus,1'b0,mbus<rbus};
             else if(remque && native && word[32:31]==2)
-                nzvc[1] <= mbus==rbus;
+                next_nzvc[1] = mbus==rbus;
             // MISQUE.MIC p.519. CCOP1 compares the original
             // successor and predecessor, saved in TEMP4 and TEMP2.
             else if(insque && native && word[32:31]==1)
-                nzvc <= {$signed(mbus)<$signed(rbus),mbus==rbus,1'b0,mbus<rbus};
+                next_nzvc = {$signed(mbus)<$signed(rbus),mbus==rbus,1'b0,mbus<rbus};
             // CMPV and CMPZV use R[TEMP2] - MDR, reversing the sign inputs
             // relative to CMP's MDR - R or Q - MDR.
             else if ((compare_field || (case_op && osr[7:4]!=5)) && native)
-                nzvc <= {lhs_sign != rhs_sign ? lhs_sign : result_sign,
+                next_nzvc = {lhs_sign != rhs_sign ? lhs_sign : result_sign,
                          math_z,1'b0,lhs_sign != rhs_sign ? rhs_sign : result_sign};
             else if ((compare || case_op) && native) begin
-                nzvc <= {lhs_sign != rhs_sign ? rhs_sign : result_sign,
+                next_nzvc = {lhs_sign != rhs_sign ? rhs_sign : result_sign,
                          math_z,1'b0,lhs_sign != rhs_sign ? lhs_sign : result_sign};
             end
             else if (bit_modify && (word[57:48]==10'h034 || word[57:48]==10'h0b4 ||
                                     word[57:48]==10'h0a4 || word[57:48]==10'h024 ||
                                     word[57:48]==10'h0b8 || word[57:48]==10'h03c) &&
                      word[32:31]==2 && word[70:69]!=0)
-                nzvc[3:1] <= {result_sign,math_z,1'b0};
+                next_nzvc[3:1] = {result_sign,math_z,1'b0};
             // ADD3 and SUB3 set NZVC when saving TEMP1, before OS.WRT1
             // uses the ALU to calculate the destination (CMT098 pp.215,217).
             else if ((adawi && native && word[32:31]==2) || save_sum || (arithmetic && native && (word[70:69]==1 || ir[7:1]==7'h6c) && word[77:76]==0))
-                nzvc <= {result_sign,math_z,math_v,math_c};
+                next_nzvc = {result_sign,math_z,math_v,math_c};
             else if (mtpr && native && word[32:31]==2)
-                nzvc[3:1] <= {mtpr_nz,1'b0};
+                next_nzvc[3:1] = {mtpr_nz,1'b0};
             else if (mtpr && word[30:25]==6'h25 && word[32:31] == 2)
-                nzvc[3:1] <= {wbus[31],~|wbus,1'b0};
+                next_nzvc[3:1] = {wbus[31],~|wbus,1'b0};
             // INTLOG.MIC p.213 sets CCOP2 before OS.WRT1 for memory.
             else if ((native && pushl) || (rotl && word[70:69]==2 && word[57:48]==10'h370))
-                nzvc[3:1] <= {result_sign,math_z,1'b0};
+                next_nzvc[3:1] = {result_sign,math_z,1'b0};
             // INTLOG.MIC p.209. CCOP1 samples the truncated result.
             // CCOP2 tests the full sign-extension XOR, stripped to 16 bits for CVTWB.
             else if (float_integer && word[32:31]==1 && rs==6'h31)
-                nzvc <= {result_sign,math_z,fp_read && fp_int_overflow,1'b0};
+                next_nzvc = {result_sign,math_z,fp_read && fp_int_overflow,1'b0};
             else if (narrow && word[32:31]==1 && but_code==6'h22)
-                nzvc <= {result_sign,math_z,2'b00};
+                next_nzvc = {result_sign,math_z,2'b00};
             else if (narrow && native && word[32:31]==2)
-                nzvc[1] <= |wbus;
+                next_nzvc[1] = |wbus;
             // EK-KA750-TD-002 p.318. Widening CVT clears C and V.
             else if (signed_widen && native)
-                nzvc <= {result_sign,math_z,2'b00};
+                next_nzvc = {result_sign,math_z,2'b00};
             // EMUL combines the high and low halves for Z and clears VC.
             else if (ashq && word[32:31]==1 && word[24:20]==26)
-                nzvc <= {1'b0,~|wbus,2'b00};
+                next_nzvc = {1'b0,~|wbus,2'b00};
             else if (ashq && word[32:31]==2 && (rs==6'h3d || word[24:20]==24))
-                nzvc <= {wbus[31],nzvc[2] && ~|wbus,2'b00};
+                next_nzvc = {wbus[31],nzvc[2] && ~|wbus,2'b00};
             else if (emul && word[32:31]==1 && rs==6'h31)
-                nzvc[2] <= ~|wbus;
+                next_nzvc[2] = ~|wbus;
             else if (emul && native)
-                nzvc <= {wbus[31],nzvc[2] && ~|wbus,2'b00};
+                next_nzvc = {wbus[31],nzvc[2] && ~|wbus,2'b00};
             else if (clrq && native)
-                nzvc[3:1] <= 3'b010;
+                next_nzvc[3:1] = 3'b010;
             // IL.MOVQ records low-half zero on CCOP1. CCOP2
             // combines it with the high half without rereading TEMP1.
             // FLOAT.MIC pp.262–264. CCOP2 uses the first word and preserves C.
             else if (cvtfd && word[32:31]==1 && rs==6'h31)
-                nzvc <= {wbus[15],~|wbus,2'b00};
+                next_nzvc = {wbus[15],~|wbus,2'b00};
             else if (poly && rs==16 && word[32:31]==1)
-                nzvc <= {wbus[15],~|wbus[14:7],2'b00};
+                next_nzvc = {wbus[15],~|wbus[14:7],2'b00};
             else if ((emod || dadd || dmul || ddiv || fmath || cvtlf || exact_float || cvtdf) && word[32:31]==1 && rs==6'h31)
-                nzvc <= {wbus[15],~|wbus[14:7],2'b00};
+                next_nzvc = {wbus[15],~|wbus[14:7],2'b00};
             // MNEGF/D use CCOP1 on the first longword and clear C.
             else if (float_move && ir[1] && word[32:31]==1 && rs==6'h31)
-                nzvc <= {wbus[15],~|wbus[14:7],2'b00};
+                next_nzvc = {wbus[15],~|wbus[14:7],2'b00};
             else if (float_move && word[32:31]==2 && rs==6'h31)
-                nzvc[3:1] <= {wbus[15],wbus[14:7]==0,1'b0};
+                next_nzvc[3:1] = {wbus[15],wbus[14:7]==0,1'b0};
             else if (movq && word[32:31]==1 && rs==6'h31)
-                nzvc[2] <= ~|wbus;
+                next_nzvc[2] = ~|wbus;
             else if (movq && native)
-                nzvc[3:1] <= {wbus[31],nzvc[2] && ~|wbus,1'b0};
+                next_nzvc[3:1] = {wbus[31],nzvc[2] && ~|wbus,1'b0};
             // A nonzero operand borrows from zero. Only the minimum
             // signed value retains its sign bit under negation.
             else if (negate && native && word[32:31]==1)
-                nzvc <= {result_sign,math_z,result_sign && (word[24:20]==24 ? q[sign_bit] : mbus[sign_bit]),!math_z};
+                next_nzvc = {result_sign,math_z,result_sign && (word[24:20]==24 ? q[sign_bit] : mbus[sign_bit]),!math_z};
             else if (is_mcom(ir) && native && word[32:31]==2)
-                nzvc[3:1] <= {result_sign,math_z,1'b0};
+                next_nzvc[3:1] = {result_sign,math_z,1'b0};
             // MOV uses CCOP2. C is preserved, V is cleared.
             else if (word[77:76] == 0 && word[32:31] == 2 && (move || convert || mfpr || clear_op) &&
                      word[70:69] == 1 && rs == 6'h31)
-                nzvc[3:1] <= {result_sign,math_z,1'b0};
+                next_nzvc[3:1] = {result_sign,math_z,1'b0};
             else if (word[77:76] == 0 && word[32:31] == 1 && unary &&
                      word[70:69] == 1 && rs == 6'h31)
-                nzvc <= {result_sign,math_z,mbus[sign_bit]==ir[0] && result_sign!=ir[0],
+                next_nzvc = {result_sign,math_z,mbus[sign_bit]==ir[0] && result_sign!=ir[0],
                          ir[0] ? operand_zero : math_z};
         end
     end
+    always @(posedge clk) nzvc<=next_nzvc;
+
+    // TD figure 2-119. CC CTRL A/F select WB and SETV, C/E select
+    // the ALU. An FP750 result supplies its own exception status.
+    wire cc_set_v=word[32:25]==8'h47 && !word[76];
+    wire cc_alu=!word[76] && (word[32:31]==1 || word[32:31]==2) &&
+                word[30:25]!=0 && word[30:25]!=1 && word[30:25]!=4 &&
+                word[30:25]!=6 && word[30:25]!=7;
+    wire trap_cc=cc_set_v || (driven && (word[30:25]==5 || (cc_alu && !fp_read)));
+    wire integer_enabled=iv_op && psw_controls[1];
+    wire decimal_enabled=dv_op && psw_controls[3];
+    wire read_atcr=!word[76] && word[32:25]==8'h07;
+    // ECKAB 09C reads code 6 after masked integer operations. Only
+    // enabled operations update the code. Reading clears the request,
+    // while the code survives both a read and processor initialization.
+    always @(posedge clk) begin
+        if(reset) atcr_decimal<=0;
+        if(reset || processor_init || (commit && read_atcr)) overflow_pending<=0;
+        else if(commit && trap_cc && !compatibility_mode &&
+                (integer_enabled || decimal_enabled)) begin
+            atcr_decimal<=decimal_enabled;
+            if(next_nzvc[1]) overflow_pending<=1;
+        end
+    end
+    // ECKAB 06E, DC611 command/status. Bit 20 sets HALT,
+    // bit 22 clears it and reports the current latch on a read.
+    wire [31:0] con_register;
+    assign console_data=crar==3 ? {8'b0,console_cold,console_halt,22'b0} : con_register;
     ka750_console #(.BIT_CLOCKS(BIT_CLOCKS)) console(
         .clk(clk), .reset(reset), .crar(crar),
         .read_enable(commit && word[30:25] == 6'h1e), .write_enable(console_write),
-        .write_data(wbus), .read_data(console_data), .rx_valid(rx_valid),
+        .write_data(wbus), .read_data(con_register), .rx_valid(rx_valid),
         .rx_data(rx_data), .rx_take(rx_take), .tx(tx), .tx_ready(tx_ready), .interrupt_req(console_irq));
 
     // BUS/PRINIT includes IOINIT. Preserve the separately programmed
@@ -1839,6 +1964,21 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             before_issue[depth + 4'd1] <= trap && (fetch_result || fetch_error);
     end
     wire sequencer_advance=order_complete || trap || service_vector || fp_redirect || ipr_fault || (external_enable && advance);
+    // DC630 (GA750 pp.159–162) latches the pulse until service.
+    always @(posedge clk) begin
+        if(reset || processor_init) begin
+            aclo_sample<=0;
+            aclo_previous<=0;
+            power_armed<=0;
+            power_pending<=0;
+        end else if(order_complete || service_vector || trap) begin
+            aclo_sample<=aclo;
+            aclo_previous<=aclo_sample;
+            if(rsbc) power_armed<=1;
+            if(power_vector) power_pending<=0;
+            else if((power_armed || rsbc) && aclo_sample && !aclo_previous) power_pending<=1;
+        end
+    end
 `ifdef KA750_RDM
     assign dcs_advance=sequencer_advance;
 `endif
@@ -1852,7 +1992,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .external_address(ipr_fault ? ipr_vector : fp_redirect ? fp_vector : external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(defer_fetch ? 11'h722 : dispatch),
         .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
-        .vector_bits(interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : halt_vector ? 4'h6 : trace_vector ? 4'h5 : vector_bits),
+        .vector_bits(arithmetic_vector ? 4'h1 : power_vector ? 4'h7 : interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : halt_vector ? 4'h6 : trace_vector ? 4'h5 : vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
@@ -1883,11 +2023,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) toy_phase <= toy_usec ? 0 : toy_phase+1'b1;
     ka750_toy toy(.seed(toy_seed), .base(toy_base), .clk(clk), .usec(toy_usec), .commit(commit && !reset),
         .wctrl(word[30:25]), .wbus(wbus), .drive(toy_drive), .data(toy_data));
-    assign wbus = WITH_MAINT && wd_drive ? wd : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : read_rnum ? {28'hfffffff,rnum} : rbs_output ? {{28{maintenance_cycle}},rbs_data} : flow_wbus;
-    assign driven = read_rnum || fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
+    // DC611 CON, ECKAB lines 2896–2911 and 3153–3168. The address
+    // latches load from bits 23:22 but read back on bits 25:24.
+    wire read_con_addr=word[77:76]!=3 && word[30:26]==5'h0d;
+    wire [1:0] con_addr=word[25] ? trar : crar;
+    assign wbus = WITH_MAINT && wd_drive ? wd : read_atcr ? (atcr_decimal ? 32'd6 : 32'd1) : read_con_addr ? {6'b0,con_addr,24'b0} : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : read_rnum ? {28'hfffffff,rnum} : rbs_output ? {{28{maintenance_cycle}},rbs_data} : flow_wbus;
+    assign driven = read_atcr || read_con_addr || read_rnum || fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     // A partial arithmetic bench does not represent an installed board.
     localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;
-    ka750_flow flow(
+    ka750_flow flow(.srk_status(srk_status),
         .resolved_wbus(wbus),
         .fpa_present(FP_INSTALLED && fp_available),
         .clk(clk), .reset(reset), .execute(retire && !return_inhibit), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),

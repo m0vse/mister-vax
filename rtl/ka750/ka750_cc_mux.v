@@ -32,9 +32,10 @@ module ka750_cc_mux(
                 8'h41,8'h61: flags[3]=!(|bus[15:0]) && !carry;
                 8'h4c,8'h4d,8'h4e,8'h6c,8'h6d,8'h6e,8'h53,8'h73,8'h74,
                 8'h50,8'h70,8'h4f,8'h6f: flags[3]=bus[15];
-                8'h11,8'h0e,8'h5c,8'he4,8'he5,8'hf7,8'h76,
+                8'h11,8'h0e,8'h5c,8'he4,8'he5,8'hf7,
                 8'h48,8'h49,8'h68,8'h69,8'h84,8'h85,8'ha4,8'ha5,8'hc4,8'hc5,
                 8'hf6,8'h33,8'h0f: flags[3:2]=old_flags[3:2];
+                8'h76: flags[3]=old_flags[3];
                 8'h28,8'h2a,8'h2b: flags[3]=0;
                 default: flags[3]=negative;
             endcase
@@ -48,7 +49,7 @@ module ka750_cc_mux(
                 0,6,7: flags[1]=zero;
                 8'h44,8'h45,8'h64,8'h65,8'hf6,8'hf7,8'h33,
                 8'h84,8'h85,8'ha4,8'ha5,8'hc4,8'hc5,8'h48,8'h49,8'h68,8'h69: flags[1]=|bus;
-                8'h18,8'h19: flags[1]=overflow;
+                8'h18,8'h19,8'hf0: flags[1]=overflow;
                 default: flags[1]=0;
             endcase
         end else begin
@@ -58,7 +59,10 @@ module ka750_cc_mux(
                 8'h30,8'h71: flags[3]=!carry;
                 8'h31: flags[3]=overflow;
                 8'h10,8'h11,8'h1b: flags[3]=old_flags[3];
-                8'h4f,8'h6f,8'h51: flags[3]=bus[15];
+                8'heb: flags[3]=0;
+                // DC610 floating sign path, ECKAB 091 iteration 2.
+                8'h4c,8'h4d,8'h4e,8'h6c,8'h6d,8'h6e,
+                8'h4f,8'h6f,8'h51,8'h60,8'h72,8'h74: flags[3]=bus[15];
                 default: flags[3]=negative;
             endcase
             case(opcode)
@@ -68,5 +72,22 @@ module ka750_cc_mux(
                 default: flags[0]=0;
             endcase
         end
+    end
+endmodule
+
+// DC610 section 2.4, gate-array manual pp.92–93. Neither class
+// applies in compatibility mode, which the caller qualifies.
+module ka750_overflow_decode(input wire [7:0] ir, output reg dv_op,iv_op);
+    always @* begin
+        casez(ir)
+            8'b00??10??, 8'b111?10??, 8'b00100???: dv_op=1;
+            default: dv_op=0;
+        endcase
+        casez(ir)
+            8'b01?010??, 8'b1??0????, 8'b???10?00,
+            8'b?10?1000, 8'b1?0?????, 8'b?0?10???,
+            8'b111?0???, 8'b0?1111??, 8'b01111???: iv_op=1;
+            default: iv_op=0;
+        endcase
     end
 endmodule

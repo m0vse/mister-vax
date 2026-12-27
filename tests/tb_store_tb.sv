@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module tb_store_tb;
-    reg clk=0, advance=1, lookup=0, writing=0;
+    reg force_parity=0, clk=0, advance=1, lookup=0, writing=0;
     reg [31:0] va;
     reg [1:0] update;
     reg [23:0] rotated;
@@ -12,7 +12,7 @@ module tb_store_tb;
     wire [22:1] requests;
     wire [4:0] winner;
     wire inhibit;
-    ka750_tb_store store(clk,advance,lookup,1'b0,2'b0,va,update,rotated,ready,hits,pa,prot,dirty,tag_fault,data_fault);
+    ka750_tb_store store(clk,advance,lookup,force_parity,2'b0,va,update,rotated,ready,hits,pa,prot,dirty,tag_fault,data_fault);
     ka750_trap_requests decode(ready,writing,1'b1,dirty,hits,
         |tag_fault || |data_fault,1'b0,1'b0,1'b0,3'd0,1'b0,
         2'd0,2'd0,2'd0,2'd0,2'd0,2'd0,miss,requests);
@@ -51,6 +51,17 @@ module tb_store_tb;
             probe({i[7],15'd0,i[6:0],9'h1ff},1,1,0);
             if(pa!=={7'd0,i[7:0],9'h1ff} || prot!==6 || !dirty) $fatal(1,"row %d",i);
         end
+        // ECKAC 04D. Force parity on the read alone, in either bank.
+        for(i=1;i<=2;i=i+1) begin
+            fill(0,0,3);
+            fill(0,32'h80000000,i[1:0]);
+            force_parity=1;
+            probe(0,0,i[1:0],9);
+            if(tag_fault!==0 || data_fault!==7 || pa!==0) $fatal(1,"forced parity");
+            force_parity=0;
+            probe(0,0,i[1:0],0);
+        end
+        probe(32'h8000ffff,1,1,0);
         // At 1x the next CPU enable can be seven board clocks away.
         advance=0; lookup=0; va=0;
         repeat(6) begin

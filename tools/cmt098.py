@@ -185,6 +185,12 @@ def recover_cache_branch(rows):
 # references differ: 0034 uses BUS 0B, 15ED uses BUS 0A after a probe.
 def complete_entries(rows):
     groups = {
+        # OS.ADD register mode enters the addressing mode exception.
+        0x121: [(1105, 0x120, 0xC8000364030004700FDC),
+                (951, 0xfdc, 0x150EC112030E04700F64)],
+        # OS.SOB register mode fetches the displacement before CO.SOB-REG.
+        0x3a2: [(1125, 0x1a0, 0x8817816500DA04700767),
+                (472, 0x767, 0x0840E7D2D7CD04708748)],
         # IANDE.MIC scan 925, IE.RET.TO.CN.BT.MV. The console
         # memory exception returns to CN.ERROR with code 20.
         0xf7f: [(925, 0xef8, 0x1A67CB7003100470096C)],

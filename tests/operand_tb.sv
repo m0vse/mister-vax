@@ -1,5 +1,5 @@
 module operand_tb;
-    reg clk=0, reset=1, commit=0;
+    reg disable_osr=0, clk=0, reset=1, commit=0;
     reg [5:0] but_code=0;
     reg [15:0] stream=0;
     wire [7:0] ir, osr;
@@ -47,7 +47,9 @@ module operand_tb;
         mode('h70,4); mode('haf,5); mode('hc1,6); mode('h9f,7);
         mode('h60,8); mode('hff,9); mode('hd0,10); mode('h91,11);
         mode('h4f,12); mode('h43,13);
-        but_code=5; stream='h50ff; tick();
+        disable_osr=1; but_code=4; stream='h5000; tick();
+        if(osr!==8'h43 || ir!==0 || count!==0) $fatal(1,"OSR inhibit");
+        disable_osr=0; but_code=5; stream='h50ff; tick();
         if (size_known !== 0) $fatal(1,"unimplemented opcode reported valid");
         $display("PASS native operand sizes, all 14 address offsets and stalled loads");
         $finish;

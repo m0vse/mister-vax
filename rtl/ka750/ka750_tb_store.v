@@ -56,5 +56,9 @@ module ka750_tb_store(
     assign physical = {selected[19:5],offset};
     assign protection = selected[4:1];
     assign modified = selected[0];
-    assign data_fault = ready ? selected[22:20] ^ checks(selected[19:0]) : 0;
+    // KA750 TD MISC 1E, ECKAC lines 6541–6545. FORCE.TB also
+    // inverts the data parity check on a read, leaving the tag and
+    // stored translation intact. Group selection qualifies the result.
+    assign data_fault = ready ? selected[22:20] ^ checks(selected[19:0]) ^
+                                {3{force_parity}} : 0;
 endmodule

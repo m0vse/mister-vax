@@ -10,6 +10,7 @@ module ka750_flow #(
     input wire [31:0] pc_after_stream, mbus, rbus, console_data, memscr, status_data, tu58_data,
     input wire [5:0] but_code,
     input wire [31:0] resolved_wbus,
+    output reg [1:0] srk_status,
     output wire commit,
     output wire [31:0] wbus, long_literal,
     output wire driven,
@@ -175,7 +176,28 @@ module ka750_flow #(
                   op == 6'h32 ? memscr : alu_bus;
 
 
-    ka750_literal datapath(.serial_out(serial_out),.arithmetic_carry(arithmetic_carry),.clk(clk), .reset(reset), .commit(commit),
+    wire [3:0] digit;
+    // DC614, Tables 3 and 4 (pp.324-326). Keep the carry out of
+    // PL+SL. Only the five position bits participate in the addition.
+    wire crossing = ({2'b0,position}+{1'b0,field_length})>7'd32;
+    wire [7:0] wb_byte = resolved_wbus[7:0];
+    always @* begin
+        casez (word[63:58])
+            6'b000?11: srk_status={1'b0,pl_high};
+            6'b000?0?,6'b000?10,6'b1001?0,6'h25: srk_status={field_length==0,crossing};
+            6'b001???: srk_status=word[41:40];
+            6'b01?0??: srk_status={digit!=0,digit!=11 && digit!=13};
+            6'b01?1??: srk_status={wb_byte!=32 && wb_byte!=43 && wb_byte!=45,wb_byte!=45};
+            6'h20: srk_status={field_length==0,1'b0};
+            6'h21,6'h22: srk_status={field_length==0,pl_high};
+            6'h23,6'h27: srk_status={|resolved_wbus[31:16],|resolved_wbus[15:0]};
+            6'h28,6'h29,6'h2a: srk_status={position==0,pl_high};
+            6'h2b: srk_status={position==0,1'b0};
+            6'b1011??: srk_status={wb_byte>31,wb_byte==0 || wb_byte>32};
+            default: srk_status={!wb_byte[7],wb_byte>=32 && wb_byte<=224};
+        endcase
+    end
+    ka750_literal datapath(.sbus_digit(digit),.serial_out(serial_out),.arithmetic_carry(arithmetic_carry),.clk(clk), .reset(reset), .commit(commit),
         .word(word), .psl_c(status_data[0]), .alkc(alkc), .mbus(mbus), .scratch_r(rbus), .d(d), .q(q), .position(position), .pl_high(pl_high), .field_length(field_length), .long_literal(long_literal),
         .signed_sub_cc(signed_sub_cc), .wbus(alu_bus), .driven(alu_driven));
 
@@ -195,6 +217,8 @@ module ka750_flow #(
             6'h14: branch_mask[1:0] = {flag1,flag0};
             6'h10: branch_mask[0] = flag0;
             6'h11: branch_mask[0] = noint;
+            // DC629 FLAG4 qualifies MM.ALLOW.INT on CS address bit 1.
+            6'h0b: branch_mask[1] = !noint;
             6'h13: branch_mask[0] = flag3;
             6'h0e: branch_mask[0] = |resolved_wbus[1:0];
             // DEFIN.MIC note 03. Branch on the old byte count.

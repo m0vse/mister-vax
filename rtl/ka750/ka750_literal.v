@@ -11,6 +11,7 @@ module ka750_literal(
     output reg [31:0] wbus,
     output wire [1:0] signed_sub_cc,
     output wire serial_out, arithmetic_carry,
+    output wire [3:0] sbus_digit,
     output reg driven
 );
     wire [1:0] format_code = word[77:76];
@@ -48,6 +49,7 @@ module ka750_literal(
     wire [5:0] left_index = 6'd32 - {1'b0,position};
     wire [31:0] extract_mask = ~(32'hffffffff << field_length);
     reg [31:0] shifter;
+    assign sbus_digit=shifter[3:0];
     reg shift_valid;
     always @* begin
         shifter = 0;

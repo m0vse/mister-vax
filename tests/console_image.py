@@ -1179,6 +1179,13 @@ def start_program(u):
         0x756: u(0x740, msrc=18, data=51<<3, size=3, but=0x35),
         **{a: u(0x722, 0x2c, alp=0x224, data=54<<3) for a in range(0x740,0x743)},
         **{a: u(0, but=4) for a in range(0x743,0x746)},
+        # CMT098 OS.ADD and OS.SOB register entries, scans 1105 and 1125.
+        0x120: u(0xfdc, alp=0x364, size=3),
+        # IANDE.MIC scan 951. Address mode vector SCBB + 1C hex.
+        0xfdc: u(0xf64, msrc=14, rot=48, lit=1, data=28, alp=0x112, size=3, misc=10),
+        0x1a0: u(0x767, msrc=23, rot=0x20, alp=0x165, data=(0x36 << 3) | 4),
+        0x767: u(0x8748, rot=0x39, spw=2, alp=0x3d2, size=3,
+                 data=(0x33 << 3) | 2, but=0x35),
         # SOB displacement, decrement and conditional relative branch.
         0x3a2: u(0x766, msrc=23, rot=0x20, alp=0x165, data=(0x36 << 3) | 4),
         0x766: u(0x748, 0x2e, msrc=18, spw=1, rot=0x39, alp=0x112, size=3,

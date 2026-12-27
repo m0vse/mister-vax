@@ -181,6 +181,8 @@ endif
 	vvp build/rbs
 	iverilog -g2012 -s maintenance_tb -o build/maintenance rtl/ka750/ka750_maintenance.v tests/maintenance_tb.sv
 	vvp build/maintenance
+	iverilog -g2012 -DKA750_RDM -s dcs_path_tb -o build/dcs_path rtl/ka750/*.v tests/dcs_path_tb.sv
+	vvp build/dcs_path
 	iverilog -g2012 -s rdm_uart_tb -o build/rdm_uart rtl/ka750/ka750_rdm_uart8251.v tests/rdm_uart_tb.sv
 	vvp build/rdm_uart
 	python3 tools/cmt098.py --board tests/cache_check.rows > build/cache_check.hex

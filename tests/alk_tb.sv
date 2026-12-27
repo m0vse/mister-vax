@@ -122,6 +122,18 @@ module alk_tb;
         reset=1;tick();reset=0;word[41:40]=0;word[63:48]=16'h1279;
         tick();tick();
         if(q!==32'he0) $fatal(1,"QSIO7 %h",q);
+        // DC614 Table 3. Exercise the latches through the external
+        // WBUS port, including positions with PL<5> and carry out.
+        external_drive=1;
+        for (i=0;i<64;i=i+1) begin
+            word=0;word[63:58]=6'h2f;external_low=i[5:0];tick();
+            for (j=0;j<64;j=j+1) begin
+                word[63:58]=6'h2d;external_low=j[5:0];tick();
+                word[63:58]=6'h06;#1;
+                if(dut.srk_status!=={j==0,((i&31)+j)>32})
+                    $fatal(1,"SRK position %0d length %0d",i,j);
+            end
+        end
         $display("PASS ECKAB 009, 00C and 00D ALPCTL R, D and Q paths");
     end
 endmodule
