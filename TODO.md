@@ -7,8 +7,23 @@
 - [x] **CPU stress test.** Both DEC C builds of [CPUTEST](tests/CPUTEST/CPUTEST.C) passed all ten rounds on the MiSTer with `/NOOPTIMIZE` and `/OPTIMIZE`. The [build procedure](tests/CPUTEST/BUILD.COM) runs both variants.
 - [ ] **Translation-buffer retries.** Check for repeated MOVAL and MOVL stalls under varying memory timing after `01c91c4`.
 - [x] **4× retest.** VUPS and both CPUTEST builds (`/OPTIMIZE` and `/NOOPTIMIZE`) completed successfully at 4× on the MiSTer after the translation-buffer change. On `b7aac94` with FP750 both disabled and enabled, the 1×, 2×, 3×, 4× and Max runs measured 0.6, 1.2, 1.8, 2.6 and 3.4 VUPS. Both earlier 4× runs stalled. With FP750 disabled, the CPU recovered after a stall at PC 8044828E. With it enabled, switching to Max restored progress.
-- [x] **Tape 1 in simulation.** The original monitor completed `DI TE:1 14` on the current KA750 in one run.
-- [ ] **DPM group survey.** On the combined KA750 simulation, 51–5E and 71–72 completed. 2C and 31 advanced to subtest 02. Investigate ALUS0 retention, divide sequencing, 36, SRK 5F, prefetch 6B and DC610 (8F varies with preceding state, 91 and 9A also stopped in separate runs). Recheck B6, D0 and DF with FP750 enabled. Confirm backup stack wrap and condition-code equations independently. Run the uninterrupted prefix through 2B and repeat with `DPM_SURVEY=1`. A stop leaves the rest of that range unverified.
+- [x] **Tape 1 in simulation.** The original monitor completed `DI TE:1 2B` on the current KA750 in one run.
+- [x] **Tape 1 on MiSTer through 2B.** On `1372b36` with BE-S029O-DE and FP750 enabled, Ctrl-D from Halt, `TE/C` and plain `DI` completed 01–2B without interruption. The first stop was 2C subtest 02, error 012E (DC615). Simulation reproduced this.
+- [ ] **DPM group survey.** On the same hardware session the subsequent ranges below stopped at the indicated tests. Later tests in each range remain unverified. Check ALUS0 retention and divide sequencing (31 subtest 02 in simulation), backup stack wrap, shift controls and DC610 equations. Simulation also stopped at 91 when starting at 90. Investigate B4 reporting revision 00.
+
+  | Range | First stop | Error | Reported logic |
+  | --- | --- | --- | --- |
+  | 2D–35 | 2D | 00B2 | ALK |
+  | 36–50 | 36 | 0062 | SRK |
+  | 51–68 | 5F | 005D | SRM, SRK |
+  | 69–70 | 6B | 00B3 | ADD, PRK, MIC |
+  | 71–8E | 73 | 0035 | SAC, MSQ |
+  | 8F–98 | 8F | 0078 | CCC |
+  | 99–AA | 9A | 0068 | CCC |
+  | AB–CE | B6 | 005D | PHB |
+  | CF–DD | D0 | 005F | IRD, PHB |
+  | DE–E8 | DF | 0068 | SAC, DPM, FPA |
+
 - [ ] **Diagnostic tapes 1 and 2.** Run both full DI sequences on the current KA750. Expand VBUS probe coverage and verify trap and parity handling beyond the initial DPM tests. Record skips and the memory and FP750 settings. Keep archived-core results separate.
 - [ ] **FP750.** Complete the fraction register controls and verify accelerator detection and arithmetic with the original diagnostics, both installed and absent.
 
