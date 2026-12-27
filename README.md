@@ -4,6 +4,8 @@ This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logi
 
 **VAX/VMS 5.5-2 has booted on physical MiSTer hardware.** DEC TCP/IP Services (UCX) has also exchanged traffic on the LAN. The core is under development. CPU diagnostics, maintenance controls and workloads such as the DEC C installation still need testing and fixes.
 
+![MiSTer VAX-11/750 front panel above the VAX/VMS V5.5-2 login prompt after UCX startup](docs/vax750-vms.png)
+
 ## What the core provides
 
 | Hardware | What you can do |
