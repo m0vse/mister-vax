@@ -980,7 +980,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // timer service, but precedes interrupts. Trace is lowest priority.
     wire service_window=active_cycle && but_service && !overflow_pending && !timer_service && !parity_error;
     wire halt_vector=service_window && console_halt;
-    wire int_check=service_window && !console_halt;
+    // MP01024 MIC05, MIC18 E1, UBI03 E130/E17 and UBI15 E130/E87.
+    // An I/O operand cycle masks INT PEND until INSTR FETCH. The
+    // interrupt request latches in DC630 remain live behind the gate.
+    reg interrupt_inhibit;
+    always @(posedge clk) begin
+        if(reset || processor_init || (order_complete && decode_cycle && !defer_fetch))
+            interrupt_inhibit<=0;
+        else if(memory_request && !prefetch && &memory_address[23:20])
+            interrupt_inhibit<=1;
+    end
+    wire int_check=service_window && !console_halt && !interrupt_inhibit;
     // KA750 TD pp.309,326,329 and IANDE.MIC pp.909,935.
     // TOK service and the maskable IPL 18 interrupt are separate.
     // TD scan 329. INT PENDING is visible before the IRD1 service
@@ -1007,8 +1017,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire crd_request = crd_pending && ipl<5'h1a;
     wire power_request = power_pending && ipl<5'h1e;
     wire power_vector = int_check && power_request;
-    wire irq_pending=power_request || we_request || crd_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<5'h15) ||
-                     (console_irq && ipl<5'h14) || software_level>ipl;
+    wire irq_pending=!interrupt_inhibit && (power_request || we_request || crd_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<5'h15) ||
+                     (console_irq && ipl<5'h14) || software_level>ipl);
     wire we_vector=int_check && !power_request && we_request;
     wire crd_vector = int_check && !power_request && !we_request && crd_request;
     always @(posedge clk) begin

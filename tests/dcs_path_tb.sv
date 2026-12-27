@@ -4,9 +4,9 @@ module dcs_path_tb;
     reg [31:0] wd=0;
     reg [79:0] diagnostic_word=80'hc8000364030004701801;
     wire [31:0] wbus;
-    reg peer=0,unlock=0,nxm=0,ready=0,rdm_vector=0;
+    reg corrected=0,peer=0,unlock=0,nxm=0,ready=0,rdm_vector=0;
     wire commit, parity_error, probe_dinh_l;
-    ka750_engine #(.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
+    ka750_engine #(.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
         .peer_lock_request(peer),.peer_unlock(unlock),
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
         .dcs_execute(1'b1),.diagnostic_word(diagnostic_word),
@@ -14,7 +14,7 @@ module dcs_path_tb;
         .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),
         .fp_absent(1'b1),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
         .rdm_vector(rdm_vector),.rdm_data(32'h0002a55a),.br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
-        .memory_fault(nxm),.memory_nxm(nxm),.caer(4'b0));
+        .memory_corrected(corrected && ready),.memory_fault(nxm),.memory_nxm(nxm),.caer(4'b0));
     task tick;
         begin #1; clk=1; #1; clk=0; #1; end
     endtask
@@ -239,6 +239,31 @@ module dcs_path_tb;
                     $fatal(1,"lock timeout status");
             end
         end
+        // ECKAC 07F. An I/O operand inhibits interrupt presentation
+        // across a corrected RAM read until the instruction fetch.
+        reset=1; tick(); reset=0;
+        wd_drive=1; wd=32'h00f20004; issue(80'h4800036403004a701806);
+        wd_drive=0;
+        diagnostic_word=80'h48000364030004001804; tick();
+        if(!cpu.data_request || cpu.memory_address!==32'h00f20004)
+            $fatal(1,"CSR read %h",cpu.memory_address);
+        ready=1; tick(); ready=0; tick();
+        wd_drive=1; wd=0; issue(80'h4800036403004a701806);
+        wd_drive=0;
+        corrected=1;
+        read_order(80'h48000364030004001804,32'h44332211);
+        corrected=0; #1;
+        if(!cpu.crd_pending || !cpu.crd_request || cpu.probe_irq_l!==1)
+            $fatal(1,"CRD inhibit %b %b %b",cpu.crd_pending,cpu.crd_request,cpu.probe_irq_l);
+        force cpu.available=1;
+        force cpu.stream=32'h50505000;
+        issue(80'h48000364170004701806);
+        release cpu.stream; release cpu.available;
+        diagnostic_word=80'hc8000364030004701807; #1;
+        if(cpu.cpu_next!==14'h3c || cpu.probe_irq_l!==0)
+            $fatal(1,"CRD vector %h",cpu.cpu_next);
+        tick();
+        if(cpu.crd_pending) $fatal(1,"CRD acknowledge");
         // ECKAC 07A orders 0D–11. An unanswered write raises WEIR
         // at the next service window, without poisoning MDR.
         reset=1; tick(); reset=0;
