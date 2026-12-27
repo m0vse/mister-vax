@@ -11,6 +11,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [3:0] probe_vector,
     output wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_dst_rmode,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     output wire [1:0] probe_dsize,probe_isize_l,
+    input wire ccs_scan,
+    input wire [13:0] scan_address,
+    output wire scan_error,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
     output wire [13:0] cpu_next,
@@ -2213,6 +2216,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `endif
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
 `ifdef KA750_RDM
+        .ccs_scan(ccs_scan),.scan_address(scan_address),.scan_error(scan_error),
         .vector_fptcr_read(vector_fptcr_read),.vector_atcr_read(vector_atcr_read),.dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
 `endif
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),

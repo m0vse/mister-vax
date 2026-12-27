@@ -14,6 +14,9 @@ module control_tb;
     wire [5:0] but_code;
     wire [3:0] stack_pointer;
 `ifdef KA750_RDM
+    reg ccs_scan=0;
+    reg [13:0] scan_address=0;
+    wire scan_error;
     reg dcs_execute=0;
     wire vector_atcr_read,vector_fptcr_read;
     reg [79:0] diagnostic_word=80'hc8000364030004701802;
@@ -41,6 +44,19 @@ module control_tb;
         advance=0; tick('h83f,0); advance=1;
         tick('h1000,1);
 `ifdef KA750_RDM
+        // Scan all three ROM banks and every single-bit fault.
+        // The suspended ROM address and stack must survive the sweep.
+        advance=0; ccs_scan=1;
+        for(i=0;i<6144;i=i+1) begin
+            scan_address=i[13:0];
+            #5 clk=1; #5 clk=0;
+            if(scan_error!==(i>='h600 && i<'h650) ||
+               address!=='h1000 || stack_pointer!==1)
+                $fatal(1,"scan %h parity %b",scan_address,scan_error);
+        end
+        ccs_scan=0; tick('h1000,1);
+        if(word!==reference['h1000]) $fatal(1,"CCS restore");
+        advance=1;
         // Run a DCS word with the base sequencer inside a subroutine.
         dcs_execute=1;tick('h1000,1);
         if(word!==diagnostic_word || cpu_next!=='h1802) $fatal(1,"DCS NEXT");

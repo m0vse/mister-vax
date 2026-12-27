@@ -9,6 +9,7 @@ module dcs_path_tb;
     ka750_engine #(.WITH_FP_MULF(1),.WITH_FP_CVT(1),.WITH_FP_ADD(1),.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
         .peer_lock_request(peer),.peer_unlock(unlock),
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
+        .ccs_scan(1'b0),.scan_address(14'b0),.scan_error(),
         .dcs_execute(1'b1),.diagnostic_word(diagnostic_word),
         .wd_drive(wd_drive),.wd(wd),.wbus(wbus),.commit(commit),
         .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),

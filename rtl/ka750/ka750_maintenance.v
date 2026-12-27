@@ -10,6 +10,9 @@ module ka750_maintenance(
     input wire [15:0] address,
     input wire [7:0] data,
     input wire [31:0] wbus,
+    output wire ccs_scan,
+    output wire [13:0] scan_address,
+    input wire scan_error,
     input wire [13:0] micro_address,
     input wire [3:0] probe_vector,
     input wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_dst_rmode,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
@@ -56,18 +59,33 @@ module ka750_maintenance(
     reg match_enable,loaded,parity_check;
     wire bad_even=^{unpacked_word[78],unpacked_word[70:34],unpacked_word[32:31]};
     wire bad_odd=~^{unpacked_word[79],unpacked_word[77:71],unpacked_word[33],unpacked_word[30:0]};
+    // ECKAB6 4941-51,4988-99. PARCHK clocks CSAMR while
+    // DC LOW is asserted. The read latch and parity stop latch
+    // leave CSBUF two increments beyond the offending word.
+    reg scan_enable,scan_valid,scan_stopped;
+    reg [13:0] match;
+    assign scan_address=match;
+    assign ccs_scan=scan_enable && parity_check && inhibit && dc_low && !scan_stopped;
+    wire scan_bad=match>14'h1800 ? bad_even || bad_odd : scan_error;
+    always @(posedge clk) begin
+        if(reset) scan_enable<=0;
+        else if(write && address==16'hf802) scan_enable<=data[4];
+        scan_valid<=ccs_scan;
+        if(reset || !dc_low) scan_stopped<=0;
+        else if(ccs_scan && scan_valid && scan_bad) scan_stopped<=1;
+    end
     // ECKAB test 006 pulses DC LOW to sample the inhibited control store.
     always @(posedge clk) begin
         if(reset) begin parity_fault<=0;parity_check<=0;end
         else begin
             if(write && address==16'hf802) parity_check<=data[3];
-            if(dc_low) parity_fault<=inhibit && parity_check && (bad_even || bad_odd);
+            if(ccs_scan) parity_fault<=scan_valid && scan_bad;
+            else if(dc_low && !scan_enable) parity_fault<=inhibit && parity_check && (bad_even || bad_odd);
         end
     end
 
     reg [3:0] byte_index;
     reg [1:0] mode;
-    reg [13:0] match;
     reg [39:0] vbus;
     reg vclock;
     // ECKAA pp.41,197. RDCTRL master and trap halt must both be
@@ -124,6 +142,7 @@ module ka750_maintenance(
             // Preserve an earlier explicit control-file sample on a trap.
             if(strobe || (m_clock && departure && !trap_held && !sampled))
                 vbus<=probes;
+            if(ccs_scan) match<=match+1'b1;
             if(write) case(address)
                 16'hf802: inhibit<=data[7];
                 16'hf804: match[7:0]<=data;

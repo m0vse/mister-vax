@@ -26,6 +26,10 @@ module maintenance_tb;
     reg [31:0] other=32'h01234567;
     wire [31:0] wbus=drive ? wd : other;
     wire [7:0] read_byte,clock_address,control_byte,status;
+    wire ccs_scan;
+    wire [13:0] scan_address;
+    reg scan_error=0;
+    always @(posedge clk) scan_error<=scan_address==14'h801;
     ka750_maintenance dut(.*);
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
@@ -176,6 +180,15 @@ module maintenance_tb;
         if(trap_address!=='h28) $fatal(1,"lost first vector");
         store('hf81e,'h08);store('hf802,'ha0);tick();tick();
         if(trap_address!=='h30) $fatal(1,"trap release");
+        // Force an error at 0801 across the bank boundary. Check
+        // the pipeline delay and CSBUF retention after DC LOW.
+        store('hf802,'he0);store('hf804,'hfe);store('hf805,7);
+        store('hf802,'hf8);store('hf81e,0);store('hf81e,'h48);
+        repeat(10) tick();
+        if(!parity_fault || ccs_scan || cs_bus!=='h803)
+            $fatal(1,"PARCHK stop %h",cs_bus);
+        store('hf81e,0); repeat(2) tick();
+        if(cs_bus!=='h803) $fatal(1,"lost PARCHK address");
         reset=1; tick(); check(0);
         $display("PASS KC750 WD drive, WH edge capture and byte addressing");
         $finish;

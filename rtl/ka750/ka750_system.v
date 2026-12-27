@@ -140,7 +140,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else sync_aclo<=received_aclo;
     end
     assign rdm_aclo=rdm_active && sync_aclo;
-    wire execute,dcs_selected,dcs_advance;
+    wire execute,dcs_selected,dcs_advance,ccs_scan,scan_error;
+    wire [13:0] scan_address;
     wire [79:0] diagnostic_word;
     wire [3:0] probe_vector;
     wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_dst_rmode,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt;
@@ -154,6 +155,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .probe_vector(probe_vector),.probe_trap(probe_trap),.probe_init_l(probe_init_l),
         .probe_dinh_l(probe_dinh_l),.probe_gen_dest_l(probe_gen_dest_l),.probe_force_tb_l(probe_force_tb_l),.probe_force_cache_l(probe_force_cache_l),
         .probe_mbus15_l(probe_mbus15_l),.probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dst_rmode(probe_dst_rmode),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
+        .ccs_scan(ccs_scan),.scan_address(scan_address),.scan_error(scan_error),
         .execute(execute),.dcs_selected(dcs_selected),.retired(dcs_advance),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
         .wbus(wbus),.wd(wd),.drive(wd_drive),.master_halt(master_halt),
         .locked(panel_locked),.console_poll(address==14'h964),
@@ -235,6 +237,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .probe_vector(probe_vector),.probe_trap(probe_trap),.probe_init_l(probe_init_l),
         .probe_dinh_l(probe_dinh_l),.probe_gen_dest_l(probe_gen_dest_l),.probe_force_tb_l(probe_force_tb_l),.probe_force_cache_l(probe_force_cache_l),
         .probe_mbus15_l(probe_mbus15_l),.probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dst_rmode(probe_dst_rmode),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
+        .ccs_scan(ccs_scan),.scan_address(scan_address),.scan_error(scan_error),
         .dcs_execute(rdm_active && dcs_selected),.dcs_advance(dcs_advance),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
         .advance((rdm_active && execute) || (cpu_advance && !master_halt)),
         .wd_drive(master_halt && wd_drive),

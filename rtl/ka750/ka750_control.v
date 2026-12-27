@@ -3,6 +3,9 @@
 // IMAGE is the prefix for three $readmemh files from tools/split_store.py.
 module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
 `ifdef KA750_RDM
+    input wire ccs_scan,
+    input wire [13:0] scan_address,
+    output wire scan_error,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
     output wire [13:0] cpu_next,
@@ -115,23 +118,35 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     // stops the clock on departure. Decode the read phase without
     // retiring that order. Restore the suspended address afterwards.
 `ifdef KA750_RDM
+    // TD 2.3. CCS uses the same three physical PROM banks on a
+    // maintenance scan. No microinstruction retires during DC LOW.
+    reg scan_phase;
+    reg [1:0] scan_bank;
+    always @(posedge clk) begin
+        scan_phase<=!reset && ccs_scan;
+        scan_bank<=scan_address[12:11];
+    end
+    wire [79:0] scanned=scan_bank==0 ? q0 : scan_bank==1 ? q1 : q2;
+    assign scan_error=(^{scanned[78],scanned[70:34],scanned[32:31]}) ||
+                      (~^{scanned[79],scanned[77:71],scanned[33],scanned[30:0]});
     reg vector_phase;
     wire vector_fetch = diagnostic && advance && service && !external_enable;
     always @(posedge clk) vector_phase <= !reset && vector_fetch;
     assign vector_fptcr_read = vector_phase && !q0[76] && q0[30:25]==6'h03;
     assign vector_atcr_read = vector_phase && !q0[76] && q0[32:25]==8'h07;
 `else
-    wire vector_fetch=0, vector_phase=0;
+    wire vector_fetch=0, vector_phase=0,scan_phase=0,ccs_scan=0;
+    wire [13:0] scan_address=0;
 `endif
     wire base_fetch = reset || (advance && !diagnostic);
-    wire [10:0] bank0_index = base_fetch || vector_fetch ? fetch[10:0] : address[10:0];
+    wire [10:0] rom_index = base_fetch || vector_fetch ? fetch[10:0] :
+                           ccs_scan ? scan_address[10:0] : address[10:0];
     always @(posedge clk) begin
-        if(base_fetch || vector_fetch || vector_phase)
-            q0 <= bank0[bank0_index];
-        if (base_fetch) begin
-            address <= fetch;
-            q1 <= bank1[fetch[10:0]];
-            q2 <= bank2[fetch[10:0]];
+        if(base_fetch) address <= fetch;
+        if(base_fetch || vector_fetch || vector_phase || ccs_scan || scan_phase) begin
+            q0 <= bank0[rom_index];
+            q1 <= bank1[rom_index];
+            q2 <= bank2[rom_index];
         end
         if (reset)
             stack_pointer <= 0;

@@ -534,6 +534,9 @@ module mister_tb;
                 @(negedge clk);
                 if(dut.terminal.valid) begin
                     if({recent[15:0],dut.terminal.raw}=={marker[0],marker[1],marker[2]}) begin
+                        // A complete DI can take over an hour in RTL.
+                        // Expose the last monitor marker in redirected CI logs.
+                        if(full_di) $fflush();
                         if(first==1 && expected_number==8'h15) check_wh_order=0;
                         expected_number++;
                         marker=$sformatf("%02x,",expected_number);marker=marker.toupper();
