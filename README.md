@@ -36,3 +36,5 @@ make synth  # Yosys
 The [hardware diagnostic guide](mister/README.md#current-cpu-diagnostics-over-ssh) covers the original DEC tapes. Record the RBF revision, memory size, FP750 setting and test range with each result. Reaching a monitor prompt verifies the loader. A diagnostic pass requires the test itself to complete.
 
 See the [KA750 engineering notes](docs/KA750.md) for DEC references, instruction coverage, implementation details and regression tests. The [MiSTer guide](mister/README.md) covers display settings, storage, networking and troubleshooting.
+
+See the [KA750 project tasks](TODO.md) for current work and hardware verification goals.
