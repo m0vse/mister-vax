@@ -48,7 +48,7 @@ module arithmetic_tb;
                 (cpu.sob && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) ||
                 (cpu.insert_field && cpu.osr[7] && cpu.osr[4]) ||
                 ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
-                (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && (cpu.osr==8'hdf || cpu.osr==8'hcf)) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
+                (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && (cpu.osr==8'hdf || cpu.osr==8'hcf)) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || (cpu.ir[7:1]==7'h79 && cpu.osr!=8'h9f) ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && (cpu.osr==8'h9e || cpu.osr[6:5]!=0)) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ashq && $signed(cpu.scratch[24][7:0]) < -63 && stores==2) ? 0 :
                 (cpu.ashq && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
@@ -583,6 +583,23 @@ module arithmetic_tb;
                cpu.nzvc!=={signed_result[31],signed_result==0,overflow,1'b1})
                 $fatal(1,"ACB %h %h + %h limit %h PC %h R3 %h flags %h",
                        opcode,index,step,limit,pc,cpu.scratch[27],cpu.nzvc);
+        end
+    endtask
+    task absolute_counter(input [7:0] op);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // EVKAC uses AOBLSS R0,@#index,disp. End at equality.
+            ram[0]='h44440000; ram[1]={24'h109f50,op};
+            ram[2]='h01000000; ram[3]=0; ram[4]=3; cpu.scratch[24]=4;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"absolute AOB %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(op[0] ? 15 : 14) || ram[4]!==4 ||
+               cpu.scratch[24]!==4 || loads!=1 || stores!=1 || cpu.nzvc!==1)
+                $fatal(1,"absolute AOB PC %h count %h flags %h",pc,ram[4],cpu.nzvc);
         end
     endtask
     task memory_counter(input [7:0] op, input [31:0] limit, old_count,input bit disp=0);
@@ -3501,6 +3518,7 @@ module arithmetic_tb;
             add_branch(8'hf2+i,0,-1);
             add_branch(8'hf2+i,'h7fffffff,0);
         end
+        absolute_counter('hf2); absolute_counter('hf3);
         memory_counter(8'hf2,4,3,1);
         memory_counter(8'hf3,4,3,1);
         memory_counter(8'hf2,4,3);

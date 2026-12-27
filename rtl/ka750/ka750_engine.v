@@ -479,7 +479,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                              // and autoincrement deferred pointers (0159/015B).
                              (movq && (mov_finish || (register_operand ? stream[3:0]<14 :
                                  long_destination && (mode_offset!=4 || stream[3:0]!=15)))) ||
-                             cvtlp || cvtpl || ashp || packed_lengths || crc || movp_or_cmpp3 || editpc || scan_span || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
+                             cvtlp || cvtpl || ashp || packed_lengths || crc || movp_or_cmpp3 || editpc || scan_span || matchc || locc_skpc || string_three || long_string || jump || (case_op && mov_source) || (aob && (ird_count==1 || register_operand || mode_offset==13 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && mov_dest))) || (acb && (ird_count==0 ? mov_source : register_operand ||
                                  mode_offset==5 || mode_offset==6 || ((mode_offset==1 || mode_offset==8) && stream[3:0]!=15) ||
                                  (mode_offset==13 && stream[3:0]!=15))) || (ashq && (ird_count==1 ||
                                  (register_operand && stream[3:0]<14) || mode_offset==5 || mode_offset==6 || (mode_offset==8 && stream[3:0]!=15)))
