@@ -933,3 +933,19 @@ VMS, replace it and check readback before sending and receiving frames.
 The ring test also checks a 64 KiB address crossing, invalid lengths,
 an interrupted write, and reset. Guest UCX startup and a successful
 ping still require a separate hardware test.
+
+### Archived RDM diagnostics over SSH
+
+This command **reloads the FPGA**. Shut down VMS first, then close the serial
+console with Ctrl-A Ctrl-X. From an interactive MiSTer shell run
+`sh /media/fat/Scripts/ka750-diag.sh 1` for the DPM tape or use `2` for
+the MIC tape. This checks the older reference implementation only.
+
+Install ka750-diag.sh and ka750-paste.py alongside the older vax750-ssh.sh.
+The launcher expects the archived c354f9a RBF named
+`_Computer/KA750Reference_20261224_c354f9a.rbf` and the original
+BE-S029O-DE.TAP and BE-S030M-DE.TAP in games/VAX750/Cartridges/diagnostics.
+The script checks the RBF hash, loads the F2 cartridge with Local, Halt,
+device A and 2 MB, then checks Main's command line before sending Ctrl-D.
+It waits for RDM> before TE/C and MIC> before DI. Any keyboard input
+takes over manually. A timeout leaves the console attached for diagnosis.

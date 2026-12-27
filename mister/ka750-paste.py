@@ -61,7 +61,37 @@ def bridge(keyboard, serial, screen, delay=0.010, line_delay=0.100):
             due = time.monotonic() + (line_delay if c == 13 else delay)
 
 
-def main(port):
+def diagnostics(fd, screen, timeout=60):
+    # Only advance on the expected firmware prompt. Leave the operator
+    # connected on timeout so media and startup errors remain visible.
+    termios.tcflush(fd, termios.TCIFLUSH)
+    for command, prompt in ((b"\x04", b"RDM>"), (b"TE/C\r", b"MIC>"), (b"DI\r", None)):
+        for c in command:
+            os.write(fd, bytes([c]))
+            time.sleep(.025)
+        if not prompt:
+            return
+        deadline = time.monotonic() + timeout
+        tail = b""
+        while True:
+            ready = select.select([fd, 0], [], [], max(0, deadline - time.monotonic()))[0]
+            if 0 in ready:
+                return  # let the normal bridge handle manual input or exit
+            if not ready or time.monotonic() >= deadline:
+                os.write(screen, b"\r\nNo " + prompt + b" prompt. Manual console active.\r\n")
+                return
+            data = os.read(fd, 4096)
+            if not data:
+                return
+            os.write(screen, data)
+            tail = (tail + data)[-256:].rstrip()
+            if tail.endswith(prompt):
+                break
+            if b"?" in tail or (prompt == b"MIC>" and tail.endswith(b"RDM>")):
+                return
+
+
+def main(port, diag=False):
     fd = os.open(port, os.O_RDWR | os.O_NOCTTY)
     try:
         try:
@@ -78,6 +108,8 @@ def main(port):
             termios.tcsetattr(fd, termios.TCSANOW, settings)
             tty.setraw(0, termios.TCSANOW)
             os.write(1, b"Paced console. Ctrl-A Ctrl-X exits.\r\n")
+            if diag:
+                diagnostics(fd, 1)
             bridge(0, fd, 1)
         finally:
             termios.tcsetattr(0, termios.TCSANOW, keyboard)
@@ -87,4 +119,4 @@ def main(port):
 
 
 if __name__ == "__main__":
-    main("/dev/ttyS1")
+    main("/dev/ttyS1", sys.argv[1:] == ["--diag"])

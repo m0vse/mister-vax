@@ -19,7 +19,7 @@ keyboard, client = pty.openpty()
 cpu, port = pty.openpty()
 old = [termios.tcgetattr(fd) for fd in (client, port)]
 script = Path(__file__).resolve().parent.parent / "mister" / "ka750-paste.py"
-prog = "import runpy,sys;runpy.run_path(sys.argv[1])['main'](sys.argv[2])"
+prog = "import runpy,sys;runpy.run_path(sys.argv[1])['main'](sys.argv[2], len(sys.argv) > 3)"
 proc = subprocess.Popen([sys.executable, "-I", "-c", prog, str(script), os.ttyname(port)],
                         stdin=client, stdout=client)
 try:
@@ -55,3 +55,32 @@ finally:
         proc.wait()
     for fd in (keyboard, client, cpu, port):
         os.close(fd)
+
+# No command should be sent to the wrong firmware prompt.
+for success in (True, False):
+    keyboard, client = pty.openpty()
+    cpu, port = pty.openpty()
+    proc = subprocess.Popen([sys.executable, "-I", "-c", prog, str(script),
+                             os.ttyname(port), "--diag"], stdin=client, stdout=client)
+    try:
+        read_exact(keyboard, b"Paced console. Ctrl-A Ctrl-X exits.\r\n")
+        read_exact(cpu, b"\x04")
+        os.write(cpu, b"RD")
+        assert not select.select([cpu], [], [], .1)[0]
+        os.write(cpu, b"M> ")
+        read_exact(cpu, b"TE/C\r")
+        if success:
+            os.write(cpu, b"TE/C\r\nMIC>")
+            read_exact(cpu, b"DI\r")
+        else:
+            os.write(cpu, b"?TAPE ERROR\r\nRDM>")
+            assert not select.select([cpu], [], [], .2)[0]
+        os.write(keyboard, b"\x01\x18")
+        assert proc.wait(timeout=3) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for fd in (keyboard, client, cpu, port):
+            os.close(fd)
+print("PASS RDM and MIC serial prompts, tape failure and manual console exit")
