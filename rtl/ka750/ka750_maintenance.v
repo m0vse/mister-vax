@@ -8,7 +8,7 @@ module ka750_maintenance(
     input wire [31:0] wbus,
     input wire [13:0] micro_address,
     input wire [3:0] probe_vector,
-    input wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    input wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_dst_rmode,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
@@ -96,7 +96,7 @@ module ka750_maintenance(
     // the microvector branch lines without requesting a trap.
     wire vector_branch=probe_trap || (execute &&
         diagnostic_word[47:42]==6'h1e && diagnostic_word[30:25]==6'h37);
-    wire [39:0] probes={!dc_low,1'b0,probe_dsize,probe_timer_l,1'b0,probe_isize_l,
+    wire [39:0] probes={!dc_low,1'b0,probe_dsize,probe_timer_l,probe_dst_rmode,probe_isize_l,
                         probe_cm,probe_ld_osr_l,1'b0,disable_hi_next,vector_branch,probe_ird1,!probe_service,probe_fetch,7'b0,probe_xb,probe_init_l,probe_mbus15_l,!probe_trap,probe_gen_dest_l,probe_vector,!probe_halt,1'b0,probe_irq_l,1'b0,probe_dinh_l,1'b0,probe_force_cache_l,probe_force_tb_l};
     wire departure=trap_enabled && cs_bus[13:11]!=3'b011;
     always @(posedge clk) begin
@@ -188,7 +188,22 @@ module ka750_maintenance(
             end
         end
     end
-    assign read_byte = wh[shift +: 8];
+    // ECKAC 074 lines 5169–5173 and 5190–5194. MAIN32 selects
+    // the MA or MD driver. MH samples the bus on the strobe edge
+    // and remains readable after the drivers are released.
+    reg [31:0] ma, md, mh;
+    wire [31:0] cmi_drive = ({32{maintenance[7]}} & ma) |
+                            ({32{maintenance[6]}} & md);
+    always @(posedge clk) begin
+        if(reset) begin
+            ma<=0; md<=0; mh<=0;
+        end else if(write) begin
+            if(address[15:2]==14'h3e04) ma[shift +: 8]<=data;
+            if(address[15:2]==14'h3e05) md[shift +: 8]<=data;
+            if(address==16'hf81d && data[5] && !maintenance[5]) mh<=cmi_drive;
+        end
+    end
+    assign read_byte = address[15:2]==14'h3e06 ? mh[shift +: 8] : wh[shift +: 8];
     always @(posedge clk) begin
         if(reset) begin
             maintenance <= 0;

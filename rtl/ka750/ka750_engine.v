@@ -9,7 +9,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
 `ifdef KA750_RDM
     output wire [3:0] probe_vector,
-    output wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    output wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_dst_rmode,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     output wire [1:0] probe_dsize,probe_isize_l,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
@@ -126,7 +126,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_branch branch_decode(.opcode(stream[7:0]), .nzvc(nzvc), .conditional(conditional), .taken());
     ka750_branch branch_test(.opcode(ir), .nzvc(nzvc), .conditional(), .taken(branch_taken));
     wire order_complete;
-    reg return_inhibit;
+    reg return_inhibit, rsbc_inhibit;
+    wire bus_inhibit = return_inhibit || rsbc_inhibit;
     wire native = but_code == 4;
     assign dispatching = order_complete && native;
     wire irdx = but_code == 1 && ird_count < 2;
@@ -333,7 +334,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     endfunction
     wire move = is_mcom(ir) || is_mova(ir) || ir == 8'h90 || ir == 8'hb0 || ir == 8'hd0;
     wire second_source = (rotl || (three_operand && !divide)) && ird_count==0;
-    reg [31:0] mdr;
+    reg [31:0] mdr, second_mdr;
+    // ECKAC3 4962–4968 and 5054–5062. When a read also sources
+    // MDR, the original bus operand remains available for a retry.
+    wire [31:0] mdr_source;
     wire [31:0] console_data, status_data, q;
     wire [1:0] current_mode;
     // MISQUE.MIC p.517. One word mask and no destination specifier.
@@ -411,6 +415,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                    (ir[7:5]==3'b010 && ir[3] && ir[2:0]!=6) ||
                    (ir[7:6]==2'b10 && ir[3] && ir!=8'had && ir!=8'hbc);
 
+    // EK-KA750-TD-002 Table 2-20. DST RMODE comes from the
+    // latched OSR, not the next specifier in XB.
+    wire dst_rmode = compatibility_mode ? osr[5:3]==0 : osr[7:4]==5;
     wire cm_decode = compatibility_mode && maintenance_cycle;
     always @(posedge clk) begin
         if (reset) cm_instruction<=0;
@@ -922,10 +929,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign probe_mbus15_l=!mbus[15];
     // UBI15 E16, ECKAC 5110-5120. Probe the active-low MISC
     // decodes before qualifying the actual cache or TB write.
-    assign probe_dinh_l = !return_inhibit;
+    assign probe_dinh_l = !bus_inhibit;
     assign probe_force_tb_l=word[75:71]!=5'h1e;
     assign probe_force_cache_l=!force_parity;
     assign probe_cm=compatibility_mode;
+    assign probe_dst_rmode=dst_rmode;
     assign probe_dsize=dsize;
     assign probe_isize_l=~(word[33] ? stream_size+2'd1 : disp ? osr[6:5] : 2'd0);
 `endif
@@ -977,6 +985,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // the same edge that can retire the first ACLO sample.
     reg aclo_sample, aclo_previous, power_armed, power_pending;
     wire rsbc = commit && word[77:76]!=3 && word[75:71]==5'h1b;
+    // MP01024 (Apr85) UBI03 E66 and E17. RSBC and RTUT both
+    // assert RTUT DINH L for the next bus cycle. RSBC alone does
+    // not discard the sequencer's next order.
+    always @(posedge clk)
+        if(reset || processor_init || trap) rsbc_inhibit<=0;
+        else if(order_complete) rsbc_inhibit<=rsbc;
     // TD pp.215,229,330. A corrected CMI response supplies data,
     // sets BER<0> and requests IPL 1A independently of the BER latch.
     wire corrected_response = WITH_ECC && memory_corrected;
@@ -1139,12 +1153,27 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // MM.GET.PTE uses READ.NOTRAP for both physical system and
     // translated process table entries (CMT098 pp.997–999).
     wire pte_read = bus_op==2 && !first_ref;
-    wire [4:0] port_op = (return_inhibit || suppress_bus) ? 5'b0 : pte_read ? 5'h10 : split_ref ?
+    // TD pp.177,195, Tables 2-28/29. READ.NT receives a full
+    // aligned beat even for an unaligned VA. READ.SEC enables only
+    // the high MDR lanes missed by the first reference. The split
+    // microtrap sequence below already saves both beats separately.
+    wire read_second = bus_op==6 && !second_ref;
+    wire full_beat = pte_read || read_second;
+    wire [63:0] rotate_pair = {memory_write_data,memory_write_data};
+    wire [31:0] rotated_read = rotate_pair[{1'b0,va[1:0],3'b000} +: 32];
+    wire [31:0] keep_first = 32'hffffffff >> {va[1:0],3'b000};
+    wire [4:0] port_op = (bus_inhibit || suppress_bus) ? 5'b0 : full_beat ? 5'h10 : split_ref ?
                          (bus_op[3] ? 5'h18 : 5'h10) : bus_op;
     wire [63:0] pair = {memory_write_data,first_data};
     wire [31:0] assembled = pair[{1'b0,va[1:0],3'b0} +: 32];
     wire [31:0] load_data = !suppress_bus ? memory_write_data :
                             saved_size == 1 ? {16'b0,assembled[15:0]} : assembled;
+    // A split retry already retains the original MDR while the
+    // memory port collects both beats. Keep that source until the
+    // combined longword replaces it at retirement.
+    assign mdr_source = bus_inhibit && !suppress_bus ? second_mdr : mdr;
+    wire [31:0] mdr_input = read_second ? (mdr & keep_first) | (rotated_read & ~keep_first) :
+                            pte_read ? rotated_read : load_data;
     // MM.MIC pp.978–980 restores both WDR beats from MM.TEMP4.
     wire [31:0] split_store = word[30:25]==6'h2a ? rbus : wdr;
     wire [63:0] store_pair = {32'b0,split_store} << {va[1:0],3'b0};
@@ -1157,7 +1186,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          ((available || !stream_op) && !recognized));
     // RETURN AND SUPPRESS (MM.MIC p.978) reuses the completed beats.
     // A TB refill must not restart the reference if its first tag was evicted.
-    wire mapped = mme && !return_inhibit && !suppress_bus && !read_physical && !write_physical && (translate_second || pte_read || bus_op == 5'h10 || bus_op == 5'h18);
+    wire mapped = mme && !bus_inhibit && !suppress_bus && !read_physical && !write_physical && (translate_second || full_beat || bus_op == 5'h10 || bus_op == 5'h18);
     // Share the synchronous TB lookup. In mapped mode request only
     // the XB word needed for the current decode. An issued CMI read
     // keeps its physical address even if PC or MME changes.
@@ -1347,10 +1376,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if (reset || processor_init) saved_mode <= 0;
         else if (memscr_write && memscar == 1) saved_mode <= wbus[27:24];
-        else if ((commit && (data_request || probe)) ||
-                 (trap && check_translation && !fetch_needed)) begin
-            saved_mode[2:0] <= {!mme || read_physical || write_physical,access_mode};
-            if (bus_op==5'h10 && word[24])
+        // DC626 p.33, TD Table 2-1. BUS CYC DEC is still active
+        // after port ready releases request. An ACV trap suppresses
+        // D CLK ENABLE for bits 2:0. Bit 3 has a separate read gate.
+        else begin
+            if (commit && !bus_inhibit && (port_op==5'h10 || port_op==5'h18 || probe))
+                saved_mode[2:0] <= {!mme || read_physical || write_physical,access_mode};
+            if ((commit || (trap && check_translation && !fetch_needed)) &&
+                bus_op==5'h10 && word[24] && !bus_inhibit)
                 saved_mode[3] <= ~|word[22:21];
         end
     end
@@ -1413,7 +1446,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             else if(memscr_write && memscar==8 && !wbus[27]) crd_seen<=0;
             if (data_response) response_parity <= memory_fault && !memory_nxm && !lock_timeout;
             if (trap) cache_check <= 0;
-            else if (commit && (bus_op == 5'h10 || pte_read)) cache_check <= response_parity;
+            else if (commit && (bus_op == 5'h10 || full_beat)) cache_check <= response_parity;
             // TD Fig. 2-61. Count completed responses, not wait cycles.
             // TD p.229. A parity response is recorded at prefetch
             // completion. DC628 reports the buffered status again
@@ -1430,7 +1463,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 lost_error <= 0;
             end
             if (data_response) response_fault <= lock_timeout || memory_fault || (second_ref && response_fault);
-            if (commit && (bus_op == 5'h10 || pte_read)) mdr_fault <= response_fault;
+            if (commit && (bus_op == 5'h10 || full_beat)) mdr_fault <= response_fault;
             else if (trap || (commit && (word[30:25] == 6'h27 || word[30:25] == 6'h2b ||
                      word[30:25] == 6'h2f || (word[30:25] == 6'h23 && driven)))) mdr_fault <= 0;
             if (lock_timeout || (data_response && memory_nxm) || (trap && fetch_error && xb_nxm)) nxm <= 1;
@@ -1502,12 +1535,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire store_from_wdr=word[24:20]==5'h19 && word[30:25]==6'h25;
     ka750_memory_port memory(
         .clk(clk), .reset(reset), .execute(execute_enable),
-        .bus_op(port_op), .wctrl(split_ref || aligned_write || write_unlock ? 6'h2e : word[30:25]), .size(split_ref || aligned_access || pte_read ? 2'd2 : dsize),
+        .bus_op(port_op), .wctrl(split_ref || aligned_write || write_unlock ? 6'h2e : word[30:25]), .size(split_ref || aligned_access || full_beat ? 2'd2 : dsize),
         // The parity diagnostic issues WRITE with ALPCTL/NOP. Model
         // its unspecified payload as zero only for a local forced write.
         .va(split_ref ? (mme ? {8'b0,translate_second ? physical[23:9] : split_frame,va[8:2],2'b0} : {va[31:2],2'b0}) :
-            mapped ? {8'b0,physical[23:9],va[8:2],aligned_access ? 2'b0 : va[1:0]} :
-            aligned_access ? {va[31:2],2'b0} : va),
+            mapped ? {8'b0,physical[23:9],va[8:2],(aligned_access || full_beat) ? 2'b0 : va[1:0]} :
+            (aligned_access || full_beat) ? {va[31:2],2'b0} : va),
         .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : store_from_wdr ? wdr : wbus),
         .lanes(port_lanes), .driven(split_ref || store_from_wdr || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
@@ -1566,7 +1599,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          but_code == 6'h19 ? {11'b0,ir[2:0]} :
                          // CMT098 pp.470-471. Compare the limit against
                          // the updated index, distinguishing equality by IR0.
-                         but_code == 6'h24 && (aob || zero_field || quad || emod || case_op) ? {13'b0,osr[7:4]==5} :
+                         but_code == 6'h24 ? {13'b0,dst_rmode} :
+                         but_code == 6'h2f ? {13'b0,trace_pending} :
+                         // MP01024 DPM16 E57/E52/E43. CCBR1
+                         // inhibits the interrupt term on bit zero.
+                         maintenance_cycle && but_code==6'h2c ? {12'b0,ccbr[1],!ccbr[1] && (irq_pending || timer_service)} :
                          but_code == 6'h35 && aob ? {11'b0,$signed(aob_limit)<$signed(aob_index),
                                                      aob_limit==aob_index,!ir[0]} :
                          // CMT098 pp.472-473. Compare the signed index
@@ -1647,20 +1684,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // TD fig. 2-50 and ECKAC 025 mask 00FFFFF8. Read back the
     // rotated PTE fields here. Normal translation uses VA for the offset.
     assign mbus = read_tb ? {8'hff,physical[23:9],hit,protection,modified,3'b0} :
-                        ms == 5'h16 && (ediv || emod) ? {28'b0,rnum} : ms == 5'h12 ? mdr : ms == 5'h13 ? wdr : ms == 5'h17 ? stream :
+                        ms == 5'h16 && (ediv || emod) ? {28'b0,rnum} : ms == 5'h12 ? mdr_source : ms == 5'h13 ? wdr : ms == 5'h17 ? stream :
                         ms == 5'h19 ? pcback : ms == 5'h1a ? pc :
                         (ms == 5'h18 || ms == 5'h1b) ? va : scratch[m_index];
     assign rbus = scratch[r_index];
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin
+        if (commit && !bus_inhibit && ms==5'h12 && port_op==5'h10)
+            second_mdr <= mdr;
         if (br5_grant) mdr <= {22'b0,br5_vector};
         else if (commit && word[30:25] == 6'h27) mdr <= 0;
         else if (commit && word[30:25] == 6'h2b) mdr <= {24'b0,ir};
         else if (commit && word[30:25] == 6'h2f) mdr <= {24'b0,osr};
         // CMT098 0496/04DD save the previous MDR in Q on the same
         // edge that retires the pointer read. Publish data and fault together.
-        else if (commit && (bus_op == 5'h10 || pte_read)) mdr <= load_data;
+        else if (commit && (!bus_inhibit || suppress_bus) && (bus_op == 5'h10 || full_beat)) mdr <= mdr_input;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
         else if (order_complete && decode) rnum <= stream[11:8];

@@ -8,7 +8,7 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     input wire [13:0] micro_address,
     input wire [31:0] wbus,
     input wire [3:0] probe_vector,
-    input wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
+    input wire probe_irq_l,probe_timer_l,probe_trap,probe_init_l,probe_dinh_l,probe_gen_dest_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_dst_rmode,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt,
     input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
@@ -53,7 +53,7 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
         .probe_irq_l(probe_irq_l),.probe_timer_l(probe_timer_l),
         .probe_vector(probe_vector),.probe_trap(probe_trap),.probe_init_l(probe_init_l),
         .probe_dinh_l(probe_dinh_l),.probe_gen_dest_l(probe_gen_dest_l),.probe_force_tb_l(probe_force_tb_l),.probe_force_cache_l(probe_force_cache_l),
-        .probe_mbus15_l(probe_mbus15_l),.probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
+        .probe_mbus15_l(probe_mbus15_l),.probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dst_rmode(probe_dst_rmode),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .enabled(dcs_enabled),.parity_fault(parity_fault),
         .execute(execute),.dcs_selected(dcs_selected),.retired(retired),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
         .cs_bus(cs_bus),.trap_address(trap_address),.micro_address(micro_address),
@@ -86,6 +86,7 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
             16'hf824: io_data<=cs_bus[7:0];
             16'hf825: io_data<={2'b0,cs_bus[13:8]};
             16'hf827: io_data<=clock_address;
+            16'hf818,16'hf819,16'hf81a,16'hf81b,
             16'hf830,16'hf831,16'hf832,16'hf833: io_data<=wh_byte;
             default: io_data<=uart_sel ? uart_rd : 0;
         endcase

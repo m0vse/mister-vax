@@ -4,6 +4,7 @@ module dcs_path_tb;
     reg [31:0] wd=0;
     reg [79:0] diagnostic_word=80'hc8000364030004701801;
     wire [31:0] wbus;
+    reg ready=0;
     wire commit, parity_error, probe_dinh_l;
     ka750_engine #(.WITH_MAINT(1)) cpu(
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
@@ -11,7 +12,7 @@ module dcs_path_tb;
         .wd_drive(wd_drive),.wd(wd),.wbus(wbus),.commit(commit),
         .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),
         .fp_absent(1'b1),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
-        .br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(1'b0),
+        .br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
         .memory_fault(1'b0),.memory_nxm(1'b0),.caer(4'b0));
     task tick;
         begin #1; clk=1; #1; clk=0; #1; end
@@ -21,6 +22,18 @@ module dcs_path_tb;
             diagnostic_word=u; #1;
             if(commit!==1 || parity_error!==0) $fatal(1,"order %h",u);
             tick();
+        end
+    endtask
+    task read_order(input [79:0] u,input [31:0] expected);
+        begin
+            diagnostic_word=u; #1;
+            tick();
+            if(!cpu.data_request || cpu.memory_address!==0)
+                $fatal(1,"MDR read %h VA %h address %h",u,cpu.va,cpu.memory_address);
+            ready=1; tick(); ready=0; #1;
+            if(!commit) $fatal(1,"no read retirement");
+            tick();
+            if(cpu.mdr!==expected) $fatal(1,"MDR %h expected %h",cpu.mdr,expected);
         end
     endtask
     initial begin
@@ -53,6 +66,49 @@ module dcs_path_tb;
         diagnostic_word=80'h08000364830004701800; #1;
         if(cpu.cpu_next!==14'h1801) $fatal(1,"previous enable");
         reset=1; tick(); reset=0;
+        // ECKAB4 lines 6230, 6240, 6405. The two PSL branches
+        // sample independent bits, and REGMODE drives MIC04 as well.
+        wd_drive=1; wd=32'h40000001;
+        issue(80'h48000364030000701802);
+        wd_drive=0; diagnostic_word=80'h08000364bf0004701800; #1;
+        if(cpu.cpu_next!==14'h1801) $fatal(1,"PSL TP");
+        diagnostic_word=80'h08000364970004701800; #1;
+        if(cpu.cpu_next!==14'h1801) $fatal(1,"PSL C");
+        force cpu.osr=8'h57;
+        diagnostic_word=80'h48000364930004701800; #1;
+        if(cpu.cpu_next!==14'h1801 || cpu.probe_dst_rmode!==1) $fatal(1,"register");
+        force cpu.osr=8'h67; #1;
+        if(cpu.cpu_next!==14'h1800 || cpu.probe_dst_rmode!==0) $fatal(1,"deferred");
+        release cpu.osr;
+        reset=1; tick(); reset=0;
+        // ECKAC 071 and 072. Mixed bytes distinguish rotation
+        // from shifts and verify preservation of earlier MDR lanes.
+        wd_drive=1; wd=3; issue(80'h4800036403004a701806);
+        wd_drive=0;
+        read_order(80'h4800036403000420180c,32'h33221144);
+        if(cpu.saved_mode!==4) $fatal(1,"physical saved mode");
+        wd_drive=1; wd=1; issue(80'h4800036403004a701806);
+        wd_drive=0;
+        read_order(80'h48000364030004601808,32'h11221144);
+        reset=1; tick(); reset=0;
+        // ECKAC 073. Capture old MDR on simultaneous source and
+        // read, then verify the inhibited reference leaves MDR intact.
+        wd_drive=1; wd=32'habcdef01; issue(80'hc8000364030046701802);
+        wd_drive=0; issue(80'h48005be403d84a701803);
+        read_order(80'h08125924030004001804,32'h44332211);
+        issue(80'hcd800364030004701805);
+        diagnostic_word=80'h88125924030004001806; #1;
+        if(probe_dinh_l!==0 || wbus!==32'habcdef01 || !commit) $fatal(1,"second MDR %h",wbus);
+        tick();
+        if(cpu.mdr!==32'h44332211 || probe_dinh_l!==1) $fatal(1,"MDR restore");
+        reset=1; tick(); reset=0;
+        // ECKAB AA subtest 2, DPM16 E43.
+        force cpu.timer_service=1; force cpu.alu_state=0;
+        diagnostic_word=80'h08000364b30184701800; #1;
+        if(cpu.branch_mask!==1) $fatal(1,"timer branch");
+        force cpu.alu_state=2; #1;
+        if(cpu.branch_mask!==2) $fatal(1,"CCBR1 priority");
+        release cpu.timer_service; release cpu.alu_state;
         // DPM18 and OSR.MIC. MOVL at CNT0 selects OS.WRT for
         // memory or the register destination, then inhibits at CNT1.
         force cpu.available=1;

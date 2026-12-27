@@ -10,7 +10,7 @@ module maintenance_tb;
     reg probe_trap=1,probe_init_l=1,probe_dinh_l=0,probe_gen_dest_l=1;
     reg probe_service=0,probe_halt=0;
     reg probe_force_tb_l=1,probe_force_cache_l=0;
-    reg probe_mbus15_l=0,probe_xb=0,probe_cm=0,probe_ld_osr_l=1,probe_ird1=0,probe_fetch=0;
+    reg probe_mbus15_l=0,probe_xb=0,probe_cm=0,probe_dst_rmode=0,probe_ld_osr_l=1,probe_ird1=0,probe_fetch=0;
     reg [1:0] probe_dsize=0,probe_isize_l=3;
     wire [79:0] diagnostic_word;
     reg retired=1;
@@ -37,6 +37,21 @@ module maintenance_tb;
     endtask
     initial begin
         tick(); reset=0;
+        check(0);
+        // ECKAC 074. The same four MH bytes capture either driver.
+        for(integer j=0;j<4;j++) begin
+            store('hf810+j,8'h80+j);
+            store('hf814+j,8'h42-j);
+        end
+        for(integer source=0;source<2;source++) begin
+            store('hf81d,source ? 'h41 : 'h81);
+            store('hf81d,source ? 'h61 : 'ha1);
+            store('hf81d,1);
+            for(integer j=0;j<4;j++) begin
+                address='hf818+j; #1;
+                if(read_byte!==(source ? 8'h42-j : 8'h80+j)) $fatal(1,"MH byte %d",j);
+            end
+        end
         check(0);
         store('hf82c,'h78); store('hf82d,'h56); store('hf82e,'h34); store('hf82f,'h12);
         store('hf81d,'h15);
@@ -106,15 +121,15 @@ module maintenance_tb;
         store('hf801,0);store('hf800,'h76);repeat(10) store('hf800,0);
         store('hf800,'h73);repeat(10) store('hf800,0);
         store('hf801,0);store('hf802,'hea);store('hf802,'ha8);tick();tick();
-        probe_mbus15_l=1;probe_service=1;probe_halt=1;probe_xb=1;probe_fetch=1;probe_ird1=1;probe_ld_osr_l=0;probe_cm=1;probe_dsize=2;probe_isize_l=1;
+        probe_mbus15_l=1;probe_service=1;probe_halt=1;probe_xb=1;probe_fetch=1;probe_ird1=1;probe_ld_osr_l=0;probe_cm=1;probe_dst_rmode=1;probe_dsize=2;probe_isize_l=1;
         store('hf802,0);tick();tick();
         probe_irq_l=0;probe_timer_l=0;
         probe_trap=0;probe_init_l=0;probe_dinh_l=1;probe_vector=0;
         probe_force_tb_l=0;probe_force_cache_l=1;
-        probe_mbus15_l=0;probe_service=0;probe_halt=0;probe_xb=0;probe_fetch=0;probe_ird1=0;probe_ld_osr_l=1;probe_cm=0;probe_dsize=1;probe_isize_l=2;
+        probe_mbus15_l=0;probe_service=0;probe_halt=0;probe_xb=0;probe_fetch=0;probe_ird1=0;probe_ld_osr_l=1;probe_cm=0;probe_dst_rmode=0;probe_dsize=1;probe_isize_l=2;
         for(integer bitno=0;bitno<40;bitno=bitno+1) begin
-            if((bitno<2 || bitno==5 || bitno==35 || bitno==3 || (bitno>=8 && bitno<=12) || bitno==13 || bitno==15 || bitno==27 || bitno==14 || bitno==7 || bitno==25 || bitno==28 || bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
-               status[0]!==((bitno==0)||(bitno==5)||(bitno==35)||(bitno==8)||(bitno==10)||(bitno==12)||(bitno==15)||(bitno==27)||(bitno==14)||(bitno==28)||(bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
+            if((bitno<2 || bitno==5 || bitno==34 || bitno==35 || bitno==3 || (bitno>=8 && bitno<=12) || bitno==13 || bitno==15 || bitno==27 || bitno==14 || bitno==7 || bitno==25 || bitno==28 || bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
+               status[0]!==((bitno==0)||(bitno==5)||(bitno==34 || bitno==35)||(bitno==8)||(bitno==10)||(bitno==12)||(bitno==15)||(bitno==27)||(bitno==14)||(bitno==28)||(bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
             store('hf805,'h80);store('hf805,0);
         end
         // ECKAA BURST_CLOCK. Drive CSAMR through the same comparator.
