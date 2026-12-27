@@ -2104,8 +2104,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          ir[0] ? operand_zero : math_z};
         end
         if(commit && maintenance_cycle && !compatibility_mode && fp_available &&
-           (fp_status_valid || fp_zv_valid) && fp_cc_op && word[30:25]==2 && (word[32:31]==1 || word[32:31]==2))
-            next_nzvc[2:1]=fp_status_valid ? {fp_status_z,fp_status_v} : fp_zv;
+           fp_cc_op && word[30:25]==2 && (word[32:31]==1 || word[32:31]==2)) begin
+            // ECKAB6 lines 6575-76: the FPA owns Z from decode,
+            // including the interval before any data order.
+            next_nzvc[2]=fp_status_valid ? fp_status_z : fp_zv[1];
+            if(fp_status_valid || fp_zv_valid)
+                next_nzvc[1]=fp_status_valid ? fp_status_v : fp_zv[0];
+        end
     end
     always @(posedge clk) nzvc<=next_nzvc;
 

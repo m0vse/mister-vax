@@ -377,6 +377,15 @@ module dcs_path_tb;
         issue(80'h8800039000050470180b);
         release cpu.rbus;
         if(cpu.nzvc[1]!==1) $fatal(1,"CCC lost ALU overflow with idle FPA");
+        // ECKAB E6. A decoded CVTLF inhibits CPU zero even before
+        // any input is transferred to the installed accelerator.
+        force cpu.available=1; force cpu.stream=32'h4e;
+        issue(80'h48000364170004701809);
+        release cpu.stream; release cpu.available;
+        force cpu.rbus=32'hffff0000;
+        issue(80'h88005be401090470180b);
+        release cpu.rbus;
+        if(cpu.nzvc[2]!==0) $fatal(1,"FPA decode failed to inhibit CPU zero");
         // ECKAB E7. The first MBUS tick starts the sequencer.
         // Order 5 drives the saved condition codes without FPAWAIT.
         for(integer negative=0;negative<2;negative=negative+1) begin
