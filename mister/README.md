@@ -732,6 +732,14 @@ OS.WRT1 at 0146 (CMT098 OSR.MIC p.1103). The regression executes the
 stack sequence through the following INSV, checking the saved IPL,
 live IPL and condition codes. It also checks negative SP displacement.
 
+WordPerfect 5.0 on VMS 5.5-2 reported
+`KA750 U PC=000C4887 IR=18 uPC=0722`. The untaken BGEQ left 18 in IR.
+The next instruction, `MOVAL #0,R3`, takes the address of the inline
+longword. CMT098 OSR.MIC entries 0122/04CD skip the data and continue
+with the destination. The regression places the opcode at the last
+byte of a longword and checks R3, PC, NZVC and the absence of operand
+memory cycles for byte, word and longword widths.
+
 ### Experimental DEUNA Ethernet
 
 Set `KA750_DEUNA=1` when running `mister/prepare.sh` to add the DEUNA at

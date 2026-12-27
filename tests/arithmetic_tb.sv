@@ -2054,6 +2054,29 @@ module arithmetic_tb;
                 $fatal(1,"auto MOVA %h source %h dst %h",op,cpu.scratch[26],cpu.scratch[29]);
         end
     endtask
+    // An untaken BGEQ leaves the previous IR at the 0722 dispatch.
+    // Put MOVA at byte offset 3 so the PC specifier crosses a longword.
+    task inline_move(input [7:0] op, input integer width);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000;
+            ram[1]={op,8'(width+3),8'h18,8'h01}; // NOP, BGEQ, MOVA
+            ram[2]=8'h8f; ram[3]=0; ram[4]=0;
+            ram[(9+width)/4][8*((9+width)%4)+:8]=8'h53;
+            cpu.scratch[27]='hffffffff;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=9;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported)
+                    $fatal(1,"inline MOVA PC %h IR %h uPC %h stream %h",pc,cpu.ir,address,cpu.stream);
+                tick();
+            end
+            if(address!=='h310 || pc!==(12+width) || loads || stores ||
+               cpu.scratch[27]!==9 || cpu.nzvc!==1)
+                $fatal(1,"inline MOVA %h PC %h R3 %h flags %h",op,pc,cpu.scratch[27],cpu.nzvc);
+        end
+    endtask
     task inline_address(input [7:0] op, input integer width);
         integer n;
         begin
@@ -3035,6 +3058,9 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        inline_move('hde,4); inline_move('h9e,1); inline_move('h3e,2);
+        $display("PASS MOVAL/B/W address of inline data after BGEQ");
+        if($test$plusargs("inlineonly")) $finish;
         ediv_source('h7b,0,0,28,20);
         ediv_source('h9b,0,0,20,24);
         ediv_source('h9f,20,4,0,0);
