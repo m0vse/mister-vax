@@ -66,6 +66,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [31:0] tb_address
 );
     wire [13:0] branch_mask, flow_mask;
+    wire pte_branch;
     wire [5:0] but_code;
     wire [4:0] ms = word[68:64];
     wire [31:0] stream, rbus, mbus;
@@ -998,7 +999,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign probe_trap=trap;
     // MP01024 MIC04 serial order. Position 08 samples the MSB.
     // ECKAC 02A samples A and ECKAB 07A samples B (TD table 2-61).
-    wire [3:0] visible_vector = int_vector ?
+    // ECKAC3 1967–1974, 2038–2067. ACV drives the same PTE
+    // status onto MIC04 as the low bits of the microbranch.
+    wire [3:0] visible_vector = !trap && pte_branch ? branch_mask[3:0] : int_vector ?
         {1'b1, power_vector ? 3'd7 : interval_vector ? 3'd3 : ubi_vector ? 3'd2 : console_vector ? 3'd1 : 3'd0} : vector_bits;
     assign probe_vector={visible_vector[0],visible_vector[1],visible_vector[2],visible_vector[3]};
     assign probe_halt=console_halt;
@@ -1440,11 +1443,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             mapping_changed <= !wbus[24];
     end
     wire physical_fetch = !mme && (!mapping_changed || stream_op);
-    reg xb_fault, but_xb_trap;
+    reg xb_fault, previous_dest_inh_l;
+    // ECKAB4 5978–5982, 6068, 6109. BUTXB gates PREV DEST INH L
+    // onto CS ADDR 0. Capture GEN DEST INH L on M clocks only,
+    // including a trapping clock that suppresses normal retirement.
+    always @(posedge clk)
+        if(reset) previous_dest_inh_l<=1;
+        else if(order_complete || trap || service_vector) previous_dest_inh_l<=!inhibit;
     always @(posedge clk) begin
-        // DEFIN.MIC BUTXB branches on the latched trap class.
-        if(reset) but_xb_trap <= 0;
-        else if(trap) but_xb_trap <= |requests[22:19];
         if(reset || load_pc) xb_fault <= 0;
         else if(trap && (fetch_result || fetch_error || check_translation)) xb_fault <= 1;
     end
@@ -1508,6 +1514,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // image. A probe samples the stored translation without trapping.
     wire pte_access = bus_op==5'h12 ? writable(wbus[7:4],current_mode) :
                       readable(wbus[7:4],bus_op==5'h17 ? 2'b0 : current_mode);
+    assign pte_branch = but_code == 6'h1e && (bus_op[4:1]==4'hb || bus_op==5'h12);
     wire pte_valid = pte_access && wbus[8];
     wire [3:0] probe_status = {hit && allowed && !page_cross,modified && hit && allowed,hit,hit && allowed};
     // MPRCHM pp.856,858–859. IPR CHECK selects the stack group
@@ -1532,8 +1539,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
                          mode_vector ? {11'b0,interrupt_stack,current_mode} :
                          but_code == 6'h0f ? {13'b0,fpd} :
-                         but_code == 6'h20 ? {13'b0,but_xb_trap} :
-                         but_code == 6'h1e && (bus_op[4:1]==4'hb || bus_op==5'h12) ? {11'b0,pte_valid && wbus[3],pte_valid,pte_access} :
+                         but_code == 6'h20 ? {13'b0,previous_dest_inh_l} :
+                         pte_branch ? {11'b0,pte_valid && wbus[3],pte_valid,pte_access} :
                          but_code == 6'h1e && probe ? (mme ? {10'b0,probe_status} : 14'hf) :
                          maintenance_cycle && but_code==6'h2d && word[32:25]!=8'hc7 && word[30:25]!=6'h2f ? {12'b0,ccbr} :
                          but_code == 6'h2d && (word[30:25] == 6'h2f || word[32:25]==8'hc7) ? {13'b0,maintenance_cycle ? branch_pin : branch_taken} :

@@ -25,6 +25,29 @@ module dcs_path_tb;
     endtask
     initial begin
         tick(); reset=0;
+        // ECKAC 067. Read the branch pins and the reversed serial
+        // vector together for executive access to rotated PTEs.
+        force cpu.current_mode=1;
+        diagnostic_word=80'hc80003647b0005609800;
+        wd_drive=1; wd='h150; #1;
+        if(cpu.cpu_next!==14'h1803 || cpu.probe_vector!==4'hc) $fatal(1,"valid PTE");
+        wd='h38; #1;
+        if(cpu.cpu_next!==14'h1800 || cpu.probe_vector!==0) $fatal(1,"denied PTE");
+        release cpu.current_mode;
+        wd_drive=0;
+        // ECKAB A7. BUTXB sees the preceding clock, including a
+        // suppressed write, and does not retain it across a NOP.
+        force cpu.inhibit=1;
+        force cpu.trap=1;
+        tick();
+        release cpu.trap;
+        release cpu.inhibit;
+        diagnostic_word=80'h08000364830004701800; #1;
+        if(cpu.cpu_next!==14'h1800) $fatal(1,"previous inhibit");
+        issue(80'hc8000364030004701801);
+        diagnostic_word=80'h08000364830004701800; #1;
+        if(cpu.cpu_next!==14'h1801) $fatal(1,"previous enable");
+        reset=1; tick(); reset=0;
         // DPM18 and OSR.MIC. MOVL at CNT0 selects OS.WRT for
         // memory or the register destination, then inhibits at CNT1.
         force cpu.available=1;
