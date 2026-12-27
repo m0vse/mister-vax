@@ -132,13 +132,15 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign rdm_aclo=rdm_active && sync_aclo;
     wire execute,dcs_advance;
     wire [79:0] diagnostic_word;
-    wire probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt;
+    wire [3:0] probe_vector_l;
+    wire probe_trap,probe_init_l,probe_dinh_l,probe_force_tb_l,probe_force_cache_l,probe_mbus15_l,probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,probe_service,probe_halt;
     wire [1:0] probe_dsize,probe_isize_l;
     wire [13:0] cpu_next;
     ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),.received_aclo(received_aclo),
         .probe_service(probe_service),.probe_halt(probe_halt),
         .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
-        .probe_force_tb_l(probe_force_tb_l),.probe_force_cache_l(probe_force_cache_l),
+        .probe_vector_l(probe_vector_l),.probe_trap(probe_trap),.probe_init_l(probe_init_l),
+        .probe_dinh_l(probe_dinh_l),.probe_force_tb_l(probe_force_tb_l),.probe_force_cache_l(probe_force_cache_l),
         .probe_mbus15_l(probe_mbus15_l),.probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .execute(execute),.retired(dcs_advance),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
         .wbus(wbus),.wd(wd),.drive(wd_drive),.master_halt(master_halt),
@@ -171,7 +173,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire memory_request, memory_write, memory_ready, memory_fault, ram_nxm, prefetch, dma_owner;
     wire mba_owner;
     wire io_owner=dma_owner || mba_owner;
-    wire force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
+    wire processor_init, force_parity, caer_write, clear_cache, cache_disabled, cache_write_only;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(
         .clk(clk), .reset(restarting), .rx(rx), .take(rx_take && !use_key), .valid(serial_valid),
         .data(serial_data), .overrun(overrun), .framing(framing));
@@ -212,7 +214,8 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `ifdef KA750_RDM
         .probe_service(probe_service),.probe_halt(probe_halt),
         .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
-        .probe_force_tb_l(probe_force_tb_l),.probe_force_cache_l(probe_force_cache_l),
+        .probe_vector_l(probe_vector_l),.probe_trap(probe_trap),.probe_init_l(probe_init_l),
+        .probe_dinh_l(probe_dinh_l),.probe_force_tb_l(probe_force_tb_l),.probe_force_cache_l(probe_force_cache_l),
         .probe_mbus15_l(probe_mbus15_l),.probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .dcs_execute(rdm_active && execute),.dcs_advance(dcs_advance),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
         .advance((rdm_active && execute) || (cpu_advance && !master_halt)),
@@ -244,7 +247,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .caer(caer), .caer_write(caer_write), .ird_count(), .prefetch(prefetch), .ir(ir), .osr(),
         .scbb(), .fpd_offset(), .word(), .depth(), .commit(micro_commit), .driven(), .d(),
         .long_literal(), .step_count(), .ipl(cpu_ipl), .software_level(), .ast_level(),
-        .interrupt_stack(), .flag1(), .processor_init(), .console_write(), .crar(),
+        .interrupt_stack(), .flag1(), .processor_init(processor_init), .console_write(), .crar(),
         .clear_tb(), .tb_address());
     // PCS transfers bypass the cache and its installed-RAM bounds check.
     wire pcs_selected, pcs_ready, ram_ready, ram_fault;
@@ -435,7 +438,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .clear_cache(clear_cache), .clear_address(va[23:0]),
         .cache_disabled(cache_disabled || io_owner || memory_read_lock),
         .cache_write_only(cache_write_only && !io_owner && !memory_write_unlock), .force_parity(force_parity && !io_owner),
-        .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
+        .caer(caer), // ECKAC 005 (lines 764-774). PRINIT clears CAER but does
+        // not invalidate the data array or restart the DDR bridge.
+        .caer_write(caer_write || processor_init), .caer_in(processor_init ? 4'b0 : wbus[27:24]),
         .DDRAM_CLK(DDRAM_CLK), .DDRAM_BUSY(DDRAM_BUSY), .DDRAM_BURSTCNT(DDRAM_BURSTCNT),
         .DDRAM_ADDR(DDRAM_ADDR), .DDRAM_DOUT(DDRAM_DOUT), .DDRAM_DOUT_READY(DDRAM_DOUT_READY),
         .DDRAM_RD(DDRAM_RD), .DDRAM_DIN(DDRAM_DIN), .DDRAM_BE(DDRAM_BE), .DDRAM_WE(DDRAM_WE));

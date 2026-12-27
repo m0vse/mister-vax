@@ -26,6 +26,7 @@
   | CF–DD | D0 | 005F | IRD, PHB |
   | DE–E8 | DF | 0068 | SAC, DPM, FPA |
 
+- [ ] **Resolve ECKAB 068 with PCS installed.** Compare another DEC revision with BE-S029O-DE before changing DCS timing. ECKAB V09.01 scans 510–512 lines 1140–1142 specify LOADDCS count 11 hex and FETCH 0C. The read routine at tape offset 1134A hex contains 18 orders (00–11), including two rows labelled 0A in the listing. The first loop-back occupies index 0C and the second is at 11. The firmware trace shows F801 returning from pointer 11 after loading 00–10. FETCH 0C loops back before VA is initialized and READ.PHY sees F0C000, causing machine check 0028. Suppressing just the first clear ran past the loaded range and failed 015D. Verify the original byte stream and counter semantics independently. Do not skip the test or hide the installed PCS.
 - [ ] **Diagnostic tapes 1 and 2.** Run both full DI sequences on the current KA750. Expand VBUS probe coverage and verify trap and parity handling beyond the initial DPM tests. Record skips and the memory and FP750 settings. Keep archived-core results separate.
 - [ ] **FP750.** Complete the fraction register controls and verify accelerator detection and arithmetic with the original diagnostics, both installed and absent.
 

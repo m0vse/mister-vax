@@ -5,6 +5,8 @@ module maintenance_tb;
     reg [7:0] data=0;
     wire [13:0] cs_bus,trap_address;
     wire execute,enabled,parity_fault;
+    reg [3:0] probe_vector_l=4'h5;
+    reg probe_trap=1,probe_init_l=1,probe_dinh_l=0;
     reg probe_service=0,probe_halt=0;
     reg probe_force_tb_l=1,probe_force_cache_l=0;
     reg probe_mbus15_l=0,probe_xb=0,probe_cm=0,probe_ld_osr_l=1,probe_ird1=0,probe_fetch=0;
@@ -100,11 +102,12 @@ module maintenance_tb;
         store('hf801,0);store('hf802,'hea);store('hf802,'ha8);tick();tick();
         probe_mbus15_l=1;probe_service=1;probe_halt=1;probe_xb=1;probe_fetch=1;probe_ird1=1;probe_ld_osr_l=0;probe_cm=1;probe_dsize=2;probe_isize_l=1;
         store('hf802,0);tick();tick();
+        probe_trap=0;probe_init_l=0;probe_dinh_l=1;probe_vector_l=0;
         probe_force_tb_l=0;probe_force_cache_l=1;
         probe_mbus15_l=0;probe_service=0;probe_halt=0;probe_xb=0;probe_fetch=0;probe_ird1=0;probe_ld_osr_l=1;probe_cm=0;probe_dsize=1;probe_isize_l=2;
         for(integer bitno=0;bitno<40;bitno=bitno+1) begin
-            if((bitno<2 || bitno==14 || bitno==7 || bitno==25 || bitno==28 || bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
-               status[0]!==((bitno==0)||(bitno==14)||(bitno==28)||(bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
+            if((bitno<2 || bitno==3 || (bitno>=8 && bitno<=11) || bitno==13 || bitno==15 || bitno==27 || bitno==14 || bitno==7 || bitno==25 || bitno==28 || bitno==16 || bitno==24 || bitno==26 || bitno==30 || bitno==31 || bitno==32 || bitno==33 || bitno==36 || bitno==37) &&
+               status[0]!==((bitno==0)||(bitno==8)||(bitno==10)||(bitno==15)||(bitno==27)||(bitno==14)||(bitno==28)||(bitno==16)||(bitno==24)||(bitno==26)||(bitno==31)||(bitno==32)||(bitno==37))) $fatal(1,"VBUS size %d",bitno);
             store('hf805,'h80);store('hf805,0);
         end
         // ECKAA BURST_CLOCK. Drive CSAMR through the same comparator.

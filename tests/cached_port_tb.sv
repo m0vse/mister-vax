@@ -44,6 +44,15 @@ module cached_port_tb;
         cache_disabled=1; check(0,1,0); cmi_ready=1; check(1,1,0);
         if (read_data !== 'h5678) $fatal(1,"disabled cache returned stale data");
         tick(); cache_disabled=0; cmi_ready=0; hit('h5678);
+        // ECKAC 01F. Two forced reads set DATA then LOST without
+        // changing the stored line or its tag parity.
+        force_parity=1;
+        tick(); check(0,0,1); tick();
+        if(caer!==5) $fatal(1,"forced read %h",caer);
+        tick(); check(0,0,1); tick();
+        if(caer!==7) $fatal(1,"second forced read %h",caer);
+        request=0; force_parity=0; caer_write=1; tick(); caer_write=0;
+        request=1; hit('h5678);
         port.cache.lines[80][3]=~port.cache.lines[80][3];
         tick(); check(0,0,1);
         tick(); request=0; tick(); check(0,0,0);

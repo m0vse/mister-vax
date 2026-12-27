@@ -146,7 +146,10 @@ module instruction_fault_tb;
             ram[1]=tb ? 'hdb3b51da : 'h00523ddb;
             ram[2]=tb ? 'h0000523b : 0; ram[3]=0;
             ram[87]={enabled,31'b0};
-            cpu.scratch[25]='h90000032;
+            // MPRCHM 0E95/0EB5-0EB6 rotate by nine in opposite
+            // directions. ECKAC 025 verifies the low protection and
+            // modified bits. PAD<31:24> reads high (TD scan 198).
+            cpu.scratch[25]=enabled ? 'hd4000045 : 'h90000032;
             cpu.scratch[45]='h100;
             cpu.scratch[48]='h80000400;
             cpu.translations.bank[0].ram[130]=40'h8000700000;
@@ -157,7 +160,7 @@ module instruction_fault_tb;
                     $fatal(1,"diagnostic IPR %h",address);
                 tick();
             end
-            if(n==200 || cpu.scratch[26] !== (tb ? 32'h007f8032 : {31'b0,enabled}))
+            if(n==200 || cpu.scratch[26] !== (tb ? (enabled ? 32'hd47f8045 : 32'h907f8032) : {31'b0,enabled}))
                 $fatal(1,"IPR tb=%b enabled=%b R2=%h uPC=%h",tb,enabled,cpu.scratch[26],address);
         end
     endtask
@@ -165,7 +168,7 @@ module instruction_fault_tb;
         check('h003d51da,2,0,'hff8);
         check('h003d51da,1,0,'h310);
         if(!cpu.pme) $fatal(1,"PME");
-        diagnostic_ipr(0,1); diagnostic_ipr(0,0); diagnostic_ipr(1,0);
+        diagnostic_ipr(0,1); diagnostic_ipr(0,0); diagnostic_ipr(1,0); diagnostic_ipr(1,1);
         contend(1); contend(0);
         unlock(0,0); unlock(1,0); unlock(1,1);
         $display("PASS CMI lock contention, timeout, split unlock and denied page");

@@ -45,7 +45,10 @@ module ka750_cached_port(
     end
     wire lookup = active && !pending && ((!writing && !cache_disabled) || merge);
     wire cache_hit = !writing && lookup && lookup_ready && hit;
-    assign parity_fault = lookup && lookup_ready && (tag_fault || |data_fault);
+    // ECKAC 5157-5187. FORCE.CACHE on a read exercises the
+    // data checker. A forced write stores inverted tag and data parity.
+    wire bad_data = (|data_fault) || (!writing && force_parity && hit);
+    assign parity_fault = lookup && lookup_ready && (tag_fault || bad_data);
     // EK-KA750-TD-002 §2.5.6. Preserve errors until a MEMSCR write.
     // Record each completed lookup once even if CMI stalls on a miss.
     always @(posedge clk) begin
@@ -55,7 +58,7 @@ module ka750_cached_port(
             caer[0] <= hit;
             if (parity_fault) begin
                 caer[3] <= caer[3] | tag_fault;
-                caer[2] <= caer[2] | (|data_fault);
+                caer[2] <= caer[2] | bad_data;
                 caer[1] <= caer[1] | (|caer[3:2]);
             end
         end

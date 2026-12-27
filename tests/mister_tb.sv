@@ -534,11 +534,11 @@ module mister_tb;
             end
             if(failed || expected_number!=last+1 || (full_di && !end_pass)) begin
                 failed_groups++;
-                $display(" DPM %02X-%02X FAILED or incomplete, last marker %02X",first,last,expected_number-1);
+                $display(" DI %02X-%02X FAILED or incomplete, last marker %02X",first,last,expected_number-1);
             end else if(skipped) begin
                 skipped_groups++;
-                $display(" DPM %02X-%02X contains skips",first,last);
-            end else $display(" DPM %02X-%02X complete",first,last);
+                $display(" DI %02X-%02X contains skips",first,last);
+            end else $display(" DI %02X-%02X complete",first,last);
             $fflush();
             repeat(50000) @(negedge clk);
         end
@@ -1098,6 +1098,14 @@ module mister_tb;
                         end else $fatal(1,"unknown diagnostic cartridge");
                         if(failed_groups || skipped_groups) $fatal(1,"incomplete DI");
                         $display("PASS uninterrupted DI on cartridge %d",dut.tape_id);
+                        break;
+                    end
+                    if(dut.tape_id===2) begin
+                        check_wh_order=0;
+                        initial_checks_done=1;
+                        dpm_range('h01,'h34);
+                        if(failed_groups || skipped_groups) $fatal(1,"incomplete MIC prefix");
+                        $display("PASS MIC 01-34 on current KA750");
                         break;
                     end
                     if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
