@@ -1083,3 +1083,20 @@ memory. Reload the core before booting VMS. Use plain `DI` to identify
 the next failure and record the tape number and subtest.
 Use an archived core only for an explicitly requested comparison, outside
 the normal launcher. Record its results separately.
+
+### Checking a captured DI run
+
+Save the serial transcript including the initial `MIC>DI` and final
+`MIC>` prompts. From the repository root run one of the following.
+
+```sh
+python3 tools/check_di.py 1 tape1.log
+python3 tools/check_di.py 2 tape2.log
+```
+
+The checker requires one plain DI, the corresponding module banner,
+every marker in order and END OF PASS 01. A skipped FP750 test fails
+the check. Tape 2's WCS NOT INSTALLED notice describes the configuration.
+Record that notice with the result. The checker verifies console output
+only. Record the cartridge and RBF hashes separately, as experimental
+media can display the same banner as the original.
