@@ -992,22 +992,8 @@ or use `7` for EVKAA. Both load the current VAX750 with no disks. Press
 Return if needed, then enter `B DDA0` at `>>>`. Tape 6 should reach `DS>`.
 On tape 7 press Return when prompted and check the pass counter.
 
-### Archived RDM diagnostics over SSH
-
-Plain tape numbers 1 and 2 fail before reload. Only an explicit
-`--reference` selects the archived implementation. Its results cannot
-validate the current CPU or FP750.
-
-This command **reloads the FPGA**. Shut down VMS first, then close the serial
-console with Ctrl-A Ctrl-X. From an interactive MiSTer shell run
-`sh /media/fat/Scripts/ka750-diag.sh --reference 1` for the DPM tape or use `2` for
-the MIC tape. This checks the older reference implementation only.
-
-Install ka750-diag.sh and ka750-paste.py alongside the older vax750-ssh.sh.
-The launcher expects the archived c354f9a RBF named
-`_Computer/KA750Reference_20261224_c354f9a.rbf` and the original
-BE-S029O-DE.TAP and BE-S030M-DE.TAP in games/VAX750/Cartridges/diagnostics.
-The script checks the RBF hash, loads the F2 cartridge with Local, Halt,
-device A and 2 MB, then checks Main's command line before sending Ctrl-D.
-It waits for RDM> before TE/C and MIC> before DI. Any keyboard input
-takes over manually. A timeout leaves the console attached for diagnosis.
+Tapes 1 and 2 also load on the current VAX750 only. Press Ctrl-D from
+`>>>` and type `TE/C` at `RDM>` to load ECKAA. Reaching `MIC>` verifies
+the monitor load only. Maintenance diagnostics require additional hardware.
+Use an archived core only for an explicitly requested comparison, outside
+the normal launcher. Record its results separately.
