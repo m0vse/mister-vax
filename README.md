@@ -6,7 +6,7 @@ This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logi
 
 ![MiSTer VAX-11/750 front panel above the VAX/VMS V5.5-2 login prompt after UCX startup](docs/vax750-vms.png)
 
-[Instruction coverage](#instruction-coverage) · [Full to-do list](TODO.md)
+[Instruction coverage](#instruction-coverage) · [Open tasks](TODO.md) · [Changelog](CHANGELOG.md)
 
 ## What the core provides
 
