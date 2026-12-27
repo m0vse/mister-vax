@@ -24,6 +24,7 @@ module opcode_tb;
         force cpu.stream=probe;
         force cpu.but_code=4;
         force cpu.current_mode=0;
+        force cpu.compatibility_mode=0;
         force cpu.defer_fetch=0;
         accepted=0;
         missing=0;

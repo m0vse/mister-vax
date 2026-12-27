@@ -4,8 +4,9 @@ module alk_tb;
     reg [79:0] word=0;
     wire [31:0] wbus,d,q;
     wire driven;
+    reg [31:0] m=32'h11223380,r=32'h12345678;
     ka750_flow dut(.clk(clk),.reset(reset),.execute(1'b1),.word(word),
-        .fpa_present(1'b0),.pc_after_stream(0),.mbus(32'h11223380),.rbus(32'h12345678),
+        .fpa_present(1'b0),.pc_after_stream(0),.mbus(m),.rbus(r),
         .console_data(0),.memscr(0),.status_data(0),.tu58_data(0),
         .but_code(6'b0),.wbus(wbus),.d(d),.q(q),.driven(driven));
     task tick;
@@ -51,6 +52,25 @@ module alk_tb;
             word[57:48]=10'h2c7;#1;
             if(wbus!==patterns[i]) $fatal(1,"LONLIT to D to Q");
         end
+        // ECKAB 01B QSI and 01D packed subtraction with DQ1=Q.
+        word=80'h080003e5031004701800; r=32'haaaaaaaa; tick();
+        word[63:48]=16'h1042; tick();
+        if(q!==32'h55555555) $fatal(1,"Q left with one");
+        word[63:48]=16'h0043; tick();
+        if(q!==32'h2aaaaaaa) $fatal(1,"Q right with zero");
+        m=32'hb1b1b1b1; r=32'hc0c0c0c0; word[63:48]=16'h0005;tick();
+        if(q!==32'h91909090) $fatal(1,"BCD subtract Q %h",q);
+        // TD p.273, negative divisor. Capture carry in Q on setup.
+        m=32'he0000000; r=32'hf0000000; word[63:48]=16'h0057; tick();
+        word[63:48]=16'h027e;word[41:40]=2;tick();
+        if(d!==32'hc0000001 || q!==32'hc0000001) $fatal(1,"DIVSLOW %h %h",d,q);
+        word[63:48]=16'h02d1; #1;
+        if(wbus!==32'h80000002) $fatal(1,"D + Q");
+        r=32'h80000000;word[63:48]=16'h0057;tick();
+        word[63:48]=16'h622a;#1;
+        if(wbus!==32'hc0000000) $fatal(1,"ALUSHF WBUS30 %h",wbus);
+        r=32'hffffffff;word[63:48]=16'h5a7e;tick();
+        if(dut.alus[0]!==1) $fatal(1,"ALUCI before ALUS0");
         $display("PASS ECKAB 009, 00C and 00D ALPCTL R, D and Q paths");
     end
 endmodule

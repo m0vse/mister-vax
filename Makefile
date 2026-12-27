@@ -175,6 +175,10 @@ endif
 	vvp build/ms750
 	iverilog -g2012 -s pcs_tb -o build/pcs rtl/ka750/ka750_pcs.v rtl/ka750/ka750_control.v tests/pcs_tb.sv
 	vvp build/pcs
+	iverilog -g2012 -s cc_mux_tb -o build/cc_mux rtl/ka750/ka750_cc_mux.v tests/cc_mux_tb.sv
+	vvp build/cc_mux
+	iverilog -g2012 -s rbs_tb -o build/rbs rtl/ka750/ka750_rbs.v tests/rbs_tb.sv
+	vvp build/rbs
 	iverilog -g2012 -s maintenance_tb -o build/maintenance rtl/ka750/ka750_maintenance.v tests/maintenance_tb.sv
 	vvp build/maintenance
 	iverilog -g2012 -s rdm_uart_tb -o build/rdm_uart rtl/ka750/ka750_rdm_uart8251.v tests/rdm_uart_tb.sv
@@ -350,7 +354,7 @@ rdm-test:
 	case "$(ECKAA_TAPE)" in /*) tape="$(ECKAA_TAPE)" ;; *) tape="$$PWD/$(ECKAA_TAPE)" ;; esac; \
 	for top in rdm_console_tb mister_tb; do \
 	    verilator --binary --timing -j 4 --top-module $$top --Mdir "$$obj" \
-	        -Wno-PINMISSING -Wno-WIDTH -DKA750_RDM -Ibuild/template \
+	        -Wno-PINMISSING -Wno-WIDTH -DKA750_RDM -DKA750_FP_ARITH=1 -DKA750_DEUNA=1 -Ibuild/template \
 	        tests/$$top.sv rtl/ka750/*.v mister/*.sv \
 	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v; \
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \

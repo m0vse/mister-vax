@@ -8,10 +8,12 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     parameter integer CLOCKS_PER_US=50, parameter WITH_FP_MULF=0, parameter WITH_FP_MULD=WITH_FP_MULF,
     parameter WITH_FP_ADD=0, parameter WITH_FP_DIV=0, parameter WITH_FP_CVT=0) (
 `ifdef KA750_RDM
+    output wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,
     output wire [1:0] probe_dsize,probe_isize_l,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
     output wire [13:0] cpu_next,
+    output wire dcs_advance,
 `endif
     input wire clk, reset, advance, external_enable, fp_absent,
     input wire [13:0] external_address,
@@ -99,7 +101,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [3:0] nzvc;
     // PSL_WB and PSW_WB load DV, FU, IV and T. CC_WB leaves them alone.
     reg [3:0] psw_controls;
+    // DC610 section 2.5. CCBR can exercise the branch PLA even
+    // outside the native conditional opcode range. The 10 select
+    // is inferred from ECKAB 099/09A, including both N and Z set.
+    reg compatibility_mode,trace_pending;
+    reg console_halt;
+    always @(posedge clk) begin
+        if(reset) console_halt<=0;
+        else if(console_write && crar==3)
+            console_halt<=wbus[20] || (console_halt && !wbus[22]);
+    end
     wire conditional, branch_taken;
+    wire branch_nv=nzvc[3]^nzvc[1];
+    wire branch_pin=ir==8'h10 ? nzvc[3]^nzvc[2] :
+        compatibility_mode && ir==8'h11 ? 1'b1 :
+        compatibility_mode && ir[7:2]==6'h05 ?
+            ((branch_nv || (ir[1] && nzvc[2]))==ir[0]) : branch_taken;
     ka750_branch branch_decode(.opcode(stream[7:0]), .nzvc(nzvc), .conditional(conditional), .taken());
     ka750_branch branch_test(.opcode(ir), .nzvc(nzvc), .conditional(), .taken(branch_taken));
     wire native = but_code == 4;
@@ -148,6 +165,16 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         case_opcode = opcode[7] && opcode[6:5]!=3 && opcode[4:0]==15;
     endfunction
     reg fpd;
+    // DC629 pp.259–260, ECKAB 7219–7222. CM drives VBUS position 1F.
+
+    always @(posedge clk) begin
+        if(reset) begin compatibility_mode<=0;trace_pending<=0;end
+        else if(commit && driven && word[30:25]==0) begin
+            compatibility_mode<=wbus[31];
+            trace_pending<=wbus[30];
+        end else if(commit && word[77:76]!=3 && word[75:71]==5'h12)
+            trace_pending<=0;
+    end
     wire crc = ir==8'h0b;
     // DECIMAL.MIC p.628. MOVP and CMPP3 share the operand fetch.
     wire movp_or_cmpp3 = ir[7:1]==7'h1a;
@@ -817,6 +844,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `ifdef KA750_RDM
     // DPM19 and KA750 TD scan 221. ISIZE uses 01/10/11 for
     // byte/word/long. DPM21 samples the active-low pins.
+    // DPM21 and ECKAB 3541, 3672-3673. IRD1TST also loads the
+    // instruction register and OSR, but does not dispatch an opcode.
+    assign probe_ird1=decode_cycle;
+    assign probe_fetch=decode_cycle && !defer_fetch;
+    assign probe_ld_osr_l=!(probe_fetch || operand);
+    assign probe_xb=ms==5'h17 && word[77:76]!=3;
+    assign probe_cm=compatibility_mode;
     assign probe_dsize=dsize;
     assign probe_isize_l=~(word[33] ? stream_size+2'd1 : disp ? osr[6:5] : 2'd0);
 `endif
@@ -1234,8 +1268,13 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .location(fetch_address), .ready(memory_ready), .fault(memory_fault), .nxm(memory_nxm),
         .bus_error(xb_bus_error), .no_response(xb_nxm), .read_data(memory_read_data));
     // IRDx entries without a load leave the operand latches alone.
+    // TD tables 2-8 and 2-11. Compatibility mode latches the high
+    // byte in INSTR REG and the low byte in OSR. The encoded IR PROM
+    // address is separate from these raw maintenance readbacks.
+    wire [15:0] decode_stream=compatibility_mode && decode_cycle ?
+        {stream[7:0],stream[15:8]} : stream[15:0];
     ka750_operand operands(.clk(clk), .reset(reset), .commit(commit && !defer_fetch && (!irdx || destination_load)),
-        .but_code(but_code), .stream(stream[15:0]), .ir(ir), .osr(osr),
+        .but_code(but_code), .stream(decode_stream), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
     wire retire;
     ka750_memory_port memory(
@@ -1259,6 +1298,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // UVCTR bits 3,1,0 (EK-KA750-TD-002 p.2-135). Bit 2 is masked
     // by the branch base at TBCK. Mapped probes require access checks.
     wire [1:0] rbs_status, rei_check;
+    // SPA drives only WBUS<3:0> (DC616 2.3.13). Preserve the
+    // unconnected high lines during maintenance bus captures.
+`ifdef KA750_RDM
+    wire maintenance_cycle=dcs_execute;
+`else
+    wire maintenance_cycle=0;
+`endif
+    reg [3:0] rnum;
+    wire read_rnum=maintenance_cycle && word[77:76]!=3 && ms==5'h16;
     wire rbs_output = word[77:76]!=3 && (ms==5'h1c || ms==5'h1e);
     // KA750 TD pp.2-135/136. PTE check samples the rotated WBUS
     // image. A probe samples the stored translation without trapping.
@@ -1270,7 +1318,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // for 0..4. SELECT.IPR20 then checks IS to distinguish live SP
     // from saved KSP/ISP. Its second use dispatches the actual write.
     wire stack_ipr = but_code==6'h2e && ms==5'h1d && (mfpr || mtpr) && wbus<=4;
-    assign branch_mask = stack_ipr ? 14'd3 : but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
+    // TD pp.246-247, SPASTA sources for branch on scratchpad status.
+    wire [1:0] spa_status=rbs_output ? rbs_status :
+        ms==5'h1d ? (wbus[3:0]<=4 ? 2'd3 : wbus[3:0]<8 || wbus[3:0]>=14 ? 2'd2 : 2'd0) :
+        rnum==14 ? 2'd1 : rnum==7 ? 2'd2 : rnum==6 ? 2'd3 : 2'd0;
+    assign branch_mask = maintenance_cycle && but_code==6'h2e ? {12'b0,spa_status} : stack_ipr ? 14'd3 : but_code==6'h2e && rbs_output ? {12'b0,rbs_status} :
                          select_ipr ? {12'b0,current_mode} :
                          // IANDE.MIC p.967. DC630 validates the proposed PSL.
                          but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
@@ -1279,7 +1331,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          but_code == 6'h20 ? {13'b0,but_xb_trap} :
                          but_code == 6'h1e && (bus_op[4:1]==4'hb || bus_op==5'h12) ? {11'b0,pte_valid && wbus[3],pte_valid,pte_access} :
                          but_code == 6'h1e && probe ? (mme ? {10'b0,probe_status} : 14'hf) :
-                         but_code == 6'h2d && word[30:25] == 6'h2f ? {13'b0,branch_taken} :
+                         but_code == 6'h2d && (word[30:25] == 6'h2f || word[32:25]==8'hc7) ? {13'b0,maintenance_cycle ? branch_pin : branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,mode_offset} :
                          but_code == 6'h23 ? {13'b0,ir[5]} :
                          but_code == 6'h22 ? {13'b0,ir[2]} :
@@ -1296,7 +1348,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          // FPS2 BOOT<1:0> selects D,C,B,A in ascending order.
                          but_code == 6'h33 ? {12'b0,boot_device} :
                          but_code == 6'h34 ?
-                         {11'b0, !panel_halt, panel_action} :
+                         {11'b0, !(panel_halt || console_halt), panel_action} :
                          but_code == 6'h32 ? {12'b0,aclo,panel_locked} : flow_mask;
 
     // TEMP0..7 are common to M and R. TEMP8..15 are separate.
@@ -1308,8 +1360,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     integer slot;
     initial for (slot=0;slot<56;slot=slot+1) scratch[slot]=32'b0;
     wire [5:0] rs = word[77:76] == 1 || word[77:76] == 3 ? 6'd7 : word[39:34];
-    reg [3:0] rnum;
-    wire [5:0] r_addr = rs == 6'h30 ? {2'b0,rnum} :
+    // KA750 TD table 2-37. R OR 1 and R+1 differ for odd registers.
+    wire [3:0] indexed_number=rs[2] ? rnum+4'd1 : rnum|4'd1;
+    wire [1:0] indexed_bank=rs[1:0]==3 ? 2'd1 : rs[1:0];
+    wire [5:0] r_addr = maintenance_cycle && rs[5:3]==7 ? {indexed_bank,indexed_number} :
+                        rs == 6'h30 ? {2'b0,rnum} :
                         (rs == 6'h33 || rs == 6'h31) ? {2'b01,rnum} :
                         (rs == 6'h3f || (quad && rs==6'h3d)) ? {2'b01,rnum+4'd1} :
                         rs == 6'h32 ? {2'b10,rnum} : rs;
@@ -1422,6 +1477,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire operand_zero = dsize == 0 ? ~|mbus[7:0] : dsize == 1 ? ~|mbus[15:0] : ~|mbus;
     wire result_sign = wbus[sign_bit];
     wire math_z = dsize == 0 ? ~|wbus[7:0] : dsize == 1 ? ~|wbus[15:0] : ~|wbus;
+    // DC610 tables 2–6. Orders using Q and M present the size-selected
+    // ALU carry and overflow, and all four byte zero signals, to CCC.
+    wire add_c=mbus[sign_bit]==q[sign_bit] ? mbus[sign_bit] : !result_sign;
+    wire add_v=mbus[sign_bit]==q[sign_bit] && result_sign!=mbus[sign_bit];
+    wire [3:0] alu_flags;
+    ka750_cc_mux cc_mux(.opcode(ir),.compat(compatibility_mode),.second(word[32]),
+        .old_flags(nzvc),.bus(wbus),.negative(result_sign),.zero(math_z),
+        .overflow(add_v),.carry(add_c),.flags(alu_flags));
     wire float_borrow = rbus[31]!=mbus[31] ? (word[53] ? mbus[31] : rbus[31]) : wbus[31];
     wire subtract = ir[1] || sbwc;
     wire math_v = (lhs_sign ^ result_sign) && ((lhs_sign ^ rhs_sign) == subtract);
@@ -1439,12 +1502,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          word[24:20]==7 && word[32:31]==0;
     always @(posedge clk) begin
         if (reset) nzvc <= 0;
+        // CCMISC/SETV.CCBR_SIGND (ECKAB 7446) is independent of IR.
+        else if(commit && word[77:76]==0 && word[32:25]==8'h47) nzvc[1]<=1;
         // SET V is a control strobe and does not drive WBUS.
         else if (commit && (((ashl || ashq || multiply || index_op || divide || ediv || emod || float_integer) && native) || mtpr || ir==8'h2f ||
                             ((cvtpt || cvtps || cvtsp || cvttp || divp || mulp || addsubp || cvtpl) && word[32:25]==8'h47)) &&
                  word[30:25]==6'h07) nzvc[1] <= 1;
         else if (commit && driven && !dispatch_only) begin
             if (word[30:25] == 0 || word[30:25] == 1 || word[30:25] == 5) nzvc <= wbus[3:0];
+            else if(maintenance_cycle && word[77:76]==0 && word[57:50]==8'h24 &&
+                    (word[32:31]==1 || word[32:31]==2) && word[30:25]==2)
+                nzvc<=alu_flags;
             // CMT098 CHARTS.MIC p.50 note 2 and FLOAT.MIC p.269.
             // Low word holds sign and exponent. When that word ties,
             // the borrow from the high fraction word breaks the tie.
@@ -1661,12 +1729,19 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         end
     end
 
+    // A microtrap replaces the current order with a vector fetch.
+    // It clocks the sequencer and CSTRP without committing the inhibited
+    // datapath operation (DC628 table 2, ECKAB 1680–1704).
+    wire sequencer_advance=commit || trap || service_vector || fp_redirect || ipr_fault || (external_enable && advance);
+`ifdef KA750_RDM
+    assign dcs_advance=sequencer_advance;
+`endif
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
 `ifdef KA750_RDM
         .dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
 `endif
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
-        .clk(clk), .reset(reset), .advance(commit || trap || service_vector || fp_redirect || ipr_fault || (external_enable && advance)),
+        .clk(clk), .reset(reset), .advance(sequencer_advance),
         .external_enable(external_enable || fp_redirect || ipr_fault),
         .external_address(ipr_fault ? ipr_vector : fp_redirect ? fp_vector : external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(defer_fetch ? 11'h722 : dispatch),
@@ -1702,14 +1777,14 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) toy_phase <= toy_usec ? 0 : toy_phase+1'b1;
     ka750_toy toy(.seed(toy_seed), .base(toy_base), .clk(clk), .usec(toy_usec), .commit(commit && !reset),
         .wctrl(word[30:25]), .wbus(wbus), .drive(toy_drive), .data(toy_data));
-    assign wbus = WITH_MAINT && wd_drive ? wd : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : rbs_output ? {28'b0,rbs_data} : flow_wbus;
-    assign driven = fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
+    assign wbus = WITH_MAINT && wd_drive ? wd : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : read_rnum ? {28'hfffffff,rnum} : rbs_output ? {{28{maintenance_cycle}},rbs_data} : flow_wbus;
+    assign driven = read_rnum || fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     // A partial arithmetic bench does not represent an installed board.
     localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;
     ka750_flow flow(
-        .fpa_present(FP_INSTALLED && !fp_absent),
+        .fpa_present(FP_INSTALLED && fp_available),
         .clk(clk), .reset(reset), .execute(retire), .word(datapath_word), .pc_after_stream(pc + {29'b0,bytes}),
-        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({status_data[31:28],fpd,status_data[26:8],psw_controls,nzvc}),
+        .mbus(mbus), .rbus(rbus), .console_data(console_data), .memscr(selected_scr), .status_data({compatibility_mode,trace_pending,2'b0,fpd,status_data[26:8],psw_controls,nzvc}),
         .tu58_data(tu58_data),
         .but_code(defer_fetch ? 6'd0 : but_code), .commit(commit), .wbus(flow_wbus), .long_literal(long_literal),
         .driven(flow_driven), .va(va), .d(d), .q(q), .step_count(step_count), .flag1(flag1),

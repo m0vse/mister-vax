@@ -39,6 +39,11 @@ module ka750_flow #(
                 if (bits[i]) highest = i[4:0];
         end
     endfunction
+    // TD tables 2-44 and 2-47. QSI is independent of ALU carry-in.
+    wire qsi=word[62:60]==1 || word[62:60]==4 ||
+             (word[62:60]==3 && (word[48] ? q[0] : q[31])) ||
+             (word[62:60]==2 && (word[48] ? d[0] : d[31])) ||
+             (word[62:60]==6 && wbus[30]) || (word[62:60]==7 && status_data[0]);
     wire dr_shift = word[57:54] == 9;
     wire shift_q = dr_shift || word[57:54] == 3;
     reg flag0, flag2, flag3, noint, stack_flag;
@@ -69,18 +74,25 @@ module ka750_flow #(
     // Each following pair of B clocks shifts two quotient bits into Q.
     // Keep the shifted-out sign separately for the next add/subtract.
     wire divfast = word[77:76]==0 && (word[57:48]==10'h26c || word[57:48]==10'h27c);
+    // KA750 TD pp.272–274. Both divide orders perform one setup
+    // iteration. SLOW continues with one iteration per M clock.
+    wire divslow = word[77:76]==0 && (word[57:48]==10'h26e || word[57:48]==10'h27e);
+    wire divide_order=divslow || divfast;
     reg arithmetic_loop;
     wire div_setup = !arithmetic_loop;
     reg div_negative;
     // INTLOG.MIC pp.233-239. PL=63/32 marks positive/negative
     // dividends. Overflow and divide by zero replace PL with 1/0.
     reg pl_high;
-    wire [32:0] divisor = {word[52],rbus};
+    wire carry_in = word[59:58]==1 ? alkc : word[59:58]==2 ||
+                    (word[59:58]==3 && status_data[0]);
+    // TD pp.254-255, 273. DIVSLOW setup uses D +/- R with ALUCI.
+    wire [32:0] divisor = {word[52],rbus} + {32'b0,divslow && div_setup && carry_in};
     wire [32:0] rem1 = {!div_setup && div_negative,d} +
                        ((!div_setup && div_negative) ^ word[52] ? divisor : -divisor);
     wire [32:0] rem2 = {rem1[31:0],q[top_bit]} +
                        (rem1[32] ^ word[52] ? divisor : -divisor);
-    wire [31:0] div_shift = div_setup ? {q[30:0],~rem1[32]} :
+    wire [31:0] div_shift = div_setup || divslow ? {q[30:0],~rem1[32]} :
                                         {q[29:0],~rem1[32],~rem2[32]};
     // KA750 TD p.268. The first multiply cycle clears D and ALKC.
     // MULF preloads STEPC separately, before the first MULFAST.
@@ -110,11 +122,9 @@ module ka750_flow #(
     // DECIMAL.MIC p.724 adds one packed unit above the sign nibble.
     wire decimal_literal = word[77:76]==1 && word[57:48]==10'h114;
     wire decimal_op = decimal_literal ||
-                      (word[77:76]==0 && (word[57:48]==10'h004 || word[57:48]==10'h014));
+                      (word[77:76]==0 && (word[57:50]==8'h01 || word[57:50]==8'h05));
     wire decimal_carry;
     wire [31:0] decimal_result;
-    wire carry_in = word[59:58]==1 ? alkc : word[59:58]==2 ||
-                    (word[59:58]==3 && status_data[0]);
     ka750_bcd decimal_alu(.a(mbus), .b(decimal_literal ? {word[38:31],24'b0} :
         word[39:34]==6'h36 ? 32'b0 : rbus), .subtract(!word[52]),
         .carry_in(!decimal_literal && carry_in), .result(decimal_result), .carry_out(decimal_carry));
@@ -232,7 +242,7 @@ module ka750_flow #(
             else if (word[57:48]==10'h124 && word[32:31]==3)
                 branch_mask[1:0] = alus;
             else if (word[57:48]==10'h124 && flag2) branch_mask[1:0] = {alus[1],wbus[31]};
-            else if (divfast || word[57:48]==10'h26a) branch_mask[1] = alus[1];
+            else if (divide_order || word[57:48]==10'h26a) branch_mask[1] = alus[1];
             else if (word[57:48]==10'h126 || word[57:48]==10'h280) branch_mask[1:0] = {wbus[31],~|wbus};
             else if ((word[57:48]==10'h3e4 && op==6'h25) || (word[57:48]==10'h129 && op==8))
                 branch_mask[1:0] = alus;
@@ -319,6 +329,11 @@ module ka750_flow #(
                     va <= pc_after_stream + wbus;
                 else if (op == 6'h22)
                     va <= va + 32'd4;
+                // DC615 p.46. A left shift exposes the old bit 31
+                // of the AND result to ALUS0, before insertion.
+                if(word[77:76]==0 && word[57:56]==2 && word[53:50]==11)
+                    alus[0]<=d[31] && (word[55] ? q[31] : rbus[31]);
+                else
                 // EK-KA750-TD-002 Fig. 2-115, ALUS_DSDZ. The low
                 // nibble encodes the sign and is excluded from the zero test.
                 if (driven && word[77:76]==0 && word[32:25]==8'h06)
@@ -386,7 +401,7 @@ module ka750_flow #(
                     alkc <= d[31]==alu_r[31] ? d[31] : !wbus[31];
                 else if (word[77:76]==0 && (op==6'h2e || op==6'h22) && word[57:48]==10'h080)
                     alkc <= mbus < q;
-                if (!read_aluf) arithmetic_loop <= fast || divfast;
+                if (!read_aluf) arithmetic_loop <= fast || divide_order;
                 if (div_low) begin
                     alkc <= half_result[32] ^ !word[52];
                     low_sign <= half_result[31];
@@ -394,12 +409,15 @@ module ka750_flow #(
                     d <= wbus;
                     q <= {q[30:0],~half_result[31]};
                     alus <= {half_result[31],1'b0};
-                end else if (divfast) begin
-                    if (div_setup) alus[1] <= rem1[32];
+                end else if (divide_order) begin
+                    if (div_setup || divslow) begin
+                        alus[1] <= rem1[32];
+                        alus[0] <= rem1[31];
+                    end
                     else if (but_code==2) alus[1] <= rem2[32];
-                    div_negative <= div_setup ? rem1[31] : rem2[31];
+                    div_negative <= div_setup || divslow ? rem1[31] : rem2[31];
                     d <= but_code==2 ? rem2[31:0] :
-                         div_setup ? {rem1[30:0],q[top_bit]} :
+                         div_setup || divslow ? {rem1[30:0],q[top_bit]} :
                                      {rem2[30:0],q[top_bit-1'b1]};
                     q <= top_bit==7 ? {24'b0,div_shift[7:0]} :
                          top_bit==15 ? {16'b0,div_shift[15:0]} : div_shift;
@@ -424,6 +442,13 @@ module ka750_flow #(
                     q <= mul_size==0 ? {24'b0,incoming,q[7:2]} :
                          mul_size==1 ? {16'b0,incoming,q[15:2]} : {incoming,q[31:2]};
                 end else if (driven && word[77:76] != 3) begin
+                    if(word[77:76]==0 && (word[57:50]==8'h10 || word[57:49]==9'h160 || word[57:49]==9'h168 || word[57:50]==8'hbb)) begin
+                        q<=word[48] ? {qsi,q[31:1]} : {q[30:0],qsi};
+                        if(word[49]) d<=wbus;
+                    end else if(word[77:76]<=1 && (word[57:48]==10'h347 || word[57:48]==10'h357)) begin
+                        q<=d;
+                        if(word[52]) d<=wbus;
+                    end else
                     // FLOAT.MIC p.373. Load the rotated index and saved
                     // limit fractions together before unsigned comparison.
                     if (word[77:76]==0 && word[57:48]==10'h3d7) begin

@@ -3,9 +3,11 @@
 `ifdef KA750_RDM
 module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     input wire clk, reset, locked, console_poll,
+    output reg received_aclo,
     input wire [1:0] boot_device, panel_action,
     input wire [13:0] micro_address,
     input wire [31:0] wbus,
+    input wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch,
     input wire [1:0] probe_dsize,probe_isize_l,
     input wire retired,
     input wire [13:0] cpu_next,
@@ -45,7 +47,8 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     reg initialized, returning;
     assign master_halt = active && !returning && (control[3] || dcs_enabled);
     ka750_maintenance maintenance(.clk(clk),.reset(reset),.write(wr),
-        .probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
+        .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
+        .probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
         .enabled(dcs_enabled),.parity_fault(parity_fault),
         .execute(execute),.retired(retired),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
         .cs_bus(cs_bus),.trap_address(trap_address),.micro_address(micro_address),
@@ -62,6 +65,10 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
             even_ram[even_index] <= stack ? (sp_addr[0] ? sp_hi : sp_lo) : dout;
         if(stack || (ram && wr && addr[0]))
             odd_ram[odd_index] <= stack ? (sp_addr[0] ? sp_lo : sp_hi) : dout;
+        // F81E RDCTRL<7> drives the UBI14 AC LO input independently
+        // of DC LOW (bit 6) and the visibility bus load (bit 4).
+        if(reset) received_aclo<=0;
+        else if(wr && addr==16'hf81e) received_aclo<=dout[7];
         if(reset) control<=0;
         else if(wr && addr==16'hf81e) control<=dout[3:0];
         case(addr)

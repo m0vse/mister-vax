@@ -215,6 +215,7 @@ module mister_tb;
 `ifdef KA750_RDM
     wire surveying=$test$plusargs("dpm_survey");
     integer wh_reads=0;
+    bit check_wh_order=1;
     bit clock_span_seen=0,initial_checks_done=0;
     integer patch_writes=0;
     bit pattern_written=0,pattern_read=0;
@@ -232,7 +233,9 @@ module mister_tb;
             pattern_read<=1;
         if(!surveying && (recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" || recent[31:0]=="STOP"))
             $fatal(1,"ECKAA reported a failure");
-        if(!initial_checks_done && dut.machine.rdm.rd && dut.machine.rdm.addr[15:2]==14'h3e0c) begin
+        // The WBUS sweep uses successive longword reads. Later tests
+        // also address single bytes of WH independently.
+        if(check_wh_order && dut.machine.rdm.rd && dut.machine.rdm.addr[15:2]==14'h3e0c) begin
             if(dut.machine.rdm.addr[1:0]!==wh_reads[1:0]) $fatal(1,"WH byte order");
             wh_reads<=wh_reads+1;
         end
@@ -407,7 +410,7 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>($test$plusargs("dpm_survey") ? 64'd12000000000 : $test$plusargs("eckaa") ? 64'd400000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>($test$plusargs("dpm_survey") ? 64'd12000000000 : $test$plusargs("eckaa") ? 64'd1000000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -518,6 +521,7 @@ module mister_tb;
                 @(negedge clk);
                 if(dut.terminal.valid) begin
                     if({recent[15:0],dut.terminal.raw}=={marker[0],marker[1],marker[2]}) begin
+                        if(first==1 && expected_number==8'h15) check_wh_order=0;
                         expected_number++;
                         marker=$sformatf("%02x,",expected_number);marker=marker.toupper();
                     end
@@ -1080,14 +1084,13 @@ module mister_tb;
                     wait(recent[31:0]=="MIC>");
                     repeat(50000) @(negedge clk);
                     if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
-                    dpm_range('h01,'h14);
+                    dpm_range('h01,'h2b);
                     if(!pattern_read || patch_writes!=8192) $fatal(1,"PCS sweep %d",patch_writes);
                     if(!clock_span_seen || wh_reads<24) $fatal(1,"ECKAA WH reads %d",wh_reads);
                     initial_checks_done=1;
                     if(surveying) begin
-                        // Preserve stateful transitions, especially 1F to 20.
-                        dpm_range('h15,'h1e);
-                        dpm_range('h1f,'h20); dpm_range('h21,'h30);
+                        // Keep 1F to 20 in the uninterrupted prefix above.
+                        dpm_range('h2c,'h30);
                         dpm_range('h31,'h50); dpm_range('h51,'h68);
                         dpm_range('h69,'h70); dpm_range('h71,'h8e);
                         dpm_range('h8f,'h98); dpm_range('h99,'haa);

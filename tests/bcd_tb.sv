@@ -47,6 +47,12 @@ module bcd_tb;
                     check(i*p,j*p+p-1);
                 end
         end
+        sub=0;cin=0;a=32'h66666666;b=32'he4e4e4e4;#1;
+        if(result!==32'h30313131) $fatal(1,"DC608 quasi-BCD correction");
+        a=32'hc0000000;b=32'h40000000;#1;
+        if(dut.gen_c[1]!==0) $fatal(1,"DC608 table 4 C+4");
+        b=32'h60000000;#1;
+        if(dut.gen_c[1]!==1) $fatal(1,"DC608 table 4 C+6");
         check(99999999,99999999);
         check(87654321,12345678);
         for(i=0;i<1024;i=i+1) check($urandom_range(99999999,0),$urandom_range(99999999,0));

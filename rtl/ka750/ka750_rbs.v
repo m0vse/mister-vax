@@ -13,11 +13,15 @@ module ka750_rbs(
     reg [2:0] pointer;
     wire push = ms==5'h14 || ms==5'h15;
     wire pop = ms==5'h1c;
-    wire [6:0] entry = entries[pointer];
+    // DC616 p.306 specifies six words and a three-bit counter.
+    // Pair reuse for 6/7 is inferred from ECKAB 1F -> 20. Keep the
+    // full count visible on WB_RBSP, alias only the word select.
+    wire [2:0] slot = &pointer[2:1] ? {2'b00,pointer[0]} : pointer;
+    wire [6:0] entry = entries[slot];
     always @(posedge clk) begin
         if(reset || (commit && (fetch || clear_pointer))) pointer <= 0;
         else if(commit && (push || pop)) begin
-            if(push && pointer<6) entries[pointer] <= {ms[0],size,rnum};
+            if(push) entries[slot] <= {ms[0],size,rnum};
             pointer <= pointer+1'b1;
         end
     end

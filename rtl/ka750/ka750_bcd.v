@@ -20,12 +20,21 @@ module ka750_bcd(
         localparam integer LO = (i ^ 6)*4;
         wire [3:0] lhs = a[LO+:4], rhs = b[LO+:4];
         wire [4:0] sum = {1'b0,lhs}+{1'b0,rhs};
-        assign gen_c[i] = subtract ? lhs<rhs : sum>9;
-        assign prop_c[i] = subtract ? lhs==rhs : sum==9;
+        // DC608 tables 3/4 (pp.68–69) define quasi-BCD carry even
+        // for non-decimal operands. Generation is suppressed for
+        // 4+C, 4+D and 5+C in either order.
+        wire hole=(lhs==4 && (rhs==12 || rhs==13)) || (lhs==5 && rhs==12) ||
+                  (rhs==4 && (lhs==12 || lhs==13)) || (rhs==5 && lhs==12);
+        assign gen_c[i] = subtract ? lhs<rhs : sum>9 && !hole;
+        assign prop_c[i] = subtract ? lhs==rhs : sum>=9 && sum[0] && !gen_c[i];
         wire [3:0] inc = {3'b0,incoming[i]};
         wire adjust = gen_c[i] || (prop_c[i] && incoming[i]);
+        // The high bit of a corrected decimal digit is asserted
+        // only for 8 and 9. ECKAB 4118 also exercises a sum of 21.
+        wire [3:0] corrected=sum[3:0]+inc+4'd6;
+        wire [3:0] adjusted={corrected[3] && ~|corrected[2:1],corrected[2:0]};
         assign result[LO+:4] = subtract ?
             lhs-rhs-inc+(adjust ? 4'd10 : 4'd0) :
-            lhs+rhs+inc+(adjust ? 4'd6 : 4'd0);
+            adjust ? adjusted : lhs+rhs+inc;
     end endgenerate
 endmodule

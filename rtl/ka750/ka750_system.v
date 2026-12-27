@@ -118,18 +118,27 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [7:0] rx_data=use_key ? key_data : serial_data;
     assign key_take=rx_take && use_key;
     wire [31:0] wd;
-    wire wd_drive, master_halt;
+    wire wd_drive, master_halt,rdm_aclo;
     wire cpu_rx_valid,cpu_rx_take,cpu_tx,cpu_idle,rdm_active;
     wire [7:0] cpu_rx_data,rdm_tape_data;
     wire rdm_tape_send,rdm_tape_accept,rdm_break;
 `ifdef KA750_RDM
-    wire execute;
+    wire received_aclo;
+    reg sync_aclo;
+    always @(posedge clk) begin
+        if(restarting) sync_aclo<=0;
+        else sync_aclo<=received_aclo;
+    end
+    assign rdm_aclo=rdm_active && sync_aclo;
+    wire execute,dcs_advance;
     wire [79:0] diagnostic_word;
+    wire probe_xb,probe_cm,probe_ld_osr_l,probe_ird1,probe_fetch;
     wire [1:0] probe_dsize,probe_isize_l;
     wire [13:0] cpu_next;
-    ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),
-        .probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
-        .execute(execute),.retired(micro_commit),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
+    ka750_rdm #(.BIT_CLOCKS(BIT_CLOCKS)) rdm(.clk(clk),.reset(restarting),.received_aclo(received_aclo),
+        .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
+        .probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
+        .execute(execute),.retired(dcs_advance),.cpu_next(cpu_next),.diagnostic_word(diagnostic_word),
         .wbus(wbus),.wd(wd),.drive(wd_drive),.master_halt(master_halt),
         .locked(panel_locked),.console_poll(address==14'h964),
         .boot_device(boot_device),.panel_action(panel_action),.micro_address(address),
@@ -140,6 +149,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .tape_out(rdm_tape_data),.tape_send(rdm_tape_send),.tape_accept(rdm_tape_accept),
         .tape_break(rdm_break));
 `else
+    assign rdm_aclo=0;
     assign {wd,wd_drive,master_halt}=0;
     assign {rdm_active,rdm_tape_data,rdm_tape_send,rdm_tape_accept,rdm_break}=12'b0;
     assign {cpu_rx_valid,cpu_rx_data,rx_take,tx}={rx_valid,rx_data,cpu_rx_take,cpu_tx};
@@ -198,8 +208,9 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                    .WITH_FP_ADD(WITH_FP_ARITH), .WITH_FP_DIV(WITH_FP_ARITH),
                    .WITH_FP_CVT(WITH_FP_ARITH)) cpu(
 `ifdef KA750_RDM
-        .probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
-        .dcs_execute(rdm_active && execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
+        .probe_ld_osr_l(probe_ld_osr_l),.probe_ird1(probe_ird1),.probe_fetch(probe_fetch),
+        .probe_xb(probe_xb),.probe_cm(probe_cm),.probe_dsize(probe_dsize),.probe_isize_l(probe_isize_l),
+        .dcs_execute(rdm_active && execute),.dcs_advance(dcs_advance),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
         .advance((rdm_active && execute) || (cpu_advance && !master_halt)),
         .wd_drive(master_halt && wd_drive),
 `else
@@ -208,7 +219,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .pme(),.wd(wd),
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(restarting), .fp_absent(fp_absent), .external_enable(1'b0),
-        .external_address(14'b0), .aclo(aclo), .panel_action(panel_action),
+        .external_address(14'b0), .aclo(aclo || rdm_aclo), .panel_action(panel_action),
         .boot_device(boot_device), .panel_halt(panel_halt), .panel_locked(panel_locked),
         .rx_valid(cpu_rx_valid), .rx_data(cpu_rx_data), .rx_take(cpu_rx_take), .tx(cpu_tx), .tx_ready(cpu_idle),
         .br5_vector(br5_request), .br5_grant(br5_grant),

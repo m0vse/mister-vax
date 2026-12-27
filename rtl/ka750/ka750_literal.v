@@ -108,18 +108,19 @@ module ka750_literal(
             // DEFIN.MIC RL.RR.P. INSV undoes the speculative register
             // rotation before raising a reserved operand fault (p.449).
             6'h22: shifter = rr[left_index +: 32];
-            6'h23: shifter = field_pair[left_index +: 32];
+            6'h23: shifter = field_pair[{1'b0,left_index[4:0]} +: 32];
             // VFIELD.MIC pp.443–445. Rotate the field sign bit
             // into bit 31 before the arithmetic shift by -size.
             6'h26: shifter = rr[{1'b0,field_end} +: 32];
             6'h25: shifter = mm[{1'b0,field_end} +: 32];
             6'h24: shifter = field_pair[{1'b0,field_end} +: 32];
             6'h21: shifter = mm[left_index +: 32];
-            // ASR.M.-P uses the low five shift bits. PL<5> distinguishes
-            // a full sign extension for ASHL zero from ASHQ +/-32.
-            6'h2a: shifter = $signed(mbus) >>> (pl_high && position==0 ? 6'd0 : left_index);
-            6'h28: shifter = rbus << position;
-            6'h29: shifter = mbus << position;
+            // ASR.M.-P uses the low five bits of minus PL.
+            6'h2a: shifter = $signed(mbus) >>> left_index[4:0];
+            // TD p.298. Minus PL selects the rotator. For ASL
+            // its mask suppresses every lane at a zero count.
+            6'h28: shifter = position==0 ? 0 : rbus << position;
+            6'h29: shifter = position==0 ? 0 : mbus << position;
             // PUSH/POP doubles PL via ALPCTL. SISR compares and
             // copies the original position (MPRCHM.MIC pp.865-866).
             6'h2c: shifter = word[57:48]==10'h3dc ? {26'b0,position,1'b0} : {27'b0,position};
@@ -161,13 +162,55 @@ module ka750_literal(
     wire [31:0] dr_sum = d + rbus + carry_in;
     wire [31:0] rq_sum = rbus + q + carry_in;
     wire [31:0] mq_sum = mbus + q + carry_in;
+    // TD tables 2-42 to 2-45. The M/R result is selected before
+    // the D/Q load enables. ALUSHF 0/1 shift in a constant.
+    wire [31:0] mr_diff=mbus-rbus-carry_in;
+    wire [31:0] mr_logic=mbus & rbus;
+    wire [31:0] mr_pre=word[53] ? mr_logic : word[52] ? mr_sum : mr_diff;
+    wire [31:0] d_logic=d & (word[55] ? q : rbus);
+    wire alu_in=word[62:60]==1 || word[62:60]==5 ||
+                // TD Table 2-44, right shift copies WBUS<30>.
+                (word[62:60]==6 && !word[50] && d_logic[31]) ||
+                (word[62:60]==7 && psl_c) ||
+                (word[62:60]==3 && (word[50] ? d_logic[31] : d_logic[0]));
     // DQ bits select the destination independently of the ALU result.
     always @* begin
         driven = 0;
         wbus = 0;
         // DEFIN.MIC ALPCTL WX_R.Q_M and WX_Q.Q_M.
         // VF.FFS isolates the least set bit with (-field) AND field.
-        if (format_code==0 && word[57:48]==10'h05c) begin
+        // TD tables 2-41, 2-42, 2-52. DQ2 may shift Q independently
+        // while the arithmetic result is routed to D.
+        if(format_code==0 && word[57:56]==2 && word[53:51]==5 &&
+           !(word[54] && !word[55])) begin
+            driven=1; wbus=word[50] ? {d_logic[30:0],alu_in} : {alu_in,d_logic[31:1]};
+        end else if (format_code==0 && word[57:54]==0 && word[62:61]==0 &&
+            word[51:50]>=2 && word[53:52]!=3) begin
+            driven=1;
+            wbus=word[50] ? {mr_pre[30:0],word[60]} : {word[60],mr_pre[31:1]};
+        end else if (format_code==0 && word[57:54]==0 && word[49:48]==1) begin
+            driven=1;
+            case(word[53:50])
+                0: wbus=mr_diff;
+                4: wbus=mr_sum;
+                8: wbus=mr_logic;
+                9: wbus=mbus | rbus;
+                12: wbus=rbus-mbus-carry_in;
+                13: wbus=mbus ^ rbus;
+                14: wbus=mbus & ~rbus;
+                15: wbus=~mbus & rbus;
+                default: driven=0; // Decimal adjust is selected in ka750_flow.
+            endcase
+        end else if (format_code==0 && word[57:50]==8'h10) begin
+            driven=1; wbus=mbus-rbus-carry_in;
+        end else if (format_code==0 && word[57:49]==9'h160) begin
+            driven=1; wbus=d-q-carry_in;
+        end else if (format_code==0 && word[57:49]==9'h168) begin
+            driven=1; wbus=d+q+carry_in;
+        end else if (format_code<=1 && word[57:56]==3 &&
+                     word[55:53]==3'b010 && word[51:48]==7) begin
+            driven=shift_valid; wbus=shifter;
+        end else if (format_code==0 && word[57:48]==10'h05c) begin
             // FLOAT.MIC p.282, (MB Q).RL.1
             driven = 1; wbus = {mbus[30:0],q[31]};
         end else if (format_code==0 && ((word[57:48]==10'h129 && rotate==6'h39) || (word[57:48]==10'h11a && rotate==6'h16))) begin
