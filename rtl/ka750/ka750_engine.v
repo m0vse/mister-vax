@@ -974,15 +974,22 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire dv_op,iv_op;
     ka750_overflow_decode overflow_decode(.ir(ir),.dv_op(dv_op),.iv_op(iv_op));
     reg overflow_pending,atcr_decimal;
+    // MP01269 FPA21 DC643 and KA750 TD tables 2-63/64. Integer
+    // overflow requests service, whereas a fault drives UTR on read.
+    reg fp_trap_pending;
+    reg [2:0] fptcr;
+    wire read_fptcr=FP_ENABLED && !fp_absent && !word[76] && word[30:25]==6'h03;
+    wire fp_trap_vector=active_cycle && but_service && !overflow_pending &&
+                        fp_trap_pending && !parity_error;
     wire arithmetic_vector=active_cycle && but_service && overflow_pending && !parity_error;
-    wire timer_vector = active_cycle && but_service && !overflow_pending && timer_service && !parity_error;
+    wire timer_vector = active_cycle && but_service && !overflow_pending && !fp_trap_pending && timer_service && !parity_error;
     // KA750 TD pp.2-58,2-60, GA750 p.161 and IANDE.MIC p.909.
     // INT asserts UVECT 0 with DO SRVC for a software request.
     // The higher-priority interval timer overflow trap uses 0014.
     wire console_irq;
     // DC617 Tables 5/6, MP01024 DPM14/17. Console halt follows
     // timer service, but precedes interrupts. Trace is lowest priority.
-    wire service_window=active_cycle && but_service && !overflow_pending && !timer_service && !parity_error;
+    wire service_window=active_cycle && but_service && !overflow_pending && !fp_trap_pending && !timer_service && !parity_error;
     wire halt_vector=service_window && console_halt;
     // MP01024 MIC05, MIC18 E1, UBI03 E130/E17 and UBI15 E130/E87.
     // An I/O operand cycle masks INT PEND until INSTR FETCH. The
@@ -1037,7 +1044,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire software_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
     wire int_vector = power_vector || we_vector || crd_vector || software_vector || console_vector || ubi_vector || interval_vector;
     wire trace_vector=int_check && !int_vector && trace_pending;
-    wire service_vector = arithmetic_vector || timer_vector || halt_vector || int_vector || trace_vector;
+    wire service_vector = arithmetic_vector || fp_trap_vector || timer_vector || halt_vector || int_vector || trace_vector;
 `ifdef KA750_RDM
     assign probe_service=service_vector;
     assign probe_irq_l=!irq_pending;
@@ -1055,12 +1062,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign probe_vector={visible_vector[0],visible_vector[1],visible_vector[2],visible_vector[3]};
     assign probe_halt=console_halt;
 `endif
-    // Suppress the entire FPAWAIT cycle until the answer is stable,
-    // including any WRITE.NOTREG or next-instruction fetch.
-    wire fp_exception = fp_read && fp_valid &&
+    // FPA17 E27 and E28. IRD1TEST dispatch precedes the first
+    // operand by an M clock (ECKAB6 5908,5920,6858,7006).
+    reg fp_starting;
+    always @(posedge clk)
+        if(reset || processor_init || external_enable) fp_starting<=0;
+        else if(commit) fp_starting<=maintenance_cycle && decode;
+
+    wire fp_fault = fp_read && fp_valid &&
                         (fp_reserved || fp_divzero || (!fp_compare && (fp_overflow || (fp_underflow && psw_controls[2]))));
-    wire fp_redirect = active_cycle && !service_vector && fp_exception && !parity_error;
-    wire [13:0] fp_vector = fp_reserved ? 14'hff8 : fp_divzero ? 14'hffc : fp_overflow ? 14'hffb : 14'hffd;
     // CMT098 MPRCHM scans 855, 873. Fold the SELECT.IPR failure
     // exits into the original fault entries. Privilege takes priority.
     reg response_fault, mdr_fault, bus_error;
@@ -1068,9 +1078,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire ipr_fault = active_cycle && !service_vector && !parity_error &&
                      select_ipr && !ipr_supported && !mdr_fault;
     wire [13:0] ipr_vector = current_mode!=0 ? 14'h3b0 : 14'hff8;
-    wire run = !ipr_fault && active_cycle && !service_vector && !(fp_read && !fp_valid) && !fp_redirect;
+    // Suppress WRITE.NOTREG and fetch throughout FPAWAIT.
+    wire run = !ipr_fault && active_cycle && !service_vector && !(fp_read && !fp_valid);
     always @(posedge clk)
-        if(reset || external_enable || fp_redirect || (commit && native)) fp_selected<=0;
+        if(reset || external_enable || (trap && fp_fault) || (commit && native)) fp_selected<=0;
         // MP01269 L0001 FPA17 E28/E33. IRD1TEST also starts
         // the accelerator from XB. DCS can send operands directly
         // without following the native IRDx specifier sequence.
@@ -1081,7 +1092,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         // The final FPA read can dispatch the next opcode. A following
         // 01B3 immediately sends LITNXT, leaving no idle cycle to drop
         // the previous valid result. Retire it on the IRD1 edge itself.
-        wire end_order = fp_redirect || (commit && (native || (maintenance_cycle && decode)));
+        wire end_order = fp_starting || (trap && fp_fault) || (commit && (native || (maintenance_cycle && decode)));
         ka750_fp_arithmetic unit(.clk(clk),
             .reset(reset || external_enable || end_order || !(fp_selected || (irdx && fp_d_first))),
             .to_int(fp_to_int),.int_overflow(fp_int_overflow),
@@ -1340,7 +1351,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     ka750_trap_requests traps(.bus_enable(check_translation || unaligned), .writing(word[23]), .check_tb(mme),
         .modified(modified), .hits(unaligned && !mme ? 2'b01 : hits), .bad_translation(check_translation && |group_faults), .access_fault(check_translation && hit && !allowed && !pte_write && !pte_read),
         .bus_error(lock_expired || cache_check || (mdr_fault && ms == 5'h12 && word[77:76] != 3)),
-        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : unaligned ? (write_unlock ? (mme && page_cross ? 3'd3 : 3'd5) :
+        .unaligned_ub(1'b0), .exception(parity_error ? 3'd7 : fp_fault ? 3'd6 : unaligned ? (write_unlock ? (mme && page_cross ? 3'd3 : 3'd5) :
             mme && page_cross && bus_op==5'h18 ? 3'd2 : 3'd1) : 3'd0), .select_xb(ms==5'h17), .xb_active({fetch_error,fetch_result}),
         .xb_bad_translation({1'b0,fetch_bad}), .xb_bus_error({fetch_error,1'b0}), .xb_unaligned(2'b0),
         .xb_missing({1'b0,fetch_miss}), .xb_denied({1'b0,fetch_denied}), .tb_miss(), .requests(requests));
@@ -1873,6 +1884,20 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // already recorded its flags, even if XB needed another cycle.
     wire dispatch_only = native && word[57:48]==10'h364 && word[30:25]==6'h02 &&
                          word[24:20]==7 && word[32:31]==0;
+    // DC610 p.92. FPA21 DC643 sources Z/V independently of
+    // the WBUS driver. CCOP can follow a faulting read on a later
+    // M clock, after the read itself was inhibited by UTR.
+    wire fp_cc_op = ir[7:6]==2'b01 &&
+        (!ir[4] || (!ir[3] && ir[1:0]==1) || ir[3:1]==3'b010);
+    wire fp_status_valid = fp_read && fp_valid;
+    wire fp_status_v = fp_to_int ? fp_int_overflow : !fp_compare && fp_overflow;
+    wire fp_status_z = fp_compare ? fp_compare_zero :
+                       !fp_status_v && (fp_to_int ? !(|fp_result) : !(|fp_result[14:7]));
+    reg [1:0] fp_zv;
+    always @(posedge clk) begin
+        if(reset || processor_init || (commit && decode)) fp_zv<=0;
+        else if(advance && fp_status_valid) fp_zv<={fp_status_z,fp_status_v};
+    end
     reg [3:0] next_nzvc;
     always @* begin
         next_nzvc=nzvc;
@@ -2065,6 +2090,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 next_nzvc = {result_sign,math_z,mbus[sign_bit]==ir[0] && result_sign!=ir[0],
                          ir[0] ? operand_zero : math_z};
         end
+        if(commit && maintenance_cycle && !compatibility_mode && fp_available &&
+           fp_cc_op && word[30:25]==2 && (word[32:31]==1 || word[32:31]==2))
+            next_nzvc[2:1]=fp_status_valid ? {fp_status_z,fp_status_v} : fp_zv;
     end
     always @(posedge clk) nzvc<=next_nzvc;
 
@@ -2078,10 +2106,25 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire integer_enabled=iv_op && psw_controls[1];
     wire decimal_enabled=dv_op && psw_controls[3];
 `ifdef KA750_RDM
-    wire vector_atcr_read;
+    wire vector_atcr_read,vector_fptcr_read;
 `else
-    wire vector_atcr_read=0;
+    wire vector_atcr_read=0,vector_fptcr_read=0;
 `endif
+    // TD WCTRL/FPTCR clears the request. ECKAB6 5704-07
+    // reads the overflow code after the microtrap inhibited retirement.
+    always @(posedge clk) begin
+        if(reset || processor_init) begin
+            fp_trap_pending<=0;
+            fptcr<=0;
+        end else if(vector_fptcr_read || (commit && read_fptcr))
+            fp_trap_pending<=0;
+        else if(trap && fp_fault && vector_bits==4'hc)
+            fptcr<=fp_reserved ? 3'd0 : fp_divzero ? 3'd4 : fp_overflow ? 3'd3 : 3'd5;
+        else if(commit && maintenance_cycle && fp_read && fp_to_int && fp_int_overflow && psw_controls[1]) begin
+            fptcr<=1;
+            fp_trap_pending<=1;
+        end
+    end
     wire read_atcr=!word[76] && word[32:25]==8'h07;
     // ECKAB 09C reads code 6 after masked integer operations. Only
     // enabled operations update the code. Reading clears the request,
@@ -2145,7 +2188,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (trap || service_vector || (order_complete && word[14]))
             before_issue[depth + 4'd1] <= trap && (fetch_result || fetch_error);
     end
-    wire sequencer_advance=order_complete || trap || service_vector || fp_redirect || ipr_fault || (external_enable && advance);
+    wire sequencer_advance=order_complete || trap || service_vector || ipr_fault || (external_enable && advance);
     // DC630 (GA750 pp.159–162) latches the pulse until service.
     always @(posedge clk) begin
         if(reset || processor_init) begin
@@ -2166,15 +2209,15 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `endif
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
 `ifdef KA750_RDM
-        .vector_atcr_read(vector_atcr_read),.dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
+        .vector_fptcr_read(vector_fptcr_read),.vector_atcr_read(vector_atcr_read),.dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
 `endif
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),
         .clk(clk), .reset(reset), .advance(sequencer_advance),
-        .external_enable(external_enable || fp_redirect || ipr_fault),
-        .external_address(ipr_fault ? ipr_vector : fp_redirect ? fp_vector : external_address),
+        .external_enable(external_enable || ipr_fault),
+        .external_address(ipr_fault ? ipr_vector : external_address),
         .branch_mask(branch_mask), .but_code(but_code), .ird_address(defer_fetch ? 11'h722 : dispatch),
         .ird_count(ird_count), .enable_uvect(trap || int_vector), .do_service(service_vector),
-        .vector_bits(arithmetic_vector ? 4'h1 : power_vector ? 4'h7 : we_vector ? 4'h6 : crd_vector ? 4'h4 : interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : halt_vector ? 4'h6 : trace_vector ? 4'h5 : vector_bits),
+        .vector_bits(arithmetic_vector ? 4'h1 : fp_trap_vector ? 4'h2 : power_vector ? 4'h7 : we_vector ? 4'h6 : crd_vector ? 4'h4 : interval_vector ? 4'h3 : ubi_vector ? 4'h2 : console_vector ? 4'h1 : software_vector ? 4'h0 : timer_vector ? 4'h4 : halt_vector ? 4'h6 : trace_vector ? 4'h5 : vector_bits),
         .address(address), .word(word), .present(present),
         .parity_error(parity_error), .stack_pointer(depth));
     // Resolve IDEP only in the datapath. Long literals repurpose the
@@ -2209,8 +2252,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // latches load from bits 23:22 but read back on bits 25:24.
     wire read_con_addr=word[77:76]!=3 && word[30:26]==5'h0d;
     wire [1:0] con_addr=word[25] ? trar : crar;
-    assign wbus = WITH_MAINT && wd_drive ? wd : read_atcr ? (atcr_decimal ? 32'd6 : 32'd1) : read_con_addr ? {6'b0,con_addr,24'b0} : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : read_rnum ? {28'hfffffff,rnum} : rbs_output ? {{28{maintenance_cycle}},rbs_data} : flow_wbus;
-    assign driven = read_atcr || read_con_addr || read_rnum || fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
+    assign wbus = WITH_MAINT && wd_drive ? wd : read_fptcr ? {29'b0,fptcr} : read_atcr ? (atcr_decimal ? 32'd6 : 32'd1) : read_con_addr ? {6'b0,con_addr,24'b0} : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : read_rnum ? {28'hfffffff,rnum} : rbs_output ? {{28{maintenance_cycle}},rbs_data} : flow_wbus;
+    assign driven = read_fptcr || read_atcr || read_con_addr || read_rnum || fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     // A partial arithmetic bench does not represent an installed board.
     localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;
     ka750_flow flow(.srk_status(srk_status),

@@ -188,6 +188,11 @@ def complete_entries(rows):
         # IANDE.MIC scan 947, IE.ATCR saves the trap code before
         # continuing at IE.ARITH.TRP.
         0xf84: [(947, 0x011, 0x086B036403000E700F84)],
+        # Same sheet, IE.FPTCR branches on the floating trap code.
+        # Scan 952, IE.FPA.FAULT first loads the vector base.
+        0xff8: [(947, 0x012, 0x486B0364230006700FF8),
+                (952, 0x02c, 0x150EC112030C04700012),
+                (952, 0xff9, 0x486B7370000004700F84)],
         # OS.ADD register mode enters the addressing mode exception.
         0x121: [(1105, 0x120, 0xC8000364030004700FDC),
                 (951, 0xfdc, 0x150EC112030E04700F64)],

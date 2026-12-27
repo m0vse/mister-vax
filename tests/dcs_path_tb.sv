@@ -6,7 +6,7 @@ module dcs_path_tb;
     wire [31:0] wbus;
     reg absent=1,corrected=0,peer=0,unlock=0,nxm=0,ready=0,rdm_vector=0;
     wire commit, parity_error, probe_dinh_l;
-    ka750_engine #(.WITH_FP_ADD(1),.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
+    ka750_engine #(.WITH_FP_CVT(1),.WITH_FP_ADD(1),.WITH_ECC(1),.WITH_MAINT(1),.WITH_CMI_PEER(1)) cpu(
         .peer_lock_request(peer),.peer_unlock(unlock),
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(1'b0),
         .dcs_execute(1'b1),.diagnostic_word(diagnostic_word),
@@ -273,6 +273,50 @@ module dcs_path_tb;
         repeat(40) if(!commit) tick();
         if(commit!==1 || wbus!==32'haaaaab2a)
             $fatal(1,"FP paired sum %h valid %b",wbus,cpu.fp_valid);
+        tick();
+        // ECKAB E1. Overflow must take the UTR path without
+        // retiring the read or losing the reason for the fault.
+        force cpu.available=1; force cpu.stream=32'h40;
+        issue(80'h48000364170004701806);
+        release cpu.stream; release cpu.available;
+        issue(80'hc8000364030004711806);
+        force cpu.mbus=32'hffffffff;
+        wd_drive=1; wd=32'hffffffff;
+        issue(80'hc8005be4030004731807);
+        release cpu.mbus; wd_drive=0;
+        diagnostic_word=80'he8000364030004741808; #1;
+        repeat(40) if(!cpu.fp_valid) tick();
+        if(cpu.cpu_next!==14'h2c || cpu.probe_trap!==1 || commit!==0)
+            $fatal(1,"FP fault %h trap %b commit %b",cpu.cpu_next,cpu.probe_trap,commit);
+        tick();
+        diagnostic_word=80'h4800036403000670180b; #1;
+        if(wbus!==3) $fatal(1,"FPTCR %h",wbus);
+        tick();
+        // ECKAB E2. CVTFB of 256 with IV set returns 100 on
+        // WBUS, then requests arithmetic service after IRD1TEST.
+        reset=1; tick(); reset=0;
+        cpu.control.bank0[18]=80'h486b0364230006700ff8;
+        wd_drive=1; wd=32'h20;
+        issue(80'h88005bf4030000701806);
+        wd_drive=0;
+        force cpu.available=1; force cpu.stream=32'h48;
+        issue(80'hc8000364170004701807);
+        force cpu.mbus=32'h4480;
+        issue(80'h08010364030004711808);
+        issue(80'h88010364030004711809);
+        release cpu.mbus;
+        diagnostic_word=80'h6800036403000474180a; #1;
+        repeat(40) if(!commit) tick();
+        if(commit!==1 || wbus!==256) $fatal(1,"CVTFB %h",wbus);
+        tick();
+        force cpu.stream=0;
+        issue(80'hc800036417000470180b);
+        release cpu.stream; release cpu.available;
+        diagnostic_word=80'h4800036403000470180c; #1;
+        if(cpu.cpu_next!==14'h12 || cpu.probe_service!==1 || cpu.probe_trap!==0)
+            $fatal(1,"FP service %h",cpu.cpu_next);
+        tick(); tick();
+        if(cpu.fp_trap_pending!==0) $fatal(1,"FP service retrigger");
         tick(); absent=1;
         // ECKAB 09B, GA750 p.92. The request survives until the
         // read phase of IE.ATCR, even with DCS selected at departure.

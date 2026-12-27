@@ -528,6 +528,9 @@ def start_program(u):
         0xf67: u(0xfa7, 0x25, spw=2, rot=28, alp=0x3c0, size=2, data=0xf0),
         0xfa7: u(0xef4, 0x2e, lit=1, msrc=11, rot=0x30, alp=0x120, size=2, data=15, bus=24),
         # IANDE.MIC p.952. Reserved operand and floating overflow faults.
+        # IANDE.MIC IE.FPA.FAULT and IE.FPTCR.
+        0x02c: u(0x012, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=24, misc=10),
+        0x012: u(0xff8, op=3, msrc=11, spw=3, alp=0x364, size=3, but=8),
         0xff8: u(0xf64, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=24, but=15, misc=10),
         0xffb: u(0xfab, lit=1, msrc=11, spw=3, rot=0x30, alp=0x370, size=3, data=8, misc=2),
         0xfab: u(0xf64, lit=1, msrc=14, rot=0x30, alp=0x112, size=3, data=0x34, but=15),

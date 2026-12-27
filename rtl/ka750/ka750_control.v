@@ -6,7 +6,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
     output wire [13:0] cpu_next,
-    output wire vector_atcr_read,
+    output wire vector_atcr_read, vector_fptcr_read,
 `endif
     input wire clk, reset, advance,
     input wire external_enable,
@@ -118,6 +118,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
     reg vector_phase;
     wire vector_fetch = diagnostic && advance && service && !external_enable;
     always @(posedge clk) vector_phase <= !reset && vector_fetch;
+    assign vector_fptcr_read = vector_phase && !q0[76] && q0[30:25]==6'h03;
     assign vector_atcr_read = vector_phase && !q0[76] && q0[32:25]==8'h07;
 `else
     wire vector_fetch=0, vector_phase=0;
