@@ -13,6 +13,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire [1:0] probe_dsize,probe_isize_l,
     input wire ccs_scan,
     input wire [13:0] scan_address,
+    output wire [79:0] scan_word,
     output wire scan_error,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
@@ -2227,7 +2228,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
 `endif
     ka750_control #(.IMAGE(IMAGE), .WITH_PCS(WITH_PCS)) control(
 `ifdef KA750_RDM
-        .ccs_scan(ccs_scan),.scan_address(scan_address),.scan_error(scan_error),
+        .ccs_scan(ccs_scan),.scan_address(scan_address),.scan_error(scan_error),.scan_word(scan_word),
         .vector_fptcr_read(vector_fptcr_read),.vector_atcr_read(vector_atcr_read),.dcs_execute(dcs_execute),.diagnostic_word(diagnostic_word),.cpu_next(cpu_next),
 `endif
         .patch_lookup(patch_lookup), .patch_redirect(patch_redirect), .patch_slices(patch_slices),

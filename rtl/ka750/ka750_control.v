@@ -5,6 +5,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
 `ifdef KA750_RDM
     input wire ccs_scan,
     input wire [13:0] scan_address,
+    output wire [79:0] scan_word,
     output wire scan_error,
     input wire dcs_execute,
     input wire [79:0] diagnostic_word,
@@ -127,6 +128,7 @@ module ka750_control #(parameter IMAGE = "", parameter WITH_PCS = 0) (
         scan_bank<=scan_address[12:11];
     end
     wire [79:0] scanned=scan_bank==0 ? q0 : scan_bank==1 ? q1 : q2;
+    assign scan_word=scanned;
     assign scan_error=(^{scanned[78],scanned[70:34],scanned[32:31]}) ||
                       (~^{scanned[79],scanned[77:71],scanned[33],scanned[30:0]});
     reg vector_phase;

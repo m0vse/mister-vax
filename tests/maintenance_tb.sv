@@ -28,6 +28,7 @@ module maintenance_tb;
     wire [7:0] read_byte,clock_address,control_byte,status;
     wire ccs_scan;
     wire [13:0] scan_address;
+    wire [79:0] scan_word=80'h9862db24032f84700ff1;
     reg scan_error=0;
     always @(posedge clk) scan_error<=scan_address==14'h801;
     ka750_maintenance dut(.*);
@@ -134,6 +135,9 @@ module maintenance_tb;
         // ECKAB scan 62, row 00 (NOP, NEXT/1802). Invert one
         // serial bit to check parity detection independently of execution.
         store('hf81e,0);
+        // The serial VBUS shift above cleared CSAMR's high byte.
+        // Select the DCS bank explicitly for this wiring test.
+        store('hf805,'h18);
         for(integer flip=0;flip<2;flip=flip+1) begin
             store('hf801,0);store('hf800,'h77);
             for(integer k=0;k<10;k=k+1)
@@ -180,6 +184,14 @@ module maintenance_tb;
         if(trap_address!=='h28) $fatal(1,"lost first vector");
         store('hf81e,'h08);store('hf802,'ha0);tick();tick();
         if(trap_address!=='h30) $fatal(1,"trap release");
+        // ECKAB B4: the base word and DCS control latch share M CLK.
+        store('hf81e,0);store('hf802,'he0);
+        store('hf804,'hf6);store('hf805,'h0f);
+        store('hf802,'he8);store('hf802,'ha8);
+        if(!ccs_scan || scan_address!=='hff6) $fatal(1,"CCS address");
+        tick();tick();
+        if(diagnostic_word!==scan_word || cs_bus!=='hff6)
+            $fatal(1,"forced base word");
         // Force an error at 0801 across the bank boundary. Check
         // the pipeline delay and CSBUF retention after DC LOW.
         store('hf802,'he0);store('hf804,'hfe);store('hf805,7);

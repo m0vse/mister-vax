@@ -16,6 +16,7 @@ module control_tb;
 `ifdef KA750_RDM
     reg ccs_scan=0;
     reg [13:0] scan_address=0;
+    wire [79:0] scan_word;
     wire scan_error;
     reg dcs_execute=0;
     wire vector_atcr_read,vector_fptcr_read;

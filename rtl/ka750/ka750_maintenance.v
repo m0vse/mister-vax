@@ -12,6 +12,7 @@ module ka750_maintenance(
     input wire [31:0] wbus,
     output wire ccs_scan,
     output wire [13:0] scan_address,
+    input wire [79:0] scan_word,
     input wire scan_error,
     input wire [13:0] micro_address,
     input wire [3:0] probe_vector,
@@ -65,21 +66,21 @@ module ka750_maintenance(
     reg scan_enable,scan_valid,scan_stopped;
     reg [13:0] match;
     assign scan_address=match;
-    assign ccs_scan=scan_enable && parity_check && inhibit && dc_low && !scan_stopped;
+    wire parity_scan=scan_enable && parity_check && inhibit && dc_low && !scan_stopped;
     wire scan_bad=match>14'h1800 ? bad_even || bad_odd : scan_error;
     always @(posedge clk) begin
         if(reset) scan_enable<=0;
         else if(write && address==16'hf802) scan_enable<=data[4];
-        scan_valid<=ccs_scan;
+        scan_valid<=parity_scan;
         if(reset || !dc_low) scan_stopped<=0;
-        else if(ccs_scan && scan_valid && scan_bad) scan_stopped<=1;
+        else if(parity_scan && scan_valid && scan_bad) scan_stopped<=1;
     end
     // ECKAB test 006 pulses DC LOW to sample the inhibited control store.
     always @(posedge clk) begin
         if(reset) begin parity_fault<=0;parity_check<=0;end
         else begin
             if(write && address==16'hf802) parity_check<=data[3];
-            if(ccs_scan) parity_fault<=scan_valid && scan_bad;
+            if(parity_scan) parity_fault<=scan_valid && scan_bad;
             else if(dc_low && !scan_enable) parity_fault<=inhibit && parity_check && (bad_even || bad_odd);
         end
     end
@@ -106,6 +107,12 @@ module ka750_maintenance(
     // A pending CMI transfer stretches the second phase until retirement.
     wire advance=enabled && running && (!execute || retired);
     wire m_clock=advance && phase;
+    // TD 2.3 and ECKAB B4. CSAMR replaces the microaddress.
+    // Read a base-store address on the first B clock and latch
+    // the selected word on the second. The DCS control file
+    // continues sequencing WH strobes and the clock counter.
+    wire base_select=inhibit && match<14'h1800 && !dc_low;
+    assign ccs_scan=parity_scan || (base_select && advance && !phase);
     // KA750 TD 2.3, Fig. 2-30. MICRO ADDR INH releases both
     // address drivers so the RDM can drive the match register.
     wire disable_hi_next=inhibit || dc_low || probe_service || probe_trap;
@@ -142,7 +149,7 @@ module ka750_maintenance(
             // Preserve an earlier explicit control-file sample on a trap.
             if(strobe || (m_clock && departure && !trap_held && !sampled))
                 vbus<=probes;
-            if(ccs_scan) match<=match+1'b1;
+            if(parity_scan) match<=match+1'b1;
             if(write) case(address)
                 16'hf802: inhibit<=data[7];
                 16'hf804: match[7:0]<=data;
@@ -179,7 +186,7 @@ module ka750_maintenance(
             current_control<=8'hff;
         end else if(m_clock) begin
             loaded<=1;
-            diagnostic_word<=unpacked_word;
+            diagnostic_word<=base_select ? scan_word : unpacked_word;
             current_control<=control_byte;
         end
     end
