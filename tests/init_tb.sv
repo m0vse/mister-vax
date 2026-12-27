@@ -211,7 +211,7 @@ module init_tb #(parameter CACHED=0);
     wire [7:0] rx_data;
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(.take(rx_take),
         .data(rx_data), .valid(rx_valid), .*);
-    ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(.wd_drive(1'b0),.wd(32'b0),.fp_absent(1'b0),
+    ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(.rdm_vector(1'b0),.rdm_data(32'b0),.wd_drive(1'b0),.wd(32'b0),.fp_absent(1'b0),
         .br5_vector(10'b0), .br5_grant(),
         .memscr(32'b0),
         .patch_lookup(), .patch_redirect(1'b0), .patch_slices(80'b0),
