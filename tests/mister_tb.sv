@@ -214,9 +214,9 @@ module mister_tb;
     longint cycle=0;
 `ifdef KA750_RDM
     integer wh_reads=0;
-    bit test_three_seen=0;
+    bit clock_span_seen=0;
     always @(posedge clk) if($test$plusargs("eckaa")) begin
-        if(recent[23:0]=="03,") test_three_seen<=1;
+        if(recent[95:0]=="02,03,04,05,") clock_span_seen<=1;
         if(recent[47:0]=="?ERROR" || recent[31:0]=="HUNG" || recent[31:0]=="STOP")
             $fatal(1,"ECKAA reported a failure");
         if(dut.machine.rdm.rd && dut.machine.rdm.addr[15:2]==14'h3e0c) begin
@@ -1029,10 +1029,11 @@ module mister_tb;
                     command("TE/C",1);
                     wait(recent[31:0]=="MIC>");
                     repeat(50000) @(negedge clk);
-                    command("DI TE:3 3",1);
+                    if(dut.tape_id!==1) $fatal(1,"wrong DPM label");
+                    command("DI TE:2 5",1);
                     wait(recent[31:0]=="MIC>");
-                    if(!test_three_seen || wh_reads!=24) $fatal(1,"ECKAA WH reads %d",wh_reads);
-                    $display("PASS original ECKAA DPM WBUS test on current KA750");
+                    if(!clock_span_seen || wh_reads!=24) $fatal(1,"ECKAA WH reads %d",wh_reads);
+                    $display("PASS original ECKAA DPM address, WBUS and clock tests on current KA750");
                     break;
                 end
                 command("SH/V",1);

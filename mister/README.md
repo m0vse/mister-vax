@@ -90,9 +90,15 @@ The in-tree 8251 holds TxEMPTY low until the final character completes.
 The manual maintenance path implements WD, WBUS and WH. To exercise the
 real monitor with a local tape 1 image, add
 `ECKAA_TAPE=/absolute/path/to/BE-S029O-DE.TAP` to the make command.
-The test enters the RDM from Halt, runs `TE/C` and `DI TE:3 3`, and
+The test enters the RDM from Halt, runs `TE/C` and `DI TE:2 5`, and
 checks 24 WH byte reads. Public CI uses separate register and UART tests.
-The DCS microsequencer and remote modem are still missing.
+The maintenance clock implements the B/M phase relationship and the
+diagnostic control byte, including stop, address clear and WD/WH strobes.
+The address match register can drive the CS bus during inhibit. VBUS covers
+DISABLE HI NEXT and MSEQ INIT. See KA750 Technical Description sections
+2.1.2.3 and 2.3, ECKAA register definitions pp. 13–15 and ECKAB scans
+66–72. Full 80-bit DCS execution and the remote modem remain outstanding.
+Test 01 also needs the real PCS programming path.
 
 ## Display previews
 

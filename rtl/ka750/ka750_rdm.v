@@ -30,11 +30,14 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     wire [12:0] odd_index = stack ? sp_addr[13:1] : addr[13:1];
     wire [7:0] din = source==0 ? rom_q : source==1 ? (odd ? odd_q : even_q) : io_data;
     wire uart_sel = addr[15:3]==13'h1f01;
-    reg [7:0] dcs;
+    wire [13:0] cs_bus,trap_address;
+    wire [7:0] clock_address, control_byte, status;
     reg [3:0] control;
     wire [7:0] wh_byte;
     assign master_halt = active && control[3];
     ka750_maintenance maintenance(.clk(clk),.reset(reset),.write(wr),
+        .cs_bus(cs_bus),.trap_address(trap_address),.micro_address(micro_address),
+        .clock_address(clock_address),.control_byte(control_byte),.status(status),
         .address(addr),.data(dout),.wbus(wbus),.wd(wd),.drive(drive),.read_byte(wh_byte));
     always @(posedge clk) begin
         ready <= rd && !reset;
@@ -47,18 +50,18 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
             even_ram[even_index] <= stack ? (sp_addr[0] ? sp_hi : sp_lo) : dout;
         if(stack || (ram && wr && addr[0]))
             odd_ram[odd_index] <= stack ? (sp_addr[0] ? sp_lo : sp_hi) : dout;
-        if(reset) begin control<=0; dcs<=0; end
-        else if(wr) begin
-            if(addr==16'hf81e) control<=dout[3:0];
-            if(addr==16'hf802) dcs<=dout;
-        end
+        if(reset) control<=0;
+        else if(wr && addr==16'hf81e) control<=dout[3:0];
         case(addr)
-            16'hf806: io_data<=8'h02; // idle maintenance bus
+            16'hf803: io_data<=control_byte;
+            16'hf806: io_data<=status;
             16'hf820: io_data<={4'b1100,panel_action,boot_device};
             16'hf821: io_data<={locked,4'b1111,control[2:0]};
-            16'hf822: io_data<=micro_address[7:0];
-            16'hf823: io_data<={2'b0,micro_address[13:8]};
-            16'hf827: io_data<={dcs[5],dcs[6],6'b0};
+            16'hf822: io_data<=trap_address[7:0];
+            16'hf823: io_data<={2'b0,trap_address[13:8]};
+            16'hf824: io_data<=cs_bus[7:0];
+            16'hf825: io_data<={2'b0,cs_bus[13:8]};
+            16'hf827: io_data<=clock_address;
             16'hf830,16'hf831,16'hf832,16'hf833: io_data<=wh_byte;
             default: io_data<=uart_sel ? uart_rd : 0;
         endcase
