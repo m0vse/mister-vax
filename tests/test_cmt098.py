@@ -69,6 +69,11 @@ class ListingTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"{entry+14:04X}"):
                 check_float_index(rows)
 
+    def test_normalization_position(self):
+        check_float_moves({0x691: [(305, 0x2c << 58)]})
+        with self.assertRaisesRegex(ValueError, "0691"):
+            check_float_moves({0x691: [(305, 0x20 << 58)]})
+
     def test_float_memory_entries(self):
         restore = (0x3a4 << 48) | (54 << 34) | (35 << 25)
         for target, entry in ((0x311, 0x30d), (0x060, 0x315), (0x325, 0x31d)):

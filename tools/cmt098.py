@@ -70,6 +70,9 @@ def check_stack_probe(rows):
 
 
 def check_float_moves(rows):
+    # FLOAT.MIC p.305 adds PL to the exponent during normalization.
+    if 0x691 in rows and rows[0x691][0][1] >> 58 & 63 != 0x2c:
+        raise ValueError("Incorrect normalization latch at 0691")
     # FLOAT.MIC pp.262–265. Each memory entry restores MDR from Q.
     # MOVD and MNEGD share the IR<2:0> branch back to 0060/0062.
     for register, memory, target, branch in ((0x311, 0x30d, 0x311, 0),

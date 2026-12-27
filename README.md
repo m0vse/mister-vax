@@ -378,6 +378,12 @@ an unset clock, a tick between samples, six failed attempts and wrap.
 The clock retains state through CPU reset while the FPGA remains
 configured. Reloading the FPGA loses the time.
 
+**Backlog — retain time across core reloads.** Use a valid MiSTer RTC
+sample at cold configuration to initialise the 11/750 time-of-year clock.
+Keep the unset state when host time is unavailable. Test cold boot, year
+rollover, CPU reset and reload, and confirm that later host updates never
+overwrite a running guest's MTPR TODR setting.
+
 The arithmetic bench sweeps widths 0–32 with register and memory
 bases for FFS, FFC, CMPV, CMPZV, EXTV and EXTZV. CMT098 VIELD.MIC
 p.442 dispatches zero width through OS.VADD without fetching the

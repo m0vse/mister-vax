@@ -1107,6 +1107,27 @@ module arithmetic_tb;
                 $fatal(1,"MOVQ %h PC %h R11 %h loads %d result %h %h",spec,pc,cpu.scratch[35],loads,cpu.scratch[26],cpu.scratch[25]);
         end
     endtask
+    task quad_pointer(input bit indirect);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // EVKAA 6CE9 writes MOVQ #1,@W^disp(PC). Pointer at 16.
+            ram[0]='h44440000;
+            ram[1]=indirect ? 'h0091017d : 'h07df017d;
+            ram[2]=0; ram[3]=0; ram[4]=24; ram[6]=-1; ram[7]=-1;
+            cpu.scratch[25]=16;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported || !cpu.present)
+                    $fatal(1,"MOVQ pointer %b at %h",indirect,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==(indirect ? 9 : 11) || loads!=1 || stores!=2 ||
+               ram[4]!==24 || {ram[7],ram[6]}!==64'd1 || cpu.nzvc!==1 ||
+               cpu.scratch[25]!==(indirect ? 20 : 16))
+                $fatal(1,"MOVQ pointer %b PC %h R1 %h data %h %h",indirect,pc,cpu.scratch[25],ram[7],ram[6]);
+        end
+    endtask
     task move_quad(input bit memory_dest, input [3:0] source_mode, input [63:0] data);
         integer n;
         reg [63:0] result;
@@ -3109,6 +3130,8 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        quad_pointer(0); quad_pointer(1);
+        if($test$plusargs("pointeronly")) $finish;
         for(i=0;i<4;i=i+1) begin
             float_store(8'h70-(i[1]*32)+(i[0]*2),'h60,0);
             float_store(8'h70-(i[1]*32)+(i[0]*2),'h80,1);
