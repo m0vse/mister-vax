@@ -16,6 +16,11 @@ cp -R rtl/ka750 "$out/rtl/"
 if [ -n "${KA750_RDM_DIR:-}" ]; then
     python3 -I mister/rdm_inputs.py "$KA750_RDM_DIR" "$out"
 fi
+if [ -n "${KA750_PCS_TAPE:-}" ]; then
+    python3 -I mister/pcs_image.py "$KA750_PCS_TAPE" "$out"
+    echo >>"$out/VAX750.qsf"
+    echo 'set_global_assignment -name VERILOG_MACRO "KA750_PCS_INIT=1"' >>"$out/VAX750.qsf"
+fi
 cp mister/clocks.v "$out/rtl/pll.v"
 cp mister/*.sv "$out/"
 python3 mister/font.py "$out/glyph.hex"

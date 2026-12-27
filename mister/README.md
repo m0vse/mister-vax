@@ -184,6 +184,24 @@ cases start with both errors and then boot DD, DB, DU and CS respectively
 with a conflicting panel selection. For the original DD bootstrap, use `+dd +named=0 +tape="$CON03"` to
 run through to `BOOT58>`.
 
+### Optional initial L0008-YA contents
+
+The default build starts with patches disabled. To preload the writable
+patch store in a private build, set `KA750_PCS_TAPE` to the verified
+CON03.TAP path when running `mister/prepare.sh`. Include the five
+`pcs*.hex` files in the Quartus project directory. These contain DEC
+firmware and stay local. The packer checks the whole cartridge before
+reading the 22 blocks of PCS750.BIN starting at block 152.
+
+This FPGA option starts with the 8192 flags and 1024 rows already loaded
+and enables them on reset. It leaves the base control store and the
+bootstrap ROM unchanged. As on the programming interface, reset retains
+the RAM contents. Reload the RBF after an interrupted patch download.
+With CON03 mounted the DEC loader can still replace the contents.
+With an empty drive the DU ROM prints `@?` and continues to disk.
+The private board bench accepts `+notape +direct +auto` to check the
+first DUA0 request. The standard cartridge route is below.
+
 ### Direct disk bootstrap
 
 With the 1 KiB ROM set checked by `prepare.sh`, mount CON03 and a writable

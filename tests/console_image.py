@@ -1321,6 +1321,9 @@ def start_program(u):
         0x36: u(0x100, msrc=18, spw=2, rot=1, alp=0x370, data=2<<3, but=6),
         0x37: u(0x385, msrc=18, spw=2, data=2<<3, rot=22, alp=0x124, bus=17),
         0x385: u(0x100, msrc=18, spw=2, rot=0, alp=0x370, data=2<<3, but=6),
+        # VIELD.MIC printed pp.442–443. Invalid register positions
+        # enter IE.OPER.FAULT for either field crossing condition.
+        **{a: u(0xff8, alp=0x364, size=3) for a in (0x248,0x249,0x254,0x255,0x25c,0x25d)},
         **{0x245+i: u(0x254+8*i, msrc=2, spw=3, rot=6, alp=0x47, data=507, but=0x36, size=3)
            for i in range(2)},
         **{base+i: u(target, msrc=2, spw=3, rot=2 if i==0 else 0, alp=0x370, data=51<<3, but=6)

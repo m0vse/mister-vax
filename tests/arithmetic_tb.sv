@@ -48,7 +48,7 @@ module arithmetic_tb;
                 (cpu.sob && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) ||
                 (cpu.insert_field && cpu.osr[7] && cpu.osr[4]) ||
                 ((cpu.arithmetic || cpu.clear_op) && (cpu.osr==8'h9e || cpu.osr==8'hbf)) ||
-                (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && cpu.osr==8'hdf) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
+                (cpu.ashl && cpu.osr[7] && cpu.osr[4] && cpu.osr!=8'h9f) || (cpu.acb && (cpu.osr==8'hdf || cpu.osr==8'hcf)) || (cpu.ir==8'hc0 && cpu.osr==8'hbc) || cpu.ir[7:1]==7'h79 ||
                 (cpu.unary && cpu.osr[7] && cpu.osr[4] && (cpu.osr==8'h9e || cpu.osr[6:5]!=0)) || (cpu.ir==8'hdd && cpu.osr==8'h65) ? 20 : 16)+
                ((cpu.ashq && $signed(cpu.scratch[24][7:0]) < -63 && stores==2) ? 0 :
                 (cpu.ashq && cpu.scratch[24][7:0]==0 && stores>0) ? stores-1 : stores)*4) $fatal(1,"unexpected store %h",memory_address);
@@ -515,6 +515,24 @@ module arithmetic_tb;
                ram[4]!==((opcode=='h9d ? 'h55aacc00 : opcode=='h3d ? 'h55aa0000 : 0) | (taken ? 2 : 3)) ||
                cpu.nzvc!==1 || cpu.scratch[28]!==4)
                 $fatal(1,"ACB %h displacement PC %h data %h flags %h",opcode,pc,ram[4],cpu.nzvc);
+        end
+    endtask
+    // EVKAA reaches OS.RED 0494 with a PC-relative modify operand.
+    task acb_relative;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            // ACBL #2,(R1),10(PC),+2. PC after the displacement is 10.
+            ram[0]='h44440000; ram[1]='hcf6102f1; ram[2]='h0002000a; ram[3]=0;
+            ram[4]=1; ram[5]=1; cpu.scratch[25]=16;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=1;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"relative ACBL at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==16 || ram[4]!==1 || ram[5]!==2 ||
+               loads!=2 || stores!=1 || cpu.nzvc!==1)
+                $fatal(1,"relative ACBL PC %h value %h flags %h",pc,ram[5],cpu.nzvc);
         end
     endtask
     task acb_indexed(input [15:0] old_index);
@@ -1304,11 +1322,11 @@ module arithmetic_tb;
                        clear_bit,memory_base,pos,size,pc,cpu.scratch[28],expected,cpu.nzvc);
         end
     endtask
-    task oversized_field(input [7:0] op);
+    task oversized_field(input [7:0] op, input bit bad_position=0);
         integer n;
         begin
             reset=1; tick(); reset=0; stores=0; loads=0;
-            ram[0]='h44440000; ram[1]={8'h62,8'd33,8'd0,op};
+            ram[0]='h44440000; ram[1]=bad_position ? {8'h52,8'd1,8'd32,op} : {8'h62,8'd33,8'd0,op};
             ram[2]='h54; ram[3]=0;
             cpu.scratch[26]=16; cpu.scratch[28]='hfeedface;
             enter('h81e); tick(); enter('h817);
@@ -3332,7 +3350,10 @@ module arithmetic_tb;
             compare_field(9,1,i[0],28,'hffffff0f);
             compare_field(9,1,i[0],29,'h7fffffff);
         end
-        for(i='hea;i<='hef;i=i+1) oversized_field(i[7:0]);
+        for(i='hea;i<='hef;i=i+1) begin
+            oversized_field(i[7:0]);
+            oversized_field(i[7:0],1);
+        end
         $display("PASS six field operations at widths 0 through 32 and reserved operand at 33");
         $display("PASS CLRQ, MOVQ, FFS, FFC, CMPV and CMPZV register and memory, crossing fields and signed/unsigned flags");
         for(i=0;i<6;i=i+1) begin
@@ -3361,6 +3382,7 @@ module arithmetic_tb;
             acb_displacement('h3d,i[0]);
             acb_displacement('hf1,i[0]);
         end
+        acb_relative();
         acb_indexed(0);
         acb_indexed(1);
         acb_indexed('h7fff);

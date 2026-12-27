@@ -16,6 +16,19 @@ module ka750_pcs(
     reg flag_mode, enabled;
     reg flags [0:8191];
     reg [19:0] slice0 [0:1023], slice1 [0:1023], slice2 [0:1023], slice3 [0:1023];
+`ifdef KA750_PCS_INIT
+    // DEC PCSLOD may still reprogram all five banks after power-up.
+    initial begin
+        $readmemh("pcs_flags.hex", flags);
+        $readmemh("pcs0.hex", slice0);
+        $readmemh("pcs1.hex", slice1);
+        $readmemh("pcs2.hex", slice2);
+        $readmemh("pcs3.hex", slice3);
+    end
+    localparam INITIAL_ENABLE = 1'b1;
+`else
+    localparam INITIAL_ENABLE = 1'b0;
+`endif
     wire select_mode = address == 32'h00f0c000;
     wire select_flag = flag_mode && address[31:15] == 17'h001e0;
     wire select_data = !flag_mode && address[31:14] == 18'h003c2;
@@ -38,7 +51,7 @@ module ka750_pcs(
     always @(posedge clk) begin
         if(reset) begin
             flag_mode <= 0;
-            enabled <= 0;
+            enabled <= INITIAL_ENABLE;
             ready <= 0;
         end else begin
             ready <= accept;

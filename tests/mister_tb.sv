@@ -383,7 +383,7 @@ module mister_tb;
             if(autogen) phase_message<={phase_message[335:0],dut.terminal.raw};
             recent<={recent[151:0],dut.terminal.raw};
             if(recent[119:0]=="VAX/VMS Version") banner<=1;
-            if($test$plusargs("rdm")) $write("%c",dut.terminal.raw);
+            if($test$plusargs("rdm") || $test$plusargs("notape")) $write("%c",dut.terminal.raw);
             else if(stress_test) begin
                 if(n<$bits(PROMPT)/8 && dut.terminal.raw!==PROMPT[8*($bits(PROMPT)/8-1-n)+:8])
                     $fatal(1,"stress startup byte %d",n);
@@ -998,6 +998,19 @@ module mister_tb;
         if(dut.machine.tape_mounted!==0 || dut.machine.restarting!==0 ||
            dut.machine.disk.media!==3) $fatal(1,"eject reset or wrong drive");
         dut.hps_io.img_mounted=0;
+        if($test$plusargs("notape")) begin
+            dut.hps_io.requested[2:1]=slot[1:0];
+            dut.hps_io.requested[4]=1;
+            dut.hps_io.mgl_reset=1;
+            repeat(4) @(negedge clk);
+            dut.hps_io.mgl_reset=0;
+            wait(dut.rd!=0);
+            if(!dut.machine.pcs.enabled || dut.machine.tape_mounted || dut.rd!==2 ||
+               dut.lba[1]!=0 || dut.hps_io.sectors!=0)
+                $fatal(1,"empty slot boot request %h",dut.rd);
+            $display("PASS Boot C reads DUA0 block zero with preloaded PCS and empty TU58");
+            $finish;
+        end
         if(stress_test) begin
             stress_program();
             $finish;

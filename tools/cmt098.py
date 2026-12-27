@@ -108,6 +108,13 @@ def check_insert(rows):
     for address, rotate in ((0x26c, 0x2c), (0x26d, 0x2e)):
         if address in rows and rows[address][0][1] >> 58 & 63 != rotate:
             raise ValueError(f"Incorrect FFS/FFC latch at {address:04X}")
+    # VIELD.MIC pp.442–443. VF.VSUB.REG checks for a position
+    # outside the register before using the adjacent register.
+    for entry, base in ((0x244, 0x248), (0x245, 0x254), (0x246, 0x25c)):
+        if entry in rows:
+            for address in (base, base + 1):
+                if address not in rows or rows[address][0][1] != 0xC8000364030004700FF8:
+                    raise ValueError(f"Missing or incorrect register field fault at {address:04X}")
     # VF.INSV.REG p.449 restores the rotated GPR on either fault path.
     if 0x285 in rows:
         for address in (0x268, 0x269):
