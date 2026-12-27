@@ -104,7 +104,7 @@ module init_tb #(parameter CACHED=0);
     wire caer_write, force_parity;
     integer hits=0, reads=0, writes=0;
     generate if (CACHED) begin : cached
-        ka750_main_memory main_ram(.nxm(), .clk(clk), .reset(reset), .cpu_reset(1'b0),
+        ka750_main_memory main_ram(.external_master(1'b0), .nxm(), .clk(clk), .reset(reset), .cpu_reset(1'b0),
             .lanes(memory_lanes), .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
             .cache_disabled(cache_disabled), .cache_write_only(cache_write_only),
             .force_parity(force_parity), .clear_cache(clear_cache), .clear_address(va[23:0]),

@@ -1,7 +1,7 @@
 // EK-KA750-TD-002 2.5.5 and figure 2-60. CPU references here must be
 // translated, aligned, cacheable physical longwords. Never route I/O here.
 module ka750_cached_port(
-    input wire clk, reset, clear_cache,
+    input wire clk, reset, clear_cache, external_master,
     input wire [23:0] clear_address,
     input wire cache_disabled, cache_write_only,
     input wire request, writing, force_parity,
@@ -37,13 +37,17 @@ module ka750_cached_port(
     wire local_read = !writing && cache_write_only;
     // A partial write does not allocate on a miss. On a hit the
     // synchronous data output stays stable until the CMI acknowledgement.
-    wire merge = writing && !(&lanes);
+    // ECKAC4 lines 6761-6763, SNAPSHOT CMI. An external write
+    // probes the tag and invalidates a match. It never allocates
+    // a line, evicts a different tag or updates the CPU's CAER.
+    wire snoop=external_master && active && writing && !pending;
+    wire merge = !external_master && writing && !(&lanes);
     reg merge_hit;
     always @(posedge clk) begin
         if (reset || clear_cache) merge_hit <= 0;
         else if (!pending) merge_hit <= merge && lookup_ready && hit;
     end
-    wire lookup = active && !pending && ((!writing && !cache_disabled) || merge);
+    wire lookup = !external_master && active && !pending && ((!writing && !cache_disabled) || merge);
     wire cache_hit = !writing && lookup && lookup_ready && hit;
     // ECKAC 5157-5187. FORCE.CACHE on a read exercises the
     // data checker. A forced write stores inverted tag and data parity.
@@ -66,7 +70,7 @@ module ka750_cached_port(
     wire [31:0] mask = {{8{lanes[3]}},{8{lanes[2]}},{8{lanes[1]}},{8{lanes[0]}}};
     wire [31:0] merged = (write_data & mask) | (cached & ~mask);
     assign cmi_request = !reset && (pending || (active && !parity_fault &&
-        (writing ? (!local_write && (!merge || lookup_ready)) : !local_read && (cache_disabled || (lookup_ready && !hit)))));
+        (writing ? (!local_write && (!(merge || snoop) || lookup_ready)) : !local_read && (cache_disabled || (lookup_ready && !hit)))));
     assign cmi_write = writing;
     assign cmi_address = address;
     assign cmi_write_data = write_data;
@@ -77,8 +81,8 @@ module ka750_cached_port(
 
     // The requester holds address/data through acknowledgement. Stop
     // looking up after the first edge so no previous hit can be reused.
-    ka750_cache cache(.clk(clk), .lookup(lookup && !lookup_ready),
-        .fill(ready && !local_read && !clear_cache && (merge ? (pending ? merge_hit : hit) : !cache_hit)), .invalidate(clear_cache),
+    ka750_cache cache(.clk(clk), .lookup((lookup || snoop) && !lookup_ready),
+        .fill(!external_master && ready && !local_read && !clear_cache && (merge ? (pending ? merge_hit : hit) : !cache_hit)), .invalidate(clear_cache || (snoop && hit)),
         .force_parity(force_parity && writing),
         .address(clear_cache ? clear_address : address),
         .data_in(merge ? merged : writing ? write_data : cmi_read_data), .ready(lookup_ready),

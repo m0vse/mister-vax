@@ -9,7 +9,7 @@ module ka750_main_memory #(parameter WITH_ECC=0) (
     output wire [6:0] array_checks,
     input wire [31:0] checked_data,
     input wire rds_status,
-    input wire clk, reset, cpu_reset,
+    input wire clk, reset, cpu_reset, external_master,
     input wire [7:0] base_page,
     input wire [24:0] installed_bytes,
     input wire request, writing,
@@ -41,7 +41,7 @@ module ka750_main_memory #(parameter WITH_ECC=0) (
     assign fault = parity_fault || nxm || (WITH_ECC && rds_status);
     assign nxm = cmi_fault ||
         (request && invalid && !reset && !cpu_reset && !clear_cache);
-    ka750_cached_port port(.clk(clk), .reset(reset || cpu_reset),
+    ka750_cached_port port(.external_master(external_master), .clk(clk), .reset(reset || cpu_reset),
         .clear_cache(clear_cache), .clear_address(clear_address),
         .cache_disabled(cache_disabled), .cache_write_only(cache_write_only),
         .request(request && !invalid), .writing(writing), .force_parity(force_parity),

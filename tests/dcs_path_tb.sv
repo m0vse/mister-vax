@@ -188,6 +188,29 @@ module dcs_path_tb;
         tick();
         issue(80'h48005be4030004701806);
         if(wbus!==0 || probe_dinh_l!==1) $fatal(1,"RTEMP0 %h",wbus);
+        // TD 2-134, ECKAC4 lines 6242–6260. WRITE.SEC uses
+        // the previous size, even though the second order says LONG.
+        reset=1; tick(); reset=0;
+        force cpu.rbus=32'h89abcdef;
+        for(integer width=0;width<3;width++) begin
+            force cpu.va=0;
+            diagnostic_word=width==0 ? 80'hc8005be400d85d801808 :
+                            width==1 ? 80'h88005be401d85d801808 :
+                                       80'h88005be402d85d801808;
+            tick(); ready=1; tick(); ready=0; tick();
+            release cpu.va;
+            for(integer offset=0;offset<4;offset++) begin
+                force cpu.va=offset;
+                diagnostic_word=80'hc8005be4021054a0180a;
+                tick();
+                if(cpu.memory_request!==1 || cpu.memory_write!==1 ||
+                   cpu.memory_lanes!==(width<2 || offset<2 ? 4'h1 : offset==2 ? 4'h3 : 4'h7) ||
+                   cpu.memory_write_data!==32'h89abcdef)
+                    $fatal(1,"second write %d %d mask %h data %h",width,offset,cpu.memory_lanes,cpu.memory_write_data);
+                ready=1; tick(); ready=0; tick();
+            end
+        end
+        release cpu.rbus; release cpu.va;
         // ECKAC 07A orders 0D–11. An unanswered write raises WEIR
         // at the next service window, without poisoning MDR.
         reset=1; tick(); reset=0;

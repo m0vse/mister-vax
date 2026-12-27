@@ -1119,7 +1119,19 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // DEFIN.MIC BUS=0E suppresses ACV. The preceding probe
     // required read access, even when the SPTE is read-only.
     wire pte_write = word[77:76]!=3 && word[24:20]==5'h0e;
-    wire aligned_write = word[24:20] == 5'h19 || write_physical || pte_write;
+    reg split_active;
+    // TD pp.2-134–135. WRITE.SEC and WRITE.UNLOCK.SEC also operate
+    // independently of the microtrap handler. WCTRL 2A supplies all
+    // lanes unrotated. The earlier write determined how many are valid.
+    reg [1:0] write_size;
+    always @(posedge clk) begin
+        if(reset) write_size<=0;
+        else if((commit || trap) && word[24:22]==3'b110) write_size<=dsize;
+    end
+    wire direct_second=!split_active && word[24:21]==4'b0101;
+    wire [3:0] second_lanes=write_size!=2 ? 4'b0001 :
+                            va[1:0]==3 ? 4'b0111 : va[1:0]==2 ? 4'b0011 : 4'b0001;
+    wire aligned_write = direct_second || word[24:20] == 5'h19 || write_physical || pte_write;
     wire aligned_access = aligned_read || aligned_write;
     wire read_modify = read_lock || word[24:21] == 4'ha;
     wire [4:0] bus_op = aligned_write || write_unlock ? 5'h18 : aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
@@ -1129,7 +1141,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // unaligned trap saves the failing microaddress. Its handler emits
     // two explicit CMI references, restores VA, then retries without
     // performing the original bus operation a third time.
-    reg split_active, split_page, split_unlock, suppress_bus;
+    reg split_page, split_unlock, suppress_bus;
     reg [31:0] wdr, first_data;
     reg [1:0] saved_size;
     reg [14:0] split_frame;
@@ -1186,7 +1198,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [63:0] store_pair = {32'b0,split_store} << {va[1:0],3'b0};
     wire [7:0] store_mask = (saved_size == 1 ? 8'h03 : 8'h0f) << va[1:0];
     wire [3:0] port_lanes;
-    assign memory_lanes = split_ref && data_write ?
+    assign memory_lanes = direct_second && data_write ? second_lanes : split_ref && data_write ?
                           (first_ref ? store_mask[3:0] : store_mask[7:4]) : port_lanes;
     // VFIELD.MIC pp.446–447 dispatches all INSV widths in the store.
     assign unsupported = !service_vector && ((unsupported_memory && !needs_split) ||
@@ -1493,7 +1505,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     assign memory_request = prefetch || (data_request && !lock_blocked);
     assign memory_write = !prefetch && data_write;
     assign memory_read_lock = !prefetch && data_request && read_lock;
-    assign memory_write_unlock = !prefetch && data_request && (write_unlock || (second_ref && split_unlock));
+    assign memory_write_unlock = !prefetch && data_request && (write_unlock || (direct_second && word[20]) || (second_ref && split_unlock));
     reg [23:0] fetch_pa;
     // MM.GET.PTE temporarily clears MME for the SPTE read. Do not
     // prefetch the faulting virtual PC as a physical address while
@@ -1557,8 +1569,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         .va(split_ref ? (mme ? {8'b0,translate_second ? physical[23:9] : split_frame,va[8:2],2'b0} : {va[31:2],2'b0}) :
             mapped ? {8'b0,physical[23:9],va[8:2],(aligned_access || full_beat) ? 2'b0 : va[1:0]} :
             (aligned_access || full_beat) ? {va[31:2],2'b0} : va),
-        .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : store_from_wdr ? wdr : wbus),
-        .lanes(port_lanes), .driven(split_ref || store_from_wdr || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
+        .wbus(split_ref ? (first_ref ? store_pair[31:0] : store_pair[63:32]) : (store_from_wdr || (direct_second && word[30:25]!=6'h2a)) ? wdr : wbus),
+        .lanes(port_lanes), .driven(split_ref || direct_second || store_from_wdr || driven || (cache_write_only && force_parity && word[57:48] == 10'h364)),
         .retire(retire),
         .unsupported(unsupported_memory), .request(data_request), .writing(data_write),
         .location(data_address), .read_data(memory_read_data),

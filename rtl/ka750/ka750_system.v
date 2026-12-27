@@ -463,7 +463,7 @@ module ka750_system #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                               ubi_csr ? ubi_status : map_selected ? map_data : port_access ? (deuna_selected ? deuna_data : uda_data) : ram_data;
     assign memory_fault = boot_selected ? memory_write : map_selected ? map_fault : ram_request && !io_owner && ram_fault;
     ka750_main_memory #(.WITH_ECC(WITH_ECC)) memory(
-        .array_read(array_read), .array_write(array_write), .array_merge(array_merge),
+        .external_master(io_owner), .array_read(array_read), .array_write(array_write), .array_merge(array_merge),
         .array_address(array_address), .array_data(array_data), .array_checks(array_checks),
         .checked_data(checked_data), .rds_status(rds_status),
         .clk(clk), .reset(reset), .cpu_reset(cpu_reset), .base_page(base_page),
