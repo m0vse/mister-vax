@@ -121,6 +121,12 @@ class ListingTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"{address:04X}"):
                 check_insert({k: v for k, v in rows.items() if k != address})
 
+    def test_console_memory_error(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            recover(["925 U 0F7F,0480,C592,4230,0047,00EF,8"], False, board=True)
+        self.assertIn("@0EF8 1A67CB7003100470096C", output.getvalue())
+
     def test_console_return_path(self):
         def compare(char, target):
             return [(0, 0x28 << 42 | ord(char) << 31 | target)]

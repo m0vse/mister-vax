@@ -185,6 +185,9 @@ def recover_cache_branch(rows):
 # references differ: 0034 uses BUS 0B, 15ED uses BUS 0A after a probe.
 def complete_entries(rows):
     groups = {
+        # IANDE.MIC scan 925, IE.RET.TO.CN.BT.MV. The console
+        # memory exception returns to CN.ERROR with code 20.
+        0xf7f: [(925, 0xef8, 0x1A67CB7003100470096C)],
         0x397: [
             (464, 0x734, 0xC8000364030004700FF8),
         ],
