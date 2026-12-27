@@ -327,13 +327,22 @@ pp. 116–118, 227).
 
 ## Remote launch
 
-Install `ka750-ssh.sh` under `/media/fat/Scripts` and keep independent
-images under `/media/fat/_Computer` with names such as
-`VAX750_YYYYMMDD_HHMM_HASH.rbf`. MiSTer Main selects the last filename
-in lexical order with that prefix. Retain the date and time fields so
-that the newest image sorts last. Both Zaparoo and SSH use
-`_Computer/VAX750`. Keep the separate TU58 diagnostic core under
-`KA750Diag_YYYYMMDD_HASH.rbf` so it cannot be selected for a VMS boot.
+Install `ka750-ssh.sh` and [install-rbf.sh](install-rbf.sh) under
+`/media/fat/Scripts`. Use `/media/fat/_Computer/VAX750_YYYYMMDD.rbf`
+with an eight-digit build date. Keep time and commit IDs in local build
+records. Both Zaparoo and SSH use `_Computer/VAX750`.
+
+To stage a verified build from the host, substitute its build date and
+SHA-256 digest in the following command.
+
+```sh
+ssh "$MISTER" "sh /media/fat/Scripts/install-rbf.sh $BUILD_DATE $SHA256" < VAX750.rbf
+```
+
+The installer checks the transfer before replacing the same day's file.
+It leaves the running FPGA unchanged. Reload the core to use the new image.
+Remove older timestamp-and-hash variants from the core directory as they
+can sort after the date-only filename.
 
 After connecting with SSH, preview the slot assignments using `show`.
 Use `start` to reload the FPGA. Both accept a cartridge path and three
