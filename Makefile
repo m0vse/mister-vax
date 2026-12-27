@@ -337,6 +337,7 @@ tap-test:
 rdm-test:
 	test -f "$(RDM_BOARD)/RDM.mem"
 	@set -e; obj=$$(mktemp -d /tmp/ka750-rdm.XXXXXXXX); \
+	case "$(ECKAA_TAPE)" in /*) tape="$(ECKAA_TAPE)" ;; *) tape="$$PWD/$(ECKAA_TAPE)" ;; esac; \
 	for top in rdm_console_tb mister_tb; do \
 	    verilator --binary --timing -j 4 --top-module $$top --Mdir "$$obj" \
 	        -Wno-PINMISSING -Wno-WIDTH -DKA750_RDM -Ibuild/template \
@@ -344,6 +345,6 @@ rdm-test:
 	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v; \
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
 	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAA_TAPE)" ]; then \
-	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa "+tape=$(abspath $(ECKAA_TAPE))"); \
+	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa "+tape=$$tape"); \
 	    fi; \
 	done

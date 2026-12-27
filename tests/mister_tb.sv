@@ -1005,8 +1005,7 @@ module mister_tb;
                     wait(recent[31:0]=="MIC>");
                     if(!test_three_seen || wh_reads!=24) $fatal(1,"ECKAA WH reads %d",wh_reads);
                     $display("PASS original ECKAA DPM WBUS test on current KA750");
-                    $finish;
-                    wait(0);
+                    break;
                 end
                 command("SH/V",1);
                 wait(recent[39:0]=="RDM> ");
@@ -1017,7 +1016,7 @@ module mister_tb;
                 wait(recent[23:0]==">>>");
                 if(recent[103:0]!={"12345678",CRLF,">>>"}) $fatal(1,"lost R0");
             end
-            $display("PASS serial and keyboard Ctrl-D, firmware SH/V, RET and preserved R0");
+            if(!$test$plusargs("eckaa")) $display("PASS serial and keyboard Ctrl-D, firmware SH/V, RET and preserved R0");
             $finish;
         end
 `endif
