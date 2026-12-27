@@ -560,8 +560,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // the base specifier is checked by LOD BRA.
                       long_string && but_code==6 && (ird_count==1 || (translate_string ? ird_count==3 : ird_count==2)) ? mov_source || mode_offset==13 :
                       // OS.ADD immediate supplies the address of the
-                      // inline byte to the string source (pp.1105–1106).
-                      (long_string || string_three) && but_code==6 && ird_count==0 && mode_offset==2 ? 1'b1 :
+                      // inline byte to either compare operand (pp.1105–1106).
+                      (long_string || string_three) && but_code==6 && (ird_count==0 || cmpc3 || ir==8'h2d) && mode_offset==2 ? 1'b1 :
                       (long_string || string_three) && but_code==6 ? address_mode || mode_offset==9 || mode_offset==10 || mode_offset==13 :
                       compare_field && but_code == 6 ? read_source_mode :
                       // VFIELD.MIC scan 448. 0280 reads size via OS.RED,

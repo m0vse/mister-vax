@@ -596,7 +596,31 @@ module string_tb;
             end
         end
     endtask
+    // CHAR.MIC 547, OS.ADD 1105-1106. CMPC5 R2,(R3),#0,#1,#0.
+    // Place the last specifier at a longword boundary, as at C7B7C.
+    task inline_compare(input bit mismatch);
+        integer n;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='h2d010101;
+            ram[2]='h01006352; ram[3]='h0000008f; ram[4]=0;
+            ram[16]=mismatch;
+            cpu.scratch[26]=1; cpu.scratch[27]=64;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<500 && address!=='h310;n=n+1) begin
+                if(parity_error || unsupported || !cpu.present)
+                    $fatal(1,"inline CMPC5 at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==16 || cpu.nzvc!==(mismatch ? 0 : 4) ||
+               cpu.scratch[24]!=={31'b0,mismatch} || cpu.scratch[26]!=={31'b0,mismatch} ||
+               cpu.scratch[25]!==(mismatch ? 64 : 65) || cpu.scratch[27]!==(mismatch ? 13 : 14))
+                $fatal(1,"CMPC5 PC %h NZVC %h R0-3 %h %h %h %h",pc,cpu.nzvc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27]);
+        end
+    endtask
     initial begin
+        inline_compare(0); inline_compare(1);
+        $display("PASS CMPC5 inline second string, equal and mismatch");
         check(12,0,10,1,3,0,0,1);
         check(12,0,12,0,0,0,0,3);
         for(i=0;i<4;i=i+1) begin
