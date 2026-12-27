@@ -97,6 +97,12 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .iso_rd(rd[4]),.rd(rd[2:1]),.send(wr[2:1]));
 
     localparam [7:0] BASE=8'h30;
+    wire [4:0] tape_id;
+    wire [31:0] guest_lba;
+    wire guest_rd,guest_ack;
+    tape_label label_reader(.clk(clk),.mount(mount[0]),.size(size),.ack(ack[0]),
+        .wr(buff_wr),.addr(addr),.data(dout),.lba(lba[0]),.rd(rd[0]),
+        .guest_lba(guest_lba),.guest_rd(guest_rd),.guest_ack(guest_ack),.id(tape_id));
     wire micro_commit,active,tx,mounted,dispatching,parity_error,present,unsupported;
     // EK-KA750-TD-002 §2.1.1.3. Both secure positions inhibit INIT.
     wire [2:0] key=status[9:7];
@@ -183,9 +189,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .disk_mount(disk_mount),.disk_readonly(disk_readonly),.disk_size(disk_size),
         .disk_rd(disk_rd),.disk_send(disk_send),.disk_out(disk_byte),.disk_sector(disk_lba),
         .disk_ack(disk_ack),.disk_wr(buff_wr),.disk_addr(addr),.disk_data(dout),
-        .img_mounted(mount[0]),.img_size(size),.sd_ack(ack[0]),.sd_buff_wr(buff_wr),
-        .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(lba[0]),.sd_blk_cnt(count[0]),
-        .sd_rd(rd[0]),.tape_active(active),.tape_mounted(mounted),
+        .img_mounted(mount[0]),.img_size(size),.sd_ack(guest_ack),.sd_buff_wr(buff_wr),
+        .sd_buff_addr(addr),.sd_buff_dout(dout),.sd_lba(guest_lba),.sd_blk_cnt(count[0]),
+        .sd_rd(guest_rd),.tape_active(active),.tape_mounted(mounted),
         .pc(pc),.ir(ir),.address(micro_address),
         .micro_commit(micro_commit),.dispatching(dispatching),.unsupported(unsupported),.parity_error(parity_error),.present(present),
         .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(cpu_busy),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
@@ -194,9 +200,9 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     assign CLK_VIDEO=video;
     assign CE_PIXEL=1;
     reg [2:0] video_reset=7;
-    reg [12:0] source,meta,indicators;
+    reg [17:0] source,meta,indicators;
     always @(posedge clk)
-        source<={mounted,active,dispatching,cpu_reset,!present || parity_error || unsupported,status[9:4],status[2:1]};
+        source<={tape_id,mounted,active,dispatching,cpu_reset,!present || parity_error || unsupported,status[9:4],status[2:1]};
     always @(posedge video or negedge locked)
         if(!locked) video_reset<=7;
         else video_reset<={video_reset[1:0],RESET};
@@ -206,7 +212,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     end
     paper_console #(.BIT_CLOCKS(VIDEO_BIT_CLOCKS)) terminal(
         .clk(video),.reset(|video_reset),.tx(tx),.wide(indicators[4]),
-        .mounted(indicators[12]),.active(indicators[11]),.running(indicators[10]),
+        .tape_id(indicators[17:13]),.mounted(indicators[12]),.active(indicators[11]),.running(indicators[10]),
         .cpu_reset(indicators[9]),.fault(indicators[8]),.device(indicators[1:0]),
         .action(indicators[3:2]),.key(indicators[7:5]),
         .rgb({VGA_R,VGA_G,VGA_B}),.hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE));

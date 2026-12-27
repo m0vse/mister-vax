@@ -5,7 +5,7 @@ module paper_tb;
     wire [23:0] rgb;
     wire de,hs,vs;
     paper_console dut(.clk(clk),.reset(reset),.tx(tx),.wide(wide),
-        .mounted(1'b1),.active(1'b0),.running(1'b0),.fault(1'b0),
+        .tape_id(5'd1),.mounted(1'b1),.active(1'b0),.running(1'b0),.fault(1'b0),
         .cpu_reset(1'b0),.action(2'b0),.key(3'b0),.device(2'b0),
         .rgb(rgb),.de(de),.hs(hs),.vs(vs));
     task tick;

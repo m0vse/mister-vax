@@ -4,6 +4,7 @@ module front_panel(
     input wire clk, reset, mounted, active, running, fault, cpu_reset,
     input wire [1:0] device,action,
     input wire [2:0] key,
+    input wire [4:0] tape_id,
     input wire [9:0] x,
     input wire [8:0] y,
     output reg [23:0] color
@@ -11,8 +12,14 @@ module front_panel(
     reg [3:0] face[0:40959];
     initial $readmemh("panel.hex",face);
     wire [15:0] line={1'b0,y[5:0],9'b0}+{3'b0,y[5:0],7'b0};
-    reg [3:0] pixel;
+    reg [65:0] labels[0:167];
+    initial $readmemh("labels.hex",labels);
+    reg [65:0] ink;
+    reg label_row;
+    wire [2:0] row_index=y[2:0]-3'd3;
     reg [9:0] col;
+    wire [6:0] bit_index=7'd110-col[6:0]; // (238-x) modulo 128
+    reg [3:0] pixel;
     // Hide unused pointer strokes inside each knob, keeping legends legible.
     reg knob_row;
     wire pointer=knob_row && ((col>=468 && col<=476) || (col>=525 && col<=535) ||
@@ -30,6 +37,8 @@ module front_panel(
         else if(|reset_hold) reset_hold<=reset_hold-1'b1;
         pixel<=face[y<64 && x<640 ? line+{6'b0,x} : 16'd0];
         col<=x;
+        ink<=labels[{tape_id,row_index}];
+        label_row<=y>=27 && y<34;
         knob_row<=y>=23 && y<=44;
         case(pixel)
             1: color<=24'h1c1e1b;
@@ -37,7 +46,9 @@ module front_panel(
             3: color<=24'h646858;
             4: color<=24'h919482;
             5: color<=24'hdadac6;
-            8: color<=mounted ? 24'hd5cea2 : 24'h10110f;
+            8: color<=!mounted ? 24'h10110f :
+                      label_row && col>=173 && col<239 && ink[bit_index] ?
+                      24'h28251b : 24'hd5cea2;
             9: color<=mounted ? 24'h28251b : 24'h10110f;
             6: color<=key==4 ? 24'hfffde1 : pointer ? 24'h30332f : 24'haaad99;
             10: color<=key!=2 && |tape_hold ? 24'hff3526 : 24'h481d19;

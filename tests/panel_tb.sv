@@ -1,6 +1,7 @@
 // Check visible pixels after the synchronous artwork and palette reads.
 module panel_tb;
     reg clk=0, reset=1, mounted=0, active=0, running=0, fault=0;
+    reg [4:0] tape_id=1;
     reg cpu_reset=0;
     reg [2:0] key=0;
     reg [1:0] action=0;
@@ -28,6 +29,9 @@ module panel_tb;
         sample(397,33,24'h481d19);
         mounted=1; active=1; running=1; fault=1;
         sample(160,25,24'hd5cea2);
+        sample(173,27,24'h28251b);
+        tape_id=0;
+        sample(173,27,24'hd5cea2);
         active=0; running=0;
         sample(141,31,24'hff3526);
         sample(364,33,24'h35d884);

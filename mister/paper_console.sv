@@ -2,6 +2,7 @@
 // changing pitch never clears the prompt or interrupts serial input.
 module paper_console #(parameter BIT_CLOCKS=522) (
     input wire clk,reset,tx,wide,
+    input wire [4:0] tape_id,
     input wire mounted,active,running,fault,cpu_reset,
     input wire [2:0] key,
     input wire [1:0] device,action,
@@ -120,7 +121,7 @@ module paper_console #(parameter BIT_CLOCKS=522) (
     reg [1:0] holes,perfs;
     wire [23:0] panel_rgb;
     front_panel panel(.clk(clk),.reset(reset),.x(panel_x),.y(panel_y),.color(panel_rgb),
-        .mounted(mounted),.active(active),.running(running),.fault(fault),.cpu_reset(cpu_reset),
+        .tape_id(tape_id),.mounted(mounted),.active(active),.running(running),.fault(fault),.cpu_reset(cpu_reset),
         .device(device),.action(action),.key(key));
     wire ink=inside_text[1] && ((xdelay>=1 && xdelay<=5 && dots[5-xdelay]) || cursor[1]);
     wire [4:0] scan=top+text_row;

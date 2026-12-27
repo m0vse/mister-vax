@@ -302,6 +302,8 @@ mister-test: build/synthetic.rows dual-disk-test
 	python3 tools/split_store.py build/board-test/store.hex
 	python3 mister/font.py build/board-test/glyph.hex
 	python3 mister/panel.py build/board-test/panel.hex
+	iverilog -g2012 -s tape_label_tb -o build/board-test/label mister/tape_label.sv tests/tape_label_tb.sv
+	vvp build/board-test/label
 	iverilog -g2012 -s fault_report_tb -o build/board-test/report tests/fault_report_tb.sv rtl/ka750/ka750_console.v rtl/ka750/ka750_receiver.v mister/fault_report.sv
 	cd build/board-test && vvp report
 	iverilog -g2012 -s keyboard_tb -o build/board-test/keyboard mister/keyboard.sv tests/keyboard_tb.sv

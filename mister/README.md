@@ -66,8 +66,10 @@ a stale memory map.
 RUN shows
 instruction dispatch. ERROR shows missing control store, parity or
 unsupported execution. The red TU58 lamp follows transport activity.
-The slot shows a generic TU58 label because the image interface supplies
-mount state and size without a filename.
+The cartridge face shows the DEC part number or console name for known
+images and `USER TAPE` otherwise. MiSTer supplies no filename, so the panel
+checks the CRC32 of directory sector 6 on insertion and sector 273 only
+to distinguish CON01 from CON04. These reads do not move the guest tape.
 
 ### Local RDM console
 

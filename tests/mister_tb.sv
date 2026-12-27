@@ -98,10 +98,11 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
         end else if($ftell(disk)!=($test$plusargs("dbboot") ? 174423040 : 159334400))
             $fatal(1,"expected raw RP06 for DB or RD54 for DU");
     end
+    reg label_pending=0,label_transfer=0;
     wire mba_test=$test$plusargs("mba");
-    assign sd_ack={(iso && disk_active) || (cdkit && kit_active),(mba_test && sending) || (dbboot && disk_active),
+    assign sd_ack={(iso && disk_active) || (cdkit && kit_active),(mba_test && sending && !label_transfer) || (dbboot && disk_active),
                    !cdkit && kit_active, !iso && !dbboot && disk_active && !kit_active,
-                   !mba_test && sending && !disk_active};
+                   (!mba_test || label_transfer) && sending && !disk_active};
     assign sd_buff_wr=sending && !receiving;
     // MOVL #9,R5 followed by HALT at the beginning of DBA0 sector 0.
     assign sd_buff_dout=mba_test ? (offset==0 ? 8'hd0 : offset==1 ? 8'h09 :
@@ -116,7 +117,20 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
                   sectors<100 ? 6+sectors-96 : 215+sectors-100) :
         sectors<97 ? 6+sectors-93 :
         sectors==97 ? 272 : sectors<102 ? 6+sectors-98 : 215+sectors-102;
-    always @(posedge clk_sys) if(mba_test) begin
+    // The UI reads the directory on insertion, independently of guest DD requests.
+    always @(posedge clk_sys)
+        if(img_mounted[0]) label_pending<=img_size==262144;
+        else if(label_pending && !sending && sd_rd[0]) label_pending<=0;
+    always @(posedge clk_sys) if(label_pending && !sending && sd_rd[0]) begin
+        if(sd_lba[0]!=6 || sd_blk_cnt[0]!=0) $fatal(1,"label directory");
+        block_no<=6;
+        sending<=1;
+        label_transfer<=1;
+        offset<=0;
+    end else if(label_transfer) begin
+        offset<=offset+1'b1;
+        if(&offset) begin sending<=0;label_transfer<=0;end
+    end else if(mba_test) begin
         if(|sd_wr || |sd_rd[2:0]) $fatal(1,"wrong DMA device");
         if(sending) begin
             offset<=offset+1'b1;

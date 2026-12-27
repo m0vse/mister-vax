@@ -43,7 +43,18 @@ text(75, 25, "VAX 11/750", 5, 2)
 rect(148, 18, 115, 27, 2)
 rect(151, 20, 110, 22, 0)
 rect(156, 24, 100, 14, 8)
-text(180, 27, "TU58 DATA", 9)
+# IDs correspond to tape_label.sv. Centre up to 11 characters in the slot.
+labels = ['USER TAPE', 'BE-S029O-DE', 'BE-S030M-DE', 'BE-S198Q-DE', 'BE-S199T-DE', 'BE-S200I-DE',
+          'BE-S201N-DE', 'BE-S202Q-DE', 'BE-S402S-DE', 'BE-S405G-DE', 'BE-T142G-DE', 'BE-T204N-DE',
+          'BE-T285D-DE', 'BE-T300F-DE', 'BE-T536C-DE', 'BE-T538D-DE',
+          'CON01', 'CON02', 'CON03', 'CON04', 'CON05']
+with out.with_name("labels.hex").open("w") as f:
+    for label in labels:
+        for row in range(8):
+            bits = 0
+            for i, ch in enumerate(label):
+                bits |= (glyph[8*ord(ch)+row] & 31) << (61-3*(11-len(label))-6*i)
+            print(f"{bits:017x}", file=f)
 text(156, 49, "TU58", 4)
 disk(141, 31, 4, 0)
 disk(141, 31, 2, 10)

@@ -7,7 +7,7 @@ module panel_preview;
     reg mounted=1;
     wire [1:0] selector=setting==4 ? 3 : setting[1:0];
     paper_console term(.clk(clk),.reset(reset),.wide(wide),.tx(1'b1),
-        .mounted(mounted),.active(mounted),.running(wide),.fault(1'b0),.cpu_reset(setting==2),
+        .tape_id(5'd1),.mounted(mounted),.active(mounted),.running(wide),.fault(1'b0),.cpu_reset(setting==2),
         .action(selector),.key(setting),
         .device(selector),.rgb(rgb),.de(de),.hs(),.vs());
     task tick;
