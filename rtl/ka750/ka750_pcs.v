@@ -19,7 +19,7 @@ module ka750_pcs(
 `ifdef KA750_PCS_INIT
     // DEC PCSLOD may still reprogram all five banks after power-up.
     initial begin
-        $readmemh("pcs_flags.hex", flags);
+        $readmemb("pcs_flags.hex", flags);
         $readmemh("pcs0.hex", slice0);
         $readmemh("pcs1.hex", slice1);
         $readmemh("pcs2.hex", slice2);

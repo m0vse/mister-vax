@@ -2714,20 +2714,21 @@ module arithmetic_tb;
             cpu.scratch[40+number]=0;
         end
     endtask
-    task console_status;
+    task console_status(input [31:0] value);
         integer n;
         begin
             reset=1; tick(); reset=0;
-            // Mask delivery, enable both sources and read back their CSRs.
+            // Mask delivery, write both sources and read back their CSRs.
             ram[0]='h44440000; ram[1]='hda1214da; ram[2]='h52da2052;
             ram[3]='h5320db22; ram[4]='h005422db; ram[5]=0;
-            cpu.scratch[26]='h40; cpu.scratch[27]='1; cpu.scratch[28]='1;
+            cpu.scratch[26]=value; cpu.scratch[27]='1; cpu.scratch[28]='1;
             enter('h81e); tick(); enter('h817);
             for(n=0;n<250 && address!=='h310;n=n+1) begin
                 if(unsupported || parity_error || !cpu.present) $fatal(1,"console status at %h",address);
                 tick();
             end
-            if(address!=='h310 || cpu.scratch[27]!=='h40 || cpu.scratch[28]!=='hc0 || !cpu.console_irq)
+            if(address!=='h310 || cpu.scratch[27]!==(value & 'h40) ||
+               cpu.scratch[28]!==('h80 | (value & 'h40)) || cpu.console_irq!==value[6])
                 $fatal(1,"RXCS %h TXCS %h",cpu.scratch[27],cpu.scratch[28]);
         end
     endtask
@@ -3222,7 +3223,9 @@ module arithmetic_tb;
         software_service();
         console_service(0);
         console_service(1);
-        console_status();
+        console_status('h40);
+        console_status('h10000); // S199T MTPR at PC 21AEF
+        console_status('h10040);
         for(i=0;i<2;i=i+1) begin
             auto_bit_branch('h73,i[0]);
             auto_bit_branch('h83,i[0]);

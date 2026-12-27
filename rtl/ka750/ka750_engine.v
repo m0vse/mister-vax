@@ -388,7 +388,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                           mtpr && (mdr==27 || mdr<=4 || (mdr==19 && q[2:0]<=4) || page_write || (mdr==32'h38 && q[31:1]==0) || mdr == 32'h39 || mdr == 32'h3a || mdr == 32'h3f || (mdr == 32'h11 && !(|q[31:30]) && !(|q[8:0])) ||
                                    mdr == 32'h12 || mdr == 32'h14 || (mdr == 32'h15 && q[31:16]==0 && !q[0]) ||
                                    mdr == 32'h18 || mdr == 32'h19 || mdr == 32'h25 || mdr == 32'h26 || mdr == 32'h37 ||
-                                   ((mdr == 32'h20 || mdr == 32'h22) && (q==0 || q==64)) ||
+                                   // MPRCHM.MIC MP.MTPR.CONSOLE (line 35445) rotates
+                                   // the full source into CONREGS. RXCS and TXCS
+                                   // sample IE at bit 22, originally source bit 6.
+                                   mdr == 32'h20 || mdr == 32'h22 ||
                                    // MPRCHM.MIC pp.869-870. ID 0F functions 0,1,3
                                    // have no effect. 4 clears cold start. 2 enters BO.BOOT.
                                    (mdr == 32'h23 && (q[31:8]==0 ||

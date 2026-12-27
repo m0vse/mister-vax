@@ -1865,7 +1865,8 @@ register selection and output paths on pp.855–856, 858–861,
 to TXDB (data and ID 0F functions 0 through 4), CSTS, CSTD,
 IPL, PCBB, SIRR, SISR and SCBB are enabled. SCBB writes
 clear the low nine bits (pp.860, 864). RXCS and TXCS
-accept 00 and 40 hex to disable or enable interrupts. MFPR reads
+sample bit 6 for interrupt enable. The diagnostic supervisor writes
+00010000 hex to TXCS, leaving interrupts disabled (MPRCHM.MIC line 35445). MFPR reads
 back the enable and ready bits. Other IPR writes, console
 functions and privilege faults stop as unsupported pending trap handling.
 
