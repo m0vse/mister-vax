@@ -7,20 +7,22 @@
 - [x] **CPU stress test.** Both DEC C builds of [CPUTEST](tests/CPUTEST/CPUTEST.C) passed all ten rounds on the MiSTer with `/NOOPTIMIZE` and `/OPTIMIZE`. The [build procedure](tests/CPUTEST/BUILD.COM) runs both variants.
 - [ ] **Translation-buffer retries.** Check for repeated MOVAL and MOVL stalls under varying memory timing after `01c91c4`.
 - [x] **4× retest.** VUPS and both CPUTEST builds (`/OPTIMIZE` and `/NOOPTIMIZE`) completed successfully at 4× on the MiSTer after the translation-buffer change. On `b7aac94` with FP750 both disabled and enabled, the 1×, 2×, 3×, 4× and Max runs measured 0.6, 1.2, 1.8, 2.6 and 3.4 VUPS. Both earlier 4× runs stalled. With FP750 disabled, the CPU recovered after a stall at PC 8044828E. With it enabled, switching to Max restored progress.
-- [x] **Tape 1 in simulation.** The original monitor completed `DI TE:1 2B` on the current KA750 in one run.
-- [x] **Tape 1 on MiSTer through 2B.** On `1372b36` with BE-S029O-DE and FP750 enabled, Ctrl-D from Halt, `TE/C` and plain `DI` completed 01–2B without interruption. The first stop was 2C subtest 02, error 012E (DC615). Simulation reproduced this.
-- [ ] **DPM group survey.** On the same hardware session the subsequent ranges below stopped at the indicated tests. Later tests in each range remain unverified. Check ALUS0 retention and divide sequencing (31 subtest 02 in simulation), backup stack wrap, shift controls and DC610 equations. Simulation also stopped at 91 when starting at 90. Investigate B4 reporting revision 00.
+- [x] **Tape 1 through 2D.** Original firmware simulation passed 01–2D. On MiSTer build `503bf70` with BE-S029O-DE, Max, 14 MB and FP750 enabled, Ctrl-D from Halt, `TE/C` and plain `DI` passed 01–2D. Test 2E stopped in subtest 02 with data 2, 3, 0B. The previous image stopped at 2C.
+- [ ] **DPM group survey.** Each range below started separately on that board. Entries after a stop in the same range remain unverified. The monitor detected the FPA and Boot C but reported microcode revision 00. Check the revision readback.
 
   | Range | First stop | Error | Reported logic |
   | --- | --- | --- | --- |
-  | 2D–35 | 2D | 00B2 | ALK |
-  | 36–50 | 36 | 0062 | SRK |
-  | 51–68 | 5F | 005D | SRM, SRK |
+  | Plain DI | 2E | 0175 | ALK |
+  | 2F–35 | 31 | 0229 | ALK |
+  | 32–50 | Passed | — | — |
+  | 51–68 | 66 | 0045 | SAC |
+  | 67–70 | 68 | 0132 | CCS |
   | 69–70 | 6B | 00B3 | ADD, PRK, MIC |
-  | 71–8E | 73 | 0035 | SAC, MSQ |
+  | 71–7A | 77 | 007E | 1803 vs 1802 |
+  | 78–8E | 7A | 0069 | INT, UTR, UBI, MIC |
   | 8F–98 | 8F | 0078 | CCC |
   | 99–AA | 9A | 0068 | CCC |
-  | AB–CE | B6 | 005D | PHB |
+  | AB–CE | B7 | 0053 | PHB |
   | CF–DD | D0 | 005F | IRD, PHB |
   | DE–E8 | DF | 0068 | SAC, DPM, FPA |
 
