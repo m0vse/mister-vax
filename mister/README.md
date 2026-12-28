@@ -1070,7 +1070,8 @@ ping still require a separate hardware test.
 
 Shut VMS down and disconnect any serial client before reloading the FPGA.
 Run `sh /media/fat/Scripts/ka750-diag.sh 6` for the diagnostic supervisor
-or use `7` for EVKAA. Both load the current VAX750 with no disks. Press
+or use `5` for ECKAL (cache and translation buffer) or `7` for EVKAA.
+All three load the current VAX750 with no disks. Press
 Return if needed, then enter `B DDA0` at `>>>`. Tape 6 should reach `DS>`.
 On tape 7 press Return when prompted and check the pass counter.
 

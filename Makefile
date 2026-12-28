@@ -370,6 +370,9 @@ rdm-test:
 	        tests/$$top.sv rtl/ka750/*.v mister/*.sv \
 	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v; \
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
+	    if [ "$$top" = mister_tb ]; then \
+	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +dd +named=0); \
+	    fi; \
 	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAA_TAPE)" ]; then \
 	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa $(if $(filter 8,$(RDM_RAM_MB)),+ram8) $(if $(filter 1,$(FULL_DI)),+full_di) $(if $(filter 1,$(DPM_SURVEY)),+dpm_survey) "+tape=$$tape"); \
 	    fi; \

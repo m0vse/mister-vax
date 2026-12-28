@@ -1,6 +1,7 @@
 """Exercise the PROM import with synthetic data only."""
 from io import StringIO
-from tools.cmt098 import read_prom
+from contextlib import redirect_stdout
+from tools.cmt098 import read_prom, recover
 
 words = [1 << 79] * 6144
 words[0x17fd] = 1 << 78
@@ -34,3 +35,21 @@ for bad, address, message in [
     damaged[address] = bad
     reject(damaged, message)
 print("PASS complete PROM length, encoding, both parity groups and forced fault")
+
+# The listing takes priority, including at address zero. The fill source
+# must still pass both parity checks, even at an overridden location.
+listing = ["1 U 0000,0000,0000,0000,0000,0000,1"]
+out = StringIO()
+with redirect_stdout(out):
+    recover(listing, False, fill=StringIO("\n".join(image)))
+lines = out.getvalue().splitlines()
+assert len(lines) == 6144
+assert lines[0] == "@0000 00000000000000000001"
+assert lines[1:] == [f"@{i:04X} {words[i]:020X}" for i in range(1,6144)]
+try:
+    recover(listing, False, fill=StringIO("\n".join(["0"*20]+image[1:])))
+except ValueError as exc:
+    assert "parity at 0000" in str(exc)
+else:
+    raise AssertionError("ignored corrupt fill word")
+print("PASS listing precedence and validation of the full fill PROM")

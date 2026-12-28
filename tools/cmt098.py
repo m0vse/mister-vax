@@ -264,7 +264,7 @@ def complete_entries(rows):
             rows.setdefault(address, [(page, word)])
 
 
-def recover(lines, survey, board=False):
+def recover(lines, survey, board=False, fill=None):
     rows = defaultdict(list)
     for number, line in enumerate(lines, 1):
         if not line.strip() or line.startswith('#'):
@@ -299,6 +299,12 @@ def recover(lines, survey, board=False):
         check_queue_recovery(rows)
         check_float_index(rows)
         check_float_moves(rows)
+    if fill is not None:
+        # Validate the entire source, including locations replaced by the listing.
+        for address, word in enumerate(read_prom(fill)):
+            rows.setdefault(address, [(None, word)])
+        for address, entries in rows.items():
+            validate_parity(address, entries[0][1], address == 0x17fd)
     for address, entries in sorted(rows.items()):
         print(f"@{address:04X} {entries[0][1]:020X}")
 
@@ -307,18 +313,22 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("listing", type=argparse.FileType("r"))
     parser.add_argument("--prom", action="store_true", help="read a complete sequential 80-bit PROM dump")
+    parser.add_argument("--fill-prom", type=argparse.FileType("r"),
+                        help="fill missing listing addresses from a complete parity-checked PROM")
     parser.add_argument("--survey", action="store_true",
                         help="report OCR candidates only, never generate a ROM")
     parser.add_argument("--board", action="store_true",
                         help="check transcription against known DECIMAL.MIC and CONSOL.MIC fields")
     args = parser.parse_args()
     try:
+        if args.fill_prom and (args.prom or args.survey):
+            parser.error("--fill-prom requires listing input without --survey")
         if args.prom:
             if args.survey or args.board:
                 parser.error("--prom cannot be combined with listing options")
             for address, raw in enumerate(read_prom(args.listing)):
                 print(f"@{address:04X} {raw:020X}")
         else:
-            recover(args.listing, args.survey, args.board)
+            recover(args.listing, args.survey, args.board, args.fill_prom)
     except ValueError as error:
         parser.error(str(error))
