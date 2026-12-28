@@ -12,7 +12,7 @@ without a UNIBUS disk.
   FFF460, FFF462 and FFF464 (UNIBUS octal 772140–772144).
   MP01024, September 1980, scans 137–141, sheets UET01–05 show the
   data latches, register selects, NPR logic and BR4–7 requests.
-  [M9313 RTL](../rtl/ka750/ka750_m9313.v) drives the existing UI750
+  [M9313 RTL](../devices/m9313/ka750_m9313.v) drives the existing UI750
   map and DMA port. The UNIBUS boot PROM and electrical parity injection
   are outside the scope of this exerciser model.
 - **Test 13.** ECKAL.MAR lines 3189–3217 and 3253–3280 check five

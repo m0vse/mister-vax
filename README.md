@@ -1,4 +1,21 @@
-# VAX-11/750 for MiSTer
+# VAX for MiSTer
+
+The **VAX-11/750** is the working FPGA target. The **[VAXstation 3100 Model 30](docs/cvax.md)** is in development. Its CVAX microcode assembles under VMS. It has no FPGA image yet.
+
+## Machine profiles
+
+Each file in [profiles](profiles) selects a CPU family, board and implemented devices. The KA750 remains the default for the existing Make targets. Run `python3 tools/machine.py ka750` to see the exact Verilog source list shared by whole-machine simulation, synthesis and board staging.
+
+| Folder | Contents |
+| --- | --- |
+| [cpus](cpus) | COMET processor RTL and CVAX assembly tools |
+| [devices](devices) | One directory per device or adapter, including the TU58, 8251 and DEUNA |
+| [models](models) | Board integration and machine-specific reference configurations |
+| [mister](mister) | MiSTer platform integration for the 750 |
+
+Each selected folder contributes its top-level `.v` files. Keep testbenches outside those source folders and use unique filenames because Quartus stages the selected sources in one directory. Device selection controls compilation. The board owns instantiation, addresses, interrupts and DMA wiring. The KA750 interfaces retain their existing names and timing.
+
+## VAX-11/750
 
 This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logic on the MiSTer DE10-Nano. The KA750 processor executes microinstructions reconstructed from DEC listings. You can operate the machine from its front panel, type commands at the `>>>` console, load a TU58 cartridge and boot VAX/VMS from a virtual disk.
 

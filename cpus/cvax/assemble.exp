@@ -1,0 +1,39 @@
+# The guest is a disposable VMS 4.7 build disk on an emulated RD54.
+set timeout 180
+spawn [lindex $argv 0] sim.ini
+proc reply {pattern input} {
+    expect {
+        -exact $pattern {
+            after 100
+            send -- $input
+            if {$input ne "\032" && $input ne "\005"} {send -- "\r"}
+        }
+        timeout {puts "Timed out waiting for $pattern"; exit 1}
+        eof {exit 1}
+    }
+}
+reply "SYSBOOT>" "SET/STARTUP OPA0:"
+reply "SYSBOOT>" "SET WRITESYSPARAMS 0"
+reply "SYSBOOT>" "CONTINUE"
+proc cmd {input} {reply {$ } $input}
+cmd "set noon"
+cmd {create/directory [cvax]}
+cmd {set default [cvax]}
+cmd "mcr sysgen"
+reply "SYSGEN>" "autoconfigure all"
+reply "SYSGEN>" "exit"
+cmd "mcr install"
+reply "INSTALL>" {SYS$SHARE:MOUNTSHR.EXE/OPEN/SHARED/PROTECT}
+reply "INSTALL>" "\032"
+cmd "mount/foreign/block=512/record=512 mta0:"
+cmd "copy mta0: micro2.exe"
+cmd "mount/foreign/block=128/record=128 mta1:"
+cmd "copy mta1: cvax.mic"
+cmd "dir/size"
+cmd {m2 :== $dua0:[cvax]micro2.exe}
+cmd "m2 cvax/list=cvax2/uld=cvax2"
+cmd {show symbol $status}
+cmd "dir/size"
+reply {$ } "\005"
+reply "sim>" "exit"
+expect eof

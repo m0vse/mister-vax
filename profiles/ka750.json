@@ -1,0 +1,10 @@
+{
+  "name": "ka750",
+  "description": "VAX-11/750",
+  "cpu": "comet",
+  "stage": "rtl",
+  "devices": [
+    "deuna", "fp750", "i8251", "m9313", "ms750", "mscp",
+    "rdm", "rh750", "tu58", "ubi"
+  ]
+}

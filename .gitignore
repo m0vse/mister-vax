@@ -1,1 +1,4 @@
 /build/
+
+/downloads/
+__pycache__/

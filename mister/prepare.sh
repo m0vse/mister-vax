@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run from the ka750-dec root. Keep firmware and generated projects private.
+# Run from the repository root. Keep firmware and generated projects private.
 set -eu
 if [ "$#" != 3 ]; then
     echo "usage: sh mister/prepare.sh TEMPLATE CMT098.rows DD.bin" >&2
@@ -12,7 +12,11 @@ git -C "$1" archive "$rev" sys rtl/pll rtl/pll.qip rtl/pll.v Template.qsf Templa
 tar xf "$out/template.tar" -C "$out"
 mv "$out/Template.qsf" "$out/VAX750.qsf"
 echo 'PROJECT_REVISION = "VAX750"' >"$out/VAX750.qpf"
-cp -R rtl/ka750 "$out/rtl/"
+mkdir -p "$out/rtl/ka750"
+python3 -B tools/machine.py ka750 > "$out/ka750.sources"
+while IFS= read -r source; do
+    cp "$source" "$out/rtl/ka750/"
+done < "$out/ka750.sources"
 if [ -n "${KA750_RDM_DIR:-}" ]; then
     python3 -I mister/rdm_inputs.py "$KA750_RDM_DIR" "$out"
 fi

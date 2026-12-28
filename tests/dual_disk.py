@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([
         "verilator", "--binary", "--timing", "-j", "4", "--top-module",
         "dual_disk_tb", "--Mdir", tmp, "-Wno-PINMISSING", "-Wno-WIDTH",
-        "tests/mister_tb.sv", "tests/dual_disk_tb.sv", "rtl/ka750/ka750_disk.v",
+        "tests/mister_tb.sv", "tests/dual_disk_tb.sv", "models/ka750/ka750_disk.v",
     ], check=True)
     args = [Path(tmp) / "Vdual_disk_tb"]
     images = {}
