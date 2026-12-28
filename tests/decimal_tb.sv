@@ -940,6 +940,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 cpu.scratch[27]=200; cpu.scratch[24]=192;
                 ram[50]='hffff; ram[48]='hffff;
             end
+            if(insn=='h7002 || insn=='h7642) begin
+                cpu.scratch[24]=insn=='h7002 ? 2 : 0;
+                cpu.scratch[25]=insn=='h7002 ? 0 : 1;
+                cpu.scratch[26]=insn=='h7002 ? 3 : 15;
+            end
             if(insn=='h7602) begin
                 cpu.scratch[24]={16'b0,shift_value[31:16]};
                 cpu.scratch[25]={16'b0,shift_value[15:0]};
@@ -986,6 +991,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h7002 && (cpu.scratch[24]!==0 || cpu.scratch[25]!==6 || cpu.nzvc!==0))
+                $fatal(1,"CM MUL 2*3 %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
+            if(insn=='h7642 && (cpu.scratch[24]!==0 || cpu.scratch[25]!=='h8000 || cpu.nzvc!==10))
+                $fatal(1,"CM ASHC odd R1 %h NZVC %h",cpu.scratch[25],cpu.nzvc);
             if(insn=='h7602 && (cpu.scratch[24]!=={16'b0,shift_result[31:16]} ||
                cpu.scratch[25]!=={16'b0,shift_result[15:0]} || cpu.scratch[26]!=={16'b0,shift_count} ||
                cpu.nzvc!==shift_flags))
@@ -1172,6 +1181,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0a45,'he); // COM R5
             compatibility_op('h22c8,'he); // CMP (R3),(R0)
             compatibility_op('ha2c8,'he); // CMPB (R3),(R0)
+            compatibility_op('h7002,'he); // MUL R2,R0
+            compatibility_op('h7642,'he); // ASHC R2,R1 aliases both halves
             // ASHC R2,R0. Check both halves across the word boundary.
             compatibility_op('h7602,'he,'hffff,'h80010001,'hc0008000,9);
             compatibility_op('h7602,'he,1,'h00018000,'h00030000,0);

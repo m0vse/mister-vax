@@ -2004,6 +2004,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             // CMODE.MIC 41381. ASH starts with C clear, then the
             // microcode sets C only if the last bit shifted out was one.
             8'h64,8'h74,8'h66,8'h76: cm_flags[0]=0;
+            // CM.MUL forms N:Z from the high half then folds in
+            // low-half zero. The microcode merges C via FLAG1.
+            8'h60,8'h70: cm_flags=word[32] ?
+                {nzvc[3],nzvc[2] && math_z,2'b00} : {result_sign,math_z,2'b00};
             8'h61,8'h71: ; // XOR preserves C (VARM scan 327)
             8'ha5,8'hb4,8'hb5: ; // MFPI/MFPD, MTPI/MTPD and SXT
             8'hf1,8'hf3,8'hf5,8'hf7: cm_flags[0]=0; // SWAB, all destination modes
