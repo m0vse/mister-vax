@@ -1,7 +1,7 @@
 {
   "name": "ka750",
   "description": "VAX-11/750",
-  "cpu": "comet",
+  "cpu": "ka750",
   "stage": "rtl",
   "devices": [
     "deuna", "fp750", "i8251", "m9313", "ms750", "mscp",

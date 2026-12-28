@@ -152,7 +152,7 @@ test: control_banks init transport fp-test
 	vvp build/tx_hold
 	iverilog -g2012 -s opcode_tb -o build/opcode $(KA750_RTL) tests/opcode_tb.sv
 	vvp build/opcode +coverage
-	iverilog -g2012 -s bcd_tb -o build/bcd cpus/comet/ka750_bcd.v tests/bcd_tb.sv
+	iverilog -g2012 -s bcd_tb -o build/bcd cpus/ka750/ka750_bcd.v tests/bcd_tb.sv
 	vvp build/bcd
 	iverilog -g2012 -s rh750_tb -o build/rh750 devices/rh750/ka750_rh750.v models/ka750/ka750_disk.v tests/rh750_tb.sv
 	vvp build/rh750
@@ -184,11 +184,11 @@ endif
 	vvp build/ms750_ecc
 	iverilog -g2012 -s ms750_array_tb -o build/ms750_array $(KA750_RTL) tests/ms750_array_tb.sv
 	vvp build/ms750_array
-	iverilog -g2012 -s pcs_tb -o build/pcs cpus/comet/ka750_pcs.v cpus/comet/ka750_control.v tests/pcs_tb.sv
+	iverilog -g2012 -s pcs_tb -o build/pcs cpus/ka750/ka750_pcs.v cpus/ka750/ka750_control.v tests/pcs_tb.sv
 	vvp build/pcs
-	iverilog -g2012 -s cc_mux_tb -o build/cc_mux cpus/comet/ka750_cc_mux.v tests/cc_mux_tb.sv
+	iverilog -g2012 -s cc_mux_tb -o build/cc_mux cpus/ka750/ka750_cc_mux.v tests/cc_mux_tb.sv
 	vvp build/cc_mux
-	iverilog -g2012 -s rbs_tb -o build/rbs cpus/comet/ka750_rbs.v tests/rbs_tb.sv
+	iverilog -g2012 -s rbs_tb -o build/rbs cpus/ka750/ka750_rbs.v tests/rbs_tb.sv
 	vvp build/rbs
 	iverilog -g2012 -s maintenance_tb -o build/maintenance models/ka750/ka750_maintenance.v tests/maintenance_tb.sv
 	vvp build/maintenance
@@ -209,23 +209,23 @@ endif
 	vvp build/flags
 	iverilog -g2012 -s tu58_tb -o build/tu58 devices/tu58/ka750_tu58.v tests/tu58_tb.sv
 	vvp build/tu58
-	iverilog -g2012 -s branch_tb -o build/branch cpus/comet/ka750_branch.v tests/branch_tb.sv
+	iverilog -g2012 -s branch_tb -o build/branch cpus/ka750/ka750_branch.v tests/branch_tb.sv
 	vvp build/branch
 	python3 -B -m unittest discover -s tests
 	mkdir -p build
-	iverilog -g2012 -s traps_tb -o build/traps cpus/comet/ka750_traps.v tests/traps_tb.sv
+	iverilog -g2012 -s traps_tb -o build/traps cpus/ka750/ka750_traps.v tests/traps_tb.sv
 	vvp build/traps
-	iverilog -g2012 -s status_tb -o build/status cpus/comet/ka750_status.v tests/status_tb.sv
+	iverilog -g2012 -s status_tb -o build/status cpus/ka750/ka750_status.v tests/status_tb.sv
 	vvp build/status
 	iverilog -g2012 -s tb_store_tb -o build/store $(KA750_RTL) tests/tb_store_tb.sv
 	vvp build/store
-	iverilog -g2012 -s cache_tb -o build/cache cpus/comet/ka750_cache.v tests/cache_tb.sv
+	iverilog -g2012 -s cache_tb -o build/cache cpus/ka750/ka750_cache.v tests/cache_tb.sv
 	vvp build/cache
 	iverilog -g2012 -s cached_port_tb -o build/cached_port $(KA750_RTL) tests/cached_port_tb.sv
 	vvp build/cached_port
 	iverilog -g2012 -s m9313_tb -o build/m9313 devices/m9313/ka750_m9313.v tests/m9313_tb.sv
 	vvp build/m9313
-	iverilog -g2012 -s xb_tb -o build/xb cpus/comet/ka750_xb.v tests/xb_tb.sv
+	iverilog -g2012 -s xb_tb -o build/xb cpus/ka750/ka750_xb.v tests/xb_tb.sv
 	vvp build/xb
 	iverilog -g2012 -s operand_tb -o build/operand $(KA750_RTL) tests/operand_tb.sv
 	vvp build/operand
@@ -235,7 +235,7 @@ endif
 	vvp build/ddram_cached
 	iverilog -g2012 -s memory_port_tb -o build/memory models/ka750/ka750_memory_port.v tests/memory_port_tb.sv
 	vvp build/memory
-	iverilog -g2012 -DKA750_RDM -s control_tb -o build/control cpus/comet/ka750_control.v tests/control_tb.sv
+	iverilog -g2012 -DKA750_RDM -s control_tb -o build/control cpus/ka750/ka750_control.v tests/control_tb.sv
 	vvp build/control
 
 .PHONY: fp-test
@@ -284,13 +284,13 @@ lint:
 	verilator --lint-only --top-module ka750_engine $(KA750_RTL)
 	verilator --lint-only --top-module ka750_engine "-GWITH_FP_MULF=1'b1" "-GWITH_FP_ADD=1'b1" "-GWITH_FP_DIV=1'b1" "-GWITH_FP_CVT=1'b1" $(KA750_RTL)
 	verilator --lint-only --top-module ka750_flow $(KA750_RTL)
-	verilator --lint-only --top-module ka750_cache cpus/comet/ka750_cache.v
-	verilator --lint-only --top-module ka750_literal cpus/comet/ka750_literal.v
-	verilator --lint-only --top-module ka750_control cpus/comet/ka750_control.v
-	verilator --lint-only --top-module ka750_trap_requests cpus/comet/ka750_traps.v
-	verilator --lint-only --top-module ka750_trap_priority cpus/comet/ka750_traps.v
-	verilator --lint-only --top-module ka750_status cpus/comet/ka750_status.v
-	verilator --lint-only --top-module ka750_tb_store cpus/comet/ka750_tb_store.v
+	verilator --lint-only --top-module ka750_cache cpus/ka750/ka750_cache.v
+	verilator --lint-only --top-module ka750_literal cpus/ka750/ka750_literal.v
+	verilator --lint-only --top-module ka750_control cpus/ka750/ka750_control.v
+	verilator --lint-only --top-module ka750_trap_requests cpus/ka750/ka750_traps.v
+	verilator --lint-only --top-module ka750_trap_priority cpus/ka750/ka750_traps.v
+	verilator --lint-only --top-module ka750_status cpus/ka750/ka750_status.v
+	verilator --lint-only --top-module ka750_tb_store cpus/ka750/ka750_tb_store.v
 
 .PHONY: synth
 synth:

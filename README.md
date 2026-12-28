@@ -1,6 +1,6 @@
 # VAX for MiSTer
 
-The **VAX-11/750** is the working FPGA target. The **[VAXstation 3100 Model 30](docs/cvax.md)** is in development. Its CVAX microcode assembles under VMS. It has no FPGA image yet.
+The **VAX-11/750** is the working FPGA target. The **[VAXstation 3100 Model 30](docs/cvax.md)** is in development. Its CVAX RTL runs early console firmware in simulation. It has no FPGA image yet.
 
 ## Machine profiles
 
@@ -8,7 +8,7 @@ Each file in [profiles](profiles) selects a CPU family, board and implemented de
 
 | Folder | Contents |
 | --- | --- |
-| [cpus](cpus) | COMET processor RTL and CVAX assembly tools |
+| [cpus](cpus) | KA750 and CVAX processor RTL and CVAX assembly tools |
 | [devices](devices) | One directory per device or adapter, including the TU58, 8251 and DEUNA |
 | [models](models) | Board integration and machine-specific reference configurations |
 | [mister](mister) | MiSTer platform integration for the 750 |

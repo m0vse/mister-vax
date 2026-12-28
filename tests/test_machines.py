@@ -15,7 +15,7 @@ class Profiles(unittest.TestCase):
         files = sources('ka750')
         self.assertEqual(len({p.name for p in files}), len(files))
         self.assertIn(Path('devices/tu58/ka750_tu58.v'), files)
-        self.assertIn(Path('cpus/comet/ka750_engine.v'), files)
+        self.assertIn(Path('cpus/ka750/ka750_engine.v'), files)
         self.assertIn(Path('models/ka750/ka750_system.v'), files)
         self.assertFalse(any('cvax' in p.parts for p in files))
         workstation = profile('ka42a')
