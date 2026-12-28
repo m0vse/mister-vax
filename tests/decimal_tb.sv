@@ -926,8 +926,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"MOVQ flags %h overflow %b",cpu.nzvc,cpu.overflow_pending);
         end
     endtask
-    task compatibility_op(input [15:0] insn, input [13:0] stop_at, input [15:0] shift_count=0,
-                          input [31:0] shift_value=0, shift_result=0, input [3:0] shift_flags=0);
+    task compatibility_op(input [15:0] insn, input [13:0] stop_at, input [15:0] source_word=0,
+                          input [31:0] initial_value=0, expected_value=0, input [3:0] expected_flags=0);
         begin
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
@@ -940,19 +940,17 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 cpu.scratch[27]=200; cpu.scratch[24]=192;
                 ram[50]='hffff; ram[48]='hffff;
             end
-            if(insn=='h7002 || insn=='h7642) begin
-                cpu.scratch[24]=insn=='h7002 ? 2 : 0;
-                cpu.scratch[25]=insn=='h7002 ? 0 : 1;
-                cpu.scratch[26]=insn=='h7002 ? 3 : 15;
+            if(insn=='h7642) begin
+                cpu.scratch[24]=0; cpu.scratch[25]=1; cpu.scratch[26]=15;
             end
-            if(insn=='h7602) begin
-                cpu.scratch[24]={16'b0,shift_value[31:16]};
-                cpu.scratch[25]={16'b0,shift_value[15:0]};
-                cpu.scratch[26]=shift_count;
+            if(insn=='h7602 || insn=='h7002) begin
+                cpu.scratch[24]={16'b0,initial_value[31:16]};
+                cpu.scratch[25]={16'b0,initial_value[15:0]};
+                cpu.scratch[26]=source_word;
             end
             if(insn=='h7440) begin
-                cpu.scratch[24]=shift_count;
-                cpu.scratch[25]=shift_value;
+                cpu.scratch[24]=source_word;
+                cpu.scratch[25]=initial_value;
             end
             if(insn=='h7883) cpu.scratch[27]=194;
             if(insn=='h65c0) begin
@@ -991,16 +989,14 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
-            if(insn=='h7002 && (cpu.scratch[24]!==0 || cpu.scratch[25]!==6 || cpu.nzvc!==0))
-                $fatal(1,"CM MUL 2*3 %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
             if(insn=='h7642 && (cpu.scratch[24]!==0 || cpu.scratch[25]!=='h8000 || cpu.nzvc!==10))
                 $fatal(1,"CM ASHC odd R1 %h NZVC %h",cpu.scratch[25],cpu.nzvc);
-            if(insn=='h7602 && (cpu.scratch[24]!=={16'b0,shift_result[31:16]} ||
-               cpu.scratch[25]!=={16'b0,shift_result[15:0]} || cpu.scratch[26]!=={16'b0,shift_count} ||
-               cpu.nzvc!==shift_flags))
-                $fatal(1,"CM ASHC pair %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
-            if(insn=='h7440 && (cpu.scratch[24]!=={16'b0,shift_count} ||
-               cpu.scratch[25][15:0]!==shift_result[15:0] || cpu.nzvc!==shift_flags))
+            if((insn=='h7602 || insn=='h7002) && (cpu.scratch[24]!=={16'b0,expected_value[31:16]} ||
+               cpu.scratch[25]!=={16'b0,expected_value[15:0]} || cpu.scratch[26]!=={16'b0,source_word} ||
+               cpu.nzvc!==expected_flags))
+                $fatal(1,"CM register pair %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
+            if(insn=='h7440 && (cpu.scratch[24]!=={16'b0,source_word} ||
+               cpu.scratch[25][15:0]!==expected_value[15:0] || cpu.nzvc!==expected_flags))
                 $fatal(1,"CM ASH R0,R1 %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
             if(insn=='h7883 && (cpu.scratch[27]!==0 || cpu.nzvc!==5))
                 $fatal(1,"CM XOR R2,R3 result or carry %h %h",cpu.scratch[27],cpu.nzvc);
@@ -1181,7 +1177,15 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0a45,'he); // COM R5
             compatibility_op('h22c8,'he); // CMP (R3),(R0)
             compatibility_op('ha2c8,'he); // CMPB (R3),(R0)
-            compatibility_op('h7002,'he); // MUL R2,R0
+            // MUL R2,R0. C reports a product outside the signed word range.
+            compatibility_op('h7002,'he,3,'h00020000,6,0);
+            compatibility_op('h7002,'he,3,'hffff0000,'hfffffffd,8);
+            compatibility_op('h7002,'he,'hfffd,'h00020000,'hfffffffa,8);
+            compatibility_op('h7002,'he,'hfffd,'hffff0000,3,0);
+            compatibility_op('h7002,'he,1,'h80000000,'hffff8000,8);
+            compatibility_op('h7002,'he,'hffff,'h80000000,'h8000,1);
+            compatibility_op('h7002,'he,'h7fff,'h7fff0000,'h3fff0001,1);
+            compatibility_op('h7002,'he,0,'hffff0000,0,4);
             compatibility_op('h7642,'he); // ASHC R2,R1 aliases both halves
             // ASHC R2,R0. Check both halves across the word boundary.
             compatibility_op('h7602,'he,'hffff,'h80010001,'hc0008000,9);

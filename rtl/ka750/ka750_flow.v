@@ -284,6 +284,10 @@ module ka750_flow #(
             6'h2d: if (word[57:48]==10'h100 && (word[63:58]==6'h2c ||
                          (word[77:76]==1 && word[63:58]==6'h30)))
                 branch_mask[1:0] = signed_sub_cc;
+            // CMODE.MIC 41947–41954. Select MULSUB from the saved
+            // multiplicand sign and the current multiplier sign.
+            else if (word[32:25]==8'h46 && word[57:48]==10'h3e4)
+                branch_mask[1:0] = {alus[1],wbus[top_bit]};
             else if (word[57:48]==10'h3d0 && word[70:69]==1) branch_mask[1] = wbus[top_bit];
             else if (word[57:48]==10'h141 && word[63]) branch_mask[0] = equal_result;
             else if (word[57:48]==10'h120 && word[39:31]==9'hf0) branch_mask[1:0] = alus;
@@ -291,7 +295,7 @@ module ka750_flow #(
             // CMODE.MIC lines 41413 and 41958. SIGND samples the
             // shifted longword or D+ALKC, not the previous ALUS bits.
             else if ((word[63:58]==6'h29 && word[57:48]==10'h370 && word[32:31]==1) ||
-                     (word[63:58]==1 && word[57:48]==10'h210 && word[41:40]==1))
+                     ((word[57:48]==10'h39c || (word[63:58]==1 && word[57:48]==10'h210)) && word[41:40]==1))
                 branch_mask[1:0] = {wbus[top_bit],equal_result};
             // DECIMAL.MIC p.634. Saving TEMP6 in TEMP13 leaves
             // DS.READ's BCD sign in ALUS for the source-sign branch.

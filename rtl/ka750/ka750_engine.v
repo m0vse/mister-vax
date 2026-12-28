@@ -1764,7 +1764,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          // Final widths 0..3 are independent of service.
                          // Middle groups select 4 (read) or 5 (arbitrate).
                          but_code == 6'h0d ? flow_mask | {13'b0,flow_mask[2] && (timer_service || irq_pending)} :
-                         but_code == 6'h31 ? {12'b0,operand_size} :
+                         but_code == 6'h31 ? {12'b0,cm_decode ? register_size : operand_size} :
                          // FPS2 BOOT<1:0> selects D,C,B,A in ascending order.
                          but_code == 6'h33 ? {12'b0,boot_device} :
                          but_code == 6'h34 ?
