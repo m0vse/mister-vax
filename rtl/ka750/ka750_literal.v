@@ -309,6 +309,9 @@ module ka750_literal(
             driven = shift_valid; wbus = ~mbus & shifter;
         end else if (format_code == 0 && word[57:48] == 10'h158) begin
             driven = 1; wbus = {17'b0,mbus[15:1]};
+        end else if (format_code == 0 && word[57:48] == 10'h3dc && rotate==6'h16) begin
+            // DECIMAL.MIC 27813. SL.1 with the zero shifter input.
+            driven = 1; wbus = rbus << 1;
         end else if (format_code == 0 && word[57:48] == 10'h3d8) begin
             driven = shift_valid; wbus = (shifter + rbus) >> 1;
         end else if (format_code == 0 && word[57:48] == 10'h018) begin

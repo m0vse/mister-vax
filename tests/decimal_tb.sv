@@ -154,9 +154,35 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end
         end
     endtask
+    // EVKAB 153.8. The first significant byte is 01 after ten zero
+    // bytes. The sign nibble B is the alternate negative sign.
+    task automatic divp_long;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h58675627; ram[2]='h006b5a69;
+            ram[16]='h5d3412; // -12345
+            ram[26]='h23010000; ram[27]='h1b890344; // -1234403891
+            ram[31]='ha5a5a5a5; ram[32]='ha5a5a5a5; ram[33]='ha5a5a5a5;
+            cpu.scratch[30]=5; cpu.scratch[31]=64;
+            cpu.scratch[32]=31; cpu.scratch[33]=96;
+            cpu.scratch[34]=6; cpu.scratch[35]=128; cpu.scratch[38]=480;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<3000 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"DIVP multi-digit at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==13 || cpu.fpd!==0 || cpu.nzvc!==0 ||
+               cpu.scratch[38]!==480 || ram[32]!==32'h2c999900 ||
+               ram[31]!=='ha5a5a5a5 || ram[33]!=='ha5a5a5a5)
+                $fatal(1,"DIVP expected +99992 at %h got %h CC %h",address,ram[32],cpu.nzvc);
+        end
+    endtask
     // EDIT.MIC pp.819–824, 836–837 and 841–846. MOVE one digit,
     // then END. Check the exit PC after the next two bytes are decoded.
-    task edit_digit(input integer digit, sign, offset);
+    task edit_digit(input integer digit, sign, offset, input bit load_fill=0);
         reg [31:0] expected;
         begin
             reset=1; tick(); reset=0;
@@ -164,21 +190,24 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             ram[0]='h44440000;
             ram[1]='h68675638; ram[2]='h69;
             ram[16][8*offset+:8]=(digit<<4)|sign;
-            ram[24]='h91;
+            // EVKAB 161.1. LOAD FILL '*', FILL 1, END.
+            ram[24]=load_fill ? 'h00812a40 : 'h91;
             expected='ha5a5a5a5; ram[32]=expected;
-            expected[8*offset+:8]=digit==0 ? 32 : 48+digit;
-            cpu.scratch[30]=1; cpu.scratch[31]=64+offset;
+            expected[8*offset+:8]=load_fill ? 42 : digit==0 ? 32 : 48+digit;
+            cpu.scratch[30]=load_fill ? 0 : 1; cpu.scratch[31]=64+offset;
             cpu.scratch[32]=96; cpu.scratch[33]=128+offset;
             enter('h81e); tick(); enter('h817);
             for(n=0;n<500 && address!=='h310;n=n+1) begin
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
                     $fatal(1,"EDITPC at %h",address);
+                if(load_fill && address=='h1559 && cpu.scratch[26][15:0]!==16'h202a)
+                    $fatal(1,"LOAD FILL did not preserve sign byte");
                 tick();
             end
             if(address!=='h310 || pc!==11 || cpu.fpd!==0 || ram[32]!==expected ||
                cpu.nzvc!==(digit==0 ? 4 : sign==13 ? 9 : 1) ||
-               cpu.scratch[24]!==1 || cpu.scratch[25]!==64+offset || cpu.scratch[26]!==0 ||
-               cpu.scratch[27]!==97 || cpu.scratch[28]!==0 || cpu.scratch[29]!==129+offset)
+               cpu.scratch[24]!==(load_fill ? 0 : 1) || cpu.scratch[25]!==64+offset || cpu.scratch[26]!==0 ||
+               cpu.scratch[27]!==(load_fill ? 99 : 97) || cpu.scratch[28]!==0 || cpu.scratch[29]!==129+offset)
                 $fatal(1,"EDITPC digit %d sign %h PC %h CC %h output %h",digit,sign,pc,cpu.nzvc,ram[32]);
         end
     endtask
@@ -3914,6 +3943,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 edit_digit(j,12,k);
                 edit_digit(j,13,k);
             end
+        divp_long();
+        for(k=0;k<4;k=k+1) edit_digit(0,12,k,1);
         $display("PASS EDITPC MOVE 1 and END, signed digits across all byte lanes");
         for(divisor=1;divisor<=9;divisor=divisor+1)
             for(dividend=0;dividend<=9;dividend=dividend+1)

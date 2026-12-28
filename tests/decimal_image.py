@@ -837,6 +837,42 @@ def decimal_program(u):
         0x109a: u(0xf70, alp=0x364, push=1, but=43, size=3),
         0x1224: u(0x109a, spw=2, rot=57, alp=0x3d0, size=3, data=96, but=40),
         0x1225: u(0x1226, spw=2, rot=57, alp=0x3d0, misc=0, size=3, data=96, but=40),
+        # DECIMAL.MIC pp.681–691. First significant byte with only
+        # its low digit set, followed by a three-byte fraction.
+        0x1226: u(0x1228, lit=1, data=240, size=3, but=41, alp=0x120, rot=48, msrc=7),
+        0x1228: u(0x12f7, data=96, size=3, alp=0x3dc, rot=22, msrc=4, spw=3),
+        0x1176: u(0x1012, data=384, size=2, alp=0x370, rot=14, msrc=7, spw=2),
+        # Relocate 12FD/12FF around the mapping fixture.
+        0x17e0: u(0x12fe, 0, bus=7, data=104, size=1, alp=0x124, rot=10, msrc=16, spw=3),
+        0x17e1: u(0x10c0, 7, data=3, size=2, but=44, alp=0x302, rot=28),
+        0x1012: u(0x17e0, data=108, size=1, alp=0x1e4, rot=22, msrc=23, spw=2),
+        0x12fe: u(0x17e1, data=96, size=1, alp=0x3c0, rot=28, spw=2),
+        0x1180: u(0x122c, data=432, size=3, but=40, alp=0x224),
+        0x122d: u(0x1305, 37, data=240, size=3, alp=0x3e4, rot=22),
+        # pp.699–702. Emit quotient bytes and shift the next dividend
+        # digit through the four longwords of the partial remainder.
+        0x1239: literal(0x123c, 0, 1, 0x100, but=19, misc=0),
+        0x123a: u(0x131b, data=8, size=3, alp=0x370, rot=8, msrc=1, spw=2),
+        **{a: u(b, data=432, size=2, but=45, alp=16, rot=2, msrc=4, spw=3, misc=m)
+           for a,b,m in ((0x123c,0x11a0,11),(0x123d,0x119c,16))},
+        **{a: u(0x1240, 46, bus=24, but=41, alp=0x124, rot=22) for a in (0x11a0,0x119c)},
+        **{0x1240+i: u(0x131a, 37, data=1, size=3, alp=0x110, rot=48, msrc=27, lit=1, misc=m)
+           for i,m in enumerate((16,2))},
+        0x131a: literal(0x1242, 5, 1, 0x100),
+        0x1242: u(0x131b, data=12, alp=0x1e4, rot=22, msrc=23, spw=2),
+        0x131b: u(0x11a4, data=8, alp=0x370, rot=10, msrc=7, spw=3),
+        **{a: u(b, push=1, data=24, size=3, alp=0x370, rot=24, msrc=m, spw=2)
+           for a,b,m in ((0x11a4,0x13eb,8),(0x11a9,0x13eb,10))},
+        0x13eb: u(1, data=56, size=3, but=2, alp=0x371, rot=8, msrc=3),
+        **{a: u(0x13e8+i, push=1, data=432, size=3, alp=0x3a4, msrc=8+i, spw=3)
+           for i,a in enumerate((0x11a5,0x11a8,0x11aa))},
+        **{0x13e8+i: u(1, size=3, but=2, alp=0x370, rot=24, msrc=8+i, spw=3) for i in range(3)},
+        0x11a6: u(0x131c, data=56, size=3, alp=0x370, rot=24, msrc=9, spw=2),
+        0x131c: u(0x11a8, data=24, size=3, alp=0x371, rot=8, msrc=7),
+        0x11ab: u(0x131d, size=3, alp=0x370, rot=24, msrc=11, spw=3, misc=22),
+        0x131d: u(0x1244, 7, data=27, size=3, but=44, alp=0x370, rot=8, msrc=11, spw=3, misc=19),
+        0x1244: u(0x1194, size=3, but=16, alp=0x370, rot=24, msrc=11, spw=3, misc=19),
+        0x1194: literal(0x1195, 0),
         0x1227: literal(0x12f7, 4, 1),
         0x12f7: u(0x1165, lit=1, rot=48, alp=0x300, size=3, data=7, but=27),
         0x1167: u(0x12f8, msrc=29, lit=1, rot=48, alp=0x371, size=3),
@@ -1216,6 +1252,16 @@ def edit_program(u):
         0x158b: step(0x14e2, op=4, msrc=8, spw=3),
         0x14e2: u(0x14e0, op=7, alp=0x1e4, rot=22, msrc=23, spw=2, data=7, but=44),
         0x14e0: u(0x14fb, alp=0x370, rot=9, size=3, but=8),
+        # Empty source, LOAD FILL, FILL n.
+        0x14ea: u(0x1518, bus=16, data=136, alp=0x124, rot=22, msrc=2, spw=2),
+        0x14ff: compare(0x14f1, 72),
+        0x14f3: u(0x1598, data=52, alp=0x1e4, rot=22, msrc=23, spw=2),
+        0x1598: u(0x1538, size=3, but=8, alp=0x3e4, rot=22),
+        0x1538: u(0x14e2, data=144, alp=0x124, rot=22, msrc=6, spw=1),
+        0x150f: imm(0x1559, 3, 15, 0x120),
+        0x1559: u(0x1606, push=1, data=144, size=3, alp=0x3e4, rot=22, msrc=5, spw=3),
+        0x155a: imm(0x1568, 3, 1, 0x100, but=41),
+        0x1568: u(0x14e2, size=3, alp=0x364),
         0x14fb: compare(0x1509, 5),
         0x1509: compare(0x1519, 129),
         0x150b: u(0x1500, alp=0x3e4, rot=22, size=3, but=8),
