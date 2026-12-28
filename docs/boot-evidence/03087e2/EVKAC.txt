@@ -1,0 +1,31 @@
+\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?\x1bZ\x1b[c\x05
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413  27-DEC-1984 13:13:01
+DS> DIRECTORY
+
+
+Directory _CSA0:
+
+TU588.VN0          EVKAC.EXE          EVKAC.HLP          EVKAD.EXE
+EVKAD.HLP          EVKAE.EXE          EVKAE.HLP          EVKAM.EXE
+EVKAM.HLP
+
+Total of 9 files.
+DS> SHOW DEVICE
+_CSA0   console HUB     00000000
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAC
+
+.. Program: VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC, revision 5.0, 98 tests,
+   at 13:13:44.60.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+KA750 U PC=0011CC01 IR=50 uPC=0F22

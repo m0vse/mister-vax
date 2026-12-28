@@ -1,0 +1,148 @@
+\x00\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?\x1bZ\x1b[c\x05
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413  27-DEC-1984 13:11:27
+DS> DIRECTORY
+
+
+Directory _CSA0:
+
+TU587.VI0          EVKAA.EXE          EVKAB.EXE          EVKAB.HLP
+
+Total of 4 files.
+DS> SHOW DEVICE
+_CSA0   console HUB     00000000
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAB
+
+.. Program: VAX Basic Instructions Exerciser, ZZ-EVKAB, revision 3.0, 161 tests,
+   at 13:12:09.70.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 2, subtest 3, error 1000, 27-DEC-1984 13:12:09.90
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRW
+        with page faults
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          0011CBFF    00124C01    00124C01
+        PSL         000000FE    000000FE    000000FE
+
+********  End of Hard error number 1000 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 2, subtest 4, error 1000, 27-DEC-1984 13:12:09.97
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRW
+        with page faults
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          00124BFF    0011CC02    0011CC02
+        PSL         00000053    00000053    00000053
+
+********  End of Hard error number 1000 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 7, subtest 2, error 2, 27-DEC-1984 13:12:10.38
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVL    #FFFF FFFE, AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFE    FFFFFFFE    FFFFFFFE
+OPR2    AP          5A5A5A5A    FFFFFFFE    FFFFFFFE
+Registers:
+        AP          5A5A5A5A    FFFFFFFE    FFFFFFFE
+        PC          0011CBFF    0011CC06    0011CC06
+        PSL         00000054    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 8, subtest 2, error 2, 27-DEC-1984 13:12:10.50
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVQ    #FFFF FFFF FFFF FFFF, R5
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFF    FFFFFFFF    FFFFFFFF
+                    FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    R5          5A5A5A5A    FFFFFFFF    FFFFFFFF
+                    5A5A5A5A    FFFFFFFF    FFFFFFFF
+Registers:
+        R5          5A5A5A5A    FFFFFFFF    FFFFFFFF
+        R6          5A5A5A5A    FFFFFFFF    FFFFFFFF
+        PC          0011CBFF    0011CC0A    0011CC0A
+        PSL         00000054    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 8, subtest 3, error 2, 27-DEC-1984 13:12:10.60
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVQ    #8000 0000 0000 0000, R0
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000000    00000000    00000000
+                    80000000    80000000    80000000
+OPR2    R0          5A5A5A5A    00000000    00000000
+                    5A5A5A5A    80000000    80000000
+Registers:
+        R0          5A5A5A5A    00000000    00000000
+        R1          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC0A    0011CC0A
+        PSL         00000053    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 8, subtest 4, error 2, 27-DEC-1984 13:12:10.70
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVQ    #0000 0000 0000 0000, R8
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000000    00000000    00000000
+                    00000000    00000000    00000000
+OPR2    R8          5A5A5A5A    00000000    00000000
+                    5A5A5A5A    00000000    00000000
+Registers:
+        R8          5A5A5A5A    00000000    00000000
+        R9          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC0A    0011CC0A
+        PSL         00000052    00000054    00000054
+
+********  End of Hard error number 2 ********
+
+
+KA750 U PC=0011CBFF IR=02 uPC=0232
