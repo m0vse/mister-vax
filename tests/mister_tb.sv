@@ -117,6 +117,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
         dbboot ? (sectors<95 ? 6+sectors-93 : sectors==95 ? 82 :
                   sectors<100 ? 6+sectors-96 : 215+sectors-100) :
         sectors<97 ? 6+sectors-93 :
+        $test$plusargs("ultrix") ? 215+sectors-97 :
         sectors==97 ? 272 : sectors<102 ? 6+sectors-98 : 215+sectors-102;
     // The UI reads the directory on insertion, independently of guest DD requests.
     always @(posedge clk_sys)
@@ -196,7 +197,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
             disk_active<=1;
         end else if(sd_rd[0]) begin
             if(sd_blk_cnt[0]!==0 || sd_lba[0]>511 ||
-               (!$test$plusargs("eckal") && !$test$plusargs("eckaa") && (sd_lba[0]!==expected_lba || sectors>=(dbboot ? 157 : 159))))
+               (!$test$plusargs("eckal") && !$test$plusargs("eckaa") && (sd_lba[0]!==expected_lba || sectors>=(dbboot ? 157 : $test$plusargs("ultrix") ? 154 : 159))))
                 $fatal(1,"CON03 request %d LBA %d expected %d",sectors,sd_lba[0],expected_lba);
             block_no<=sd_lba[0][8:0];
             sending<=1;
@@ -547,6 +548,12 @@ module mister_tb;
             while(n<start+line.len()+extra) @(negedge clk);
         end
     endtask
+    task automatic boot58_line(input string line);
+        repeat(20000) @(negedge clk);
+        command(line,1);
+        wait(recent[55:0]=="BOOT58>");
+    endtask
+
 `ifdef KA750_RDM
     // Keep one live monitor session. A failure in a group must not hide
     // failures in other groups, or be counted as a completed range.
@@ -1416,6 +1423,27 @@ module mister_tb;
                         if(!dut.machine.pcs.enabled || dut.hps_io.reads!=0 || dut.hps_io.sectors!=93)
                             $fatal(1,"unexpected PCS or disk state at BOOT58>");
                         $display("PASS B/800 reached BOOT58> after %d sectors",dut.hps_io.sectors);
+                        // Private media replay. CON03 supplies VMB, absent
+                        // from the CD root. R5 bit 3 requests block boot.
+                        if($test$plusargs("ultrix")) begin
+                            if(!dut.hps_io.iso || !dut.hps_io.disk || dut.hps_io.dbboot)
+                                $fatal(1,"Ultrix requires +iso +disk on DUA1");
+                            boot58_line("D/G 0 11");
+                            boot58_line("D/G 1 FFE000");
+                            boot58_line("D/G 2 3F468");
+                            boot58_line("D/G 3 1");
+                            boot58_line("D/G 4 0");
+                            boot58_line("D/G 5 8");
+                            boot58_line("D/G E 200");
+                            boot58_line("LOAD VMB.EXE/START:200");
+                            repeat(20000) @(negedge clk);
+                            command("START 200",1);
+                            wait(recent[79:0]=="Ultrixboot" || recent[23:0]==">>>");
+                            if(recent[23:0]==">>>" || !dut.hps_io.boot_reads || dut.hps_io.sectors!=154)
+                                $fatal(1,"Ultrix secondary bootstrap failed");
+                            $display("PASS TU58 VMB loaded Ultrixboot from DUA1");
+                            $finish;
+                        end
                         if(!dut.hps_io.dbboot) $finish;
                         repeat(20000) @(negedge clk);
                         command("@DB0BOO.CMD",1);

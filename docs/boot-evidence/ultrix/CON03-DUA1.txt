@@ -1,0 +1,43 @@
+B/800 DDA0
+%%
+
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+
+BOOT58>D/G 0 11
+
+BOOT58>D/G 1 FFE000
+
+BOOT58>D/G 2 3F468
+
+BOOT58>D/G 3 1
+
+BOOT58>D/G 4 0
+
+BOOT58>D/G 5 8
+
+BOOT58>D/G E 200
+
+BOOT58>LOAD VMB.EXE/START:200
+
+BOOT58>START 200
+
+Ultrixboot - V4.5  Sun Sep 17 13:03:13 EDT 1995
+
+Loading (a)vmunix ...
+
+Sizes:
+text = 945424
+data = 1290240
+bss  = 757940
+Starting at 0x5219
+
+
+
+cpu 1 panic: processor type not configured
+trap type 8, code = 38, pc = 8007f904
+
+80004722  05
+>>>
