@@ -1,0 +1,23 @@
+RTL simulation df160ed / 8 MiB / BE-S199T-DE then BE-S201N-DE
+
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413   1-JAN-1984 00:00:03
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAC
+
+.. Program: VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC, revision 5.0, 98 tests,
+   at 00:00:09.52.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+Accelerator type 1 is enabled.
+.. End of run, 0 errors detected, pass count is 1,
+   time is  1-JAN-1984 00:00:10.16
+DS>

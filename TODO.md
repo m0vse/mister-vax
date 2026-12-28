@@ -12,13 +12,15 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 - [ ] Investigate Max-speed VUPS on MiSTer. `b7aac94` scored 3.4 and `03087e2` repeatedly scored 3.2. The [DCL benchmark](https://emu-vm.com/download/vups-com-benchmark/) rounds each sample in 0.2 VUP steps. Record raw CPUTIM deltas for equal loop counts with identical RAM, FP750 and VMS settings. Isolate MS750 ECC in simulation before attributing the change to it. The initial board stress loop took 46,491 clocks at Max both ways. Compare cache misses and partial writes under a DCL workload. Verify any optimisation preserves correction, error reporting, diagnostic modes and double-error write inhibition.
 
-- [ ] Repeat [EVKAC](docs/boot-evidence/ec58422/EVKAC.txt) on MiSTer with df160ed or newer. Verify all 98 tests including conversions with IV and T set.
+- [ ] Repeat [EVKAC](docs/boot-evidence/ec58422/EVKAC.txt) on MiSTer with df160ed or newer. Compare all 98 tests with the [clean RTL replay](docs/boot-evidence/df160ed/EVKAC-simulation.txt), including conversions with IV and T set.
 - [ ] Run EVKAM under the online VMS diagnostic supervisor. Check the CALLS target 7FFEDEF0 before attributing the standalone NXM to RAM.
 
 - [ ] **M9313 remaining functions.** Check parity injection, the optional PROM and interrupt arbitration with simultaneous UNIBUS requests against the print set.
 - [ ] **Boot with the unmodified base PROM.** The working 13420e7 image uses a composite store. Investigate the 0840/0841/17E0 loop on def668f with the full 5F PROM. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows.
 
 - [ ] **Investigate DEUNA under sustained FTP traffic.** During an active-mode ASCII upload from RetroNAS to UCX 3.3, the client timed out waiting for the final FTP reply for `BROWSE.C` (36,816 bytes). The VAX still answered ping. The transfer succeeded after changing pacing, timeout and retry behaviour together. Reproduce with the original 30-second timeout, then vary pacing and timeout independently. Compare the FTP replies and TCP retransmissions with DEUNA ring progress, interrupt delivery, LAN helper drops and UCX logs. Verify file contents after each run and add a regression if the fault is isolated to RTL.
+  - ULTRIX 4.5 on ec58422 also stalled during active binary FTP via de0 and ka750-tap --macvlan. Unpaced transfers of a 29,696-byte date executable with 1,024-byte MSS stalled at 7,168 and 8,192 bytes acknowledged. RetroNAS reported retransmissions and a 16,384-byte window. Ping still worked.
+  - The same file transferred with 512-byte MSS and writes, TCP_NODELAY, 9 ms pacing and about 2 KiB outstanding. Vary one factor at a time. Trace the helper, mailbox, DEUNA RX descriptors, DMA completion and interrupts. The shared cause remains unconfirmed.
 - [ ] **Translation-buffer retries.** Check for repeated MOVAL and MOVL stalls under varying memory timing after `01c91c4`.
 
 - [ ] **FP750.** Complete the fraction register controls and verify accelerator detection and arithmetic with the original diagnostics, both installed and absent.
