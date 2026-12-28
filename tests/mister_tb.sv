@@ -341,6 +341,7 @@ module mister_tb;
     integer slot=0, headers=0;
     wire named=$test$plusargs("named");
     wire direct=$test$plusargs("direct");
+    wire eckal=$test$plusargs("eckal");
     wire explicit_name=named || (direct && !auto_boot);
     wire [47:0] direct_command=dut.hps_io.boot_dua1 ? "B DUA1" : dut.hps_io.dbboot ? "B DBA0" : "B DUA0";
     wire flags=$test$plusargs("flags") || named;
@@ -441,9 +442,9 @@ module mister_tb;
         end
         if(dut.machine.boot_selected && dut.machine.memory_request && dut.machine.memory_ready) begin
             if(dut.machine.memory_write) $fatal(1,"write to boot ROM");
-            if(explicit_name && dut.machine.prefetch) begin
+            if((explicit_name || eckal) && dut.machine.prefetch) begin
                 // One header and one speculative longword per slot.
-                if(dut.machine.memory_address!=='hf20400+256*(direct ? headers/2 : headers<8 ? headers/2 :
+                if(dut.machine.memory_address!=='hf20400+256*((direct || eckal || headers<8) ? headers/2 :
                    headers<10 ? 0 : (headers-10)/2)+4*(headers%2))
                     $fatal(1,"unexpected header %d address %h",headers,dut.machine.memory_address);
                 headers<=headers+1;
@@ -1090,6 +1091,8 @@ module mister_tb;
                 repeat(250000) @(negedge clk);
                 command("B DDA0",1);
                 wait(recent[39:0]=="ECKAL");
+                if(beats!=256) $fatal(1,"ECKAL bootstrap ROM reads %d",beats);
+                $fflush();
                 wait(recent[143:0]=="End of Pass, ECKAL" || recent[23:0]==">>>");
                 if(recent[23:0]==">>>" || npr_writes<5)
                     $fatal(1,"ECKAL stopped after %d NPR writes",npr_writes);

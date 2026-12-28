@@ -4,7 +4,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 ## Hardware verification
 
-- [ ] **Tape 5, ECKAL.** The board stops at 103B/06 during the M9313 UNIBUS exerciser check. Verify the UET registers and NPR bus cycles against MP01024 UET01–05. Check write-error acknowledgement by MICRO VECTOR? (IANDE.MIC p.916). A separate simulation with these changes got through test 13 but halted in test 32 at 4D06 or 4D36. Trace B CLK, CLKX and memory stalls between the TB writes per ECKAL lines 5431–5440. Repeat the full diagnostic on hardware.
+- [ ] **Tape 5 on MiSTer.** Repeat [ECKAL](docs/ECKAL.md) at 2 and 8 MiB. Verify repeated passes on the same image as tapes 1, 2, 6, 7 and VMS. The M9313 model still lacks electrical parity injection and the optional PROM.
 - [ ] **Boot with the unmodified base PROM.** The working 13420e7 image uses a composite store. Investigate the 0840/0841/17E0 loop on def668f with the full 5F PROM. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows.
 
 - [ ] **Investigate DEUNA under sustained FTP traffic.** During an active-mode ASCII upload from RetroNAS to UCX 3.3, the client timed out waiting for the final FTP reply for `BROWSE.C` (36,816 bytes). The VAX still answered ping. The transfer succeeded after changing pacing, timeout and retry behaviour together. Reproduce with the original 30-second timeout, then vary pacing and timeout independently. Compare the FTP replies and TCP retransmissions with DEUNA ring progress, interrupt delivery, LAN helper drops and UCX logs. Verify file contents after each run and add a regression if the fault is isolated to RTL.
@@ -20,7 +20,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 ## Hardware fidelity
 
-- [ ] **Reconstruct the ADK translation-buffer replacement circuit.** Trace DC626 REPLACE 0, its clock, preset and both group write enables through the original MIC drawings and DEC EK-GA750-RM-001 scans 33, 36 and 42. Compare the timing with EK-KA750-TD-002 scan 190 (TBGDR). Identify which clock edges occur during stalls, refills and retries before replacing the FPGA pseudorandom timing model. Verify forced selection, hit priority and disabled groups. Run the [MOVAL and MOVL collision tests](tests/tb_collision_tb.sv) with fixed and variable memory delays and repeat the DEC C workload on hardware. Check forward progress as well as the final values.
+- [ ] **Measure ADK stall timing.** Compare the [blocked-refill approximation](docs/ECKAL.md) against DC626 REPLACE and DPM17 B CLK/M CLK traces for misses, retries and split fetches. Recheck the DEC C workload at 4× and Max on hardware.
 - [ ] **Clock on hardware.** Compare MiSTer `date` and VMS `SHOW TIME` after a cold load, confirm installed VMS boots without a date prompt, and repeat across New Year with a previously used disk.
 - [ ] **Cold control store.** Verify the reconstructed 0F59 branch against original unpatched ROM evidence and check L0008-YA startup and subsequent PCS loading separately.
 

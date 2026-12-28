@@ -6,6 +6,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 28 December 2026
 
+### Tape 5 in simulation
+
+- Added M9313 exerciser transfers, external cache invalidation on unanswered writes and interrupt acknowledgement during machine-check entry. Replaced pseudorandom TB group selection with a model of clock extensions and blocked instruction fetches.
+- [ECKAL V3.4](docs/ECKAL.md) reached end of pass at normal serial timing with 8 MiB and 50 NPR writes. Accelerated tape runs completed eight passes each at 2 and 8 MiB. Hardware verification is pending.
+
 ### VMS and diagnostics on the same KA750 image
 
 [13420e7](https://github.com/m0vse/mister-vax/commit/13420e7) passed [CI](https://github.com/m0vse/mister-vax/actions/runs/52213622055). The DE10-Nano ran the following checks at Max with 8 MiB and FP750 enabled, using one RBF throughout.
