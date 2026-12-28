@@ -873,9 +873,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             cpu.scratch[24]=192; cpu.scratch[25]=196;
             enter('h81e); tick(); enter('h817);
             cpu.psw_controls=5; cpu.nzvc=6;
-            for(n=0;n<180 && address!=='h310;n=n+1) begin
+            for(n=0;n<180 && (!entries || address!=='h310);n=n+1) begin
                 if(unsupported || parity_error || !cpu.present)
                     $fatal(1,"trace at %h",address);
+                if(cpu.trace_vector && cpu.native && !cpu.available && !cpu.target_fault)
+                    $fatal(1,"Trace preempted an ordinary XB refill");
                 if(address=='h15 && commit) entries=entries+1;
                 tick();
             end
@@ -911,6 +913,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             ram[0]='h44440000;
             ram[1]={16'h0003,insn}; // PDP-11 instruction followed by BPT
             cpu.scratch[24]='h1235; cpu.scratch[25]=0; cpu.scratch[29]='hffff;
+            cpu.scratch[26]=194; ram[48]=457; ram[50]='h55555555; ram[114]='hffffffff;
+            if(insn=='hc85) cpu.scratch[29]=0;
+            if(insn=='h8c85) cpu.scratch[29]='h3401;
+            if(insn=='ha85) cpu.scratch[29]='h7fff;
+            if(insn=='h8ac5) cpu.scratch[29]='h3480;
             enter('h81e); tick(); enter('h817);
             for(n=0;n<30 && address!=='h722;n=n+1) tick();
             if(address!=='h722) $fatal(1,"Missing IRD1");
@@ -920,9 +927,29 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     $fatal(1,"CM instruction at %h PC %h",address,pc);
                 tick();
             end
-            if(address!==stop_at || pc!==(stop_at=='he ? 8 : 6))
+            if(address!==stop_at || pc!==(stop_at=='he || insn=='h1df7 ? 8 : 6))
                 $fatal(1,"CM %h at %h PC %h",insn,address,pc);
-            if(insn=='h1001 && cpu.scratch[25]!=='h1235)
+            if(insn=='h8a2a && (ram[114]!=='hffff00ff || ram[50]!=='h55555555 ||
+                cpu.scratch[26]!==192 || cpu.nzvc!==4)) $fatal(1,"CM deferred CLRB");
+            if(insn=='h0b05 && (cpu.scratch[29][15:0]!==16'h0001 || cpu.nzvc!==1))
+                $fatal(1,"CM NEG R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h0b45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
+                $fatal(1,"CM ADC R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h0b85 && (cpu.scratch[29][15:0]!==16'hfffe || cpu.nzvc!==8))
+                $fatal(1,"CM SBC R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h0bc5 && (cpu.scratch[29][15:0]!==16'hffff || cpu.nzvc!==8))
+                $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
+                $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='hc85 && (cpu.scratch[29]!==0 || cpu.nzvc!==4))
+                $fatal(1,"CM ASR zero must clear C and V");
+            if(insn=='h8c85 && (cpu.scratch[29]!=='h3400 || cpu.nzvc!==7))
+                $fatal(1,"CM ASRB one R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='ha85 && (cpu.scratch[29]!=='h8000 || cpu.nzvc!==11))
+                $fatal(1,"CM INC overflow");
+            if(insn=='h8ac5 && (cpu.scratch[29]!=='h347f || cpu.nzvc!==3))
+                $fatal(1,"CM DECB overflow");
+            if(insn=='h1001 && (cpu.scratch[25]!=='h1235 || cpu.nzvc!==1))
                 $fatal(1,"CM MOV R1 %h",cpu.scratch[25]);
             if((insn=='ha05 || insn=='h8a05) &&
                (cpu.nzvc!==4 || cpu.scratch[29][15:0]!==(insn[15] ? 16'hff00 : 16'h0000)))
@@ -936,6 +963,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
             ram[0]='h44440000; ram[1]=instruction; ram[vector>>2]=128;
+            cpu.scratch[26]=0; cpu.scratch[27]=1; // EXTV position and size
             cpu.scratch[14]=0; cpu.scratch[38]=mode==0 ? 384 : 320;
             cpu.scratch[40]=384;
             enter('h81e); tick(); enter('h817);
@@ -968,12 +996,41 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CVTBF at %h PC %h result %h R7 %h",address,pc,ram[48],cpu.scratch[31]);
         end
     endtask
+    task arithmetic_flags(input bit rotate, input [31:0] addend);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            // ROTL (R0),R1,(R2) or EMUL #1,R1,R2,R3.
+            ram[1]=rotate ? 'h6251609c : 'h5251017a;
+            ram[2]=rotate ? 0 : 'h53;
+            cpu.scratch[24]=191; ram[47]='h01000000;
+            cpu.scratch[25]=rotate ? 'h60000000 : 'hffffffff;
+            cpu.scratch[26]=rotate ? 199 : addend;
+            enter('h81e); tick(); enter('h817);
+            cpu.nzvc=3; cpu.psw_controls=2;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present || cpu.overflow_pending)
+                    $fatal(1,"arith flags at %h",address);
+                tick();
+            end
+            if(address!=='h310 || (rotate ?
+               ({ram[50][23:0],ram[49][31:24]}!=='hc0000000 || cpu.nzvc!==9) :
+               (cpu.scratch[27]!==addend-1 || cpu.scratch[28]!==(addend==0 ? -1 : 0) ||
+                cpu.nzvc!==(addend==0 ? 8 : addend==1 ? 4 : 0))))
+                $fatal(1,"flags at %h NZVC %h",address,cpu.nzvc);
+        end
+    endtask
     task trace_tests;
         begin
             for(integer m=1;m<=3;m++) begin
                 decode_fault('h06,m[1:0],'h10);
                 decode_fault('h07,m[1:0],'h10);
             end
+            decode_fault('h002e00f4,0,'h1c); // SOBGEQ #0,disp
+            decode_fault('h008ff5,0,'h1c); // SOBGTR immediate
+            decode_fault('h59035b55,0,'h1c); // POLYF R11,#3,R9
+            decode_fault('h005352ee,0,'h1c); // EXTV R2,R3,literal
             decode_fault('h0350d0,0,'h1c); // MOVL R0,literal
             decode_fault('h5040d0,0,'h1c); // register as index base
             decode_fault('h4140d0,0,'h1c); // two index specifiers
@@ -983,15 +1040,30 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             decode_fault('h3fb4,0,'h1c);
             decode_fault('h1f96,0,'h1c);
             decode_fault('h20d7,0,'h1c);
+            trace_step('h00003931,64,'h56); // BRW beyond both XB words
             trace_step('h01000031,7,'h56); // BRW +0
             trace_step('h01000111,7,'h56); // BRB +1
             trace_step('h016096,6,'h50); // INCB (R0)
             trace_step('h01616050,7,'h54); // MOVF (R0),(R1)
             movq_overflow();
+            arithmetic_flags(1,0);
+            for(integer a=0;a<3;a++) arithmetic_flags(0,a);
             convert_autoincrement();
+            compatibility_op('h8a2a,'he); // CLRB @-(R2)
+            compatibility_op('h0b05,'he); // NEG R5
+            compatibility_op('h0b45,'he); // ADC R5
+            compatibility_op('h0b85,'he); // SBC R5
+            compatibility_op('h0bc5,'he); // TST R5
+            compatibility_op('h0a45,'he); // COM R5
+            compatibility_op('hc85,'he);  // ASR R5
+            compatibility_op('h8c85,'he); // ASRB R5
+            compatibility_op('ha85,'he);  // INC R5
+            compatibility_op('h8ac5,'he); // DECB R5
             compatibility_op('h1001,'he); // MOV R0,R1
             compatibility_op('h0a05,'he); // CLR R5
             compatibility_op('h8a05,'he); // CLRB R5
+            compatibility_op('h1df7,'hfd9); // odd PC-relative source
+            compatibility_op('h0a3f,'h1486); // PC deferred
             compatibility_op('h1201,'hfd9); // MOV (R0),R1 odd address
             compatibility_op('h0e10,'h10f); // reserved opcode, non-register
 

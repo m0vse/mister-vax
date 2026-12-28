@@ -6,6 +6,12 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 28 December 2026
 
+### KA750 instruction exercisers
+
+- Distinguished instruction-buffer stalls from translation faults during trace delivery.
+- Corrected EMUL and ROTL flag updates and illegal operand dispatch.
+- Added compatibility-mode regressions for pointer width, addressing, shifts and arithmetic flags.
+
 ### Disk write completion
 
 - Verified the remounted MiSTer CIFS share with `cache=none,strictsync`.

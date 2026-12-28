@@ -2,7 +2,7 @@
 // Align the physical CMI beat. References crossing its boundary
 // require the unaligned read/write microtraps (0021/0025).
 module ka750_memory_port(
-    input wire clk, reset, execute, posted,
+    input wire clk, reset, execute, posted, compat,
     input wire [4:0] bus_op,
     input wire [5:0] wctrl,
     input wire [1:0] size,
@@ -48,7 +48,11 @@ module ka750_memory_port(
                 writing <= write_op;
                 location <= {va[31:2],2'b0};
                 offset <= va[1:0];
-                width_code <= size;
+                // KA750 TD 2.5.3, scan 177. MDR clocks all rotated
+                // bytes. A CM byte operation can consume a 16-bit
+                // deferred pointer before the byte at that address.
+                // Keep the full CM word without widening a byte store.
+                width_code <= compat && size==0 ? 2'd1 : size;
                 lanes <= mask << va[1:0];
                 write_data <= wbus << {va[1:0],3'b000};
             end

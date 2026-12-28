@@ -1183,6 +1183,8 @@ def start_program(u):
         **{a: u(0x722, 0x2c, alp=0x224, data=54<<3) for a in range(0x740,0x743)},
         **{a: u(0, but=4) for a in range(0x743,0x746)},
         # CMT098 OS.ADD and OS.SOB register entries, scans 1105 and 1125.
+        0x133: u(0xfdc, alp=0x364, size=3),
+        0x13c: u(0xfdc, alp=0x364, size=3),
         0x123: u(0xfdc, alp=0x364, size=3),
         0x10c: u(0xfdc, alp=0x364, size=3),
         0x152: u(0xfdc, alp=0x364, size=3),
