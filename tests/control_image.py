@@ -234,6 +234,21 @@ def init_rows():
     fd_fault = {
         # CM clear through register destination, and MOV indirect
         # source address check (KA750 TD tables 2-17 and 2-20).
+        # SWAB writes the entire word before testing its low byte.
+        0x3db: u(0x144c, msrc=18, spw=2, rot=24, alp=0x370, size=3),
+        0x144c: u(0x1462, 0x2e, spw=1, rot=14, alp=0x371, data=0x188, size=1, bus=26),
+        0x1462: u(0x3f9, alp=0x3a4, data=0x1b1, but=4),
+        # CMODE.MIC ROL, register and autoincrement forms.
+        0x0a5: u(0x143e, 0x23, rot=22, alp=0x3e4, data=0x198, size=3),
+        0x143e: u(0x1441, msrc=18, rot=22, alp=0x1dd, size=3),
+        0x1441: u(0x1444, 0x27, alp=0x364, data=0x198, size=3, but=46),
+        0x1444: u(0x3f9, msrc=18, spw=1, rot=3, alp=0x90, data=0x18a, size=3, but=4),
+        0x2e4: u(0x14a2, 0x25, msrc=18, alp=0x47, data=0x198, size=3, but=33),
+        0x14a2: u(0x14d7, msrc=21, rot=28, alp=0x3d2, data=0x198, size=3, bus=20),
+        0x14d7: u(1, spw=1, rot=22, alp=0x324, data=0x198, size=1, but=1),
+        0x3d8: u(0x1449, msrc=18, rot=22, alp=0x1dd, size=3),
+        0x1449: u(0x144d, 0x27, alp=0x364, size=3),
+        0x144d: u(0x722, 0x2e, msrc=18, spw=1, rot=3, alp=0x90, data=0x18a, size=3, bus=26),
         # CMODE.MIC p.1013. Keep ASL at its DEC address so the
         # board image merge also detects any boot fixture collision.
         0x077: u(0x1410, 0x23, rot=22, alp=0x3e4, data=0x198, size=3),

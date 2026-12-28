@@ -572,14 +572,14 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end
         end
     endtask
-    task widen_float(input [31:0] src,input bit mem,mem_src);
+    task widen_float(input [31:0] src,input bit mem,mem_src,input bit postinc=0);
         reg [31:0] expected;
         reg fault;
         reg [15:0] orders;
         begin
             orders=0;
             reset=1; tick(); reset=0;
-            ram[0]='h44440000; ram[1]={8'b0,mem ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,8'h56}; ram[2]=0;
+            ram[0]='h44440000; ram[1]={8'b0,postinc ? 8'h84 : mem ? 8'h64 : 8'h54,mem_src ? 8'h62 : 8'h52,8'h56}; ram[2]=0;
             ram[32]=src;
             cpu.scratch[26]=mem_src ? 128 : src; cpu.scratch[28]=mem ? 64 : 'hbad; cpu.scratch[29]='hfeed;
             ram[16]='hbad; ram[17]='hfeed;
@@ -595,7 +595,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             if(orders!==(FP_ARITH ? (fault ? 0 : 12'h445) : 0)) $fatal(1,"widen_float FP orders %h",orders);
             if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? 7 : 9) ||
                cpu.nzvc!==(fault ? 15 : {expected[15],expected==0,2'b00}) || cpu.scratch[26]!==(mem_src ? 128 : src) || ram[32]!==src ||
-               {cpu.scratch[29],cpu.scratch[28]}!==(mem ? 64'hfeed_00000040 : fault ? 64'hfeed_00000bad : {32'b0,expected}) ||
+               {cpu.scratch[29],cpu.scratch[28]}!==(postinc ? 64'hfeed_00000048 : mem ? 64'hfeed_00000040 : fault ? 64'hfeed_00000bad : {32'b0,expected}) ||
                {ram[17],ram[16]}!==((mem && !fault) ? {32'b0,expected} : 64'hfeed_00000bad))
                 $fatal(1,"CVTFD %h mem %b flags %h PC %h reg %h %h memory %h %h",src,mem,cpu.nzvc,pc,cpu.scratch[28],cpu.scratch[29],ram[16],ram[17]);
         end
@@ -931,6 +931,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             ram[1]={16'h0003,insn}; // PDP-11 instruction followed by BPT
             cpu.scratch[24]='h1235; cpu.scratch[25]=0; cpu.scratch[29]='hffff;
             cpu.scratch[26]=194; ram[48]=457; ram[50]='h55555555; ram[114]='hffffffff;
+            if(insn=='hc45) cpu.scratch[29]=0;
+            if(insn=='hd2) ram[48]='h00fe01c9;
+            if(insn=='hc52) ram[48]='h000101c9;
             if(insn=='hcc5) cpu.scratch[29]='h4000;
             if(insn=='h8cc5) cpu.scratch[29]='h3480;
             if(insn=='hc85) cpu.scratch[29]=0;
@@ -960,6 +963,12 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='hc45 && (cpu.scratch[29]!==1 || cpu.nzvc!==0))
+                $fatal(1,"CM ROL through carry");
+            if(insn=='hd2 && (ram[48]!=='hfe0001c9 || cpu.scratch[26]!==196 || cpu.nzvc!==4))
+                $fatal(1,"CM SWAB (R2)+ %h R2 %h NZVC %h",ram[48],cpu.scratch[26],cpu.nzvc);
+            if(insn=='hc52 && (ram[48]!=='h000301c9 || cpu.scratch[26]!==196 || cpu.nzvc!==0))
+                $fatal(1,"CM ROL (R2)+ %h R2 %h NZVC %h",ram[48],cpu.scratch[26],cpu.nzvc);
             if(insn=='hcc5 && (cpu.scratch[29]!=='h8000 || cpu.nzvc!==10))
                 $fatal(1,"CM ASL R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h8cc5 && (cpu.scratch[29]!=='h3400 || cpu.nzvc!==7))
@@ -1080,6 +1089,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0b85,'he); // SBC R5
             compatibility_op('h0bc5,'he); // TST R5
             compatibility_op('h0a45,'he); // COM R5
+            compatibility_op('hc45,'he);  // ROL R5
+            compatibility_op('hd2,'he);   // SWAB (R2)+
+            compatibility_op('hc52,'he);  // ROL (R2)+
             compatibility_op('hcc5,'he);  // ASL R5
             compatibility_op('h8cc5,'he); // ASLB R5
             compatibility_op('hc85,'he);  // ASR R5
@@ -2999,6 +3011,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
 
     task format_cases;
         begin
+            widen_float('h4080,1,0,1); // CVTFD R2,(R4)+ consumes eight bytes
             for(integer m=0;m<4;m=m+1) begin
                 widen_float('h12344080,m[1],m[0]);
                 widen_float('hffffc000,m[1],m[0]);

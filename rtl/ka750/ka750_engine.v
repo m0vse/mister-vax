@@ -575,8 +575,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                (stream[7:1]==7'h7a && (mov_dest || mode_offset==13))) :
                       // OS.QRED2 (p.1118) returns via IRDX before a
                       // D conversion consumes the destination at LOD.INC.
-                      irdx ? (fp_conversion && ird_count==0) || (float_integer && (ir[5] || ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 || (register_operand && stream[3:0]<14) ||
-                                       (mode_offset==8 && stream[3:0]!=15))) ||
+                      irdx ? (fp_conversion && ird_count==0) || (float_integer && (ir[5] || ird_count==1 || mov_dest)) || exact_float || (cvtdf && (ird_count==1 || mov_dest)) || (cvtfd && (ird_count==1 ||
+                                       (long_destination && (!register_operand || stream[3:0]<14)))) ||
                              (acbf && (ird_count==0 ? float_source : write1_mode)) ||
                              (fmath && (ird_count==1 || fp_first || (ir[0] ? float_source : write1_mode))) ||
                              poly || emod || double_math || cmpd || (cmpf && (ird_count==1 || float_source)) ||
@@ -1223,7 +1223,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire aligned_access = aligned_read || aligned_write;
     wire read_modify = read_lock || word[24:21] == 4'ha;
     wire [4:0] bus_op = aligned_write || write_unlock ? 5'h18 : aligned_read || read_modify ? 5'h10 : word[24:20] == 5'h1a ?
-                        (osr[7:4] == 5 ? 5'b0 : 5'h18) : word[24:20];
+                        (dst_rmode ? 5'b0 : 5'h18) : word[24:20];
     assign probe = but_code==6'h1e && bus_op[4:2]==3'b111;
     // CMT098 pp.975–978 and EK-KA750-TD-002 table 2-1. The
     // unaligned trap saves the failing microaddress. Its handler emits
@@ -1979,6 +1979,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset) cm_out<=0;
         else if(commit && cm_decode && word[63:58]==32 && word[57:48]==10'h164)
             cm_out<=mbus[0];
+    // CMODE.MIC, ROL retains the outgoing sign above the result.
+    // ROR shifts the prepared M operand, with PSL.C above the sign.
+    wire cm_left_out = cm_byte ? wbus[8] : wbus[16];
     reg [3:0] cm_flags;
     reg cm_flags_valid;
     always @* begin
@@ -1987,6 +1990,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         case(ir & 8'hf7)
             8'h82: cm_flags=4'b0100; // CLR
             8'h83: cm_flags[0]=1; // COM
+            8'h84: cm_flags[1:0]={result_sign ^ mbus[0],mbus[0]}; // ROR
+            8'h85: cm_flags[1:0]={result_sign ^ cm_left_out,cm_left_out}; // ROL
+            8'hb5: ; // SXT
+            8'hf1,8'hf3,8'hf5,8'hf7: cm_flags[0]=0; // SWAB, all destination modes
             8'h95: cm_flags[1:0]={result_sign ^ cm_src_sign,cm_src_sign}; // ASL
             8'h94: cm_flags[1:0]={result_sign ^ cm_out,cm_out}; // ASR
             8'h92: cm_flags[1]=cm_min; // INC
