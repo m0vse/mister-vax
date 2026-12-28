@@ -1832,7 +1832,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                         ms == 5'h16 && (ediv || emod) ? {28'b0,rnum} : ms == 5'h12 ? mdr_source : ms == 5'h13 ? wdr : ms == 5'h17 ? stream :
                         ms == 5'h19 ? pcback : ms == 5'h1a ? pc :
                         (ms == 5'h18 || ms == 5'h1b) ? va : scratch[m_index];
-    assign rbus = scratch[r_index];
+    // TD scan 239, FLOAT.MIC p.271. R[ZERO] must also drive zero
+    // into the borrow logic when CMPD compares against zero.
+    assign rbus = rs==6'h36 ? 32'b0 : scratch[r_index];
     assign scbb = scratch[14];
     assign fpd_offset = scratch[12];
     always @(posedge clk) begin

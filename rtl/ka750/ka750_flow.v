@@ -267,7 +267,9 @@ module ka750_flow #(
                 // DEFIN.MIC SRKSTA during BCDSWP examines S<3:0>.
                 branch_mask[1:0] = {|mbus[27:24],mbus[27:24]!=11 && mbus[27:24]!=13};
             else if (word[63:58]==6'h29)
-                branch_mask[1] = position==0;
+                // SHIFT SIZE? distinguishes negative counts from positive
+                // ones even when the low five bits are zero (CM.ASH).
+                branch_mask[1:0] = srk_status;
             else if (word[63:58]==6'h3b && word[57:48]==10'h110)
                 branch_mask[1] = !wbus[7];
             // KA750 Technical Description, Tables 2-56/57. All four

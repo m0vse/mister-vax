@@ -641,6 +641,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             for(n=0;n<120 && address!=='h310 && address!=='hff8;n=n+1) begin
                 if(unsupported!==0 || parity_error!==0 || cpu.present!==1 || memory_write)
                     $fatal(1,"CMPD at %h",address);
+                // EVKAC 35/18 after the page fault. TEMP0 is dead at
+                // this point and must not leak into R[ZERO].
+                if(address=='h57e) begin cpu.scratch[0]='h8008e7ff; #1; end
                 tick();
             end
             if(address!==(fault ? 'hff8 : 'h310) || pc!==(fault ? (!FP_ARITH && a[15:7]=='h100 ? 6 : 7) : 9) ||
@@ -923,7 +926,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"MOVQ flags %h overflow %b",cpu.nzvc,cpu.overflow_pending);
         end
     endtask
-    task compatibility_op(input [15:0] insn, input [13:0] stop_at);
+    task compatibility_op(input [15:0] insn, input [13:0] stop_at, input bit right_shift=0);
         begin
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
@@ -935,6 +938,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             if(insn[11:0]=='h2c8) begin
                 cpu.scratch[27]=200; cpu.scratch[24]=192;
                 ram[50]='hffff; ram[48]='hffff;
+            end
+            if(insn=='h7440) begin
+                cpu.scratch[24]=right_shift ? 63 : 'hffc1;
+                cpu.scratch[25]=right_shift ? 'h8001 : 'h8000;
             end
             if(insn=='h7883) cpu.scratch[27]=194;
             if(insn=='h65c0) begin
@@ -973,6 +980,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h7440 && (cpu.scratch[24]!==(right_shift ? 63 : 'hffc1) ||
+               cpu.scratch[25][15:0]!==(right_shift ? 'hc000 : 0) || cpu.nzvc!==(right_shift ? 9 : 7)))
+                $fatal(1,"CM ASH R0,R1 %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
             if(insn=='h7883 && (cpu.scratch[27]!==0 || cpu.nzvc!==5))
                 $fatal(1,"CM XOR R2,R3 result or carry %h %h",cpu.scratch[27],cpu.nzvc);
             if(insn=='h65c0 && (cpu.scratch[24][15:0]!==0 || cpu.nzvc!==4))
@@ -1112,6 +1122,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0a45,'he); // COM R5
             compatibility_op('h22c8,'he); // CMP (R3),(R0)
             compatibility_op('ha2c8,'he); // CMPB (R3),(R0)
+            compatibility_op('h7440,'he);
+            compatibility_op('h7440,'he,1);
             compatibility_op('h7883,'he);
             compatibility_op('h65c0,'he);
             compatibility_op('h62c8,'he); // ADD (R3),(R0)
@@ -3008,6 +3020,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         begin
             split_compare(0,0); split_compare(0,1);
             split_compare(1,0); split_compare(1,1);
+            compare_double(0,0,4);
             compare_double('h4080,'h4100,8);
             compare_double('h4100,'h4080,0);
             compare_double('hc100,'hc080,8);

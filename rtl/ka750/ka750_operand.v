@@ -333,7 +333,11 @@ module ka750_cm_decode(
         else opcode={3'b111,op[7],op[15],op[4],op[5],op[6]};
     end
     wire source=b1 || (b2 && (op[11:9]==4 || op[11:9]==7));
-    assign specifier=first && source ? op[11:6] : op[5:0];
+    // KA750 TD Table 2-6 class B2 and CMODE.MIC CM.ASH.
+    // MUL/DIV/ASH/ASHC take SS first, then the register in bits 8:6.
+    wire second_register=!first && b2 && !op[11];
+    assign specifier=second_register ? {3'b000,op[8:6]} :
+                     first && source ? op[11:6] : op[5:0];
     wire [2:0] mode=specifier[5:3];
     wire pc=specifier[2:0]==7;
     wire auto_mode=mode==2 || mode==4;
