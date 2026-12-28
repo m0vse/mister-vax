@@ -7,27 +7,25 @@ used Max speed, Local and FP750 enabled. The diagnostic runs used
 Halt, selector A and no disks. Tape 1 reported control-store revision
 5E with the composite listing/PROM store.
 
-| Cartridge or system | RAM | Test and observed result | Transcript | Serial bytes |
-| --- | --- | --- | --- | --- |
-| 5 · BE-S198Q-DE | 8 MiB | B DDA0, two ECKAL V3.4 end-of-pass messages | [Text](tape5-8MiB.txt) | [Raw](tape5-8MiB.raw) |
-| 5 · BE-S198Q-DE | 2 MiB | B DDA0, two ECKAL V3.4 end-of-pass messages | [Text](tape5-2MiB.txt) | [Raw](tape5-2MiB.raw) |
-| 1 · BE-S029O-DE | 8 MiB | Ctrl-D, TE/C, DI, all 232 DPM markers through E8 | [Text](tape1-8MiB.txt) | [Raw](tape1-8MiB.raw) |
-| 2 · BE-S030M-DE | 8 MiB | Ctrl-D, TE/C, DI, all 146 MIC markers through 92 and both arrays | [Text](tape2-8MiB.txt) | [Raw](tape2-8MiB.raw) |
-| 6 · BE-S199T-DE | 8 MiB | B DDA0, Diagnostic Supervisor and DIRECTORY, five files | [Text](tape6-8MiB.txt) | [Raw](tape6-8MiB.raw) |
-| 7 · BE-S200I-DE | 8 MiB | B DDA0, Return, two EVKAA V7.2 completion messages | [Text](tape7-8MiB.txt) | [Raw](tape7-8MiB.raw) |
-| VAX/VMS 5.5-2 | 8 MiB | Boot C, CON03, system disk on DUA0, login prompt | [Text](vms-8MiB.txt) | [Raw](vms-8MiB.raw) |
+| Cartridge or system | RAM | Test and observed result | Transcript |
+| --- | --- | --- | --- |
+| 5 · BE-S198Q-DE | 8 MiB | B DDA0, two ECKAL V3.4 end-of-pass messages | [Text](tape5-8MiB.txt) |
+| 5 · BE-S198Q-DE | 2 MiB | B DDA0, two ECKAL V3.4 end-of-pass messages | [Text](tape5-2MiB.txt) |
+| 1 · BE-S029O-DE | 8 MiB | Ctrl-D, TE/C, DI, all 232 DPM markers through E8 | [Text](tape1-8MiB.txt) |
+| 2 · BE-S030M-DE | 8 MiB | Ctrl-D, TE/C, DI, all 146 MIC markers through 92 and both arrays | [Text](tape2-8MiB.txt) |
+| 6 · BE-S199T-DE | 8 MiB | B DDA0, Diagnostic Supervisor and DIRECTORY, five files | [Text](tape6-8MiB.txt) |
+| 7 · BE-S200I-DE | 8 MiB | B DDA0, Return, two EVKAA V7.2 completion messages | [Text](tape7-8MiB.txt) |
+| VAX/VMS 5.5-2 | 8 MiB | Boot C, CON03, system disk on DUA0, login prompt | [Text](vms-8MiB.txt) |
 
 VMS started DE0, FTP and Telnet. JOB_CONTROL reported a missing
 `QMAN$MASTER.DAT` and DECdtm reported a missing journal. Capture
 stopped at the login prompt before entering credentials.
 
 The 115200 baud capture began before each core load and ended after
-the reported result. Tapes 5 and 7 repeat automatically. Each raw file
-preserves every received byte in its capture window, including loader
-noise, bells, terminal queries and padding. The text views normalize
-line endings, trim trailing spaces and render control bytes as hex.
-Run `shasum -a 256 -c SHA256SUMS` in this directory to verify the raw
-files. The [DI checker](../../../tools/check_di.py) verifies test order
+the reported result. Tapes 5 and 7 repeat automatically. The transcripts
+normalize line endings, trim trailing spaces and render control bytes
+as hex. Run `shasum -a 256 -c SHA256SUMS` in this directory to verify
+the transcripts. The [DI checker](../../../tools/check_di.py) verifies test order
 and completion in the first two cartridges.
 
 - Installed filename `VAX750_20261227.rbf` retained for menu compatibility.

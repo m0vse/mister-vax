@@ -8,7 +8,7 @@ TAPES = {1: ("DPM(L0002)", 0xE8), 2: ("MIC(L0003)", 0x92)}
 
 def check(tape, text):
     module, last = TAPES[tape]
-    text = text.replace("\r", "\n").replace("\x06", "")
+    text = text.replace("\r", "\n").replace("\x06", "").replace(r"\x06", "")
     starts = list(re.finditer(r"MIC>[ \t]*DI[ \t]*\n", text))
     if len(starts) != 1:
         raise ValueError("capture exactly one plain MIC>DI command")

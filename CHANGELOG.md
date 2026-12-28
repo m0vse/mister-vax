@@ -9,7 +9,7 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 ### Tape 5 and VMS on the same KA750 image
 
 - Added M9313 exerciser transfers, external cache invalidation on unanswered writes and interrupt acknowledgement during machine-check entry. Replaced pseudorandom TB group selection with a model of clock extensions and blocked instruction fetches.
-- [ECKAL V3.4](docs/ECKAL.md) reached end of pass at normal serial timing with 8 MiB and 50 NPR writes. Accelerated tape runs completed eight passes each at 2 and 8 MiB. On MiSTer the same RBF completed two consecutive ECKAL passes at each size, full DPM and MIC passes, the tape 6 directory check and repeated EVKAA completions. VMS 5.5-2 reached login with UCX running. [All seven boot captures](docs/boot-evidence/bf69d24/) include the raw serial bytes and readable transcripts.
+- [ECKAL V3.4](docs/ECKAL.md) reached end of pass at normal serial timing with 8 MiB and 50 NPR writes. Accelerated tape runs completed eight passes each at 2 and 8 MiB. On MiSTer the same RBF completed two consecutive ECKAL passes at each size, full DPM and MIC passes, the tape 6 directory check and repeated EVKAA completions. VMS 5.5-2 reached login with UCX running. [All seven boot captures](docs/boot-evidence/bf69d24/) include readable transcripts and checksums.
 
 ### VMS and diagnostics on the same KA750 image
 

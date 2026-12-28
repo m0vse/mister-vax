@@ -1075,6 +1075,30 @@ All three load the current VAX750 with no disks. Press
 Return if needed, then enter `B DDA0` at `>>>`. Tape 6 should reach `DS>`.
 On tape 7 press Return when prompted and check the pass counter.
 
+#### Other TU58 media
+
+Cartridge numbers come from DEC's [VAX diagnostic index](https://ftpmirror.your.org/pub/misc/bitsavers/pdf/dec/vax/diag/EP-EVNDX-25.0_Oct86.txt),
+sections 5.6–5.11. In particular, CON03 and CON04 are console image
+filenames, separate from these numbers.
+
+- **3** is a VMS patch control store kit. The available BE-T538D-DE
+  image is a Files-11 volume labelled PCS750KIT. It predates the
+  revision E kit in the index. It is not a standalone diagnostic.
+- **4** is the KU750-YG writable control store kit for G/H floating
+  point. The core reports WCS absent. FP750 does not supply WCS.
+
+For further tests boot the supervisor from tape 6. At `DS>` swap
+cartridges with F12 without restarting the CPU, then try `DIRECTORY`.
+These are candidates from the cartridge directories, pending hardware verification.
+
+| Cartridge | Programs |
+| --- | --- |
+| 7 · BE-S200I-DE | EVKAB architectural instructions |
+| 8 · BE-S201N-DE | EVKAC floating point, EVKAD compatibility mode, EVKAE privileged instructions, EVKAM user-mode memory |
+| 5 · BE-S198Q-DE | ECKAM MS750 memory and ECKAX CPU cluster exerciser |
+| 17 · BE-S402S-DE or 33 · BE-T142G-DE | ECCAA RH750 Massbus and ECCBA UNIBUS adapter diagnostics |
+| 51 · BE-T536C-DE | EVSBA hardware autosizing |
+
 Tapes 1 and 2 also load on the current VAX750 only. Press Ctrl-D from
 `>>>` and type `TE/C` at `RDM>` to load ECKAA. Reaching `MIC>` verifies
 the monitor load only. On tape 1, use `DI TE:1 2D` for the PCS, address,
