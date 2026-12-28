@@ -24,12 +24,15 @@ module arithmetic_tb;
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error),
         .unsupported(unsupported), .wbus(wbus));
     integer stores,lane,loads,read_traps,write_traps;
-    bit sysgen_case, ediv_inline;
+    bit monitor_emul, sysgen_case, ediv_inline;
     always @(posedge clk) if(!reset) begin
         if(cpu.trap && cpu.vector_bits==1) read_traps<=read_traps+1;
         if(cpu.trap && cpu.vector_bits==5) write_traps<=write_traps+1;
         if(memory_ready && !memory_write && !cpu.prefetch) begin
-            if(ediv_inline) begin
+            if(monitor_emul) begin
+                if(memory_address!==(loads==0 ? 24 : loads==1 ? 16 : 28))
+                    $fatal(1,"MONITOR EMUL read %h",memory_address);
+            end else if(ediv_inline) begin
                 if(memory_address!==28) $fatal(1,"EDIV divisor address %h",memory_address);
             end else if(sysgen_case) begin
                 if(memory_address!==(loads==0 ? 24 : 16)) $fatal(1,"SETPARAMS read %h",memory_address);
@@ -1648,6 +1651,54 @@ module arithmetic_tb;
                 $fatal(1,"INSV failed to restore register pos=%h width=%d at %h",pos,width,address);
         end
     endtask
+    // MONITOR SYSTEM, VMS V5.5-2 PC 175FB. SUBB3 R0,#16,R1 leaves
+    // R1<31:8> intact before INSV #0,R0,R1,(R2).
+    task monitor_field(input integer pos);
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0;
+            ram[0]='h44440000; ram[1]='h51105083;
+            ram[2]='h515000f0; ram[3]='h62;
+            ram[4]='h1234ffff;
+            cpu.scratch[24]=pos; cpu.scratch[25]='hdeadbeef; cpu.scratch[26]=16;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<100 && address!=='hff8 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present) $fatal(1,"MONITOR field at %h",address);
+                tick();
+            end
+            if(cpu.scratch[25]!==('hdeadbe00 | ((16-pos)&255)))
+                $fatal(1,"SUBB3 R1 %h",cpu.scratch[25]);
+            if(pos>16) begin
+                if(address!=='hff8 || loads || stores || ram[4]!=='h1234ffff)
+                    $fatal(1,"MONITOR invalid byte width");
+            end else if(address!=='h310 || pc!==15 || ram[4]!==('h12340000 | ((1<<pos)-1)) ||
+                        loads!=(pos==16 ? 0 : 1) || stores!=loads)
+                $fatal(1,"MONITOR INSV pos %d at %h data %h",pos,address,ram[4]);
+        end
+    endtask
+
+    // MONITOR PROCESSES PC 17F6F. EMUL #-10000000,@4(AP),#0,@8(AP).
+    task monitor_product;
+        integer n;
+        begin
+            reset=1; tick(); reset=0; stores=0; loads=0; monitor_emul=1;
+            ram[0]='h44440000; ram[1]='h69808f7a;
+            ram[2]='h04bcff67; ram[3]='h0008bc00;
+            cpu.scratch[36]=20;
+            ram[4]=3; ram[5]=0; ram[6]=16; ram[7]=16;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<150 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"MONITOR EMUL at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='h310 || pc!==17 || loads!=3 || stores!=2 ||
+               {ram[5],ram[4]}!==-64'sd30000000 || ram[6]!==16 || ram[7]!==16 || cpu.nzvc!==8)
+                $fatal(1,"MONITOR EMUL PC %h result %h flags %h",pc,{ram[5],ram[4]},cpu.nzvc);
+            monitor_emul=0;
+        end
+    endtask
+
     task insert_bits(input [7:0] pos,size, input bit reg_dest=0);
         integer n,refs;
         reg [63:0] mask,expected;
@@ -3167,6 +3218,9 @@ module arithmetic_tb;
         end
     endtask
     initial begin
+        for(i=0;i<=17;i=i+1) monitor_field(i);
+        monitor_product();
+        $display("PASS MONITOR SYSTEM byte widths and PROCESSES deferred EMUL");
         quad_pointer(0); quad_pointer(1);
         if($test$plusargs("pointeronly")) $finish;
         for(i=0;i<4;i=i+1) begin

@@ -652,9 +652,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // INTLOG.MIC pp.233–236. Both EDIV destinations use OS.WRT1.
                       ediv && but_code==6 ? long_destination :
                       index_op && but_code==6 ? (ird_count==4 ? write1_mode : mov_source) :
+                      // INTLOG.MIC pp.225–226. EMUL calls OS.RED for
+                      // the addend, then OS.WRT2 for the quadword result.
                       emul && but_code==6 ? (ird_count==1 ? mov_source :
-                          (register_operand && stream[3:0]<14) || (mov_dest && (mode_offset==1 || mode_offset==4 ||
-                           mode_offset==5 || mode_offset==6 || mode_offset==8))) :
+                          register_operand ? stream[3:0]<14 : address_mode) :
                       crc && but_code==6 ? (ird_count==2 ? address_mode || mode_offset==13 : mov_source) :
                       (movp_or_cmpp3 || editpc) && but_code==6 ? address_mode || mode_offset==13 :
                       ashp && but_code==6 ? (ird_count==1 || ird_count==4 ? address_mode || mode_offset==13 : mov_source) :

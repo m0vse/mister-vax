@@ -270,10 +270,10 @@ module ka750_flow #(
                 branch_mask[1] = position==0;
             else if (word[63:58]==6'h3b && word[57:48]==10'h110)
                 branch_mask[1] = !wbus[7];
-            else if (word[63:58]==6'h2e)
-                branch_mask[1:0] = wbus[7:0]>32 ? 3 : wbus[7:0]==32 ? 2 : wbus[7:0]==0 ? 1 : 0;
-            else if (word[63:58]==6'h2d || word[63:58]==6'h2f)
-                branch_mask[1:0] = wbus>32 ? 3 : wbus==32 ? 2 : wbus==0 ? 1 : 0;
+            // KA750 Technical Description, Tables 2-56/57. All four
+            // WBRANGE encodings inspect only the unsigned WBUS byte.
+            else if (word[63:60]==4'hb)
+                branch_mask[1:0] = {wbus[7:0]>31,wbus[7:0]==0 || wbus[7:0]>32};
             else if (word[24:20]==5'h11 || word[24:20]==5'h15)
                 branch_mask[0] = {1'b0,position}+field_length>32;
             else branch_mask[1:0] = {|wbus[31:16],|wbus[15:0]};
