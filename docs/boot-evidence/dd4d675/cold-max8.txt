@@ -1,0 +1,10 @@
+\xff
+%%
+
+%%
+
+%%
+
+%%
+PC=00000000 IR=00 uPC=1435 dispatch=0000 commit=96C9 reset=0 fault=0
+IPL=1F PCSR0=0880 PCSR1=0002 fn=000 irq=0 state=0 ring=0 suspended=0

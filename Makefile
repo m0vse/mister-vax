@@ -340,7 +340,7 @@ mister-test: build/synthetic.rows dual-disk-test
 	python3 tools/check_fp_store.py build/board-test/store.hex
 	$(call build_board,-DKA750_FP_ARITH=1 -DKA750_DEUNA=1,run-fp)
 	cd build/board-test && for slot in 0 1 2 3; do ./run-fp +named=$$slot || exit 1; done
-	cd build/board-test && ./run-fp +direct && ./run-fp +direct +dbboot && ./run-fp +auto +direct && ./run-fp +auto +direct +dbboot
+	cd build/board-test && ./run-fp +direct && ./run-fp +direct +dbboot && ./run-fp +cold +auto +direct && ./run-fp +auto +direct +dbboot
 	cd build/board-test && ./run-fp +xevector && ./run-fp +nettest && ./run-fp +accs && ./run-fp +accs +nofp && ./run-fp +fp && ./run-fp +flags && ./run-fp +mba
 	cd build/board-test && ./run-fp +stress && ./run-fp +stress +nofp && ./run-fp +slow +direct && ./run-fp +slow +nettest
 

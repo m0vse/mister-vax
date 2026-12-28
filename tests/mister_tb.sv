@@ -394,6 +394,22 @@ module mister_tb;
             dut.machine.ethernet.port.pcsr0,dut.machine.ethernet.port.mode);
 `endif
     integer persistent_fault=0;
+    // Ordinary fixtures supply already initialised memory (including
+    // a warm restart block). +cold exercises the physical DDR sweep.
+    integer cleared=0;
+    initial begin
+        @(negedge clk);
+        if(!$test$plusargs("cold")) dut.init_word=22'h380000;
+        else begin
+            ram[0]='1; check_ram[0]='1;
+            ram['h1bffff]='1; check_ram['h1bffff]='1;
+            wait(!dut.initializing);
+            @(negedge clk);
+            if(cleared!='h380000 || |ram[0] || |check_ram[0] ||
+               |ram['h1bffff] || |check_ram['h1bffff]) $fatal(1,"cold RAM");
+            $display("PASS cold initialization of 14 MiB with ECC");
+        end
+    end
     reg stalled=0;
     reg [100:0] previous;
     always @(posedge clk) begin
@@ -421,14 +437,20 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>($test$plusargs("full_di") ? 64'd60000000000 : $test$plusargs("dpm_survey") ? 64'd12000000000 : ($test$plusargs("eckaa") || $test$plusargs("eckal")) ? 64'd1000000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>($test$plusargs("cold") ? 20000000 : $test$plusargs("full_di") ? 64'd60000000000 : $test$plusargs("dpm_survey") ? 64'd12000000000 : ($test$plusargs("eckaa") || $test$plusargs("eckal")) ? 64'd1000000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
         previous<={addr,be,data};
         if((wr || rd) && !busy) begin
+            if(dut.initializing && addr[28:10]!=19'h187ff) begin
+                if(!wr || rd || data!==0 || be!==8'hff || burst!=1 ||
+                   addr!=={7'h18,cleared[0],cleared[21:1]})
+                    $fatal(1,"cold write %h at %d",addr,cleared);
+                cleared<=cleared+1;
+            end
             if(rd===wr || burst!==1 || addr[28:22]!==7'h18 ||
-               ({1'b0,addr[20:0],3'b0}>=dut.machine.installed_bytes &&
+               (!dut.initializing && {1'b0,addr[20:0],3'b0}>=dut.machine.installed_bytes &&
                 !(dut.DEUNA && addr[28:10]==19'h187ff && !((dut.cpu_rd || dut.cpu_wr) && !dut.cpu_busy))) || delay_count!=0)
                 $fatal(1,"DDR address/command %h",addr);
             if(rd) begin last_read<=addr[20:0];last_upper<=addr[21];delay_count<=5;end

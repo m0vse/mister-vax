@@ -1,0 +1,14 @@
+\xff
+%%
+
+%%
+@?
+%%
+
+%%
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+PC=0000FCA0 IR=19 uPC=0722 dispatch=20FF commit=4FD5 reset=0 fault=0
+IPL=1E PCSR0=0880 PCSR1=0002 fn=000 irq=0 state=0 ring=0 suspended=0

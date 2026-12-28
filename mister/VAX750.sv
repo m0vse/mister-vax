@@ -107,6 +107,12 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     // EK-KA750-TD-002 §2.1.1.3. Both secure positions inhibit INIT.
     wire [2:0] key=status[9:7];
     wire secure=key==1 || key==4;
+    // EK-KA750-TD-002 2.1.1.1, CMCC E111/E123/E128. Initialise
+    // memory once per FPGA configuration. INIT retains the array.
+    // Cover every selectable bank even if Main is still sending options.
+    reg [21:0] init_word=0;
+    wire initializing=init_word!=22'h380000;
+    wire filling=initializing && !reset;
     wire cpu_reset=key==2 || (!secure && (status[0] || buttons[1]));
     // Do not move the NXM boundary while software is running.
     reg [4:0] ram_mb=2;
@@ -152,6 +158,19 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
     wire [28:0] cpu_addr;
     wire [7:0] cpu_be;
     wire [63:0] cpu_data;
+    wire [28:0] core_mem_addr;
+    wire [63:0] core_mem_data;
+    wire [7:0] core_mem_be;
+    wire core_mem_wr,core_mem_rd;
+    // A2 selects the second DDR page. Encoded zero has zero stored
+    // check bits. Leave the DEUNA mailbox outside both 14 MiB ranges.
+    always @(posedge clk)
+        if(filling && !cpu_busy) init_word<=init_word+1'b1;
+    assign cpu_addr=initializing ? {BASE[7:1],init_word[0],init_word[21:1]} : core_mem_addr;
+    assign cpu_data=initializing ? 64'd0 : core_mem_data;
+    assign cpu_be=initializing ? 8'hff : core_mem_be;
+    assign cpu_rd=!initializing && core_mem_rd;
+    assign cpu_wr=initializing ? filling : core_mem_wr;
     generate if(DEUNA) begin : network
         wire net_req,net_wr,net_done;
         wire [9:0] net_index;
@@ -179,7 +198,7 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .peer_lock_request(1'b0), .peer_unlock(1'b0), .peer_lock_granted(),
         .link_up(link_up),.in_valid(in_valid),.in_last(in_last),.in_ready(in_ready),.in_data(in_data),
         .out_ready(out_ready),.out_valid(out_valid),.out_data(out_data),.out_last(out_last),.net_enabled(net_enabled),
-        .io_sample(io_sample),.clk(clk),.reset(reset),.cpu_reset(cpu_reset),.fp_absent(fp_absent),.cpu_advance(pace[8]),
+        .io_sample(io_sample),.clk(clk),.reset(reset),.cpu_reset(cpu_reset || initializing),.fp_absent(fp_absent),.cpu_advance(pace[8]),
         .aclo(1'b0),.panel_halt(1'b0),.panel_action(~status[5:4]),
         .boot_device(~status[2:1]),.panel_locked(secure),.rx(UART_RXD),.tx(tx),
         .key_valid(key_valid),.key_data(key_data),.key_take(key_take),
@@ -195,8 +214,8 @@ module emu #(parameter VIDEO_BIT_CLOCKS=522) (
         .pc(pc),.ir(ir),.address(micro_address),
         .micro_commit(micro_commit),.dispatching(dispatching),.unsupported(unsupported),.parity_error(parity_error),.present(present),
         .DDRAM_CLK(DDRAM_CLK),.DDRAM_BUSY(cpu_busy),.DDRAM_BURSTCNT(DDRAM_BURSTCNT),
-        .DDRAM_ADDR(cpu_addr),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(cpu_valid),
-        .DDRAM_RD(cpu_rd),.DDRAM_DIN(cpu_data),.DDRAM_BE(cpu_be),.DDRAM_WE(cpu_wr));
+        .DDRAM_ADDR(core_mem_addr),.DDRAM_DOUT(DDRAM_DOUT),.DDRAM_DOUT_READY(cpu_valid),
+        .DDRAM_RD(core_mem_rd),.DDRAM_DIN(core_mem_data),.DDRAM_BE(core_mem_be),.DDRAM_WE(core_mem_wr));
     assign CLK_VIDEO=video;
     assign CE_PIXEL=1;
     reg [2:0] video_reset=7;

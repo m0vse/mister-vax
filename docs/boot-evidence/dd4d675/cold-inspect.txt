@@ -1,0 +1,25 @@
+\xff
+%%
+
+00000000  16
+>>>E/P FFFC
+      P      0000FFFC      04C14009
+>>>E/P F20400
+      P      00F20400      8FC34444
+>>>E/P F20500
+      P      00F20500      8FC34442
+>>>E/P F20600
+      P      00F20600      8FC34455
+>>>E/P F20700
+      P      00F20700      9A004353
+>>>D/P FFFC 12345678
+>>>E/P FFFC
+      P      0000FFFC      12345678
+>>>D/P FFFC FFFFFFFF
+>>>E/P FFFC
+      P      0000FFFC      FFFFFFFF
+>>>B DUA0
+
+?34
+>>>PC=00000202 IR=00 uPC=0964 dispatch=0000 commit=01EE reset=0 fault=0
+IPL=1F PCSR0=0880 PCSR1=0002 fn=000 irq=0 state=0 ring=0 suspended=0

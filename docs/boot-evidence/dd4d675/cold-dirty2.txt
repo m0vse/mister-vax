@@ -1,0 +1,13 @@
+\xff
+%%
+
+00000000  16
+>>>D/P FFFC 04C14009
+>>>B
+%%
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+PC=0000FCA2 IR=D5 uPC=008E dispatch=CC24 commit=CE00 reset=0 fault=0
+IPL=1E PCSR0=0880 PCSR1=0002 fn=000 irq=0 state=0 ring=0 suspended=0

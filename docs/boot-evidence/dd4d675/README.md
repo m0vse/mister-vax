@@ -22,3 +22,22 @@ Quartus 17.0.2 used 27,684 of 41,910 ALMs. Worst slack was +0.215 ns
 with zero unconstrained clocks. RBF SHA-256
 `4ba14b24157029c4a1086186b24f8ebbb32ab47b0555205e0026d61f999eb03d`.
 Run `shasum -a 256 -c SHA256SUMS` in this directory to check the captures.
+
+### Boot C after diagnostics
+
+Same dd4d675 FPGA image, 8 MiB, Max, CON03, both MSCP disks
+and the Massbus disk detached. The following runs isolate the bootstrap
+before any VMS disk access.
+
+* [Automatic boot](cold-max8.txt) stopped in the reconstructed
+  readback mismatch loop at 1435.
+* [Console](cold-inspect.txt) read back two patterns at FFFC.
+* [Clearing low memory](cold-clear.txt) with MOVC5 and a final longword
+  deposit allowed B to reach PCS loading.
+* [Restoring the earlier FFFC data](cold-dirty2.txt) still allowed B
+  to reach PCS loading.
+* [Automatic boot repeated](cold-recovered.txt) reached PCS loading.
+
+The retained array state matters. These captures do not identify a
+particular bad check bit or prove a VMS login. They precede the RTL
+power-up initialisation change.

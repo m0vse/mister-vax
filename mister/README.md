@@ -1127,3 +1127,13 @@ the check. Tape 2's WCS NOT INSTALLED notice describes the configuration.
 Record that notice with the result. The checker verifies console output
 only. Record the cartridge and RBF hashes separately, as experimental
 media can display the same banner as the original.
+
+### Cold memory initialisation
+
+On FPGA configuration the wrapper writes encoded zero to both DDR pages
+for all 14 MiB of selectable RAM before releasing the CPU. This covers
+options that arrive late from Main. The DEUNA mailbox is outside the
+sweep. Front-panel INIT and CPU reset preserve memory. See DEC
+EK-KA750-TD-002 §2.1.1, pp. 2-1 to 2-3, CMCC E111/E123/E128.
+The FPGA uses DDR acceptance to advance the counter and does not
+reproduce the original 838 ms delay.

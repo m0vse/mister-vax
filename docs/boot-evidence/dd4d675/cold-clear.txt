@@ -1,0 +1,24 @@
+\xff
+%%
+
+00000000  16
+>>>D/G 0 0
+>>>D/P 20000 0060002C
+>>>D/P 20004 60FFFF8F
+>>>D/P 20008 0
+>>>S 20000
+
+00020009  06
+>>>E/P 0
+      P      00000000      00000000
+>>>E/P FFFC
+      P      0000FFFC      FF000000
+>>>D/P FFFC 0
+>>>B
+%%
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+PC=0000FCA0 IR=19 uPC=0722 dispatch=EC49 commit=83D6 reset=0 fault=0
+IPL=1E PCSR0=0880 PCSR1=0002 fn=000 irq=0 state=0 ring=0 suspended=0
