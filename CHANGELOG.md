@@ -8,6 +8,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ### Disk write completion
 
+- Verified the remounted MiSTer CIFS share with `cache=none,strictsync`.
+  Two independent scratch runs preserved all 3,584 neighbouring sectors
+  and wrote all 512 target sectors correctly per run. The previous disk
+  still contains damaged file data despite valid file header checksums.
+
 - Fixed false completion on an interrupted final byte in the shared DU/DB
   image adapter. Added two-drive MSCP WRITE and ERASE regression coverage.
   See [write path and limitations](docs/KA750.md#interrupted-disk-writes-and-rms-integrity).
