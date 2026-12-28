@@ -1128,6 +1128,28 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             reset=1; tick(); reset=0;
         end
     endtask
+    // DEC VARM, PDP-11 Compatibility Mode, p.319. EVKAD 4.11.
+    task automatic cm_signed_branches;
+        bit less, take;
+        for(integer op=4;op<=7;op++) for(integer flags=0;flags<16;flags++) begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]={16'h0003,op[7:0],8'h07};
+            enter('h81e); tick(); enter('h817);
+            for(integer k=0;k<30 && address!=='h722;k++) tick();
+            if(address!=='h722) $fatal(1,"CM branch missing IRD1");
+            cpu.compatibility_mode=1; cpu.nzvc=flags[3:0];
+            less=flags[3]^flags[1];
+            case(op)
+                4: take=!less;
+                5: take=less;
+                6: take=!less && !flags[2];
+                7: take=less || flags[2];
+            endcase
+            for(integer k=0;k<30 && address!=='h148c;k++) tick();
+            if(address!=='h148c || pc!==(take ? 20 : 6) || cpu.nzvc!==flags[3:0])
+                $fatal(1,"CM branch op %h NZVC %h PC %h uPC %h",op,flags,pc,address);
+        end
+    endtask
     task trace_tests;
         begin
             decimal_dispatch();
@@ -1169,6 +1191,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             arithmetic_flags(1,0);
             for(integer a=0;a<3;a++) arithmetic_flags(0,a);
             convert_autoincrement();
+            cm_signed_branches();
             compatibility_op('h8a2a,'he); // CLRB @-(R2)
             compatibility_op('h0b05,'he); // NEG R5
             compatibility_op('h0b45,'he); // ADC R5

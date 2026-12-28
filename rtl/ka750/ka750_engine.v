@@ -1737,7 +1737,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          pte_branch ? {11'b0,pte_valid && wbus[3],pte_valid,pte_access} :
                          but_code == 6'h1e && probe ? (mme ? {10'b0,probe_status} : 14'hf) :
                          maintenance_cycle && but_code==6'h2d && word[32:25]!=8'hc7 && word[30:25]!=6'h2f ? {12'b0,ccbr} :
-                         but_code == 6'h2d && (word[30:25] == 6'h2f || word[32:25]==8'hc7) ? {13'b0,maintenance_cycle ? branch_pin : branch_taken} :
+                         but_code == 6'h2d && (word[30:25] == 6'h2f || word[32:25]==8'hc7) ? {13'b0,(maintenance_cycle || cm_decode) ? branch_pin : branch_taken} :
                          operand || but_code == 6'h18 ? {10'b0,cm_decode ? cm_offset : mode_offset} :
                          but_code == 6'h23 ? {13'b0,ir[5]} :
                          but_code == 6'h22 ? {13'b0,ir[2]} :
