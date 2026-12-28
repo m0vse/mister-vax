@@ -33,6 +33,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     output wire rx_take, tx, tx_ready,
     input wire rdm_vector,
     input wire [31:0] rdm_data,
+    input wire [1:0] br_level,
     input wire [9:0] br5_vector,
     output wire br5_grant,
     input wire [31:0] memscr, tu58_data,
@@ -78,7 +79,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [31:0] stream, rbus, mbus;
     wire available;
     reg mme, replace_group;
-    reg [15:0] replacement_phase;
     // MPRCHM 862 writes PME from rotated Q. Reading PMR uses the PCB.
 
     always @(posedge clk)
@@ -1038,22 +1038,27 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire power_request = power_pending && ipl<5'h1e;
     // KA750 TD table 2-61. IANDE.MIC p.957 uses MICRO VECTOR?
     // after rollback, outside the normal IRD service window.
+    wire [4:0] bus_ipl = {3'b101,br_level};
     wire [2:0] irq_code = power_request ? 3'd7 : we_request ? 3'd6 :
         crd_request ? 3'd4 : timer_irq && ipl < 5'h18 ? 3'd3 :
-        |br5_vector && ipl < 5'h15 ? 3'd2 : console_irq && ipl < 5'h14 ? 3'd1 : 3'd0;
+        |br5_vector && ipl < bus_ipl ? 3'd2 : console_irq && ipl < 5'h14 ? 3'd1 : 3'd0;
+    // IANDE.MIC p.916, IE.CLEAR.INT. A retired MICRO VECTOR?
+    // acknowledges the selected source even outside DO SRVC.
+    wire micro_vector = but_code==6'h1e && word[30:25]==6'h02 && word[24:20]==7;
+    wire vector_ack = commit && micro_vector && !trap;
     wire power_vector = int_check && power_request;
-    wire irq_pending=!interrupt_inhibit && (power_request || we_request || crd_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<5'h15) ||
+    wire irq_pending=!interrupt_inhibit && (power_request || we_request || crd_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<bus_ipl) ||
                      (console_irq && ipl<5'h14) || software_level>ipl);
     wire we_vector=int_check && !power_request && we_request;
     wire crd_vector = int_check && !power_request && !we_request && crd_request;
     always @(posedge clk) begin
         if(reset || processor_init) crd_pending<=0;
         else if(corrected_response) crd_pending<=1;
-        else if(crd_vector) crd_pending<=0;
+        else if(crd_vector || (vector_ack && irq_code==3'd4)) crd_pending<=0;
     end
     wire interval_vector = int_check && !power_request && !we_request && !crd_request && timer_irq && ipl < 5'h18;
     // UI750 pp.71–74. A nonzero vector requests BR5 (IPL 15).
-    wire ubi_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && |br5_vector && ipl < 5'h15;
+    wire ubi_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && |br5_vector && ipl < bus_ipl;
     wire console_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && !ubi_vector && console_irq && ipl < 5'h14;
     wire software_vector = int_check && !power_request && !we_request && !crd_request && !interval_vector && !ubi_vector && !console_vector && software_level > ipl;
     wire int_vector = power_vector || we_vector || crd_vector || software_vector || console_vector || ubi_vector || interval_vector;
@@ -1324,19 +1329,17 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             tbgdr <= 0;
             tbgpr <= 0;
             replace_group <= 0;
-            replacement_phase <= 16'h0001;
         end else begin
             // GA750 ADK scan 36, TD fig. 2-4, ECKAC 030 lines
             // 8189-8222. REPLACE toggles each half-cycle unless forced.
             // A full clock preserves phase. CLKX adds one half-cycle.
-            // CMI response phase relative to the CPU is still modeled
-            // as asynchronous. Sample only when a transfer completes,
-            // never on an internal FPGA lookup stall.
-            replacement_phase <= (replacement_phase >> 1) ^
-                                 (16'hb400 & {16{replacement_phase[0]}});
+            // A blocked instruction-stream refill adds a half cycle.
+            // Count each accepted beat once, not FPGA wait clocks or
+            // speculative fills. ECKAL lines 5431-5440 exercise both banks.
             if (tbgdr[3]) replace_group <= tbgdr[2];
-            else if (memory_request && memory_ready) replace_group <= replacement_phase[0];
-            else if (order_complete && word[15]) replace_group <= !replace_group;
+            else if ((order_complete && word[15]) ||
+                     (stream_op && !available && prefetch && memory_ready))
+                replace_group <= !replace_group;
             if (memscr_write && memscar == 0) mme <= wbus[24];
             if (memscr_write && memscar == 3) tbgdr <= wbus[27:24];
             if (check_translation || (trap && fetch_bad)) tbgpr <= tbgpr | group_faults;
@@ -1521,7 +1524,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     always @(posedge clk) begin
         if(reset || processor_init) we_pending<=0;
         else if(write_error) we_pending<=1;
-        else if(we_vector) we_pending<=0;
+        else if(we_vector || (vector_ack && irq_code==3'd6)) we_pending<=0;
     end
     assign data_response = data_request && !prefetch && !data_write && data_done;
     always @(posedge clk) begin
@@ -1684,7 +1687,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          select_ipr ? {12'b0,current_mode} :
                          // IANDE.MIC p.967. DC630 validates the proposed PSL.
                          but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
-                         but_code==6'h1e && word[30:25]==6'h02 && bus_op==7 ? {11'b0,irq_code} :
+                         micro_vector ? {11'b0,irq_code} :
                          mode_vector ? {11'b0,interrupt_stack,current_mode} :
                          but_code == 6'h0f ? {13'b0,fpd} :
                          but_code == 6'h20 ? {13'b0,previous_dest_inh_l} :
@@ -2225,7 +2228,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             aclo_sample<=aclo;
             aclo_previous<=aclo_sample;
             if(rsbc) power_armed<=1;
-            if(power_vector) power_pending<=0;
+            if(power_vector || (vector_ack && irq_code==3'd7)) power_pending<=0;
             else if((power_armed || rsbc) && aclo_sample && !aclo_previous) power_pending<=1;
         end
     end
@@ -2278,7 +2281,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // latches load from bits 23:22 but read back on bits 25:24.
     wire read_con_addr=word[77:76]!=3 && word[30:26]==5'h0d;
     wire [1:0] con_addr=word[25] ? trar : crar;
-    assign wbus = WITH_MAINT && wd_drive ? wd : read_fptcr ? {29'b0,fptcr} : read_atcr ? (atcr_decimal ? 32'd6 : 32'd1) : read_con_addr ? {6'b0,con_addr,24'b0} : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? 32'h00150000 : timer_drive ? timer_data : read_rnum ? {28'hfffffff,rnum} : rbs_output ? {{28{maintenance_cycle}},rbs_data} : flow_wbus;
+    assign wbus = WITH_MAINT && wd_drive ? wd : read_fptcr ? {29'b0,fptcr} : read_atcr ? (atcr_decimal ? 32'd6 : 32'd1) : read_con_addr ? {6'b0,con_addr,24'b0} : fp_read ? fp_result : toy_drive ? toy_data : read_grant_ipl ? {11'b0,bus_ipl,16'b0} : timer_drive ? timer_data : read_rnum ? {28'hfffffff,rnum} : rbs_output ? {{28{maintenance_cycle}},rbs_data} : flow_wbus;
     assign driven = read_fptcr || read_atcr || read_con_addr || read_rnum || fp_read || toy_drive || read_grant_ipl || timer_drive || rbs_output || flow_driven;
     // A partial arithmetic bench does not represent an installed board.
     localparam FP_INSTALLED = WITH_FP_MULF && WITH_FP_MULD && WITH_FP_ADD && WITH_FP_DIV;

@@ -1,7 +1,8 @@
 // EK-KA750-TD-002 2.5.5 and figure 2-60. CPU references here must be
 // translated, aligned, cacheable physical longwords. Never route I/O here.
 module ka750_cached_port(
-    input wire clk, reset, clear_cache, external_master,
+    output wire local_miss,
+    input wire clk, reset, clear_cache, external_master, prefetch,
     input wire [23:0] clear_address,
     input wire cache_disabled, cache_write_only,
     input wire request, writing, force_parity,
@@ -49,6 +50,7 @@ module ka750_cached_port(
     end
     wire lookup = !external_master && active && !pending && ((!writing && !cache_disabled) || merge);
     wire cache_hit = !writing && lookup && lookup_ready && hit;
+    assign local_miss = local_read && (cache_disabled || (lookup_ready && !hit));
     // ECKAC 5157-5187. FORCE.CACHE on a read exercises the
     // data checker. A forced write stores inverted tag and data parity.
     wire bad_data = (|data_fault) || (!writing && force_parity && hit);
@@ -59,7 +61,7 @@ module ka750_cached_port(
         if (reset) caer <= 0;
         else if (caer_write) caer <= caer_in;
         else if (lookup && lookup_ready) begin
-            caer[0] <= hit;
+            if (!prefetch) caer[0] <= hit;
             if (parity_fault) begin
                 caer[3] <= caer[3] | tag_fault;
                 caer[2] <= caer[2] | bad_data;
@@ -75,7 +77,7 @@ module ka750_cached_port(
     assign cmi_address = address;
     assign cmi_write_data = write_data;
     assign ready = (cmi_request && cmi_ready) || (active && !parity_fault &&
-        ((local_write && (!merge || lookup_ready)) || cache_hit ||
+        ((local_write && (!(merge || snoop) || lookup_ready)) || cache_hit ||
          (local_read && (cache_disabled || lookup_ready))));
     assign read_data = cache_hit ? cached : cmi_read_data;
 

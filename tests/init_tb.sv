@@ -104,7 +104,7 @@ module init_tb #(parameter CACHED=0);
     wire caer_write, force_parity;
     integer hits=0, reads=0, writes=0;
     generate if (CACHED) begin : cached
-        ka750_main_memory main_ram(.external_master(1'b0), .nxm(), .clk(clk), .reset(reset), .cpu_reset(1'b0),
+        ka750_main_memory main_ram(.prefetch(1'b0), .external_master(1'b0), .nxm(), .clk(clk), .reset(reset), .cpu_reset(1'b0),
             .lanes(memory_lanes), .caer(caer), .caer_write(caer_write), .caer_in(wbus[27:24]),
             .cache_disabled(cache_disabled), .cache_write_only(cache_write_only),
             .force_parity(force_parity), .clear_cache(clear_cache), .clear_address(va[23:0]),
@@ -212,7 +212,7 @@ module init_tb #(parameter CACHED=0);
     ka750_receiver #(.BIT_CLOCKS(BIT_CLOCKS)) receiver(.take(rx_take),
         .data(rx_data), .valid(rx_valid), .*);
     ka750_engine #(.BIT_CLOCKS(BIT_CLOCKS), .IMAGE("build/init.hex")) engine(.rdm_vector(1'b0),.rdm_data(32'b0),.wd_drive(1'b0),.wd(32'b0),.fp_absent(1'b0),
-        .br5_vector(10'b0), .br5_grant(),
+        .br_level(2'd1), .br5_vector(10'b0), .br5_grant(),
         .memscr(32'b0),
         .patch_lookup(), .patch_redirect(1'b0), .patch_slices(80'b0),
         .toy_seed(1'b0), .toy_base(32'b0),

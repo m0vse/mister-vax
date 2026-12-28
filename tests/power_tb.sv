@@ -37,7 +37,7 @@ module power_tb;
         .panel_locked(1'b0), .aclo(aclo), .tx(tx), .rx_valid(1'b0), .rx_data(8'b0),
         .memory_nxm(1'b0), .memory_fault(parity_fault), .caer(caer), .caer_write(caer_write),
         .force_parity(force_parity), .memory_lanes(memory_lanes),
-        .br5_vector(10'b0), .br5_grant(),
+        .br_level(2'd1), .br5_vector(10'b0), .br5_grant(),
         .memscr(32'b0), .tu58_data(32'h00800000), .ird_count(),
         .prefetch(prefetch), .ir(ir), .osr(osr), .memory_request(memory_request), .memory_write(memory_write),
         .memory_address(memory_address), .memory_write_data(memory_write_data),
@@ -49,7 +49,7 @@ module power_tb;
         .io_init(io_init), .present(present), .parity_error(parity_error),
         .crar(crar), .trar(trar), .console_write(console_write), .tu58_write(tu58_write));
 
-    ka750_cached_port bridge(.external_master(1'b0), .force_parity(force_parity && inject), .lanes(memory_lanes), .caer(caer),
+    ka750_cached_port bridge(.prefetch(1'b0), .external_master(1'b0), .force_parity(force_parity && inject), .lanes(memory_lanes), .caer(caer),
         .caer_write(caer_write), .caer_in(wbus[27:24]), .clk(clk), .reset(reset), .clear_cache(clear_cache),
         .clear_address(va[23:0]), .cache_disabled(cache_disabled),
         .cache_write_only(cache_write_only), .request(memory_request), .writing(memory_write),

@@ -2,7 +2,7 @@
 // acknowledgement, so no partial longword remains after a transfer. The device holds
 // request/address until done or fault. Never take over a stalled CPU beat.
 module ka750_ubi_dma(
-    input wire clk, reset, request, writing,
+    input wire clk, reset, request, writing, byte_write,
     input wire [15:0] write_data,
     input wire io_init, ram_nxm, csr_write,
     input wire [2:0] csr_index,
@@ -33,7 +33,7 @@ module ka750_ubi_dma(
     reg [1:0] active_path;
     wire [1:0] index = csr_index[1:0];
     wire csr_valid = !csr_index[2] && index!=0;
-    wire invalid = !valid || nxm[path] || physical[0];
+    wire invalid = !valid || nxm[path] || (physical[0] && !byte_write);
     assign csr_status = csr_valid ?
         {nxm[index] | uce[index],nxm[index],uce[index],28'b0,purge[index]} : 0;
     always @(posedge clk) begin
@@ -70,7 +70,7 @@ module ka750_ubi_dma(
             TRANSLATE: if(response) begin
                 active_path <= path;
                 address <= {8'b0,physical[23:2],2'b0};
-                lanes <= physical[1] ? 4'b1100 : 4'b0011;
+                lanes <= byte_write ? (4'b0001 << physical[1:0]) : physical[1] ? 4'b1100 : 4'b0011;
                 payload <= {write_data,write_data};
                 write <= writing;
                 state <= invalid ? IDLE : WAIT_BUS;

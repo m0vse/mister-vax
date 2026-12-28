@@ -13,7 +13,7 @@ module rtc_tb;
         .clk(clk),.reset(reset),.advance(1'b1),.external_enable(external_enable),
         .external_address(external_address),.fp_absent(1'b0),.toy_seed(seed),.toy_base(base),
         .boot_device(2'b11),.panel_action(2'b11),.panel_locked(1'b0),.panel_halt(1'b0),
-        .aclo(1'b0),.rx_valid(1'b0),.rx_data(8'b0),.br5_vector(10'b0),
+        .aclo(1'b0),.rx_valid(1'b0),.rx_data(8'b0),.br_level(2'd1), .br5_vector(10'b0),
         .memscr(32'b0),.tu58_data(32'b0),.caer(4'b0),
         .memory_request(memory_request),.memory_ready(memory_request),
         .memory_nxm(1'b0),.memory_fault(1'b0),.memory_address(memory_address),

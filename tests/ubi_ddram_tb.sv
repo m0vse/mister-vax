@@ -22,8 +22,8 @@ module ubi_ddram_tb;
 
     ka750_ubi_map map(.request(program_map), .writing(program_map), .address(32'hf30800),
         .lanes(4'hf), .write_data(entry), .selected(), .ready(), .fault(), .read_data(), .*);
-    ka750_ubi_dma dma(.cpu_busy(1'b0), .write_data(16'hcafe), .read_data(data), .*);
-    ka750_main_memory mem(.external_master(1'b0), .array_read(), .array_write(), .array_merge(), .array_address(),
+    ka750_ubi_dma dma(.byte_write(1'b0), .cpu_busy(1'b0), .write_data(16'hcafe), .read_data(data), .*);
+    ka750_main_memory mem(.prefetch(1'b0), .external_master(1'b0), .array_read(), .array_write(), .array_merge(), .array_address(),
         .array_data(), .array_checks(), .checked_data(32'b0), .rds_status(1'b0), .cpu_reset(1'b0), .base_page(8'h30), .installed_bytes(25'he00000),
         .request(owner), .writing(write), .write_data(payload), .read_data(ram_data),
         .ready(ram_ready), .fault(ram_fault), .nxm(ram_nxm), .clear_cache(1'b0), .clear_address(24'b0),

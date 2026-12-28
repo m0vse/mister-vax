@@ -14,7 +14,7 @@ module dcs_path_tb;
         .wd_drive(wd_drive),.wd(wd),.wbus(wbus),.commit(commit),
         .parity_error(parity_error),.probe_dinh_l(probe_dinh_l),
         .fp_absent(absent),.panel_halt(1'b0),.panel_locked(1'b0),.aclo(aclo),
-        .rdm_vector(rdm_vector),.rdm_data(32'h0002a55a),.br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
+        .rdm_vector(rdm_vector),.rdm_data(32'h0002a55a),.br_level(2'd1), .br5_vector(10'b0),.rx_valid(1'b0),.memory_ready(ready),.memory_read_data(32'h44332211),
         .memory_corrected(corrected && ready),.memory_fault(nxm),.memory_nxm(nxm),.caer(4'b0));
     task tick;
         begin #1; clk=1; #1; clk=0; #1; end
@@ -512,6 +512,31 @@ module dcs_path_tb;
         if(cpu.cpu_next!==14'h3b) $fatal(1,"timer priority");
         force cpu.ipl=5'h18; #1;
         if(cpu.cpu_next!==14'h38) $fatal(1,"masked interrupt");
+        // IANDE.MIC p.916 acknowledges WEIR before checking for
+        // a second error during machine-check stack construction.
+        force cpu.ipl=5'h1c; cpu.we_pending=1;
+        diagnostic_word=80'h480003647b0004708ecf; #1;
+        if(!commit || cpu.irq_code!==6) $fatal(1,"missing write interrupt");
+        tick();
+        if(cpu.we_pending!==0) $fatal(1,"write interrupt repeated");
+
+        // GA750 ADK REPLACE. Ignore wait clocks, unblocked prefetch
+        // and speculative memory traffic. CLKX changes the phase.
+        force cpu.tbgdr=8; tick();
+        if(cpu.replace_group!==0) $fatal(1,"force group zero");
+        force cpu.tbgdr=0;
+        force cpu.prefetch=1; force cpu.stream_op=1; force cpu.available=0;
+        force cpu.order_complete=0;
+        repeat(5) tick();
+        if(cpu.replace_group!==0) $fatal(1,"wait changed group");
+        ready=1; tick(); ready=0;
+        if(cpu.replace_group!==1) $fatal(1,"blocked refill phase");
+        force cpu.available=1; ready=1; tick(); ready=0;
+        if(cpu.replace_group!==1) $fatal(1,"unblocked fetch changed phase");
+        force cpu.order_complete=1; tick();
+        if(cpu.replace_group!==0) $fatal(1,"missing CLKX phase");
+        force cpu.tbgdr=12; repeat(2) tick();
+        if(cpu.replace_group!==1) $fatal(1,"force group one");
         $display("PASS DCS return inhibit and independent DC611 address latches");
         $finish;
     end

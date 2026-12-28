@@ -3,6 +3,7 @@
 // installed memory. A read hit needs no CMI responder. Reject addresses
 // wider than the physical bus before allowing any tag comparison.
 module ka750_main_memory #(parameter WITH_ECC=0) (
+    input wire prefetch,
     output wire array_read, array_write, array_merge,
     output wire [23:0] array_address,
     output wire [31:0] array_data,
@@ -36,17 +37,25 @@ module ka750_main_memory #(parameter WITH_ECC=0) (
     wire cmi_request, cmi_write, cmi_ready, cmi_fault, parity_fault;
     wire [23:0] cmi_address;
     wire [31:0] cmi_read_data, cmi_write_data;
+    // ECKAL test 13. Cache tags span all memory addresses, including
+    // unpopulated slots. A write still probes the tag before reporting NXM.
+    wire hole = address < 32'h00f00000 && {1'b0,address[23:2],2'b11} >= installed_bytes;
+    wire local_miss, port_ready;
     wire invalid = |address[1:0] || |address[31:24] ||
-        (!cache_write_only && {1'b0,address[23:2],2'b11} >= installed_bytes);
+        (!cache_write_only && address>=32'h00f00000);
     assign fault = parity_fault || nxm || (WITH_ECC && rds_status);
-    assign nxm = cmi_fault ||
-        (request && invalid && !reset && !cpu_reset && !clear_cache);
-    ka750_cached_port port(.external_master(external_master), .clk(clk), .reset(reset || cpu_reset),
+    // Completing the cache probe does not acknowledge the bus transfer.
+    // A read hit can supply data even with no installed backing store.
+    wire no_response = hole && !cache_write_only && (writing ? port_ready : local_miss);
+    assign nxm = cmi_fault || (request && !reset && !cpu_reset && !clear_cache &&
+                              (invalid || no_response));
+    assign ready = port_ready && !nxm;
+    ka750_cached_port port(.prefetch(prefetch), .external_master(external_master), .clk(clk), .reset(reset || cpu_reset),
         .clear_cache(clear_cache), .clear_address(clear_address),
-        .cache_disabled(cache_disabled), .cache_write_only(cache_write_only),
+        .cache_disabled(cache_disabled), .local_miss(local_miss), .cache_write_only(cache_write_only || hole),
         .request(request && !invalid), .writing(writing), .force_parity(force_parity),
         .lanes(lanes), .caer_write(caer_write), .caer_in(caer_in), .caer(caer),
-        .address(address[23:0]), .write_data(write_data), .ready(ready),
+        .address(address[23:0]), .write_data(write_data), .ready(port_ready),
         .parity_fault(parity_fault), .read_data(read_data),
         .cmi_request(cmi_request), .cmi_write(cmi_write), .cmi_address(cmi_address),
         .cmi_write_data(cmi_write_data), .cmi_ready(cmi_ready), .cmi_read_data(cmi_read_data));

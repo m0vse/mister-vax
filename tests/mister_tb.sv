@@ -192,12 +192,12 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
             disk_active<=1;
         end else if(sd_rd[0]) begin
             if(sd_blk_cnt[0]!==0 || sd_lba[0]>511 ||
-               (!$test$plusargs("eckaa") && (sd_lba[0]!==expected_lba || sectors>=(dbboot ? 157 : 159))))
+               (!$test$plusargs("eckal") && !$test$plusargs("eckaa") && (sd_lba[0]!==expected_lba || sectors>=(dbboot ? 157 : 159))))
                 $fatal(1,"CON03 request %d LBA %d expected %d",sectors,sd_lba[0],expected_lba);
             block_no<=sd_lba[0][8:0];
             sending<=1;
             sectors<=sectors+1;
-            if(!$test$plusargs("eckaa") && (sectors==0 || sectors==43 || sectors==69 || sectors==97 || sectors==102))
+            if(!$test$plusargs("eckal") && !$test$plusargs("eckaa") && (sectors==0 || sectors==43 || sectors==69 || sectors==97 || sectors==102))
                 $display("CON03 sector %d LBA %d",sectors,sd_lba[0]);
         end
     end
@@ -213,6 +213,9 @@ module mister_tb;
     always #1 clk=~clk;
     longint cycle=0;
 `ifdef KA750_RDM
+    integer npr_writes=0;
+    always @(posedge clk) if(dut.machine.uet_turn && dut.machine.uet_write &&
+        (dut.machine.bus_done || dut.machine.bus_fault)) npr_writes<=npr_writes+1;
     wire full_di=$test$plusargs("full_di");
     wire surveying=$test$plusargs("dpm_survey");
     integer wh_reads=0;
@@ -417,7 +420,7 @@ module mister_tb;
                 $fatal(1,"CPU fault PC %h uPC %h IR %h unsupported %b parity %b present %b",
                        dut.pc,dut.machine.address,dut.ir,dut.unsupported,dut.parity_error,dut.present);
         end else persistent_fault<=0;
-        if(cycle>($test$plusargs("full_di") ? 64'd60000000000 : $test$plusargs("dpm_survey") ? 64'd12000000000 : $test$plusargs("eckaa") ? 64'd1000000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
+        if(cycle>($test$plusargs("full_di") ? 64'd60000000000 : $test$plusargs("dpm_survey") ? 64'd12000000000 : ($test$plusargs("eckaa") || $test$plusargs("eckal")) ? 64'd1000000000 : $test$plusargs("rdm") ? 40000000 : autogen ? 64'd11000000000 : installing ? 64'd6500000000 : login ? 64'd3000000000 : dut.hps_io.loaded ? 800000000 : $test$plusargs("slow") ? 20000000 : 10000000)) $fatal(1,"timeout at %h, serial count %d",dut.machine.address,n);
         if(delay_count!=0) delay_count<=delay_count-1;
         if(stalled && {addr,be,data}!==previous) $fatal(1,"unstable DDR write");
         stalled<=wr && busy;
@@ -1082,6 +1085,17 @@ module mister_tb;
            dut.terminal.paper[530]!==62) $fatal(1,"missing video prompt");
 `ifdef KA750_RDM
         if($test$plusargs("rdm")) begin
+            if($test$plusargs("eckal")) begin
+                if(!dut.hps_io.loaded) $fatal(1,"missing ECKAL tape");
+                repeat(250000) @(negedge clk);
+                command("B DDA0",1);
+                wait(recent[39:0]=="ECKAL");
+                wait(recent[143:0]=="End of Pass, ECKAL" || recent[23:0]==">>>");
+                if(recent[23:0]==">>>" || npr_writes<5)
+                    $fatal(1,"ECKAL stopped after %d NPR writes",npr_writes);
+                $display("PASS ECKAL with %d NPR writes",npr_writes);
+                $finish;
+            end
             if($test$plusargs("eckaa")) begin
                 if(!dut.hps_io.loaded) $fatal(1,"missing ECKAA tape");
                 repeat(250000) @(negedge clk);

@@ -20,7 +20,7 @@ module uda_tb;
     wire [3:0] mask;
     wire [31:0] csr_status;
     reg csr_write=0, io_init=0;
-    ka750_ubi_dma bridge(.io_init(io_init), .ram_nxm(1'b0), .csr_write(csr_write),
+    ka750_ubi_dma bridge(.byte_write(1'b0), .io_init(io_init), .ram_nxm(1'b0), .csr_write(csr_write),
         .csr_index(3'd2), .csr_lanes(4'h8), .csr_data(32'h20000000), .csr_status(csr_status),
         .request(dma), .writing(dma_write), .write_data(16'b0),
         .done(dma_done), .fault(dma_fault), .read_data(), .ram_data(32'h55aa1234),

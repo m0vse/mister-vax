@@ -17,9 +17,10 @@ module ddram_tb #(parameter CACHED=0);
     wire [63:0] DDRAM_DIN;
     reg [63:0] DDRAM_DOUT;
     reg [3:0] lanes=15;
+    reg external_master=0;
     reg disabled=1, local_write=0;
     generate if (CACHED) begin : cached
-        ka750_main_memory dut(.external_master(1'b0), .nxm(), .clear_cache(1'b0), .clear_address(24'b0),
+        ka750_main_memory dut(.prefetch(1'b0), .external_master(external_master), .nxm(), .clear_cache(1'b0), .clear_address(24'b0),
             .cache_disabled(disabled), .cache_write_only(local_write), .force_parity(1'b0),
             .caer_write(1'b0), .caer_in(4'b0), .caer(), .*);
     end else begin : direct
@@ -94,7 +95,24 @@ module ddram_tb #(parameter CACHED=0);
             tick(); request=0; tick();
             // Same low 24 bits as the cached address. Never expose its payload.
             reject('h01000004);
-            installed_bytes='h200000; reject('hdffffc);
+            // Resizing without INIT leaves the existing cache tag valid.
+            // A processor write must still report NXM, and a matching
+            // external write must invalidate it even on NXM (ECKAL 13).
+            installed_bytes='h200000; address='hdffffc; request=1; tick();
+            if(!ready || fault || read_data!=='h55aa55aa || DDRAM_RD)
+                $fatal(1,"cache hit with absent backing RAM");
+            tick(); request=0; tick();
+            writing=1; write_data='hdeadbeef;
+            reject('hdffffc);
+            writing=0; request=1; tick();
+            if(!ready || fault || read_data!=='hdeadbeef || DDRAM_RD)
+                $fatal(1,"cache fill on unanswered write");
+            tick(); request=0; tick();
+            external_master=1; writing=1; request=1; lanes=3;
+            tick();
+            if(!fault || ready || DDRAM_WE) $fatal(1,"NPR write to hole");
+            tick(); external_master=0; writing=0; request=0; lanes=15; tick();
+            reject('hdffffc);
             // ECKAC 015. Vary just the tag, leaving the index unchanged.
             local_write=1; writing=1; address='haaa000; write_data='h1234abcd; request=1; #1;
             if(!ready || fault || DDRAM_WE) $fatal(1,"local cache write");

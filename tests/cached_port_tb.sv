@@ -4,6 +4,8 @@ module cached_port_tb;
     reg [3:0] caer_in=0;
     wire [3:0] caer;
     reg clk=0, reset=1, clear_cache=1, cache_disabled=0, cache_write_only=0;
+    wire local_miss;
+    reg prefetch=0;
     reg external_master=0;
     reg request=0, writing=0, cmi_ready=0;
     reg [23:0] address='h140, clear_address='h140;
@@ -37,6 +39,10 @@ module cached_port_tb;
         repeat(4) begin check(0,1,0); tick(); end
         cmi_ready=1; check(1,1,0); tick();
         cmi_ready=0; cmi_read_data='h5678; hit('h1234);
+        // An instruction-stream miss must not replace the last operand hit.
+        prefetch=1; address='h148; check(0,0,0); tick(); check(0,1,0); tick();
+        cmi_ready=1; tick(); cmi_ready=0; prefetch=0;
+        if(caer[0]!==1) $fatal(1,"prefetch changed CAER");
         external_master=1; writing=1; cache_disabled=1; address='h1140;
         check(0,0,0); tick(); check(0,1,0); tick();
         cmi_ready=1; check(1,1,0); tick();

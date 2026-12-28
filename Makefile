@@ -218,6 +218,8 @@ endif
 	vvp build/cache
 	iverilog -g2012 -s cached_port_tb -o build/cached_port rtl/ka750/*.v tests/cached_port_tb.sv
 	vvp build/cached_port
+	iverilog -g2012 -s m9313_tb -o build/m9313 rtl/ka750/ka750_m9313.v tests/m9313_tb.sv
+	vvp build/m9313
 	iverilog -g2012 -s xb_tb -o build/xb rtl/ka750/ka750_xb.v tests/xb_tb.sv
 	vvp build/xb
 	iverilog -g2012 -s operand_tb -o build/operand rtl/ka750/*.v tests/operand_tb.sv
@@ -289,7 +291,7 @@ lint:
 synth:
 	mkdir -p build
 	python3 -B tools/dense_store.py build/dense.hex
-	@set -e; for top in ka750_rh750 ka750_fp_control ka750_fp_interface ka750_tok ka750_toy ka750_disk ka750_mscp ka750_uda_port ka750_deuna ka750_media ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
+	@set -e; for top in ka750_m9313 ka750_rh750 ka750_fp_control ka750_fp_interface ka750_tok ka750_toy ka750_disk ka750_mscp ka750_uda_port ka750_deuna ka750_media ka750_ubi_dma ka750_ubi_map ka750_ms750 ka750_pcs ka750_trap_requests ka750_trap_priority ka750_status ka750_tb_store ka750_literal ka750_flow ka750_cache ka750_cached_port ka750_xb ka750_operand ka750_ddram ka750_main_memory ka750_tu58 ka750_transport ka750_cartridge ka750_receiver; do \
 		echo "Checking $$top"; \
 		yosys -Q -p "read_verilog -sv rtl/ka750/*.v; hierarchy -check -top $$top; synth -top $$top -run begin:fine; check -assert; stat"; \
 	done
@@ -372,6 +374,9 @@ rdm-test:
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
 	    if [ "$$top" = mister_tb ]; then \
 	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +dd +named=0); \
+	    fi; \
+	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAL_TAPE)" ]; then \
+	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckal $(if $(filter 8,$(RDM_RAM_MB)),+ram8) "+tape=$(abspath $(ECKAL_TAPE))"); \
 	    fi; \
 	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAA_TAPE)" ]; then \
 	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa $(if $(filter 8,$(RDM_RAM_MB)),+ram8) $(if $(filter 1,$(FULL_DI)),+full_di) $(if $(filter 1,$(DPM_SURVEY)),+dpm_survey) "+tape=$$tape"); \

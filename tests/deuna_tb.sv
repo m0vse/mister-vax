@@ -24,7 +24,7 @@ module deuna_tb;
     reg stalled=0;
     ka750_ubi_map map(.request(request), .writing(writing), .selected(), .ready(),
         .read_data(), .fault(), .ub_address(dma_address), .*);
-    ka750_ubi_dma bus(.request(dma), .writing(dma_write), .write_data(dma_payload),
+    ka750_ubi_dma bus(.byte_write(1'b0), .request(dma), .writing(dma_write), .write_data(dma_payload),
         .io_init(1'b0),.ram_nxm(1'b0),.csr_write(1'b0),.csr_index(3'b0),.csr_lanes(4'b0),
         .csr_data(32'b0),.csr_status(),.done(dma_done),.fault(dma_fault),.read_data(dma_read),
         .cpu_busy(1'b0),.ram_ready(owner && !stalled),.ram_fault(1'b0),.ram_data(mem[pa[11:2]]),
