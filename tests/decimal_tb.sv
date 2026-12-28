@@ -927,7 +927,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         end
     endtask
     task compatibility_op(input [15:0] insn, input [13:0] stop_at, input [15:0] shift_count=0,
-                          input [15:0] shift_value=0, shift_result=0, input [3:0] shift_flags=0);
+                          input [31:0] shift_value=0, shift_result=0, input [3:0] shift_flags=0);
         begin
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
@@ -939,6 +939,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             if(insn[11:0]=='h2c8) begin
                 cpu.scratch[27]=200; cpu.scratch[24]=192;
                 ram[50]='hffff; ram[48]='hffff;
+            end
+            if(insn=='h7602) begin
+                cpu.scratch[24]={16'b0,shift_value[31:16]};
+                cpu.scratch[25]={16'b0,shift_value[15:0]};
+                cpu.scratch[26]=shift_count;
             end
             if(insn=='h7440) begin
                 cpu.scratch[24]=shift_count;
@@ -981,8 +986,12 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h7602 && (cpu.scratch[24]!=={16'b0,shift_result[31:16]} ||
+               cpu.scratch[25]!=={16'b0,shift_result[15:0]} || cpu.scratch[26]!=={16'b0,shift_count} ||
+               cpu.nzvc!==shift_flags))
+                $fatal(1,"CM ASHC pair %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
             if(insn=='h7440 && (cpu.scratch[24]!=={16'b0,shift_count} ||
-               cpu.scratch[25][15:0]!==shift_result || cpu.nzvc!==shift_flags))
+               cpu.scratch[25][15:0]!==shift_result[15:0] || cpu.nzvc!==shift_flags))
                 $fatal(1,"CM ASH R0,R1 %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
             if(insn=='h7883 && (cpu.scratch[27]!==0 || cpu.nzvc!==5))
                 $fatal(1,"CM XOR R2,R3 result or carry %h %h",cpu.scratch[27],cpu.nzvc);
@@ -1163,6 +1172,9 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0a45,'he); // COM R5
             compatibility_op('h22c8,'he); // CMP (R3),(R0)
             compatibility_op('ha2c8,'he); // CMPB (R3),(R0)
+            // ASHC R2,R0. Check both halves across the word boundary.
+            compatibility_op('h7602,'he,'hffff,'h80010001,'hc0008000,9);
+            compatibility_op('h7602,'he,1,'h00018000,'h00030000,0);
             // CM.ASH R0,R1. Count uses only the low six bits.
             compatibility_op('h7440,'he,'hffc1,'h8000,0,7);
             compatibility_op('h7440,'he,63,'h8001,'hc000,9);

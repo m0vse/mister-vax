@@ -10,7 +10,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 - [ ] [Tapes 7 and 8](docs/boot-evidence/dd4d675): check PSL T to TP sequencing on BRB and MOVF, REI and exception delivery. Recheck CVTWB flags and unexpected MOVQ overflow after trace handling is correct.
 - [ ] Recheck EVKAE on hardware after its clean simulation pass. Verify EVKAD beyond compatibility-mode arithmetic and investigate EVKAM NXM at VA 34358 under the recorded supervisor setup.
-- [ ] EVKAC test 35 subtest 18. Confirm CMPD (R3)+,-(R4) under the supervisor after the R[ZERO] correction. Check EVKAB 137 MOVTUC escape flags for equal lengths and EVKAD 3 ASH with negative counts.
+- [ ] Repeat EVKAB 137, EVKAC 35 and EVKAD 3.159 on the board after their clean supervisor simulations. Verify ASHC register pairs and packed decimal transfers under timer interrupts.
 
 - [ ] **M9313 remaining functions.** Check parity injection, the optional PROM and interrupt arbitration with simultaneous UNIBUS requests against the print set.
 - [ ] **Boot with the unmodified base PROM.** The working 13420e7 image uses a composite store. Investigate the 0840/0841/17E0 loop on def668f with the full 5F PROM. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows.

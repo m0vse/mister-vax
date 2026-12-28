@@ -1783,7 +1783,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // KA750 TD table 2-37. R OR 1 and R+1 differ for odd registers.
     wire [3:0] indexed_number=rs[2] ? rnum+4'd1 : rnum|4'd1;
     wire [1:0] indexed_bank=rs[1:0]==3 ? 2'd1 : rs[1:0];
-    wire [5:0] r_addr = maintenance_cycle && rs[5:3]==7 ? {indexed_bank,indexed_number} :
+    wire [5:0] r_addr = (maintenance_cycle || cm_decode) && rs[5:3]==7 ? {indexed_bank,indexed_number} :
                         rs == 6'h30 ? {2'b0,rnum} :
                         (rs == 6'h33 || rs == 6'h31) ? {2'b01,rnum} :
                         (rs == 6'h3f || (quad && rs==6'h3d)) ? {2'b01,rnum+4'd1} :
@@ -1886,7 +1886,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  // EDIV 0467 restores the quotient register while OSR
                  // still describes the remainder (INTLOG.MIC p.236).
                  (word[70:69] == 1 && (dsize == 2 || cm_decode || adawi || unary || acb || arithmetic || negate || move || narrow || convert || float_integer || clear_op) &&
-                  (rs == 6'h33 || (rs == 6'h31 && dst_rmode)))))
+                  (rs == 6'h33 || (cm_decode && rs==6'h3b) || (rs == 6'h31 && dst_rmode)))))
             scratch[r_index] <= word[70:69] == 2 ? wbus :
                                 dsize == 0 ? {rbus[31:8],wbus[7:0]} :
                                 dsize == 1 ? {rbus[31:16],wbus[15:0]} : wbus;
@@ -2003,7 +2003,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             8'h85: cm_flags[1:0]={result_sign ^ cm_left_out,cm_left_out}; // ROL
             // CMODE.MIC 41381. ASH starts with C clear, then the
             // microcode sets C only if the last bit shifted out was one.
-            8'h64,8'h74: cm_flags[0]=0;
+            8'h64,8'h74,8'h66,8'h76: cm_flags[0]=0;
             8'h61,8'h71: ; // XOR preserves C (VARM scan 327)
             8'ha5,8'hb4,8'hb5: ; // MFPI/MFPD, MTPI/MTPD and SXT
             8'hf1,8'hf3,8'hf5,8'hf7: cm_flags[0]=0; // SWAB, all destination modes
