@@ -141,6 +141,7 @@ transport:
 	vvp build/transport
 
 test: control_banks init transport fp-test
+	PYTHONPATH=. python3 tools/check_disk_mount.py selftest
 	PYTHONPATH=. python3 tests/prom.py
 	PYTHONPATH=. python3 tests/di_transcript.py
 	iverilog -g2012 -s tx_holding_tb -o build/tx_hold tests/tx_holding_tb.sv rtl/ka750/ka750_console.v rtl/ka750/ka750_receiver.v
