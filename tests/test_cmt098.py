@@ -7,6 +7,12 @@ from tools.cmt098 import check_accs, check_queue_recovery, check_console, check_
 
 
 class ListingTest(unittest.TestCase):
+    def test_cvtlp_length(self):
+        with self.assertRaisesRegex(ValueError, "0D39 CVTLP"):
+            recover(["725 U 0D39,0180,2C13,8A10,F847,00D6,8"], False, board=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            recover(["725 U 0D39,0180,2C1F,8A10,F847,00D6,8"], False, board=True)
+
     def test_mov_unpack(self):
         with self.assertRaisesRegex(ValueError, "0B11 MOV restart"):
             recover(["605 U 0B11,0485,A5B7,0010,C047,00BC,1"], False, board=True)

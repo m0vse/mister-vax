@@ -300,6 +300,9 @@ def recover(lines, survey, board=False, fill=None):
         if len(entries) != 1:
             raise ValueError(f"duplicate address {address:04X}")
     if board:
+        # DECIMAL.MIC 29565–29567 specifies SEXT(M[TEMP2]).
+        if rows.get(0xd39) == [(725, 0x1802C138A10F84700D68)]:
+            raise ValueError("0D39 CVTLP requires word sign extension (ALP 1F8)")
         # CHAR.MIC 24815, unpack saved VA delta from high half of PC.
         # 16 and 0E have equal parity but select zero and RR.16.
         if rows.get(0xb11) == [(605, 0x485A5B70010C04700BC1)]:

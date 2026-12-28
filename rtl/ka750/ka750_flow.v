@@ -284,9 +284,9 @@ module ka750_flow #(
             6'h2d: if (word[57:48]==10'h100 && (word[63:58]==6'h2c ||
                          (word[77:76]==1 && word[63:58]==6'h30)))
                 branch_mask[1:0] = signed_sub_cc;
-            // CMODE.MIC 41947–41954. Select MULSUB from the saved
-            // multiplicand sign and the current multiplier sign.
-            else if (word[32:25]==8'h46 && word[57:48]==10'h3e4)
+            // CMODE.MIC 41947–41954, 42107–42109. Select the multiply
+            // or divide path from the saved and current operand signs.
+            else if (word[32:25]==8'h46 && (word[57:48]==10'h3e4 || word[57:48]==10'h166))
                 branch_mask[1:0] = {alus[1],wbus[top_bit]};
             else if (word[57:48]==10'h3d0 && word[70:69]==1) branch_mask[1] = wbus[top_bit];
             else if (word[57:48]==10'h141 && word[63]) branch_mask[0] = equal_result;

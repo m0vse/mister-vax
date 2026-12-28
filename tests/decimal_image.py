@@ -488,7 +488,7 @@ def decimal_program(u):
         0xd35: u(0xd8f, msrc=5, spw=2, rot=24, alp=0x370, size=3, data=8, push=1),
         0xd36: u(0xd39, msrc=2, alp=0x140, size=1, data=8, but=27),
         0xd37: u(0xd36, lit=1, msrc=1, spw=3, rot=0x30, alp=0x110, size=3, data=8),
-        0xd39: u(0xd68, lit=1, msrc=2, rot=0x30, alp=0x138, size=1, data=31, but=0x28),
+        0xd39: u(0xd68, lit=1, msrc=2, rot=0x30, alp=0x1f8, size=1, data=31, but=0x28),
         0xd3b: u(0xd66, msrc=2, rot=22, alp=0x1e4, size=1, but=10, misc=9),
         0xd66: u(0xd70, msrc=2, rot=22, alp=0x1e4, size=1, but=8),
         0xd67: u(0xd6a, 0x25, msrc=18, spw=2, rot=22, alp=0x124, size=3),

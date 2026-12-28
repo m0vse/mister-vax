@@ -943,7 +943,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             if(insn=='h7642) begin
                 cpu.scratch[24]=0; cpu.scratch[25]=1; cpu.scratch[26]=15;
             end
-            if(insn=='h7602 || insn=='h7002) begin
+            if(insn=='h7602 || insn=='h7002 || insn=='h7202) begin
                 cpu.scratch[24]={16'b0,initial_value[31:16]};
                 cpu.scratch[25]={16'b0,initial_value[15:0]};
                 cpu.scratch[26]=source_word;
@@ -991,7 +991,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h7642 && (cpu.scratch[24]!==0 || cpu.scratch[25]!=='h8000 || cpu.nzvc!==10))
                 $fatal(1,"CM ASHC odd R1 %h NZVC %h",cpu.scratch[25],cpu.nzvc);
-            if((insn=='h7602 || insn=='h7002) && (cpu.scratch[24]!=={16'b0,expected_value[31:16]} ||
+            if((insn=='h7602 || insn=='h7002 || insn=='h7202) && (cpu.scratch[24]!=={16'b0,expected_value[31:16]} ||
                cpu.scratch[25]!=={16'b0,expected_value[15:0]} || cpu.scratch[26]!=={16'b0,source_word} ||
                cpu.nzvc!==expected_flags))
                 $fatal(1,"CM register pair %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
@@ -1177,6 +1177,12 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0a45,'he); // COM R5
             compatibility_op('h22c8,'he); // CMP (R3),(R0)
             compatibility_op('ha2c8,'he); // CMPB (R3),(R0)
+            // DIV R2,R0. The remainder has the dividend's sign.
+            compatibility_op('h7202,'he,2,4,'h00020000,0);
+            compatibility_op('h7202,'he,'hfffe,4,'hfffe0000,8);
+            compatibility_op('h7202,'he,2,'hfffffffb,'hfffeffff,8);
+            compatibility_op('h7202,'he,'hfffe,'hfffffffb,'h0002ffff,0);
+            compatibility_op('h7202,'he,2,'hffff0000,'h80000000,8);
             // MUL R2,R0. C reports a product outside the signed word range.
             compatibility_op('h7002,'he,3,'h00020000,6,0);
             compatibility_op('h7002,'he,3,'hffff0000,'hfffffffd,8);
@@ -2324,7 +2330,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     op,a,b,la,lb,ld,address,actual,cpu.nzvc,dest,flags);
         end
     endtask
-    task automatic cvtlp_case(input [31:0] value, input [7:0] digits);
+    task automatic cvtlp_case(input [31:0] value, input [7:0] digits, input bit reg_length=0);
         reg [31:0] magnitude;
         reg [127:0] expected;
         reg zero;
@@ -2336,6 +2342,12 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             for(j=31;j<=36;j=j+1) ram[j]='ha5a5a5a5;
             for(j=24;j<28;j=j+1) cpu.scratch[j]='h55550000+j;
             cpu.scratch[30]=value; cpu.scratch[31]=128;
+            if(reg_length) begin
+                ram[1]='h675866f9; // (R6), R8.w, (R7)
+                cpu.scratch[32]='h5a5a0000|digits;
+                ram[16]=value;
+                cpu.scratch[30]=64;
+            end
             // Independent decimal division oracle, including unused bytes.
             magnitude=value[31] ? -value : value;
             expected={16{8'ha5}};
@@ -2366,7 +2378,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             end else if(address!=='h310 || pc!==10 || cpu.fpd!==0 ||
                 cpu.nzvc!=={value[31] && !zero,zero,|magnitude,1'b0} ||
                 cpu.scratch[24]!==0 || cpu.scratch[25]!==0 || cpu.scratch[26]!==0 || cpu.scratch[27]!==128 ||
-                cpu.scratch[30]!==value || cpu.scratch[31]!==128 || writes!=digits/2+1 ||
+                (reg_length && cpu.scratch[32]!==(32'h5a5a0000|digits)) ||
+                cpu.scratch[30]!==(reg_length ? 64 : value) || cpu.scratch[31]!==128 || writes!=digits/2+1 ||
                 ram[31]!=='ha5a5a5a5 || ram[36]!=='ha5a5a5a5 ||
                 {ram[35],ram[34],ram[33],ram[32]}!==expected)
                 $fatal(1,"CVTLP %h digits %d at %h wrote %d bytes %h expected %h CC %h",
@@ -3509,6 +3522,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             if(op[0]) ap_case(op,0,0,1,1,32);
         end
         $display("PASS ADDP4/6 SUBP4/6 all destination lengths, signs, carry, borrow and faults");
+        cvtlp_case(123456789,9,1);
         for(integer len=0;len<=31;len=len+1) begin
             cvtlp_case(0,len);
             cvtlp_case(123,len);
