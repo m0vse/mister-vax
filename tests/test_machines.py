@@ -21,8 +21,11 @@ class Profiles(unittest.TestCase):
         workstation = profile('ka42a')
         self.assertEqual(workstation['cpu'], 'cvax')
         self.assertTrue((ROOT / workstation['reference']).is_file())
-        with self.assertRaisesRegex(ValueError, 'microcode only'):
-            sources('ka42a')
+        ka42 = sources('ka42a')
+        self.assertIn(Path('cpus/cvax/cvax_ibox.v'), ka42)
+        self.assertIn(Path('devices/dz/ka42_dz.v'), ka42)
+        self.assertIn(Path('models/ka42a/ka42a_io.v'), ka42)
+        self.assertFalse(set(files).intersection(ka42))
 
     def test_tape_framing_and_overflow(self):
         with tempfile.TemporaryDirectory() as d:

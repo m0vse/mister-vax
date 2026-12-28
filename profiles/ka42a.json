@@ -2,8 +2,8 @@
   "name": "ka42a",
   "description": "VAXstation 3100 Model 30",
   "cpu": "cvax",
-  "stage": "microcode",
-  "devices": [],
+  "stage": "rtl",
+  "devices": ["ka42_regs", "dz", "ka42_cursor"],
   "reference": "models/ka42a/reference/console.ini",
   "firmware": "ka42a_orig.bin"
 }

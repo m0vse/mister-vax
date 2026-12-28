@@ -79,8 +79,9 @@ Case inputs are ORed into address bits 3–1. Trap priority and UTEST generation
 to the requesting units. The testbench separately exercises these sequencer inputs.
 
 The [POWERUP core](../cpus/cvax/cvax_powerup.v) executes the real control words in one
-clock per microinstruction. It implements only the required data operations and a
-BRB/BRW instruction decoder. The testbench supplies three ROM bytes at the current PC
+clock per unstalled microinstruction. The [partial I-box](../cpus/cvax/cvax_ibox.v)
+dispatches specifier and execution routines, including indexed word reads. The testbench
+supplies six ROM bytes at the current PC
 and can withhold them to exercise the empty-queue dispatch. The cold reset model
 initializes PC, PSL, SP, ISP and MAPEN to zero. The test also seeds all 16 combinations
 of the old MAPEN and PSL mode bits to check the saved console state.
@@ -90,13 +91,27 @@ of the old MAPEN and PSL mode bits to check the saved console state.
 | First DEC.NEXT at 182 after 25 microinstructions | PC and VIBA 20040000, PSL 041F0000, SAVPSL 00000300, MAPEN clear |
 | Fetch delayed | IE.IID.STALL at 7FE retries without advancing PC |
 | Firmware bytes 31 C8 00 | BRX at 192 adds the signed displacement to 20040003 and loads 200400CB |
-| Firmware bytes DB 2B 9F | Stops at DEC.NEXT before MFPR SAVPSL to absolute address 20080000 |
+| MFPR SAVPSL at 200400CB | Literal 2B and absolute destination dispatch through 080 and 092. MFPR.43 at 04F copies SAVPSL to SC. Write at 00C sends 00000300 to HLTCOD at 20080000 |
+| CMPZV and BEQL | Read HLTCOD, compare bits 8–12 with 3 and branch via microtrap 100 to 200400E0. FIELD.1 needs the previous shift count |
+| MOVL, MTPR and MCOML | Replace HLTCOD with 041F0300, clear P1LR, request translation buffer invalidation and write FFFFFF0F to the LED register |
+| Serial initialization | Clear DZ, execute ten SOBGTR iterations, test CLR, enable scanning and copy 1C18, 1CD9, 171A, 1C1B from ROM 2004255A–20042561 to the line parameter register |
+| Monochrome cursor | MOVW writes C008 to the command latch at 200F0000 |
+| I/O initialization | Issue ICCS and two CADR writes, clear 20084000 and the interrupt mask, then assert I/O reset |
+| BICW2 at 2004014F | Wait at SPEC.MEM.READ (085) for a word from 200B003C. PC is already 20040158 after operand decoding |
 
-The harness checks the processor-register write requests and control strobes.
-Only MAPEN has local write state among those MXPS registers. Cache flushing, timer,
-interrupt logic, actual prefetch and memory transactions, CFPA and board devices
-remain unimplemented. Continuing through MFPR needs the operand decoder, processor
-register read and memory destination path. The SIMH results below are separate.
+The cold trace retires 284 microwords including the deliberate fetch delay. It completes
+42 VAX instructions and enters the 43rd. The test checks all 19 completed data transfers
+and verifies that the pending read stays stable for three more clocks. It checks the
+first HLTCOD write against the saved state for each reset case before firmware overwrites it.
+
+The [board decoder](../models/ka42a/ka42a_io.v) follows the SIMH
+[KA420 memory map](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax420_sysdev.c),
+including its no-op longword at 20084000. The serial and cursor devices model register
+access only. I/O reset is observed as a strobe with no peripheral reset sequencing.
+The testbench provides ROM data reads. Watch-chip and NVRAM contents are unmodeled,
+so the pending read receives no acknowledgment. CPU support covers the operand forms
+and data operations exercised here. Full prefetch, translation, caches, interrupts,
+timer, CFPA, serial traffic and pixel output remain open. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.
 

@@ -1,0 +1,23 @@
+// KA42-A local register space. Longword HLTCOD and diagnostic LED latch.
+module ka42_regs (
+    input wire clk, reset, valid, write,
+    input wire [31:0] address, wdata,
+    input wire [1:0] size,
+    output wire ready,
+    output wire [31:0] rdata,
+    output reg [31:0] halt_code, led
+);
+    wire halt_sel = address == 32'h20080000;
+    wire led_sel = address == 32'h20080010;
+    assign ready = (halt_sel || led_sel) && size == 2;
+    assign rdata = halt_sel ? halt_code : led_sel ? led : 0;
+    always @(posedge clk) begin
+        if (reset) begin
+            halt_code <= 0;
+            led <= 0;
+        end else if (valid && ready && write) begin
+            if (halt_sel) halt_code <= wdata;
+            if (led_sel) led <= wdata;
+        end
+    end
+endmodule
