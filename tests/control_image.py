@@ -232,8 +232,15 @@ def init_rows():
     program.update(float_literals)
     # CMT098 pp.951,953,964. FD with no WCS enters IE.FAULT via SCBB+10.
     fd_fault = {
+        # Compatibility register MOV. Fig. 2-45 uses both specifiers
+        # from one instruction word and performs one IRDx.
+        0x2d0: u(1, 0x23, msrc=18, data=51<<3, alp=0x47, size=3, but=1, push=1),
+        0x0c5: u(0x33c, msrc=18, data=51<<3, alp=0x125, rot=22, size=3, but=46),
+        0x33c: u(0x3f9, 0x2e, spw=1, data=(49<<3)|1, alp=0x2c7, size=1, bus=26, but=4),
         # MISQUE.MIC pp.506,536,538. BPT and XFC set FLAG2.
         0x2c8: u(0xecd, 0x25, lit=1, msrc=14, rot=0x30, alp=0x110, size=3, data=20, misc=10),
+        # KA750 TD Tables 2-63/64. Trace service vectors via SCBB+28.
+        0x015: u(0xecd, 0x25, lit=1, msrc=14, rot=0x30, alp=0x110, size=3, data=0x28, misc=10, push=1),
         0x308: u(0xecd, 0x25, lit=1, msrc=14, rot=0x30, alp=0x110, size=3, data=0x2c, misc=10),
         0x3c0: u(0x7eb, op=47, alp=0x364, size=3),
         0x7eb: u(0x7fe, op=36, msrc=26, alp=0x100, size=3, rot=48, lit=1, data=1),

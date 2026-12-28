@@ -180,16 +180,6 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         case_opcode = opcode[7] && opcode[6:5]!=3 && opcode[4:0]==15;
     endfunction
     reg fpd;
-    // DC629 pp.259–260, ECKAB 7219–7222. CM drives VBUS position 1F.
-
-    always @(posedge clk) begin
-        if(reset) begin compatibility_mode<=0;trace_pending<=0;end
-        else if(commit && driven && word[30:25]==0) begin
-            compatibility_mode<=wbus[31];
-            trace_pending<=wbus[30];
-        end else if(commit && word[77:76]!=3 && word[75:71]==5'h12)
-            trace_pending<=0;
-    end
     wire crc = ir==8'h0b;
     // DECIMAL.MIC p.628. MOVP and CMPP3 share the operand fetch.
     wire movp_or_cmpp3 = ir[7:1]==7'h1a;
@@ -415,6 +405,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [3:0] cm_offset;
     wire [10:0] cm_address;
     wire cm_known;
+    wire [5:0] cm_specifier;
     // DPM19 E7, ECKAB6 D4/D5. Byte forms of the two-operand
     // group and the single-operand class have the byte flag in IR3.
     // Branches, trap instructions and SWAB have byte-sized operands.
@@ -425,7 +416,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // EK-KA750-TD-002 Table 2-20. DST RMODE comes from the
     // latched OSR, not the next specifier in XB.
     wire dst_rmode = compatibility_mode ? osr[5:3]==0 : osr[7:4]==5;
-    wire cm_decode = compatibility_mode && maintenance_cycle;
+    // KA750 TD Tables 2-8, 2-19, 2-20 and Fig. 2-45. PSL.CM selects
+    // the compatibility PROM for execution as well as maintenance.
+    wire cm_decode = compatibility_mode;
     always @(posedge clk) begin
         if (reset) cm_instruction<=0;
         else if (order_complete && decode) cm_instruction<=stream[15:0];
@@ -436,7 +429,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [7:0] instr_reg = cm_decode ? cm_instruction[15:8] : ir;
     ka750_cm_decode cm_prom(.instruction(decode_cycle ? stream[15:0] : cm_instruction),
         .first(decode_cycle),.count(ird_count[0]),.opcode(cm_opcode),
-        .specifier(),.offset(cm_offset),.address(cm_address),.known(cm_known));
+        .specifier(cm_specifier),.offset(cm_offset),.address(cm_address),.known(cm_known));
     wire raw_irdx = maintenance_cycle && irdx;
     wire prom_inhibit;
     wire [10:0] prom_address;
@@ -1138,6 +1131,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset || external_enable || service_vector || trap) but_service <= 0;
         else if(advance) but_service <= commit && decode_cycle && !defer_fetch;
     end
+    // DC629 sections 2.1.5–2.1.7, pp.263–264. Sample the old T bit on
+    // the first enabled cycle after LD IR unless SAC takes service.
+    // A simultaneous PSL write ORs its TP bit with the sampled T.
+    wire load_psl = driven && word[30:25]==0;
+    always @(posedge clk) begin
+        if(reset) begin compatibility_mode<=0; trace_pending<=0; end
+        else if(commit) begin
+            if(load_psl) compatibility_mode<=wbus[31];
+            if(but_service || load_psl || word[77:76]!=3 && word[75:71]==5'h12)
+                trace_pending <= (but_service && psw_controls[0]) || (load_psl && wbus[30]);
+        end
+    end
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
     // a translated data cycle. Keep sampling while the VA is held.
     reg [3:0] tbgdr, tbgpr;
@@ -1621,8 +1626,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // IRDx entries without a load leave the operand latches alone.
     // KA750 TD table 2-8: CM always sources OSR from XBUF<7:0>.
     // The six-bit PDP-11 specifier feeds the CM branch logic only.
-    wire [15:0] decode_stream=compatibility_mode && decode_cycle ?
-        {stream[7:0],cm_decode ? cm_opcode : stream[15:8]} : stream[15:0];
+    wire [15:0] decode_stream=cm_decode ?
+        (decode_cycle ? {stream[7:0],cm_opcode} : cm_instruction) : stream[15:0];
     ka750_operand operands(.clk(clk), .reset(reset), .commit(order_complete && !defer_fetch && (!irdx || destination_load)),
         .but_code(but_code), .stream(decode_stream), .disable_osr(disable_osr), .ir(ir), .osr(osr),
         .count(ird_count), .size(operand_size), .size_known(size_known), .offset(mode_offset));
@@ -1807,9 +1812,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         else if (commit && !post_lock && (!bus_inhibit || suppress_bus) && (bus_op == 5'h10 || full_beat)) mdr <= mdr_input;
         else if (commit && driven && word[30:25] == 6'h23) mdr <= wbus;
         if (reset) rnum <= 0;
-        else if (order_complete && decode) rnum <= stream[11:8];
+        else if (order_complete && decode) rnum <= cm_decode ? {1'b0,cm_specifier[2:0]} : stream[11:8];
         else if (commit && rbs_output && ms==5'h1c) rnum <= rbs_register;
-        else if (order_complete && operand) rnum <= stream[3:0];
+        else if (order_complete && operand) rnum <= cm_decode ? {1'b0,cm_specifier[2:0]} : stream[3:0];
         else if (commit && driven && ms == 5'h1d) rnum <= wbus[3:0];
         // OS.FIDRED-REG (p.1129) presents the low longword from
         // TEMP0 on MBUS while loading MDR with the high longword.
@@ -1823,7 +1828,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         // even for a memory destination. OS.WRT1 follows immediately.
         // DEFIN.MIC DST.R and DST.R+1 inhibit scratchpad writes
         // for memory destinations, including longword ASHL results.
-        else if (commit && driven && !((rs==6'h31 || rs==6'h3d) && osr[7:4]!=5) &&
+        else if (commit && driven && !((rs==6'h31 || rs==6'h3d) && !dst_rmode) &&
                  (word[70:69] == 2 ||
                  (word[70:69]==1 && word[30:25]==6'h1c && rs<48) ||
                  // CHAR.MIC pp.602,609–610,613,622. Pack the low word of the
@@ -1839,8 +1844,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  // DEFIN.MIC GPR.R uses RNUM independently of OSR.
                  // EDIV 0467 restores the quotient register while OSR
                  // still describes the remainder (INTLOG.MIC p.236).
-                 (word[70:69] == 1 && (dsize == 2 || adawi || unary || acb || arithmetic || negate || move || narrow || convert || float_integer || clear_op) &&
-                  (rs == 6'h33 || (rs == 6'h31 && osr[7:4] == 5)))))
+                 (word[70:69] == 1 && (dsize == 2 || cm_decode || adawi || unary || acb || arithmetic || negate || move || narrow || convert || float_integer || clear_op) &&
+                  (rs == 6'h33 || (rs == 6'h31 && dst_rmode)))))
             scratch[r_index] <= word[70:69] == 2 ? wbus :
                                 dsize == 0 ? {rbus[31:8],wbus[7:0]} :
                                 dsize == 1 ? {rbus[31:16],wbus[15:0]} : wbus;
@@ -1922,6 +1927,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         if(reset || processor_init || (commit && decode)) fp_zv<=0;
         else if(advance && fp_status_valid) fp_zv<={fp_status_z,fp_status_v};
     end
+    wire movq_zero_only = movq && word[32:31]==1 && rs==6'h31;
     reg [3:0] next_nzvc;
     always @* begin
         next_nzvc=nzvc;
@@ -1934,7 +1940,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  word[30:25]==6'h07) next_nzvc[1] = 1;
         else if (commit && driven && !dispatch_only) begin
             if (word[30:25] == 0 || word[30:25] == 1 || word[30:25] == 5) next_nzvc = wbus[3:0];
-            else if(maintenance_cycle && word[77:76]==0 &&
+            else if((maintenance_cycle || cm_decode) && word[77:76]==0 &&
                     (word[32:31]==1 || word[32:31]==2) && word[30:25]==2)
                 next_nzvc =alu_flags;
             // CMT098 CHARTS.MIC p.50 note 2 and FLOAT.MIC p.269.
@@ -2095,7 +2101,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 next_nzvc = {wbus[15],~|wbus[14:7],2'b00};
             else if (float_move && word[32:31]==2 && rs==6'h31)
                 next_nzvc[3:1] = {wbus[15],wbus[14:7]==0,1'b0};
-            else if (movq && word[32:31]==1 && rs==6'h31)
+            else if (movq_zero_only)
                 next_nzvc[2] = ~|wbus;
             else if (movq && native)
                 next_nzvc[3:1] = {wbus[31],nzvc[2] && ~|wbus,1'b0};
@@ -2131,7 +2137,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire cc_alu=!word[76] && (word[32:31]==1 || word[32:31]==2) &&
                 word[30:25]!=0 && word[30:25]!=1 && word[30:25]!=4 &&
                 word[30:25]!=6 && word[30:25]!=7;
-    wire trap_cc=cc_set_v || (driven && (word[30:25]==5 || (cc_alu && !fp_read)));
+    // IL.MOVQ CCOP1 updates Z only. The V bit retained from the
+    // preceding instruction is not a new overflow (EVKAB MOVQ).
+    wire trap_cc=cc_set_v || (driven && (word[30:25]==5 || (cc_alu && !fp_read && !movq_zero_only)));
     wire integer_enabled=iv_op && psw_controls[1];
     wire decimal_enabled=dv_op && psw_controls[3];
 `ifdef KA750_RDM

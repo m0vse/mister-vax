@@ -861,6 +861,79 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"op %h literal %h R2 %h R3 %h",opcode,value,cpu.scratch[26],cpu.scratch[27]);
         end
     endtask
+    // EVKAB test 1 and EVKAC test 1. Trace only the first instruction.
+    task trace_step(input [31:0] instruction, input [31:0] next_pc, saved_psl);
+        integer entries;
+        begin
+            reset=1; tick(); reset=0; entries=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]=instruction;
+            ram[10]=128; ram[48]=instruction[7:0]=='h96 ? 31 : 0; ram[49]='h55555555;
+            cpu.scratch[14]=0; cpu.scratch[38]=384;
+            cpu.scratch[24]=192; cpu.scratch[25]=196;
+            enter('h81e); tick(); enter('h817);
+            cpu.psw_controls=5; cpu.nzvc=6;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"trace at %h",address);
+                if(address=='h15 && commit) entries=entries+1;
+                tick();
+            end
+            if(entries!=1 || address!=='h310 || pc!==130 || cpu.trace_pending ||
+               cpu.scratch[38]!==376 || ram[94]!==next_pc || ram[95]!==saved_psl ||
+               (instruction[7:0]=='h96 && ram[48]!==32) ||
+               (instruction[7:0]=='h50 && ram[49]!==0))
+                $fatal(1,"trace %h count %d PC %h saved %h %h",instruction,entries,pc,ram[94],ram[95]);
+        end
+    endtask
+    task movq_overflow;
+        begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='h0054637d; // MOVQ (R3),R4
+            ram[48]='hffffffff; ram[49]='hffffffff;
+            cpu.scratch[27]=192;
+            enter('h81e); tick(); enter('h817);
+            cpu.psw_controls='ha; cpu.nzvc='hb;
+            for(n=0;n<100 && address!=='h310;n=n+1) begin
+                if(cpu.overflow_pending || unsupported || parity_error || !cpu.present)
+                    $fatal(1,"MOVQ unexpected trap at %h",address);
+                tick();
+            end
+            if(address!=='h310 || cpu.overflow_pending || cpu.nzvc!==9 ||
+               {cpu.scratch[29],cpu.scratch[28]}!==64'hffffffffffffffff)
+                $fatal(1,"MOVQ flags %h overflow %b",cpu.nzvc,cpu.overflow_pending);
+        end
+    endtask
+    task compatibility_move;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h00031001; // PDP-11 MOV R0,R1 followed by BPT
+            cpu.scratch[24]='h1234; cpu.scratch[25]=0;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<30 && address!=='h722;n=n+1) tick();
+            if(address!=='h722) $fatal(1,"Missing IRD1");
+            cpu.compatibility_mode=1;
+            for(n=0;n<120 && address!=='he;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"CM MOV at %h PC %h",address,pc);
+                tick();
+            end
+            if(address!=='he || pc!==8 || cpu.ir!=='hc3 || cpu.scratch[25]!=='h1234)
+                $fatal(1,"CM MOV/BPT at %h PC %h R1 %h",address,pc,cpu.scratch[25]);
+        end
+    endtask
+    task trace_tests;
+        begin
+            trace_step('h01000111,7,'h56); // BRB +1
+            trace_step('h016096,6,'h50); // INCB (R0)
+            trace_step('h01616050,7,'h54); // MOVF (R0),(R1)
+            movq_overflow();
+            compatibility_move();
+            $display("PASS EVKAB and EVKAC trace and MOVQ overflow");
+        end
+    endtask
     task opcode_fault(input [7:0] op, input [7:0] vector);
         integer entries;
         begin
@@ -3467,6 +3540,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         indexed_decrement();
         deferred_add();
         $display("PASS interrupt stack REI, illegal IPL and MBZ rejection, indexed MOVAB, deferred ADDL3");
+        trace_tests();
         opcode_fault('h03,'h2c); opcode_fault('hfc,'h14);
         opcode_fault('hfe,'h10); opcode_fault('hff,'h10);
         opcode_fault('h57,'h10); opcode_fault('h59,'h10); opcode_fault('h5a,'h10);
