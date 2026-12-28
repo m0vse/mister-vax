@@ -300,6 +300,10 @@ def recover(lines, survey, board=False, fill=None):
         if len(entries) != 1:
             raise ValueError(f"duplicate address {address:04X}")
     if board:
+        # CHAR.MIC 24815, unpack saved VA delta from high half of PC.
+        # 16 and 0E have equal parity but select zero and RR.16.
+        if rows.get(0xb11) == [(605, 0x485A5B70010C04700BC1)]:
+            raise ValueError("0B11 MOV restart requires M[PC].RR.16 (ROT 0E)")
         # CMODE.MIC pp.1013–1022. The old page-zero boot fixture
         # overwrote live ASL, ASH, ASHC and rotate instructions.
         for address in range(0x1416, 0x1436):

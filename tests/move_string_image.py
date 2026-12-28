@@ -176,7 +176,7 @@ def move_string_program(u):
         0xbea: u(0xbeb, msrc=10, spw=1, rot=22, alp=0x124, size=1, data=16),
         0xbeb: u(0x1, msrc=10, spw=3, rot=22, alp=0x3e4, size=3, data=16, but=2),
         # CHAR.MIC pp.605–607. Recover the table, VA and source PC.
-        0xb11: u(0xbc1, msrc=26, spw=2, rot=22, alp=0x370, size=1, data=24),
+        0xb11: u(0xbc1, msrc=26, spw=2, rot=14, alp=0x370, size=1, data=24),
         0xbc1: u(0xbc2, msrc=3, spw=3, rot=22, alp=0x1e4, size=1),
         0xbc2: u(0xbc3, msrc=4, spw=3, rot=22, alp=0x3e4, size=3, data=0x98),
         0xbc3: u(0xbc4, 0x25, msrc=3, alp=17, size=3, data=0x98),

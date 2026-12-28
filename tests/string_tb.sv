@@ -12,6 +12,10 @@ module string_tb;
     wire memory_request, memory_write, parity_error, unsupported, commit;
     reg [31:0] ram[0:127];
     reg [1:0] delay_count=0;
+    // During MOVC unpack, PC temporarily holds the packed R0.
+    // Permit only speculative reads of its two XB words.
+    wire packed_prefetch = cpu.prefetch && cpu.fpd && !memory_write &&
+                           memory_address[31:3]==29'h2000;
     wire memory_ready=memory_request && delay_count==2;
     ka750_engine #(.IMAGE("build/init.hex")) cpu(.fp_absent(1'b0),
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
@@ -19,7 +23,7 @@ module string_tb;
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(1'b0), .rx_data(8'b0),
         .br_level(2'd1), .br5_vector(10'b0), .br5_grant(),
         .memscr(32'b0), .tu58_data(32'b0), .caer(4'b0), .memory_ready(memory_ready),
-        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(ram[memory_address[8:2]]),
+        .memory_nxm(1'b0), .memory_fault(1'b0), .memory_read_data(packed_prefetch ? 32'b0 : ram[memory_address[8:2]]),
         .memory_request(memory_request), .memory_write(memory_write), .memory_address(memory_address),
         .memory_write_data(payload), .memory_lanes(lanes),
         .pc(pc), .address(address), .commit(commit), .parity_error(parity_error), .unsupported(unsupported));
@@ -29,7 +33,7 @@ module string_tb;
                 if(lanes[lane]) ram[memory_address[8:2]][8*lane+:8]<=payload[8*lane+:8];
         if(reset || memory_ready) delay_count<=0;
         else if(memory_request) begin
-            if((memory_write && !moving) || memory_address>=512) $fatal(1,"unexpected CMI access %h",memory_address);
+            if((memory_write && !moving) || (memory_address>=512 && !packed_prefetch)) $fatal(1,"unexpected CMI access %h",memory_address);
             delay_count<=delay_count+1'b1;
         end
     end
@@ -269,6 +273,35 @@ module string_tb;
                cpu.scratch[27]!==240 || cpu.scratch[28]!==0 || cpu.scratch[29]!==131 ||
                ram[32]!=='ha5434241 || ram[60]!=='h43424100)
                 $fatal(1,"translation %h PC %h CC %h dst %h R0..5 %h %h %h %h %h %h",op,pc,cpu.nzvc,ram[32],cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27],cpu.scratch[28],cpu.scratch[29]);
+            moving=0;
+        end
+    endtask
+    // EVKAB 134.38, CHAR.MIC pp.603–605. Packed backward byte
+    // move with VA one byte beyond R3. Resume through a fresh REI.
+    task backward_restart;
+        integer n,i;
+        begin
+            reset=1; tick(); reset=0; moving=1;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]=2;
+            ram[8]='h66655428;
+            ram[96]=32; ram[97]='h08000004;
+            ram[31]='h425a5a5a; ram[32]='h5a5a4443;
+            for(i=0;i<38;i=i+1) cpu.scratch[i]=0;
+            cpu.scratch[24]='h10001; cpu.scratch[25]=129;
+            cpu.scratch[26]='h02000002; cpu.scratch[27]=128;
+            cpu.scratch[28]='h20200; cpu.scratch[38]=384;
+            cpu.status.ast_level=4;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<300 && address!=='h310;n=n+1) begin
+                if(!cpu.present || unsupported || parity_error) $fatal(1,"MOVC3 restart at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==38 || cpu.fpd || cpu.nzvc!==4 ||
+               cpu.scratch[25]!==129 || cpu.scratch[27]!==130 ||
+               ram[31]!=='h425a5a5a || ram[32]!=='h5a5a4342)
+                $fatal(1,"MOVC3 backward PC %h NZVC %h R1 %h R3 %h bytes %h %h",
+                       pc,cpu.nzvc,cpu.scratch[25],cpu.scratch[27],ram[31],ram[32]);
             moving=0;
         end
     endtask
@@ -732,6 +765,7 @@ module string_tb;
         restart_locate(0);
         restart_locate(1);
         $display("PASS LOCC and SKPC pack and REI resume without prefix replay");
+        backward_restart();
         restart_move(0,0,0);
         restart_move(1,0,0);
         restart_move(0,1,0);

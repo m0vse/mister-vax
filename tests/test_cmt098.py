@@ -7,6 +7,12 @@ from tools.cmt098 import check_accs, check_queue_recovery, check_console, check_
 
 
 class ListingTest(unittest.TestCase):
+    def test_mov_unpack(self):
+        with self.assertRaisesRegex(ValueError, "0B11 MOV restart"):
+            recover(["605 U 0B11,0485,A5B7,0010,C047,00BC,1"], False, board=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            recover(["605 U 0B11,0485,A3B7,0010,C047,00BC,1"], False, board=True)
+
     def test_boot_overlap(self):
         with self.assertRaisesRegex(ValueError, "overlaps CMODE at 1418"):
             recover(["0 U 1418,0880,0592,4000,04A7,0141,A"], False, board=True)

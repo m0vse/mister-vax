@@ -929,7 +929,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [1:0] register_size = cm_decode && word[41:40]==3 ? {1'b0,!cm_byte} :
                                word[41:40]==3 && size_known ? operand_size : word[41:40];
     // ASHQ reads a byte count through OS.RED before OS.QRED reads the quadword.
-    wire [1:0] dsize = quad && !(ashq && ird_count==0) && word[41:40]==3 &&
+    wire [1:0] dsize = !cm_decode && quad && !(ashq && ird_count==0) && word[41:40]==3 &&
                        (word[24:20]==5'h10 || word[24:20]==5'h14 || word[24:20]==5'h1a) ? 2'd2 : register_size;
     // EK-KA750-TD-002 table 2-21. A displacement can be sized
     // independently of the actual load or store that follows it.
@@ -1969,8 +1969,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire cm_min = cm_byte ? wbus[7:0]==8'h80 : wbus[15:0]==16'h8000;
     wire cm_max = cm_byte ? wbus[7:0]==8'h7f : wbus[15:0]==16'h7fff;
     wire cm_ones = cm_byte ? &wbus[7:0] : &wbus[15:0];
-    wire cm_src_sign = mbus[sign_bit];
-    wire cm_dst_sign = rbus[sign_bit];
+    // CMODE.MIC CMP/SUB. A memory destination uses Q for the
+    // saved source and M for the fetched destination. Register
+    // destinations use M and R. ALPCTL selects the operand pair.
+    wire cm_src_sign = word[55] ? q[sign_bit] : mbus[sign_bit];
+    wire cm_dst_sign = word[55] ? mbus[sign_bit] : rbus[sign_bit];
     wire cm_equal_sign = cm_src_sign==cm_dst_sign;
     // VARM scan 316. Capture the bit shifted out before the CM
     // sign-extension order replaces the ALU inputs (ASR and ASRB).
@@ -1992,7 +1995,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             8'h83: cm_flags[0]=1; // COM
             8'h84: cm_flags[1:0]={result_sign ^ mbus[0],mbus[0]}; // ROR
             8'h85: cm_flags[1:0]={result_sign ^ cm_left_out,cm_left_out}; // ROL
-            8'hb5: ; // SXT
+            8'h61,8'h71: ; // XOR preserves C (VARM scan 327)
+            8'ha5,8'hb4,8'hb5: ; // MFPI/MFPD, MTPI/MTPD and SXT
             8'hf1,8'hf3,8'hf5,8'hf7: cm_flags[0]=0; // SWAB, all destination modes
             8'h95: cm_flags[1:0]={result_sign ^ cm_src_sign,cm_src_sign}; // ASL
             8'h94: cm_flags[1:0]={result_sign ^ cm_out,cm_out}; // ASR

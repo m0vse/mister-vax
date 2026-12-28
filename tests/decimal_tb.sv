@@ -931,6 +931,16 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             ram[1]={16'h0003,insn}; // PDP-11 instruction followed by BPT
             cpu.scratch[24]='h1235; cpu.scratch[25]=0; cpu.scratch[29]='hffff;
             cpu.scratch[26]=194; ram[48]=457; ram[50]='h55555555; ram[114]='hffffffff;
+            cpu.scratch[30]=196; ram[49]='h8000;
+            if(insn[11:0]=='h2c8) begin
+                cpu.scratch[27]=200; cpu.scratch[24]=192;
+                ram[50]='hffff; ram[48]='hffff;
+            end
+            if(insn=='h7883) cpu.scratch[27]=194;
+            if(insn=='h65c0) begin
+                cpu.scratch[24]='h80000000; ram[1]={16'h0000,insn}; ram[2]=3;
+            end
+            if(insn=='hd45) cpu.scratch[29]='h1234;
             if(insn=='hc45) cpu.scratch[29]=0;
             if(insn=='hd2) ram[48]='h00fe01c9;
             if(insn=='hc52) ram[48]='h000101c9;
@@ -949,7 +959,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                     $fatal(1,"CM instruction at %h PC %h",address,pc);
                 tick();
             end
-            if(address!==stop_at || pc!==(stop_at=='he || insn=='h1df7 ? 8 : 6))
+            if(address!==stop_at || pc!==(insn=='h65c0 ? 10 : stop_at=='he || insn=='h1df7 ? 8 : 6))
                 $fatal(1,"CM %h at %h PC %h",insn,address,pc);
             if(insn=='h8a2a && (ram[114]!=='hffff00ff || ram[50]!=='h55555555 ||
                 cpu.scratch[26]!==192 || cpu.nzvc!==4)) $fatal(1,"CM deferred CLRB");
@@ -963,6 +973,17 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h7883 && (cpu.scratch[27]!==0 || cpu.nzvc!==5))
+                $fatal(1,"CM XOR R2,R3 result or carry %h %h",cpu.scratch[27],cpu.nzvc);
+            if(insn=='h65c0 && (cpu.scratch[24][15:0]!==0 || cpu.nzvc!==4))
+                $fatal(1,"CM ADD #0,R0 result or NZVC %h %h",cpu.scratch[24],cpu.nzvc);
+            if(insn[11:0]=='h2c8 && (cpu.nzvc!==(insn=='h62c8 ? 9 : 4) ||
+               ram[48][15:0]!==(insn=='h62c8 ? 16'hfffe : insn=='he2c8 ? 16'h0000 : 16'hffff)))
+                $fatal(1,"CM %h memory pair %h NZVC %h",insn,ram[48],cpu.nzvc);
+            if(insn=='hd45 && (ram[48]!=='h123401c9 || cpu.scratch[30]!==194 || cpu.nzvc!==1))
+                $fatal(1,"MFPI R5");
+            if(insn=='hd85 && (cpu.scratch[29]!=='h8000 || cpu.scratch[30]!==198 || cpu.nzvc!==9))
+                $fatal(1,"MTPI R5");
             if(insn=='hc45 && (cpu.scratch[29]!==1 || cpu.nzvc!==0))
                 $fatal(1,"CM ROL through carry");
             if(insn=='hd2 && (ram[48]!=='hfe0001c9 || cpu.scratch[26]!==196 || cpu.nzvc!==4))
@@ -1089,6 +1110,14 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0b85,'he); // SBC R5
             compatibility_op('h0bc5,'he); // TST R5
             compatibility_op('h0a45,'he); // COM R5
+            compatibility_op('h22c8,'he); // CMP (R3),(R0)
+            compatibility_op('ha2c8,'he); // CMPB (R3),(R0)
+            compatibility_op('h7883,'he);
+            compatibility_op('h65c0,'he);
+            compatibility_op('h62c8,'he); // ADD (R3),(R0)
+            compatibility_op('he2c8,'he); // SUB (R3),(R0)
+            compatibility_op('hd45,'he);  // MFPI R5
+            compatibility_op('hd85,'he);  // MTPI R5
             compatibility_op('hc45,'he);  // ROL R5
             compatibility_op('hd2,'he);   // SWAB (R2)+
             compatibility_op('hc52,'he);  // ROL (R2)+
