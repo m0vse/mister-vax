@@ -1875,6 +1875,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  // CHAR.MIC pp.602,609–610,613,622. Pack the low word of the
                  // length difference in R2 and sign-extend via TEMP2.
                  (word[70:69]==1 && fpd && dsize==1 && ((rs==18 && (ms==1 || ms==2 || ms==10)) || (rs==2 && ms==10))) ||
+                 // EDIT.MIC 34011. Preserve the leading zero count in R0<31:16>.
+                 (word[70:69]==1 && rs==16 && editpc && dsize==1) ||
                  // EDIT.MIC 33782. LOAD FILL replaces only the low byte of R2.
                  // FLOAT.MIC pp.381,395. Decrement the degree without altering the restart PC delta.
                  (word[70:69]==1 && rs==18 && (editpc || poly) && dsize==0) ||

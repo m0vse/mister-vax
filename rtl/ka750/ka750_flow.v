@@ -319,6 +319,10 @@ module ka750_flow #(
                 branch_mask[1:0] = {wbus[31] ^ ((mbus[31]==rbus[31]) && (mbus[31]!=wbus[31])),~|wbus};
             else if (word[57:48]==10'h3f0 && word[63:58]==6'h0d)
                 branch_mask[1:0] = {wbus[31],~|wbus};
+            // EDIT.MIC 34255 and 34351. SIGND CMP tests the current
+            // digit (byte) or the signed source count (longword).
+            else if (word[57:48]==10'h3c0 && word[63:58]==22 && word[68:64]==10)
+                branch_mask[1:0] = {wbus[top_bit],equal_result};
             // MPRCHM.MIC p.867 checks the complemented high half of NICR.
             else if (word[57:48]==10'h3c0 && word[41:40]==1)
                 // IANDE.MIC p.955. SPICR is biased by one.

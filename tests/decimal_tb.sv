@@ -180,6 +180,32 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"DIVP expected +99992 at %h got %h CC %h",address,ram[32],cpu.nzvc);
         end
     endtask
+    // EVKAB 161.16 and 161.30. Check both the text and the end pointers.
+    task automatic edit_pattern(input bit floating_sign);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000;
+            ram[1]='h68675638; ram[2]='h69;
+            ram[16]=floating_sign ? 'h0b00 : 'h9c08;
+            ram[24]=floating_sign ? 'h54415340 : 'h03475240;
+            ram[25]=floating_sign ? 'h01a2 : 'h93;
+            ram[32]='ha5a5a5a5;
+            cpu.scratch[30]=2; cpu.scratch[31]=64;
+            cpu.scratch[32]=96; cpu.scratch[33]=128;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<500 && address!=='h310;n=n+1) begin
+                if(unsupported!==0 || parity_error!==0 || cpu.present!==1)
+                    $fatal(1,"EDITPC pattern at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==11 || cpu.fpd!==0 || cpu.nzvc!==(floating_sign ? 5 : 1) ||
+               ram[32]!==(floating_sign ? 32'ha5545353 : 32'ha5393852) ||
+               cpu.scratch[27]!==(floating_sign ? 102 : 101) || cpu.scratch[29]!==131)
+                $fatal(1,"EDITPC pattern %b at %h result %h CC %h R3 %h R5 %h",
+                    floating_sign,address,ram[32],cpu.nzvc,cpu.scratch[27],cpu.scratch[29]);
+        end
+    endtask
     // EDIT.MIC pp.819–824, 836–837 and 841–846. MOVE one digit,
     // then END. Check the exit PC after the next two bytes are decoded.
     task edit_digit(input integer digit, sign, offset, input bit load_fill=0);
@@ -3944,6 +3970,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 edit_digit(j,13,k);
             end
         divp_long();
+        edit_pattern(0); edit_pattern(1);
         for(k=0;k<4;k=k+1) edit_digit(0,12,k,1);
         $display("PASS EDITPC MOVE 1 and END, signed digits across all byte lanes");
         for(divisor=1;divisor<=9;divisor=divisor+1)
