@@ -8,7 +8,9 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ### KA750 instruction exercisers
 
-- EVKAE completed all 11 tests without errors under the tape supervisor in RTL simulation.
+- [EVKAD](docs/boot-evidence/1cc1728/EVKAD-simulation.txt) passed all four tests in RTL simulation. Signed branches and JSR link selection eliminated the final 52 errors.
+- [EVKAE](docs/boot-evidence/79a9de5/EVKAE-simulation.txt) completed all 11 tests without errors under the tape supervisor in RTL simulation.
+- Corrected signed compatibility-mode multiply and divide dispatch and the CVTLP length check. The EVKAB replay starting at 154 reached 161 before reporting an error.
 - Corrected the backward MOVC3 restart rotation and checked for the old parity-valid transcription.
 - Fixed compatibility-mode XOR carry, ADD width and previous-space stack operations.
 - Enabled ADDD2 autoincrement destinations with an eight-byte register update.

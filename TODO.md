@@ -9,8 +9,8 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Investigate Max-speed VUPS on MiSTer. `b7aac94` scored 3.4 and `03087e2` repeatedly scored 3.2. The [DCL benchmark](https://emu-vm.com/download/vups-com-benchmark/) rounds each sample in 0.2 VUP steps. Record raw CPUTIM deltas for equal loop counts with identical RAM, FP750 and VMS settings. Isolate MS750 ECC in simulation before attributing the change to it. The initial board stress loop took 46,491 clocks at Max both ways. Compare cache misses and partial writes under a DCL workload. Verify any optimisation preserves correction, error reporting, diagnostic modes and double-error write inhibition.
 
 - [ ] [Tapes 7 and 8](docs/boot-evidence/dd4d675): check PSL T to TP sequencing on BRB and MOVF, REI and exception delivery. Recheck CVTWB flags and unexpected MOVQ overflow after trace handling is correct.
-- [ ] Recheck EVKAE on hardware after its clean simulation pass. Verify EVKAD beyond compatibility-mode arithmetic and investigate EVKAM NXM at VA 34358 under the recorded supervisor setup.
-- [ ] Repeat EVKAB 137, EVKAC 35 and EVKAD 3.159 on the board after their clean supervisor simulations. Verify ASHC register pairs and packed decimal transfers under timer interrupts.
+- [ ] Repeat the clean EVKAD and EVKAE simulation runs on MiSTer. Investigate EVKAM NXM at VA 34358 under the recorded supervisor setup.
+- [ ] Repeat EVKAB 137, 145–152, 154–160 and EVKAC 35 on the board. Finish the long EVKAC run with accelerator enabled.
 
 - [ ] **M9313 remaining functions.** Check parity injection, the optional PROM and interrupt arbitration with simultaneous UNIBUS requests against the print set.
 - [ ] **Boot with the unmodified base PROM.** The working 13420e7 image uses a composite store. Investigate the 0840/0841/17E0 loop on def668f with the full 5F PROM. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows.
@@ -40,7 +40,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 These are gaps in test evidence. Some paths may already work. Close each item with a regression and fix any discrepancies it exposes.
 
 - [ ] **Integer traps.** Enable integer overflow trapping (IV) for arithmetic, shifts and conversions, including CVTPL and floating-to-integer conversions. Follow DIV and EDIV divide-by-zero through the handler. Check writeback, trap code, saved PC and PSL in the [arithmetic bench](tests/arithmetic_tb.sv).
-- [ ] **Packed decimal.** Reproduce EVKAB 153.8 DIVP (expected 00 99 99 2C, received 00 00 00 0C). Exercise multi-digit DIVP quotients and mapped probes, EDITPC patterns beyond one digit and END, and MOVP lengths beyond three digits. Check decimal overflow trapping (DV), MOVP fault restart and CVTPL recovery through the page-fault handler.
+- [ ] **Packed decimal.** Reproduce EVKAB 153.8 DIVP (expected 00 99 99 2C, received 00 00 00 0C). Reproduce the EVKAB 161.1 EDITPC operand mismatch under T-bit trapping. Exercise multi-digit DIVP quotients and mapped probes, EDITPC patterns beyond one digit and END, and MOVP lengths beyond three digits. Check decimal overflow trapping (DV), MOVP fault restart and CVTPL recovery through the page-fault handler.
 - [ ] **Floating point.** Exercise D-floating exponent overflow and underflow on add, subtract, multiply and divide. Check fault restart and additional memory destinations with the accelerator enabled and disabled.
 - [ ] **Addressing.** Extend the [destination tests](docs/KA750.md#instruction-coverage-snapshot) beyond the sampled combinations. Check PC destinations and illegal forms, mapped PUSHR faults and word-sized memory masks, including register rollback.
 - [ ] **Virtual memory.** Add successful P1 stores, invalid-page PROBER/PROBEW restart, speculative fetch faults and full recovery of split MOVQ writes. Verify both pages and check for duplicate writes in the [mapping bench](tests/mapping_tb.sv).
