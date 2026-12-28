@@ -406,3 +406,17 @@ ka42a-test: ka42a-verify
 .PHONY: ka42a-synth
 ka42a-synth: ka42a-verify
 	yosys -Q -p 'read_verilog cpus/cvax/cvax_store.v; synth_intel_alm -family cyclonev -top cvax_store -run begin:map_luts; check -assert; stat'
+
+CVAX_RTL := cpus/cvax/cvax_store.v cpus/cvax/cvax_useq.v cpus/cvax/cvax_powerup.v
+.PHONY: cvax-seq-test ka42a-powerup
+cvax-seq-test:
+	mkdir -p build/cvax
+	iverilog -g2012 -s cvax_useq_tb -o build/cvax/useq_tb cpus/cvax/cvax_useq.v tests/cvax_useq_tb.v
+	vvp build/cvax/useq_tb
+	verilator --lint-only -Wall --top-module cvax_powerup $(CVAX_RTL)
+
+ka42a-powerup: ka42a-test cvax-seq-test
+	python3 -B tools/check_ka42a.py
+	iverilog -g2012 -s cvax_powerup_tb -o build/cvax/powerup_tb $(CVAX_RTL) tests/cvax_powerup_tb.v
+	vvp build/cvax/powerup_tb > build/cvax/powerup.log || { cat build/cvax/powerup.log; exit 1; }
+	cat build/cvax/powerup.log

@@ -59,8 +59,44 @@ The ROM hash in the allocator checks reproducibility of this layout. It cannot e
 
 The ROM samples the microaddress on a rising edge. Addresses 000–61F and 7E0–7FF select physical words.
 The gap 620–7DF returns zero per §8. Ten spare implemented words are zero-filled by local convention.
-POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE. This is a standalone CPU component.
-Microsequencer execution, CFPA and the KA42-A board remain separate work.
+POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
+
+## POWERUP execution
+
+Run `make cvax-seq-test` for firmware-independent sequencer simulation and lint.
+For the integration test, build the physical control store as above and place
+`ka42a_orig.bin` in `build/ka42a/`, or fetch the pinned SIMH copy once.
+
+```sh
+python3 -B tools/check_ka42a.py --fetch
+make ka42a-powerup
+```
+
+The target verifies the control store and original ROM, runs the RTL tests and records
+the cold-start trace in `build/cvax/powerup.log`. The [sequencer](../cpus/cvax/cvax_useq.v)
+implements the §7 microaddress mux, circular eight-entry stack, stall and trap retry.
+Case inputs are ORed into address bits 3–1. Trap priority and UTEST generation belong
+to the requesting units. The testbench separately exercises these sequencer inputs.
+
+The [POWERUP core](../cpus/cvax/cvax_powerup.v) executes the real control words in one
+clock per microinstruction. It implements only the required data operations and a
+BRB/BRW instruction decoder. The testbench supplies three ROM bytes at the current PC
+and can withhold them to exercise the empty-queue dispatch. The cold reset model
+initializes PC, PSL, SP, ISP and MAPEN to zero. The test also seeds all 16 combinations
+of the old MAPEN and PSL mode bits to check the saved console state.
+
+| Cold-start milestone | Observed result |
+|---|---|
+| First DEC.NEXT at 182 after 25 microinstructions | PC and VIBA 20040000, PSL 041F0000, SAVPSL 00000300, MAPEN clear |
+| Fetch delayed | IE.IID.STALL at 7FE retries without advancing PC |
+| Firmware bytes 31 C8 00 | BRX at 192 adds the signed displacement to 20040003 and loads 200400CB |
+| Firmware bytes DB 2B 9F | Stops at DEC.NEXT before MFPR SAVPSL to absolute address 20080000 |
+
+The harness checks the processor-register write requests and control strobes.
+Only MAPEN has local write state among those MXPS registers. Cache flushing, timer,
+interrupt logic, actual prefetch and memory transactions, CFPA and board devices
+remain unimplemented. Continuing through MFPR needs the operand decoder, processor
+register read and memory destination path. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.
 
