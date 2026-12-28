@@ -4,7 +4,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 ## Hardware verification
 
-- [ ] **Tape 5 on MiSTer.** Repeat [ECKAL](docs/ECKAL.md) at 2 and 8 MiB. Verify repeated passes on the same image as tapes 1, 2, 6, 7 and VMS. The M9313 model still lacks electrical parity injection and the optional PROM.
+- [ ] **M9313 remaining functions.** Check parity injection, the optional PROM and interrupt arbitration with simultaneous UNIBUS requests against the print set.
 - [ ] **Boot with the unmodified base PROM.** The working 13420e7 image uses a composite store. Investigate the 0840/0841/17E0 loop on def668f with the full 5F PROM. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows.
 
 - [ ] **Investigate DEUNA under sustained FTP traffic.** During an active-mode ASCII upload from RetroNAS to UCX 3.3, the client timed out waiting for the final FTP reply for `BROWSE.C` (36,816 bytes). The VAX still answered ping. The transfer succeeded after changing pacing, timeout and retry behaviour together. Reproduce with the original 30-second timeout, then vary pacing and timeout independently. Compare the FTP replies and TCP retransmissions with DEUNA ring progress, interrupt delivery, LAN helper drops and UCX logs. Verify file contents after each run and add a regression if the fault is isolated to RTL.

@@ -1,0 +1,10 @@
+\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?ECKAL -- VAX 11/750 Cache/TB Diagnostic
+End of Pass, ECKAL V3.4\x07
+End of Pass, ECKAL V3.4\x07

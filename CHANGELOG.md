@@ -6,10 +6,10 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 28 December 2026
 
-### Tape 5 in simulation
+### Tape 5 and VMS on the same KA750 image
 
 - Added M9313 exerciser transfers, external cache invalidation on unanswered writes and interrupt acknowledgement during machine-check entry. Replaced pseudorandom TB group selection with a model of clock extensions and blocked instruction fetches.
-- [ECKAL V3.4](docs/ECKAL.md) reached end of pass at normal serial timing with 8 MiB and 50 NPR writes. Accelerated tape runs completed eight passes each at 2 and 8 MiB. Hardware verification is pending.
+- [ECKAL V3.4](docs/ECKAL.md) reached end of pass at normal serial timing with 8 MiB and 50 NPR writes. Accelerated tape runs completed eight passes each at 2 and 8 MiB. On MiSTer the same RBF completed two consecutive ECKAL passes at each size, full DPM and MIC passes, the tape 6 directory check and repeated EVKAA completions. VMS 5.5-2 reached login with UCX running. [All seven boot captures](docs/boot-evidence/bf69d24/) include the raw serial bytes and readable transcripts.
 
 ### VMS and diagnostics on the same KA750 image
 
@@ -19,7 +19,7 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 | --- | --- |
 | [Tape 1](docs/diagnostics/13420e7-tape1.txt) | Plain DI completed 01–E8, including the FP750 tests. |
 | [Tape 2](docs/diagnostics/13420e7-tape2.txt) | Plain DI completed 01–92, including both L0016 arrays and test 81. The preceding 6d623ea build also passed at 2 MiB. |
-| Tape 5 | ECKAL halted at 103B/06. See [TODO](TODO.md). |
+| Tape 5 | ECKAL halted at 103B/06 on this earlier image. Fixed in bf69d24. |
 | Tape 6 | Diagnostic Supervisor 6.14 reached DS> and listed five files. |
 | Tape 7 | EVKAA V7.2 reported repeated completed passes. |
 | Boot C | VMS 5.5-2 reached serial and Telnet login prompts. JOB_CONTROL reported a missing QMAN$MASTER.DAT during startup. |

@@ -1,0 +1,116 @@
+\x00\x00\xff
+%%
+
+%%
+@?
+%%
+
+%%
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+
+\x00\x00
+   VAX/VMS Version V5.5-2   Major version id = 1 Minor version id = 0
+\x00\x00
+
+$!  Copyright (c) 1992 Digital Equipment Corporation.  All rights reserved.
+
+%STDRV-I-STARTUP, VMS startup begun at 28-DEC-2026 09:08:14.08
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:37.59  %%%%%%%%%%%
+Operator _OPA0: has been enabled, username SYSTEM
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:37.62  %%%%%%%%%%%
+Operator status for operator _OPA0:
+CENTRAL, PRINTER, TAPES, DISKS, DEVICES, CARDS, NETWORK, CLUSTER, SECURITY,
+LICENSE, OPER1, OPER2, OPER3, OPER4, OPER5, OPER6, OPER7, OPER8, OPER9, OPER10,
+OPER11, OPER12
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:37.90  %%%%%%%%%%%
+Logfile has been initialized by operator _OPA0:
+Logfile is SYS$SYSROOT:[SYSMGR]OPERATOR.LOG;32
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:37.92  %%%%%%%%%%%
+Operator status for operator SYS$SYSROOT:[SYSMGR]OPERATOR.LOG;32
+CENTRAL, PRINTER, TAPES, DISKS, DEVICES, CARDS, NETWORK, CLUSTER, SECURITY,
+LICENSE, OPER1, OPER2, OPER3, OPER4, OPER5, OPER6, OPER7, OPER8, OPER9, OPER10,
+OPER11, OPER12
+
+%SET-I-NEWAUDSRV, identification of new audit server process is 0000008A
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:41.26  %%%%%%%%%%%
+Message from user AUDIT$SERVER
+Security alarm (SECURITY) and security audit (SECURITY), system id: 65534
+Auditable event:        Audit server starting up
+Event time:             28-DEC-2026 09:08:40.93
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:42.25  %%%%%%%%%%%
+Message from user JOB_CONTROL
+%JBC-E-OPENERR, error opening SYS$COMMON:[SYSEXE]QMAN$MASTER.DAT;
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:42.28  %%%%%%%%%%%
+Message from user JOB_CONTROL
+-RMS-E-FNF, file not found
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:08:51.89  %%%%%%%%%%%
+Message from user SYSTEM
+Warning: DECdtm log file not found (SYS$JOURNAL:SYSTEM$.LM$JOURNAL)
+        %RMS-E-FNF, file not found
+        TP server process waiting
+
+
+%RUN-S-PROC_ID, identification of created process is 0000008D
+The Internet driver and ACP were successfully loaded.
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:09:18.46  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet Loaded
+
+%UCX-I-SETLOCAL, Setting domain and/or local host
+%UCX-I-STARTCOMM, Starting communication
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:09:21.75  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet Started
+
+%UCX-I-DEFINTE, Defining interfaces
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:09:24.76  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Created INTERnet interface: DE0
+
+%UCX-I-SETPROTP, Setting protocol parameters
+%UCX-I-ENABSERV, Enabling services
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:09:25.29  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Activate FTP Server
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:09:25.37  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Remote Terminal Services START - TELNET
+
+\x07%%%%%%%%%%%  OPCOM  28-DEC-2026 09:09:25.39  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Activate TELNET Server
+
+%UCX-I-STARTNAME, Starting name_service
+%UCX-I-LOADSERV, Loading UCX Server proxy information
+%UCX-I-SERVLOADED, UCX Aux. Server loaded with 0 proxy records
+-UCX-I-SERVSKIP,  Skipped 0 communication proxy records
+-UCX-I-SERVTOTAL,  Total of 0 proxy records read
+%WPC050-S-LOGICALSINS, logicals defined for WordPerfect 5.0
+%WPC050-S-IMAGESINS, images installed for WordPerfect 5.0
+%ENV000-S-LOGICALSINS, logicals defined for Environment
+%ENV000-S-IMAGESINS, images installed for Environment
+%SET-I-INTSET, login interactive limit = 64, current interactive value = 0
+  28-DEC-2026 09:09:56
+  SYSTEM       job terminated at 28-DEC-2026 09:10:01.03
+
+  Accounting information:
+  Buffered I/O count:            2624         Peak working set size:     934
+  Direct I/O count:              1008         Peak page file size:      4776
+  Page faults:                  12186         Mounted volumes:             0
+  Charged CPU time:           0 00:01:18.94   Elapsed time:     0 00:01:47.84
+\x07
+
+        Welcome to VAX/VMS V5.5-2
+
+
+Username:
