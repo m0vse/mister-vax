@@ -8,6 +8,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ### KA750 instruction exercisers
 
+- EVKAE completed all 11 tests without errors under the tape supervisor in RTL simulation.
+- Corrected the backward MOVC3 restart rotation and checked for the old parity-valid transcription.
+- Fixed compatibility-mode XOR carry, ADD width and previous-space stack operations.
+- Enabled ADDD2 autoincrement destinations with an eight-byte register update.
+
 - Distinguished instruction-buffer stalls from translation faults during trace delivery.
 - Corrected EMUL and ROTL flag updates and illegal operand dispatch.
 - Added compatibility-mode regressions for pointer width, addressing, shifts and arithmetic flags.

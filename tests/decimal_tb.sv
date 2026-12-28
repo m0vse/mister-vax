@@ -2569,7 +2569,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
     // FLOAT.MIC pp.317–349. Each vector exercises both forms and destinations.
     task double_case(input [7:0] op, input [63:0] a,b,result,input bit mem,input [13:0] stop_at='h310,
-                     input bit fu=0,input bit other_a=0,input bit other_b=0);
+                     input bit fu=0,input bit other_a=0,input bit other_b=0,input bit postinc=0);
         bit success,ma,mb;
         integer steps;
         integer writes,answers,waits,orders;
@@ -2578,7 +2578,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             ma=mem^other_a; mb=mem^other_b;
             reset=1; tick(); reset=0; writes=0; steps=0; success=stop_at=='h310;
             ram[0]='h44440000;
-            ram[1]={op[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,mb ? 8'h64 : 8'h54,ma ? 8'h62 : 8'h52,op};
+            ram[1]={op[0] ? (mem ? 8'h66 : 8'h56) : 8'h00,postinc ? 8'h84 : mb ? 8'h64 : 8'h54,ma ? 8'h62 : 8'h52,op};
             ram[2]=0; ram[3]=0;
             {ram[17],ram[16]}=a; {ram[19],ram[18]}=b; {ram[21],ram[20]}='1;
             {cpu.scratch[27],cpu.scratch[26]}=ma ? 64 : a;
@@ -2616,7 +2616,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"DIVD quotient steps %0d",steps);
             if(address!==stop_at || (success && pc!==(op[0]?10:9)) || writes!==(mem && success ? 2:0) ||
                {cpu.scratch[27],cpu.scratch[26]}!==(ma ? 64 : a) ||
-               {cpu.scratch[29],cpu.scratch[28]}!==(mb ? 72 : op[0] || !success ? b : result) ||
+               {cpu.scratch[29],cpu.scratch[28]}!==(postinc ? 80 : mb ? 72 : op[0] || !success ? b : result) ||
                {cpu.scratch[31],cpu.scratch[30]}!==(mem ? 80 : op[0] && success ? result : 64'hffffffffffffffff) ||
                {ram[17],ram[16]}!==a || {ram[19],ram[18]}!==(mem && !op[0] && success ? result : b) ||
                {ram[21],ram[20]}!==(mem && op[0] && success ? result : 64'hffffffffffffffff) ||
@@ -2859,6 +2859,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
     endtask
 
     task dadd_cases;
+        // ADDD2 R2,(R4)+. OS.DMOD must advance R4 a full eight bytes.
+        double_case('h60,'h4080,'h4080,'h4100,1,'h310,0,1,0,1);
         begin
             dadd_pair(64'h0000000000004080,64'h0000000000004080,64'h0000000000004100,64'h0000000000000000);
             dadd_pair(64'h0000000000004080,64'h0000000000004100,64'h0000000000004140,64'h0000000000004080);
@@ -2877,7 +2879,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             dadd_pair(64'h0000000000004500,64'h0000000000002500,64'h0000000000004500,64'h000000000000c500);
             dadd_pair(64'h0000000000002500,64'h0000000000004500,64'h0000000000004500,64'h0000000000004500);
             dadd_pair(64'hc34ff8b17616e13d,64'h2cfbca563513e155,64'hf82561835595e1c9,64'h4d608d23f7e6dfbd);
-            $display("PASS ADDD2/3 and SUBD2/3, 136 register and memory cases");
+            $display("PASS ADDD2/3 and SUBD2/3, 137 register and memory cases");
         end
     endtask
 

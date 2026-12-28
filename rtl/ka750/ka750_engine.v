@@ -633,7 +633,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       // reads operand two before the separate OS.WRT1 call.
                       double_math && but_code==6 && word[10:0]==11'h180 ?
                           float_source && (!register_operand || stream[3:0]<14) :
-                      double_math && but_code==6 ? (mode_offset==8 && stream[3:0]!=15) || (register_operand && stream[3:0]<14) :
+                      // OS.DMOD (0190) accepts memory modify modes including
+                      // (Rn)+. Register pairs must end before PC.
+                      double_math && but_code==6 ? long_destination && (!register_operand || stream[3:0]<14) :
                       cmpd && but_code==6 ? float_source :
                       probe_op && but_code==6 ? address_mode || mode_offset==13 :
                       divide && !ir[0] && but_code==6 ? register_operand || modify_mode :

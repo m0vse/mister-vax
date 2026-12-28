@@ -9,7 +9,8 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Investigate Max-speed VUPS on MiSTer. `b7aac94` scored 3.4 and `03087e2` repeatedly scored 3.2. The [DCL benchmark](https://emu-vm.com/download/vups-com-benchmark/) rounds each sample in 0.2 VUP steps. Record raw CPUTIM deltas for equal loop counts with identical RAM, FP750 and VMS settings. Isolate MS750 ECC in simulation before attributing the change to it. The initial board stress loop took 46,491 clocks at Max both ways. Compare cache misses and partial writes under a DCL workload. Verify any optimisation preserves correction, error reporting, diagnostic modes and double-error write inhibition.
 
 - [ ] [Tapes 7 and 8](docs/boot-evidence/dd4d675): check PSL T to TP sequencing on BRB and MOVF, REI and exception delivery. Recheck CVTWB flags and unexpected MOVQ overflow after trace handling is correct.
-- [ ] Reproduce EVKAD compatibility breakpoint at 260A, EVKAE JMP at 64F0 and EVKAM NXM at VA 34358 independently using the recorded supervisor setup.
+- [ ] Recheck EVKAE on hardware after its clean simulation pass. Verify EVKAD beyond compatibility-mode arithmetic and investigate EVKAM NXM at VA 34358 under the recorded supervisor setup.
+- [ ] EVKAC test 35 subtest 18. Trace CMPD (R3)+,-(R4) across page boundaries. Two zero operands returned NZVC C instead of 4 in the supervisor. The isolated unaligned case passes.
 
 - [ ] **M9313 remaining functions.** Check parity injection, the optional PROM and interrupt arbitration with simultaneous UNIBUS requests against the print set.
 - [ ] **Boot with the unmodified base PROM.** The working 13420e7 image uses a composite store. Investigate the 0840/0841/17E0 loop on def668f with the full 5F PROM. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows.
