@@ -1,0 +1,3280 @@
+\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?\x1bZ\x1b[c\x05
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413  27-DEC-1984 10:34:48
+DS> DIRECTORY
+
+
+Directory _CSA0:
+
+TU587.VI0          EVKAA.EXE          EVKAB.EXE          EVKAB.HLP
+
+Total of 4 files.
+DS> SHOW DEVICE
+_CSA0   console HUB     00000000
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAB
+
+.. Program: VAX Basic Instructions Exerciser, ZZ-EVKAB, revision 3.0, 161 tests,
+   at 10:35:55.27.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 1, subtest 1, error 0, 27-DEC-1984 10:35:55.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRB
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 1, subtest 2, error 2, 27-DEC-1984 10:35:55.46
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRB
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          0011CDFF    0011CDEA    0011CDEA
+        PSL         00000055    00000055    00000055
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 1, subtest 3, error 1, 27-DEC-1984 10:35:55.52
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRB
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          0011CBFF    0011CC80    0011CC80
+        PSL         000000FF    000000FF    000000FF
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 2, subtest 1, error 0, 27-DEC-1984 10:35:55.57
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRW
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000056    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 2, subtest 2, error 2, 27-DEC-1984 10:35:55.62
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRW
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          0011CDFF    0011CDFA    0011CDFA
+        PSL         00000055    00000055    00000055
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 2, subtest 3, error 1, 27-DEC-1984 10:35:55.70
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRW
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          0011CBFF    00124C01    00124C01
+        PSL         000000FF    000000FF    000000FF
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 2, subtest 4, error 0, 27-DEC-1984 10:35:55.76
+ Hard error while testing KA0: Exception error
+
+Instruction:    BRW
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+Registers:
+        PC          00124BFF    0011CC02    0011CC02
+        PSL         00000054    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 3, subtest 1, error 0, 27-DEC-1984 10:35:55.81
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBC     (R0), 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000001    00000001    00000001
+OPR2    R1          00000002    00000002    00000002
+                    00000000    00000000    00000000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          00000002    00000002    00000002
+        R2          00000000    00000000    00000000
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000056    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 3, subtest 3, error 0, 27-DEC-1984 10:35:55.92
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBC     (R2), 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000010    00000010    00000010
+OPR2    R3          00010000    00010000    00010000
+                    00000000    00000000    00000000
+Registers:
+        R2          0011CFFF    0011CFFF    0011CFFF
+        R3          00010000    00010000    00010000
+        R4          00000000    00000000    00000000
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FF    000000FF    000000FF
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 3, subtest 5, error 1, 27-DEC-1984 10:35:56.02
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBC     R6, 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R6          08080808    08080808    08080808
+OPR2    FF10D2FF    00000100    00000100    00000100
+                    00000000    00000000    00000000
+Registers:
+        R6          08080808    08080808    08080808
+        R7          FF10D2FF    FF10D2FF    FF10D2FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FD    000000FD    000000FD
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 3, subtest 7, error 1, 27-DEC-1984 10:35:56.14
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBC     R9, 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          00000002    00000002    00000002
+OPR2    0011D3FF    FFFFFFFF    FFFFFFFF    FFFFFFFF
+                    FFFFFFFF    FFFFFFFF    FFFFFFFF
+Registers:
+        R9          00000002    00000002    00000002
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FB    000000FB    000000FB
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 4, subtest 2, error 1, 27-DEC-1984 10:35:56.26
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBS     R2, 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          7FFFFFFF    7FFFFFFF    7FFFFFFF
+OPR2    F011D403    FFFFFFFF    FFFFFFFF    FFFFFFFF
+                    FFFFFFFF    FFFFFFFF    FFFFFFFF
+Registers:
+        R2          7FFFFFFF    7FFFFFFF    7FFFFFFF
+        R3          F011D403    F011D403    F011D403
+        PC          0011CBFF    0011CC24    0011CC24
+        PSL         000000FF    000000FF    000000FF
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 4, subtest 4, error 1, 27-DEC-1984 10:35:56.36
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBS     R5, 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R5          00000004    00000004    00000004
+OPR2    0011D3FF    00000000    00000000    00000000
+                    00000000    00000000    00000000
+Registers:
+        R5          00000004    00000004    00000004
+        R6          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FD    000000FD    000000FD
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 4, subtest 6, error 1, 27-DEC-1984 10:35:56.46
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBS     R9, 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          000000F0    000000F0    000000F0
+OPR2    0011D3E3    00010000    00010000    00010000
+                    00000000    00000000    00000000
+Registers:
+        R9          000000F0    000000F0    000000F0
+        R10         0011D3E3    0011D3E3    0011D3E3
+        PC          0011CBFF    0011CC24    0011CC24
+        PSL         000000FB    000000FB    000000FB
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 4, subtest 8, error 1, 27-DEC-1984 10:35:56.56
+ Hard error while testing KA0: Exception error
+
+Instruction:    BBS     R0, 00002FF4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R0          075BCD15    075BCD15    075BCD15
+OPR2    FF265A5F    00200000    00200000    00200000
+                    00000000    00000000    00000000
+Registers:
+        R0          075BCD15    075BCD15    075BCD15
+        R1          FF265A5F    FF265A5F    FF265A5F
+        PC          0011CBFF    0011CC24    0011CC24
+        PSL         000000F9    000000F9    000000F9
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 5, subtest 1, error 0, 27-DEC-1984 10:35:56.64
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVB    (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          05          05          05
+OPR2    R1                5A          05          05
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A5A05    5A5A5A05
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 5, subtest 2, error 2, 27-DEC-1984 10:35:56.72
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVB    #FE, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          FE          FE          FE
+OPR2    R6                5A          FE          FE
+Registers:
+        R6          5A5A5A5A    5A5A5AFE    5A5A5AFE
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 5, subtest 3, error 1, 27-DEC-1984 10:35:56.80
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVB    R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                00          00          00
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R9          5A5A5A00    5A5A5A00    5A5A5A00
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 6, subtest 1, error 0, 27-DEC-1984 10:35:56.87
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVW    (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        001F        001F        001F
+OPR2    R1              5A5A        001F        001F
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A001F    5A5A001F
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 6, subtest 2, error 2, 27-DEC-1984 10:35:56.96
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVW    #FFF8, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFF8        FFF8        FFF8
+OPR2    R6              5A5A        FFF8        FFF8
+Registers:
+        R6          5A5A5A5A    5A5AFFF8    5A5AFFF8
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 6, subtest 3, error 1, 27-DEC-1984 10:35:57.04
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVW    R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              0000        0000        0000
+OPR2    0011D3FF        5A5A        0000        0000
+Registers:
+        R9          5A5A0000    5A5A0000    5A5A0000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 7, subtest 1, error 0, 27-DEC-1984 10:35:57.11
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVL    (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000004    00000004    00000004
+OPR2    R1          5A5A5A5A    00000004    00000004
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000004    00000004
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 7, subtest 2, error 2, 27-DEC-1984 10:35:57.20
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVL    #FFFF FFFE, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFE    FFFFFFFE    FFFFFFFE
+OPR2    R6          5A5A5A5A    FFFFFFFE    FFFFFFFE
+Registers:
+        R6          5A5A5A5A    FFFFFFFE    FFFFFFFE
+        PC          0011CBFF    0011CC06    0011CC06
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 7, subtest 3, error 1, 27-DEC-1984 10:35:57.28
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVL    R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          00000000    00000000    00000000
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R9          00000000    00000000    00000000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 8, subtest 1, error 0, 27-DEC-1984 10:35:57.35
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVQ    (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000001    00000001    00000001
+                    00000000    00000000    00000000
+OPR2    R1          5A5A5A5A    00000001    00000001
+                    5A5A5A5A    00000000    00000000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000001    00000001
+        R2          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 8, subtest 2, error 0, 27-DEC-1984 10:35:57.45
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVQ    (R3), R4
+expected exception:     None
+actual exception:       Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFF    FFFFFFFF    FFFFFFFF
+                    FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    R4          5A5A5A5A    FFFFFFFF    FFFFFFFF
+                    5A5A5A5A    FFFFFFFF    FFFFFFFF
+Registers:
+        R3          0011CFFF    0011CFFF    0011CFFF
+        R4          5A5A5A5A    FFFFFFFF    FFFFFFFF
+        R5          5A5A5A5A    FFFFFFFF    FFFFFFFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000AB    000000A9    000000A9
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 8, subtest 3, error 1, 27-DEC-1984 10:35:57.56
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVQ    R9, (R11)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          00000000    00000000    00000000
+                    80000000    80000000    80000000
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+                    5A5A5A5A    80000000    80000000
+Registers:
+        R9          00000000    00000000    00000000
+        R10         80000000    80000000    80000000
+        R11         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 8, subtest 4, error 0, 27-DEC-1984 10:35:57.65
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVQ    (AP), R0
+expected exception:     None
+actual exception:       Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000000    00000000    00000000
+                    00000000    00000000    00000000
+OPR2    R0          5A5A5A5A    00000000    00000000
+                    5A5A5A5A    00000000    00000000
+Registers:
+        R0          5A5A5A5A    00000000    00000000
+        R1          5A5A5A5A    00000000    00000000
+        AP          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000AA    000000A4    000000A4
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 9, subtest 1, error 0, 27-DEC-1984 10:35:57.75
+ Hard error while testing KA0: Exception error
+
+Instruction:    CLRB    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          5A          00          00
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 10, subtest 1, error 0, 27-DEC-1984 10:35:57.81
+ Hard error while testing KA0: Exception error
+
+Instruction:    CLRW    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        5A5A        0000        0000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 11, subtest 1, error 0, 27-DEC-1984 10:35:57.88
+ Hard error while testing KA0: Exception error
+
+Instruction:    CLRL    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    5A5A5A5A    00000000    00000000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 12, subtest 1, error 0, 27-DEC-1984 10:35:57.94
+ Hard error while testing KA0: Exception error
+
+Instruction:    CLRQ    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    5A5A5A5A    00000000    00000000
+                    5A5A5A5A    00000000    00000000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 13, subtest 1, error 0, 27-DEC-1984 10:35:58.01
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGB   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          F4          F4          F4
+OPR2    R1                5A          0C          0C
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A5A0C    5A5A5A0C
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000051    00000051
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 13, subtest 2, error 2, 27-DEC-1984 10:35:58.10
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGB   #06, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          06          06          06
+OPR2    R6                5A          FA          FA
+Registers:
+        R6          5A5A5A5A    5A5A5AFA    5A5A5AFA
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 13, subtest 3, error 1, 27-DEC-1984 10:35:58.16
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGB   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                00          00          00
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R9          5A5A5A00    5A5A5A00    5A5A5A00
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 13, subtest 4, error 0, 27-DEC-1984 10:35:58.23
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGB   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          80          80          80
+OPR2    AP                5A          80          80
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A5A80    5A5A5A80
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    0000005B    0000005B
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 14, subtest 1, error 0, 27-DEC-1984 10:35:58.31
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGW   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFE        FFFE        FFFE
+OPR2    R1              5A5A        0002        0002
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A0002    5A5A0002
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000051    00000051
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 14, subtest 2, error 2, 27-DEC-1984 10:35:58.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGW   #03, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0003        0003        0003
+OPR2    R6              5A5A        FFFD        FFFD
+Registers:
+        R6          5A5A5A5A    5A5AFFFD    5A5AFFFD
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 14, subtest 3, error 1, 27-DEC-1984 10:35:58.48
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGW   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              0000        0000        0000
+OPR2    0011D3FF        5A5A        0000        0000
+Registers:
+        R9          5A5A0000    5A5A0000    5A5A0000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 14, subtest 4, error 0, 27-DEC-1984 10:35:58.55
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGW   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        8000        8000        8000
+OPR2    AP              5A5A        8000        8000
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A8000    5A5A8000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    0000005B    0000005B
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 15, subtest 1, error 0, 27-DEC-1984 10:35:58.63
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGL   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    R1          5A5A5A5A    00000001    00000001
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000001    00000001
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000051    00000051
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 15, subtest 2, error 2, 27-DEC-1984 10:35:58.72
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGL   #01, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000001    00000001    00000001
+OPR2    R6          5A5A5A5A    FFFFFFFF    FFFFFFFF
+Registers:
+        R6          5A5A5A5A    FFFFFFFF    FFFFFFFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 15, subtest 3, error 1, 27-DEC-1984 10:35:58.80
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGL   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          00000000    00000000    00000000
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R9          00000000    00000000    00000000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 15, subtest 4, error 0, 27-DEC-1984 10:35:58.87
+ Hard error while testing KA0: Exception error
+
+Instruction:    MNEGL   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    80000000    80000000    80000000
+OPR2    AP          5A5A5A5A    80000000    80000000
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    0000005B    0000005B
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 16, subtest 1, error 0, 27-DEC-1984 10:35:58.95
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMB   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          94          94          94
+OPR2    R1                5A          6B          6B
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A5A6B    5A5A5A6B
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 16, subtest 2, error 2, 27-DEC-1984 10:35:59.04
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMB   #36, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          36          36          36
+OPR2    R6                5A          C9          C9
+Registers:
+        R6          5A5A5A5A    5A5A5AC9    5A5A5AC9
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 16, subtest 3, error 1, 27-DEC-1984 10:35:59.12
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMB   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                FF          FF          FF
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R9          5A5A5AFF    5A5A5AFF    5A5A5AFF
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 16, subtest 4, error 0, 27-DEC-1984 10:35:59.19
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMB   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          80          80          80
+OPR2    AP                5A          7F          7F
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A5A7F    5A5A5A7F
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 17, subtest 1, error 0, 27-DEC-1984 10:35:59.27
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMW   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFD        FFFD        FFFD
+OPR2    R1              5A5A        0002        0002
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A0002    5A5A0002
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 17, subtest 2, error 2, 27-DEC-1984 10:35:59.36
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMW   #03, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0003        0003        0003
+OPR2    R6              5A5A        FFFC        FFFC
+Registers:
+        R6          5A5A5A5A    5A5AFFFC    5A5AFFFC
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 17, subtest 3, error 1, 27-DEC-1984 10:35:59.44
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMW   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              FFFF        FFFF        FFFF
+OPR2    0011D3FF        5A5A        0000        0000
+Registers:
+        R9          5A5AFFFF    5A5AFFFF    5A5AFFFF
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 17, subtest 4, error 0, 27-DEC-1984 10:35:59.51
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOMW   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        8000        8000        8000
+OPR2    AP              5A5A        7FFF        7FFF
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A7FFF    5A5A7FFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 18, subtest 1, error 0, 27-DEC-1984 10:35:59.59
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOML   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFE    FFFFFFFE    FFFFFFFE
+OPR2    R1          5A5A5A5A    00000001    00000001
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000001    00000001
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 18, subtest 2, error 2, 27-DEC-1984 10:35:59.68
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOML   #04, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000004    00000004    00000004
+OPR2    R6          5A5A5A5A    FFFFFFFB    FFFFFFFB
+Registers:
+        R6          5A5A5A5A    FFFFFFFB    FFFFFFFB
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 18, subtest 3, error 1, 27-DEC-1984 10:35:59.76
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOML   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R9          FFFFFFFF    FFFFFFFF    FFFFFFFF
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 18, subtest 4, error 0, 27-DEC-1984 10:35:59.83
+ Hard error while testing KA0: Exception error
+
+Instruction:    MCOML   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    80000000    80000000    80000000
+OPR2    AP          5A5A5A5A    7FFFFFFF    7FFFFFFF
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    7FFFFFFF    7FFFFFFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 19, subtest 1, error 0, 27-DEC-1984 10:35:59.91
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZBW  (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          1F          1F          1F
+OPR2    R1              5A5A        001F        001F
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A001F    5A5A001F
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 19, subtest 2, error 2, 27-DEC-1984 10:36:00.00
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZBW  #F8, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          F8          F8          F8
+OPR2    R6              5A5A        00F8        00F8
+Registers:
+        R6          5A5A5A5A    5A5A00F8    5A5A00F8
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000055    00000051    00000051
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 19, subtest 3, error 1, 27-DEC-1984 10:36:00.06
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZBW  R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                00          00          00
+OPR2    0011D3FF        5A5A        0000        0000
+Registers:
+        R9          5A5A5A00    5A5A5A00    5A5A5A00
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 20, subtest 1, error 0, 27-DEC-1984 10:36:00.13
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZBL  (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          03          03          03
+OPR2    R1          5A5A5A5A    00000003    00000003
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000003    00000003
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 20, subtest 2, error 2, 27-DEC-1984 10:36:00.22
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZBL  #F0, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          F0          F0          F0
+OPR2    R6          5A5A5A5A    000000F0    000000F0
+Registers:
+        R6          5A5A5A5A    000000F0    000000F0
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000055    00000051    00000051
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 20, subtest 3, error 1, 27-DEC-1984 10:36:00.30
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZBL  R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                00          00          00
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R9          5A5A5A00    5A5A5A00    5A5A5A00
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 21, subtest 1, error 0, 27-DEC-1984 10:36:00.37
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZWL  (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0004        0004        0004
+OPR2    R1          5A5A5A5A    00000004    00000004
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000004    00000004
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 21, subtest 2, error 2, 27-DEC-1984 10:36:00.46
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZWL  #FFFF, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFF        FFFF        FFFF
+OPR2    R6          5A5A5A5A    0000FFFF    0000FFFF
+Registers:
+        R6          5A5A5A5A    0000FFFF    0000FFFF
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000051    00000051
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 21, subtest 3, error 1, 27-DEC-1984 10:36:00.54
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVZWL  R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              0000        0000        0000
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R9          5A5A0000    5A5A0000    5A5A0000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 22, subtest 1, error 0, 27-DEC-1984 10:36:00.61
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTBW   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          02          02          02
+OPR2    R1              5A5A        0002        0002
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A0002    5A5A0002
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 22, subtest 2, error 2, 27-DEC-1984 10:36:00.70
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTBW   #FD, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          FD          FD          FD
+OPR2    R6              5A5A        FFFD        FFFD
+Registers:
+        R6          5A5A5A5A    5A5AFFFD    5A5AFFFD
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 22, subtest 3, error 1, 27-DEC-1984 10:36:00.78
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTBW   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                00          00          00
+OPR2    0011D3FF        5A5A        0000        0000
+Registers:
+        R9          5A5A5A00    5A5A5A00    5A5A5A00
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 23, subtest 1, error 0, 27-DEC-1984 10:36:00.85
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTBL   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          04          04          04
+OPR2    R1          5A5A5A5A    00000004    00000004
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000004    00000004
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 23, subtest 2, error 2, 27-DEC-1984 10:36:00.94
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTBL   #FB, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          FB          FB          FB
+OPR2    R6          5A5A5A5A    FFFFFFFB    FFFFFFFB
+Registers:
+        R6          5A5A5A5A    FFFFFFFB    FFFFFFFB
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 23, subtest 3, error 1, 27-DEC-1984 10:36:01.02
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTBL   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                00          00          00
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R9          5A5A5A00    5A5A5A00    5A5A5A00
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 1, error 0, 27-DEC-1984 10:36:01.09
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWB   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        000F        000F        000F
+OPR2    R1                5A          0F          0F
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A5A0F    5A5A5A0F
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 2, error 2, 27-DEC-1984 10:36:01.18
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWB   #FFF8, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFF8        FFF8        FFF8
+OPR2    R6                5A          F8          F8
+Registers:
+        R6          5A5A5A5A    5A5A5AF8    5A5A5AF8
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 3, error 1, 27-DEC-1984 10:36:01.26
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWB   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              0000        0000        0000
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R9          5A5A0000    5A5A0000    5A5A0000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 4, error 0, 27-DEC-1984 10:36:01.33
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWB   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        4000        4000        4000
+OPR2    AP                5A          00          00
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 5, error 1, 27-DEC-1984 10:36:01.42
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTWB   R2, (R3)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2              00FF        00FF        00FF
+OPR2    0011D3FF          5A          FF          FF
+Registers:
+        R2          5A5A00FF    5A5A00FF    5A5A00FF
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000FA    000000FA    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 6, error 0, 27-DEC-1984 10:36:01.49
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWB   (R4), R5
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FF00        FF00        FF00
+OPR2    R5                5A          00          00
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          5A5A5A5A    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000053    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 7, error 1, 27-DEC-1984 10:36:01.58
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTWB   R8, (R9)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R8              9040        9040        9040
+OPR2    0011D3FF          5A          40          40
+Registers:
+        R8          5A5A9040    5A5A9040    5A5A9040
+        R9          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FD    400000F2    000000F2    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 24, subtest 8, error 0, 27-DEC-1984 10:36:01.65
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWB   (R10), R11
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        8000        8000        8000
+OPR2    R11               5A          00          00
+Registers:
+        R10         0011CFFF    0011CFFF    0011CFFF
+        R11         5A5A5A5A    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000052    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 25, subtest 1, error 0, 27-DEC-1984 10:36:01.73
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWL   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0004        0004        0004
+OPR2    R1          5A5A5A5A    00000004    00000004
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    00000004    00000004
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 25, subtest 2, error 2, 27-DEC-1984 10:36:01.82
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWL   #FFFE, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFE        FFFE        FFFE
+OPR2    R6          5A5A5A5A    FFFFFFFE    FFFFFFFE
+Registers:
+        R6          5A5A5A5A    FFFFFFFE    FFFFFFFE
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 25, subtest 3, error 1, 27-DEC-1984 10:36:01.90
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTWL   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              0000        0000        0000
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R9          5A5A0000    5A5A0000    5A5A0000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 1, error 0, 27-DEC-1984 10:36:01.97
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLB   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000003    00000003    00000003
+OPR2    R1                5A          03          03
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A5A03    5A5A5A03
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 2, error 2, 27-DEC-1984 10:36:02.06
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLB   #FFFF FFFE, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFE    FFFFFFFE    FFFFFFFE
+OPR2    R6                5A          FE          FE
+Registers:
+        R6          5A5A5A5A    5A5A5AFE    5A5A5AFE
+        PC          0011CBFF    0011CC06    0011CC06
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 3, error 1, 27-DEC-1984 10:36:02.12
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLB   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          00000000    00000000    00000000
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R9          00000000    00000000    00000000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 4, error 0, 27-DEC-1984 10:36:02.19
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLB   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    90909090    90909090    90909090
+OPR2    AP                5A          90          90
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A5A90    5A5A5A90
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    0000005A    0000005A
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 5, error 1, 27-DEC-1984 10:36:02.28
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTLB   R2, (R3)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          00FF0000    00FF0000    00FF0000
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R2          00FF0000    00FF0000    00FF0000
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000F6    000000F6    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 6, error 0, 27-DEC-1984 10:36:02.35
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLB   (R4), R5
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FF00FF00    FF00FF00    FF00FF00
+OPR2    R5                5A          00          00
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          5A5A5A5A    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000053    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 7, error 1, 27-DEC-1984 10:36:02.44
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTLB   R8, (R9)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R8          00800000    00800000    00800000
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R8          00800000    00800000    00800000
+        R9          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FD    400000F6    000000F6    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 8, error 0, 27-DEC-1984 10:36:02.51
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLB   (R10), R11
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    80000000    80000000    80000000
+OPR2    R11               5A          00          00
+Registers:
+        R10         0011CFFF    0011CFFF    0011CFFF
+        R11         5A5A5A5A    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000052    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 9, error 1, 27-DEC-1984 10:36:02.60
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTLB   R1, (R2)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R1          000000FF    000000FF    000000FF
+OPR2    0011D3FF          5A          FF          FF
+Registers:
+        R1          000000FF    000000FF    000000FF
+        R2          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FC    400000FA    000000FA    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 10, error 0, 27-DEC-1984 10:36:02.67
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLB   (R3), R4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0000FFFF    0000FFFF    0000FFFF
+OPR2    R4                5A          FF          FF
+Registers:
+        R3          0011CFFF    0011CFFF    0011CFFF
+        R4          5A5A5A5A    5A5A5AFF    5A5A5AFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000051    0000005A    0000005A
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 26, subtest 11, error 1, 27-DEC-1984 10:36:02.76
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTLB   R7, (R8)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R7          FFFFFF00    FFFFFF00    FFFFFF00
+OPR2    0011D3FF          5A          00          00
+Registers:
+        R7          FFFFFF00    FFFFFF00    FFFFFF00
+        R8          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FB    400000F6    000000F6    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 1, error 0, 27-DEC-1984 10:36:02.83
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLW   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000004    00000004    00000004
+OPR2    R1              5A5A        0004        0004
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A5A    5A5A0004    5A5A0004
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 2, error 2, 27-DEC-1984 10:36:02.92
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLW   #FFFF FFFE, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFE    FFFFFFFE    FFFFFFFE
+OPR2    R6              5A5A        FFFE        FFFE
+Registers:
+        R6          5A5A5A5A    5A5AFFFE    5A5AFFFE
+        PC          0011CBFF    0011CC06    0011CC06
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 3, error 1, 27-DEC-1984 10:36:03.00
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLW   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          00000000    00000000    00000000
+OPR2    0011D3FF        5A5A        0000        0000
+Registers:
+        R9          00000000    00000000    00000000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 4, error 0, 27-DEC-1984 10:36:03.07
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLW   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    08080808    08080808    08080808
+OPR2    AP              5A5A        0808        0808
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A0808    5A5A0808
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000052    00000052
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 5, error 1, 27-DEC-1984 10:36:03.16
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTLW   R2, (R3)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          0000FF00    0000FF00    0000FF00
+OPR2    0011D3FF        5A5A        FF00        FF00
+Registers:
+        R2          0000FF00    0000FF00    0000FF00
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000FA    000000FA    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 6, error 0, 27-DEC-1984 10:36:03.23
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLW   (R4), R5
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFF0000    FFFF0000    FFFF0000
+OPR2    R5              5A5A        0000        0000
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          5A5A5A5A    5A5A0000    5A5A0000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000053    00000056    00000056
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 7, error 1, 27-DEC-1984 10:36:03.32
+ Hard error while testing KA0: PSL error
+
+Instruction:    CVTLW   R8, (R9)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R8          FF0000FF    FF0000FF    FF0000FF
+OPR2    0011D3FF        5A5A        00FF        00FF
+Registers:
+        R8          FF0000FF    FF0000FF    FF0000FF
+        R9          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FD    400000F2    000000F2    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 27, subtest 8, error 0, 27-DEC-1984 10:36:03.39
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTLW   (R10), R11
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00FFFF00    00FFFF00    00FFFF00
+OPR2    R11             5A5A        FF00        FF00
+Registers:
+        R10         0011CFFF    0011CFFF    0011CFFF
+        R11         5A5A5A5A    5A5AFF00    5A5AFF00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000052    0000005A    0000005A
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 28, subtest 1, error 0, 27-DEC-1984 10:36:03.47
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPB    (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          06          06          06
+OPR2    R1                04          04          04
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A04    5A5A5A04    5A5A5A04
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 28, subtest 2, error 2, 27-DEC-1984 10:36:03.56
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPB    #04, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          04          04          04
+OPR2    R6                07          07          07
+Registers:
+        R6          5A5A5A07    5A5A5A07    5A5A5A07
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 28, subtest 3, error 1, 27-DEC-1984 10:36:03.62
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPB    R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                FD          FD          FD
+OPR2    0011D3FF          FD          FD          FD
+Registers:
+        R9          5A5A5AFD    5A5A5AFD    5A5A5AFD
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 28, subtest 4, error 0, 27-DEC-1984 10:36:03.69
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPB    (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          02          02          02
+OPR2    AP                FC          FC          FC
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5AFC    5A5A5AFC    5A5A5AFC
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000051    00000051
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 28, subtest 5, error 1, 27-DEC-1984 10:36:03.78
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPB    R2, (R3)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2                FE          FE          FE
+OPR2    0011D3FF          05          05          05
+Registers:
+        R2          5A5A5AFE    5A5A5AFE    5A5A5AFE
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    000000F8    000000F8
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 29, subtest 1, error 0, 27-DEC-1984 10:36:03.85
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPW    (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0002        0002        0002
+OPR2    R1              FFFC        FFFC        FFFC
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5AFFFC    5A5AFFFC    5A5AFFFC
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000051    00000051
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 29, subtest 2, error 2, 27-DEC-1984 10:36:03.94
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPW    #FFFE, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFE        FFFE        FFFE
+OPR2    R6              0005        0005        0005
+Registers:
+        R6          5A5A0005    5A5A0005    5A5A0005
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 29, subtest 3, error 1, 27-DEC-1984 10:36:04.02
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPW    R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              000F        000F        000F
+OPR2    0011D3FF        000F        000F        000F
+Registers:
+        R9          5A5A000F    5A5A000F    5A5A000F
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 29, subtest 4, error 0, 27-DEC-1984 10:36:04.09
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPW    (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0006        0006        0006
+OPR2    AP              0004        0004        0004
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A0004    5A5A0004    5A5A0004
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 29, subtest 5, error 1, 27-DEC-1984 10:36:04.18
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPW    R2, (R3)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2              0004        0004        0004
+OPR2    0011D3FF        0007        0007        0007
+Registers:
+        R2          5A5A0004    5A5A0004    5A5A0004
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    000000F9    000000F9
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 29, subtest 6, error 0, 27-DEC-1984 10:36:04.25
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPW    (R4), R5
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFD        FFFD        FFFD
+OPR2    R5              FFFD        FFFD        FFFD
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          5A5AFFFD    5A5AFFFD    5A5AFFFD
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000053    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 1, error 0, 27-DEC-1984 10:36:04.33
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000001    00000001    00000001
+OPR2    R1          00000000    00000000    00000000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          00000000    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 2, error 2, 27-DEC-1984 10:36:04.42
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    #00, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000000    00000000    00000000
+OPR2    R6          00000003    00000003    00000003
+Registers:
+        R6          00000003    00000003    00000003
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 3, error 1, 27-DEC-1984 10:36:04.50
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          00000000    00000000    00000000
+OPR2    0011D3FF    00000000    00000000    00000000
+Registers:
+        R9          00000000    00000000    00000000
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 4, error 0, 27-DEC-1984 10:36:04.57
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000006    00000006    00000006
+OPR2    AP          00000004    00000004    00000004
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          00000004    00000004    00000004
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 5, error 1, 27-DEC-1984 10:36:04.66
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    R2, (R3)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          00000004    00000004    00000004
+OPR2    0011D3FF    00000007    00000007    00000007
+Registers:
+        R2          00000004    00000004    00000004
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    000000F9    000000F9
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 6, error 0, 27-DEC-1984 10:36:04.73
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    (R4), R5
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFD    FFFFFFFD    FFFFFFFD
+OPR2    R5          FFFFFFFD    FFFFFFFD    FFFFFFFD
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          FFFFFFFD    FFFFFFFD    FFFFFFFD
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000053    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 7, error 1, 27-DEC-1984 10:36:04.82
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    R8, (R9)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R8          00000002    00000002    00000002
+OPR2    0011D3FF    FFFFFFFC    FFFFFFFC    FFFFFFFC
+Registers:
+        R8          00000002    00000002    00000002
+        R9          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FD    000000F1    000000F1
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 30, subtest 8, error 0, 27-DEC-1984 10:36:04.89
+ Hard error while testing KA0: Exception error
+
+Instruction:    CMPL    (R10), R11
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFE    FFFFFFFE    FFFFFFFE
+OPR2    R11         00000005    00000005    00000005
+Registers:
+        R10         0011CFFF    0011CFFF    0011CFFF
+        R11         00000005    00000005    00000005
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000052    00000058    00000058
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 31, subtest 1, error 0, 27-DEC-1984 10:36:04.97
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTB    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          44          44          44
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 31, subtest 2, error 2, 27-DEC-1984 10:36:05.04
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTB    #91
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          91          91          91
+Registers:
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 31, subtest 3, error 1, 27-DEC-1984 10:36:05.10
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTB    R4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R4                00          00          00
+Registers:
+        R4          5A5A5A00    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 32, subtest 1, error 0, 27-DEC-1984 10:36:05.16
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTW    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0001        0001        0001
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 32, subtest 2, error 2, 27-DEC-1984 10:36:05.24
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTW    #FFFF
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFF        FFFF        FFFF
+Registers:
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 32, subtest 3, error 1, 27-DEC-1984 10:36:05.30
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTW    R4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R4              0000        0000        0000
+Registers:
+        R4          5A5A0000    5A5A0000    5A5A0000
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 33, subtest 1, error 0, 27-DEC-1984 10:36:05.36
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTL    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000004    00000004    00000004
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 33, subtest 2, error 2, 27-DEC-1984 10:36:05.44
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTL    #FFFF FFFE
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFE    FFFFFFFE    FFFFFFFE
+Registers:
+        PC          0011CBFF    0011CC05    0011CC05
+        PSL         00000055    00000058    00000058
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 33, subtest 3, error 1, 27-DEC-1984 10:36:05.50
+ Hard error while testing KA0: Exception error
+
+Instruction:    TSTL    R4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R4          00000000    00000000    00000000
+Registers:
+        R4          00000000    00000000    00000000
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         000000FF    000000F4    000000F4
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 34, subtest 1, error 0, 27-DEC-1984 10:36:05.56
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB2   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          40          40          40
+OPR2    R1                35          75          75
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A35    5A5A5A75    5A5A5A75
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 34, subtest 2, error 2, 27-DEC-1984 10:36:05.66
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB2   #DA, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          DA          DA          DA
+OPR2    R6                CE          A8          A8
+Registers:
+        R6          5A5A5ACE    5A5A5AA8    5A5A5AA8
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 34, subtest 3, error 1, 27-DEC-1984 10:36:05.74
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB2   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9                D6          D6          D6
+OPR2    0011D3FF          2A          00          00
+Registers:
+        R9          5A5A5AD6    5A5A5AD6    5A5A5AD6
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 34, subtest 4, error 0, 27-DEC-1984 10:36:05.81
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB2   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          86          86          86
+OPR2    AP                9B          21          21
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A9B    5A5A5A21    5A5A5A21
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000053    00000053
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 34, subtest 5, error 1, 27-DEC-1984 10:36:05.90
+ Hard error while testing KA0: PSL error
+
+Instruction:    ADDB2   R2, (R3)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2                7F          7F          7F
+OPR2    0011D3FF          7F          FE          FE
+Registers:
+        R2          5A5A5A7F    5A5A5A7F    5A5A5A7F
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000FA    000000FA    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 35, subtest 1, error 0, 27-DEC-1984 10:36:05.97
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB3   (R0), R1, (R2)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          07          07          07
+OPR2    R1                45          45          45
+OPR3    0011D7FF          5A          4C          4C
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A5A45    5A5A5A45    5A5A5A45
+        R2          0011D7FF    0011D7FF    0011D7FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 35, subtest 2, error 2, 27-DEC-1984 10:36:06.06
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB3   #AE, R9, R10
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          AE          AE          AE
+OPR2    R9                FB          FB          FB
+OPR3    R10               5A          A9          A9
+Registers:
+        R9          5A5A5AFB    5A5A5AFB    5A5A5AFB
+        R10         5A5A5A5A    5A5A5AA9    5A5A5AA9
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 35, subtest 3, error 1, 27-DEC-1984 10:36:06.16
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB3   R1, (R2), R3
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R1                28          28          28
+OPR2    0011D3FF          D8          D8          D8
+OPR3    R3                5A          00          00
+Registers:
+        R1          5A5A5A28    5A5A5A28    5A5A5A28
+        R2          0011D3FF    0011D3FF    0011D3FF
+        R3          5A5A5A5A    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 35, subtest 4, error 0, 27-DEC-1984 10:36:06.25
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDB3   (R4), R5, (R6)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          9D          9D          9D
+OPR2    R5                A6          A6          A6
+OPR3    0011D7FF          5A          43          43
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          5A5A5AA6    5A5A5AA6    5A5A5AA6
+        R6          0011D7FF    0011D7FF    0011D7FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000054    00000053    00000053
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 35, subtest 5, error 1, 27-DEC-1984 10:36:06.34
+ Hard error while testing KA0: PSL error
+
+Instruction:    ADDB3   R10, (R11), AP
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R10               75          75          75
+OPR2    0011D3FF          6A          6A          6A
+OPR3    AP                5A          DF          DF
+Registers:
+        R10         5A5A5A75    5A5A5A75    5A5A5A75
+        R11         0011D3FF    0011D3FF    0011D3FF
+        AP          5A5A5A5A    5A5A5ADF    5A5A5ADF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FE    400000FA    000000FA    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 36, subtest 1, error 0, 27-DEC-1984 10:36:06.42
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW2   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0005        0005        0005
+OPR2    R1              0003        0008        0008
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A0003    5A5A0008    5A5A0008
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 36, subtest 2, error 2, 27-DEC-1984 10:36:06.52
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW2   #FFFF, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFF        FFFF        FFFF
+OPR2    R6              FFFE        FFFD        FFFD
+Registers:
+        R6          5A5AFFFE    5A5AFFFD    5A5AFFFD
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 36, subtest 3, error 1, 27-DEC-1984 10:36:06.58
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW2   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              FFFD        FFFD        FFFD
+OPR2    0011D3FF        0003        0000        0000
+Registers:
+        R9          5A5AFFFD    5A5AFFFD    5A5AFFFD
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 36, subtest 4, error 0, 27-DEC-1984 10:36:06.65
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW2   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        8000        8000        8000
+OPR2    AP              8000        0000        0000
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A8000    5A5A0000    5A5A0000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    00000057    00000057
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 36, subtest 5, error 1, 27-DEC-1984 10:36:06.74
+ Hard error while testing KA0: PSL error
+
+Instruction:    ADDW2   R2, (R3)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2              7FFF        7FFF        7FFF
+OPR2    0011D3FF        7FFF        FFFE        FFFE
+Registers:
+        R2          5A5A7FFF    5A5A7FFF    5A5A7FFF
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000FA    000000FA    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 37, subtest 1, error 0, 27-DEC-1984 10:36:06.81
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW3   (R0), R1, (R2)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0003        0003        0003
+OPR2    R1              0002        0002        0002
+OPR3    0011D7FF        5A5A        0005        0005
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A0002    5A5A0002    5A5A0002
+        R2          0011D7FF    0011D7FF    0011D7FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 37, subtest 2, error 2, 27-DEC-1984 10:36:06.92
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW3   #FFFF, R9, R10
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFF        FFFF        FFFF
+OPR2    R9              FFFF        FFFF        FFFF
+OPR3    R10             5A5A        FFFE        FFFE
+Registers:
+        R9          5A5AFFFF    5A5AFFFF    5A5AFFFF
+        R10         5A5A5A5A    5A5AFFFE    5A5AFFFE
+        PC          0011CBFF    0011CC05    0011CC05
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 37, subtest 3, error 1, 27-DEC-1984 10:36:07.02
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW3   R1, (R2), R3
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R1              FFFE        FFFE        FFFE
+OPR2    0011D3FF        0002        0002        0002
+OPR3    R3              5A5A        0000        0000
+Registers:
+        R1          5A5AFFFE    5A5AFFFE    5A5AFFFE
+        R2          0011D3FF    0011D3FF    0011D3FF
+        R3          5A5A5A5A    5A5A0000    5A5A0000
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 37, subtest 4, error 0, 27-DEC-1984 10:36:07.11
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDW3   (R4), R5, (R6)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        4000        4000        4000
+OPR2    R5              4000        4000        4000
+OPR3    0011D7FF        5A5A        8000        8000
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          5A5A4000    5A5A4000    5A5A4000
+        R6          0011D7FF    0011D7FF    0011D7FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000054    0000005A    0000005A
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 37, subtest 5, error 1, 27-DEC-1984 10:36:07.20
+ Hard error while testing KA0: PSL error
+
+Instruction:    ADDW3   R10, (R11), AP
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R10             FFF8        FFF8        FFF8
+OPR2    0011D3FF        8000        8000        8000
+OPR3    AP              5A5A        7FF8        7FF8
+Registers:
+        R10         5A5AFFF8    5A5AFFF8    5A5AFFF8
+        R11         0011D3FF    0011D3FF    0011D3FF
+        AP          5A5A5A5A    5A5A7FF8    5A5A7FF8
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FE    400000F3    000000F3    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 38, subtest 1, error 0, 27-DEC-1984 10:36:07.28
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL2   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0A0A0A0A    0A0A0A0A    0A0A0A0A
+OPR2    R1          08080808    12121212    12121212
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          08080808    12121212    12121212
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 38, subtest 2, error 2, 27-DEC-1984 10:36:07.38
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL2   #F6F6 F6F7, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    F6F6F6F7    F6F6F6F7    F6F6F6F7
+OPR2    R6          90909090    87878787    87878787
+Registers:
+        R6          90909090    87878787    87878787
+        PC          0011CBFF    0011CC06    0011CC06
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 38, subtest 3, error 1, 27-DEC-1984 10:36:07.46
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL2   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          075BCD15    075BCD15    075BCD15
+OPR2    0011D3FF    F8A432EB    00000000    00000000
+Registers:
+        R9          075BCD15    075BCD15    075BCD15
+        R10         0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 38, subtest 4, error 0, 27-DEC-1984 10:36:07.53
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL2   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    7F7F7F80    7F7F7F80    7F7F7F80
+OPR2    AP          7FFFFF7F    FF7F7EFF    FF7F7EFF
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          7FFFFF7F    FF7F7EFF    FF7F7EFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    0000005A    0000005A
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 38, subtest 5, error 1, 27-DEC-1984 10:36:07.62
+ Hard error while testing KA0: PSL error
+
+Instruction:    ADDL2   R2, (R3)
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          90909090    90909090    90909090
+OPR2    0011D3FF    90909090    21212120    21212120
+Registers:
+        R2          90909090    90909090    90909090
+        R3          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000F3    000000F3    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 39, subtest 1, error 0, 27-DEC-1984 10:36:07.69
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL3   (R0), R1, (R2)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0A0A0A0A    0A0A0A0A    0A0A0A0A
+OPR2    R1          08080808    08080808    08080808
+OPR3    0011D7FF    5A5A5A5A    12121212    12121212
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          08080808    08080808    08080808
+        R2          0011D7FF    0011D7FF    0011D7FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 39, subtest 2, error 2, 27-DEC-1984 10:36:07.78
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL3   #F6F6 F6F7, R9, R10
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    F6F6F6F7    F6F6F6F7    F6F6F6F7
+OPR2    R9          90909090    90909090    90909090
+OPR3    R10         5A5A5A5A    87878787    87878787
+Registers:
+        R9          90909090    90909090    90909090
+        R10         5A5A5A5A    87878787    87878787
+        PC          0011CBFF    0011CC07    0011CC07
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 39, subtest 3, error 1, 27-DEC-1984 10:36:07.88
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL3   R1, (R2), R3
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R1          075BCD15    075BCD15    075BCD15
+OPR2    0011D3FF    F8A432EB    F8A432EB    F8A432EB
+OPR3    R3          5A5A5A5A    00000000    00000000
+Registers:
+        R1          075BCD15    075BCD15    075BCD15
+        R2          0011D3FF    0011D3FF    0011D3FF
+        R3          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 39, subtest 4, error 0, 27-DEC-1984 10:36:07.97
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADDL3   (R4), R5, (R6)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    90909090    90909090    90909090
+OPR2    R5          80000001    80000001    80000001
+OPR3    0011D7FF    5A5A5A5A    10909091    10909091
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          80000001    80000001    80000001
+        R6          0011D7FF    0011D7FF    0011D7FF
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         00000054    00000053    00000053
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 39, subtest 5, error 1, 27-DEC-1984 10:36:08.06
+ Hard error while testing KA0: PSL error
+
+Instruction:    ADDL3   R10, (R11), AP
+ exception:     Integer overflow trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R10         7FFFFFFF    7FFFFFFF    7FFFFFFF
+OPR2    0011D3FF    00000001    00000001    00000001
+OPR3    AP          5A5A5A5A    80000000    80000000
+Registers:
+        R10         7FFFFFFF    7FFFFFFF    7FFFFFFF
+        R11         0011D3FF    0011D3FF    0011D3FF
+        AP          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC03    0011CC03
+        PSL         000000FE    400000FA    000000FA    40000000
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 40, subtest 1, error 0, 27-DEC-1984 10:36:08.14
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADAWI   (R0), R1
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0005        0005        0005
+OPR2    R1              0003        0008        0008
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          5A5A0003    5A5A0008    5A5A0008
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 40, subtest 2, error 2, 27-DEC-1984 10:36:08.24
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADAWI   #FFFF, R6
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        FFFF        FFFF        FFFF
+OPR2    R6              FFFE        FFFD        FFFD
+Registers:
+        R6          5A5AFFFE    5A5AFFFD    5A5AFFFD
+        PC          0011CBFF    0011CC04    0011CC04
+        PSL         00000055    00000059    00000059
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 40, subtest 3, error 1, 27-DEC-1984 10:36:08.32
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADAWI   R9, (R10)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9              FFFD        FFFD        FFFD
+OPR2    0011D3FE        0003        0000        0000
+Registers:
+        R9          5A5AFFFD    5A5AFFFD    5A5AFFFD
+        R10         0011D3FE    0011D3FE    0011D3FE
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    000000F5    000000F5
+
+********  End of Hard error number 1 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 40, subtest 4, error 0, 27-DEC-1984 10:36:08.39
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADAWI   (R11), AP
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        7FFF        7FFF        7FFF
+OPR2    AP              7FFF        FFFE        FFFE
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A7FFF    5A5AFFFE    5A5AFFFE
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000054    0000005A    0000005A
+
+********  End of Hard error number 0 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 40, subtest 5, error 2, 27-DEC-1984 10:36:08.48
+ Hard error while testing KA0: Exception error
+
+Instruction:    ADAWI   #05, R4
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF        0005        0005        0005
+OPR2    R4              0003        0008        0008
+Registers:
+        R4          5A5A0003    5A5A0008    5A5A0008
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000053    00000050    00000050
+
+********  End of Hard error number 2 ********
+
+
+********  VAX Basic Instructions Exerciser, ZZ-EVKAB - 3.0  ********
+ Pass 1, test 41, subtest 1, error 0, 27-DEC-1984 10:36:08.55
+ Hard error while testing KA0: Exception error
+
+Instruction:    INCB    (R0)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF          1F          20          20
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC01    0011CC01
+        PSL         00000056    00000050    00000050
+
+********  End of Hard error number 0 ********
+
+
+KA750 U PC=0011CBFF IR=02 uPC=0232

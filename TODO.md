@@ -4,6 +4,10 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 ## Hardware verification
 
+- [ ] Retest MONITOR SYSTEM and MONITOR PROCESSES under VMS 5.5-2 on dd4d675.
+- [ ] [Tapes 7 and 8](docs/boot-evidence/dd4d675): check PSL T to TP sequencing on BRB and MOVF, REI and exception delivery. Recheck CVTWB flags and unexpected MOVQ overflow after trace handling is correct.
+- [ ] Reproduce EVKAD compatibility breakpoint at 260A, EVKAE JMP at 64F0 and EVKAM NXM at VA 34358 independently using the recorded supervisor setup.
+
 - [ ] **M9313 remaining functions.** Check parity injection, the optional PROM and interrupt arbitration with simultaneous UNIBUS requests against the print set.
 - [ ] **Boot with the unmodified base PROM.** The working 13420e7 image uses a composite store. Investigate the 0840/0841/17E0 loop on def668f with the full 5F PROM. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows.
 

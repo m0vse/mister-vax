@@ -1089,7 +1089,9 @@ filenames, separate from these numbers.
 
 For further tests boot the supervisor from tape 6. At `DS>` swap
 cartridges with F12 without restarting the CPU, then try `DIRECTORY`.
-These are candidates from the cartridge directories, pending hardware verification.
+[MiSTer transcripts for tapes 7 and 8](../docs/boot-evidence/dd4d675)
+show the supervisor commands and failures. The other entries are candidates
+from the cartridge directories.
 
 | Cartridge | Programs |
 | --- | --- |

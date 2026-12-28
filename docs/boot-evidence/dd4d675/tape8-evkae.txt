@@ -1,0 +1,32 @@
+\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?\x1bZ\x1b[c\x05
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413  27-DEC-1984 10:41:49
+DS> DIRECTORY
+
+
+Directory _CSA0:
+
+TU588.VN0          EVKAC.EXE          EVKAC.HLP          EVKAD.EXE
+EVKAD.HLP          EVKAE.EXE          EVKAE.HLP          EVKAM.EXE
+EVKAM.HLP
+
+Total of 9 files.
+DS> SHOW DEVICE
+_CSA0   console HUB     00000000
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAE
+
+.. Program: VAX Privileged Architecture Exerciser, EVKAE, revision 2.0, 11 tests
+,
+   at 10:42:30.00.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+KA750 U PC=000064F0 IR=17 uPC=0722

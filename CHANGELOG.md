@@ -6,6 +6,14 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 28 December 2026
 
+### VMS MONITOR and instruction diagnostics
+
+- Fixed the byte-width check for INSV and deferred EMUL destinations. The
+  MONITOR SYSTEM and MONITOR PROCESSES instruction sequences passed with
+  synthetic and board control stores. End-to-end VMS retesting remains open.
+- [Ran EVKAA through EVKAE and EVKAM on the MiSTer](docs/boot-evidence/dd4d675).
+  EVKAA printed two pass messages. See the transcripts for individual results.
+
 ### Tape 5 and VMS on the same KA750 image
 
 - Added M9313 exerciser transfers, external cache invalidation on unanswered writes and interrupt acknowledgement during machine-check entry. Replaced pseudorandom TB group selection with a model of clock extensions and blocked instruction fetches.

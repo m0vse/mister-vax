@@ -1,0 +1,36 @@
+\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?\x1bZ\x1b[c\x05
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413  27-DEC-1984 10:40:15
+DS> DIRECTORY
+
+
+Directory _CSA0:
+
+TU588.VN0          EVKAC.EXE          EVKAC.HLP          EVKAD.EXE
+EVKAD.HLP          EVKAE.EXE          EVKAE.HLP          EVKAM.EXE
+EVKAM.HLP
+
+Total of 9 files.
+DS> SHOW DEVICE
+_CSA0   console HUB     00000000
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAD
+
+.. Program: VAX Compatibility Mode Instructions Exerciser, EVKAD, revision 2.0,
+4 tests,
+   at 10:40:59.05.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+?? Breakpoint Fault through SCB vector: 2C(X)
+PC at error:            0000260A(X)
+PSL at error:           83C00000(X)     ; CM,CUR=USER,PRV=USER,IPL=00(X)
+User return PC:         0000260A(X)
+DS>

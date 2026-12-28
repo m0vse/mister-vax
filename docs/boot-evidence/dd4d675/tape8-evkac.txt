@@ -1,0 +1,51 @@
+\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?\x1bZ\x1b[c\x05
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413  27-DEC-1984 10:38:36
+DS> DIRECTORY
+
+
+Directory _CSA0:
+
+TU588.VN0          EVKAC.EXE          EVKAC.HLP          EVKAD.EXE
+EVKAD.HLP          EVKAE.EXE          EVKAE.HLP          EVKAM.EXE
+EVKAM.HLP
+
+Total of 9 files.
+DS> SHOW DEVICE
+_CSA0   console HUB     00000000
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAC
+
+.. Program: VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC, revision 5.0, 98 tests,
+   at 10:39:19.21.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 1, subtest 1, error 0, 27-DEC-1984 10:39:19.34
+ Hard error while testing KA0: Exception error
+
+Instruction:    MOVF    (R0), (R1)
+expected exception:     T-bit trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00000000    00000000    00000000
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         00000056    00000054    00000054
+
+********  End of Hard error number 0 ********
+
+
+KA750 U PC=0011CC01 IR=50 uPC=0F22
