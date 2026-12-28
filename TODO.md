@@ -4,6 +4,8 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 ## Hardware verification
 
+- [ ] Trace NetBSD 11 VAX boot from CON03 with R5=8 on DUA1. At 14 MiB the RTL replay with R5=8 first raises a write error at PC 007D184C, MOVB to 8000077C. The board repeatedly reports vector 60, IPL 29. Check physical address masking and MMU state.
+
 - [ ] Locate a 750-capable ULTRIX standalone kit and verify the [CD bootstrap](docs/boot-evidence/ultrix/) through to the installer prompt.
 
 - [ ] Restore affected VMS runtime, DEC C and Pico files from verified sources. Recheck RMS integrity, run the DEC C IVP and rebuild Pico. Confirm the [mount](docs/KA750.md#mister-cifs-partial-page-corruption) after the next cold boot. Investigate host write error propagation separately using disposable media.

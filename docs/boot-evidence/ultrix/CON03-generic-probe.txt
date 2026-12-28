@@ -1,0 +1,52 @@
+B/800 DDA0
+%%
+
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+
+BOOT58>D/G 0 11
+
+BOOT58>D/G 1 FFE000
+
+BOOT58>D/G 2 3F468
+
+BOOT58>D/G 3 1
+
+BOOT58>D/G 4 0
+
+BOOT58>D/G 5 9
+
+BOOT58>D/G E 200
+
+BOOT58>LOAD VMB.EXE/START:200
+
+BOOT58>START 200
+
+Ultrixboot - V4.5  Sun Sep 17 13:03:13 EDT 1995
+
+Enter image name: genvmunix
+Loading genvmunix ...
+
+Sizes:
+text = 1153664
+data = 281088
+bss  = 1043548
+Starting at 0x5219
+
+ULTRIX V4.5 (Rev. 47) System #3: Wed Oct 18 11:49:00 EDT 1995
+real mem  = 14680064
+avail mem = 10177536
+Buffer configuration adjusted to run with small system page table
+using 243 buffers containing 1467392 bytes of memory
+VAX 11/750, hardware level = 0xff, microcode level = 99
+mcr0 (MS750) at address 0xf20000
+uba0 at address 0xf30000
+uda0 at uba0
+uq0 at uda0 csr 172150 vec 774, ipl 15
+de0 at uba0 csr 174510 vec 120, ipl 15
+de0: DEC DEUNA Ethernet Interface, hardware address 02:56:00:07:50:01
+ra1 at uq0 slave 1 (RD54)
+ra0 at uq0 slave 0 (RD54)
+WARNING: clock gained 68 days -- CHECK AND RESET THE DATE!

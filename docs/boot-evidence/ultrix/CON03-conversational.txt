@@ -1,0 +1,53 @@
+B/800 DDA0
+%%
+
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+
+BOOT58>D/G 0 11
+
+BOOT58>D/G 1 FFE000
+
+BOOT58>D/G 2 3F468
+
+BOOT58>D/G 3 1
+
+BOOT58>D/G 4 0
+
+BOOT58>D/G 5 9
+
+BOOT58>D/G E 200
+
+BOOT58>LOAD VMB.EXE/START:200
+
+BOOT58>START 200
+
+Ultrixboot - V4.5  Sun Sep 17 13:03:13 EDT 1995
+
+Enter image name: genvmunix
+can't open genvmunix
+Enter image name: ra(0,0)genvmunix
+Syntax error
+
+    Examples of valid input syntax are:
+
+    newvmunix     - load newvmunix from the booted device, partition a
+    (g)vmunix     - load vmunix from the booted device, partition g
+    (3)vmunix.old - load vmunix.old from device unit 3, partition a
+    (9,g)vmunix   - load vmunix from device unit 9, partition g
+    (4,7)vmunix   - load vmunix from device unit 4, partition h
+
+    NOTE: If specified, the device unit number must be the PHYSICAL
+    unit number of a device connected to the SAME CONTROLLER as the
+    booted device.
+
+can't open ra(0,0)genvmunix
+Enter image name: (1,a)genvmunix
+can't open (1,a)genvmunix
+Enter image name: �
+%%
+
+00000000  16
+>>>
