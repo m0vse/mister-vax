@@ -6,6 +6,28 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 28 December 2026
 
+### VMS and diagnostics on the same KA750 image
+
+[13420e7](https://github.com/m0vse/mister-vax/commit/13420e7) passed [CI](https://github.com/m0vse/mister-vax/actions/runs/52213622055). The DE10-Nano ran the following checks at Max with 8 MiB and FP750 enabled, using one RBF throughout.
+
+| Check | Result |
+| --- | --- |
+| [Tape 1](docs/diagnostics/13420e7-tape1.txt) | Plain DI completed 01–E8, including the FP750 tests. |
+| [Tape 2](docs/diagnostics/13420e7-tape2.txt) | Plain DI completed 01–92, including both L0016 arrays and test 81. The preceding 6d623ea build also passed at 2 MiB. |
+| Tape 5 | ECKAL halted at 103B/06. See [TODO](TODO.md). |
+| Tape 6 | Diagnostic Supervisor 6.14 reached DS> and listed five files. |
+| Tape 7 | EVKAA V7.2 reported repeated completed passes. |
+| Boot C | VMS 5.5-2 reached serial and Telnet login prompts. JOB_CONTROL reported a missing QMAN$MASTER.DAT during startup. |
+
+The VMS failure occurred when the CPU took an interrupt during a translation miss. Two parity-valid transcription errors confused ACV entry 0FB0 with rollback entry 0F80. The repaired control store follows IANDE.MIC pp. 944 and 957. The CPU now selects the interrupt microvector after rollback outside the normal instruction dispatch window (KA750 TD table 2-61). The store also corrects WDR_WB.UR at 072A–072F (p. 463).
+
+This composite uses recovered CMT098 rows and base PROM fallback. It reports 5E. Quartus used 27,490 ALMs with minimum setup slack +0.005 ns on the HDMI PLL and zero unconstrained clocks.
+
+- Store SHA-256 `894d391a0e2455e801e0820b372115c119fde5a5ed9f28275aaa370934819409`
+- RBF SHA-256 `0fa3b7a3d0e6ccacebcdc7a113fc3439e73ff1a83b1876e6a0a911f795f349a3`
+
+### Earlier base PROM tests
+
 The independent KA750 at `def668f` completed both original cartridges on the DE10-Nano. Each run began at Halt with Ctrl-D, `TE/C` and plain `DI`, then reached `END OF PASS 01` and returned to `MIC>`. Settings were Max, Local, boot C, 2 MiB, PCS installed and FP750 enabled.
 
 | Original cartridge | Tests in order | Serial evidence |
