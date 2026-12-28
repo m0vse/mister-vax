@@ -191,6 +191,8 @@ endif
 	vvp build/dcs_path
 	iverilog -g2012 -s rdm_cmi_tb -o build/rdm_cmi rtl/ka750/*.v tests/rdm_cmi_tb.sv
 	vvp build/rdm_cmi
+	iverilog -g2012 -s rdm_read_tb -o build/rdm_read rtl/ka750/ka750_rdm.v tests/rdm_read_tb.sv
+	vvp build/rdm_read
 	iverilog -g2012 -s rdm_uart_tb -o build/rdm_uart rtl/ka750/ka750_rdm_uart8251.v tests/rdm_uart_tb.sv
 	vvp build/rdm_uart
 	python3 tools/cmt098.py --board tests/cache_check.rows > build/cache_check.hex
@@ -369,6 +371,6 @@ rdm-test:
 	        "$(RDM_BOARD)"/rtl/ka750/i8085*.v; \
 	    (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm); \
 	    if [ "$$top" = mister_tb ] && [ -n "$(ECKAA_TAPE)" ]; then \
-	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa $(if $(filter 1,$(FULL_DI)),+full_di) $(if $(filter 1,$(DPM_SURVEY)),+dpm_survey) "+tape=$$tape"); \
+	        (cd "$(RDM_BOARD)" && "$$obj/V$$top" +rdm +eckaa $(if $(filter 8,$(RDM_RAM_MB)),+ram8) $(if $(filter 1,$(FULL_DI)),+full_di) $(if $(filter 1,$(DPM_SURVEY)),+dpm_survey) "+tape=$$tape"); \
 	    fi; \
 	done

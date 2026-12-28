@@ -34,7 +34,8 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
     wire [15:0] addr, sp_addr;
     wire [7:0] dout, sp_lo, sp_hi, uart_rd;
     wire rd, wr, push;
-    reg ready, odd;
+    wire ready;
+    reg odd;
     reg [7:0] io_data, rom_q, even_q, odd_q;
     reg [1:0] source;
     reg [7:0] rom [0:8191];
@@ -69,8 +70,9 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
         .cs_bus(cs_bus),.trap_address(trap_address),.micro_address(micro_address),
         .clock_address(clock_address),.control_byte(control_byte),.status(status),
         .address(addr),.data(dout),.wbus(wbus),.wd(wd),.drive(drive),.read_byte(wh_byte));
+    ka750_rdm_read_timing timing(.clk(clk),.reset(reset),.rd(rd),
+        .local_memory(addr<8192 || ram),.running(dcs_selected && !status[7]),.ready(ready));
     always @(posedge clk) begin
-        ready <= rd && !reset;
         source <= addr<8192 ? 0 : ram ? 1 : 2;
         rom_q <= rom[addr[12:0]];
         even_q <= even_ram[even_index];
@@ -150,3 +152,26 @@ module ka750_rdm #(parameter integer BIT_CLOCKS=174) (
         .tx(local_tx),.tx_ready(local_ready));
 endmodule
 `endif
+
+// KA750 TD section 2.1: two phases per 320 ns microcycle.
+// Approximate one 8085 T state per unstretched microcycle while the
+// two processors run together. Budget three T states per local read.
+// The 8085 holds its address until READY. Sample timing only at RD,
+// so a concurrent clock stop cannot lose or duplicate the reply.
+// Idle operation and single-shot peripheral reads keep normal latency.
+module ka750_rdm_read_timing(
+    input wire clk,reset,rd,local_memory,running,
+    output reg ready
+);
+    reg [4:0] pending;
+    wire paced = local_memory && running;
+    always @(posedge clk) begin
+        if(reset) begin
+            pending <= 0;
+            ready <= 0;
+        end else begin
+            pending <= {pending[3:0],rd && paced};
+            ready <= (rd && !paced) || pending[4];
+        end
+    end
+endmodule

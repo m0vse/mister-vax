@@ -4,6 +4,9 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 ## Hardware verification
 
+- [ ] **Restore boot with the complete base PROM.** On `def668f`, Boot C with CON03 and B DDA0 with tapes 6 and 7 loop at 0840/0841/17E0. At VA F30FBC the counter reaches zero and branches to 17E1, then returns to 17E0 and underflows. Compare the rev 5F bootstrap against the listing-based build. Verify both diagnostic cartridges and VMS login on one image. The independent `503bf70` reached VMS 5.5-2 login with 8 MiB.
+- [ ] **L0016 at 8 MiB.** Repeat plain tape 2 DI on MiSTer with the RDM timing change. Original V07.03 failed 81/01 with 0116. The focused RTL run of 7C–88 completed both arrays after pacing reads. Check 2 MiB and 8 MiB before deployment.
+
 - [ ] **Investigate DEUNA under sustained FTP traffic.** During an active-mode ASCII upload from RetroNAS to UCX 3.3, the client timed out waiting for the final FTP reply for `BROWSE.C` (36,816 bytes). The VAX still answered ping. The transfer succeeded after changing pacing, timeout and retry behaviour together. Reproduce with the original 30-second timeout, then vary pacing and timeout independently. Compare the FTP replies and TCP retransmissions with DEUNA ring progress, interrupt delivery, LAN helper drops and UCX logs. Verify file contents after each run and add a regression if the fault is isolated to RTL.
 - [ ] **Translation-buffer retries.** Check for repeated MOVAL and MOVL stalls under varying memory timing after `01c91c4`.
 

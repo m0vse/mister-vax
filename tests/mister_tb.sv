@@ -1121,6 +1121,13 @@ module mister_tb;
                     if(dut.tape_id===2) begin
                         check_wh_order=0;
                         initial_checks_done=1;
+                        if(medium_memory) begin
+                            // ECKAC V07.03 needs 7C for the array geometry.
+                            dpm_range('h7c,'h88);
+                            if(failed_groups || skipped_groups) $fatal(1,"incomplete L0016 array sweep");
+                            $display("PASS MIC 7C-88 on 8 MiB KA750");
+                            break;
+                        end
                         dpm_range('h01,'h34);
                         if(failed_groups || skipped_groups) $fatal(1,"incomplete MIC prefix");
                         $display("PASS MIC 01-34 on current KA750");
