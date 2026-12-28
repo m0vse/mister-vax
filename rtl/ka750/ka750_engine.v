@@ -96,9 +96,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // fault can save the following PC as the restart address.
     // INTLOG.MIC p.208 combines CCOP1/CCOP2 with IRD1. Finish
     // the previous condition-code or register update before taking
-    // an XB fault. Plain 0722 has no WCTRL or CC strobe (02).
+    // an XB fault. FLOAT.MIC p.384 clears R2 with SPW at 06FE
+    // even though WCTRL and CC match the plain 0722 fetch.
     wire defer_fetch = mme && but_code == 4 && !available &&
-                       ((word[32:25]!=8'h02 && word[24:20]==7) ||
+                       (((word[32:25]!=8'h02 || word[70:69]!=0) && word[24:20]==7) ||
                         word[24:20] == 5'h18 || word[24:20] == 5'h1a || restore_sp);
     wire decode_cycle = but_code == 4 || but_code == 5;
     wire decode = decode_cycle && !defer_fetch;
@@ -910,7 +911,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0] == 1 ? 11'h300 : {7'h10,mode_offset};
     assign operand_fault_slot = !cm_decode && !maintenance_cycle &&
         (((native || irdx) && dispatch[10:8]==3'b001 &&
-          (dispatch[3:0]==12 || ((dispatch[7:4]==1 || dispatch[7:4]==4 ||
+          (dispatch[3:0]==12 ||
+           (dispatch[7:4]==2 && (dispatch[3:0]==0 || dispatch[3:0]==3)) ||
+           ((dispatch[7:4]==1 || dispatch[7:4]==4 ||
                                  dispatch[7:4]==5) && dispatch[3:1]==1))) ||
          (but_code==6 && word[13:8]==1 && (mode_offset==12 ||
           (word[7:4]==2 && (mode_offset==0 || mode_offset==3)) ||
@@ -1984,6 +1987,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         case(ir & 8'hf7)
             8'h82: cm_flags=4'b0100; // CLR
             8'h83: cm_flags[0]=1; // COM
+            8'h95: cm_flags[1:0]={result_sign ^ cm_src_sign,cm_src_sign}; // ASL
             8'h94: cm_flags[1:0]={result_sign ^ cm_out,cm_out}; // ASR
             8'h92: cm_flags[1]=cm_min; // INC
             8'h93: cm_flags[1]=cm_max; // DEC
@@ -2145,8 +2149,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                 next_nzvc[3:1] = {mtpr_nz,1'b0};
             else if (mtpr && word[30:25]==6'h25 && word[32:31] == 2)
                 next_nzvc[3:1] = {wbus[31],~|wbus,1'b0};
-            // INTLOG.MIC p.213 sets CCOP2 before OS.WRT1 for memory.
-            else if ((native && pushl) || (rotl && word[32:31]==2 && word[70:69]==2 && word[57:48]==10'h370))
+            // INTLOG.MIC p.213. Both the register and memory results
+            // use the rotate shifter. Only the latter sets CCOP2.
+            else if ((native && pushl) || (rotl && word[63:58]==6'h21 && word[70:69]==2 && word[57:48]==10'h370))
                 next_nzvc[3:1] = {result_sign,math_z,1'b0};
             // INTLOG.MIC p.209. CCOP1 samples the truncated result.
             // CCOP2 tests the full sign-extension XOR, stripped to 16 bits for CVTWB.

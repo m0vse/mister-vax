@@ -888,6 +888,23 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"trace %h count %d PC %h saved %h %h",instruction,entries,pc,ram[94],ram[95]);
         end
     endtask
+    // FLOAT.MIC p.384. The final R2 clear shares IRD1 with the
+    // next fetch. A target TB miss must not expose the FPD count.
+    task poly_fetch;
+        begin
+            reset=1; tick(); reset=0;
+            enter('h6fe);
+            cpu.scratch[26]='h200ff;
+            cpu.mme=1;
+            cpu.trace_pending=1;
+            #1;
+            if(!cpu.defer_fetch || !commit || cpu.service_vector)
+                $fatal(1,"POLY completion interrupted at %h",address);
+            tick();
+            if(cpu.scratch[26]!==0 || address!=='h722 || !cpu.trace_pending)
+                $fatal(1,"POLY clear R2 %h at %h",cpu.scratch[26],address);
+        end
+    endtask
     task movq_overflow;
         begin
             reset=1; tick(); reset=0;
@@ -914,6 +931,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             ram[1]={16'h0003,insn}; // PDP-11 instruction followed by BPT
             cpu.scratch[24]='h1235; cpu.scratch[25]=0; cpu.scratch[29]='hffff;
             cpu.scratch[26]=194; ram[48]=457; ram[50]='h55555555; ram[114]='hffffffff;
+            if(insn=='hcc5) cpu.scratch[29]='h4000;
+            if(insn=='h8cc5) cpu.scratch[29]='h3480;
             if(insn=='hc85) cpu.scratch[29]=0;
             if(insn=='h8c85) cpu.scratch[29]='h3401;
             if(insn=='ha85) cpu.scratch[29]='h7fff;
@@ -941,6 +960,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='hcc5 && (cpu.scratch[29]!=='h8000 || cpu.nzvc!==10))
+                $fatal(1,"CM ASL R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
+            if(insn=='h8cc5 && (cpu.scratch[29]!=='h3400 || cpu.nzvc!==7))
+                $fatal(1,"CM ASLB R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='hc85 && (cpu.scratch[29]!==0 || cpu.nzvc!==4))
                 $fatal(1,"CM ASR zero must clear C and V");
             if(insn=='h8c85 && (cpu.scratch[29]!=='h3400 || cpu.nzvc!==7))
@@ -1027,6 +1050,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 decode_fault('h06,m[1:0],'h10);
                 decode_fault('h07,m[1:0],'h10);
             end
+            decode_fault('h0353620e,0,'h1c); // INSQUE (R2),R3
             decode_fault('h002e00f4,0,'h1c); // SOBGEQ #0,disp
             decode_fault('h008ff5,0,'h1c); // SOBGTR immediate
             decode_fault('h59035b55,0,'h1c); // POLYF R11,#3,R9
@@ -1040,6 +1064,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             decode_fault('h3fb4,0,'h1c);
             decode_fault('h1f96,0,'h1c);
             decode_fault('h20d7,0,'h1c);
+            poly_fetch();
             trace_step('h00003931,64,'h56); // BRW beyond both XB words
             trace_step('h01000031,7,'h56); // BRW +0
             trace_step('h01000111,7,'h56); // BRB +1
@@ -1055,6 +1080,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0b85,'he); // SBC R5
             compatibility_op('h0bc5,'he); // TST R5
             compatibility_op('h0a45,'he); // COM R5
+            compatibility_op('hcc5,'he);  // ASL R5
+            compatibility_op('h8cc5,'he); // ASLB R5
             compatibility_op('hc85,'he);  // ASR R5
             compatibility_op('h8c85,'he); // ASRB R5
             compatibility_op('ha85,'he);  // INC R5

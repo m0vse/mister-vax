@@ -7,6 +7,10 @@ from tools.cmt098 import check_accs, check_queue_recovery, check_console, check_
 
 
 class ListingTest(unittest.TestCase):
+    def test_boot_overlap(self):
+        with self.assertRaisesRegex(ValueError, "overlaps CMODE at 1418"):
+            recover(["0 U 1418,0880,0592,4000,04A7,0141,A"], False, board=True)
+
     def test_bit_write_control(self):
         for addr in range(0x72a, 0x730):
             op = "0559" if addr < 0x72e else "055B"

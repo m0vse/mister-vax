@@ -300,6 +300,11 @@ def recover(lines, survey, board=False, fill=None):
         if len(entries) != 1:
             raise ValueError(f"duplicate address {address:04X}")
     if board:
+        # CMODE.MIC pp.1013–1022. The old page-zero boot fixture
+        # overwrote live ASL, ASH, ASHC and rotate instructions.
+        for address in range(0x1416, 0x1436):
+            if address in rows and rows[address][0][0] == 0:
+                raise ValueError(f"Boot reconstruction overlaps CMODE at {address:04X}")
         complete_entries(rows)
         recover_cache_branch(rows)
         check_console(rows)

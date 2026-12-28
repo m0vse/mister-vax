@@ -234,6 +234,11 @@ def init_rows():
     fd_fault = {
         # CM clear through register destination, and MOV indirect
         # source address check (KA750 TD tables 2-17 and 2-20).
+        # CMODE.MIC p.1013. Keep ASL at its DEC address so the
+        # board image merge also detects any boot fixture collision.
+        0x077: u(0x1410, 0x23, rot=22, alp=0x3e4, data=0x198, size=3),
+        0x1410: u(0x1418, msrc=18, spw=3, rot=22, alp=0x1e4, data=0x198, size=3, but=46),
+        0x1418: u(0x3f9, 0x2e, spw=1, rot=22, alp=0x11c, data=0x18a, size=3, bus=26, but=4),
         # CM arithmetic right shift through the sign-extension order.
         0x071: u(0x1406, 0x23, rot=22, alp=0x3e4, data=0x198, size=3),
         0x1406: u(0x140a, 0x23, msrc=18, rot=32, alp=0x164, data=0x1b0, size=3),
