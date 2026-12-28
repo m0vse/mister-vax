@@ -904,33 +904,97 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"MOVQ flags %h overflow %b",cpu.nzvc,cpu.overflow_pending);
         end
     endtask
-    task compatibility_move;
+    task compatibility_op(input [15:0] insn, input [13:0] stop_at);
         begin
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
             ram[0]='h44440000;
-            ram[1]='h00031001; // PDP-11 MOV R0,R1 followed by BPT
-            cpu.scratch[24]='h1234; cpu.scratch[25]=0;
+            ram[1]={16'h0003,insn}; // PDP-11 instruction followed by BPT
+            cpu.scratch[24]='h1235; cpu.scratch[25]=0; cpu.scratch[29]='hffff;
             enter('h81e); tick(); enter('h817);
             for(n=0;n<30 && address!=='h722;n=n+1) tick();
             if(address!=='h722) $fatal(1,"Missing IRD1");
-            cpu.compatibility_mode=1;
-            for(n=0;n<120 && address!=='he;n=n+1) begin
+            cpu.compatibility_mode=1; cpu.nzvc=11;
+            for(n=0;n<120 && address!==stop_at;n=n+1) begin
                 if(unsupported || parity_error || !cpu.present)
-                    $fatal(1,"CM MOV at %h PC %h",address,pc);
+                    $fatal(1,"CM instruction at %h PC %h",address,pc);
                 tick();
             end
-            if(address!=='he || pc!==8 || cpu.ir!=='hc3 || cpu.scratch[25]!=='h1234)
-                $fatal(1,"CM MOV/BPT at %h PC %h R1 %h",address,pc,cpu.scratch[25]);
+            if(address!==stop_at || pc!==(stop_at=='he ? 8 : 6))
+                $fatal(1,"CM %h at %h PC %h",insn,address,pc);
+            if(insn=='h1001 && cpu.scratch[25]!=='h1235)
+                $fatal(1,"CM MOV R1 %h",cpu.scratch[25]);
+            if((insn=='ha05 || insn=='h8a05) &&
+               (cpu.nzvc!==4 || cpu.scratch[29][15:0]!==(insn[15] ? 16'hff00 : 16'h0000)))
+                $fatal(1,"CM %h R5 %h NZVC %h",insn,cpu.scratch[29],cpu.nzvc);
+        end
+    endtask
+    // VAX Architecture Reference Manual, literal mode and process context.
+    // Both faults must save the instruction PC and use the kernel stack.
+    task decode_fault(input [31:0] instruction,input [1:0] mode,input [7:0] vector);
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]=instruction; ram[vector>>2]=128;
+            cpu.scratch[14]=0; cpu.scratch[38]=mode==0 ? 384 : 320;
+            cpu.scratch[40]=384;
+            enter('h81e); tick(); enter('h817);
+            cpu.status.mode=mode; cpu.status.interrupt_stack=0;
+            cpu.nzvc=9;
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"decode fault %h at %h",instruction,address);
+                tick();
+            end
+            if(address!=='h310 || pc!==130 || cpu.status.mode!==0 ||
+               cpu.scratch[38]!==376 || ram[94]!==4 || ram[95][25:24]!==mode || ram[95][3:0]!==9)
+                $fatal(1,"fault %h vector %h at %h PC %h SP %h frame %h %h",
+                       instruction,vector,address,pc,cpu.scratch[38],ram[94],ram[95]);
+        end
+    endtask
+    task convert_autoincrement;
+        begin
+            reset=1; tick(); reset=0;
+            for(i=0;i<128;i=i+1) ram[i]=0;
+            ram[0]='h44440000; ram[1]='h0087014c; // CVTBF #1,(R7)+
+            cpu.scratch[31]=192;
+            enter('h81e); tick(); enter('h817);
+            for(n=0;n<180 && address!=='h310;n=n+1) begin
+                if(unsupported || parity_error || !cpu.present)
+                    $fatal(1,"CVTBF at %h",address);
+                tick();
+            end
+            if(address!=='h310 || pc!==9 || ram[48]!=='h4080 || cpu.scratch[31]!==196)
+                $fatal(1,"CVTBF at %h PC %h result %h R7 %h",address,pc,ram[48],cpu.scratch[31]);
         end
     endtask
     task trace_tests;
         begin
+            for(integer m=1;m<=3;m++) begin
+                decode_fault('h06,m[1:0],'h10);
+                decode_fault('h07,m[1:0],'h10);
+            end
+            decode_fault('h0350d0,0,'h1c); // MOVL R0,literal
+            decode_fault('h5040d0,0,'h1c); // register as index base
+            decode_fault('h4140d0,0,'h1c); // two index specifiers
+            decode_fault('h009e,0,'h1c);
+            decode_fault('h4fd0,0,'h1c);
+            decode_fault('h1a94,0,'h1c);
+            decode_fault('h3fb4,0,'h1c);
+            decode_fault('h1f96,0,'h1c);
+            decode_fault('h20d7,0,'h1c);
+            trace_step('h01000031,7,'h56); // BRW +0
             trace_step('h01000111,7,'h56); // BRB +1
             trace_step('h016096,6,'h50); // INCB (R0)
             trace_step('h01616050,7,'h54); // MOVF (R0),(R1)
             movq_overflow();
-            compatibility_move();
+            convert_autoincrement();
+            compatibility_op('h1001,'he); // MOV R0,R1
+            compatibility_op('h0a05,'he); // CLR R5
+            compatibility_op('h8a05,'he); // CLRB R5
+            compatibility_op('h1201,'hfd9); // MOV (R0),R1 odd address
+            compatibility_op('h0e10,'h10f); // reserved opcode, non-register
+
             $display("PASS EVKAB and EVKAC trace and MOVQ overflow");
         end
     endtask

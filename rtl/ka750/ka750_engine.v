@@ -440,8 +440,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire destination_load = cm_decode && irdx ? ird_count==0 : raw_irdx ? !prom_inhibit : irdx && !((fp_convert || fp_from_int || fp_to_int) && fp_first) && !(float_integer && ir[5]) && !exact_float && !((emod || poly) && ir[5]) && !chmx && !change_psw && (!subf || fp_first) && (!(double_math || cmpd) || fp_d_first) && !float_test && !movpsl && !divide && !(insert_field && ird_count==1) && !cvtpl && !ashp && !packed_lengths && !crc && !editpc && !movp_or_cmpp3 && !scan_span && !matchc && !string_three && !long_string && !locc_skpc && !jump && !pushl && !low_branch && !clear_op && !convert && !mfpr && !stack_mask && !sob && !test_op && !unary && (ird_count == 0 || acb || case_op || zero_field || rotl || (three_operand && !multiply));
     wire mov_finish = ird_count == 1 && osr[7:4] != 5;
     wire register_operand = mode_offset==0 && stream[3:0]!=15;
-    wire write1_mode = mode_offset == 0 ? mov_dest :
-                       mode_offset >= 4 && mode_offset <= 8 && mov_dest;
+    // KA750 TD Table 2-16, OS.WRT1 0141 -> 04D3. Mode 8 with
+    // R0..R14 writes through the old pointer, then advances by D-size.
+    wire write1_mode = mov_dest && (mode_offset<=1 || (mode_offset>=4 && mode_offset<=8));
     wire three_memory = three_operand && ird_count==1 && !register_operand;
     wire save_sum = three_operand && !bit_modify && but_code==6'h18 && word[70:69]==1;
     // OS.WRT1 saves the scaled index before LOD BRA replaces OSR.
@@ -451,7 +452,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // LOD BRA selects the table in NEXT, independently of the opcode.
     wire indexed_table = osr[7:4]==4 && (word[13:0]==14'h400 || word[13:0]==14'h410 ||
                                             word[13:0]==14'h420 || word[13:0]==14'h430);
-    wire indexed_base = mode_offset==1 || (mode_offset>=4 && mode_offset<=11);
+    // OS.BOA +0/+3/+C/+D are exception entries for a register,
+    // literal, PC index or nested index used as an indexed base.
+    wire indexed_base = mode_offset<=13 && mode_offset!=2;
     // INTLOG.MIC pp.231–232,250. DIV2 and DIV3 IRDX only select an
     // entry. Validate OS.MOD or OS.RED/WRT1 on LOD INC BRA, when
     // the XB containing the next specifier is actually available.
@@ -542,17 +545,20 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // and 014D are shared by MOVPSL and longword result stores.
     wire long_destination = mov_dest || mode_offset==13;
     wire read_source_mode = mov_source || mode_offset==13;
-    wire recognized = cm_decode && (native || irdx) ? cm_known : (raw_irdx || (maintenance_cycle && (but_code==6 || but_code==7))) ? 1'b1 : defer_fetch ? 1'b1 : select_ipr ? 1'b1 : native ? ((stream[7:0]==8'hdc && long_destination) ||
+    // The operand tables use offset C for a forbidden PC index.
+    // OS.WRT2 offsets 2 and 3 reject immediate and literal destinations.
+    wire operand_fault_slot;
+    wire recognized = operand_fault_slot || (cm_decode && (native || irdx) ? cm_known : (raw_irdx || (maintenance_cycle && (but_code==6 || but_code==7))) ? 1'b1 : defer_fetch ? 1'b1 : select_ipr ? 1'b1 : native ? ((stream[7:0]==8'hdc && long_destination) ||
                                ((integer_float(stream[7:0]) || stream[7:2]==6'h2f) && read_source_mode) ||
                                ((decode_double_math || stream[7:1]==7'h2a || stream[7:1]==7'h3a || stream[7:0]==8'h4f || float_math(stream[7:0]) || (stream[7:6]==1 && stream[4:2]==2) || stream[7:2]==6'h14 || stream[7:2]==6'h1c || stream[7:0]==8'h56 || stream[7:0]==8'h76) && float_source) ||
                                (stream[7:0]==8'h7d && (((mode_offset==4 || mode_offset==11) && stream[11:8]!=15) || mode_offset==9 || mode_offset==13 || mode_offset==2 || mode_offset==3 || (mode_offset==0 && stream[11:8]<14) || mode_offset==1 || mode_offset==5 || mode_offset==6 || mode_offset==7 || (mode_offset==8 && stream[11:8]!=15) || mode_offset==10)) ||
-                               (stream[7:1]==7'h03 && current_mode==0) ||
+                               stream[7:1]==7'h03 ||
                                stream[7:1]==7'h01 || stream[7:1]==7'h7e || reserved_op ||
                                // CMT098 OSR.MIC scans 1105–1106, 0122/04CD.
                                // MOVAB/W/L and PUSHAB/W/L take the inline address.
                                // XB can skip up to one longword here.
                                // OS.ADD 0120 (CMT098 p.1105) dispatches illegal register mode to IE.ADDR.MODE.
-                               (address_op && (mode_offset==0 || address_mode || mode_offset==13 ||
+                               (address_op && (mode_offset==0 || mode_offset==3 || address_mode || mode_offset==13 ||
                                 (mode_offset==2 && (is_pusha(stream[7:0]) || is_mova(stream[7:0])) && stream[7:5]!=3'b011))) ||
                                conditional || stream[7:0] == 8'h10 || stream[7:1] == 7'h18 ||
                                stream[7:0] == 8'h11 || stream[7:1] == 7'h02 || stream[7:0] == 0 || stream[7:0] == 1 ||
@@ -562,8 +568,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                                ((stream[7:1]==7'h17 || stream[7:1]==7'h06 || stream[7:0]==8'hda || acb_op(stream[7:0]) || is_widen(stream[7:0]) || is_narrow(stream[7:0]) || stream[7:0]==8'h0a || stream[7:1] == 7'h3d || stream[7:1] == 7'h14 || is_negate(stream[7:0]) || is_mcom(stream[7:0]) || stream[7:1]==7'h16 || stream[7:1]==7'h1a || stream[7:1]==7'h04 || stream[7:2]==6'h08 || stream[7:1]==7'h12 || stream[7:1] == 7'h13 || stream[7:1]==7'h7c || stream[7:1]==7'h1b || stream[7:1] == 7'h15 || stream[7:1] == 7'h1c || stream[7:1] == 7'h3c || stream[7:0] == 8'hf0 || stream[7:1] == 7'h75 || stream[7:1]==7'h77 || stream[7:1] == 7'h76 || stream[7:1] == 7'h4d || stream[7:0] == 8'h3c ||
                                  stream[7:1] == 7'h5c || stream[7:1] == 7'h5d || stream[7:0] == 8'h90 || stream[7:0] == 8'hb0 ||
                                  stream[7:0] == 8'hfb || stream[7:0] == 8'hdd || stream[7:0] == 8'hd0 || stream[7:1]==7'h74 || stream[7:1]==7'h79 || case_opcode(stream[7:0]) || is_compare(stream[7:0]) || test_opcode(stream[7:0]) || integer_math(stream[7:0])) && read_source_mode) ||
-                               (clear_opcode(stream[7:0]) && (write1_mode || mode_offset==9 || mode_offset==13 || ((mode_offset==10 || mode_offset==11) && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
-                                (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==13 || mode_offset==1 ||
+                               (clear_opcode(stream[7:0]) && (mode_offset==2 || mode_offset==3 || write1_mode || mode_offset==9 || mode_offset==13 || ((mode_offset==10 || mode_offset==11) && stream[11:8]!=15) || (mode_offset==1 && mov_dest)) &&
+                                (stream[7:0]!=8'h7c || mode_offset!=0 || stream[11:8]<14)) || (inc_dec(stream[7:0]) && (first_reg || mode_offset==2 || mode_offset==3 || mode_offset==13 || mode_offset==1 ||
                                 (mode_offset>=4 && mode_offset<=11 && mov_dest))) ||
                                (stream[7:1]==7'h7a && (mov_dest || mode_offset==13))) :
                       // OS.QRED2 (p.1118) returns via IRDX before a
@@ -676,7 +682,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                       (find_bit || extract_field) && but_code==6 ? long_destination :
                       // CMT098 MPRCHM.MIC pp.870,879. MFPR takes a
                       // longword register number and calls OS.WRT1 for dst.
-                      !((convert || mfpr) && but_code == 6) || mov_dest || mode_offset==13;
+                      !((convert || mfpr) && but_code == 6) || mov_dest || mode_offset==13);
     wire use_q = (compare_field || case_op) ? 1'b0 : compare ? osr[7:4]!=5 : (ir[0] && !sbwc) || memory_result || (adawi && word[24:20]==5'h1b);
     wire [10:0] math_target = ir[4:1]==6 ? (three_memory ? 11'h08f : use_q ? 11'h279 : 11'h277) :
                                       bit_modify ? (three_memory ? (ir[1] ? 11'h0cf : 11'h0af) :
@@ -868,6 +874,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire [10:0] dispatch = cm_decode ? cm_address : raw_irdx ? raw_address : irdx ? next_operand :
                            fpd ? restart_address(stream[7:0],fp_available) :
                            stream[7:0]==8'hdc ? {7'h14,mode_offset} :
+                           // PRLDSV.MIC. LDPCTX and SVPCTX are kernel-only.
+                           // A privilege fault stacks the opcode PC (SCBB+10).
+                           stream[7:1]==7'h03 && current_mode!=0 ? 11'h3b0 :
                            stream[7:0]==8'h06 ? 11'h3a0 :
                            stream[7:0]==8'h07 ? 11'h3a8 :
                            stream[7:0]==8'h02 ? 11'h3b8 :
@@ -899,6 +908,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                            stream[7:0] == 5 ? 11'h2a0 :
                            stream[7:0] == 0 ? 11'h310 :
                            stream[7:0] == 1 ? 11'h300 : {7'h10,mode_offset};
+    assign operand_fault_slot = !cm_decode && !maintenance_cycle &&
+        (((native || irdx) && dispatch[10:8]==3'b001 &&
+          (dispatch[3:0]==12 || (dispatch[7:4]==5 && dispatch[3:1]==1))) ||
+         (but_code==6 && word[13:8]==1 && (mode_offset==12 ||
+          ((word[7:4]==4 || word[7:4]==5) && mode_offset[3:1]==1))));
     wire operand = but_code == 6 || but_code == 7 || destination_load;
     // Binary arithmetic needs the next specifier to choose the order.
     wire fp_inspect = !raw_irdx && irdx && ird_count==0 && (fp_d_math || fp_f_math);
@@ -1134,14 +1148,18 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // DC629 sections 2.1.5–2.1.7, pp.263–264. Sample the old T bit on
     // the first enabled cycle after LD IR unless SAC takes service.
     // A simultaneous PSL write ORs its TP bit with the sampled T.
+    wire clear_tp = word[77:76]!=3 && word[75:71]==5'h12;
     wire load_psl = driven && word[30:25]==0;
     always @(posedge clk) begin
         if(reset) begin compatibility_mode<=0; trace_pending<=0; end
         else if(commit) begin
             if(load_psl) compatibility_mode<=wbus[31];
-            if(but_service || load_psl || word[77:76]!=3 && word[75:71]==5'h12)
+            if(but_service || load_psl || clear_tp)
                 trace_pending <= (but_service && psw_controls[0]) || (load_psl && wbus[30]);
-        end
+        end else if(but_service && active_cycle && !service_vector && !trap)
+            // XB and CMI can stall the first order after the IR load.
+            // Sampling T must not depend on an immediate bus response.
+            trace_pending <= psw_controls[0];
     end
     // EK-KA750-TD-002 fig. 2-59. Probe the TB before issuing
     // a translated data cycle. Keep sampling while the VA is held.
@@ -1400,7 +1418,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         // RETURN AND SUPPRESS. Drop abandoned split state on a new
         // macroinstruction as well (e.g. a TNV handler entry).
         if (reset || external_enable || processor_init ||
-            (commit && (native || (split_page && probe && hit && !allowed)))) begin
+            (commit && (native || (clear_tp && word[30:25]==4) ||
+                        (split_page && probe && hit && !allowed)))) begin
             split_active <= 0;
             split_page <= 0;
             split_unlock <= 0;
@@ -1684,7 +1703,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     reg [1:0] alu_state;
     wire [1:0] ccbr, srk_status;
     // DPM19 E31 odd-address check and DPM16 E66 compound branches.
-    assign branch_mask = cm_decode && but_code==6'h21 ? {13'b0,va[0] && !cm_byte} :
+    // BUT 21 can coincide with loading VA. Check the address being
+    // formed this cycle, before the VA latch changes (CM word abort 6).
+    wire cm_odd = word[30:25]==6'h25 ? wbus[0] : va[0];
+    assign branch_mask = cm_decode && but_code==6'h21 ? {13'b0,cm_odd && !cm_byte} :
                          cm_decode && but_code==6'h18 ? {10'b0,cm_offset} :
                          maintenance_cycle && but_code==6'h36 ? {12'b0,ccbr[0],srk_status[0]} :
                          maintenance_cycle && but_code==6'h37 ? {12'b0,srk_status} :
@@ -1940,6 +1962,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                  word[30:25]==6'h07) next_nzvc[1] = 1;
         else if (commit && driven && !dispatch_only) begin
             if (word[30:25] == 0 || word[30:25] == 1 || word[30:25] == 5) next_nzvc = wbus[3:0];
+            // PDP-11 CLR and CLRB both replace NZVC, including carry.
+            // The encoded CM IR 82/8A overlaps native arithmetic.
+            else if(cm_decode && (ir==8'h82 || ir==8'h8a) &&
+                    word[30:25]==6'h2e && word[32:31]==1)
+                next_nzvc = 4'b0100;
             else if((maintenance_cycle || cm_decode) && word[77:76]==0 &&
                     (word[32:31]==1 || word[32:31]==2) && word[30:25]==2)
                 next_nzvc =alu_flags;

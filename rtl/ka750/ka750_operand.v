@@ -339,7 +339,7 @@ module ka750_cm_decode(
     wire auto_mode=mode==2 || mode==4;
     wire no_operand=first && (class_c || d1);
     wire reg_mode=!no_operand && mode==0;
-    assign offset=no_operand || mode==7 ? 4'd14 :
+    assign offset=no_operand || mode==7 ? 4'd14 : mode==5 ? 4'd10 :
                   auto_mode && pc ? (mode==2 ? 4'd15 : 4'd11) :
                   {mode,pc || (auto_mode && specifier[2:0]==6)};
     wire [2:0] pins=first ? {2'b11,reg_mode} : count ? 3'b010 : {2'b00,reg_mode};
@@ -347,7 +347,10 @@ module ka750_cm_decode(
     reg [10:0] base;
     assign address=base | {7'b0,add_offset ? offset : 4'b0};
     // DPM18 wired OR. ECKAB V09.01 D6-DB constrain 689 PROM
-    // locations. Leave bits masked by the wired offset clear.
+    // locations. For CM exceptions the mode-1 diagnostic masks
+    // bit 1. Recover it from the paired register entry and the
+    // exception stubs 10F/11F/12F/14F. Clearing it selects a native
+    // indexed operand routine instead (EVKAD, IR 86).
     always @* begin
         known=1;
         case ({opcode,pins})
@@ -376,19 +379,19 @@ module ka750_cm_decode(
             11'h346,11'h356,11'h35e,11'h36e,11'h376,11'h3c6,11'h3d6,11'h3de,
             11'h3ee,11'h3f6,11'h436,11'h43e,11'h476,11'h47e,11'h4b6,11'h4be,
             11'h4f6,11'h4fe,11'h526,11'h536,11'h53e,11'h566,11'h576,11'h57e,
-            11'h5b6,11'h5be,11'h5ee,11'h5f6,11'h5fe: base=11'h10d;
+            11'h5b6,11'h5be,11'h5ee,11'h5f6,11'h5fe: base=11'h10f;
             11'h31e,11'h31f,11'h347,11'h357,11'h35f,11'h367,11'h36f,11'h377,
             11'h3c7,11'h3d7,11'h3df,11'h3e7,11'h3ef,11'h3f7,11'h437,11'h43f,
             11'h477,11'h47f,11'h4b7,11'h4bf,11'h4f7,11'h4ff,11'h527,11'h537,
             11'h53f,11'h567,11'h577,11'h57f,11'h5b7,11'h5bf,11'h5ef,11'h5f7,
             11'h5ff: base=11'h10f;
-            11'h446,11'h44e,11'h4c6,11'h4ce: base=11'h11d;
+            11'h446,11'h44e,11'h4c6,11'h4ce: base=11'h11f;
             11'h447,11'h44f,11'h4c7,11'h4cf: base=11'h11f;
-            11'h546,11'h54e,11'h5c6,11'h5ce: base=11'h12d;
+            11'h546,11'h54e,11'h5c6,11'h5ce: base=11'h12f;
             11'h547,11'h54f,11'h5c7,11'h5cf: base=11'h12f;
             11'h30e,11'h38e: base=11'h137;
             11'h08e: base=11'h140;
-            11'h786: base=11'h14d;
+            11'h786: base=11'h14f;
             11'h787: base=11'h14f;
             11'h096,11'h09e,11'h0a6,11'h0ae,11'h0b6,11'h0be,11'h0c6,11'h0ce,
             11'h0d6,11'h0de,11'h0e6,11'h0ee,11'h0f6,11'h0fe: base=11'h150;

@@ -232,6 +232,12 @@ def init_rows():
     program.update(float_literals)
     # CMT098 pp.951,953,964. FD with no WCS enters IE.FAULT via SCBB+10.
     fd_fault = {
+        # CM clear through register destination, and MOV indirect
+        # source address check (KA750 TD tables 2-17 and 2-20).
+        0x013: u(0x2cc, alp=0x364, size=3, but=46, data=51<<3),
+        0x2cc: u(0x3f9, 0x2e, spw=1, data=(49<<3)|1, rot=22, alp=0x370, size=3, bus=26, but=4),
+        0x2d2: u(0x149a, 0x25, rot=22, alp=0x3e4, data=51<<3, size=3, but=0x21),
+        0x149b: u(0xfd9, alp=0x364, size=3),
         # Compatibility register MOV. Fig. 2-45 uses both specifiers
         # from one instruction word and performs one IRDx.
         0x2d0: u(1, 0x23, msrc=18, data=51<<3, alp=0x47, size=3, but=1, push=1),

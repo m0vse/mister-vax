@@ -10,7 +10,8 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 - Fixed the byte-width check for INSV and deferred EMUL destinations. The
   MONITOR SYSTEM and MONITOR PROCESSES instruction sequences passed with
-  synthetic and board control stores. End-to-end VMS retesting remains open.
+  synthetic and board control stores. Both commands subsequently ran on
+  the MiSTer under VMS V5.5-2 with the 03087e2 image.
 - [Ran EVKAA through EVKAE and EVKAM on the MiSTer](docs/boot-evidence/dd4d675).
   EVKAA printed two pass messages. See the transcripts for individual results.
 

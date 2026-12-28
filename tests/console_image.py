@@ -1183,6 +1183,18 @@ def start_program(u):
         **{a: u(0x722, 0x2c, alp=0x224, data=54<<3) for a in range(0x740,0x743)},
         **{a: u(0, but=4) for a in range(0x743,0x746)},
         # CMT098 OS.ADD and OS.SOB register entries, scans 1105 and 1125.
+        0x123: u(0xfdc, alp=0x364, size=3),
+        0x10c: u(0xfdc, alp=0x364, size=3),
+        0x152: u(0xfdc, alp=0x364, size=3),
+        0x153: u(0xfdc, alp=0x364, size=3),
+        0x400: u(0xfdc, alp=0x364, size=3),
+        0x403: u(0xfdc, alp=0x364, size=3),
+        0x40c: u(0xfdc, alp=0x364, size=3),
+        0x40d: u(0xfdc, alp=0x364, size=3),
+        0x112: u(0xfdc, alp=0x364, size=3),
+        0x113: u(0xfdc, alp=0x364, size=3),
+        0x142: u(0xfdc, alp=0x364, size=3),
+        0x143: u(0xfdc, alp=0x364, size=3),
         0x120: u(0xfdc, alp=0x364, size=3),
         # IANDE.MIC scan 951. Address mode vector SCBB + 1C hex.
         0xfdc: u(0xf64, msrc=14, rot=48, lit=1, data=28, alp=0x112, size=3, misc=10),
