@@ -1,19 +1,55 @@
 # VAX for MiSTer
 
-The **VAX-11/750** is the working FPGA target. The **[VAXstation 3100 Model 30](docs/cvax.md)** is in development. Its CVAX RTL runs early console firmware in simulation. It has no FPGA image yet.
+This repository builds DEC VAX machines from processor, board and device models. Each machine has a profile and its own hardware integration. **VAX-11/750 is the default MiSTer target.** The VAXstation currently runs in RTL simulation.
+
+| Machine | Profile | Processor | What runs today |
+| --- | --- | --- | --- |
+| [VAX-11/750](#vax-11750) | [ka750](profiles/ka750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
+| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [ka42a](profiles/ka42a.json) | [CVAX](cpus/cvax) | Microcode assembly, physical control store, POWERUP and early KA42-A firmware in simulation. No RBF or graphical console yet |
+
+## Choose a model
+
+For a physical system, start with [VAX-11/750 setup](#getting-started). For development, run these checks from the repository root with Python 3, Icarus Verilog and Verilator. They use synthetic inputs and need no DEC media.
+
+```sh
+make test lint        # VAX-11/750 and shared checks
+make cvax-seq-test    # CVAX sequencer, instruction dispatch and KA42-A lint
+```
+
+## VAXstation 3100 Model 30
+
+The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup and the monochrome cursor command.
+
+Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS development disk, SIMH executable, microcode inputs and KA42-A ROM. Then run the integration test locally.
+
+```sh
+make ka42a            # Assemble and allocate the control store
+make ka42a-powerup    # Verify the images and trace firmware execution
+```
+
+The trace is written to `build/cvax/powerup.log`. The guide describes the current stopping point and distinguishes the RTL run from the separate SIMH reference.
 
 ## Machine profiles
 
-Each file in [profiles](profiles) selects a CPU family, board and implemented devices. The KA750 remains the default for the existing Make targets. Run `python3 tools/machine.py ka750` to see the exact Verilog source list shared by whole-machine simulation, synthesis and board staging.
+[Profiles](profiles) select source files for each machine. Inspect either list directly.
 
-| Folder | Contents |
+```sh
+python3 -B tools/machine.py ka750
+python3 -B tools/machine.py ka42a
+```
+
+| Directory | Role |
 | --- | --- |
-| [cpus](cpus) | KA750 and CVAX processor RTL and CVAX assembly tools |
-| [devices](devices) | One directory per device or adapter, including the TU58, 8251 and DEUNA |
-| [models](models) | Board integration and machine-specific reference configurations |
-| [mister](mister) | MiSTer platform integration for the 750 |
+| [cpus](cpus) | Processor RTL and CPU-specific microcode tools |
+| [devices](devices) | One directory per device or adapter, selectable by multiple models |
+| [models](models) | Board wiring, address decoding and machine-specific reference configurations |
+| [profiles](profiles) | Machine definitions that select the CPU and devices |
+| [mister](mister) | MiSTer integration and Quartus staging for the VAX-11/750 |
+| [tests](tests) | Simulation testbenches and regression checks |
 
-Each selected folder contributes its top-level `.v` files. Keep testbenches outside those source folders and use unique filenames because Quartus stages the selected sources in one directory. Device selection controls compilation. The board owns instantiation, addresses, interrupts and DMA wiring. The KA750 interfaces retain their existing names and timing.
+Both machines share `main`. Start a task branch from current `main` for changes to a CPU, device or board. Add new machines with a profile and matching board directory. Reuse device directories where the hardware matches. The board controls instantiation, addresses, interrupts and DMA.
+
+The source selector includes top-level `.v` files in the selected directories. Use unique filenames because Quartus stages them together. Keep generated images, firmware and local media out of Git.
 
 ## VAX-11/750
 
@@ -25,7 +61,7 @@ This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logi
 
 [MiSTer boot evidence](docs/boot-evidence/bf69d24/) · [Instruction coverage](#instruction-coverage) · [Open tasks](TODO.md) · [Changelog](CHANGELOG.md)
 
-## What the core provides
+### What the KA750 core provides
 
 | Hardware | What you can do |
 | --- | --- |
@@ -35,14 +71,14 @@ This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logi
 | TU58 and disk controllers | Load console and diagnostic cartridges, attach two MSCP disks, or experiment with RH750 Massbus storage. |
 | DEUNA Ethernet | Connect VMS to a LAN using the MiSTer Linux helper with stock MiSTer Main. |
 
-## Getting started
+### Getting started
 
 1. Follow the [MiSTer build guide](mister/README.md#build-and-test) for Quartus, the pinned MiSTer template and locally supplied firmware.
 2. Place the built VAX750 RBF in `/media/fat/_Computer/` and your media in `/media/fat/games/VAX750/`. Keep a backup of writable system disks.
 3. Start with the key at **Local** and the action switch at **Halt**. At `>>>`, type `E/G 0` to examine register R0. Follow the [console check](mister/README.md#console-check) to run a short program.
 4. To boot an installed system, attach a suitable console cartridge and a bootable system disk as DUA0, then enter `B DUA0`. The [SSH launcher](mister/README.md#remote-launch) can select media and panel settings remotely.
 
-## Testing the KA750
+### Testing the KA750
 
 Run the component checks from the repository root. These use synthetic inputs and require no VMS disk or DEC ROMs.
 
@@ -56,7 +92,7 @@ The [hardware diagnostic guide](mister/README.md#current-cpu-diagnostics-over-ss
 
 See the [KA750 engineering notes](docs/KA750.md) for DEC references, instruction coverage, implementation details and regression tests. The [MiSTer guide](mister/README.md) covers display settings, storage, networking and troubleshooting.
 
-## Instruction coverage
+### Instruction coverage
 
 The [opcode sweep](tests/opcode_tb.sv) checks **248 of 248 defined single-byte opcodes** for the base KA750 and **2,453 first memory operand encodings**. Aliases count once. The five reserved slots and three escape prefixes are outside that total. The [decimal and exception bench](tests/decimal_tb.sv) separately checks that all 256 FD extensions take the reserved-instruction path without writable control store.
 
