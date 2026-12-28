@@ -926,7 +926,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"MOVQ flags %h overflow %b",cpu.nzvc,cpu.overflow_pending);
         end
     endtask
-    task compatibility_op(input [15:0] insn, input [13:0] stop_at, input bit right_shift=0);
+    task compatibility_op(input [15:0] insn, input [13:0] stop_at, input [15:0] shift_count=0,
+                          input [15:0] shift_value=0, shift_result=0, input [3:0] shift_flags=0);
         begin
             reset=1; tick(); reset=0;
             for(i=0;i<128;i=i+1) ram[i]=0;
@@ -940,8 +941,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 ram[50]='hffff; ram[48]='hffff;
             end
             if(insn=='h7440) begin
-                cpu.scratch[24]=right_shift ? 63 : 'hffc1;
-                cpu.scratch[25]=right_shift ? 'h8001 : 'h8000;
+                cpu.scratch[24]=shift_count;
+                cpu.scratch[25]=shift_value;
             end
             if(insn=='h7883) cpu.scratch[27]=194;
             if(insn=='h65c0) begin
@@ -980,8 +981,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM TST R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
             if(insn=='h0a45 && (cpu.scratch[29][15:0]!==16'h0000 || cpu.nzvc!==5))
                 $fatal(1,"CM COM R5 %h NZVC %h",cpu.scratch[29],cpu.nzvc);
-            if(insn=='h7440 && (cpu.scratch[24]!==(right_shift ? 63 : 'hffc1) ||
-               cpu.scratch[25][15:0]!==(right_shift ? 'hc000 : 0) || cpu.nzvc!==(right_shift ? 9 : 7)))
+            if(insn=='h7440 && (cpu.scratch[24]!=={16'b0,shift_count} ||
+               cpu.scratch[25][15:0]!==shift_result || cpu.nzvc!==shift_flags))
                 $fatal(1,"CM ASH R0,R1 %h %h NZVC %h",cpu.scratch[24],cpu.scratch[25],cpu.nzvc);
             if(insn=='h7883 && (cpu.scratch[27]!==0 || cpu.nzvc!==5))
                 $fatal(1,"CM XOR R2,R3 result or carry %h %h",cpu.scratch[27],cpu.nzvc);
@@ -1084,8 +1085,48 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"flags at %h NZVC %h",address,cpu.nzvc);
         end
     endtask
+    // CMT098 DECIMAL.MIC p.789. STEPC is byte count minus one.
+    // With one through four bytes left the low bits select width,
+    // not the pending timer. Only the middle of the string can yield.
+    task decimal_dispatch;
+        integer count;
+        begin
+            reset=1; tick(); reset=0;
+            for(count=0;count<6;count=count+1) begin
+                enter('h13c1);
+                cpu.flow.step_count=count[4:0];
+                force cpu.timer_service=0;
+                force cpu.irq_pending=0;
+                #1;
+                if(cpu.branch_mask!==(count<4 ? count : 4))
+                    $fatal(1,"DS.READ idle count %d mask %h",count,cpu.branch_mask);
+                force cpu.irq_pending=1;
+                #1;
+                if(cpu.branch_mask!==(count<4 ? count : 5))
+                    $fatal(1,"DS.READ IRQ count %d mask %h",count,cpu.branch_mask);
+                release cpu.irq_pending;
+                force cpu.timer_service=1;
+                #1;
+                if(!cpu.present || cpu.branch_mask!==(count<4 ? count : 5))
+                    $fatal(1,"DS.READ timer count %d mask %h",count,cpu.branch_mask);
+                release cpu.timer_service;
+            end
+            reset=1; tick(); reset=0;
+        end
+    endtask
     task trace_tests;
         begin
+            decimal_dispatch();
+            // EVKAB 137. MOVTUC remains in IR throughout vector entry.
+            // The interrupt orders must leave V clear until an escape.
+            for(integer edge_case=0;edge_case<2;edge_case++) begin
+                reset=1; tick(); reset=0;
+                enter(edge_case ? 'heee : 'heea);
+                cpu.operands.ir='h2f; cpu.nzvc=4;
+                for(n=0;n<20 && address!=='heec;n=n+1) tick();
+                if(address!=='heec || cpu.nzvc!==4 || !cpu.present)
+                    $fatal(1,"MOVTUC vector entry %h NZVC %h",address,cpu.nzvc);
+            end
             for(integer m=1;m<=3;m++) begin
                 decode_fault('h06,m[1:0],'h10);
                 decode_fault('h07,m[1:0],'h10);
@@ -1122,8 +1163,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             compatibility_op('h0a45,'he); // COM R5
             compatibility_op('h22c8,'he); // CMP (R3),(R0)
             compatibility_op('ha2c8,'he); // CMPB (R3),(R0)
-            compatibility_op('h7440,'he);
-            compatibility_op('h7440,'he,1);
+            // CM.ASH R0,R1. Count uses only the low six bits.
+            compatibility_op('h7440,'he,'hffc1,'h8000,0,7);
+            compatibility_op('h7440,'he,63,'h8001,'hc000,9);
+            compatibility_op('h7440,'he,63,'h8000,'hc000,8);
+            compatibility_op('h7440,'he,14,1,'h4000,0);
             compatibility_op('h7883,'he);
             compatibility_op('h65c0,'he);
             compatibility_op('h62c8,'he); // ADD (R3),(R0)

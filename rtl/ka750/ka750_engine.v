@@ -1760,8 +1760,10 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          // an outstanding request and MMNOINT clear.
                          but_code == 6'h0b ? {12'b0,flow_mask[1] && (timer_service || irq_pending),1'b0} :
                          but_code == 6'h2b ? {flow_mask[13:2],!irq_pending,timer_service} :
-                         // ECKAB 1092, BR.SC-4.INT-TS.
-                         but_code == 6'h0d ? flow_mask | {13'b0,timer_service} :
+                         // ECKAB 1092 BR.SC-4.INT-TS, DECIMAL.MIC p.789.
+                         // Final widths 0..3 are independent of service.
+                         // Middle groups select 4 (read) or 5 (arbitrate).
+                         but_code == 6'h0d ? flow_mask | {13'b0,flow_mask[2] && (timer_service || irq_pending)} :
                          but_code == 6'h31 ? {12'b0,operand_size} :
                          // FPS2 BOOT<1:0> selects D,C,B,A in ascending order.
                          but_code == 6'h33 ? {12'b0,boot_device} :
@@ -1999,6 +2001,9 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             8'h83: cm_flags[0]=1; // COM
             8'h84: cm_flags[1:0]={result_sign ^ mbus[0],mbus[0]}; // ROR
             8'h85: cm_flags[1:0]={result_sign ^ cm_left_out,cm_left_out}; // ROL
+            // CMODE.MIC 41381. ASH starts with C clear, then the
+            // microcode sets C only if the last bit shifted out was one.
+            8'h64,8'h74: cm_flags[0]=0;
             8'h61,8'h71: ; // XOR preserves C (VARM scan 327)
             8'ha5,8'hb4,8'hb5: ; // MFPI/MFPD, MTPI/MTPD and SXT
             8'hf1,8'hf3,8'hf5,8'hf7: cm_flags[0]=0; // SWAB, all destination modes
@@ -2033,7 +2038,8 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
         // CCMISC/SETV.CCBR_SIGND (ECKAB 7446) is independent of IR.
         else if(commit && word[77:76]==0 && word[32:25]==8'h47) next_nzvc[1] =1;
         // SET V is a control strobe and does not drive WBUS.
-        else if (commit && (((ashl || ashq || multiply || index_op || divide || ediv || emod || float_integer) && native) || mtpr || ir==8'h2f ||
+        else if (commit && (((ashl || ashq || multiply || index_op || divide || ediv || emod || float_integer) && native) || mtpr ||
+                            (ir==8'h2f && word[32:25]==8'h87) ||
                             ((cvtpt || cvtps || cvtsp || cvttp || divp || mulp || addsubp || cvtpl) && word[32:25]==8'h47)) &&
                  word[30:25]==6'h07) next_nzvc[1] = 1;
         else if (commit && driven && !dispatch_only) begin

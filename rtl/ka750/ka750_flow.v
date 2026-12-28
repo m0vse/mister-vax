@@ -266,6 +266,8 @@ module ka750_flow #(
             else if (word[63:58]==6'h18)
                 // DEFIN.MIC SRKSTA during BCDSWP examines S<3:0>.
                 branch_mask[1:0] = {|mbus[27:24],mbus[27:24]!=11 && mbus[27:24]!=13};
+            else if (word[63:58]==6'h00)
+                branch_mask[1:0] = srk_status; // PL+SL > 32 (CMODE.MIC 41315)
             else if (word[63:58]==6'h29)
                 // SHIFT SIZE? distinguishes negative counts from positive
                 // ones even when the low five bits are zero (CM.ASH).
