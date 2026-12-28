@@ -2273,7 +2273,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
             fp_trap_pending<=0;
         else if(trap && fp_fault && vector_bits==4'hc)
             fptcr<=fp_reserved ? 3'd0 : fp_divzero ? 3'd4 : fp_overflow ? 3'd3 : 3'd5;
-        else if(commit && maintenance_cycle && fp_read && fp_to_int && fp_int_overflow && psw_controls[1]) begin
+        else if(commit && fp_read && fp_to_int && fp_int_overflow && psw_controls[1]) begin
             fptcr<=1;
             fp_trap_pending<=1;
         end

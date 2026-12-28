@@ -547,7 +547,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         end
     endtask
     task float_to_integer(input [7:0] op,input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
-                      input [3:0] flags, input [13:0] stop=14'h310);
+                      input [3:0] flags, input [13:0] stop=14'h310, input bit iv=0);
         reg [31:0] mask, result;
         reg [15:0] orders;
         begin
@@ -564,7 +564,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             {cpu.scratch[27],cpu.scratch[26]}=mem_src ? 128 : src;
             cpu.scratch[28]=mem_dst ? 64 : 'hbad; cpu.scratch[29]='hfeed;
             ram[16]='hbad; ram[17]='hfeed;
-            enter('h81e); tick(); enter('h817); cpu.nzvc=15;
+            enter('h81e); tick(); enter('h817); cpu.nzvc=15; cpu.psw_controls={2'b0,iv,1'b0};
             for(n=0;n<150 && address!=='h310 && address!=='hff8 && address!=='hffb;n=n+1) begin
                 if(unsupported!==0 || !cpu.present || parity_error || (memory_write && (!mem_dst || stop!='h310)))
                     $fatal(1,"float to integer at %h",address);
@@ -580,6 +580,21 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"op %h src %h NZVC %h want %h PC %h reg %h memory %h want %h",
                        op,src,cpu.nzvc,flags,pc,cpu.scratch[28],ram[16],result);
         end
+            // VARM 1987 pp.36,139. Post the trap after storing the
+            // truncated result. A masked conversion still sets V.
+            if(stop=='h310 && (cpu.fp_trap_pending !== (iv && flags[1] && FP_ARITH) ||
+                               cpu.overflow_pending !== (iv && flags[1] && !FP_ARITH)))
+                $fatal(1,"conversion service %h IV %b V %b",op,iv,flags[1]);
+            if(iv && flags[1]) begin
+                tick();
+                if(address!==(FP_ARITH ? 'h12 : 'h11))
+                    $fatal(1,"conversion service vector %h",address);
+                if(FP_ARITH) begin
+                    if(cpu.fptcr!==1) $fatal(1,"conversion FPTCR %h",cpu.fptcr);
+                    tick();
+                    if(cpu.fp_trap_pending!==0) $fatal(1,"conversion service repeated");
+                end
+            end
     endtask
     task narrow_float(input [63:0] src,input [31:0] expected,input bit mem_src,mem_dst,
                       input [13:0] stop=14'h310);
@@ -3262,6 +3277,8 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 integer mode;
                 op={2'b01,j[2],3'b010,j[1:0]};
                 for(mode=0;mode<4;mode=mode+1) begin
+                    float_to_integer(op,'h5000,'h80000000,mode[0],mode[1],j[1] ? 10 : 6,'h310,1);
+                    float_to_integer(op,'h4000,j[1:0]==3 ? 1 : 0,mode[0],mode[1],j[1:0]==3 ? 0 : 4,'h310,1);
                     float_to_integer(op,'h40c0,j[1:0]==3 ? 2 : 1,mode[0],mode[1],0);
                     float_to_integer(op,'hc0c0,j[1:0]==3 ? -2 : -1,mode[0],mode[1],8);
                     float_to_integer(op,'h4000,j[1:0]==3 ? 1 : 0,mode[0],mode[1],j[1:0]==3 ? 0 : 4);
