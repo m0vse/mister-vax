@@ -1,0 +1,1038 @@
+\xff
+%%
+
+00000000  16
+>>>B DDA0
+%%
+
+@?\x1bZ\x1b[c\x05
+DIAGNOSTIC SUPERVISOR.  ZZ-ECSAA- 6.14-413  27-DEC-1984 20:33:39
+DS> DIRECTORY
+
+
+Directory _CSA0:
+
+TU588.VN0          EVKAC.EXE          EVKAC.HLP          EVKAD.EXE
+EVKAD.HLP          EVKAE.EXE          EVKAE.HLP          EVKAM.EXE
+EVKAM.HLP
+
+Total of 9 files.
+DS> SHOW DEVICE
+_CSA0   console HUB     00000000
+DS> ATTACH KA750 CMI KA0 NO NO YES 0 1
+DS> SELECT KA0
+DS> RUN EVKAC
+
+.. Program: VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC, revision 5.0, 98 tests,
+   at 20:34:22.28.
+Testing: _KA0
+
+Accelerator type 1 is disabled.
+Accelerator type 1 is enabled.
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 7, subtest 4, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFB   (AP), R0
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00004400    00004400    00004400
+OPR2    R0                5A          80          80
+Registers:
+        R0          5A5A5A5A    5A5A5A80    5A5A5A80
+        AP          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A5    000000AA    000000AA
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    FPA     DPM     MIC
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 7, subtest 5, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFB   (R1), (R2)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0000C440    0000C440    0000C440
+OPR2    0011D3FF          5A          40          40
+Registers:
+        R1          0011CFFF    0011CFFF    0011CFFF
+        R2          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FA    400000F2    000000F2    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 7, subtest 6, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFB   (R5), R6
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    AAAA4AAA    AAAA4AAA    AAAA4AAA
+OPR2    R6                5A          55          55
+Registers:
+        R5          0011CFFF    0011CFFF    0011CFFF
+        R6          5A5A5A5A    5A5A5A55    5A5A5A55
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A4    000000A2    000000A2
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 7, subtest 7, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFB   (R7), (R8)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFC4FF    FFFFC4FF    FFFFC4FF
+OPR2    0011D3FF          5A          01          01
+Registers:
+        R7          0011CFFF    0011CFFF    0011CFFF
+        R8          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F9    400000F2    000000F2    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 7, subtest 8, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFB   (R11), AP
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFF72FF    FFFF72FF    FFFF72FF
+OPR2    AP                5A          00          00
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    5A5A5A00    5A5A5A00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A3    000000A6    000000A6
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 8, subtest 7, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFW   R11, AP
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R11         00006400    00006400    00006400
+OPR2    AP              5A5A        0000        0000
+Registers:
+        R11         00006400    00006400    00006400
+        AP          5A5A5A5A    5A5A0000    5A5A0000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F4    400000F6    000000F6    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 8, subtest 8, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFW   R4, R5
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R4          00004800    00004800    00004800
+OPR2    R5              5A5A        8000        8000
+Registers:
+        R4          00004800    00004800    00004800
+        R5          5A5A5A5A    5A5A8000    5A5A8000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F3    400000FA    000000FA    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 8, subtest 9, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFW   R10, R11
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R10         00004840    00004840    00004840
+OPR2    R11             5A5A        C000        C000
+Registers:
+        R10         00004840    00004840    00004840
+        R11         5A5A5A5A    5A5AC000    5A5AC000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F2    400000FA    000000FA    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 8, subtest 10, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFW   R3, R4
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R3          AAAA48AA    AAAA48AA    AAAA48AA
+OPR2    R4              5A5A        5555        5555
+Registers:
+        R3          AAAA48AA    AAAA48AA    AAAA48AA
+        R4          5A5A5A5A    5A5A5555    5A5A5555
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F1    400000F2    000000F2    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 8, subtest 11, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFW   R9, R10
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          FFFFC8FF    FFFFC8FF    FFFFC8FF
+OPR2    R10             5A5A        0001        0001
+Registers:
+        R9          FFFFC8FF    FFFFC8FF    FFFFC8FF
+        R10         5A5A5A5A    5A5A0001    5A5A0001
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F0    400000F2    000000F2    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 8, subtest 12, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFW   R2, R3
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          0000C840    0000C840    0000C840
+OPR2    R3              5A5A        4000        4000
+Registers:
+        R2          0000C840    0000C840    0000C840
+        R3          5A5A5A5A    5A5A4000    5A5A4000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EF    000000E2    000000E2
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 9, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   R9, R10
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          FFFFDBFF    FFFFDBFF    FFFFDBFF
+OPR2    R10         5A5A5A5A    80000000    80000000
+Registers:
+        R9          FFFFDBFF    FFFFDBFF    FFFFDBFF
+        R10         5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F0    400000FA    000000FA    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 10, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   R2, R3
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          FFFF5BFF    FFFF5BFF    FFFF5BFF
+OPR2    R3          5A5A5A5A    80000000    80000000
+Registers:
+        R2          FFFF5BFF    FFFF5BFF    FFFF5BFF
+        R3          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EF    000000EA    000000EA
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 11, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   R8, R9
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R8          00005000    00005000    00005000
+OPR2    R9          5A5A5A5A    80000000    80000000
+Registers:
+        R8          00005000    00005000    00005000
+        R9          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EE    000000EA    000000EA
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 12, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   R1, R2
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R1          00005040    00005040    00005040
+OPR2    R2          5A5A5A5A    C0000000    C0000000
+Registers:
+        R1          00005040    00005040    00005040
+        R2          5A5A5A5A    C0000000    C0000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000ED    000000EA    000000EA
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 13, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   R7, R8
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R7          FFFFEBFF    FFFFEBFF    FFFFEBFF
+OPR2    R8          5A5A5A5A    00000000    00000000
+Registers:
+        R7          FFFFEBFF    FFFFEBFF    FFFFEBFF
+        R8          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EC    000000E6    000000E6
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 14, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   R0, R1
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R0          FFFF5CFF    FFFF5CFF    FFFF5CFF
+OPR2    R1          5A5A5A5A    00000000    00000000
+Registers:
+        R0          FFFF5CFF    FFFF5CFF    FFFF5CFF
+        R1          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EB    000000E6    000000E6
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 15, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   R6, R7
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R6          FFFF5FFF    FFFF5FFF    FFFF5FFF
+OPR2    R7          5A5A5A5A    00000000    00000000
+Registers:
+        R6          FFFF5FFF    FFFF5FFF    FFFF5FFF
+        R7          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EA    000000E6    000000E6
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 16, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   (R8), (R9)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFF607F    FFFF607F    FFFF607F
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R8          0011CFFF    0011CFFF    0011CFFF
+        R9          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         0000003F    40000036    00000036    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 17, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   (AP), R0
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFF6BFF    FFFF6BFF    FFFF6BFF
+OPR2    R0          5A5A5A5A    00000000    00000000
+Registers:
+        R0          5A5A5A5A    00000000    00000000
+        AP          0011CFFF    0011CFFF    0011CFFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000E9    000000E6    000000E6
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 18, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   (R1), (R2)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00006409    00006409    00006409
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R1          0011CFFF    0011CFFF    0011CFFF
+        R2          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         0000003E    40000036    00000036    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 19, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   (R5), R6
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00005200    00005200    00005200
+OPR2    R6          5A5A5A5A    00000000    00000000
+Registers:
+        R5          0011CFFF    0011CFFF    0011CFFF
+        R6          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000E8    000000E6    000000E6
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 20, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   (R7), (R8)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R7          0011CFFF    0011CFFF    0011CFFF
+        R8          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         0000003D    40000036    00000036    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 21, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   (R11), AP
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0001D000    0001D000    0001D000
+OPR2    AP          5A5A5A5A    7FFFFF00    7FFFFF00
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          5A5A5A5A    7FFFFF00    7FFFFF00
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000E7    000000E2    000000E2
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 9, subtest 22, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTFL   (R0), (R1)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0000D040    0000D040    0000D040
+OPR2    0011D3FF    5A5A5A5A    40000000    40000000
+Registers:
+        R0          0011CFFF    0011CFFF    0011CFFF
+        R1          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         0000003C    40000032    00000032    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 7, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R11, AP
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R11         FFFFEBFF    FFFFEBFF    FFFFEBFF
+OPR2    AP          5A5A5A5A    00000000    00000000
+Registers:
+        R11         FFFFEBFF    FFFFEBFF    FFFFEBFF
+        AP          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F4    400000F6    000000F6    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 8, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R4, R5
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R4          FFFF5CFF    FFFF5CFF    FFFF5CFF
+OPR2    R5          5A5A5A5A    00000000    00000000
+Registers:
+        R4          FFFF5CFF    FFFF5CFF    FFFF5CFF
+        R5          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F3    400000F6    000000F6    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 9, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R10, R11
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R10         FFFF5FFF    FFFF5FFF    FFFF5FFF
+OPR2    R11         5A5A5A5A    00000000    00000000
+Registers:
+        R10         FFFF5FFF    FFFF5FFF    FFFF5FFF
+        R11         5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F2    400000F6    000000F6    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 10, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R3, R4
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R3          FFFF607F    FFFF607F    FFFF607F
+OPR2    R4          5A5A5A5A    00000000    00000000
+Registers:
+        R3          FFFF607F    FFFF607F    FFFF607F
+        R4          5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F1    400000F6    000000F6    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 11, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R9, R10
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R9          FFFF6BFF    FFFF6BFF    FFFF6BFF
+OPR2    R10         5A5A5A5A    00000000    00000000
+Registers:
+        R9          FFFF6BFF    FFFF6BFF    FFFF6BFF
+        R10         5A5A5A5A    00000000    00000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000F0    400000F6    000000F6    40000000
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 12, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R2, R3
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R2          FFFFDBFF    FFFFDBFF    FFFFDBFF
+OPR2    R3          5A5A5A5A    80000000    80000000
+Registers:
+        R2          FFFFDBFF    FFFFDBFF    FFFFDBFF
+        R3          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EF    000000EA    000000EA
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 13, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R8, R9
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R8          FFFF5BFF    FFFF5BFF    FFFF5BFF
+OPR2    R9          5A5A5A5A    80000000    80000000
+Registers:
+        R8          FFFF5BFF    FFFF5BFF    FFFF5BFF
+        R9          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EE    000000EA    000000EA
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 14, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R1, R2
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R1          00005040    00005040    00005040
+OPR2    R2          5A5A5A5A    C0000000    C0000000
+Registers:
+        R1          00005040    00005040    00005040
+        R2          5A5A5A5A    C0000000    C0000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000ED    000000EA    000000EA
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM     MIC     UBI     FPA
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 10, subtest 15, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRFL  R7, R8
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R7          0000D040    0000D040    0000D040
+OPR2    R8          5A5A5A5A    40000000    40000000
+Registers:
+        R7          0000D040    0000D040    0000D040
+        R8          5A5A5A5A    40000000    40000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000EC    000000E2    000000E2
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    FPA     DPM     MIC     UBI
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 29, subtest 4, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDB   (R2), R3
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00004440    00004440    00004440
+                    00000000    00000000    00000000
+OPR2    R3                5A          C0          C0
+Registers:
+        R2          0011CFFF    0011CFFF    0011CFFF
+        R3          5A5A5A5A    5A5A5AC0    5A5A5AC0
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000AB    000000AA    000000AA
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 29, subtest 5, error 2, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDB   R8, R10
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    R8          0000C440    0000C440    0000C440
+                    00000000    00000000    00000000
+OPR2    R10               5A          40          40
+Registers:
+        R8          0000C440    0000C440    0000C440
+        R9          00000000    00000000    00000000
+        R10         5A5A5A5A    5A5A5A40    5A5A5A40
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000AA    000000A2    000000A2
+
+********  End of Hard error number 2 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 29, subtest 6, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDB   (R11), (AP)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFF4FFF    FFFF4FFF    FFFF4FFF
+                    0000C000    0000C000    0000C000
+OPR2    0011D3FF          5A          E0          E0
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FF    400000FA    000000FA    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 29, subtest 7, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDB   (R2), R3
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    AAAA4AAA    AAAA4AAA    AAAA4AAA
+                    FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    R3                5A          55          55
+Registers:
+        R2          0011CFFF    0011CFFF    0011CFFF
+        R3          5A5A5A5A    5A5A5A55    5A5A5A55
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A9    000000A2    000000A2
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 29, subtest 8, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDB   (R4), (R5)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFC4FF    FFFFC4FF    FFFFC4FF
+                    FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    0011D3FF          5A          01          01
+Registers:
+        R4          0011CFFF    0011CFFF    0011CFFF
+        R5          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000F2    000000F2    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 29, subtest 9, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDB   (R8), R9
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0000C40F    0000C40F    0000C40F
+                    FFFFFFFF    FFFFFFFF    FFFFFFFF
+OPR2    R9                5A          71          71
+Registers:
+        R8          0011CFFF    0011CFFF    0011CFFF
+        R9          5A5A5A5A    5A5A5A71    5A5A5A71
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A8    000000A2    000000A2
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 30, subtest 7, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDW   (R3), R4
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00004840    00004840    00004840
+                    00000000    00000000    00000000
+OPR2    R4              5A5A        C000        C000
+Registers:
+        R3          0011CFFF    0011CFFF    0011CFFF
+        R4          5A5A5A5A    5A5AC000    5A5AC000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A9    000000AA    000000AA
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 30, subtest 8, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDW   (R5), (R6)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0000C840    0000C840    0000C840
+                    00000000    00000000    00000000
+OPR2    0011D3FF        5A5A        4000        4000
+Registers:
+        R5          0011CFFF    0011CFFF    0011CFFF
+        R6          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000F2    000000F2    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 31, subtest 15, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDL   (R3), R4
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00005040    00005040    00005040
+                    00000000    00000000    00000000
+OPR2    R4          5A5A5A5A    C0000000    C0000000
+Registers:
+        R3          0011CFFF    0011CFFF    0011CFFF
+        R4          5A5A5A5A    C0000000    C0000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A9    000000AA    000000AA
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 31, subtest 16, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDL   (R5), (R6)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0000D040    0000D040    0000D040
+                    00000000    00000000    00000000
+OPR2    0011D3FF    5A5A5A5A    40000000    40000000
+Registers:
+        R5          0011CFFF    0011CFFF    0011CFFF
+        R6          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000F2    000000F2    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 31, subtest 17, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDL   (R9), R10
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    00005000    00005000    00005000
+                    00000000    00000000    00000000
+OPR2    R10         5A5A5A5A    80000000    80000000
+Registers:
+        R9          0011CFFF    0011CFFF    0011CFFF
+        R10         5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A8    000000AA    000000AA
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 31, subtest 18, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDL   (R11), (AP)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0001D000    0001D000    0001D000
+                    00000000    00000000    00000000
+OPR2    0011D3FF    5A5A5A5A    7FFFFF00    7FFFFF00
+Registers:
+        R11         0011CFFF    0011CFFF    0011CFFF
+        AP          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FD    400000F2    000000F2    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 31, subtest 19, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTDL   (R2), R3
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    0000D000    0000D000    0000D000
+                    00000100    00000100    00000100
+OPR2    R3          5A5A5A5A    7FFFFFFF    7FFFFFFF
+Registers:
+        R2          0011CFFF    0011CFFF    0011CFFF
+        R3          5A5A5A5A    7FFFFFFF    7FFFFFFF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A7    000000A2    000000A2
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 34, subtest 7, error 1, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRDL  (R3), R4
+expected exception:     Integer overflow trap
+actual exception:       None
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFF4FFF    FFFF4FFF    FFFF4FFF
+                    0000FF00    0000FF00    0000FF00
+OPR2    R4          5A5A5A5A    80000000    80000000
+Registers:
+        R3          0011CFFF    0011CFFF    0011CFFF
+        R4          5A5A5A5A    80000000    80000000
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000A9    000000AA    000000AA
+
+********  End of Hard error number 1 ********
+
+SWAP MODULE:    DPM
+********  VAX Fltng Pnt Inst's Exerciser, ZZ-EVKAC - 5.0  ********
+ Pass 1, test 34, subtest 8, error 0, 27-DEC-1984 20:34:22.40
+ Hard error while testing KA0: Exception error
+
+Instruction:    CVTRDL  (R5), (R6)
+expected exception:     Integer overflow trap
+actual exception:       T-bit trap
+
+         ADDRESS     INITIAL    EXPECTED      ACTUAL       XOR
+OPR1    0011CFFF    FFFFD07F    FFFFD07F    FFFFD07F
+                    0000FF80    0000FF80    0000FF80
+OPR2    0011D3FF    5A5A5A5A    00000000    00000000
+Registers:
+        R5          0011CFFF    0011CFFF    0011CFFF
+        R6          0011D3FF    0011D3FF    0011D3FF
+        PC          0011CBFF    0011CC02    0011CC02
+        PSL         000000FE    400000F6    000000F6    40000000
+
+********  End of Hard error number 0 ********
+
+SWAP MODULE:    DPM
+Test 7 had 5 hard errors.
+Test 8 had 6 hard errors.
+Test 9 had 14 hard errors.
+Test 10 had 9 hard errors.
+Test 29 had 6 hard errors.
+Test 30 had 2 hard errors.
+Test 31 had 5 hard errors.
+Test 34 had 2 hard errors.
+.. End of run, 49 errors detected, pass count is 1,
+   time is 27-DEC-1984 20:35:59.12
+DS>
