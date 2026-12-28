@@ -1,5 +1,6 @@
 {
-  "name": "ka750",
+  "name": "vax-11-750",
+  "board": "ka750",
   "description": "VAX-11/750",
   "cpu": "ka750",
   "stage": "rtl",

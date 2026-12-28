@@ -6,7 +6,7 @@ case "${1:-engine}" in
     *) echo "usage: sh bench/fit.sh [engine|system]" >&2; exit 2 ;;
 esac
 mkdir -p "build/$DESIGN-fit"
-python3 -B tools/machine.py ka750 >"build/$DESIGN-fit/ka750.sources"
+python3 -B tools/machine.py vax-11-750 >"build/$DESIGN-fit/ka750.sources"
 python3 - <<'PY'
 import os
 import re

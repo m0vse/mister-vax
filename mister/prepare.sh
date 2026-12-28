@@ -13,7 +13,7 @@ tar xf "$out/template.tar" -C "$out"
 mv "$out/Template.qsf" "$out/VAX750.qsf"
 echo 'PROJECT_REVISION = "VAX750"' >"$out/VAX750.qpf"
 mkdir -p "$out/rtl/ka750"
-python3 -B tools/machine.py ka750 > "$out/ka750.sources"
+python3 -B tools/machine.py vax-11-750 > "$out/ka750.sources"
 while IFS= read -r source; do
     cp "$source" "$out/rtl/ka750/"
 done < "$out/ka750.sources"

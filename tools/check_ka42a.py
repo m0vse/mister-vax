@@ -12,7 +12,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fetch', action='store_true', help='Download a missing ROM from the pinned SIMH revision')
     args = parser.parse_args()
-    name = profile('ka42a')['firmware']
+    name = profile('vaxstation-3100-m30')['firmware']
     path = ROOT / 'build' / 'ka42a' / name
     with (ROOT / 'docs/cvax-references.tsv').open() as stream:
         row, = (r for r in csv.DictReader(stream, delimiter='\t') if r['file'] == name)

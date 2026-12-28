@@ -8,12 +8,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def component(name):
-    if not re.fullmatch(r'[a-z][a-z0-9_]*', name):
+    if not re.fullmatch(r'[a-z][a-z0-9_-]*', name):
         raise ValueError(f'Invalid component name {name!r}')
     return name
 
 
+ALIASES = {'ka750': 'vax-11-750', 'ka42a': 'vaxstation-3100-m30'}
+
+
 def profile(model):
+    model = ALIASES.get(model, model)
     config = json.loads((ROOT / 'profiles' / (component(model) + '.json')).read_text())
     if model != config['name'] or len(set(config['devices'])) != len(config['devices']):
         raise ValueError(f'Invalid model or duplicate device in {model}')
@@ -24,7 +28,7 @@ def sources(model):
     cfg = profile(model)
     if cfg['stage'] != 'rtl':
         raise ValueError(f"{model} currently supports {cfg['stage']} only")
-    folders = [Path('cpus') / component(cfg['cpu']), Path('models') / model]
+    folders = [Path('cpus') / component(cfg['cpu']), Path('models') / component(cfg['board'])]
     folders.extend(Path('devices') / component(d) for d in cfg['devices'])
     # The Quartus build stages a flat directory, so names must be unique.
     files = {}

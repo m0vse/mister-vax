@@ -15,7 +15,7 @@ Use Python 3, Expect, a SIMH VAX-11/750 executable with TU and RQ support, and a
 ```sh
 export CVAX_SIMH=/path/to/vax750
 export CVAX_VMS_DISK=/path/to/development.dsk
-python3 -B tools/microcode.py --model ka42a --fetch
+python3 -B tools/microcode.py --model vaxstation-3100-m30 --fetch
 make ka42a-verify
 ```
 

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := test
-KA750_RTL := $(shell python3 -B tools/machine.py ka750)
+KA750_RTL := $(shell python3 -B tools/machine.py vax-11-750)
 ifeq ($(strip $(KA750_RTL)),)
 $(error Missing KA750 RTL sources)
 endif
@@ -390,14 +390,19 @@ rdm-test:
 	done
 
 .PHONY: ka42a ka42a-verify ka42a-allocate ka42a-test
+.PHONY: vax-11-750 vaxstation-3100-m30 vaxstation-3100-m30-powerup
+vax-11-750: test
+vaxstation-3100-m30: ka42a
+vaxstation-3100-m30-powerup: ka42a-powerup
+
 ka42a:
-	python3 -B tools/microcode.py --model ka42a
+	python3 -B tools/microcode.py --model vaxstation-3100-m30
 
 ka42a-verify:
-	python3 -B tools/microcode.py --model ka42a --verify-only
+	python3 -B tools/microcode.py --model vaxstation-3100-m30 --verify-only
 
 ka42a-allocate:
-	python3 -B tools/microcode.py --model ka42a --allocate-only
+	python3 -B tools/microcode.py --model vaxstation-3100-m30 --allocate-only
 
 ka42a-test: ka42a-verify
 	iverilog -g2012 -s cvax_store_tb -o build/cvax/store_tb cpus/cvax/cvax_store.v tests/cvax_store_tb.v
@@ -407,7 +412,7 @@ ka42a-test: ka42a-verify
 ka42a-synth: ka42a-verify
 	yosys -Q -p 'read_verilog cpus/cvax/cvax_store.v; synth_intel_alm -family cyclonev -top cvax_store -run begin:map_luts; check -assert; stat'
 
-KA42A_RTL = $(shell python3 -B tools/machine.py ka42a)
+KA42A_RTL = $(shell python3 -B tools/machine.py vaxstation-3100-m30)
 .PHONY: cvax-seq-test ka42a-powerup
 cvax-seq-test:
 	mkdir -p build/cvax

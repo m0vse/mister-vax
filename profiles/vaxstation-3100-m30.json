@@ -1,5 +1,6 @@
 {
-  "name": "ka42a",
+  "name": "vaxstation-3100-m30",
+  "board": "ka42a",
   "description": "VAXstation 3100 Model 30",
   "cpu": "cvax",
   "stage": "rtl",

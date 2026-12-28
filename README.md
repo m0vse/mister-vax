@@ -4,8 +4,8 @@ This repository builds DEC VAX machines from processor, board and device models.
 
 | Machine | Profile | Processor | What runs today |
 | --- | --- | --- | --- |
-| [VAX-11/750](#vax-11750) | [ka750](profiles/ka750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
-| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [ka42a](profiles/ka42a.json) | [CVAX](cpus/cvax) | Microcode assembly, physical control store, POWERUP and early KA42-A firmware in simulation. No RBF or graphical console yet |
+| [VAX-11/750](#vax-11750) | [vax-11-750](profiles/vax-11-750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
+| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | Microcode assembly, physical control store, POWERUP and early KA42-A firmware in simulation. No RBF or graphical console yet |
 
 ## Choose a model
 
@@ -23,19 +23,19 @@ The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. 
 Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS development disk, SIMH executable, microcode inputs and KA42-A ROM. Then run the integration test locally.
 
 ```sh
-make ka42a            # Assemble and allocate the control store
-make ka42a-powerup    # Verify the images and trace firmware execution
+make vaxstation-3100-m30          # Assemble and allocate the control store
+make vaxstation-3100-m30-powerup  # Verify the images and trace firmware execution
 ```
 
 The trace is written to `build/cvax/powerup.log`. The guide describes the current stopping point and distinguishes the RTL run from the separate SIMH reference.
 
 ## Machine profiles
 
-[Profiles](profiles) select source files for each machine. Inspect either list directly.
+Each [profile](profiles) names a machine and selects its CPU, board and devices independently. Machines can share a board. The older names `ka750` and `ka42a` remain aliases for the two profiles above. Inspect either list directly.
 
 ```sh
-python3 -B tools/machine.py ka750
-python3 -B tools/machine.py ka42a
+python3 -B tools/machine.py vax-11-750
+python3 -B tools/machine.py vaxstation-3100-m30
 ```
 
 | Directory | Role |
@@ -43,11 +43,11 @@ python3 -B tools/machine.py ka42a
 | [cpus](cpus) | Processor RTL and CPU-specific microcode tools |
 | [devices](devices) | One directory per device or adapter, selectable by multiple models |
 | [models](models) | Board wiring, address decoding and machine-specific reference configurations |
-| [profiles](profiles) | Machine definitions that select the CPU and devices |
+| [profiles](profiles) | Machine definitions that select the CPU, board and devices |
 | [mister](mister) | MiSTer integration and Quartus staging for the VAX-11/750 |
 | [tests](tests) | Simulation testbenches and regression checks |
 
-Both machines share `main`. Start a task branch from current `main` for changes to a CPU, device or board. Add new machines with a profile and matching board directory. Reuse device directories where the hardware matches. The board controls instantiation, addresses, interrupts and DMA.
+Both machines share `main`. Start a task branch from current `main` for changes to a CPU, device or board. Add new machines with a profile pointing to an existing or new board directory. Reuse device directories where the hardware matches. The board controls instantiation, addresses, interrupts and DMA.
 
 The source selector includes top-level `.v` files in the selected directories. Use unique filenames because Quartus stages them together. Keep generated images, firmware and local media out of Git.
 

@@ -11,17 +11,23 @@ from tools.machine import ROOT, profile, sources
 
 
 class Profiles(unittest.TestCase):
+    def test_board_aliases(self):
+        for model, board in [('vax-11-750', 'ka750'), ('vaxstation-3100-m30', 'ka42a')]:
+            self.assertEqual(profile(model)['board'], board)
+            self.assertEqual(profile(board)['name'], model)
+            self.assertEqual(sources(board), sources(model))
+
     def test_machine_boundaries(self):
-        files = sources('ka750')
+        files = sources('vax-11-750')
         self.assertEqual(len({p.name for p in files}), len(files))
         self.assertIn(Path('devices/tu58/ka750_tu58.v'), files)
         self.assertIn(Path('cpus/ka750/ka750_engine.v'), files)
         self.assertIn(Path('models/ka750/ka750_system.v'), files)
         self.assertFalse(any('cvax' in p.parts for p in files))
-        workstation = profile('ka42a')
+        workstation = profile('vaxstation-3100-m30')
         self.assertEqual(workstation['cpu'], 'cvax')
         self.assertTrue((ROOT / workstation['reference']).is_file())
-        ka42 = sources('ka42a')
+        ka42 = sources('vaxstation-3100-m30')
         self.assertIn(Path('cpus/cvax/cvax_ibox.v'), ka42)
         self.assertIn(Path('devices/dz/ka42_dz.v'), ka42)
         self.assertIn(Path('models/ka42a/ka42a_io.v'), ka42)
