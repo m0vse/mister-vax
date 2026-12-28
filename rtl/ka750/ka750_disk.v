@@ -93,15 +93,16 @@ module ka750_disk(
                 malformed || count!=512 ? ERROR : VALID;
             else if(!fetch) state<=DRAIN;
             // hps_io command 18 has no per-byte read strobe. Count
-            // distinct consecutive addresses, allowing idle clocks.
+            // consecutive addresses, allowing idle clocks. Address 0
+            // precedes the first sample. Only the increment to 512
+            // proves that the host clocked out byte 511.
             OFFER,TRANSMIT: if(acknowledged) begin
                 state<=TRANSMIT;
                 if(wr) malformed<=1;
-                if(addr=={4'b0,count} && count<512) count<=count+1'b1;
-                else if(!(count==512 && addr==512) &&
-                        (count==0 || addr!={4'b0,count-10'd1})) malformed<=1;
+                if(addr=={4'b0,count} && count<=512) count<=count+1'b1;
+                else if(count==0 || addr!={4'b0,count-10'd1}) malformed<=1;
             end else if(state==TRANSMIT) state<=!flush ? IDLE :
-                malformed || count!=512 ? ERROR : VALID;
+                malformed || count!=513 ? ERROR : VALID;
             else if(!flush) state<=DRAIN;
             VALID,ERROR: if(!fetch && !flush) state<=IDLE;
             default: state<=DRAIN;

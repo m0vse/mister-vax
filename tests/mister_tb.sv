@@ -107,7 +107,8 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
     // MOVL #9,R5 followed by HALT at the beginning of DBA0 sector 0.
     assign sd_buff_dout=mba_test ? (offset==0 ? 8'hd0 : offset==1 ? 8'h09 :
                                   offset==2 ? 8'h55 : 8'h00) : disk_active ? sector[offset] : tape[{block_no,offset}];
-    assign sd_buff_addr={5'b0,offset};
+    reg write_tail=0;
+    assign sd_buff_addr=write_tail ? 14'd512 : {5'b0,offset};
     // CON03 directory, PCSLOD, PCS750, BOOT58, DUABOO.CMD and VMB.
     wire [31:0] expected_lba=sectors<4 ? 6+sectors :
         sectors<43 ? 174+sectors-4 : sectors<47 ? 6+sectors-43 :
@@ -148,7 +149,10 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
             $fatal(1,"unexpected write or DUA1 request");
         if(sd_rd[kit_unit] && (sd_rd[unit_no] || sd_wr[unit_no]))
             $fatal(1,"simultaneous MSCP transfers");
-        if(receiving) begin
+        if(write_tail) begin
+            write_tail<=0;
+            disk_active<=0;
+        end else if(receiving) begin
             // The core has a registered RAM port. Sample on the second
             // clock at each address and drop ACK after all 512 bytes.
             sample_byte<=!sample_byte;
@@ -159,7 +163,7 @@ module hps_io #(parameter CONF_STR="",VDNUM=5,WIDE=0,BLKSZ=2)(
                     overlay[write_lba]=transfer;
                     writes<=writes+1;
                     receiving<=0;
-                    disk_active<=0;
+                    write_tail<=1;
                 end
             end
         end else if(sending) begin

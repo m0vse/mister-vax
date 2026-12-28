@@ -83,6 +83,8 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
                 $fatal(1,"DU1 sector %h",disk_sector);
             if(disk_rd[1] && $fread(disk_bytes,target)!=512) $fatal(1,"DU1 read");
             disk_ack<=2; disk_pos<=0; sending<=disk_send[1];
+        end else if(disk_ack[1] && sending && disk_pos==512) begin
+            disk_ack<=0; sending<=0; sectors_written<=sectors_written+1;
         end else if(disk_ack[1] && sending) begin
             // The sector RAM output is registered. Hold the address
             // for one clock before sampling each byte.
@@ -90,10 +92,7 @@ module system_tb #(parameter FULL_ROM=0, LOAD_PCS=0);
             if(byte_ready) begin
                 $fwrite(target,"%c",disk_out);
                 disk_pos<=disk_pos+1;
-                if(disk_pos==511) begin
-                    $fflush(target);
-                    disk_ack<=0; sending<=0; sectors_written<=sectors_written+1;
-                end
+                if(disk_pos==511) $fflush(target);
             end
         end else if(disk_rd[0] && !disk_ack) begin
             if(!disk_file || $fseek(disk_file,disk_sector*512,0)!=0 ||

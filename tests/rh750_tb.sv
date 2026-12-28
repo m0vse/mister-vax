@@ -33,11 +33,13 @@ module rh750_tb;
             if(sector!=base+transfers || (rd && send)) $fatal(1,"sector %d expected %d",sector,base+transfers);
             ack<=1; wr<=rd; sending<=send; sample<=0; addr<=0;
             data<=bytes[transfers*512];
+        end else if(ack && sending && addr==512) begin
+            ack<=0; transfers<=transfers+1;
         end else if(ack) begin
             sample<=!sample;
             if(!sending || sample) begin
                 if(sending) bytes[transfers*512+addr]<=out_byte;
-                if(addr==511) begin
+                if(addr==511 && !sending) begin
                     ack<=0; wr<=0; transfers<=transfers+1;
                 end else begin
                     addr<=addr+1'b1;

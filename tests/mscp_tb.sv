@@ -76,7 +76,7 @@ module mscp_tb;
             if(saved>=4 || $fseek(image,512*saved,0)!=0) $fatal(1,"seek %h",saved);
             if(!sending && $fread(block_data,image)!=512) $fatal(1,"image read");
             ack=target_mask; addr=0; tick();
-            length=tear==1 ? 511 : 512;
+            length=tear==1 || tear==4 ? 511 : 512;
             for(pos=0;pos<length;pos=pos+1) begin
                 addr=pos;
                 if(!sending) begin
@@ -95,6 +95,11 @@ module mscp_tb;
                 if(tear==0 && (sector!==saved || !ram['h81+slot*2][15] || send || rd))
                     $fatal(1,"early response or bad ACK handshake");
             end
+            // After 511 clocks the host presents address 511 but has
+            // not sampled the final byte. Idle clocks must not count.
+            if(sending && tear==4) begin
+                addr=511; repeat(6) tick();
+            end
             if(sending && tear==0) begin
                 // hps_io increments the address after sampling byte 511.
                 addr=512; tick();
@@ -102,7 +107,7 @@ module mscp_tb;
                 $fflush(image);
                 writes=writes+1;
                 if(writes==1 && tear_second)
-                    tear=1;
+                    tear=4;
             end
             if(!sending) begin
                 sectors=sectors+1;
@@ -241,6 +246,18 @@ module mscp_tb;
             bad_address='h608;
             check_write(1024,1,'h69,512,1);
             bad_address=1;
+            // A three-sector RMS-sized write interrupted in sector two.
+            // This host fixture discards a short sector. Verify the prefix,
+            // the untouched suffix and the adjacent guard sector separately.
+            check_erase(1536,1,0,1536,3);
+            for(p=0;p<768;p=p+1) ram['h200+p]=16'hd180^p;
+            tear_second=1; check_write(1536,1,11,512,1); tear=0; tear_second=0;
+            command(33,0,2048,0,0);
+            for(p=0;p<1024;p=p+1)
+                if(ram['h200+p] !== (p<256 ? 16'ha5a5 : p<512 ? (16'hd180^(p-256)) : 0))
+                    $fatal(1,"interrupted write word %d",p);
+            $display("PASS DU%0d interrupted WRITE count, prefix, suffix and guard",target);
+            tear=4; check_write(512,1,11,0,0); tear=0;
             tear=1; check_write(512,1,11,0,0); tear=0;
             write_modifier='h4000;
             corrupt=1; check_write(514,1,0,514,3);

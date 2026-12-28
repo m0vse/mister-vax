@@ -6,6 +6,12 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 28 December 2026
 
+### Disk write completion
+
+- Fixed false completion on an interrupted final byte in the shared DU/DB
+  image adapter. Added two-drive MSCP WRITE and ERASE regression coverage.
+  See [write path and limitations](docs/KA750.md#interrupted-disk-writes-and-rms-integrity).
+
 ### VMS MONITOR and instruction diagnostics
 
 - Fixed the byte-width check for INSV and deferred EMUL destinations. The
