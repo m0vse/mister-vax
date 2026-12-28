@@ -8,7 +8,8 @@ import sys
 from machine import ROOT, profile
 
 sys.path.insert(0, str(ROOT))
-from cpus.cvax.assemble import OUTPUT, assemble, verify
+from cpus.cvax.assemble import OUTPUT, assemble
+from cpus.cvax.calloc import build
 
 
 def main():
@@ -19,22 +20,22 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--fetch', action='store_true', help='Fetch missing pinned MICRO2 inputs')
     mode.add_argument('--verify-only', action='store_true', help='Verify existing outputs without running VMS')
+    mode.add_argument('--allocate-only', action='store_true', help='Place existing MICRO2 outputs')
     args = parser.parse_args()
     try:
         config = profile(args.model)
         if config['cpu'] != 'cvax':
             parser.error('This assembler supports the CVAX family only')
-        if args.verify_only:
-            result = verify((OUTPUT / 'cvax2.uld').read_bytes(), (OUTPUT / 'cvax2.mcr').read_bytes())
-        else:
+        if not (args.verify_only or args.allocate_only):
             simulator = args.simh or OUTPUT / 'host/vax750'
             system = args.vms_disk or OUTPUT / 'host/system.dsk'
             if not simulator.is_file() or not system.is_file():
                 parser.error('Supply --simh and --vms-disk (see docs/cvax.md) or use --verify-only')
-            result = assemble(simulator, system, args.fetch)
+            assemble(simulator, system, args.fetch)
+        result = build(args.verify_only)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.error(str(error))
-    print(f"{args.model}: PASS {result['words']} CVAX logical microwords, MICRO2 before CALLOC")
+    print(f"{args.model}: PASS {result['words']} CVAX instructions in {result['slots']} x 41-bit control store")
 
 
 if __name__ == '__main__':

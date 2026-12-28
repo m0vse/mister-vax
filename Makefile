@@ -389,9 +389,20 @@ rdm-test:
 	    fi; \
 	done
 
-.PHONY: ka42a ka42a-verify
+.PHONY: ka42a ka42a-verify ka42a-allocate ka42a-test
 ka42a:
 	python3 -B tools/microcode.py --model ka42a
 
 ka42a-verify:
 	python3 -B tools/microcode.py --model ka42a --verify-only
+
+ka42a-allocate:
+	python3 -B tools/microcode.py --model ka42a --allocate-only
+
+ka42a-test: ka42a-verify
+	iverilog -g2012 -s cvax_store_tb -o build/cvax/store_tb cpus/cvax/cvax_store.v tests/cvax_store_tb.v
+	vvp build/cvax/store_tb
+
+.PHONY: ka42a-synth
+ka42a-synth: ka42a-verify
+	yosys -Q -p 'read_verilog cpus/cvax/cvax_store.v; synth_intel_alm -family cyclonev -top cvax_store -run begin:map_luts; check -assert; stat'

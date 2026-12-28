@@ -29,8 +29,38 @@ The host concatenates the original source modules in DEC command order, pads 19,
 | `cvax2.mcr` | Assembly listing with source, allocation constraints and pass summaries |
 | `assembly.json` | Module order and SHA-256 of the ULD after excluding the dated first line |
 | `micro2.log` | Guest transcript including the MICRO2 completion message |
+| `cvax2.u41` | DECSIM-style physical address and 41-bit word for each instruction in assembly order |
+| `cvax2.map` | Logical to physical address translation and source labels |
+| `cvax2.hex` | 1,600 dense 41-bit words for Verilog `$readmemh` |
+| `cvax2.rows` | 200 word lines in ascending order, each with bit lines 0–327 from left to right |
+| `allocation.json` | Branch counts, spare locations and artifact hashes |
 
-**The ULD is an intermediate file.** Preserve all twelve hex digits per word. MICRO2 emits high bits even above the declared 45-bit intermediate width. Truncating the output to 41 bits would lose information before physical placement. The assembly’s internal allocation step does not perform the [separate CVAX CALLOC passes](https://simh.trailing-edge.com/semi/ucode/cvax/alloc.com). The next step is to recover placement constraints from the MCR, allocate the addresses and apply fixups before checking the resulting U41 image against the chip specification. Matching production silicon and the separate CFPA implementation remain open.
+## Physical control store
+
+`make ka42a` runs MICRO2 and then the [local allocator](../cpus/cvax/calloc.py).
+`make ka42a-allocate` rebuilds the physical outputs from an existing verified ULD and MCR without VMS.
+`make ka42a-verify` recomputes and compares those outputs without changing them.
+`make ka42a-test` also runs the [Icarus testbench](../tests/cvax_store_tb.v) against the real image.
+CI uses generated test data.
+
+`make ka42a-synth` checks Cyclone V memory mapping up to the LUT mapping stage.
+Yosys 0.72 mapped this image to nine M10K blocks. Quartus fitting and timing remain unverified.
+
+This implementation follows the [DEC allocation pipeline](https://simh.trailing-edge.com/semi/ucode/cvax/alloc.com)
+for CVAX2 revision 6. It implements the directives used by that listing in Python.
+The original PL/I and Pascal programs were consulted as source. No DEC-built U41 or mask dump was available for comparison.
+The local first-fit algorithm can give different addresses to routines whose positions are flexible.
+The ROM hash in the allocator checks reproducibility of this layout. It cannot establish a match to production silicon.
+
+1. CALLOC1 rules recover 314 ALIGNLISTs, absolute positions and label relationships. Blank list entries leave slots available. Dispatch positions count only in the pattern's zero bits.
+2. Fixed groups are reserved first. The allocator places related sets in 128-word pages, largest groups first among those with equal page choice. CALL must be followed by its return instruction on the same page because the hardware increments only seven bits (design spec §7.2.3).
+3. Preserve all 12 hex digits from MICRO2 until encoding. The data path uses bits 44–17. The sequencer takes either an 11-bit physical jump or call destination, or a five-bit BCS and seven-bit page offset (§7.5). The verifier decodes the resulting MIB and checks all 848 jumps, 138 calls, 471 local transfers, 47 returns and 86 unconditional decodes.
+4. CALLOC4 interleaves eight columns per bit. Even and odd addresses use adjacent word lines. The testbench independently reverses this mapping for all 65,600 cells and compares the [synchronous ROM](../cpus/cvax/cvax_store.v) against U41 at every microaddress.
+
+The ROM samples the microaddress on a rising edge. Addresses 000–61F and 7E0–7FF select physical words.
+The gap 620–7DF returns zero per §8. Ten spare implemented words are zero-filled by local convention.
+POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE. This is a standalone CPU component.
+Microsequencer execution, CFPA and the KA42-A board remain separate work.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.
 
