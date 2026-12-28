@@ -10,7 +10,8 @@ module cvax_ibox (
     output reg [7:0] opcode,
     output reg [5:0] literal, wsn,
     output reg [3:0] rn,
-    output reg register_dest,
+    output reg register_dest, previous_reg,
+    output reg [3:0] old_rn,
     output reg [1:0] access_type, data_length,
     output reg [31:0] mid
 );
@@ -20,9 +21,18 @@ module cvax_ibox (
     wire [7:0] op = phase == IID ? window[7:0] : opcode;
     wire [7:0] spec = phase == IID ? window[15:8] : window[7:0];
     wire word_disp = op == 8'h31;
-    wire branch = word_disp || op == 8'h11 || op == 8'h13;
+    wire conditional = op == 8'h12 || op == 8'h13 || op == 8'h19 || op == 8'h1f;
+    wire branch = word_disp || op == 8'h11 || conditional;
+    wire movzwl = op == 8'h3c;
+    wire compare = op == 8'hd1;
+    wire extract = op == 8'hef;
+    wire ash = op == 8'h78;
+    wire three = op == 8'hf1 || op == 8'hc1 || op == 8'hc3 || ash;
+    wire two_alu = op == 8'hc0 || op == 8'hca;
+
     wire mfpr = op == 8'hdb;
     wire cmpzv = op == 8'hed;
+    wire field_op = cmpzv || extract;
     wire bit_branch = op == 8'he1 || op == 8'he0;
     wire byte_disp = opcode == 8'he1 || opcode == 8'he0 || opcode == 8'hf5 || opcode == 8'hf3;
     wire aobleq = op == 8'hf3;
@@ -30,14 +40,15 @@ module cvax_ibox (
     wire clear_op = op == 8'hd4 || op == 8'h94;
     wire bicw = op == 8'haa;
     wire movab = op == 8'h9e;
-    wire move = op == 8'hd0 || op == 8'hb0;
+    wire move = op == 8'h90 || op == 8'h7d || op == 8'hd0 || op == 8'hb0;
     wire mtpr = op == 8'hda;
     wire mcom = op == 8'hd2;
-    wire address_operand = cmpzv ? phase == THIRD : phase == SECOND && !mtpr;
-    wire reg_mode = (move || modify || clear_op || movab || aobleq) && spec[7:4] == 5 && spec[3:0] != 15;
-    wire deferred = (move || bit_branch) && spec[7:4] == 6 && spec[3:0] != 15;
+    wire address_operand = field_op ? phase == THIRD :
+                           three ? phase == THIRD : phase == SECOND && !mtpr && !compare;
+    wire reg_mode = spec[7:4] == 5 && spec[3:0] != 15;
+    wire deferred = (move || compare || bit_branch) && spec[7:4] == 6 && spec[3:0] != 15;
 
-    wire displacement = phase == SECOND && move && spec[7:4] == 10 && spec[3:0] != 15;
+    wire displacement = phase == SECOND && (move || compare) && spec[7:4] == 10 && spec[3:0] != 15;
     assign need_bytes = phase != EXEC;
     reg invalid;
     assign bad = invalid && (!need_bytes || ready);
@@ -47,13 +58,21 @@ module cvax_ibox (
         next_phase = IID;
         invalid = 0;
         if (load_id) begin
-            consumed = byte_disp ? 1 : data_length == 1 ? 2 : 4;
+            consumed = byte_disp || data_length == 0 ? 1 : (opcode == 8'hf1 || data_length == 1) ? 2 : 4;
         end else if (phase == EXEC) begin
             case (opcode)
                 8'hda: imab = 11'h4b0; // MTPR
-                8'hd0,8'hb0,8'h9e: imab = register_dest ? 11'h59e : 11'h59c;
+                8'h90,8'hd0,8'hb0,8'h9e,8'h3c,8'h7d: imab = register_dest ? 11'h59e : 11'h59c;
                 8'hd2: imab = 11'h428; // MCOMX
                 8'hdb: imab = 11'h4b4; // MFPR, memory
+                8'hd1: imab = register_dest ? 11'h406 : 11'h404;
+                8'hef: imab = register_dest ? 11'h50a : 11'h508;
+                8'hf1: imab = 11'h48e; // ACBL register index
+                8'h78: imab = register_dest ? 11'h45e : 11'h45c;
+                8'hc0: imab = register_dest ? 11'h40e : 11'h40c;
+                8'hca: imab = register_dest ? 11'h41a : 11'h418;
+                8'hc3: imab = register_dest ? 11'h436 : 11'h434;
+                8'hc1: imab = register_dest ? 11'h432 : 11'h430;
                 8'hed: imab = 11'h508; // FIELDX, memory
                 8'hf3: imab = 11'h48a; // AOBX.RMODE
                 8'hf5: imab = 11'h504; // SOBX
@@ -65,8 +84,23 @@ module cvax_ibox (
             endcase
         end else if (ready) begin
             if (phase == IID && branch) begin
-                imab = op == 8'h13 ? 11'h19e : 11'h192;
+                imab = conditional ? 11'h19e : 11'h192;
                 consumed = word_disp ? 3 : 2;
+            end else if (movzwl && phase == IID) begin
+                invalid = spec != 8'h9f;
+                imab = 11'h092;
+                consumed = 6;
+                next_phase = SECOND;
+            end else if ((extract && phase == THIRD && spec == 8'hef) || (phase == INDEX_BASE && spec == 8'hef)) begin
+                invalid = spec != 8'hef;
+                imab = phase == INDEX_BASE ? 11'h0d4 : 11'h094;
+                consumed = 5;
+                next_phase = phase == INDEX_BASE ? THIRD : 3;
+            end else if (three && phase == SECOND && spec[7:4] == 4) begin
+                invalid = spec[3:0] == 15;
+                imab = 11'h082;
+                next_phase = INDEX_BASE;
+                consumed = 1;
             end else if (phase == INDEX_BASE) begin
                 invalid = !deferred;
                 next_phase = SECOND;
@@ -91,18 +125,28 @@ module cvax_ibox (
                 imab = 11'h084;
                 consumed = aobleq ? 1 : 2;
             end else if (movab && phase == IID) begin
-                invalid = spec != 8'hcf;
+                invalid = spec != 8'hcf && spec != 8'hef;
                 next_phase = SECOND;
                 imab = 11'h094;
+                consumed = spec == 8'hcf ? 4 : 6;
+            end else if (move && phase == IID && spec == 8'hcf) begin
+                imab = 11'h094;
                 consumed = 4;
-            end else if (mfpr || cmpzv || bit_branch || mtpr || move || mcom || movab || aobleq || bicw) begin
-                next_phase = (phase == SECOND && !cmpzv) ? EXEC : phase + 3'd1;
-                if (phase == IID && (move || mcom || bicw) && spec == 8'h8f) begin
+                next_phase = SECOND;
+            end else if (move && phase == SECOND && spec[7:4] == 8 && spec[3:0] != 15) begin
+                imab = 11'h08c;
+                consumed = 1;
+                next_phase = EXEC;
+            end else if (mfpr || field_op || compare || movzwl || three || two_alu || bit_branch || mtpr || move || mcom || movab || aobleq || bicw) begin
+                next_phase = (phase == SECOND && !field_op && !three) ||
+                             (phase == THIRD && three) ? EXEC : phase + 3'd1;
+                if (spec == 8'h8f && ((phase == IID && (compare || move || mcom || bicw || two_alu || three)) ||
+                                         (compare && phase == SECOND))) begin
                     imab = 11'h08e;
-                    consumed = 2;
-                end else if (address_operand && (reg_mode || deferred)) begin
+                    consumed = phase == IID ? 2 : 1;
+                end else if (((address_operand || (compare && phase == SECOND)) && (reg_mode || deferred)) || ((compare || move || three || field_op || two_alu || (mtpr && phase == IID)) && reg_mode)) begin
                     imab = reg_mode ? 11'h084 : 11'h086;
-                    consumed = 1;
+                    consumed = phase == IID ? 2 : 1;
                 end else if (address_operand) begin
                     invalid = spec != 8'h9f;
                     imab = 11'h092;
@@ -125,11 +169,15 @@ module cvax_ibox (
             mid <= 0;
             literal <= 0;
             rn <= 0;
+            old_rn <= 0;
+            previous_reg <= 0;
             register_dest <= 0;
         end else if (advance && (ready || !need_bytes)) begin
             if (!load_id) phase <= next_phase;
             if (load_id)
                 mid <= byte_disp ? {{24{window[7]}},window[7:0]} :
+                       opcode == 8'hf1 ? {{16{window[15]}},window[15:0]} :
+                       data_length == 0 ? {24'b0,window[7:0]} :
                        data_length == 1 ? {16'b0,window[15:0]} : window[31:0];
             else if (phase != EXEC) begin
                 if (phase == IID) opcode <= op;
@@ -138,19 +186,26 @@ module cvax_ibox (
                                        {{24{window[15]}},window[15:8]};
                 else begin
                     literal <= spec[5:0];
+                    old_rn <= rn;
+                    previous_reg <= register_dest;
                     rn <= spec[3:0];
                     register_dest <= reg_mode;
-                    if (clear_op && spec == 8'h9f) mid <= window[47:16];
+                    if ((clear_op || movzwl) && phase == IID && spec == 8'h9f) mid <= window[47:16];
+                    if (spec == 8'hef && phase != IID) mid <= window[39:8];
                     if (displacement) mid <= {{24{window[15]}},window[15:8]};
-                    if (movab && phase == IID) mid <= {{16{window[31]}},window[31:16]};
+                    if ((movab || move) && phase == IID && spec == 8'hcf)
+                        mid <= {{16{window[31]}},window[31:16]};
+                    if (movab && phase == IID && spec == 8'hef) mid <= window[47:16];
                     if (address_operand && spec == 8'h9f) mid <= window[39:8];
                     // IPLA R=2, V=1. WSN selects W0, W2, W4, SC.
-                    access_type <= modify || (bicw && phase == SECOND) || (aobleq && phase == SECOND) ? 3 : movab && phase == IID ? 0 :
-                                   address_operand || clear_op ? 1 : 2;
-                    data_length <= op == 8'h94 || (bit_branch && address_operand) || (movab && phase == IID) ||
-                                   (cmpzv && (phase == SECOND || phase == THIRD)) ? 0 : (op == 8'hb0 || bicw) ? 1 : 2;
+                    access_type <= (op == 8'hf1 && phase == THIRD) || modify || ((bicw || two_alu) && phase == SECOND) || (aobleq && phase == SECOND) ? 3 : movab && phase == IID ? 0 :
+                                   (extract && phase == 3) || address_operand || clear_op ? 1 : 2;
+                    data_length <= op == 8'h7d ? 3 : op == 8'h94 || op == 8'h90 || (ash && phase == IID) || (bit_branch && address_operand) || (movab && phase == IID) ||
+                                   (field_op && (phase == SECOND || phase == THIRD)) ? 0 :
+                                   (op == 8'hb0 || bicw || (movzwl && phase == IID)) ? 1 : 2;
                     case (phase)
-                        IID, INDEX_BASE: wsn <= 32;
+                        IID: wsn <= 32;
+                        INDEX_BASE: wsn <= wsn;
                         SECOND: wsn <= 34;
                         THIRD:  wsn <= 36;
                         default: wsn <= 39;

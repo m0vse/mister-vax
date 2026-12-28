@@ -15,9 +15,26 @@ module cvax_powerup_tb;
     wire [63:0] lines;
     ka42a_io board(clk,reset,mem_valid,mem_write,va,mem_wdata,mem_size,
                    io_ready,io_data,halt_code,led,cursor_command,lines,dz_clear,io_reset,interrupt_mask);
-    wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size == 1;
-    assign mem_ready = io_ready || rom_read;
-    assign mem_rdata = rom_read ? {16'b0,rom[va[17:0]+1],rom[va[17:0]]} : io_data;
+    wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
+    // Byte-addressed 16 MiB main memory for unaligned firmware accesses.
+    reg [7:0] ram [0:16777215];
+    wire ram_sel = va[31:24] == 0;
+    wire [31:0] ram_data = {mem_size == 2 ? {ram[va+3],ram[va+2]} : 16'b0,
+                            mem_size >= 1 ? ram[va+1] : 8'b0,ram[va]};
+    always @(posedge clk) begin
+        if (mem_valid && ram_sel && mem_write) begin
+            ram[va] <= mem_wdata[7:0];
+            if (mem_size >= 1) ram[va+1] <= mem_wdata[15:8];
+            if (mem_size == 2) begin
+                ram[va+2] <= mem_wdata[23:16];
+                ram[va+3] <= mem_wdata[31:24];
+            end
+        end
+    end
+    assign mem_ready = io_ready || rom_read || ram_sel;
+    assign mem_rdata = ram_sel ? ram_data : rom_read ? (mem_size == 2 ?
+        {rom[va[17:0]+3],rom[va[17:0]+2],rom[va[17:0]+1],rom[va[17:0]]} :
+        {16'b0,mem_size == 1 ? rom[va[17:0]+1] : 8'b0,rom[va[17:0]]}) : io_data;
     wire [31:0] pc, psl, sp, savepc, savepsl, viba, ipr_data;
     wire [10:0] upc;
     wire [40:0] mib;
@@ -34,6 +51,27 @@ module cvax_powerup_tb;
                 (wr ? mem_wdata : mem_rdata) !== data)
                 $fatal(1,"transfer %0d: write=%b size=%d addr=%h data=%h",
                        transfers,mem_write,mem_size,va,wr ? mem_wdata : mem_rdata);
+        end
+    endtask
+    localparam FIRST_PAGE = 32'hfa3e00, PAGE_TRANSFERS = 737*45;
+    integer last_timer;
+    task check_page(input integer index);
+        integer base, test;
+        reg [63:0] pair;
+        begin
+            base = FIRST_PAGE + 512*(index/45);
+            test = (index%45)/5;
+            pair = 64'h3333333333333333;
+            if (test < 4) pair[8*test +: 32] = 32'hd617b2d8;
+            else pair[8*(test-4) +: 16] = 16'hd617;
+            case (index%5)
+                0: check_bus(1,2,base,'h33333333);
+                1: check_bus(1,2,base+4,'h33333333);
+                2: if (test < 4) check_bus(1,2,base+test,'hd617b2d8);
+                   else check_bus(1,1,base+test-4,'hd617);
+                3: check_bus(0,2,base,pair[31:0]);
+                4: check_bus(0,2,base+4,pair[63:32]);
+            endcase
         end
     endtask
     reg [23:0] iprs;
@@ -58,6 +96,7 @@ module cvax_powerup_tb;
             steps = 0;
             instructions = 0;
             transfers = 0;
+            last_timer = 0;
             loops = 0;
             line_count = 0;
             saw_reset = 0;
@@ -65,9 +104,9 @@ module cvax_powerup_tb;
             saw_clear = 0;
             saw_branch = 0;
         end else if (retired) begin
-            if (verbose) $display("%2d uPC=%03h MIB=%011h PC=%08h PSL=%08h",steps,upc,mib,pc,psl);
+            if (verbose && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5)) $display("%2d uPC=%03h MIB=%011h PC=%08h PSL=%08h",steps,upc,mib,pc,psl);
             if (request && ready && dut.iid && !dut.load_id && !dut.bad_decode) begin
-                if (verbose) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
+                if (verbose && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5)) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
                 instructions = instructions + 1;
             end
             if (zap_tb) saw_zap = 1;
@@ -94,7 +133,26 @@ module cvax_powerup_tb;
                     16: check_bus(1,2,'h20084000,0);
                     17: check_bus(1,0,'h2008000c,0);
                     18: check_bus(1,0,'h20020000,0);
-                    default: $fatal(1,"unexpected transfer %d",transfers);
+                    19,20: check_bus(transfers==20,1,'h200b003c,0);
+                    21,22: check_bus(transfers==22,1,'h200b0038,0);
+                    23,24: check_bus(transfers==24,1,'h200b00a4,0);
+                    25,26: check_bus(1,1,'h200b0048+4*(transfers-25),'h3fc);
+                    27: begin
+                        check_bus(1,2,'h2008001e,0);
+                        if (instructions != 49 || loops != 10 || writes != 9 || iprs[11:0] !== 12'h899)
+                            $fatal(1,"startup sequence");
+                    end
+                    85: check_bus(0,2,'h20020000,'hf53);
+                    86: check_bus(0,2,'h200415f7,12);
+                    87+PAGE_TRANSFERS: check_bus(1,0,'h20080014,2);
+                    88+PAGE_TRANSFERS,89+PAGE_TRANSFERS+94336: check_bus(0,2,'h200415e7,'haaaaaaaa);
+                    default: if (transfers < 85) begin
+                        check_bus(0,1,'h2008001e,mem_rdata);
+                        if (^mem_rdata === 1'bx || mem_rdata < last_timer || mem_rdata > last_timer+1)
+                            $fatal(1,"timer discontinuity");
+                        last_timer = mem_rdata;
+                    end else if (transfers < 87+PAGE_TRANSFERS) check_page(transfers-87);
+                    else check_bus(1,2,FIRST_PAGE+4*(transfers-89-PAGE_TRANSFERS),'haaaaaaaa);
                 endcase
                 transfers = transfers + 1;
             end
@@ -163,7 +221,7 @@ module cvax_powerup_tb;
                 $fatal(1,"wrong saved stack");
             if (sp !== (mode==0 ? 0 : mode[2:0]==4 ? 32'hcccc0000 : 32'hdddd0000))
                 $fatal(1,"wrong SP");
-            if (verbose) $display("POWERUP complete after %0d microwords, first fetch %h",steps,pc);
+            if (verbose && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5)) $display("POWERUP complete after %0d microwords, first fetch %h",steps,pc);
             repeat (2) begin
                 tick();
                 if (upc !== 11'h7fe || pc !== 32'h20040000) $fatal(1,"dry PFQ");
@@ -176,8 +234,8 @@ module cvax_powerup_tb;
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<300 && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
-                if (verbose && mem_valid)
+            for (n=0;n<1200000 && (mode==0 || transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
+                if (verbose && mem_valid && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5))
                     $display("bus %s %h data=%h",mem_write ? "write" : " read",va,
                              mem_write ? mem_wdata : mem_rdata);
                 if (mode==2 && mem_valid) begin
@@ -189,25 +247,20 @@ module cvax_powerup_tb;
                 end
                 tick();
             end
-            if (unsupported !== 0 || mem_valid !== 1 || mem_ready !== 0 ||
-                mem_write !== 0 || mem_size !== 1 || va !== 32'h200b003c ||
-                upc !== 11'h085 || pc !== 32'h20040158 || dut.opcode !== 8'haa)
-                $fatal(1,"unexpected stop mode=%d uPC=%h PC=%h VA=%h",mode,upc,pc,va);
-            if (instructions != 43 || transfers != 19 || loops != 10 || line_count != 4 || !saw_branch ||
+            if (unsupported !== (mode==0) || n == 1200000 || !saw_branch || line_count != 4 ||
                 !saw_reset || !saw_clear || !saw_zap || lines !== PARAMETERS ||
                 led !== 32'hffffff0f || cursor_command !== 16'hc008 ||
                 halt_code !== 32'h041f0300 || interrupt_mask !== 0 || p1lr !== 0 ||
-                writes != 9 || iprs[11:0] !== 12'h899 || dut.rf[1] !== 4)
-                $fatal(1,"incomplete startup mode=%d",mode);
-            if (verbose)
-                $display("WAIT after %0d microwords: BICW2 at 2004014F, PC=%h uPC=%h VA=%h",steps,pc,upc,va);
-            repeat (3) begin
-                tick();
-                if (upc !== 11'h085 || pc !== 32'h20040158 || retired !== 0 ||
-                    va !== 32'h200b003c || mem_valid !== 1) $fatal(1,"lost pending bus request");
-            end
+                board.watch_chip.ram[18] !== 255 || board.watch_chip.ram[19] !== 255)
+                $fatal(1,"startup mode=%d PC=%h uPC=%h transfers=%d",mode,pc,upc,transfers);
+            if (mode==0) begin
+                if (pc !== 32'h20040408 || upc !== 11'h7fe || instructions != 230194 || last_timer != 51 || transfers != 90+PAGE_TRANSFERS+94336 ||
+                    dut.rf[7] !== 'h5c200 || dut.rf[10] !== FIRST_PAGE)
+                    $fatal(1,"memory check PC=%h transfers=%d",pc,transfers);
+                $display("PASS 737 pages and 94336 longword fills, %0d microwords, %0d instructions issued, PC=%h",steps,instructions,pc);
+            end else if (transfers != 28) $fatal(1,"short startup");
         end
-        $display("PASS 16 startup paths, MFPR SAVPSL, CMPZV, LEDs, DZ lines, cursor and I/O reset");
+        $display("PASS 16 startup paths, MFPR SAVPSL, CMPZV, LEDs, DZ lines, cursor, I/O reset and NVRAM");
 
         // Test negative displacements only after all original-firmware runs.
         reset=1;

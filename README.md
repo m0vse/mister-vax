@@ -18,7 +18,7 @@ make cvax-seq-test    # CVAX sequencer, instruction dispatch and KA42-A lint
 
 ## VAXstation 3100 Model 30
 
-The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup and the monochrome cursor command.
+The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup the monochrome cursor command, NVRAM and the board timer. The firmware tests alignment on 737 pages and fills the top 368.5 KiB of simulated RAM before stopping at `CMPL (R2),(R2)` at `20040408`.
 
 Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS development disk, SIMH executable, microcode inputs and KA42-A ROM. Then run the integration test locally.
 

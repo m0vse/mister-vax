@@ -420,6 +420,8 @@ cvax-seq-test:
 	vvp build/cvax/useq_tb
 	iverilog -g2012 -s cvax_ibox_tb -o build/cvax/ibox_tb cpus/cvax/cvax_ibox.v tests/cvax_ibox_tb.v
 	vvp build/cvax/ibox_tb
+	iverilog -g2012 -s ka42_watch_tb -o build/cvax/watch_tb devices/watch/ka42_watch.v tests/ka42_watch_tb.v
+	vvp build/cvax/watch_tb
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
 

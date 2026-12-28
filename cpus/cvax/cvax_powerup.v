@@ -9,7 +9,7 @@ module cvax_powerup #(
     input wire mem_ready,
     input wire [31:0] mem_rdata,
     output wire mem_valid, mem_write,
-    output reg [31:0] va,
+    output wire [31:0] va,
     output wire [31:0] mem_wdata,
     output wire [1:0] mem_size,
     input wire ready,
@@ -44,22 +44,27 @@ module cvax_powerup #(
     wire [10:0] imab;
     wire [7:0] opcode;
     wire [3:0] rn;
-    wire register_dest;
+    wire register_dest, previous_reg;
+    wire [3:0] old_rn;
+    reg [3:0] override_rn;
+    reg rn_active, restore_pending;
     wire [5:0] spec_literal, wsn;
     wire [1:0] access_type, dl;
     wire [2:0] consumed;
     wire need_bytes, bad_decode, iid;
     wire load_id = mib[12] && bcs == 5'h1e;
     wire take_branch = mib[23:19] == 5'h18 &&
-                       ((opcode == 8'h13 && psl[2]) || (opcode == 8'he1 && alu_nzv[1]) ||
+                       ((opcode == 8'h12 && !psl[2]) || (opcode == 8'h1f && psl[0]) || (opcode == 8'h19 && psl[3]) || (opcode == 8'h13 && psl[2]) || (opcode == 8'he1 && alu_nzv[1]) ||
                         (opcode == 8'he0 && !alu_nzv[1]));
     wire decode = dispatch || load_id;
     cvax_ibox ibox(
         .clk(clk), .reset(reset), .advance(retired && decode && !bad_decode),
         .ready(ready), .load_id(load_id), .window(instruction), .need_bytes(need_bytes), .iid(iid),
         .bad(bad_decode), .imab(imab), .consumed(consumed), .opcode(opcode), .rn(rn), .register_dest(register_dest),
+        .previous_reg(previous_reg), .old_rn(old_rn),
         .literal(spec_literal), .wsn(wsn), .access_type(access_type), .data_length(dl), .mid(mid)
     );
+    reg [5:0] prior_sc;
     reg [2:0] utest;
     reg bad_case;
     always @* begin
@@ -67,11 +72,12 @@ module cvax_powerup #(
         bad_case = 0;
         case (bcs)
             5'h10: utest = alu_nzv;
-            5'h12: utest = rf[SC][2:0];
-            5'h13: utest = rf[SC][5:3];
+            5'h12: utest = prior_sc[2:0];
+            5'h13: utest = prior_sc[5:3];
             5'h15: utest = psl[26:24];
             5'h16: utest = 0; // LOOP.BR.LONG follows STATE3-0 clear
-            5'h1c: utest = {2'b0,register_dest};
+            5'h1b: utest = {1'b0,dl};
+            5'h1c: utest = {1'b0,previous_reg,register_dest};
             5'h1d: utest = opcode[2:0];
             5'h1e: utest = {access_type[1],1'b0,!ready};
             default: bad_case = mib[12] && bcs[4];
@@ -94,21 +100,23 @@ module cvax_powerup #(
     wire [3:0] b = mib[31:28];
     wire [4:0] misc = mib[23:19];
     wire [1:0] dst = mib[27:26];
-    wire [5:0] a_reg = a == 6'h2a || a == 6'h3a ? {2'b0,rn} : a;
+    wire [5:0] a_reg = a == 6'h2a || a == 6'h3a ? {2'b0,rn_active ? override_rn : rn} : a == 6'h28 ? wsn : a;
     wire [31:0] aval = a == 6'h2e ? 32'd1 : rf[a_reg];
-    wire [31:0] bval = b == 10 ? mid : b == 8 ? rf[wsn] : rf[{2'b10,b}];
+    wire [31:0] bval = b == 11 ? 32'd1 << dl : b == 12 ? va : b == 10 ? mid : b == 8 ? rf[wsn] : rf[{2'b10,b}];
     wire [31:0] literal = {24'b0, mib[34:27]} << {mib[39:38], 3'b000};
     // FIELD.1 rotates using the SC value before the previous write.
-    reg [4:0] shift_count;
-    wire [4:0] shift = misc == 5'h1b ? {3'b0,dl} : fn == 0 ? shift_count : fn;
+
+    wire [4:0] shift = misc == 5'h1b ? {3'b0,dl} : fn == 0 ? prior_sc[4:0] : fn;
     wire [31:0] upper = !mib[32] && dst == 1 ? 0 :
                         a == 6'h2f ? {32{bval[31]}} : aval;
     wire [31:0] lower = mib[32] && dst == 3 ? 0 : bval;
     wire [5:0] amount = mib[32] ? 6'd32 - {1'b0,shift} : {1'b0,shift};
     wire [63:0] pair = {upper,lower};
-    wire memory = format == 1 && fn == 0;
+    wire memory = format == 1 && (fn == 0 || fn == 4);
+    reg [31:0] va_base;
+    assign va = memory && fn == 4 ? va_base + 4 : va_base;
     assign mem_write = b[3];
-    assign mem_size = mib[32] ? dl : 2;
+    assign mem_size = mib[32] && dl != 3 ? dl : 2;
     assign mem_wdata = aval;
     assign mem_valid = memory && !reset && !hold && !unsupported && !wait_spec;
     assign ipr = {fn[0], b[2:0]};
@@ -118,7 +126,7 @@ module cvax_powerup #(
     reg write_reg, bad_data, bad_misc, write_ipr;
     always @* begin
         result = 0;
-        dest = a == 6'h38 ? wsn : a_reg;
+        dest = a == 6'h38 ? wsn : a == 6'h39 ? wsn + 1'b1 : a_reg;
         write_reg = 0;
         write_ipr = 0;
         bad_data = 0;
@@ -129,18 +137,19 @@ module cvax_powerup #(
                 if (memory) begin
                     write_reg = !mem_write;
                     result = mem_write ? aval : mem_rdata;
-                    if (mapen || (b != 2 && b != 6 && b != 12)) bad_data = 1;
+                    if (mapen || (b != 2 && b != 6 && b != 12 && !(fn == 4 && b == 8))) bad_data = 1;
                 end else if (fn == 29 && b == 10) begin
                     result = aval; // MXPR P1LR
                 end else if (fn != 30 && fn != 31) bad_data = 1;
                 else if (b[3]) begin
                     case (ipr)
+                        4'h4: write_ipr = 0; // delayed RN restore
                         4'h1, 4'h6, 4'h8, 4'h9, 4'hd: write_ipr = 1;
                         default: bad_data = 1;
                     endcase
                     if (dst != 0) bad_data = 1;
                 end else if (ipr == 4 && dst == 1) begin
-                    result = {26'b0,spec_literal};
+                    result = register_dest ? {24'b0,4'h5,rn} : {26'b0,spec_literal};
                     write_reg = 1;
                 end else if (ipr == 8 && dst == 1) begin
                     result = iccs;
@@ -163,6 +172,8 @@ module cvax_powerup #(
                     4: result = bval;
                     6: result = aval & ~bval;
                     8: result = ~bval;
+                    9: result = aval ^ bval;
+                    17: result = aval + bval + 1;
                     12: result = aval & bval;
                     20: result = aval - bval;
                     24: result = bval - aval;
@@ -174,6 +185,7 @@ module cvax_powerup #(
             4,5,6,7: begin
                 write_reg = mib[26];
                 case (mib[37:35])
+                    0: result = aval - literal;
                     1: result = literal - aval;
                     2: result = aval + literal;
                     3: result = aval & literal;
@@ -187,7 +199,7 @@ module cvax_powerup #(
             default: bad_data = 1;
         endcase
         case (misc)
-            0,1,3,4,5,6,7,10,11,12,5'he,5'h10,5'h15,5'h16,5'h18,5'h19,5'h1b,5'h1d,5'h1e,5'h1f: bad_misc = 0;
+            0,1,3,4,5,6,7,10,11,12,13,5'he,5'h10,5'h15,5'h16,5'h17,5'h18,5'h19,5'h1a,5'h1b,5'h1c,5'h1d,5'h1e,5'h1f: bad_misc = 0;
             default: bad_misc = 1;
         endcase
     end
@@ -210,15 +222,17 @@ module cvax_powerup #(
                     format == 3 && fn == 3 && aval == 32'h80000000;
     wire word_cc = mib[32] && !mib[40] && dl == 1;
     wire [2:0] nzv = {word_cc ? result[15] : result[31],
-                      word_cc ? result[15:0] == 0 : result == 0, overflow};
+                      word_cc ? result[15:0] == 0 : result == 0 && (misc != 5'h1a || psl[2]), overflow};
     wire [3:0] flags = map_jizj ? {result[31] ^ overflow, result == 0, 1'b0, bval < aval}
                                 : {nzv,psl[0]};
 
     wire loop_taken = (opcode == 8'hf5 && !psl[2] && psl[3] == psl[1]) ||
-                      (opcode == 8'hf3 && (alu_nzv[1] || alu_nzv[2] != alu_nzv[0]));
+                      ((opcode == 8'hf3 || opcode == 8'hf1) && (alu_nzv[1] || alu_nzv[2] != alu_nzv[0]));
 
     always @(posedge clk) begin
         if (reset) begin
+            rn_active <= 0;
+            restore_pending <= 0;
             rf[PC] <= 0;
             rf[PSL] <= 0;
             rf[SP] <= 0;
@@ -227,13 +241,22 @@ module cvax_powerup #(
             prefetch <= 0;
             viba <= 0;
         end else if (retired) begin
-            shift_count <= rf[SC][4:0];
+            // FIELD.RMODE temporarily reads the previous specifier's GPR
+            // pair. MXPS0[RN] takes effect after the second register read.
+            restore_pending <= format == 1 && fn == 30 && b == 12;
+            if (restore_pending || decode) rn_active <= 0;
+            if (misc == 5'h17) begin
+                rn_active <= 1;
+                override_rn <= old_rn;
+            end else if (misc == 10 && rn_active)
+                override_rn <= override_rn + 1'b1;
+            prior_sc <= rf[SC][5:0];
             if (write_reg) begin
                 if (dest < 16 && format == 3 && mib[32] && dl == 1)
                     rf[dest][15:0] <= result[15:0];
                 else rf[dest] <= result;
             end
-            if (misc == 1) va <= result;
+            if (misc == 1) va_base <= result;
             if (misc == 3) rf[SC] <= result;
             if (mib[24]) alu_nzv <= nzv;
             if (mib[25]) rf[PSL][3:0] <= flags;

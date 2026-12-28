@@ -69,7 +69,7 @@ For the integration test, build the physical control store as above and place
 
 ```sh
 python3 -B tools/check_ka42a.py --fetch
-make ka42a-powerup
+make vaxstation-3100-m30-powerup
 ```
 
 The target verifies the control store and original ROM, runs the RTL tests and records
@@ -97,21 +97,35 @@ of the old MAPEN and PSL mode bits to check the saved console state.
 | Serial initialization | Clear DZ, execute ten SOBGTR iterations, test CLR, enable scanning and copy 1C18, 1CD9, 171A, 1C1B from ROM 2004255A–20042561 to the line parameter register |
 | Monochrome cursor | MOVW writes C008 to the command latch at 200F0000 |
 | I/O initialization | Issue ICCS and two CADR writes, clear 20084000 and the interrupt mask, then assert I/O reset |
-| BICW2 at 2004014F | Wait at SPEC.MEM.READ (085) for a word from 200B003C. PC is already 20040158 after operand decoding |
+| BICW2 at 2004014F | Read and modify NVRAM at 200B003C, 200B0038 and 200B00A4. Store FF in slots 18 and 19 (decimal) |
+| Timer and configuration | Clear 2008001E and poll through 51 µs. Read 0F53 from 20020000 for the diskless 16 MiB monochrome configuration |
+| Alignment tests | Check nine word and longword placements across the first eight bytes of each of 737 pages starting at 00FA3E00 |
+| Memory fill at 200403F5 | Write AAAAAAAA to 94,336 consecutive longwords through 00FFFFFC |
+| CMPL (R2),(R2) at 20040408 | Stop at 7FE. The decoder lacks register deferred addressing for the first compare operand |
 
-The cold trace retires 284 microwords including the deliberate fetch delay. It completes
-42 VAX instructions and enters the 43rd. The test checks all 19 completed data transfers
-and verifies that the pending read stays stable for three more clocks. It checks the
-first HLTCOD write against the saved state for each reset case before firmware overwrites it.
+The cold run retires 1,015,137 microwords and issues 230,194 VAX instructions.
+The test checks each bus transfer, including both reads after every alignment test.
+All 16 reset cases run through the NVRAM writes and timer clear. The test checks the
+first HLTCOD write against the saved state for each case before firmware overwrites it.
 
 The [board decoder](../models/ka42a/ka42a_io.v) follows the SIMH
 [KA420 memory map](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax420_sysdev.c),
 including its no-op longword at 20084000. The serial and cursor devices model register
 access only. I/O reset is observed as a strobe with no peripheral reset sequencing.
-The testbench provides ROM data reads. Watch-chip and NVRAM contents are unmodeled,
-so the pending read receives no acknowledgment. CPU support covers the operand forms
-and data operations exercised here. Full prefetch, translation, caches, interrupts,
-timer, CFPA, serial traffic and pixel output remain open. The SIMH results below are separate.
+The testbench provides ROM and byte-addressable main memory. The board timer
+counts one microsecond every ten clocks by default and loads immediately on write.
+The parity control latch stores its value without implementing parity checking.
+
+The [watch chip](../devices/watch/ka42_watch.v) maps 256 byte slots to bits 9–2
+of longwords at 200B0000–200B03FF. Slots 0–13 hold the clock and control registers.
+The other 242 bytes start at zero or load from an optional `NVR_IMAGE` hex file.
+They survive CPU reset within a simulation. Changes are lost when simulation ends.
+The clock starts at 1 January 1982 and supports BCD, binary, 12/24-hour modes and
+calendar rollover. Host time sync, periodic and alarm interrupts remain open.
+
+CPU coverage is limited to the operand forms and operations exercised here.
+Full prefetch, translation, caches, interrupts, CFPA, serial traffic and pixel output
+remain open. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.
 
