@@ -1150,6 +1150,24 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                 $fatal(1,"CM branch op %h NZVC %h PC %h uPC %h",op,flags,pc,address);
         end
     endtask
+    task automatic cm_jsr;
+        for(integer r=0;r<6;r++) begin
+            reset=1; tick(); reset=0;
+            ram[0]='h44440000; ram[1]='h0010081f | (r<<6);
+            ram[48]='haaaa5555;
+            cpu.scratch[24+r]='h1234+r;
+            cpu.scratch[30]=196;
+            enter('h81e); tick(); enter('h817);
+            for(integer k=0;k<30 && address!=='h722;k++) tick();
+            if(address!=='h722) $fatal(1,"CM JSR missing IRD1");
+            cpu.compatibility_mode=1; cpu.nzvc=2;
+            for(integer k=0;k<60 && address!=='h1496;k++) tick();
+            if(address!=='h1496 || pc!==16 || cpu.scratch[24+r]!==8 ||
+               cpu.scratch[30]!==194 || ram[48]!==('h12345555+(r<<16)) || cpu.nzvc!==2)
+                $fatal(1,"JSR R%d PC %h link %h SP %h stack %h uPC %h",r,pc,
+                    cpu.scratch[24+r],cpu.scratch[30],ram[48],address);
+        end
+    endtask
     task trace_tests;
         begin
             decimal_dispatch();
@@ -1192,6 +1210,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             for(integer a=0;a<3;a++) arithmetic_flags(0,a);
             convert_autoincrement();
             cm_signed_branches();
+            cm_jsr();
             compatibility_op('h8a2a,'he); // CLRB @-(R2)
             compatibility_op('h0b05,'he); // NEG R5
             compatibility_op('h0b45,'he); // ADC R5
