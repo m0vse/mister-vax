@@ -498,6 +498,20 @@ module dcs_path_tb;
         rdm_vector=1; tick(); rdm_vector=0; tick();
         if(cpu.mdr!==32'h0002a55a || cpu.vector_written!==1)
             $fatal(1,"CMI write vector");
+        // IANDE.MIC MICRO VECTOR? after rollback, independent of IRD.
+        force cpu.ipl=0;
+        force cpu.power_pending=0;
+        force cpu.timer_irq=0;
+        force cpu.console_irq=1;
+        force cpu.br5_vector=0;
+        diagnostic_word=80'hc90003647b0004708038; #1;
+        if(cpu.int_check!==0 || cpu.cpu_next!==14'h39) $fatal(1,"serial microvector %h",cpu.cpu_next);
+        force cpu.br5_vector=10'h1fc; #1;
+        if(cpu.cpu_next!==14'h3a) $fatal(1,"BR5 priority");
+        force cpu.timer_irq=1; #1;
+        if(cpu.cpu_next!==14'h3b) $fatal(1,"timer priority");
+        force cpu.ipl=5'h18; #1;
+        if(cpu.cpu_next!==14'h38) $fatal(1,"masked interrupt");
         $display("PASS DCS return inhibit and independent DC611 address latches");
         $finish;
     end

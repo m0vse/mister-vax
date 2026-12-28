@@ -1036,6 +1036,11 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     wire we_request=we_pending && ipl<5'h1d;
     wire crd_request = crd_pending && ipl<5'h1a;
     wire power_request = power_pending && ipl<5'h1e;
+    // KA750 TD table 2-61. IANDE.MIC p.957 uses MICRO VECTOR?
+    // after rollback, outside the normal IRD service window.
+    wire [2:0] irq_code = power_request ? 3'd7 : we_request ? 3'd6 :
+        crd_request ? 3'd4 : timer_irq && ipl < 5'h18 ? 3'd3 :
+        |br5_vector && ipl < 5'h15 ? 3'd2 : console_irq && ipl < 5'h14 ? 3'd1 : 3'd0;
     wire power_vector = int_check && power_request;
     wire irq_pending=!interrupt_inhibit && (power_request || we_request || crd_request || (timer_irq && ipl<5'h18) || (|br5_vector && ipl<5'h15) ||
                      (console_irq && ipl<5'h14) || software_level>ipl);
@@ -1067,7 +1072,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
     // ECKAC3 1967–1974, 2038–2067, 2917–2923. ACV drives the same
     // status onto MIC04 as the low bits of the microbranch.
     wire [3:0] visible_vector = !trap && (pte_branch || probe) ? branch_mask[3:0] : int_vector ?
-        {1'b1, power_vector ? 3'd7 : we_vector ? 3'd6 : crd_vector ? 3'd4 : interval_vector ? 3'd3 : ubi_vector ? 3'd2 : console_vector ? 3'd1 : 3'd0} : vector_bits;
+        {1'b1, irq_code} : vector_bits;
     assign probe_vector={visible_vector[0],visible_vector[1],visible_vector[2],visible_vector[3]};
     assign probe_halt=console_halt;
 `endif
@@ -1679,6 +1684,7 @@ module ka750_engine #(parameter IMAGE = `KA750_IMAGE, parameter integer BIT_CLOC
                          select_ipr ? {12'b0,current_mode} :
                          // IANDE.MIC p.967. DC630 validates the proposed PSL.
                          but_code==6'h1e && word[30:25]==6'h37 ? {12'b0,rei_check} :
+                         but_code==6'h1e && word[30:25]==6'h02 && bus_op==7 ? {11'b0,irq_code} :
                          mode_vector ? {11'b0,interrupt_stack,current_mode} :
                          but_code == 6'h0f ? {13'b0,fpd} :
                          but_code == 6'h20 ? {13'b0,previous_dest_inh_l} :

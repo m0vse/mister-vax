@@ -7,6 +7,32 @@ from tools.cmt098 import check_accs, check_queue_recovery, check_console, check_
 
 
 class ListingTest(unittest.TestCase):
+    def test_bit_write_control(self):
+        for addr in range(0x72a, 0x730):
+            op = "0559" if addr < 0x72e else "055B"
+            prefix = ("0481,200A" if addr < 0x72c else "0081,200B")
+            if addr >= 0x72e:
+                prefix = "0C81,200A" if addr == 0x72e else "0881,200B"
+            alu = "4120" if addr in (0x72a, 0x72b, 0x72e) else "8120"
+            row = f"463 U {addr:04X},{prefix},{alu},{op},003F,9"
+            wrong = row.replace(",055", ",005")
+            parse(wrong)
+            with self.subTest(addr=addr), contextlib.redirect_stdout(io.StringIO()):
+                recover([row], False, board=True)
+                with self.assertRaisesRegex(ValueError, "WDR_WB.UR"):
+                    recover([wrong], False, board=True)
+
+    def test_interrupt_rollback_address_alias(self):
+        for row, reason in [
+            ("944 U 177F,0880,05BE,4039,8467,00F8,0", "ACV"),
+            ("944 U 0F80,0880,C592,46F0,0047,00F5,D", "rollback"),
+        ]:
+            parse(row)
+            with self.assertRaisesRegex(ValueError, reason):
+                recover([row], False, board=True)
+            with contextlib.redirect_stdout(io.StringIO()):
+                recover([row.replace("F8", "FB")], False, board=True)
+
     def test_word_and_page(self):
         self.assertEqual(parse("123 U 17FF, 0800,0000,0000,0000,0000,0"),
                          (123, 6143, 1 << 79))

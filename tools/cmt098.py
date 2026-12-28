@@ -272,6 +272,16 @@ def recover(lines, survey, board=False, fill=None):
         try:
             page, address, word = parse(line)
             if board:
+                # CMT098 p.463 and DEFIN.MIC WCTRL<30:25>. A lost 5 in
+                # 0559/055B changes WDR_WB.UR to 02 without changing parity.
+                if 0x72a <= address <= 0x72f and (word >> 25) & 63 != 0x2a:
+                    raise ValueError(f"{address:04X} bit write requires WDR_WB.UR")
+                # IANDE.MIC pp.944,957. OCR can substitute 8 for B
+                # without changing parity, aliasing ACV and interrupt entry.
+                if address == 0x177f and word & 0x3fff != 0x0fb0:
+                    raise ValueError("177F must branch to ACV at 0FB0")
+                if address == 0x0f80 and (word & 0x7fff != 0x4f5a or (word >> 42) & 63 != 0x2e):
+                    raise ValueError("0F80 requires rollback PUSH and RBSP check")
                 check_decimal(address, word)
         except ValueError as exc:
             if survey:
