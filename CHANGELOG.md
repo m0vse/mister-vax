@@ -8,6 +8,8 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ### KA750 instruction exercisers
 
+- Tape 7 [DIVP 153](docs/boot-evidence/4f9cf90/EVKAB-153-simulation.txt) and [EDITPC 161](docs/boot-evidence/ec58422/EVKAB-161-simulation.txt) each completed with zero errors in separate supervisor simulations. Fixed dividend length calculation, fill byte writes, zero padding and floating sign selection.
+
 - [EVKAD](docs/boot-evidence/1cc1728/EVKAD-simulation.txt) passed all four tests in RTL simulation. Signed branches and JSR link selection eliminated the final 52 errors.
 - [EVKAE](docs/boot-evidence/79a9de5/EVKAE-simulation.txt) completed all 11 tests without errors under the tape supervisor in RTL simulation.
 - Corrected signed compatibility-mode multiply and divide dispatch and the CVTLP length check. The EVKAB replay starting at 154 reached 161 before reporting an error.
