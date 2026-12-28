@@ -1,62 +1,46 @@
-# ECKAB 068 with the L0008 patch control store
+# ECKAB 068 and the L0008-YA patch control store
 
-The original BE-S029O-DE cartridge still gives error 014B in subtest 01.
-It is important to test with PCS installed. The missing-device path at
-150$ checks NXM and bypasses the RAM sweep.
+The original BE-S029O-DE cartridge passes test 68 in KA750 RTL simulation
+with PCS installed. The former error 014B was caused by our CMI read
+decoder. No cartridge change is required.
 
-## Reproduction
+## Reproduce
 
-Use SHA-256 `fc278e5e362d0d0e1c4ba754627420ed43ac8b1f7ec80ee8d8c6f908ae203518`.
-From the halted independent KA750 enter Ctrl-D, then `TE/C`, then
-`DI TE:68 68`. The monitor reports ECKAA V08.05 and ECKAB V09.01.
-The same fault follows 01–67 in plain DI. Hexadecimal offsets below
-are zero-based in this particular image.
+Use BE-S029O-DE.TAP with SHA-256
+`fc278e5e362d0d0e1c4ba754627420ed43ac8b1f7ec80ee8d8c6f908ae203518`.
+From the halted KA750 press Ctrl-D, then enter `TE/C` and `DI TE:68 68`.
+ECKAA V08.05 and ECKAB V09.01 should print `68,` and return to `MIC>`.
+Use plain `DI` for an uninterrupted pass.
 
-## Evidence
+## DEC address decode
 
-* DEC ECKAB3.MAR listing, fiche 3 frames N7 through C8, lines
-  1140–1144 and 1209–1284. Routine 60$ contains 18 eleven-byte
-  entries starting at 1134A. Numbering repeats 0A. The two records
-  carrying DCS.ADDR_0 are actually at indices 0C and 11.
-* LOADDCS at 1125C specifies 11 hex entries. The original monitor
-  advances the F801 pointer through 10 to 11. FETCH at 11261 selects
-  0C, which returns the pointer to zero before the VA setup. READ.PHY
-  then sees F0C000, the write-enable register following the last data
-  longword. CSTRP records 0028. This also happens with a complete
-  physical base PROM.
-* Changing only the count and starting pointer in a private copy
-  produces 015D. The first read returns 000AAAAA and the XOR against
-  RTEMP0 is zero. Order 07 uses BUT 28 with NEXT 1800. DEC KA750
-  Technical Description, PDF page 80, specifies that a zero result
-  asserts address bit 0. 1801 is the programmed clock-stop address.
-  Thus a *matching* word stops the check at F08000.
-* The end comparison uses RTEMP3 (F0BFFC) before incrementing VA.
-  Order 02 saves the current VA in WH. The monitor expects F0C000
-  at line 1160. Simply expecting F0BFFC instead would also accept a
-  data mismatch at the last location.
+MP01390, PCS 750, May 1983, parts list sheet A3 (PDF page 8), item 39,
+specifies W1 and W3 for the YA variant. W2 and W4 belong to YB.
+On PCS05 (page 13), W1 connects E186 to E195. With patch flag selection
+inactive, A15 qualifies the upper half of the F0 page. A14 is absent
+from that select path. E196, E182 and E187 decode the mode write at
+F0C000 separately. PCS06 latches the address. PCS07 selects the row
+using A13 through A4, and PCS05 selects the slice with A3 and A2.
 
-## Experiments
+Consequently an aligned longword read of F0C000 in data mode reads
+the same slice as F08000. The previous implementation rejected that
+read as nonexistent memory, which left 0028 in CSTRP. The correction
+covers the entire read window. Programming writes are unchanged.
 
-These are separate diagnostic images for analysis. Neither the production
-cartridge nor the RTL has been changed to recognize this routine. A pass
-with an edited diagnostic does not prove a pass with the original.
+## What the diagnostic checks
 
-With the full routine loaded, FETCH 0D, BUT 29 (WX.NE.0) at order 07,
-and the expected address reduced to F0BFFC, a simulation checked six
-patterns at 4,096 addresses each. All 24,576 XORs were zero. Because
-of the final-address ambiguity this is only a trace observation.
+DEC ECKAB3.MAR, fiche 3, lines 1140–1160 and 1209–1284, describes
+the write and compare routines. The trace of the original image shows
+FETCH at 0C returning the DCS pointer to zero with VA already at
+F0C000. WH retains that address. The corrected decoder supplies the
+first slice and the XOR is zero, so BUT 28 selects 1801 (KA750
+Technical Description, PDF page 80). The monitor accepts WH at F0C000.
 
-A second engineering copy retains the original expected address and
-all six patterns. It loads 12 hex orders starting at index 00 and
-starts execution at 0D. Order 07 branches on mismatch. Orders 08
-and 09 advance VA and save it in WH after that check. Order 0A tests
-against RTEMP7 (F0C000), and 0B is a no-op. The existing 0C loop
-and 11 setup return remain in place. The copy's SHA-256 is
-`4aebb006964a4bbb6cd1a3ddd40572f67bfb1e91a1af76d1c8bd247eddf74fec`.
-
-On the independent KA750 with complete base PROM, the monitor returned
-to MIC after all 24,576 data comparisons succeeded. With bit 0 inverted
-only on the last PCS data read at F0BFFC in an isolated simulation,
-the same monitor reported 015D, WH F0BFFC instead of F0C000, and
-000AAAAB instead of 000AAAAA. The fault injection is absent from the
-project RTL. This variant is experimental, not a DEC release.
+In the isolated test we observed six compare orders, one for each
+of 000AAAAA, 00055555, 00033333, 000F0F0F, 0000F0F0 and 000FFFFF.
+This does not establish exhaustive readback by the original monitor.
+The independent regression in `tests/pcs_tb.sv` programs all 4,096
+longwords and checks both windows against address-dependent data.
+It fails at F0C000 on the former decoder. It also checks the F10000
+boundary. Earlier modified-cartridge experiments are excluded from
+acceptance testing.

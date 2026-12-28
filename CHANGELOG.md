@@ -4,6 +4,19 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 [Browse all 613 commits in the history snapshot](docs/COMMIT_HISTORY.md) through [`95465a0`](https://github.com/m0vse/mister-vax/commit/95465a070c3a1b02b6de25ef21c4341f2ad747c5). The index separates main, the TU58 tag and local branch history.
 
+## 28 December 2026
+
+The independent KA750 at `def668f` completed both original cartridges on the DE10-Nano. Each run began at Halt with Ctrl-D, `TE/C` and plain `DI`, then reached `END OF PASS 01` and returned to `MIC>`. Settings were Max, Local, boot C, 2 MiB, PCS installed and FP750 enabled.
+
+| Original cartridge | Tests in order | Serial evidence |
+| --- | --- | --- |
+| BE-S029O-DE | 01–E8 (232) | [DPM V09.01](docs/diagnostics/def668f-tape1.txt) including DE–E8 with the accelerator |
+| BE-S030M-DE | 01–92 (146) | [MIC V07.03](docs/diagnostics/def668f-tape2.txt) with both arrays complete and optional WCS absent |
+
+- Corrected [L0008-YA W1 read selection](docs/ECKAB-068.md) and verified the original test 68. Forced reads of the base control store now return microcode revision 5F in B4.
+- Quartus seed 3 used 27,611 ALMs and 1,573,985 RAM bits. Worst reported slack was +0.209 ns with zero unconstrained clocks. RBF SHA-256 `e0df7fdfc87467664ac1e85873b4069ed192698591b3d20b213a45c89cbc076f`.
+- The serial captures omit carriage returns and ACK control bytes. Check either with `python3 tools/check_di.py 1 docs/diagnostics/def668f-tape1.txt`, changing both occurrences of 1 to 2 for tape 2.
+
 ## 27 December 2026
 
 - The independent KA750 ran ECKAB DE–E8 with the FP750 enabled through the original monitor in RTL simulation. Updated EMODF product splitting, condition code reads and FPA service handling. This was a selected range.

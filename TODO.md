@@ -6,17 +6,11 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 - [ ] **Investigate DEUNA under sustained FTP traffic.** During an active-mode ASCII upload from RetroNAS to UCX 3.3, the client timed out waiting for the final FTP reply for `BROWSE.C` (36,816 bytes). The VAX still answered ping. The transfer succeeded after changing pacing, timeout and retry behaviour together. Reproduce with the original 30-second timeout, then vary pacing and timeout independently. Compare the FTP replies and TCP retransmissions with DEUNA ring progress, interrupt delivery, LAN helper drops and UCX logs. Verify file contents after each run and add a regression if the fault is isolated to RTL.
 - [ ] **Translation-buffer retries.** Check for repeated MOVAL and MOVL stalls under varying memory timing after `01c91c4`.
-- [ ] **DPM group survey.** Recheck the [MiSTer baseline](CHANGELOG.md#mister-diagnostic-baseline) on the next combined build. Investigate why the monitor reported microcode revision 00.
 
-- [ ] **Resolve ECKAB 068 with PCS installed.** Locate an independent DEC revision or physical-machine trace. The original cartridge still fails 014B. See the [order-by-order investigation and fault injection](docs/ECKAB-068.md). Keep experimental media separate and the PCS enabled.
-- [ ] **Diagnostic tapes 1 and 2.** Run both full DI sequences on the current KA750. Expand VBUS probe coverage and verify trap and parity handling beyond the initial DPM tests. Record skips and the memory and FP750 settings. Keep archived-core results separate.
 - [ ] **FP750.** Complete the fraction register controls and verify accelerator detection and arithmetic with the original diagnostics, both installed and absent.
 
 ## Diagnostic coverage on the current KA750
 
-Only a fresh run on the current KA750 verifies both cartridges. Keep reference CPU results separate.
-
-- [ ] Verify both cartridges with `make rdm-test RDM_BOARD=/path/to/prepared-board ECKAA_TAPE=/path/to/cartridge.TAP FULL_DI=1`, once per tape. The monitor must emit every marker through E8 or 92, report END OF PASS 01 and return to MIC>. Repeat on the MiSTer with the FP750 enabled. Record any optional hardware exclusions.
 - [ ] **Bus and trap paths.** Audit MP01024 MIC04 E44/E84, UBI15 E16 and DPM21 against the 40 VBUS bits. Check the RDCTRL halt enables, CSTRP retention and explicit strobe priority against ECKAA pp.41 and 197. Recheck DPM 66, 68, C2–CD and MIC 1F, 22 and 7A together.
 - [ ] **Address and cache paths.** Verify tape 2 parity injection on reads and writes, including the missing machine check at 4D. Recheck tag validity and the longer march tests in sequence.
 - [ ] **Dispatch and status.** Check DC629 flags, DC610 branches and DC621 dispatch together. Recheck interrupt priority and arithmetic trap delivery in the same session.

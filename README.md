@@ -2,7 +2,7 @@
 
 This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logic on the MiSTer DE10-Nano. The KA750 processor executes microinstructions reconstructed from DEC listings. You can operate the machine from its front panel, type commands at the `>>>` console, load a TU58 cartridge and boot VAX/VMS from a virtual disk.
 
-**VAX/VMS 5.5-2 has booted on physical MiSTer hardware.** DEC TCP/IP Services (UCX) has also exchanged traffic on the LAN. The core is under development. CPU diagnostics, maintenance controls and workloads such as the DEC C installation still need testing and fixes.
+**VAX/VMS 5.5-2 has booted on physical MiSTer hardware.** DEC TCP/IP Services (UCX) has also exchanged traffic on the LAN. The independent KA750 completed plain `DI` on both original TU58 cartridges with 2 MiB and the FP750 installed. See the serial captures for [DPM](docs/diagnostics/def668f-tape1.txt) and [MIC](docs/diagnostics/def668f-tape2.txt). The core is under development. CPU diagnostics, maintenance controls and workloads such as the DEC C installation still need testing and fixes.
 
 ![MiSTer VAX-11/750 front panel above the VAX/VMS V5.5-2 login prompt after UCX startup](docs/vax750-vms.png)
 
