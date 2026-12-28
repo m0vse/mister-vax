@@ -8,6 +8,8 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ### KA750 instruction exercisers
 
+- The [full EVKAC RTL replay](docs/boot-evidence/df160ed/EVKAC-simulation.txt) on df160ed completed all 98 tests with zero errors across both accelerator phases. The earlier ec58422 image reported 49 errors in simulation and on MiSTer.
+
 - [MiSTer tapes 7 and 8](docs/boot-evidence/ec58422/) on ec58422 completed EVKAA pass messages 1 and 19 and clean EVKAB, EVKAD and EVKAE runs. EVKAC reached the end with 49 integer overflow trap errors.
 
 - Tape 8 [EVKAC 7–10](docs/boot-evidence/df160ed/EVKAC-7-10-simulation.txt) and [29–34](docs/boot-evidence/df160ed/EVKAC-29-34-simulation.txt) completed with zero errors in RTL after enabling FP750 native integer overflow requests. Both focused runs cover both accelerator phases.
