@@ -74,11 +74,14 @@ POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 | `make vaxstation-3100-m30-console-test` | Same images | Select English through the DZ keyboard port and check the console prompt |
 | `make vaxstation-3100-m30-loader-test` | Also RZ/RZ and NetBSD boot media | Check block zero, loader banner pixels, keyboard input and 100 Hz interrupts |
 | `make vaxstation-3100-m30-kernel-test` | Same SCSI images | Run from reset through the kernel's EMUL at 800AD093 |
+| `make vaxstation-3100-m30-serial-test` | Same SCSI images | Boot over DZ line 3 through NetBSD SCSI controller discovery |
+| `make vaxstation-3100-m30-installer-test` | Same SCSI images | Mount md0a, enter user mode and select English in sysinst |
 
 The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/index.html)
 identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point
-and TEST 0 as the system exerciser. The simulation follows the ROM's power-up path.
-It does not issue console commands or run the VAX-11/750 TU58 diagnostic supervisor.
+and TEST 0 as the system exerciser. The MMU and LAN tests follow the ROM's power-up path.
+The SCSI boot tests also issue console commands. CVAX tests do not use
+the VAX-11/750 TU58 diagnostic supervisor.
 The MMU target stops at 80000786 after returning from CHMK, partway through
 the ROM test. It checks the return path through the handler at 80000788.
 The checked run reaches this point after 174,487,856 retired microinstructions,
@@ -163,13 +166,16 @@ at 00001A00 maps that PC to 0000021E. The ROM checks modified bits, including
 longwords straddling two pages, then tests protection. The first denied read
 is TSTL (R7) at 800005D6, with PTE 8000001F at physical 00001A78.
 
-The CPU keeps two system translations and one process translation. DEC's MM.TBM
+The CPU keeps two system and two process translations. DEC's MM.TBM
 and MM.M0 microcode read page tables, update the modified bit and retry the
 original request. The prefetch model preserves a six-byte window across MAPEN
 and discards it on a branch. Split data transfers check both pages and issue
 byte accesses. Directed tests cover system and P0 walks, stalls, discontiguous
 frames, read-only protection on the second page and instruction refill during
-a split compare.
+a split compare. A specifier or immediate operand can also span discontiguous
+instruction pages. The CPU preserves the first page's bytes, translates the
+following page and combines both parts before advancing the PC. The test
+exercises all five splits of a six-byte PC-relative fetch.
 
 For denied data references the CPU enters MM.ACV.TNV, rolls back
 auto-increment and auto-decrement using the six-entry register modification
@@ -180,11 +186,20 @@ and return PC when called from kernel mode. A separate
 reserved-instruction test checks the fault PC. The translation buffer stores
 the protection field so REI mode changes take effect on hits. Directed checks
 exercise read and write permissions for all 16 protection codes in all four
-modes, plus PROBER, PROBEW and region-length errors. Split operands use RTL
+modes, plus PROBER, PROBEW and region-length errors. NetBSD initially
+sets P1LR to 0x200000 pages. That extra length bit makes the entire P1
+region inaccessible. A regression checks that an access at 7FFFFFFD
+takes a length fault without reading a stale page-table entry.
+Split operands use RTL
 preflight checks in place of the full MM.CPB sequence. A kernel stack failure
 during exception entry invokes IE.KSNV through SCB offset 08 and switches to the
-interrupt stack. A second stack failure and instruction-fetch faults still
-stop the simulation.
+interrupt stack. A second stack failure still stops the simulation.
+
+An instruction-fetch fault saves the opcode PC and the address of the
+faulting page reference. The MOVC3 test forces a translation fault on
+the source, checks the first-part-done flag in the saved PSL, supplies a
+valid page and executes ADDL2 and REI in a short handler. It verifies
+that the microcode restarts through FPD and copies the longword once.
 
 The direct CPU tests also cover TBCHK hit and miss without a fill, CALLS and
 CALLG frames, RET, and a failed worst-case stack probe followed by a successful
@@ -236,6 +251,7 @@ python3 -B tools/check_ka42a.py --bootfs --fetch
 make vaxstation-3100-m30-loader-test
 make vaxstation-3100-m30-kernel-test
 make vaxstation-3100-m30-serial-test
+make vaxstation-3100-m30-installer-test
 ```
 
 The helper checks locally recorded SHA-256 digests before using either input.
@@ -251,7 +267,7 @@ The cache diagnostic windows hold data and tags. Normal CPU references
 bypass the cache. Firmware still reports diagnostic failures, including
 tests 7 and 6 with the option attached.
 
-The tests select English and type `B DKA0` using LK201 scan codes. The
+The loader and kernel tests select English and type `B DKA0` using LK201 scan codes. The
 kernel test observed 4,145,664 bytes transferred and reached 800AD098
 with translation still off after 374,948,608 cycles. Both runs save
 `build/cvax/console.bmp`. The kernel test stops before console initialization.
@@ -260,9 +276,23 @@ has an 8×16 font. In a longer replay the [monochrome driver](https://github.com
 failed to find its required 8×15 font, then faulted displaying the error.
 The serial test straps the console to DZ line 3 and sends `B DKA0` at
 the firmware prompt. It checks both kernel SCSI probes and saves the
-transcript to `build/cvax/serial-console.txt`. In a longer simulation
-resumed from saved state, the kernel identified sd0, mounted the
-installer RAM disk on md0a, and entered user mode in /sbin/init.
+transcript to `build/cvax/serial-console.txt`.
+
+The installer test starts independently from reset. It watches for the
+kernel to mount md0a and the CPU to execute in user mode. When sysinst
+finishes drawing the language dialog, the bench sends one carriage
+return to accept English. It checks for the `Utility menu` entry on the
+resulting screen and stops before selecting an installation destination.
+The verified run took 728,315,802 testbench steps and issued 132,210,992
+VAX instructions. It read 17,928,851 page-table entries. The run used
+the original KA42-A V1.3 and RZ/RZ ROMs and the unmodified INSTALL
+kernel. No saved CPU or RAM state was loaded.
+
+The test saves the serial byte stream, including VT100 escape sequences,
+in `build/cvax/installer-console.txt` and the bus trace in
+`build/cvax/installer.log`. Use the serial transcript to inspect the menus.
+The disk holds the boot programs and kernel. The installer runs from
+its embedded RAM disk and does not need to write to the SCSI target.
 
 For a monochrome kernel with the required font, use the GENERIC image.
 It needs a separate root filesystem. The optional LK201 model supplies

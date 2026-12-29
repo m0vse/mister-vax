@@ -444,6 +444,16 @@ cvax-seq-test:
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
 
+.PHONY: vaxstation-3100-m30-installer-test
+vaxstation-3100-m30-installer-test: CVAX_STEPS = 900000000
+vaxstation-3100-m30-installer-test: CVAX_INSTALLER = 1
+vaxstation-3100-m30-installer-test: CVAX_LOG = build/cvax/installer.log
+vaxstation-3100-m30-installer-test: CVAX_SERIAL_PATH = build/cvax/installer-console.txt
+vaxstation-3100-m30-installer-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-installer-test: CVAX_SERIAL_TEST = 1
+vaxstation-3100-m30-installer-test: CVAX_DISK = build/ka42a/ka42.fs
+vaxstation-3100-m30-installer-test: ka42a-powerup
+
 .PHONY: vaxstation-3100-m30-serial-test
 vaxstation-3100-m30-serial-test: CVAX_STEPS = 480000000
 vaxstation-3100-m30-serial-test: CVAX_SERIAL = 1
@@ -492,7 +502,7 @@ ka42a-powerup: ka42a-test cvax-seq-test
 	trap 'rm -rf "$$obj"' EXIT; \
 	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK)),+rzrz) $(if $(CVAX_DISK),+boot_disk "+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK)),+rzrz) $(if $(CVAX_DISK),+boot_disk "+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
 	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
 	tail -n 30 $(CVAX_LOG)

@@ -3,8 +3,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     localparam [55:0] BOOT_COMMAND = {8'h0d,"0AKD B"};
     reg [159:0] serial_tail;
     reg serial_test, saw_install, saw_ka420, saw_si0, saw_si1;
-    integer serial_file;
-    wire serial_done = saw_install && saw_ka420 && saw_si0 && saw_si1;
+    reg installer_test, saw_root, saw_user, saw_english, saw_main;
+    integer serial_file, language_cycle;
+    wire installer_done = saw_root && saw_user && saw_english && saw_main;
+    wire serial_done = saw_install && saw_ka420 && saw_si0 && saw_si1 && (!installer_test || installer_done);
     integer prompt_cycle;
     reg clk = 0, reset = 1, hold = 0, ready = 0;
     reg [7:0] rom [0:262143];
@@ -240,11 +242,21 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (serial_tail[87:0]=="KA420, CVAX") saw_ka420=1;
             if (serial_tail[135:0]=="scsibus0: waiting") saw_si0=1;
             if (serial_tail[135:0]=="scsibus1: waiting") saw_si1=1;
+            if (serial_tail[95:0]=="root on md0a") saw_root=1;
+            if (serial_tail[119:0]=="ages in English") saw_english=1;
+            // Sysinst positions the cursor on the default language
+            // after drawing the entire dialog. Allow the tty to settle.
+            if (saw_english && serial_tail[63:0]=={8'h1b,"[14;18H"} && language_cycle<0)
+                language_cycle=steps;
+            if (sent==8 && serial_tail[95:0]=="Utility menu") saw_main=1;
             if (serial_tail[23:0]==">>>" && prompt_cycle<0) begin
                 prompt_cycle=steps;
                 $display(" serial prompt at %0d",steps);
             end
         end
+        if (!reset && saw_root && mapen && psl[25:24]==3 && request &&
+            dut.iid && dut.fetch_ready && dut.retired && !dut.load_id && !dut.bad_decode)
+            saw_user=1;
         if (!reset && read_request && board.ack) begin
             disk_bytes=disk_bytes+1;
             if (sector==0 && byte_offset==511) saw_block_zero=1;
@@ -254,6 +266,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             clock_vectors=clock_vectors+1;
         if (reset) begin
             prompt_cycle = -1;
+            language_cycle = -1;
+            saw_root=0; saw_user=0; saw_english=0; saw_main=0;
             serial_tail = 0;
             saw_install=0; saw_ka420=0; saw_si0=0; saw_si1=0;
             clock_vectors = 0;
@@ -430,7 +444,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (count!=131072) $fatal(1,"short SCSI option ROM");
         end
         sent=0;
-        serial_test=$test$plusargs("serial_test");
+        installer_test=$test$plusargs("installer_test");
+        serial_test=installer_test || $test$plusargs("serial_test");
         if (SERIAL_CONSOLE) begin
             if (!$value$plusargs("serial_path=%s",serial_path)) serial_path="build/cvax/serial-console.txt";
             serial_file=$fopen(serial_path,"wb");
@@ -521,8 +536,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             for (n=0;n<max_steps && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
                 if (SERIAL_CONSOLE && boot_disk && mode==0) begin
                     rx_valid=prompt_cycle>=0 && sent<7 && steps>prompt_cycle+20000*(1+sent);
+                    if (installer_test && sent==7 && language_cycle>=0 && steps>language_cycle+3000000)
+                        rx_valid=1;
                     if (rx_valid) begin
-                        rx_data=BOOT_COMMAND[sent*8+:8];
+                        rx_data=sent==7 ? 8'h0d : BOOT_COMMAND[sent*8+:8];
                         #1;
                         if (rx_accept) sent=sent+1;
                     end
@@ -561,8 +578,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                 if (SERIAL_CONSOLE) $fclose(serial_file);
                 if (serial_test) begin
                     if (!serial_done || !saw_block_zero || disk_bytes<3800000 ||
-                        clock_vectors<500 || sent!=7 || unsupported)
+                        clock_vectors<500 || sent!=(installer_test ? 8 : 7) || unsupported)
                         $fatal(1,"serial boot PC=%h VA=%h DKA0 bytes=%0d",pc,va,disk_bytes);
+                    if (installer_test) $display("PASS NetBSD/vax md0a, user mode and sysinst main menu after Enter");
                     $display("PASS NetBSD/vax INSTALL, KA420 and two SCSI buses on DZ line 3");
                 end else if (kernel_test) begin
                     if (!kernel_done || unsupported || !saw_block_zero || disk_bytes<3800000 ||

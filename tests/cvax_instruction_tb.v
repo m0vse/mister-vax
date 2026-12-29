@@ -25,9 +25,13 @@ module cvax_instruction_tb;
                             va == 'h1a04 ? 'h98000011 :
                             va == 'h1a08 ? 'ha4000020 :
                             va == 'h3000 || va == 'h2100 ? {16'b0,mask} : stack[va[6:2]];
+    reg restart_test=0;
     reg fault_test=0, invalid_page, read_only;
     reg [31:0] readonly_pte;
-    wire [31:0] fault_data = va == 'h1a00 ? 'ha4000010 :
+    wire [31:0] fault_data = restart_test && va == 'h217c ? stack[31] :
+                             restart_test && va == 'h2178 ? stack[30] :
+                             restart_test && va == 'h2234 ? 'h76543210 :
+                             va == 'h1a00 ? 'ha4000010 :
                              va == 'h1a04 ? (invalid_page ? 'h20000011 : read_only ? readonly_pte : 'h80000011) :
                              va == 'h1008 || va == 'h1010 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
     cvax_powerup dut(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
@@ -336,6 +340,54 @@ module cvax_instruction_tb;
             fetch_test=0; fault_test=0;
         end
     endtask
+    // Force TNV in MOVC3, make the page valid and execute the handler's
+    // ADDL2 #8,SP / REI. The CPU must re-enter through FPD.
+    task restart_movc;
+        integer n, pushes, copies;
+        reg resumed;
+        begin
+            restart_test=1; fault_test=1; invalid_page=1; read_only=1;
+            readonly_pte='ha4000011;
+            pushes=0; copies=0; resumed=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000000;
+            dut.rf[14]='h80000180;
+            dut.rf[26]='h1000;
+            dut.rf[30]='hff001a00;
+            dut.rf[43]='h001f0000;
+            dut.slr='h7e00;
+            dut.mapen=1;
+            dut.rf[1]='h80000234;
+            dut.rf[3]='h80000080;
+            stream={32'h025e08c0,32'd0,32'h63610428};
+            ready=1;
+            #1;
+            for(n=0;n<300 && !unsupported;n=n+1) begin
+                if (upc=='h380) resumed=1;
+                if (mem_valid && mem_write) begin
+                    if (va=='h2080) begin
+                        if (!resumed || dut.mem_wdata !== 'h76543210 || mem_size !== 2)
+                            $fatal(1,"MOVC3 write %h size %d",dut.mem_wdata,mem_size);
+                        copies=copies+1;
+                    end else begin
+                        if (va !== 'h217c-pushes*4) $fatal(1,"MOVC3 stack %h",va);
+                        stack[va[6:2]]=dut.mem_wdata;
+                        pushes=pushes+1;
+                    end
+                end
+                if (mem_valid && va=='h1024) invalid_page=0;
+                tick();
+            end
+            if (!stack[31][27] || stack[30] !== 'h80000000 || pushes!=4 ||
+                copies!=1 || psl[27] || dut.rf[1] !== 'h80000238 ||
+                dut.rf[3] !== 'h80000084 || pc !== 'h80000004 || upc !== 'h7fe)
+                $fatal(1,"MOVC3 restart %h %h %h %h %d %d",pc,upc,stack[31],stack[30],pushes,copies);
+            fault_test=0; restart_test=0;
+        end
+    endtask
     task memory_fault(input tnv, store, length_fault, input [7:0] spec);
         integer n, pushes;
         begin
@@ -353,10 +405,14 @@ module cvax_instruction_tb;
             dut.slr=length_fault ? 'h200 : 'h7e00;
             dut.mapen=1;
             dut.rf[0]=spec == 8'h70 ? 'h80000238 : 'h80000234;
+            // NetBSD copyout at the top of an empty P1 must fault
+            // before the walker dereferences an unallocated PTE.
+            dut.p1lr='h40000000;
+            dut.rf[1]='h7ffffffd;
             dut.rf[5]='h80000234;
             // MOVL R1,(R0) or TSTL (R0)
             stream=store ? {72'd0,24'h6051d0} :
-                          {80'd0,spec,8'hd5};
+                          {80'd0,spec,spec == 8'h61 ? 8'h95 : 8'hd5};
             ready=1;
             #1;
             for(n=0;n<120 && !unsupported;n=n+1) begin
@@ -365,7 +421,7 @@ module cvax_instruction_tb;
                     case (pushes)
                         0: if (dut.mem_wdata !== 'h001f0000) $fatal(1,"saved PSL");
                         1: if (dut.mem_wdata !== (spec == 0 ? 'h80000234 : 'h80000000)) $fatal(1,"saved PC");
-                        2: if (dut.mem_wdata !== 'h80000234) $fatal(1,"fault address");
+                        2: if (dut.mem_wdata !== (spec == 8'h61 ? 'h7ffffffd : 'h80000234)) $fatal(1,"fault address");
                         3: if (dut.mem_wdata !== {29'b0,store,1'b0,length_fault}) $fatal(1,"fault type");
                     endcase
                     pushes=pushes+1;
@@ -683,8 +739,10 @@ module cvax_instruction_tb;
         // LOAD.ID for MOVL immediate can span a page in EXEC phase.
         split_fetch(4,1);
         split_fetch(1,0); split_fetch(2,0); split_fetch(3,0); split_fetch(4,0); split_fetch(5,0);
+        restart_movc();
         memory_fault(1,0,0,8'h00);
         memory_fault(0,0,1,8'h60);
+        memory_fault(0,0,1,8'h61);
         memory_fault(0,1,1,8'h60);
         stack_probe_retry();
         procedure_call(1,0);
@@ -764,7 +822,7 @@ module cvax_instruction_tb;
         multiply(-7,-9);
         multiply('h80000000,-1);
         multiply('h7fffffff,'h7fffffff);
-        $display("PASS CVAX deferred compares, signed multiply, translation, split data, fault frames, RLOG, CHMK, probes, TBCHK and procedure calls");
+        $display("PASS CVAX deferred compares, signed multiply, translation, split fetch/data, MOVC3 restart, fault frames, RLOG, CHMK, probes, TBCHK and procedure calls");
         $finish;
     end
 endmodule

@@ -5,7 +5,7 @@ This repository builds DEC VAX machines from processor, board and device models.
 | Machine | Profile | Processor | What runs today |
 | --- | --- | --- | --- |
 | [VAX-11/750](#vax-11750) | [vax-11-750](profiles/vax-11-750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
-| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | Original KA42-A firmware boots NetBSD/vax from SCSI through device discovery in RTL simulation. Installer verification and RBF pending |
+| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | Original KA42-A firmware boots NetBSD/vax 9.5 from SCSI to the installer over the serial console in RTL simulation. RBF pending |
 
 ## Choose a model
 
@@ -35,9 +35,14 @@ python3 -B tools/check_ka42a.py --fetch --bootfs
 make vaxstation-3100-m30-loader-test # Check the NetBSD loader banner and clock
 make vaxstation-3100-m30-kernel-test # Check early kernel execution
 make vaxstation-3100-m30-serial-test # Verify NetBSD probes both SCSI buses
+make vaxstation-3100-m30-installer-test # Boot to sysinst and accept English
 ```
 
-The menu test saves `build/cvax/console.bmp` and `build/cvax/menu.log`. The guide describes the current stopping point and distinguishes the RTL run from the separate SIMH reference.
+The menu test saves the monochrome firmware display in `build/cvax/console.bmp`.
+The installer test starts from reset, boots DKA0, checks user-mode execution
+after NetBSD mounts md0a and presses Enter at the language prompt. It saves
+the DZ line 3 transcript in `build/cvax/installer-console.txt`. The installer
+runs from a RAM disk. The SCSI target is read-only.
 
 ## Machine profiles
 

@@ -205,10 +205,12 @@ module cvax_powerup #(
     wire miss = ((fetching && !fetch_fault) || (data_miss && !fault)) && !hold && !reset;
     wire [31:0] physical = {2'b0,data_prior ? prior_pfn : data_prev ? prev_pfn : operand_va[31] ? sys_pfn : proc_pfn,operand_va[8:0]};
     function automatic outside_region(input [31:9] addr);
+        // Region lengths have an extra bit. P1LR = 0x200000 pages
+        // describes an empty stack region, even at VA 7FFFFFFF.
         case (addr[31:30])
-            0: outside_region = addr[29:9] >= p0lr[29:9];
-            1: outside_region = addr[29:9] < p1lr[29:9];
-            2: outside_region = addr[29:9] >= slr[29:9];
+            0: outside_region = {1'b0,addr[29:9]} >= p0lr[30:9];
+            1: outside_region = {1'b0,addr[29:9]} < p1lr[30:9];
+            2: outside_region = {1'b0,addr[29:9]} >= slr[30:9];
             default: outside_region = 1;
         endcase
     endfunction
