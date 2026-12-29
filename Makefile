@@ -407,7 +407,19 @@ vaxstation-3100-m30-fp-test: ka42a-powerup
 vaxstation-3100-m30-lan-test: CVAX_NO_CFPA = 1
 vaxstation-3100-m30-lan-test: CVAX_LAN_TEST = 1
 vaxstation-3100-m30-lan-test: ka42a-powerup
-cvax-cpu-test: cvax-seq-test ka42a-test
+cvax-cpu-test: cvax-seq-test ka42a-test cvax-reference-test
+
+.PHONY: cvax-reference-test
+cvax-reference-test: ka42a-verify build/synthetic.rows
+	mkdir -p build/cvax
+	python3 tools/cmt098.py build/synthetic.rows >build/cvax/reference.hex
+	python3 tools/split_store.py build/cvax/reference.hex
+	iverilog -g2012 -s arithmetic_tb -Parithmetic_tb.IMAGE='"build/cvax/reference.hex"' -o build/cvax/reference $(KA750_RTL) tests/arithmetic_tb.sv
+	vvp build/cvax/reference +vax_vectors >build/cvax/reference.log || { tail build/cvax/reference.log; exit 1; }
+	grep '^VAXVECTOR ' build/cvax/reference.log >build/cvax/reference.vec
+	iverilog -g2012 -s cvax_reference_tb -o build/cvax/reference_tb $(KA42A_RTL) tests/cvax_reference_tb.sv
+	vvp build/cvax/reference_tb
+
 vaxstation-3100-m30-mmu-test: CVAX_MMU_TEST = 1
 vaxstation-3100-m30-mmu-test: ka42a-powerup
 
@@ -452,6 +464,8 @@ cvax-seq-test:
 	vvp build/cvax/useq_tb
 	iverilog -g2012 -s cvax_ibox_tb -o build/cvax/ibox_tb cpus/cvax/cvax_ibox.v tests/cvax_ibox_tb.v
 	vvp build/cvax/ibox_tb
+	iverilog -g2012 -s cvax_opcode_tb -o build/cvax/opcode_tb cpus/cvax/cvax_ibox.v tests/cvax_opcode_tb.sv
+	vvp build/cvax/opcode_tb
 	iverilog -g2012 -s cvax_cfpa_tb -o build/cvax/cfpa_tb cpus/cvax/cvax_cfpa.v tests/cvax_cfpa_tb.v
 	vvp build/cvax/cfpa_tb
 	iverilog -g2012 -s ka42_dz_tb -o build/cvax/dz_tb devices/dz/ka42_dz.v tests/ka42_dz_tb.v

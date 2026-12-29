@@ -55,7 +55,7 @@ module cvax_ibox #(parameter bit CFPA=0) (
     wire [1:0] fp_len = fp_wide ? Q : L;
     wire [3:0] operand = (iid || phase==FP_FIRST) ? first : phase == SECOND ? second :
                          phase == THIRD ? third : phase == FOURTH ? fourth :
-                         phase == FIFTH ? fifth : {A,B};
+                         phase == FIFTH ? fifth : op==8'h0a ? {V,L} : {A,B};
     wire [1:0] len = op[6] ? L : op[5] ? W : B;
     always @* begin
         count = 0;
@@ -145,6 +145,11 @@ module cvax_ibox #(parameter bit CFPA=0) (
             8'h07: entry = 11'h18e; // SVPCTX
             8'h02: begin // REI
                 count = 0; entry = 11'h184;
+            end
+            8'h03: entry = 11'h186; // BPT
+            8'hfc: entry = 11'h198; // XFC
+            8'h0a: begin // INDEX, five longword reads then destination
+                count = 6; entry = 11'h49c; split = 1;
             end
             8'h04: entry = 11'h188; // RET
             8'hfa,8'hfb: begin // CALLG, CALLS
@@ -372,6 +377,10 @@ module cvax_ibox #(parameter bit CFPA=0) (
             8'hf4, 8'hf5: begin // SOBx
                 count = 1; entry = 11'h504;
                 first = {M,L};
+            end
+            8'h58: begin // ADAWI takes the address, then acquires the lock.
+                count = 2; entry = 11'h448; split = 1;
+                first = {R,W}; second = {V,W};
             end
             8'h80, 8'ha0, 8'hc0: begin // ADDx2
                 count = 2; entry = 11'h40c; split = 1;

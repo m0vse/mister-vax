@@ -3765,24 +3765,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             ediv_displaced('hef,dst,-64'h1_01234567);
         end
         $display("PASS EDIV displaced quadword via SP and PC with register and displaced quotient");
-        for(integer i=0;i<2;i=i+1) begin
-            check_index(3,1,5,4,2,i);
-            check_index(-2,-7,3,12,4,i,1);
-            check_index(4,-7,3,12,4,i,1);
-            check_index(6,2,6,7,8,i,2);
-            check_index(1,2,6,7,8,i,2);
-            check_index(-1,0,5,3,-4,i);
-            check_index(6,0,5,-7,4,i);
-            check_index(-4,-4,-1,-2,0,i);
-            check_index(-1,-4,-1,4,1,i);
-            check_index(0,0,0,0,123,i);
-            check_index('h80000000,1,2,1,0,i);
-            check_index('h7fffffff,-4,-2,2,1,i);
-            check_index('h80000000,'h80000000,'h7fffffff,1,0,i);
-            check_index('h7fffffff,'h80000000,'h7fffffff,-1,0,i);
-            check_index('h40000001,0,'h7fffffff,4,0,i);
-            check_index(-12345,-15000,12,-123456,77,i);
-        end
+        `include "tests/vax_index.svh"
         $display("PASS INDEX result, NZVC, signed bounds, range trap code and writeback");
         movp_case('h3d12,'h3d12,9,1);
         movp_case('h3c12,'h3c12,0,0);
@@ -3931,10 +3914,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         stacked_psl();
         read_psl('hae); read_psl('h51); read_psl('h61); read_psl('h7e);
         $display("PASS software interrupt frame, REI and resumed INCL, MOVPSL register, memory and stack");
-        add_interlocked(0,'h7fff,1,10);
-        add_interlocked(1,'hffff,1,5);
-        add_interlocked(3,'h8000,'hffff,3);
-        add_interlocked(2,1,1,0);
+        `include "tests/vax_adawi.svh"
         $display("PASS ADAWI register, both word lanes, locked update, NZVC and odd address fault entry");
         for(integer lane_offset=1;lane_offset<=3;lane_offset++) begin
             page_modify(0,0,lane_offset); page_modify(0,1,lane_offset); page_modify(1,0,lane_offset);

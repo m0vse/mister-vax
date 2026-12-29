@@ -66,6 +66,7 @@ POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 | Command | Inputs | What it verifies |
 |---|---|---|
 | `make cvax-seq-test` | Public sources | Microsequencer, operand dispatch, watch and NVRAM simulation, CPU and board lint |
+| `make cvax-reference-test` | Assembled CVAX control store and generated KA750 test image | Replay checked KA750 arithmetic results on CVAX |
 | `make cvax-cpu-test` | Assembled control store | The preceding tests, control store readback and [directed CPU programs](../tests/cvax_instruction_tb.v) |
 | `make vaxstation-3100-m30-powerup` | Control store and KA42-A ROM | Cold boot to 20040E23 and 15 shorter reset cases |
 | `make vaxstation-3100-m30-mmu-test` | Same images | Cold boot through translated execution, split writes, the first protection fault and CHMK return. Trace in `build/cvax/mmu.log` |
@@ -91,6 +92,37 @@ does not certify the entire DEC test. The [KA750 diagnostic
 inventory](../mister/README.md#current-cpu-diagnostics-over-ssh) lists EVKAB
 and EVKAE on cartridges 7 and 8. Running these programs on CVAX would require
 a suitable loader and verification of their hardware dependencies.
+
+### Comparing CVAX with KA750
+
+The [decoder sweep](../tests/cvax_opcode_tb.sv) starts with the same 248
+single-byte opcodes as the KA750 sweep and adds 24 FD-prefixed G-floating
+encodings. It follows operand dispatch with register-deferred operands and
+probes 2,431 first-operand memory modes. The expected classification is
+247 direct dispatches, 21 guest emulation assists and four known gaps
+(EMODD, EMODG, POLYD and POLYG currently take reserved-instruction faults).
+The test checks dispatch only. It excludes other extended instructions
+and does not establish instruction accuracy.
+
+For execution checks, `make cvax-reference-test` runs the KA750
+[arithmetic bench](../tests/arithmetic_tb.sv) with its own generated
+control-store image. Only cases that pass the bench's independent result
+and flag checks are exported to `build/cvax/reference.vec`. The
+[CVAX bench](../tests/cvax_reference_tb.sv) executes the same bytes with
+the same source registers, incoming carry and data. It compares the next
+PC, R2, R3, memory and NZVC, and checks the bytes read and written.
+Its 276 cases cover 29 opcodes across ADD, SUB, MUL, DIV, BIS, BIC, XOR,
+INC, DEC, ADWC and SBWC. Compare architectural state at instruction
+boundaries because bus cycles and microcode differ between processors.
+
+For CPU-specific bus and exception checks, both suites include the same
+[ADAWI](../tests/vax_adawi.svh) and [INDEX](../tests/vax_index.svh)
+inputs. CVAX checks both word lanes under stalls, lock continuity and
+odd-address fault entry. INDEX checks register and memory writeback,
+signed bounds, autoincrement, literals and the saved next PC and parameter
+7 on range traps. The CVAX bench also checks integer divide-by-zero trap
+frames and the faulting PC for BPT and XFC. Add new shared inputs to both
+benches before relying on OS boot progress as evidence.
 
 ## POWERUP execution
 

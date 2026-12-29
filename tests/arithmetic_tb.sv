@@ -1,6 +1,6 @@
 // Enter BO.CHECK_ROM with the DD header at offset 2. End each isolated
 // instruction with HALT and inspect architectural state before console entry.
-module arithmetic_tb;
+module arithmetic_tb #(parameter IMAGE="build/init.hex");
     reg rx_valid=0;
     reg clk=0, reset=1, external_enable=0;
     reg [13:0] external_address;
@@ -12,7 +12,7 @@ module arithmetic_tb;
     reg [31:0] ram[0:7];
     reg [1:0] delay_count=0;
     wire memory_ready=memory_request && delay_count==2;
-    ka750_engine #(.IMAGE("build/init.hex")) cpu(.fp_absent(1'b0),
+    ka750_engine #(.IMAGE(IMAGE)) cpu(.fp_absent(1'b0),
         .clk(clk), .reset(reset), .advance(1'b1), .external_enable(external_enable),
         .external_address(external_address), .boot_device(2'b11), .panel_action(2'b11),
         .panel_locked(1'b0), .panel_halt(1'b0), .aclo(1'b0), .rx_valid(rx_valid), .rx_data(8'b0),
@@ -178,6 +178,12 @@ module arithmetic_tb;
                cpu.scratch[27]!==(memory_dest ? original[31:0] : expected[31:0]) || cpu.nzvc!==flags)
                 $fatal(1,"op %h memory %b offset %d got %h %h flags %h expected %h %h PC %h",
                        op,memory_dest,offset,ram[4],cpu.scratch[27],cpu.nzvc,expected,flags,pc);
+            // Export only after the independent arithmetic checks have passed.
+            // PC points past the following HALT on the KA750.
+            if ($test$plusargs("vax_vectors"))
+                $display("VAXVECTOR %h %h %h %h %h %h %h %h %h",
+                    ram[1],rhs,original,op[7:1]==7'h6c ? carry : 1'b0,
+                    cpu.scratch[26],cpu.scratch[27],{ram[5],ram[4]},cpu.nzvc,pc-2);
         end
     endtask
     task extended_product(input [1:0] dest, input signed [31:0] x,y,z);

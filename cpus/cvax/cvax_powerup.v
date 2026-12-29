@@ -236,8 +236,20 @@ module cvax_powerup #(
         if (reset) hsir <= 0;
         else if (ipr_write && ipr == 6) hsir <= ipr_data[3:0];
     end
-    wire take_irq = dispatch && iid && prefetch && pending_ipl > psl[20:16];
-    wire decode = (dispatch && !take_irq) || load_id;
+    // A requested arithmetic trap waits for result writeback, then
+    // takes precedence over an interrupt at the next instruction boundary.
+    reg trap_pending;
+    wire take_trap = dispatch && iid && prefetch && trap_pending;
+    wire take_irq = dispatch && iid && prefetch && !trap_pending && pending_ipl > psl[20:16];
+    wire event_dispatch = take_trap || take_irq;
+    always @(posedge clk) begin
+        if (reset || fault_trap || bus_error) trap_pending <= 0;
+        else if (retired) begin
+            if (take_trap || (format==0 && fn==18)) trap_pending <= 0;
+            else if (format==0 && fn==2) trap_pending <= 1;
+        end
+    end
+    wire decode = (dispatch && !event_dispatch) || load_id;
     reg [4:0] accepted_ipl;
     wire extended_fp;
     cvax_ibox #(.CFPA(CFPA)) ibox(
@@ -325,7 +337,7 @@ module cvax_powerup #(
     cvax_store #(.IMAGE(IMAGE)) store(clk, fetch, mib);
     cvax_useq sequencer(
         .clk(clk), .reset(reset), .stall(stall), .seq(mib[12:0]),
-        .access_type(access_type), .data_length(dl), .imab(take_irq ? 11'h302 : bad_decode ? 11'h7fe : imab), .utest(utest),
+        .access_type(access_type), .data_length(dl), .imab(take_trap ? 11'h280 : take_irq ? 11'h302 : bad_decode ? 11'h7fe : imab), .utest(utest),
         .trap((bus_error && !hold) || fp_trap || fault_trap || miss || (take_branch && !hold)), .trap_base(bus_error ? (format == 1 && (fn == 12 || fn == 13) ? 11'h132 : 11'h130) : fp_trap ? 11'h140 : fault_trap ? 11'h124 : modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(fp_trap ? fp_error : 3'b0),
         .upc(upc), .fetch(fetch), .dispatch(dispatch), .illegal(illegal), .bcs(bcs)
     );
@@ -411,7 +423,7 @@ module cvax_powerup #(
             0: case (mib[37:28])
                 // HALT.KERNEL is a simulator marker. Hardware continues to CONSOLE.HALT.
                 10'h200: bad_data = 0;
-                10'h001,10'h002,10'h008,10'h010,10'h020,10'h080,10'h100,10'h220,10'h244,10'h254,10'h258: bad_data = 0;
+                10'h001,10'h002,10'h008,10'h010,10'h020,10'h040,10'h080,10'h100,10'h220,10'h244,10'h254,10'h258: bad_data = 0;
                 default: bad_data = 1;
             endcase
             1: begin
@@ -617,7 +629,8 @@ module cvax_powerup #(
                  fn == 20 || fn == 5 ? lhs < rhs || (fn == 5 && psl[0] && lhs == rhs) :
                  fn == 25 ? lhs == mask : fn == 3 ? lhs == 0 :
                  fn == 26 ? rhs != 0 : psl[0];
-    wire [3:0] flags = fp_poly && upc==11'h056 ? {negative,zero,2'b0} :
+    wire [3:0] flags = opcode==8'h0a && format==3 && fn==10 ? {negative,zero,2'b0} :
+                       fp_poly && upc==11'h056 ? {negative,zero,2'b0} :
                        queue_op ? (misc == 5'h1d ? 4'b0001 :
                                    misc == 5'h1e ? 4'b0011 : {1'b0,zero,2'b0}) :
                        map_jizj ? {(lhs ^ sign_offset) < (rhs ^ sign_offset),
@@ -632,7 +645,7 @@ module cvax_powerup #(
 
     assign bad_fetch = queued_fetch && consumed > queue_count;
     always @(posedge clk) begin
-        if (reset || fault_trap || (retired && (take_irq || (decode && fetch_ready)))) begin
+        if (reset || fault_trap || (retired && (event_dispatch || (decode && fetch_ready)))) begin
             prefix_count <= 0;
             prefix_bytes <= 0;
         end else if (request && gather && !preflight && !more_bytes && !miss) begin
@@ -706,11 +719,11 @@ module cvax_powerup #(
             // An interrupt can win IID dispatch between a rejected text
             // PTE and its retry. Discard that speculative denial before an
             // ISP translation can relabel it as a data fault. REI retries PC.
-            if (take_irq && fault_fetch) begin
+            if (event_dispatch && fault_fetch) begin
                 denied <= 0;
                 fault_fetch <= 0;
             end
-            if (take_irq || (decode && iid && fetch_ready && !load_id && !bad_decode)) begin
+            if (event_dispatch || (decode && iid && fetch_ready && !load_id && !bad_decode)) begin
                 backup_pc <= pc;
                 rlog_depth <= 0;
             end else if (misc == 5'h1c) begin
