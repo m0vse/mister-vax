@@ -559,6 +559,20 @@ vaxstation-3100-m30-installer-test: CVAX_SERIAL_TEST = 1
 vaxstation-3100-m30-installer-test: CVAX_DISK = build/ka42a/ka42.fs
 vaxstation-3100-m30-installer-test: ka42a-powerup
 
+# Private VAX/VMS 5.5-2 installation image. No disk or console writes
+# beyond the initial B DKA0 command. The prompt follows native SCSI I/O.
+.PHONY: vaxstation-3100-m30-vms-test
+vaxstation-3100-m30-vms-test: CVAX_STEPS = 530000000
+vaxstation-3100-m30-vms-test: CVAX_LOG = build/cvax/vms.log
+vaxstation-3100-m30-vms-test: CVAX_SERIAL_PATH = build/cvax/vms.txt
+vaxstation-3100-m30-vms-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-vms-test: $(if $(CVAX_RO_DISK),ka42a-powerup)
+	@test -n "$(CVAX_RO_DISK)" || { echo "Set CVAX_RO_DISK to the VAX/VMS 5.5-2 image"; exit 1; }
+	grep -aqF 'VAX/VMS Version V5.5-2' "$(CVAX_SERIAL_PATH)"
+	grep -aqF 'PLEASE ENTER DATE AND TIME' "$(CVAX_SERIAL_PATH)"
+	grep -aqF 'unsupported=0 bus_wait=0' "$(CVAX_LOG)"
+	@echo "PASS VAX/VMS 5.5-2 reached the date and time prompt on DKA0"
+
 .PHONY: vaxstation-3100-m30-serial-test
 vaxstation-3100-m30-serial-test: CVAX_STEPS = 530000000
 vaxstation-3100-m30-serial-test: CVAX_SERIAL = 1

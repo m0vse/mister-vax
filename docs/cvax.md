@@ -367,6 +367,37 @@ each controller. Controller A supports a [writable disk](ka42-disk.md) at ID 0
 and an optional read-only installer at ID 1. The default installer test
 uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
 
+### SCSI selection and VAX/VMS
+
+During arbitration the initiator can drive SEL and both IDs before it
+asserts ATN. The target samples ATN once the initiator releases BSY and
+waits for SEL to drop before requesting a byte. This lets the VAX/VMS
+driver send an IDENTIFY message before the command.
+
+Both disks report a SCSI-1 direct-access device with a 36-byte Common
+Command Set INQUIRY response. Byte 3 is 1 (CCS). With that byte zero,
+VAX/VMS 5.5-2 repeatedly requested INQUIRY despite successful DMA and
+GOOD status. With CCS selected, the same read-only image proceeded to
+TEST UNIT READY, MODE SENSE and READ(6) using the native VMS driver.
+The vendor and product strings are unchanged.
+
+To reproduce the first interactive prompt with a private raw VAX/VMS
+5.5-2 installation disk, provide the KA42-A and RZ/RZ firmware as for
+the NetBSD tests and run
+
+```sh
+make vaxstation-3100-m30-vms-test CVAX_RO_DISK=/path/to/vms55-2.img
+```
+
+The test boots the image read-only at DKA0. It checks the version banner,
+the date and time request on DZ line 3 and a clean simulation limit.
+See `build/cvax/vms.txt` for the console and `build/cvax/vms.log` for the
+bus trace. The test does not enter a date or install the system.
+
+The [SCSI bench](../tests/ka42_scsi_tb.v) in `make cvax-seq-test` checks
+the arbitration sequence, message phase, DMA count and address, INQUIRY
+data, status and command completion without private images.
+
 ### Model 30 caches
 
 DEC specifies **32 KiB of board-level backup cache** for the 90 ns KA42-AA

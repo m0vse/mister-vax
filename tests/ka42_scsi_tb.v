@@ -90,6 +90,33 @@ module ka42_scsi_tb;
             check(S+16,0,'h60);
         end
     endtask
+    // The initiator may set ATN after putting both IDs on the bus.
+    // Reproduce the VAX/VMS arbitration sequence, then use DMA for INQUIRY.
+    task inquiry;
+        begin
+            put(S,'h40); put(S+8,1);
+            put(S+8,'h21); put(S+4,'h0d); put(S+8,'h20);
+            put(S,'h41); tick();
+            if (board.busy0 || board.req) $fatal(1,"target accepted IDs during arbitration");
+            put(S+4,'h0f); tick();
+            if (board.busy0) $fatal(1,"target accepted SEL before BSY release");
+            put(S+4,7); tick();
+            check(S+16,'h42,'h62); // target BSY, SEL, no REQ
+            put(S+4,2); check(S+16,'h78,'h7c); // MESSAGE OUT
+            put(S,'h80); put(S+4,1); put(S+4,'h11); put(S+4,0);
+            check(S+16,'h68,'h7c);
+            put(B,'h12); put(B+4,36);
+            transfer(2,0,6); repeat(12) tick(); done();
+            check(S+16,'h64,'h7c);
+            transfer(1,'h4000,36); repeat(36) tick(); done();
+            check(S+32,'h4024,'h1ffff);
+            check(B+'h4000,'h01010000,'1); // direct access, SCSI-1, CCS
+            check(B+'h4004,31,'1);
+            check(B+'h4008,'h5453494d,'1); // MIST
+            check(B+'h4020,'h31303030,'1); // revision
+            finish_command(0);
+        end
+    endtask
     integer i;
     initial begin
         tick();reset=0;
@@ -119,6 +146,7 @@ module ka42_scsi_tb;
         check('h200d4003,'h67452301,'1);
         put('h200c01e0,1);
         check('h200c00e0,1,'1);
+        inquiry();
         put(B,'h03000008); // READ(6) block 3, length 1
         put(B+4,1);
         put(S,'h40); put(S+8,1);

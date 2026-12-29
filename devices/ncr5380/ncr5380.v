@@ -32,7 +32,10 @@ module ncr5380 (
     assign bus_reset = reset || icr[7];
     // Select exactly one of IDs 0 and 1 plus one initiator ID.
     wire [5:0] initiator = data_out[7:2];
-    wire selecting = icr[2] && icr[0] && ^data_out[1:0] && |initiator &&
+    // SEL and the IDs can be driven during arbitration. Wait for the
+    // initiator to release BSY so the target samples the final ATN value.
+    // Target BSY must not cancel selection until SEL drops.
+    wire selecting = !icr[3] && icr[2] && icr[0] && ^data_out[1:0] && |initiator &&
                      !(|(initiator & (initiator - 1'b1)));
     assign selected = selecting ? data_out[1:0] : 2'b00;
     assign attention = icr[1];

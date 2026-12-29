@@ -49,7 +49,8 @@ module scsi_disk (
                     // No logical unit is present at addresses 1 through 7.
                     case (cursor)
                         0: data=cdb[1][7:5]==0 ? 8'h00 : 8'h7f;
-                        2: data=1;
+                        2: data=1; // ANSI SCSI-1
+                        3: data=1; // Common Command Set response format
                         4: data=31;
                         default: if (cursor>=8 && cursor<36)
                             data=IDENT[(35-cursor)*8 +: 8];
