@@ -1,0 +1,34 @@
+name: VAX Ethernet for Main_MiSTer
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '26 5 * * *'
+  push:
+    branches: [main]
+    paths: ['mister/main/**', '.github/workflows/vax-main.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned MiSTer Arm compiler
+        run: |
+          cd "$RUNNER_TEMP"
+          arm=gcc-arm-10.2-2020.11-x86_64-arm-none-linux-gnueabihf
+          curl --fail --location --retry 3 -o arm.tar.xz "https://developer.arm.com/-/media/Files/downloads/gnu-a/10.2-2020.11/binrel/$arm.tar.xz"
+          echo '102825ae56c9e00142d06f35d2bdd3299edb6060e84a275a25b095e66fd3fc2a  arm.tar.xz' | sha256sum -c -
+          tar -xf arm.tar.xz
+          echo "$RUNNER_TEMP/$arm/bin" >> "$GITHUB_PATH"
+      - name: Check the bridge and build current upstream master
+        run: sh mister/main/build.sh "$RUNNER_TEMP/vax-main"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiSTer-vax-${{ github.run_number }}
+          path: ${{ runner.temp }}/vax-main
+          if-no-files-found: error
+          retention-days: 30
