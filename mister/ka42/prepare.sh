@@ -14,7 +14,7 @@ python3 -B tools/machine.py vaxstation-3100-m30 > "$out/ka42.sources"
 while IFS= read -r source; do
     cp "$source" "$out/rtl/"
 done < "$out/ka42.sources"
-cp mister/ka42/*.sv mister/keyboard.sv models/ka750/ka750_receiver.v "$out/"
+cp mister/deuna_ddr.sv mister/deuna_mailbox.sv mister/ka42/*.sv mister/keyboard.sv models/ka750/ka750_receiver.v "$out/"
 sed 's/20\.000000 MHz/10.000000 MHz/' mister/clocks.v >"$out/rtl/pll.v"
 python3 mister/font.py "$out/glyph.hex"
 cp build/cvax/cvax2.hex "$out/"

@@ -69,6 +69,7 @@ POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 | `make cvax-cpu-test` | Assembled control store | The preceding tests, control store readback and [directed CPU programs](../tests/cvax_instruction_tb.v) |
 | `make vaxstation-3100-m30-powerup` | Control store and KA42-A ROM | Cold boot to 20040E23 and 15 shorter reset cases |
 | `make vaxstation-3100-m30-mmu-test` | Same images | Cold boot through translated execution, split writes, the first protection fault and CHMK return. Trace in `build/cvax/mmu.log` |
+| `make vaxstation-3100-m30-fp-test` | Same images | Check floating-point results and loop counts during TEST 9 through LANCE setup. Trace in `build/cvax/fp.log` |
 | `make vaxstation-3100-m30-lan-test` | Same images | Cold boot through queue interlocks, absent CFPA fault handler, station address ROM and LANCE register setup. Trace in `build/cvax/lan.log` |
 | `make vaxstation-3100-m30-menu-test` | Same images | Cold boot to the language prompt. Check title and menu pixels and save `build/cvax/console.bmp` |
 | `make vaxstation-3100-m30-console-test` | Same images | Select English through the DZ keyboard port and check the console prompt |
@@ -244,7 +245,11 @@ a separate DMA port. The testbench gives the CPU priority on data accesses
 and blocks DMA while the CPU holds a queue interlock. Internal loopback
 supports single-buffer frames, including odd lengths and the Ethernet FCS.
 The public test stalls every DMA transfer and checks descriptor ownership,
-payload, FCS and interrupts. External Ethernet and chained buffers remain open.
+payload, FCS and interrupts. In normal mode, the LANCE can exchange frames
+with a [private TAP](ka42-disk.md#isolated-ethernet) on MiSTer. The test
+checks minimum-length padding, bad FCS rejection and transfer of a complete
+broadcast frame including FCS into guest memory. Descriptor chaining and
+full AM7990 error reporting remain open.
 
 The menu test runs 205 million cycles with initially empty NVRAM. The ROM
 reports diagnostic codes for F, E, D, C, B, 9, 8, 5 and 1, then draws the
@@ -282,8 +287,13 @@ The RTL models the RZ/RZ ROM in option slot zero, two NCR5380 register
 banks and a shared 128 KiB DMA buffer. Controller A supports a [writable disk](ka42-disk.md) at ID 0
 and an optional read-only installer at ID 1. The default installer test
 uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
-The cache diagnostic windows hold data and tags. Normal CPU references
-bypass the cache. Firmware still reports diagnostic failures, including
+Cache diagnostic windows hold data and tags separately from the working
+MiSTer RAM cache. The board bridge uses the cache enable latch to select
+a direct-mapped 64 KiB store for 64-bit RAM beats. The startup clear
+invalidates every line. CPU stores and DMA writes invalidate affected
+lines even in bypass mode. ROM, video and device accesses bypass the cache.
+The direct-memory testbench omits the bridge. L1 timing, tag diagnostics
+against live data and parity faults remain open. Firmware still reports diagnostic failures, including
 tests 7 and 6 with the option attached.
 
 The loader and kernel tests select English and type `B DKA0` using LK201 scan codes. The

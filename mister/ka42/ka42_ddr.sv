@@ -1,7 +1,7 @@
 // Host DDR window starts at byte address 0x30000000. All transfers are
 // single beats. A crossing word is completed before releasing the CPU.
 module ka42_ddr(
-    input wire clk,reset,
+    input wire clk,reset,cache_enabled,
     input wire download,loader_wr,
     input wire [26:0] loader_addr,
     input wire [7:0] loader_data,
@@ -45,24 +45,39 @@ module ka42_ddr(
     wire [31:0] result=32'({second,first}>>{offset,3'b0});
     assign rdata=result & (size==2 ? 32'hffffffff : size==1 ? 32'hffff : 32'hff);
     assign complete=state==DONE;
-    assign addr={7'h30,location};
+    assign addr={7'h18,location}; // 64-bit words at byte address 0x30000000
     assign din=state==ZERO ? 0 : payload;
     assign be=state==ZERO || rd ? 8'hff : lanes;
-    assign rd=state==ISSUE && !store;
+    // Look up the upcoming physical beat while the bridge prepares it.
+    // Both instruction and data reads use the same 64 KiB store. All CPU
+    // and DMA writes reach DDR and invalidate the corresponding entry.
+    wire [21:0] lookup=state==FETCH ? (first_hit ? next_word : base) :
+                       state==DATA ? address[24:3] :
+                       (state==ISSUE || state==WAIT_READ) && !fetching && !high && |mask[15:8] ?
+                       location+1'b1 : location;
+    wire hit;
+    wire [63:0] cached;
+    wire local_read=state==ISSUE && !store && hit;
+    wire [63:0] returned=local_read ? cached : dout;
+    wire fill=valid && (state==WAIT_READ || (rd && !busy));
+    ka42_ram_cache ram_cache(.clk(clk),.enabled(cache_enabled),
+        .lookup(lookup),.address(location),.fill(fill),.data(dout),
+        .invalidate(we && !busy),.hit(hit),.cached(cached));
+    assign rd=state==ISSUE && !store && !hit;
     assign we=state==ZERO || state==LOAD || (state==ISSUE && store);
     assign loader_wait=state!=START;
     task automatic finish_beat;
         begin
             if (fetching) begin
-                if (location[0]) begin tag1<=location; hit1<=1; word1<=dout; end
-                else begin tag0<=location; hit0<=1; word0<=dout; end
+                if (location[0]) begin tag1<=location; hit1<=1; word1<=returned; end
+                else begin tag0<=location; hit0<=1; word0<=returned; end
                 state<=FETCH;
             end else begin
                 if (store) begin
                     if (location==tag0) hit0<=0;
                     if (location==tag1) hit1<=0;
-                end else if (high) second<=dout;
-                else first<=dout;
+                end else if (high) second<=returned;
+                else first<=returned;
                 if (!high && |mask[15:8]) begin
                     high<=1;
                     location<=location+1'b1;
@@ -124,8 +139,8 @@ module ka42_ddr(
                     state<=ISSUE;
                 end else state<=DONE;
             end
-            ISSUE: if (!busy) begin
-                if (store || valid) finish_beat();
+            ISSUE: if (local_read || !busy) begin
+                if (local_read || store || valid) finish_beat();
                 else state<=WAIT_READ;
             end
             WAIT_READ: if (valid) finish_beat();

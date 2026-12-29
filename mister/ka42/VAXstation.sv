@@ -36,6 +36,7 @@ module emu(
         "S0,IMGDSK,Mount DKA0;",
         "F1,ROM,Load KA42-A firmware;",
         "O[1],DKA0 writes,Disabled,Enabled;",
+        "O[2],LANCE Ethernet,Disconnected,TAP;",
         "R[0],Reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(1),.WIDE(0),.BLKSZ(2)) hps_io(
@@ -82,7 +83,7 @@ module emu(
     (* preserve *) reg fault_indicator;
     always @(posedge clk) fault_indicator<=!reset && fault;
     assign LED_USER=fault_indicator || rd || wr;
-    ka42_machine machine(.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
+    ka42_machine machine(.net_enabled(status[2]),.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
         .sectors(sectors),.protected_disk(ro || !status[1]),
         .lba(lba[0]),.rd(rd),.wr(wr),.ack(ack),.buff_wr(buff_wr),.addr(addr[8:0]),

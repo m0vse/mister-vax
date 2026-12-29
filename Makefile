@@ -167,6 +167,8 @@ test: control_banks init transport fp-test
 ifeq ($(shell uname -s),Linux)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror mister/ka750-tap.c -o build/ka750-tap-test
 	build/ka750-tap-test --selftest
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DKA42_TAP mister/ka750-tap.c -o build/ka42-tap-test
+	build/ka42-tap-test --selftest
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/deuna_gro.c -o build/deuna-gro
 	build/deuna-gro
 endif
@@ -398,6 +400,11 @@ vaxstation-3100-m30: ka42a
 vaxstation-3100-m30-powerup: ka42a-powerup
 
 .PHONY: cvax-cpu-test vaxstation-3100-m30-mmu-test vaxstation-3100-m30-lan-test
+.PHONY: vaxstation-3100-m30-fp-test
+vaxstation-3100-m30-fp-test: CVAX_LAN_TEST = 1
+vaxstation-3100-m30-fp-test: CVAX_LOG = build/cvax/fp.log
+vaxstation-3100-m30-fp-test: ka42a-powerup
+vaxstation-3100-m30-lan-test: CVAX_NO_CFPA = 1
 vaxstation-3100-m30-lan-test: CVAX_LAN_TEST = 1
 vaxstation-3100-m30-lan-test: ka42a-powerup
 cvax-cpu-test: cvax-seq-test ka42a-test
@@ -434,7 +441,7 @@ ka42a-mister-test:
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/"; cd "$$stage"; \
 	verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING \
-	    --top-module ka42_machine_tb rtl/*.v ka42_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
+	    --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
 	"$$obj/Vka42_machine_tb" $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")
 
 cvax-seq-test:
@@ -457,6 +464,8 @@ cvax-seq-test:
 	vvp build/cvax/scsi_tb
 	iverilog -g2012 -s ka42_media_tb -o build/cvax/media_tb mister/ka42/ka42_media.sv tests/ka42_media_tb.sv
 	vvp build/cvax/media_tb
+	iverilog -g2012 -s ka42_ram_cache_tb -o build/cvax/ram_cache_tb mister/ka42/ka42_ram_cache.sv mister/ka42/ka42_ddr.sv tests/ka42_ram_cache_tb.sv
+	vvp build/cvax/ram_cache_tb
 	python3 -B mister/font.py build/cvax/glyph.hex
 	iverilog -g2012 -s ka42_terminal_tb -o build/cvax/terminal_tb models/ka750/ka750_receiver.v mister/ka42/ka42_terminal.sv tests/ka42_terminal_tb.sv
 	cd build/cvax && vvp terminal_tb
@@ -553,7 +562,7 @@ ka42a-powerup: ka42a-test cvax-seq-test
 	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
-	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_LAN_TEST),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
+	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_NO_CFPA),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
 	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK)),+boot_disk) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \

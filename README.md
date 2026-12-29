@@ -29,6 +29,7 @@ make vaxstation-3100-m30          # Assemble and allocate the control store
 make cvax-cpu-test                # CPU, floating-point and exception tests against the microcode
 make vaxstation-3100-m30-powerup  # Verify the images and trace firmware execution
 make vaxstation-3100-m30-mmu-test # Check the ROM through an MMU diagnostic milestone
+make vaxstation-3100-m30-fp-test  # Exercise firmware floating-point operations
 make vaxstation-3100-m30-lan-test # Check through LANCE register setup
 make vaxstation-3100-m30-menu-test # Check the title and language menu, save console.bmp
 make vaxstation-3100-m30-console-test # Select English and check the >>> prompt

@@ -2,7 +2,8 @@
 // 64-bit slots 0/1 = TX/RX length (zero means free), 2 = Linux heartbeat,
 // 3 = FPGA signature. Payloads start at slots 8/512, including Ethernet FCS.
 // The producer writes length last. Only the consumer clears it.
-module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
+module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
+    parameter [63:0] SIGNATURE=64'h4b413735304e0101)(
     input wire clk, reset, enabled,
     input wire micro_commit, dispatching,
     input wire [63:0] cpu_sample,io_sample,
@@ -51,7 +52,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000)(
         case(state)
             CLEAR_TX: net_wr=1;
             CLEAR_RX,ACK: begin net_wr=1; net_index=1; end
-            SIGN: begin net_wr=1; net_index=3; net_data=64'h4b413735304e0101; end
+            SIGN: begin net_wr=1; net_index=3; net_data=SIGNATURE; end
             ALIVE: begin net_wr=1; net_index=4; net_data={progress,sequence_no}; end
             SAMPLE: begin net_wr=1; net_index=5; net_data=snapshot; end
             IO_SAMPLE: begin net_wr=1; net_index=6; net_data=io_snapshot; end

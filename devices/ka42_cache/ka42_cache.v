@@ -1,15 +1,16 @@
-// KA420 secondary-cache diagnostic data and tag windows. Normal memory
-// transactions bypass the cache until the fill and eviction path exists.
+// KA420 secondary-cache diagnostic data and tag windows. The enable
+// latch also controls the board's physical RAM cache.
 module ka42_cache (
     input wire clk, reset, valid, write,
     input wire [31:0] address, wdata,
     input wire [1:0] size,
     output wire ready, waiting,
-    output wire [31:0] rdata
+    output wire [31:0] rdata,
+    output reg enabled
 );
     reg [31:0] words[0:16383];
     reg [31:0] value;
-    reg pending, enabled;
+    reg pending;
     reg [3:0] parity;
     wire ctrl = address==32'h20084000 && size!=3;
     wire window = valid && address[31:17]==15'h0800 && !address[15] &&

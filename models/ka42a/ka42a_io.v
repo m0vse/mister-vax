@@ -44,7 +44,12 @@ module ka42a_io #(
     input wire write_protect,
     input wire [31:0] secondary_sectors,
     output wire secondary, write_request, write_strobe,
-    output wire [7:0] write_data
+    output wire [7:0] write_data,
+    input wire link_up, in_valid, in_last, out_ready,
+    input wire [7:0] in_data,
+    output wire in_ready, out_valid, out_last,
+    output wire [7:0] out_data,
+    output wire cache_enabled
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -99,7 +104,7 @@ module ka42a_io #(
     wire buffer_ready, disk_wait, cache_wait, cache_ready;
     wire [31:0] cache_data;
     assign buffer_wait = disk_wait || cache_wait;
-    ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data);
+    ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data,cache_enabled);
     wire [31:0] buffer_data;
     ka42_disk_buffer disk_buffer(clk,reset || io_reset,valid && storage_present,write,
                                  address,wdata,size,buffer_ready,disk_wait,buffer_data,
@@ -127,7 +132,8 @@ module ka42a_io #(
     wire lance_ready, lance_irq;
     wire [15:0] lance_data;
     ka42_lance lance(clk,reset || io_reset,valid,write,address,wdata[15:0],size,lance_ready,lance_data,
-                     lance_irq,dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata);
+                     lance_irq,dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata,
+                     link_up,in_valid,in_last,out_ready,in_data,in_ready,out_valid,out_last,out_data);
     wire nar_sel = !write && {address[31:5],5'b0} == 32'h20090000 &&
                    address[1:0] == 0 && size != 3;
     wire [7:0] nar_data;

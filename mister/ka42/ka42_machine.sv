@@ -1,7 +1,7 @@
 // Serial-console KA42-A. A single machine edge commits CPU, memory,
 // device DMA and bus handshakes together, regardless of host latency.
 module ka42_machine(
-    input wire clk,reset,
+    input wire clk,reset,net_enabled,
     input wire download,loader_wr,
     input wire [26:0] loader_addr,
     input wire [7:0] loader_data,
@@ -46,7 +46,7 @@ module ka42_machine(
     wire [31:0] va,wdata,fetch,io_data,result;
     wire [1:0] size;
     wire [47:0] instruction;
-    wire clock_tick,irq_ack;
+    wire clock_tick,irq_ack,cache_enabled;
     wire [4:0] level;
     wire [2:0] src;
     reg [9:0] vectors[0:7];
@@ -79,13 +79,40 @@ module ka42_machine(
     assign take=advance && rx_accept;
     assign tx_valid=advance && tx && line==3;
 
-    ka42_ddr bridge(.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
+    // The KA750 mailbox address overlaps installed KA42 RAM. Place the
+    // Ethernet mailbox at 311FE000, above both console and option ROMs.
+    wire net_req,net_wr,net_done,link_up;
+    wire [9:0] net_index;
+    wire [63:0] net_data,cpu_data;
+    wire cpu_rd,cpu_wr,cpu_busy,cpu_valid;
+    wire [28:0] cpu_addr;
+    wire [7:0] cpu_be,in_data,out_data;
+    wire in_valid,in_ready,in_last,out_valid,out_ready,out_last;
+    // The mailbox runs continuously. Byte transfers occur only on edges
+    // that also clock the board and its DMA controller.
+    deuna_mailbox #(.SIGNATURE(64'h4b413432304e0101)) packets(
+        .clk(clk),.reset(machine_reset),.enabled(net_enabled),
+        .micro_commit(advance),.dispatching(1'b0),
+        .cpu_sample({8'h42,machine_reset,fault,22'd0,pc}),.io_sample({32'd0,lba}),
+        .link_up(link_up),.out_valid(out_valid && advance),.out_data(out_data),
+        .out_last(out_last),.out_ready(out_ready),.in_ready(in_ready && advance),
+        .in_valid(in_valid),.in_last(in_last),.in_data(in_data),
+        .net_req(net_req),.net_wr(net_wr),.net_index(net_index),.net_data(net_data),
+        .net_done(net_done),.read_data(ddr_data));
+    deuna_ddr #(.MAILBOX(19'h188ff)) mux(
+        .clk(clk),.reset(reset),.cpu_rd(cpu_rd),.cpu_wr(cpu_wr),.cpu_addr(cpu_addr),
+        .cpu_data(cpu_data),.cpu_be(cpu_be),.cpu_busy(cpu_busy),.cpu_valid(cpu_valid),
+        .net_req(net_req && !machine_reset),.net_wr(net_wr),.net_index(net_index),
+        .net_data(net_data),.net_done(net_done),.busy(busy),.valid(valid),
+        .rd(ddr_rd),.wr(ddr_we),.addr(ddr_addr),.data(ddr_out),.be(be));
+
+    ka42_ddr bridge(.cache_enabled(cache_enabled),.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
         .fetch_address(code),.instruction(instruction),.access(cpu_access || dma),
         .writing(dma ? dma_write : mem_write),.address(location),
         .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : option_rom ? 2'd1 : size),
-        .rdata(result),.complete(complete),.advance(advance),.busy(busy),.valid(valid),
-        .dout(ddr_data),.rd(ddr_rd),.we(ddr_we),.addr(ddr_addr),.din(ddr_out),.be(be));
+        .rdata(result),.complete(complete),.advance(advance),.busy(cpu_busy),.valid(cpu_valid),
+        .dout(ddr_data),.rd(cpu_rd),.we(cpu_wr),.addr(cpu_addr),.din(cpu_data),.be(cpu_be));
     cvax_powerup #(.IMAGE("cvax2.hex")) cpu(.clk(machine_clk),.reset(machine_reset),
         .hold(1'b0),.instruction(instruction),.ready(1'b1),.mem_ready(mem_ready),
         .clock_tick(clock_tick),.irq_level(level),.irq_vector(vectors[src]),.irq_ack(irq_ack),
@@ -103,7 +130,9 @@ module ka42_machine(
         .sectors(sectors),.read_request(read_request),.sector(sector),.byte_offset(offset),
         .media_data(disk_data),.media_ready(1'b1),.clock_tick(clock_tick),
         .write_protect(protected_disk),.secondary_sectors(32'd0),.write_strobe(write_strobe),
-        .write_data(disk_write));
+        .cache_enabled(cache_enabled),.write_data(disk_write),.link_up(link_up),.in_valid(in_valid),.in_ready(in_ready),
+        .in_last(in_last),.in_data(in_data),.out_valid(out_valid),.out_ready(out_ready),
+        .out_last(out_last),.out_data(out_data));
     ka42_media disk(.clk(clk),.reset(machine_reset),.advance(advance),.read_request(read_request),
         .write_strobe(write_strobe),.sector(sector),.offset(offset),.byte_in(disk_write),
         .byte_out(disk_data),.stall(stall),.lba(lba),.rd(rd),.wr(wr),.ack(ack),

@@ -20,6 +20,20 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef KA42_TAP
+#define BOARD_ID 0x4b413432
+#define CPU_ID 0x42
+#define MAILBOX_ADDR 0x311fe000
+#define CORE_NAME "VAXstation"
+#define TAP_NAME "vax3100"
+#else
+#define BOARD_ID 0x4b413735
+#define CPU_ID 0x75
+#define MAILBOX_ADDR 0x30ffe000
+#define CORE_NAME "VAX750"
+#define TAP_NAME "vax750"
+#endif
+
 enum { TX=0, RX=2, HEART=4, ID=6, SEQ=8, SAMPLE=10, IO_SAMPLE=12, TX_DATA=16, RX_DATA=1024 };
 static volatile sig_atomic_t quit;
 static void stop(int sig) { (void)sig; quit=1; }
@@ -37,7 +51,7 @@ static uint64_t now_ms(void) {
     return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;
 }
 static int signature(volatile uint32_t *m) {
-    return m[ID]==0x304e0101 && m[ID+1]==0x4b413735;
+    return m[ID]==0x304e0101 && m[ID+1]==BOARD_ID;
 }
 // Only aligned word accesses to the uncached DDR mapping. Length publishes
 // a complete frame, with the matching barrier on the consumer side.
@@ -179,7 +193,7 @@ fail:
 static int tap_socket(void) {
     int fd=open("/dev/net/tun",O_RDWR|O_NONBLOCK|O_CLOEXEC);
     if(fd<0) return -1;
-    struct ifreq ifr={.ifr_name="vax750",.ifr_flags=IFF_TAP|IFF_NO_PI|IFF_TUN_EXCL};
+    struct ifreq ifr={.ifr_name=TAP_NAME,.ifr_flags=IFF_TAP|IFF_NO_PI|IFF_TUN_EXCL};
     if(ioctl(fd,TUNSETIFF,&ifr)<0) { close(fd); return -1; }
     return fd;
 }
@@ -192,16 +206,21 @@ static int show_cpu(volatile uint32_t *m) {
             hi=m[SAMPLE+1]; pc=m[SAMPLE]; counts=m[SEQ+1];
             if(hi==m[SAMPLE+1]) break;
         } while(--retry);
-        if(!retry || !signature(m) || hi>>24!=0x75) {
+        if(!retry || !signature(m) || hi>>24!=CPU_ID) {
             fprintf(stderr,"CPU snapshot unavailable in this core\n");
             return 1;
         }
+#ifdef KA42_TAP
+        printf("PC=%08X advance=%04X reset=%u fault=%u LBA=%u\n",
+               pc,counts&65535,(hi>>23)&1,(hi>>22)&1,m[IO_SAMPLE]);
+#else
         printf("PC=%08X IR=%02X uPC=%04X dispatch=%04X commit=%04X reset=%u fault=%u\n",
                pc,hi&255,(hi>>8)&0x3fff,counts>>16,counts&65535,(hi>>23)&1,(hi>>22)&1);
         uint32_t io=m[IO_SAMPLE+1],csr=m[IO_SAMPLE];
         if((io>>24)==0xde && io==m[IO_SAMPLE+1])
             printf("IPL=%02X PCSR0=%04X PCSR1=%04X fn=%03o irq=%u state=%u ring=%u suspended=%u\n",
                    (io>>19)&31,csr&65535,csr>>16,(io>>8)&255,(io>>3)&1,io&7,(io>>7)&1,(io>>6)&1);
+#endif
         if(i!=4) usleep(100000);
     }
     return 0;
@@ -210,6 +229,9 @@ int main(int argc,char **argv) {
     if(argc==2 && !strcmp(argv[1],"--selftest")) return selftest();
     int lan=argc==2 && !strcmp(argv[1],"--macvlan");
     int cpu=argc==2 && !strcmp(argv[1],"--cpu");
+#ifdef KA42_TAP
+    if(lan) { fprintf(stderr,"Use the isolated TAP for KA42\n"); return 2; }
+#endif
     if(argc!=1 && !lan && !cpu) { fprintf(stderr,"Usage: ka750-tap [--selftest|--macvlan|--cpu]\n"); return 2; }
 #ifdef KA750_TAP_TEST
     // Test builds have no access path to physical DDR.
@@ -217,7 +239,7 @@ int main(int argc,char **argv) {
     const off_t offset=0;
 #else
     int mem=open("/dev/mem",(cpu?O_RDONLY:O_RDWR)|O_SYNC|O_CLOEXEC);
-    const off_t offset=0x30ffe000;
+    const off_t offset=MAILBOX_ADDR;
 #endif
     if(mem<0) { perror("/dev/mem"); return 1; }
     volatile uint32_t *m=mmap(NULL,8192,PROT_READ|(cpu?0:PROT_WRITE),MAP_SHARED,mem,offset);
@@ -226,14 +248,14 @@ int main(int argc,char **argv) {
     uint32_t seq=m[SEQ];
     usleep(50000);
     if(!signature(m) || m[SEQ]==seq) {
-        fprintf(stderr,"No live VAX750 Ethernet mailbox\n"); return 1;
+        fprintf(stderr,"No live " CORE_NAME " Ethernet mailbox\n"); return 1;
     }
     if(cpu) return show_cpu(m);
     int fd=lan ? guest_socket() : tap_socket();
     if(fd<0) { perror(lan ? "vaxlan0" : "TAP"); return 1; }
     signal(SIGTERM,stop); signal(SIGINT,stop); signal(SIGHUP,stop);
     fprintf(stderr,"%s\n",lan ? "DEUNA attached to vaxlan0" :
-            "TAP vax750 created, waiting for link configuration");
+            "TAP " TAP_NAME " created, waiting for link configuration");
     static struct ingress rx;
     uint8_t buf[2048];
     uint64_t last=now_ms(),beat=0;

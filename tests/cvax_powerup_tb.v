@@ -90,7 +90,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                    rx_valid,SERIAL_CONSOLE ? 2'd3 : 2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data,
                    storage_present,storage_word,storage_data,buffer_wait,
                    writable ? hdd_sectors : sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick,
-                   !writable,writable ? sectors : 0,secondary,write_request,write_strobe,write_data);
+                   !writable,writable ? sectors : 0,secondary,write_request,write_strobe,write_data,
+                   1'b0,1'b0,1'b0,1'b0,8'd0,,,,,);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
     // Byte-addressed test memory. Keep 16 MiB of DRAM and the 256 KiB
     // monochrome diagnostic aperture separate even at the wrap boundary.
@@ -147,6 +148,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     reg [31:0] slot14, slot15, slot41;
     longint max_steps;
     reg extended, mmu_test, lan_test;
+    integer fp_count, fp_loops;
     reg seen_lock, seen_unlock, seen_fp_handler;
     reg [7:0] nar_seen;
     wire lan_done = request && dut.fetch_ready && dut.iid && !dut.load_id &&
@@ -312,6 +314,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             disk_bytes = 0;
             saw_block_zero = 0;
             seen_lock = 0;
+            fp_count=0; fp_loops=0;
             seen_unlock = 0;
             seen_fp_handler = 0;
             nar_seen = 0;
@@ -589,6 +592,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
             for (n=0;n<max_steps && !(login_test && login_done) && !(single_test && single_done) && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
+                if (lan_test && dut.fp_first && dut.fp_done && dut.retired) begin
+                    fp_count=fp_count+1;
+                    if (dut.fp_acb) fp_loops=fp_loops+1;
+                end
                 if (SERIAL_CONSOLE && boot_disk && mode==0) begin
                     rx_valid=prompt_cycle>=0 && sent<command_len && steps>prompt_cycle+20000*(1+longint'(sent));
                     if (installer_test && sent==command_len && language_cycle>=0 && steps>language_cycle+3000000)
@@ -668,7 +675,11 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                         nar_seen !== 8'hff || led[7:0] !== 8'h6e ||
                         board.lance.csr1 !== 16'h0200 || board.lance.csr2 !== 1)
                         $fatal(1,"incomplete LANCE setup lock=%b fp=%b nar=%h",seen_unlock,seen_fp_handler,nar_seen);
-                    $display("PASS KA42-A interlocks, absent CFPA handler, address ROM and LANCE setup");
+                    if (CFPA) begin
+                        if (fp_count<248 || fp_loops<20)
+                            $fatal(1,"TEST 9 incomplete: %d results, %d loops",fp_count,fp_loops);
+                        $display("PASS KA42-A TEST 9 progress: %0d FP results, %0d loops before LANCE setup",fp_count,fp_loops);
+                    end else $display("PASS KA42-A interlocks, absent CFPA handler, address ROM and LANCE setup");
                 end else if (mmu_test) begin
                     if (!mmu_done || unsupported || !saw_mapped_fetch || !saw_split || !saw_acv)
                         $fatal(1,"incomplete MMU path fetch=%b split=%b ACV=%b CHMK=%b handler=%b",

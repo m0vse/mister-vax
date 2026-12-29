@@ -5,7 +5,7 @@ module ka42_machine_tb;
     bit reset=1;
     reg [26:0] loader_addr;
     reg [7:0] firmware[0:393215];
-    reg [63:0] mem[0:2277375],ddr_data;
+    reg [63:0] mem[0:2359295],ddr_data;
     wire loaded,loader_wait,ddr_rd,ddr_we,fault;
     wire [28:0] ddr_addr;
     wire [63:0] ddr_out;
@@ -52,7 +52,7 @@ module ka42_machine_tb;
         banner<={banner[87:0],dut.tx_data};
     end
     wire busy=cycles[3:0]==4'h7;
-    ka42_machine dut(.clk(clk),.reset(reset),.download(download),
+    ka42_machine dut(.net_enabled(1'b0),.clk(clk),.reset(reset),.download(download),
         .loader_wr(loader_wr),.loader_addr(loader_addr),
         .loader_data(firmware[loader_addr[18:0]]),.loader_wait(loader_wait),
         .loaded(loaded),.sectors(sectors),.protected_disk(1'b0),
@@ -67,7 +67,7 @@ module ka42_machine_tb;
         if (fault) $fatal(1,"board PC %h uPC %h VA %h step %d",pc,dut.cpu.upc,dut.va,steps);
         valid<=ddr_rd && !busy;
         if (ddr_rd || ddr_we) begin
-            if (ddr_addr[28:22]!=7'h30 || ddr_addr[21:0]>=2277376)
+            if ({ddr_addr,3'b0} < 32'h30000000 || {ddr_addr,3'b0} >= 32'h31200000 || (ddr_addr[21:0]>=2277376 && ddr_addr[28:10]!=19'h188ff))
                 $fatal(1,"DDR range %h",ddr_addr);
             if (!busy && ddr_rd) ddr_data<=mem[ddr_addr[21:0]];
             if (!busy && ddr_we)
@@ -100,6 +100,8 @@ module ka42_machine_tb;
         while (steps<65000000 && cycles<320000000 && banner!="KA42-A  V1.3") tick();
         if (banner!=="KA42-A  V1.3")
             $fatal(1,"timeout PC %h uPC %h cycles %d",pc,dut.cpu.upc,cycles);
+        if (mem[2358275]!==64'h4b413432304e0101 || mem[2358276][31:0]==0)
+            $fatal(1,"missing KA42 Ethernet mailbox or heartbeat");
         if (!dut.board.lines[60]) $fatal(1,"DZ setup");
         $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps",pc,steps);
         if (sectors!=0) begin

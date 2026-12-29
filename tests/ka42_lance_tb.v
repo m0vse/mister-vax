@@ -9,6 +9,12 @@ module ka42_lance_tb;
     wire [23:0] dma_addr;
     reg [7:0] ram[0:1023];
     wire [15:0] dma_rdata={ram[dma_addr+1],ram[dma_addr]};
+    reg link_up=0, in_valid=0, in_last=0, out_ready=0;
+    reg [7:0] in_data;
+    wire in_ready, out_valid, out_last;
+    wire [7:0] out_data;
+    reg [7:0] packet[0:63];
+    integer n;
     ka42_lance dut(.*);
     always @(posedge clk) if (dma_valid && dma_ready && dma_write) begin
         ram[dma_addr]<=dma_wdata[7:0];
@@ -66,6 +72,44 @@ module ka42_lance_tb;
         put(0,4);
         if (dma_valid || irq || rdata !== 4) $fatal(1,"STOP");
         $display("PASS KA42 LANCE stalled DMA, odd loopback, FCS, interrupts and STOP");
+        ram[0]=0;
+        ram['h43]='h80; ram['h53]='h83;
+        for(i=0;i<6;i=i+1) ram[256+i]='hff;
+        put(0,'h41);
+        for(i=0;i<12;i=i+1) beat();
+        link_up=1;
+        put(0,'h14a);
+        n=0;
+        for(i=0;i<200 && !rdata[9];i=i+1) begin
+            if (dma_valid) beat();
+            else begin
+                out_ready=i%3!=1;
+                if (out_valid && out_ready) begin
+                    if (n>=64 || out_last!==(n==63)) $fatal(1,"TX framing");
+                    packet[n]=out_data; n=n+1;
+                end
+                tick();
+            end
+        end
+        if (n!=64 || !irq || ram['h53]!=3 || ram['h43]!='h80) $fatal(1,"external TX");
+        for(i=0;i<60;i=i+1)
+            if (packet[i] !== (i<15 ? ram[256+i] : 0)) $fatal(1,"TX payload %d",i);
+        put(0,'h240);
+        for(n=0;n<2;n=n+1) begin
+            in_valid=1; tick();
+            for(i=0;i<64;i=i+1) begin
+                if (!in_ready) $fatal(1,"RX stalled");
+                in_last=i==63;
+                in_data=packet[i] ^ (n==0 && i==17 ? 8'd1 : 8'd0);
+                tick();
+            end
+            in_valid=0; tick();
+            if (!n && (irq || dma_valid)) $fatal(1,"accepted corrupt FCS");
+        end
+        for(i=0;i<75 && !irq;i=i+1) beat();
+        if (!irq || !rdata[10] || ram['h43]!=3 || ram['h46]!=64) $fatal(1,"external RX");
+        for(i=0;i<64;i=i+1) if (ram[512+i]!==packet[i]) $fatal(1,"RX byte %d",i);
+        $display("PASS KA42 LANCE external TX padding, backpressure, RX filter, CRC and DMA");
         $finish;
     end
 endmodule

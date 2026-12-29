@@ -1,6 +1,6 @@
 // The KA750 and mailbox issue one 64-bit transfer at a time. Lock a
 // stalled request and steer its response even if the client has reset.
-module deuna_ddr(
+module deuna_ddr #(parameter [18:0] MAILBOX=19'h187ff)(
     input wire clk,reset,
     input wire cpu_rd,cpu_wr,
     input wire [28:0] cpu_addr,
@@ -23,7 +23,7 @@ module deuna_ddr(
     assign cpu_busy=busy || waiting || net;
     assign rd=issue && (net ? net_req && !net_wr : cpu_rd);
     assign wr=issue && (net ? net_req && net_wr : cpu_wr);
-    assign addr=net ? {19'h187ff,net_index} : cpu_addr; // 30FFE000..30FFFFFF
+    assign addr=net ? {MAILBOX,net_index} : cpu_addr;
     assign data=net ? net_data : cpu_data;
     assign be=net ? 8'hff : cpu_be;
     wire response=valid && (waiting || (rd && !busy));
