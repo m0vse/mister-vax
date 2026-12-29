@@ -69,6 +69,7 @@ module cvax_powerup_tb;
     reg [31:0] slot14, slot15, slot41;
     integer max_steps;
     reg extended;
+    integer page_reads;
     localparam WORDS = 94336, SWEEPS = 90 + PAGE_TRANSFERS + WORDS;
     // Firmware walks the same region in both directions. In particular
     // CMPL (R2),(R2) must issue two reads, even for identical addresses.
@@ -116,10 +117,11 @@ module cvax_powerup_tb;
     reg verbose;
     reg [10:0] held_pc;
     reg [2:0] held_top;
-    assign instruction = pc >= 'h20040000 && pc <= 'h2007fffa ?
-                         {rom[pc[17:0]+5],rom[pc[17:0]+4],rom[pc[17:0]+3],rom[pc[17:0]+2],rom[pc[17:0]+1],rom[pc[17:0]]} :
-                         pc <= 32'h00fffffa ?
-                         {ram[pc+5],ram[pc+4],ram[pc+3],ram[pc+2],ram[pc+1],ram[pc]} : 48'b0;
+    wire [31:0] fetch_address;
+    assign instruction = fetch_address >= 'h20040000 && fetch_address <= 'h2007fffa ?
+                         {rom[fetch_address[17:0]+5],rom[fetch_address[17:0]+4],rom[fetch_address[17:0]+3],rom[fetch_address[17:0]+2],rom[fetch_address[17:0]+1],rom[fetch_address[17:0]]} :
+                         fetch_address <= 32'h00fffffa ?
+                         {ram[fetch_address+5],ram[fetch_address+4],ram[fetch_address+3],ram[fetch_address+2],ram[fetch_address+1],ram[fetch_address]} : 48'b0;
     task tick;
         begin
             #5 clk = 1;
@@ -133,6 +135,7 @@ module cvax_powerup_tb;
             events = 0;
             steps = 0;
             instructions = 0;
+            page_reads = 0;
             transfers = 0;
             tx_irqs = 0;
             rx_irqs = 0;
@@ -149,9 +152,14 @@ module cvax_powerup_tb;
             saw_branch = 0;
         end else if (retired) begin
             if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("%2d uPC=%03h MIB=%011h PC=%08h PSL=%08h",steps,upc,mib,pc,psl);
-            if (request && ready && dut.iid && !dut.load_id && !dut.bad_decode) begin
+            if (request && dut.fetch_ready && dut.iid && !dut.load_id && !dut.bad_decode) begin
                 if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
                 instructions = instructions + 1;
+            end
+            if (extended && (dut.spte || dut.ppte) && mem_valid) begin
+                if (page_reads < 100)
+                    $display("Page walk PC=%h uPC=%h address=%h PTE=%h",pc,upc,va,mem_rdata);
+                page_reads = page_reads + 1;
             end
             if (irq_ack) begin
                 case (irq_vector)
@@ -244,7 +252,7 @@ module cvax_powerup_tb;
         $fclose(fd);
         if (count != 262144) $fatal(1,"short KA42-A ROM");
         // Exercise every MAPEN / PSL case, including corrupted old modes.
-        for (mode=0; mode<16; mode=mode+1) begin
+        for (mode=0; mode<(extended ? 1 : 16); mode=mode+1) begin
             verbose = mode==0;
             // Check the previous run's battery RAM after a CPU reset.
             slot14 = {22'b0,board.watch_chip.ram[14],2'b0};
@@ -328,12 +336,12 @@ module cvax_powerup_tb;
                          tx_irqs,rx_irqs,returns,vector_reads,nv_patterns,video_writes);
             if (extended && mode==0) begin
                 $display("Exploratory run ended, unsupported=%b bus_wait=%b",unsupported,mem_valid && !mem_ready);
-                $finish;
-            end
-            if (unsupported !== 0 || n == max_steps || !saw_branch || line_count != 4 ||
+                $display("MAPEN=%b fetch=%h P0LR=%h SLR=%h bus_data=%h",mapen,fetch_address,dut.p0lr,dut.slr,mem_rdata);
+                $display("Page table reads=%0d",page_reads);
+            end else if (unsupported !== 0 || n == max_steps || !saw_branch || line_count != 4 ||
                 !saw_reset || !saw_clear || !saw_zap || halt_code !== 32'h041f0300)
                 $fatal(1,"startup mode=%d PC=%h uPC=%h transfers=%d",mode,pc,upc,transfers);
-            if (mode==0) begin
+            else if (mode==0) begin
                 if (pc !== 32'h20040e23 || last_timer != 51 || vector_reads != 256 ||
                     tx_irqs < 4 || rx_irqs < 4 || returns < tx_irqs+rx_irqs ||
                     nv_patterns < 16 || video_writes < 65536)
@@ -341,7 +349,8 @@ module cvax_powerup_tb;
             end else if (transfers != 28 || interrupt_mask !== 0 || p1lr !== 0)
                 $fatal(1,"short startup");
         end
-        $display("PASS 16 startup paths, MFPR SAVPSL, CMPZV, LEDs, DZ lines, cursor, I/O reset and NVRAM");
+        if (extended) $finish;
+        else $display("PASS 16 startup paths, MFPR SAVPSL, CMPZV, LEDs, DZ lines, cursor, I/O reset and NVRAM");
 
         // Test negative displacements only after all original-firmware runs.
         reset=1;

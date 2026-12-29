@@ -12,7 +12,7 @@ module cvax_powerup #(
     output wire irq_ack,
     input wire [31:0] mem_rdata,
     output wire mem_valid, mem_write,
-    output wire [31:0] va,
+    output wire [31:0] va, fetch_address,
     output wire [31:0] mem_wdata,
     output wire [1:0] mem_size,
     input wire ready,
@@ -81,6 +81,69 @@ module cvax_powerup #(
             default: branch_condition = 0;
         endcase
     end
+    // A small fully associative subset of the TB. Two system entries
+    // let a memory operand and the next specifier occupy different pages.
+    // Keep a separate process entry for the nested PPTE walk.
+    reg prev_valid, prev_modified, prev_write;
+    reg [22:0] prev_tag;
+    reg [20:0] prev_pfn;
+    reg sys_valid, proc_valid, fetching, ppte_miss;
+    reg [22:0] sys_tag, proc_tag;
+    reg [20:0] sys_pfn, proc_pfn;
+    reg [31:0] fault_va, saved_vap;
+    // Disabling prefetch stops refills but preserves queued bytes. Model
+    // the visible six-byte window across the transition out of physical mode.
+    reg [47:0] queued;
+    reg [2:0] queue_count;
+    wire queued_fetch = mapen && queue_count != 0;
+    wire [47:0] window = queued_fetch ? queued : instruction;
+    wire fetch_prev = prev_valid && prev_tag == pc[31:9];
+    wire fetch_hit = queued_fetch || (pc[31] ? fetch_prev || (sys_valid && sys_tag == pc[31:9]) :
+                              proc_valid && proc_tag == pc[31:9]);
+    assign fetch_address = !mapen || queued_fetch ? pc :
+                           {2'b0,fetch_prev ? prev_pfn : pc[31] ? sys_pfn : proc_pfn,pc[8:0]};
+    wire fetch_ready = ready && (!mapen || fetch_hit);
+    reg sys_modified, proc_modified, sys_write, proc_write;
+    reg [31:0] va_base, vap;
+    wire [2:0] format = mib[40:38];
+    wire [4:0] fn = mib[37:33];
+    wire [3:0] b = mib[31:28];
+    // Preflight both pages before transferring a split operand. Save
+    // the first PFN while the second page goes through MM.TBM / MM.M0.
+    reg checked_first;
+    reg [20:0] first_pfn;
+    reg [1:0] byte_index;
+    reg [23:0] read_prefix;
+    wire [31:0] start_va = fn == 4 ? vap : va_base;
+    wire [1:0] size = mib[32] && dl != 3 ? dl : 2;
+    wire [1:0] last_index = size == 2 ? 3 : size == 1 ? 1 : 0;
+    wire [31:0] end_va = start_va + {30'b0,last_index};
+    wire pte_update = upc == 11'h3ae || upc == 11'h150 || upc == 11'h47f;
+    wire mapped = mapen && format == 1 && (fn == 0 || fn == 4) && !pte_update;
+    wire split = mapped && start_va[9] != end_va[9];
+    wire [31:0] operand_va = split && checked_first ? end_va : start_va;
+    wire [9:0] byte_va = start_va[9:0] + {8'b0,byte_index};
+    wire preflight = split && !checked_first;
+    wire more_bytes = split && byte_index != last_index;
+    wire data_prev = prev_valid && prev_tag == operand_va[31:9];
+    wire probe = format == 1 && fn == 16 && (b == 2 || b == 12);
+    wire data_hit = operand_va[31] ? data_prev || (sys_valid && sys_tag == operand_va[31:9]) :
+                                     proc_valid && proc_tag == operand_va[31:9];
+    wire writable = data_prev ? prev_write : operand_va[31] ? sys_write : proc_write;
+    wire modified = data_prev ? prev_modified : operand_va[31] ? sys_modified : proc_modified;
+    wire modify_trap = mapped && data_hit && b[3] && writable && !modified;
+    wire data_miss = ((mapped || (probe && mapen)) && !data_hit) || modify_trap;
+    wire miss = (fetching || data_miss) && !hold && !reset;
+    wire [31:0] physical = {2'b0,data_prev ? prev_pfn : operand_va[31] ? sys_pfn : proc_pfn,operand_va[8:0]};
+    function automatic outside_region(input [31:9] addr);
+        case (addr[31:30])
+            0: outside_region = addr[29:9] >= p0lr[29:9];
+            1: outside_region = addr[29:9] < p1lr[29:9];
+            2: outside_region = addr[29:9] >= slr[29:9];
+            default: outside_region = 1;
+        endcase
+    endfunction
+    wire [31:9] status_va = ppte_miss ? rf[25][31:9] : fault_va[31:9];
     wire take_branch = mib[23:19] == 5'h18 && branch_condition;
     // At an initial decode the PC still addresses the unconsumed opcode.
     // Enter IE.VAX.INTERRUPT instead of advancing the specifier counter.
@@ -89,7 +152,7 @@ module cvax_powerup #(
     reg [4:0] accepted_ipl;
     cvax_ibox ibox(
         .clk(clk), .reset(reset), .advance(retired && decode && !bad_decode),
-        .ready(ready), .load_id(load_id), .window(instruction), .need_bytes(need_bytes), .iid(iid),
+        .ready(fetch_ready), .load_id(load_id), .window(window), .need_bytes(need_bytes), .iid(iid),
         .bad(bad_decode), .imab(imab), .consumed(consumed), .opcode(opcode), .rn(rn), .register_dest(register_dest),
         .previous_reg(previous_reg), .old_rn(old_rn),
         .literal(spec_literal), .wsn(wsn), .access_type(access_type), .data_length(operand_dl), .mid(mid)
@@ -107,36 +170,35 @@ module cvax_powerup #(
             5'h13: utest = prior_sc[5:3];
             5'h15: utest = psl[26:24];
             5'h16: utest = state_bits;
-            5'h1a: utest = 0; // Physical write probe succeeded.
+            5'h18: utest = {1'b0,status_va[31:30]};
+            5'h19: utest = ppte_miss && (upc == 11'h04c || upc == 11'h491) ? 3'b101 : 3'b111;
+            5'h1a: utest = 3'b100;
             5'h1b: utest = {1'b0,dl};
             5'h1c: utest = {1'b0,previous_reg,register_dest};
             5'h1d: utest = opcode[2:0];
-            5'h1e: utest = {access_type[1],1'b0,!ready};
+            5'h1e: utest = {access_type[1],1'b0,!fetch_ready};
             default: bad_case = mib[12] && bcs[4];
         endcase
     end
-    wire wait_spec = dispatch && !iid && need_bytes && !ready;
-    wire stall = hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
+    wire wait_spec = !more_bytes && dispatch && !iid && need_bytes && !fetch_ready;
+    wire invalid_op, bad_fetch;
+    wire stall = preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
     cvax_store #(.IMAGE(IMAGE)) store(clk, fetch, mib);
     cvax_useq sequencer(
         .clk(clk), .reset(reset), .stall(stall), .seq(mib[12:0]),
         .access_type(access_type), .data_length(dl), .imab(take_irq ? 11'h302 : bad_decode ? 11'h7fe : imab), .utest(utest),
-        .trap(take_branch && !hold), .trap_base(11'h100), .trap_test(3'b0),
+        .trap(miss || (take_branch && !hold)), .trap_base(modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(3'b0),
         .upc(upc), .fetch(fetch), .dispatch(dispatch), .illegal(illegal), .bcs(bcs)
     );
     assign request = decode && need_bytes && prefetch && !hold;
 
-    wire [2:0] format = mib[40:38];
-    wire [4:0] fn = mib[37:33];
     wire [5:0] a = mib[18:13];
-    wire [3:0] b = mib[31:28];
     wire [4:0] misc = mib[23:19];
     wire [1:0] dst = mib[27:26];
     wire [5:0] a_reg = a == 6'h2a || a == 6'h3a ? {2'b0,rn_active ? override_rn : rn} : a == 6'h28 ? wsn : a;
     wire [31:0] aval = a == 6'h2e ? 32'd1 :
                        a == 6'h2f ? {32{alu_nzv[2]}} : rf[a_reg];
-    reg [31:0] va_base, vap;
-    wire [31:0] bval = b == 11 ? 32'd1 << dl : b == 12 ? va_base : b == 13 ? vap : b == 10 ? mid : b == 8 ? rf[wsn] : rf[{2'b10,b}];
+    wire [31:0] bval = b == 11 ? 32'd1 << dl : b == 12 ? ((upc == 11'h120 || upc == 11'h12c) ? fault_va : va_base) : b == 13 ? vap : b == 10 ? mid : b == 8 ? rf[wsn] : rf[{2'b10,b}];
     // One SMULS step. The last step's negative-multiplier correction
     // is a separate subtraction in DEC's INT.MULT.NEG routine.
     wire [32:0] product_sum = {aval[31],aval} +
@@ -150,13 +212,27 @@ module cvax_powerup #(
     wire [31:0] lower = mib[32] && dst == 3 ? 0 : bval;
     wire [5:0] amount = mib[32] ? 6'd32 - {1'b0,shift} : {1'b0,shift};
     wire [63:0] pair = {upper,lower};
-    wire memory = format == 1 && (fn == 0 || fn == 4 || fn == 8);
+    // MM.TBM reads an SPTE physically. A PPTE read uses the system
+    // translation, or feeds the double-miss path without issuing a bus read.
+    wire spte = format == 1 && fn == 13;
+    wire ppte = format == 1 && fn == 5;
+    wire ppte_prev = prev_valid && prev_tag == vap[31:9];
+    wire ppte_hit = ppte_prev || (sys_valid && sys_tag == vap[31:9]);
+    wire physical_vap = format == 1 && fn == 12;
+    wire memory = spte || physical_vap || ((ppte || pte_update) && ppte_hit) ||
+                  (format == 1 && !pte_update && (fn == 0 || fn == 4 || fn == 8));
     assign irq_ack = retired && format == 1 && fn == 15;
-    assign va = memory && fn == 4 ? vap : va_base;
+    assign va = spte || physical_vap ? vap :
+                ppte || pte_update ? {2'b0,ppte_prev ? prev_pfn : sys_pfn,vap[8:0]} :
+                split ? {2'b0,byte_va[9] == start_va[9] ? first_pfn : physical[29:9],byte_va[8:0]} :
+                mapped ? physical : start_va;
     assign mem_write = b[3];
-    assign mem_size = mib[32] && dl != 3 ? dl : 2;
-    assign mem_wdata = aval;
-    assign mem_valid = memory && !reset && !hold && !unsupported && !wait_spec;
+    assign mem_size = split ? 0 : size;
+    assign mem_wdata = split ? aval >> {byte_index,3'b0} : aval;
+    wire [31:0] operand_data = !split ? mem_rdata :
+                               size == 1 ? {16'b0,mem_rdata[7:0],read_prefix[7:0]} :
+                                           {mem_rdata[7:0],read_prefix};
+    assign mem_valid = memory && !preflight && !miss && !reset && !hold && !invalid_op && !wait_spec;
     assign ipr = {fn[0], b[2:0]};
     assign ipr_data = aval;
     reg [31:0] result;
@@ -169,21 +245,35 @@ module cvax_powerup #(
         write_ipr = 0;
         bad_data = 0;
         case (format)
-            0: if (mib[37:28] != 10'd1 && mib[37:28] != 10'h20 && mib[37:28] != 2 && mib[37:28] != 10'h254) bad_data = 1; // clear STATE<5:4>
+            0: if (mib[37:28] != 10'd1 && mib[37:28] != 10'h20 && mib[37:28] != 2 && mib[37:28] != 10'h220 && mib[37:28] != 10'h254) bad_data = 1; // clear STATE<5:4>
             1: begin
                 // MXPS0/MXPS1. Route writes to the owning hardware block.
-                if (memory) begin
+                if (spte || ppte) begin
+                    // A PPTE retry must find the SPTE installed by the double miss.
+                    bad_data = (ppte && !ppte_hit && misc == 5'h15);
+                end else if (fn == 20 && b == 0 && (upc == 11'h0e3 || upc == 11'h178)) begin
+                    bad_data = !ppte_hit;
+                end else if (fn == 16 && b == 0 && (upc == 11'h409 || upc == 11'h40b)) begin
+                    bad_data = !ppte_miss;
+                end else if (fn == 16 && b == 0 && upc == 11'h386) begin
+                    bad_data = 0;
+                end else if (physical_vap || pte_update) begin
                     write_reg = !mem_write && dst != 0;
-                    result = mem_write ? aval : mem_rdata;
-                    if ((mapen && fn != 8) || (fn != 8 && b != 2 && b != 6 && b != 12 && !(fn == 4 && (b == 8 || b == 0)))) bad_data = 1;
+                    result = mem_write ? aval : operand_data;
+                    bad_data = pte_update && !ppte_hit && upc != 11'h3ae;
+                end else if (memory) begin
+                    write_reg = !mem_write && dst != 0;
+                    result = mem_write ? aval : operand_data;
+                    if ((mapped && (psl[25:24] != 0 || outside_region(operand_va[31:9]) ||
+                        (mem_write && data_hit && !writable))) || (fn != 8 && b != 2 && b != 6 && b != 12 && !(fn == 4 && (b == 8 || b == 0)))) bad_data = 1;
                     if (fn == 8 && (b != 0 || dst != 1)) bad_data = 1;
                 end else if (fn == 15 && b == 0 && dst == 1) begin
                     result = {22'b0,irq_vector};
                     write_reg = 1;
-                end else if (fn == 16 && (b == 2 || b == 12)) begin
-                    // Probe checks translation and protection only. With
-                    // MAPEN off, even a worst-case SP probe beyond RAM succeeds.
-                    bad_data = mapen;
+                end else if (probe) begin
+                    // A successful probe checks the page without setting M.
+                    bad_data = mapen && (psl[25:24] != 0 || outside_region(operand_va[31:9]) ||
+                                         (b == 12 && data_hit && !writable));
                 end else if (fn == 29 && (b[2:0] == 1 || b[2:0] == 2 || b[2:0] == 4)) begin
                     // Translation length registers are stored in E-box format.
                     write_reg = !b[3];
@@ -258,8 +348,11 @@ module cvax_powerup #(
     end
     // A final DEC.NEXT may share a cycle with a store or flag update.
     // Retire it once, then park at IE.IID.STALL for an unknown next opcode.
-    assign unsupported = !reset && (illegal || bad_case || bad_data || bad_misc ||
+    assign invalid_op = !reset && (illegal || (decode && need_bytes && bad_fetch) || bad_case || bad_data || bad_misc ||
                           (decode && (!prefetch || (bad_decode && upc == 11'h7fe))));
+    wire bad_pte = (spte || ppte) && mem_valid && mem_ready &&
+                   (!mem_rdata[31] || mem_rdata[30:27] < 2);
+    assign unsupported = invalid_op || bad_pte;
     assign retired = !reset && !stall;
     assign ipr_write = retired && write_ipr;
     assign clear_buffers = retired && misc == 4;
@@ -293,8 +386,85 @@ module cvax_powerup #(
                       (opcode == 8'hf5 && !psl[2] && psl[3] == psl[1]) ||
                       ((opcode == 8'hf3 || opcode == 8'hf1 || opcode == 8'h9d || opcode == 8'h3d) && (alu_nzv[1] || alu_nzv[2] != alu_nzv[0]));
 
+    assign bad_fetch = queued_fetch ? consumed > queue_count :
+                       mapen && (psl[25:24] != 0 || outside_region(pc[31:9]));
     always @(posedge clk) begin
         if (reset) begin
+            checked_first <= 0;
+            byte_index <= 0;
+        end else if (preflight && !miss && !hold && !unsupported) begin
+            first_pfn <= physical[29:9];
+            checked_first <= 1;
+        end else if (split && mem_valid && mem_ready) begin
+            if (more_bytes) begin
+                read_prefix[byte_index*8 +: 8] <= mem_rdata[7:0];
+                byte_index <= byte_index + 1'b1;
+            end else begin
+                checked_first <= 0;
+                byte_index <= 0;
+            end
+        end
+    end
+
+    wire kernel_write = mem_rdata[28:27] != 2'b11;
+    always @(posedge clk) begin
+        if (reset) begin
+            prev_valid <= 0;
+            sys_valid <= 0;
+            proc_valid <= 0;
+            fetching <= 0;
+            ppte_miss <= 0;
+        end else if (miss) begin
+            fetching <= 0;
+            fault_va <= data_miss ? operand_va : pc;
+            if (modify_trap) begin
+                if (data_prev) prev_valid <= 0;
+                else if (operand_va[31]) sys_valid <= 0;
+                else proc_valid <= 0;
+            end
+            saved_vap <= vap;
+            ppte_miss <= 0;
+        end else begin
+            if (request && mapen && !fetch_hit && !unsupported && !preflight && !more_bytes) fetching <= 1;
+            if (retired && format == 0 && fn == 17 && upc != 11'h122) begin
+                if (prev_tag == va_base[31:9]) prev_valid <= 0;
+                if (sys_tag == va_base[31:9]) sys_valid <= 0;
+                if (proc_tag == va_base[31:9]) proc_valid <= 0;
+            end
+            if (zap_tb) begin
+                prev_valid <= 0;
+                sys_valid <= 0;
+                proc_valid <= 0;
+            end
+            if (retired && spte) begin
+                prev_valid <= sys_valid;
+                prev_tag <= sys_tag;
+                prev_pfn <= sys_pfn;
+                prev_modified <= sys_modified;
+                prev_write <= sys_write;
+                sys_valid <= 1;
+                sys_tag <= status_va[31:9];
+                sys_pfn <= mem_rdata[20:0];
+                sys_modified <= mem_rdata[26];
+                sys_write <= kernel_write;
+            end
+            if (retired && upc == 11'h3ae) ppte_miss <= !ppte_hit;
+            if (retired && ppte) begin
+                ppte_miss <= !ppte_hit;
+                if (ppte_hit) begin
+                    proc_valid <= 1;
+                    proc_tag <= fault_va[31:9];
+                    proc_pfn <= mem_rdata[20:0];
+                    proc_modified <= mem_rdata[26];
+                    proc_write <= kernel_write;
+                end
+            end
+        end
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            queue_count <= 0;
             p0lr <= 0;
             slr <= 0;
             accepted_ipl <= 0;
@@ -330,7 +500,8 @@ module cvax_powerup #(
             if (take_irq) accepted_ipl <= irq_level;
             prior_sc <= rf[SC][5:0];
             if (write_reg) begin
-                if (dest < 16 && format == 3 && byte_cc)
+                if (dest == 38 && format == 2 && fn == 7) rf[dest] <= result & 32'hfffffffc;
+                else if (dest < 16 && format == 3 && byte_cc)
                     rf[dest][7:0] <= result[7:0];
                 else if (dest < 16 && format == 3 && word_cc)
                     rf[dest][15:0] <= result[15:0];
@@ -339,7 +510,8 @@ module cvax_powerup #(
             end
             if (format == 3 && fn == 13) rf[Q] <= {product_sum[0],rf[Q][31:1]};
             if (misc == 1 || (format == 3 && dst == 3 && b == 12)) va_base <= result;
-            if (memory) vap <= va + 4;
+            if (memory) vap <= start_va + 4;
+            if (clear_mmgt_td && (spte || ppte || upc == 11'h07e)) vap <= saved_vap;
             if (misc == 2 || (write_reg && dest == 45)) vap <= result;
             if (misc == 17) state_bits[0] <= 1;
             if (misc == 3) rf[SC] <= result;
@@ -359,7 +531,14 @@ module cvax_powerup #(
             if (write_ipr && ipr == 9) cadr <= aval;
             if (write_ipr && ipr == 8) iccs <= aval;
             if (write_ipr && ipr == 4'hd) mapen <= aval[0];
-            if (misc == 6) prefetch <= 0;
+            if (misc == 6) begin
+                prefetch <= 0;
+                queued <= instruction;
+                queue_count <= ready && !mapen ? 6 : 0;
+            end else if (decode && fetch_ready && !bad_decode && queue_count != 0) begin
+                queued <= queued >> {consumed,3'b000};
+                queue_count <= consumed < queue_count ? queue_count - consumed : 0;
+            end
             if (format == 1 && fn == 29 && b[3]) begin
                 if (b == 9) p0lr <= aval;
                 if (b == 10) p1lr <= aval;
@@ -368,10 +547,11 @@ module cvax_powerup #(
             if (misc == 5 || misc == 7) prefetch <= 1;
             if (misc == 5'h16 || take_branch ||
                 (misc == 5'h19 && loop_taken)) begin
+                queue_count <= 0;
                 viba <= result;
                 rf[PC] <= result;
             end
-            if (decode && ready && !bad_decode && consumed != 0)
+            if (decode && fetch_ready && !bad_decode && consumed != 0)
                 rf[PC] <= pc + {29'b0,consumed};
         end
     end

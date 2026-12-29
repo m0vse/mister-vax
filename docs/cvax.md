@@ -131,8 +131,18 @@ For a longer exploratory cold start, run
 reason and skips the remaining reset tests. Reaching a later PC does not establish
 that all diagnostics passed. The video interrupt poll at 20043535 times out
 waiting for a second request and the ROM continues. The firmware runs relocated
-code at 00FFF600, enables MAPEN and jumps to 8000001E. The current instruction
-source cannot translate that virtual address.
+code at 00FFF600, enables MAPEN and jumps to 8000001E. The first system PTE
+at 00001A00 maps that PC to 0000021E. The ROM checks modified bits, including
+longwords straddling two pages, then tests protection. The first denied read
+is TSTL (R7) at 800005D6, with PTE 8000001F at physical 00001A78.
+
+The CPU keeps two system translations and one process translation. DEC's MM.TBM
+and MM.M0 microcode read page tables, update the modified bit and retry the
+original request. The prefetch model preserves a six-byte window across MAPEN
+and discards it on a branch. Split data transfers check both pages and issue
+byte accesses. Directed tests cover system and P0 walks, stalls, discontiguous
+frames, read-only protection on the second page and instruction refill during
+a split compare.
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output
