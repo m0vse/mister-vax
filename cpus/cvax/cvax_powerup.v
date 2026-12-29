@@ -3,7 +3,8 @@
 // the opcode in the low byte. Unsupported work stops before writeback.
 module cvax_powerup #(
     parameter bit CFPA=1,
-    parameter IMAGE = "build/cvax/cvax2.hex"
+    parameter IMAGE = "build/cvax/cvax2.hex",
+    parameter bit CLOCK_CATCHUP=0
 ) (
     input wire clk, reset, hold,
     input wire [47:0] instruction,
@@ -41,7 +42,9 @@ module cvax_powerup #(
     reg [1:0] micro_dl;
     reg dl_override;
     reg [31:0] cadr, p0lr, slr;
-    reg clock_enable, clock_pending;
+    reg clock_enable;
+    localparam CLOCK_BITS = CLOCK_CATCHUP ? 12 : 1;
+    reg [CLOCK_BITS-1:0] clock_pending;
     assign pc = rf[PC];
     assign sp = rf[SP];
     assign psl = rf[PSL];
@@ -227,7 +230,7 @@ module cvax_powerup #(
     // Enter IE.VAX.INTERRUPT instead of advancing the specifier counter.
     // DEC microcode keeps HSIR synchronized with the SISR in RF[31].
     reg [3:0] hsir;
-    wire [4:0] hardware_ipl = clock_pending && irq_level < 22 ? 5'd22 : irq_level;
+    wire [4:0] hardware_ipl = |clock_pending && irq_level < 22 ? 5'd22 : irq_level;
     wire [4:0] pending_ipl = hardware_ipl > {1'b0,hsir} ? hardware_ipl : {1'b0,hsir};
     always @(posedge clk) begin
         if (reset) hsir <= 0;
@@ -563,17 +566,24 @@ module cvax_powerup #(
     assign unsupported = invalid_op || bad_pte;
     assign retired = !reset && !stall;
     assign ipr_write = retired && write_ipr;
-    // Fixed-rate interval clock. Latch requests across stalls and
-    // masked IPLs, then acknowledge only the accepted clock vector.
+    // A hardware interrupt latch coalesces requests while IPL is raised.
+    // On a wall-clocked board retain elapsed periods during long stalls.
+    // Count a vector once, even if its handler also clears ICCS.INT.
+    wire write_iccs = ipr_write && ipr==8;
+    wire clock_vector = vector_cycle && accepted_ipl==22;
     always @(posedge clk) begin
-        if (reset) begin
-            clock_enable <= 0;
-            clock_pending <= 0;
-        end else if (ipr_write && ipr==8) begin
-            clock_enable <= aval[6];
-            if (!aval[6] || aval[7]) clock_pending <= 0;
-        end else if (clock_tick && clock_enable) clock_pending <= 1;
-        else if (vector_cycle && accepted_ipl==22) clock_pending <= 0;
+        if (reset) clock_enable <= 0;
+        else if (write_iccs) clock_enable <= aval[6];
+        if (reset || (write_iccs && !aval[6])) clock_pending <= 0;
+        else if (CLOCK_CATCHUP) begin
+            case ({clock_tick && clock_enable,clock_vector})
+                2'b10: if (!(&clock_pending)) clock_pending <= clock_pending+1'b1;
+                2'b01: if (|clock_pending) clock_pending <= clock_pending-1'b1;
+                default: ;
+            endcase
+        end else if (write_iccs && aval[7]) clock_pending <= 0;
+        else if (clock_tick && clock_enable) clock_pending <= 1;
+        else if (clock_vector) clock_pending <= 0;
     end
     assign clear_buffers = retired && misc == 4;
     assign clear_mmgt_td = retired && misc == 5'h15;

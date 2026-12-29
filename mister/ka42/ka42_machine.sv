@@ -147,7 +147,7 @@ module ka42_machine(
         .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : option_rom ? 2'd1 : size),
         .rdata(result),.ram_line(ram_line),.complete(complete),.advance(advance),.busy(cpu_busy),.valid(cpu_valid),
         .dout(ddr_data),.rd(cpu_rd),.we(cpu_wr),.addr(cpu_addr),.din(cpu_data),.be(cpu_be));
-    cvax_powerup #(.IMAGE("cvax2.hex")) cpu(.clk(machine_clk),.reset(machine_reset),
+    cvax_powerup #(.IMAGE("cvax2.hex"),.CLOCK_CATCHUP(1)) cpu(.clk(machine_clk),.reset(machine_reset),
         .hold(dma_hold),.instruction(instruction),.ready(1'b1),.mem_ready(mem_ready),.mem_parity(mem_parity),
         .clock_tick(clock_tick),.irq_level(level),.irq_vector(vectors[src]),.irq_ack(irq_ack),
         .mem_rdata(external && !io_ready ? result : io_data),.mem_valid(mem_valid),.mem_write(mem_write),

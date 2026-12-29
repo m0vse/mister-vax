@@ -30,10 +30,11 @@ module ka42_machine_tb;
     bit auto_test;
     wire rx_valid=!auto_test && ((sent<9 && prompt>=0 && steps>prompt+20000*(1+sent)) ||
                   (sent==9 && shell>=0 && steps>shell+3000000));
-    bit saw_root,saw_shell,saw_selftests,saw_scsi,saw_lan;
+    bit saw_root,saw_shell,saw_dz,saw_selftests,saw_scsi,saw_lan;
     always @(posedge clk) begin
         if (rx_valid && take) sent<=sent+1;
         if (banner[23:0]==">>>" && prompt<0) prompt<=steps;
+        if (banner[31:0]=="C...") saw_dz<=1;
         if (banner=="B...A...9...") saw_selftests<=1;
         if (banner[63:0]=="7...6...") saw_scsi<=1;
         if (banner[63:0]=="2_..1...") saw_lan<=1;
@@ -60,6 +61,22 @@ module ka42_machine_tb;
     bit [2:0] read_delay;
     wire delay_read = dut.board.regs.led[7:0]==8'h6e;
     bit saw_burst;
+    integer elapsed_ticks=0, clock_vectors=0;
+    // Count enabled intervals independently of the pending register.
+    // An ICCS disable starts a new accounting period.
+    always @(posedge clk) if (dut.advance) begin
+        if (!dut.cpu.clock_enable) begin
+            elapsed_ticks<=0;
+            clock_vectors<=0;
+        end else begin
+            if (elapsed_ticks-clock_vectors != 32'(dut.cpu.clock_pending))
+                $fatal(1,"lost clock tick, elapsed %d delivered %d pending %d",
+                       elapsed_ticks,clock_vectors,dut.cpu.clock_pending);
+            if (dut.clock_tick) elapsed_ticks<=elapsed_ticks+1;
+            if (dut.cpu.vector_cycle && dut.cpu.accepted_ipl==22)
+                clock_vectors<=clock_vectors+1;
+        end
+    end
     wire busy=cycles[3:0]==4'h7;
     bit [64:0] rtc;
     bit nv_mount,nv_ack,nv_writing;
@@ -181,6 +198,7 @@ module ka42_machine_tb;
                  first_step,cycles-first_step,fetch_wait,data_wait);
         if (auto_test) begin
             while (banner!="em type: ffs" && steps<1100000000) tick();
+            if (!saw_dz) $fatal(1,"KA42 DZ self-test failed");
             if (!saw_selftests) $fatal(1,"KA42 memory, MMU or floating point self-test failed");
             if (!saw_scsi || !saw_lan || !saw_burst)
                 $fatal(1,"KA42 SCSI %b Ethernet %b burst %b",saw_scsi,saw_lan,saw_burst);
@@ -189,6 +207,9 @@ module ka42_machine_tb;
             if (!saved || !read_year || clock_warning) $fatal(1,"save %b year %b fallback %b",saved,read_year,clock_warning);
             for (n=0;n<256;n++)
                 if (battery[n]!==~battery[n+256]) $fatal(1,"torn NVRAM save");
+            if (clock_vectors<100) $fatal(1,"missing interval interrupts");
+            $display("PASS enabled clock ticks %d delivered %d pending %d",
+                     elapsed_ticks,clock_vectors,dut.cpu.clock_pending);
             $display("PASS MiSTer DKA0 from NVRAM with no operator input");
         end else if (sectors!=0) begin
             while (!saw_shell && steps<1200000000 && cycles<64'd7000000000) tick();

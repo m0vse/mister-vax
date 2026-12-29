@@ -564,7 +564,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             max_steps = 240000000;
             extended = 1;
         end
-        if (!extended) max_steps = 15000000;
+        if (!extended) max_steps = 20000000;
         fd = $fopen("build/ka42a/ka42a_orig.bin","rb");
         if (fd == 0) $fatal(1,"missing KA42-A ROM");
         count = $fread(rom,fd);

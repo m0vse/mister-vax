@@ -133,8 +133,8 @@ of the old MAPEN and PSL mode bits to check the saved console state.
 | Alignment tests | Check nine word and longword placements across the first eight bytes of each of 737 pages starting at 00FA3E00 |
 | Memory fill at 200403F5 | Write AAAAAAAA to 94,336 consecutive longwords through 00FFFFFC |
 | CMPL (R2),(R2) at 20040408 | Perform two independent reads. Check the full sequence of forward and reverse pattern tests |
-| Serial and video diagnostics | Observe 137 transmit and 68 receive interrupts, 205 REI entries and 375,953 video RAM writes |
-| After ACBB at the end of the bounded run | PC 20040E23, 12,285,754 retired microwords, 2,779,693 instructions issued and 1,948,821 data transfers |
+| Serial and video diagnostics | Observe 1,124 transmit and 68 receive interrupts, 1,192 REI entries and 375,953 video RAM writes |
+| After ACBB at the end of the bounded run | PC 20040E23, 15,160,124 steps, 3,189,808 instructions issued and 2,164,208 data transfers |
 
 The Verilator regression checks the initial bus sequence, alignment reads and memory patterns.
 Icarus independently tests deferred compares with unequal operands, bus waits and signed multiply.
@@ -143,8 +143,11 @@ first HLTCOD write against the saved state for each case before firmware overwri
 
 The [board decoder](../models/ka42a/ka42a_io.v) follows the SIMH
 [KA420 memory map](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax420_sysdev.c),
-with cache control at 20084000. The DZ has a single-character maintenance loopback and simplified
-transmitter timing. The cursor has a command latch. The model raises a periodic
+with cache control at 20084000. The DZ shares a 64-word receive silo across four
+lines. Maintenance loopback preserves character order and line numbers.
+When the silo fills, the receiver holds the next character and marks it
+with overrun if another arrives before space opens. The host interface
+uses backpressure. Transmitter timing is still simplified. The cursor has a command latch. The model raises a periodic
 video interrupt and provides 256 KiB of video RAM in the testbench. I/O reset is observed as a strobe with no peripheral reset sequencing.
 The testbench provides ROM and byte-addressable main memory. The board timer
 counts one microsecond every ten clocks by default and loads immediately on write.

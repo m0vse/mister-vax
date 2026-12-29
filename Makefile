@@ -421,6 +421,8 @@ ka42a-allocate:
 	python3 -B tools/microcode.py --model vaxstation-3100-m30 --allocate-only
 
 ka42a-test: ka42a-verify
+	iverilog -g2012 -s cvax_clock_tb -o build/cvax/clock_tb $(KA42A_RTL) tests/cvax_clock_tb.v
+	vvp build/cvax/clock_tb
 	iverilog -g2012 -s cvax_store_tb -o build/cvax/store_tb cpus/cvax/cvax_store.v tests/cvax_store_tb.v
 	vvp build/cvax/store_tb
 	iverilog -g2012 -s cvax_instruction_tb -o build/cvax/instruction_tb $(KA42A_RTL) tests/cvax_instruction_tb.v
@@ -452,6 +454,8 @@ cvax-seq-test:
 	vvp build/cvax/ibox_tb
 	iverilog -g2012 -s cvax_cfpa_tb -o build/cvax/cfpa_tb cpus/cvax/cvax_cfpa.v tests/cvax_cfpa_tb.v
 	vvp build/cvax/cfpa_tb
+	iverilog -g2012 -s ka42_dz_tb -o build/cvax/dz_tb devices/dz/ka42_dz.v tests/ka42_dz_tb.v
+	vvp build/cvax/dz_tb
 	iverilog -g2012 -s ka42_watch_tb -o build/cvax/watch_tb devices/watch/ka42_watch.v tests/ka42_watch_tb.v
 	vvp build/cvax/watch_tb
 	iverilog -g2012 -s ka42_rtc_tb -o build/cvax/rtc_tb mister/ka42/ka42_rtc.sv tests/ka42_rtc_tb.sv

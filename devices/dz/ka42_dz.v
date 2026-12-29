@@ -20,8 +20,17 @@ module ka42_dz (
     // Select an enabled line when the scanner is running. TDR consumes
     // ready until the next service opportunity.
     reg [3:0] busy;
-    reg [15:0] silo;
-    assign rx_ready = control[5] && silo[15];
+    // Shared 64-word receive silo. If it fills, the receiver retains one
+    // character and records any further arrivals as an overrun.
+    reg [10:0] fifo[0:63];
+    reg [6:0] head, tail;
+    reg [9:0] held;
+    reg waiting, overrun;
+    wire empty = head == tail;
+    wire full = head == (tail ^ 7'h40);
+    wire [10:0] front = fifo[head[5:0]];
+    wire [15:0] silo = empty ? 16'b0 : {1'b1,front[10],4'b0,front[9:0]};
+    assign rx_ready = control[5] && !empty;
     wire [1:0] tx_line = tx_control[0] ? 0 : tx_control[1] ? 1 : tx_control[2] ? 2 : 3;
     wire [15:0] status = control | {tx_ready,5'b0,tx_ready ? tx_line : 2'b0,rx_ready,7'b0};
     wire tdr = address == 32'h200a000c && write && size <= 1;
@@ -52,15 +61,39 @@ module ka42_dz (
     assign rdata = msr ? 0 : size != 0 ? {16'b0,read_data} : {24'b0,high ? read_data[15:8] : read_data[7:0]};
     // Host-side byte interface. A producer holds its byte until accepted.
     assign rx_accept = !reset && !clear && control[5] && !control[3] &&
-                       lines[{rx_channel,4'hc}] && !silo[15] && !(valid && lpr && !write);
+                       lines[{rx_channel,4'hc}] && !full && !waiting && !(valid && lpr && !write);
     assign tx_valid = valid && tdr && tx_ready && control[5] && !control[3];
     assign tx_channel = tx_line;
     assign tx_data = wdata[7:0];
+    wire loop_rx = valid && tdr && tx_ready && control[5] && control[3] &&
+                   lines[{tx_line,4'hc}];
+    wire [9:0] incoming = loop_rx ? {tx_line,wdata[7:0]} : {rx_channel,rx_data};
     always @(posedge clk) begin
-        if (reset || clear || (valid && ready && lpr && !write)) silo <= 0;
-        else if (rx_valid && rx_accept) silo <= {6'b100000,rx_channel,rx_data};
-        else if (valid && tdr && tx_ready && control[3] && lines[{tx_line,4'hc}])
-            silo <= {6'b100000,tx_line,wdata[7:0]};
+        if (reset || clear) begin
+            head <= 0;
+            tail <= 0;
+            waiting <= 0;
+            overrun <= 0;
+        end else if (valid && ready && lpr && !write) begin
+            if (!empty) head <= head+1'b1;
+            // When full, head and tail refer to the same physical slot.
+            // Replace the consumed word with the waiting character.
+            if (waiting) begin
+                fifo[tail[5:0]] <= {overrun,held};
+                tail <= tail+1'b1;
+                waiting <= 0;
+                overrun <= 0;
+            end
+        end else if (loop_rx || (rx_valid && rx_accept)) begin
+            if (waiting) overrun <= 1;
+            else if (full) begin
+                held <= incoming;
+                waiting <= 1;
+            end else begin
+                fifo[tail[5:0]] <= {1'b0,incoming};
+                tail <= tail+1'b1;
+            end
+        end
         if (reset || clear) busy <= 0;
         else if (valid && tdr) busy <= 15;
         else if (busy != 0) busy <= busy - 1'b1;

@@ -245,8 +245,11 @@ during power-up. With DKA0 mounted, the board simulation prints
 (EK-285AA-MG-001, tables E-15 and E-16), 40 means DMA and interrupts
 were untested and 01 means no controller error. Ethernet loopback
 exercises the emulated device locally, even with networking disconnected.
-It does not check the connection to a host TAP. Other firmware diagnostics
-can still fail, including the display and serial controller tests.
+It does not check the connection to a host TAP.
+
+The DZ serial test (C) checks maintenance loopback, including a full
+receive silo and overrun. It skips the active serial console line.
+The monochrome display test (F) can still fail.
 
 ## Persistent settings and unattended boot
 
@@ -317,11 +320,18 @@ runs uncapped. The 20 MHz system clock also drives a microsecond counter
 that retains elapsed ticks across CPU stalls. The devices receive one
 pending tick per accepted machine clock until they catch up.
 
-In the board simulation, reaching the KA42-A banner took 71,745,701
-clocks including 3,064,265 for startup. The CPU completed 37,493,496
-microsteps in the remaining 68,681,436 clocks, or 10.92 million per
-second at 20 MHz. Instruction reads cost 18,771,912 wait clocks and
-data transfers cost 12,416,028. This test uses simulated DDR latency
+The MiSTer build enables `CLOCK_CATCHUP` in the CPU. This emulation
+option counts outstanding 100 Hz interrupts while the CPU is stalled
+or running at elevated IPL. Each accepted clock vector consumes one
+tick. Disabling clock interrupts clears the backlog. The counter saturates
+at 4,095 ticks (40.95 seconds). The default standalone CPU uses a single
+pending bit. Neither mode changes the watch chip or its year convention.
+
+In the board simulation, reaching the KA42-A banner took 74,197,749
+clocks including 3,065,067 for startup. The CPU completed 39,600,895
+microsteps in the remaining 71,132,682 clocks, or 11.13 million per
+second at 20 MHz. Instruction reads cost 19,076,903 wait clocks and
+data transfers cost 12,454,884. This test uses simulated DDR latency
 and no UART transmit delay. Microstep rate alone does not establish
 instruction throughput or timing equivalence with a physical Model 30.
 
