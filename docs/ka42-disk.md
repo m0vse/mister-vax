@@ -103,7 +103,9 @@ The cold RTL test reached the root shell after 871,363,196 steps and
 watch time caused a clock warning. The normal multi-user startup path
 also runs /etc/rc. The installed /bin/ps takes a reserved instruction
 fault on CVTLD at 0x11a18 because this model has no floating-point
-accelerator. The startup script continues.
+accelerator. The startup script continues. A longer run resumed from
+simulation checkpoints reached database creation and stopped at CVAX
+microaddress 2D5 during exception entry. Multi-user login is unverified.
 
 To verify guest writes on a throwaway copy, run
 
@@ -116,7 +118,9 @@ The first boot mounts the root writable, creates /ka42.test, runs sync,
 remounts read-only and checks the file contents. A second simulator
 process boots the same copy from reset and reads the file again. See
 build/cvax/write_test.txt and build/cvax/readback_test.txt for the two
-serial transcripts. The test removes the copy when it exits.
+serial transcripts. The test removes the copy when it exits. The first
+successful run recorded 314 sector writes, then read KA42-persist again
+in the second process.
 
 With CVAX_HDD alone on the exploratory target, the bench sends `B DKA0`. Adding
 `CVAX_DISK=build/ka42a/ka42.fs` mounts the read-only installer as DKA100
@@ -156,7 +160,10 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    multi-user startup instead. The core uses
    DZ line 3 with a keyboard and a simple text monitor. For escape sequences
    use an external serial terminal at 115200 8N1. This build has no graphical
-   workstation display. Wait for an orderly guest shutdown before changing
+   workstation display. The serial monitor uses 1024 × 768. The
+   [original display](https://www.manualslib.com/manual/1427108/Dec-Vaxstation-3100.html?page=176)
+   and the firmware framebuffer captures use 1024 × 864.
+   Wait for an orderly guest shutdown before changing
    disks, resetting or powering off.
 
 The machine uses 16 MiB of DDR-backed RAM. The CPU pauses during DDR

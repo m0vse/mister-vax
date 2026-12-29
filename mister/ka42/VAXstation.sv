@@ -77,7 +77,11 @@ module emu(
             end else timer<=timer-1'b1;
         end
     end
-    assign LED_USER=fault || rd || wr;
+    // Finish the fault decode in the CPU clock domain before crossing
+    // to the faster raster clock. Only the indicator is delayed.
+    (* preserve *) reg fault_indicator;
+    always @(posedge clk) fault_indicator<=!reset && fault;
+    assign LED_USER=fault_indicator || rd || wr;
     ka42_machine machine(.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
         .sectors(sectors),.protected_disk(ro || !status[1]),
@@ -90,7 +94,7 @@ module emu(
     reg [1:0] sync,state;
     always @(posedge video) begin
         vr<={vr[1:0],RESET || !locked};
-        sync<={loaded,fault};
+        sync<={loaded,fault_indicator};
         state<=sync;
     end
     ka42_terminal terminal(.clk(video),.reset(|vr),.tx(UART_TXD),.loaded(state[1]),.fault(state[0]),
