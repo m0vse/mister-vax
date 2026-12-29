@@ -207,6 +207,33 @@ data transfers cost 12,416,028. This test uses simulated DDR latency
 and no UART transmit delay. Microstep rate alone does not establish
 instruction throughput or timing equivalence with a physical Model 30.
 
+### Physical boot test
+
+On MiSTer, build `655c299` reached NetBSD/vax 9.5 GENERIC multi-user
+login about 11 minutes 35 seconds after `B DKA0`. The 10 MHz build
+`780cc0f` took about 45 minutes. Both boots used separate copies of
+the same installation with services.cdb prepared. Both accepted root
+login over DZ line 3. The guest reported a clock warning and used
+filesystem time. On the 10 MHz build, halt completed disk sync and
+unmount, then the CPU stopped with the fault flag set at 80011DC6.
+
+The 20 MHz build averaged 10.92 million microsteps per second over
+five minutes around root mount and early userland. The 60 five-second
+windows ranged from 9.67 to 12.30 million. The Linux sampler read the
+16-bit progress counter about once per millisecond and excluded gaps
+of 3 ms or longer to avoid ambiguous counter wraps. Early kernel code
+also had slower intervals around 6.3 million. These are workload samples.
+
+Quartus Prime Lite 17.0.2 used 20,507 ALMs, 2,676,185 memory bits and
+43 DSP blocks. Worst constrained setup and hold slack were +0.646 ns
+and +0.266 ns. TimeQuest reported no unconstrained clocks, but four
+input ports and 50 output ports remained unconstrained.
+
+The stock Main and standalone TAP helper passed three IPv4 pings in
+each direction between le0 and a Linux network namespace with no
+physical interfaces. The integrated Main adapter was built separately
+and was not part of this hardware test.
+
 ## Isolated Ethernet
 
 For the experimental integrated Main build, see the [VAX Ethernet
