@@ -13,7 +13,7 @@ module ka42_ram_cache_tb;
     ka42_ddr dut(.clk(clk),.reset(reset),.cache_enabled(cache_enabled),
         .download(1'b0),.loader_wr(1'b0),.loader_addr(27'd0),.loader_data(8'd0),
         .fetch_needed(1'b1),.fetch_address(25'd0),.access(access),.writing(writing),.address(address),
-        .size(2'd2),.wdata(32'h11223344),.rdata(rdata),.advance(advance),
+        .size(2'd2),.wdata(32'h11223344),.rdata(rdata),.ram_line(),.advance(advance),
         .busy(1'b0),.valid(valid),.dout(dout),.rd(rd),.we(we),.addr(addr),
         .din(din),.be(be),.complete(complete));
     always @(posedge clk) begin

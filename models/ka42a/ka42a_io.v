@@ -58,7 +58,9 @@ module ka42a_io #(
     input wire nv_load,
     input wire [7:0] nv_index, nv_byte,
     output wire nv_write,
-    output wire [7:0] nv_slot, nv_value
+    output wire [7:0] nv_slot, nv_value,
+    output wire mem_parity,
+    input wire [63:0] ram_line
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -113,7 +115,29 @@ module ka42a_io #(
     wire buffer_ready, disk_wait, cache_wait, cache_ready;
     wire [31:0] cache_data;
     assign buffer_wait = disk_wait || cache_wait;
-    ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data,cache_enabled);
+    // Diagnostic parity injection. Track the most recent poisoned RAM
+    // word and its byte lanes, independent of data and cache hits.
+    wire force_parity, check_parity;
+    reg [23:2] poisoned_word;
+    reg [3:0] poisoned_bytes;
+    wire [3:0] lanes = (size==0 ? 4'b1 : size==1 ? 4'b11 : 4'hf) << address[1:0];
+    wire [3:0] bad_lanes = address[23:2]==poisoned_word ? poisoned_bytes : 4'b0;
+    wire ram = address[31:24]==0;
+    assign mem_parity = ram && check_parity && |(bad_lanes & lanes);
+    always @(posedge clk) begin
+        if (reset) begin
+            poisoned_word <= 0;
+            poisoned_bytes <= 0;
+        end else if (valid && write && ram) begin
+            if (force_parity) begin
+                poisoned_word <= address[23:2];
+                poisoned_bytes <= bad_lanes | lanes;
+            end else if (address[23:2]==poisoned_word)
+                poisoned_bytes <= poisoned_bytes & ~lanes;
+        end
+    end
+    ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data,cache_enabled,force_parity,
+                     ram_line,dma_valid && dma_write && dma_ready,!dma_byte && dma_addr[2:0]==7,dma_addr[14:3]);
     wire [31:0] buffer_data;
     ka42_disk_buffer disk_buffer(clk,reset || io_reset,valid && storage_present,write,
                                  address,wdata,size,buffer_ready,disk_wait,buffer_data,
@@ -154,7 +178,7 @@ module ka42a_io #(
         rtc_load,rtc_time,epoch_1970,nv_load,nv_index,nv_byte,nv_write,nv_slot,nv_value);
     wire local_ready, dz_ready, cursor_ready;
     wire [31:0] local_data, dz_data;
-    ka42_regs regs(clk,reset,valid,write,address,wdata,size,local_ready,local_data,halt_code,led);
+    ka42_regs regs(clk,reset,valid,write,address,wdata,size,local_ready,local_data,halt_code,led,check_parity);
     wire tx_ready, rx_ready;
     reg prev_ready, prev_rx, prev_lance;
     // Periodic vertical sync until the pixel clock is connected.

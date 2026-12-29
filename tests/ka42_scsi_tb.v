@@ -20,7 +20,7 @@ module ka42_scsi_tb;
         writes<=writes+1;
     end
     wire [7:0] media_data = writes!=0 ? disk[{sector[3:0],byte_offset}] : sector[7:0] ^ byte_offset[7:0];
-    ka42a_io board(.rtc_load(1'b0),.rtc_time(56'd0),.epoch_1970(1'b0),.nv_load(1'b0),.nv_index(8'd0),.nv_byte(8'd0),.nv_write(),.nv_slot(),.nv_value(),
+    ka42a_io board(.rtc_load(1'b0),.rtc_time(56'd0),.epoch_1970(1'b0),.nv_load(1'b0),.nv_index(8'd0),.nv_byte(8'd0),.nv_write(),.nv_slot(),.nv_value(),.mem_parity(),.ram_line(64'd0),
         .elapsed_us(1'b0),.link_up(1'b0),.in_valid(1'b0),.in_last(1'b0),.out_ready(1'b0),.in_data(8'd0),.clk(clk),.reset(reset),.valid(valid),.write(write),
         .address(address),.wdata(wdata),.size(size),.ready(ready),.rdata(rdata),
         .irq_ack(1'b0),.dma_ready(1'b0),.dma_rdata(16'b0),

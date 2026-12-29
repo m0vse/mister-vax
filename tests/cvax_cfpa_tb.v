@@ -3,13 +3,13 @@
 module cvax_cfpa_tb;
     reg clk=0, reset=1, start=0, consume=0;
     reg [8:0] op;
-    reg [63:0] a,b;
+    reg [63:0] a,b,limit=0;
     wire done;
     wire [63:0] value;
     wire [3:0] cc;
     wire [2:0] error;
     cvax_cfpa dut(.clk(clk),.reset(reset),.start(start),.consume(consume),
-        .op(op),.a(a),.b(b),.limit(64'd0),.fu(1'b0),.carry(1'b1),
+        .op(op),.a(a),.b(b),.limit(limit),.fu(1'b0),.carry(1'b1),
         .done(done),.value(value),.cc(cc),.error(error));
     always #5 clk=~clk;
 
@@ -31,6 +31,14 @@ module cvax_cfpa_tb;
 
     initial begin
         @(negedge clk); reset=0;
+        // EMODF uses a 32-bit intermediate, truncates the fraction and
+        // returns low integer bits even when V is set.
+        limit='hb5;
+        check('h54,'hbbb5433b,'hb55b43d5,64'h88003db2_00001397,0,0);
+        check('h54,'hf1e4485b,'h2315ca94,64'h00000000_17407560,6,0);
+        limit=0;
+        check('h54,'hc880,'h4800,'h80000000,4,0);
+        check('h54,'h4080,'h8000,0,0,2);
         check('h50,'hffff0001,0,0,5,0); // dirty zero, MOV preserves C
         check('h52,'h8000,0,0,0,2);
         check('h41,'h4080,'hc080,0,4,0);

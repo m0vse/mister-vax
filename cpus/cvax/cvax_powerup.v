@@ -7,7 +7,7 @@ module cvax_powerup #(
 ) (
     input wire clk, reset, hold,
     input wire [47:0] instruction,
-    input wire mem_ready,
+    input wire mem_ready, mem_parity,
     input wire clock_tick,
     input wire [4:0] irq_level,
     input wire [9:0] irq_vector,
@@ -206,6 +206,8 @@ module cvax_powerup #(
     wire [31:0] checked_va = split && b[3] ? {start_va[31:2],2'b00} : start_va;
     wire [31:0] fault_address = checked_va + (split && checked_first ? 32'd16 : 0);
     wire fetch_fault = fetching && ((fault_fetch && denied) || (fetch_hit && !fetch_access));
+    reg [7:0] mser, error_opcode;
+    reg bus_error;
     wire fault_trap = (fault || fetch_fault) && recoverable && !hold && !reset;
     wire miss = ((fetching && !fetch_fault) || (data_miss && !fault)) && !hold && !reset;
     wire [31:0] physical = {2'b0,data_prior ? prior_pfn : data_prev ? prev_pfn : operand_va[31] ? sys_pfn : proc_pfn,operand_va[8:0]};
@@ -236,7 +238,7 @@ module cvax_powerup #(
     reg [4:0] accepted_ipl;
     wire extended_fp;
     cvax_ibox #(.CFPA(CFPA)) ibox(
-        .clk(clk), .reset(reset || (fault_trap && !state_bits[3])), .fpd(psl[27]), .advance(retired && decode && !bad_decode && (!load_id || fetch_ready)),
+        .clk(clk), .reset(reset || ((fault_trap || bus_error) && !state_bits[3])), .fpd(psl[27]), .advance(retired && decode && !bad_decode && (!load_id || fetch_ready)),
         .ready(page_ready), .load_id(load_id), .window(window), .need_bytes(need_bytes), .iid(iid),
         .bad(bad_decode), .imab(imab), .consumed(consumed), .opcode(opcode), .extended_fp(extended_fp), .rn(rn), .register_dest(register_dest),
         .previous_reg(previous_reg), .old_rn(old_rn),
@@ -278,7 +280,14 @@ module cvax_powerup #(
     // specifier evaluation. Stall at the first FPA.DATA microinstruction.
     wire fp_data=CFPA && format==1 && fn==24;
     wire fp_acb=opcode==8'h4f || opcode==8'h6f;
-    wire fp_high=upc==11'h3b2 || upc==11'h61a || upc==11'h61b;
+    wire fp_poly=opcode==8'h55 && !extended_fp;
+    wire poly_entry=fp_poly && upc==11'h4e8;
+    reg [31:0] poly_arg, coefficient;
+    wire fp_emod=opcode==8'h54 && !extended_fp;
+    // EMODF entry moves the first destination address over W4.
+    reg [31:0] emod_operand;
+    always @(posedge clk) if (retired && (upc==11'h4f4 || upc==11'h4f6)) emod_operand <= rf[36];
+    wire fp_high=(fp_emod && upc==11'h50c) || upc==11'h3b2 || upc==11'h61a || upc==11'h61b;
     wire fp_done;
     wire [2:0] fp_error;
     wire [3:0] fp_cc;
@@ -288,16 +297,33 @@ module cvax_powerup #(
     wire fp_wait=fp_first && (!fp_done || fp_trap);
     cvax_cfpa accelerator(.clk(clk),.reset(reset || fault_trap),
         .start(fp_first && !hold),.consume(fp_trap || (fp_first && retired)),
-        .op({extended_fp,opcode}),.limit({rf[33],rf[32]}),
+        .op({extended_fp,opcode}),
+        .limit(fp_poly ? {31'b0,poly_entry,poly_entry ? rf[34] : coefficient} : fp_emod ? {56'b0,rf[34][7:0]} : {rf[33],rf[32]}),
         .a(fp_acb ? {rf[35],rf[34]} : {rf[33],rf[32]}),
-        .b(fp_acb ? {rf[37],rf[36]} : {rf[35],rf[34]}),
+        .b(fp_poly ? {32'b0,poly_arg} : fp_emod ? {32'b0,emod_operand} : fp_acb ? {rf[37],rf[36]} : {rf[35],rf[34]}),
         .fu(psl[6]),.carry(psl[0]),.done(fp_done),.value(fp_value),.cc(fp_cc),.error(fp_error));
-    wire stall = fp_wait || fault_trap || preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
+    // Suppress writeback on the failing read. Dispatch the DEC bus
+    // error microtrap on the following cycle without repeating the bus cycle.
+    wire parity_error = mem_valid && mem_ready && !mem_write && mem_parity;
+    always @(posedge clk) begin
+        if (reset) begin
+            bus_error <= 0;
+            mser <= 0;
+        end else if (!hold) begin
+            bus_error <= parity_error;
+            if (parity_error) begin
+                mser <= 8'h60;
+                error_opcode <= opcode;
+            end
+            else if (ipr_write && ipr==1) mser <= 0;
+        end
+    end
+    wire stall = parity_error || bus_error || fp_wait || fault_trap || preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
     cvax_store #(.IMAGE(IMAGE)) store(clk, fetch, mib);
     cvax_useq sequencer(
         .clk(clk), .reset(reset), .stall(stall), .seq(mib[12:0]),
         .access_type(access_type), .data_length(dl), .imab(take_irq ? 11'h302 : bad_decode ? 11'h7fe : imab), .utest(utest),
-        .trap(fp_trap || fault_trap || miss || (take_branch && !hold)), .trap_base(fp_trap ? 11'h140 : fault_trap ? 11'h124 : modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(fp_trap ? fp_error : 3'b0),
+        .trap((bus_error && !hold) || fp_trap || fault_trap || miss || (take_branch && !hold)), .trap_base(bus_error ? (format == 1 && (fn == 12 || fn == 13) ? 11'h132 : 11'h130) : fp_trap ? 11'h140 : fault_trap ? 11'h124 : modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(fp_trap ? fp_error : 3'b0),
         .upc(upc), .fetch(fetch), .dispatch(dispatch), .illegal(illegal), .bcs(bcs)
     );
     assign request = decode && (need_bytes || load_id) && prefetch && !hold;
@@ -347,7 +373,14 @@ module cvax_powerup #(
     wire [31:0] operand_data = !split ? mem_rdata :
                                size == 1 ? {16'b0,mem_rdata[7:0],read_prefix[7:0]} :
                                            {mem_rdata[7:0],read_prefix};
-    assign mem_valid = memory && !fault && !preflight && !miss && !reset && !hold && !invalid_op && !wait_spec;
+    always @(posedge clk) begin
+        if (retired && poly_entry) begin
+            poly_arg <= rf[32];
+            coefficient <= 0;
+        end
+        if (retired && fp_poly && memory && !mem_write) coefficient <= operand_data;
+    end
+    assign mem_valid = !bus_error && memory && !fault && !preflight && !miss && !reset && !hold && !invalid_op && !wait_spec;
     // Hold ownership across internal microcycles and bus wait states.
     // The final write remains locked until its acceptance edge.
     reg lock_held;
@@ -375,7 +408,7 @@ module cvax_powerup #(
             0: case (mib[37:28])
                 // HALT.KERNEL is a simulator marker. Hardware continues to CONSOLE.HALT.
                 10'h200: bad_data = 0;
-                10'h001,10'h002,10'h008,10'h010,10'h020,10'h080,10'h100,10'h220,10'h244,10'h254: bad_data = 0;
+                10'h001,10'h002,10'h008,10'h010,10'h020,10'h080,10'h100,10'h220,10'h244,10'h254,10'h258: bad_data = 0;
                 default: bad_data = 1;
             endcase
             1: begin
@@ -436,21 +469,22 @@ module cvax_powerup #(
                     result = rlog_depth == 0 ? 32'h80 : {25'b0,rlog[6:0]};
                     write_reg = 1;
                 end else if (ipr == 1 && dst == 1) begin
-                    // MXPS0[MSER]. The memory port has no parity/error
-                    // inputs yet, so the clear-on-write register stays clear.
-                    result = 0;
+                    result = {24'b0,mser};
+                    write_reg = 1;
+                end else if (ipr == 4'hb && dst == 1) begin
+                    result = {24'b0,1'b1,3'b0,alu_nzv,alu_carry};
                     write_reg = 1;
                 end else if (ipr == 2 && dst == 1) begin
                     result = {27'b0,accepted_ipl};
                     write_reg = 1;
                 end else if (ipr == 3 && dst == 1) begin
-                    result = {24'b0,opcode};
+                    result = {24'b0,stack_abort ? error_opcode : opcode};
                     write_reg = 1;
                 end else if (ipr == 4 && dst == 1) begin
                     if (CFPA && upc==11'h080 &&
                         (extended_fp || (opcode>=8'h40 && opcode<=8'h56) ||
                          (opcode>=8'h60 && opcode<=8'h76)) &&
-                        !(opcode[4:0]>=12 && opcode[4:0]<=14))
+                         !((fp_emod || fp_poly) && wsn==34) && !(opcode[4:0]>=12 && opcode[4:0]<=14))
                         result=32'h4000 | ({26'd0,specifier[5:0]} << (extended_fp && opcode!=8'h99 ? 1 : 4));
                     else result = rn_active ? {28'b0,override_rn} : {24'b0,specifier};
                     write_reg = 1;
@@ -512,6 +546,10 @@ module cvax_powerup #(
             end
             default: bad_data = 1;
         endcase
+        // POLYF broadcasts zero and coefficients to the CFPA without
+        // overwriting the table pointer held in W4. W0 accumulates.
+        if (fp_poly && upc==11'h481) dest=32;
+        if (fp_poly && upc==11'h394) write_reg=0;
         bad_misc = misc == 5'h14; // SET.REEXECUTE needs instruction recovery
     end
     // A final DEC.NEXT may share a cycle with a store or flag update.
@@ -569,7 +607,8 @@ module cvax_powerup #(
                  fn == 20 || fn == 5 ? lhs < rhs || (fn == 5 && psl[0] && lhs == rhs) :
                  fn == 25 ? lhs == mask : fn == 3 ? lhs == 0 :
                  fn == 26 ? rhs != 0 : psl[0];
-    wire [3:0] flags = queue_op ? (misc == 5'h1d ? 4'b0001 :
+    wire [3:0] flags = fp_poly && upc==11'h056 ? {negative,zero,2'b0} :
+                       queue_op ? (misc == 5'h1d ? 4'b0001 :
                                    misc == 5'h1e ? 4'b0011 : {1'b0,zero,2'b0}) :
                        map_jizj ? {(lhs ^ sign_offset) < (rhs ^ sign_offset),
                                    lhs == rhs, 1'b0, lhs < rhs}
@@ -672,7 +711,7 @@ module cvax_powerup #(
                 rlog_depth <= rlog_depth - 1'b1;
             end
             if (upc == 11'h3c8 || upc == 11'h34c || upc == 11'h5dc) in_exception <= 1;
-            if (upc == 11'h106) stack_abort <= 1;
+            if (upc == 11'h106 || upc == 11'h24b) stack_abort <= 1;
             if (clear_state54) begin
                 in_exception <= 0;
                 stack_abort <= 0;
@@ -763,6 +802,8 @@ module cvax_powerup #(
             mapen <= 0;
             prefetch <= 0;
             viba <= 0;
+        end else if (parity_error) begin
+            vap <= start_va + 4;
         end else if (fault_trap) begin
             va_base <= fetch_fault ? fetch_va : fault_address;
             // STRING.PACK needs the original opcode, move width and direction.
@@ -772,7 +813,7 @@ module cvax_powerup #(
             end
             rn_active <= 0;
         end else if (retired) begin
-            if (upc == 11'h3c8 || upc == 11'h5dc || upc == 11'h7ed) rf[PC] <= backup_pc;
+            if (upc == 11'h24b || upc == 11'h3c8 || upc == 11'h5dc || upc == 11'h7ed) rf[PC] <= backup_pc;
             // FIELD.RMODE temporarily reads the previous specifier's GPR
             // pair. MXPS0[RN] takes effect after the second register read.
             restore_pending <= format == 1 && fn == 30 && b == 12 && upc != 11'h293;

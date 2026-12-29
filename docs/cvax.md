@@ -143,12 +143,17 @@ first HLTCOD write against the saved state for each case before firmware overwri
 
 The [board decoder](../models/ka42a/ka42a_io.v) follows the SIMH
 [KA420 memory map](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax420_sysdev.c),
-including its no-op longword at 20084000. The DZ has a single-character maintenance loopback and simplified
+with cache control at 20084000. The DZ has a single-character maintenance loopback and simplified
 transmitter timing. The cursor has a command latch. The model raises a periodic
 video interrupt and provides 256 KiB of video RAM in the testbench. I/O reset is observed as a strobe with no peripheral reset sequencing.
 The testbench provides ROM and byte-addressable main memory. The board timer
 counts one microsecond every ten clocks by default and loads immediately on write.
-The parity control latch stores its value without implementing parity checking.
+The parity enable at 20080014 and the force bit at 20084000 support
+diagnostic injection. The model remembers bad lanes in one physical
+longword at a time. It does not store per-byte parity for all DRAM.
+A checked read takes the CVAX bus-error microtrap, records MSER bits 6
+and 5 and enters the SCB machine-check handler. A normal write repairs
+the affected lanes. Writing MSER clears the error latch.
 
 The [watch chip](../devices/watch/ka42_watch.v) maps 256 byte slots to bits 9–2
 of longwords at 200B0000–200B03FF. Slots 0–13 hold the clock and control registers.
@@ -222,9 +227,13 @@ addition, subtraction, multiplication, division and ACB. The G prefix
 uses a separate decode step so a long displacement still fits the fetch
 window. The arithmetic unit rounds nearest with ties away from zero.
 It handles reserved operands, floating overflow, division by zero and
-PSL.FU-controlled underflow through the microcode fault entries. EMOD
-and POLY remain unsupported. Firmware TEST 9 reaches EMODF at 2004E1A8
-and still reports a diagnostic error.
+PSL.FU-controlled underflow through the microcode fault entries.
+EMODF extends the first operand by a byte and splits the truncated
+32-bit product into integer and fraction results. POLYF uses the DEC
+coefficient loop with a guarded multiply-add and per-term rounding.
+The order of masking and normalization follows the
+[SIMH arithmetic reference](https://github.com/simh/simh/blob/master/VAX/vax_fpa.c#L1467-L1502).
+D and G forms of EMOD and POLY remain unsupported.
 
 `make cvax-seq-test` includes ROM-independent arithmetic vectors.
 `make cvax-cpu-test` also checks register pairs, short literals, branch
@@ -232,6 +241,19 @@ decisions, saved PC and PSL, fault codes and destination preservation.
 An interrupt regression rejects a text PTE, then takes a clock interrupt
 before the fetch retries. The interrupt stack must translate independently.
 Otherwise a stale denial can stop the first PSL push at microaddress 2D5.
+
+With the accelerator enabled the KA42-A V1.3 ROM now reports
+`B...A...9...` for memory, memory management and floating point.
+The bench checks the return status from the memory test, execution
+through the last TSTF at 2004E9CB and the absence of a reserved
+instruction fault at 2004CCE8. The board test with a disk and battery
+image also checks the three pass marks on the console.
+
+The interval timer test at 20043907 enables 100 Hz interrupts and runs
+31 delay loops before accepting counts from two through nine. In the
+direct-memory bench those loops took 139,106 cycles (about 13.9 ms).
+The observed count was one, so the ROM reported `8?.. 0000.0002`.
+The count depends on the phase of the clock and the duration of the loop.
 
 The LAN regression explicitly sets CFPA=0. F, D and G opcodes then
 dispatch to 282 before operand evaluation (CVAX design specification,
@@ -252,18 +274,17 @@ checks minimum-length padding, bad FCS rejection and transfer of a complete
 broadcast frame including FCS into guest memory. Descriptor chaining and
 full AM7990 error reporting remain open.
 
-The menu test runs 205 million cycles with initially empty NVRAM. The ROM
-reports diagnostic codes for F, E, D, C, B, 9, 8, 5 and 1, then draws the
-language menu at LED 75. This is a progress check, not a clean self-test.
+The menu test runs 250 million cycles with initially empty NVRAM. The ROM
+draws the language menu at LED 75 after listing its diagnostic codes.
+The menu and console prompt move one text row per diagnostic message.
 The bench reads the visible 1024 by 864 region from the 2048-line circular
 framebuffer at the current display origin. It checks weighted byte sums over
 the title and menu, excluding the blinking cursor, and writes a one-bit BMP.
 Add `CVAX_FRAME=1` to an exploratory run to save the same view at the stop.
 The DZ accepts external bytes through a valid/accept handshake. The console
 test sends LK201 3 and Return with an all-keys-up event after each key,
-starting at cycle 205 million. At 215 million cycles it checks the pixels of
-the `>>>` prompt and writes the resulting screen to the same BMP file. MSER
-reads zero because the memory port cannot report parity faults yet.
+starting at cycle 250 million. At 260 million cycles it checks the pixels of
+the `>>>` prompt and writes the resulting screen to the same BMP file.
 
 ## SCSI boot from reset
 
@@ -288,13 +309,16 @@ The RTL models the RZ/RZ ROM in option slot zero, two NCR5380 register
 banks and a shared 128 KiB DMA buffer. Controller A supports a [writable disk](ka42-disk.md) at ID 0
 and an optional read-only installer at ID 1. The default installer test
 uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
-Cache diagnostic windows hold data and tags separately from the working
-MiSTer RAM cache. The board bridge uses the cache enable latch to select
-a direct-mapped 64 KiB store for 64-bit RAM beats. The startup clear
-invalidates every line. CPU stores and DMA writes invalidate affected
-lines even in bypass mode. ROM, video and device accesses bypass the cache.
-The direct-memory testbench omits the bridge. L1 timing, tag diagnostics
-against live data and parity faults remain open. Firmware still reports diagnostic failures, including
+The board model exposes 32 KiB of secondary cache data at 10000000
+and the corresponding tags at 10010000. The cache fills both halves
+of a line on an aligned CPU data read. The ROM can disable it, write RAM
+and inspect the retained data. DMA stores invalidate affected entries.
+The MiSTer DDR bridge also has a 64 KiB direct-mapped buffer for
+physical RAM beats, including instruction fetches. CPU and DMA stores
+invalidate that buffer even in bypass mode. ROM, video and device accesses
+bypass both. The direct-memory bench omits the DDR bridge.
+L1 timing and full hardware parity checking remain open.
+Firmware still reports diagnostic failures, including
 tests 7 and 6 with the option attached.
 
 The loader and kernel tests select English and type `B DKA0` using LK201 scan codes. The

@@ -91,6 +91,14 @@ module cvax_ibox #(parameter bit CFPA=0) (
                 17: begin second={R,fp_len}; entry=fp_wide ? 11'h4dc : 11'h4d8; end
                 18: entry=fp_wide ? 11'h464 : 11'h460;
                 19: begin split=0; count=1; entry=fp_wide ? 11'h518 : 11'h528; end
+                20: if (!fp_wide) begin // EMODF
+                    count=5; entry=11'h4f4;
+                    second={R,B}; third={R,L}; fourth={V,L}; fifth={V,L};
+                end else entry=11'h282;
+                21: if (!fp_wide) begin // POLYF
+                    count=3; entry=11'h4e8;
+                    second={R,W}; third={A,B};
+                end else entry=11'h282;
                 22: begin second={V,fp_wide ? L : Q}; entry=fp_wide ? 11'h460 : 11'h464; end
                 default: entry=11'h282;
             endcase

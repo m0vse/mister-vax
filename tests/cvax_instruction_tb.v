@@ -17,10 +17,10 @@ module cvax_instruction_tb;
         stream >> (pc[3:0]*8);
     reg [31:0] left_data, right_data;
     integer reads;
-    reg call_test=0;
+    reg call_test=0, parity_test=0;
     reg [31:0] stack [0:31];
     reg [15:0] mask;
-    wire [31:0] call_data = va == 'h10c8 ? 'h20040008 :
+    wire [31:0] call_data = va == 'h1004 ? 'h20040009 : va == 'h10c8 ? 'h20040008 :
                             va == 'h1a00 ? 'ha4000010 :
                             va == 'h1a04 ? 'h98000011 :
                             va == 'h1a08 ? 'ha4000020 :
@@ -36,7 +36,7 @@ module cvax_instruction_tb;
                              va == 'h10c0 ? 'h80000009 :
                              va == 'h1008 || va == 'h1010 || va == 'h1018 || va == 'h1034 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
     cvax_powerup dut(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
-        .instruction(instruction),.mem_ready(mem_ready),.mem_rdata(call_test ? call_data : fault_test ? fault_data : reads ? right_data : left_data),
+        .instruction(instruction),.mem_ready(mem_ready),.mem_parity(parity_test && va=='h2345),.mem_rdata(call_test ? call_data : fault_test ? fault_data : reads ? right_data : left_data),
         .clock_tick(1'b0),.irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
         .mem_valid(mem_valid),.mem_write(mem_write),.mem_size(mem_size),.va(va),.fetch_address(fetch_address),
         .request(request),.unsupported(unsupported),.retired(retired));
@@ -59,15 +59,16 @@ module cvax_instruction_tb;
             dut.rf[0]=r0;
             dut.rf[1]=r1;
             dut.rf[2]='hface0000;
+            if (code[7:0]==8'h55) dut.rf[43][3:0]=4'hf;
             ready=1;
             #1;
             for(n=0;n<200 && !unsupported;n=n+1) begin
                 if (mem_valid) begin
-                    if (mem_write || mem_size !== 2 || va !== (reads ? r1 : r0))
+                    if (mem_write || mem_size !== 2 || va !== (code[7:0]==8'h55 ? r1+4*reads : reads ? r1 : r0))
                         $fatal(1,"read %0d VA=%h",reads,va);
                     mem_ready=0;
                     tick();
-                    if (retired || !mem_valid || va !== (reads ? r1 : r0))
+                    if (retired || !mem_valid || va !== (code[7:0]==8'h55 ? r1+4*reads : reads ? r1 : r0))
                         $fatal(1,"lost read during wait");
                     mem_ready=1;
                     tick();
@@ -595,6 +596,38 @@ module cvax_instruction_tb;
             call_test=0;
         end
     endtask
+    task machine_check;
+        integer n, writes;
+        begin
+            parity_test=1; call_test=1; writes=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[0]='h2345;
+            dut.rf[1]='h5678;
+            dut.rf[14]='h4000;
+            dut.rf[26]='h1000;
+            stream=96'h606091; // CMPB (R0),(R0)
+            stream[71:64]=8'h03;
+            ready=1;
+            #1;
+            for(n=0;n<120 && !unsupported;n=n+1) begin
+                if (mem_valid && mem_write) begin
+                    if (va < 'h3fd0 || va >= 'h4000 || mem_size != 2) $fatal(1,"machine check stack");
+                    stack[va[6:2]]=dut.mem_wdata;
+                    writes=writes+1;
+                end else if (mem_valid && va != 'h1004 && va != 'h2345) $fatal(1,"machine check SCB %h",va);
+                tick();
+            end
+            if (pc !== 'h20040008 || writes!=7 || dut.rf[14]!=='h3fe4 ||
+                stack[25]!==16 || stack[26]!=='h80 || stack[27]!=='h2349 ||
+                stack[28]!=='h91000060 || stack[30]!=='h20040000 ||
+                stack[31]!=='h041f0000 || dut.mser!==8'h60)
+                $fatal(1,"read parity machine check PC=%h uPC=%h",pc,upc);
+            parity_test=0; call_test=0;
+        end
+    endtask
     task emulate_decimal;
         integer n, writes;
         begin
@@ -913,6 +946,7 @@ module cvax_instruction_tb;
         stack_probe_retry();
         procedure_call(1,0);
         procedure_call(0,1);
+        machine_check();
         emulate_decimal();
         tbchk(1);
         tbchk(0);
@@ -987,6 +1021,15 @@ module cvax_instruction_tb;
         if (psl[3:0] !== 0 || dut.rf[0] !== 'h7f6fe911) $fatal(1,"CMPZV literal");
         run(48'h0000500404ed,5,'h7f6fe901,0);
         if (psl[3:0] !== 4 || dut.rf[0] !== 'h7f6fe901) $fatal(1,"CMPZV zero");
+        // POLYF R0,#1,(R1) with coefficients 1, 3 and x=2.
+        left_data='h4080; right_data='h4140;
+        run(48'h61015055,4,'h4100,'h3000);
+        if (psl[3:0]!==0 || dut.rf[0]!=='h41a0 || dut.rf[1]!==0 || dut.rf[2]!==0 || dut.rf[3]!=='h3008)
+            $fatal(1,"POLYF %h %h %h %h",dut.rf[0],dut.rf[1],dut.rf[2],dut.rf[3]);
+        // EMODF R0,#0,R1,R2,R3. 1.5 * -1.5 = -2 and -0.25.
+        run(48'h535251005054,6,'h40c0,'hc0c0);
+        if (dut.rf[2]!==-2 || dut.rf[3]!=='hbf80 || psl[3:0]!==8)
+            $fatal(1,"EMODF %h %h CC %h",dut.rf[2],dut.rf[3],psl[3:0]);
         // CFPA operands pass through the DEC specifier flows and FPA.DATA.
         run(48'h0050506e,3,1,0);
         if ({dut.rf[1],dut.rf[0]} !== 64'h4080 || psl[3:0]!==0) $fatal(1,"CVTLD %h %h",dut.rf[1],dut.rf[0]);

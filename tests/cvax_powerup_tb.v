@@ -85,7 +85,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         ka42_write(sector,{23'd0,byte_offset},write_data);
         if (&byte_offset) $display("DKA0 wrote LBA %0d PC=%h",sector,pc);
     end
-    wire buffer_wait;
+    wire buffer_wait, mem_parity;
+    wire [63:0] ram_line;
     reg storage_present;
     wire [15:0] storage_word;
     wire [15:0] storage_data = {storage_rom[{storage_word,1'b1}],storage_rom[{storage_word,1'b0}]};
@@ -97,7 +98,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                    writable ? hdd_sectors : sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick,
                    !writable,writable ? sectors : 0,secondary,write_request,write_strobe,write_data,
                    1'b0,1'b0,1'b0,1'b0,8'd0,,,,,,1'b0,
-                   1'b0,56'd0,1'b0,1'b0,8'd0,8'd0,,,);
+                   1'b0,56'd0,1'b0,1'b0,8'd0,8'd0,,,,mem_parity,ram_line);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
     // Byte-addressed test memory. Keep 16 MiB of DRAM and the 256 KiB
     // monochrome diagnostic aperture separate even at the wrap boundary.
@@ -110,6 +111,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     wire ram_sel = (va[31:24] == 0 && last_byte[31:24] == 0) ||
                    (video_ram && last_byte[31:18] == 14'hc00);
     wire [31:0] ra = video_ram ? (32'h1000000 + {14'b0,va[17:0]}) : va;
+    wire [31:0] base_line = {8'b0,va[23:3],3'b0};
+    assign ram_line = {ram[base_line+7],ram[base_line+6],ram[base_line+5],ram[base_line+4],
+                       ram[base_line+3],ram[base_line+2],ram[base_line+1],ram[base_line]};
     wire [31:0] ram_data = {mem_size == 2 ? {ram[ra+3],ram[ra+2]} : 16'b0,
                             mem_size >= 1 ? ram[ra+1] : 8'b0,ram[ra]};
     always @(posedge clk) begin
@@ -126,8 +130,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             end
         end
     end
-    assign mem_ready = io_ready || rom_read || ram_sel;
-    assign mem_rdata = ram_sel ? ram_data : rom_read ? (mem_size == 2 ?
+    assign mem_ready = io_ready || rom_read || (ram_sel && !buffer_wait);
+    assign mem_rdata = io_ready ? io_data : ram_sel ? ram_data : rom_read ? (mem_size == 2 ?
         {rom[va[17:0]+3],rom[va[17:0]+2],rom[va[17:0]+1],rom[va[17:0]]} :
         {16'b0,mem_size == 1 ? rom[va[17:0]+1] : 8'b0,rom[va[17:0]]}) : io_data;
     wire [31:0] pc, psl, sp, savepc, savepsl, viba, ipr_data;
@@ -155,7 +159,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     longint max_steps;
     reg extended, mmu_test, lan_test;
     integer fp_count, fp_loops;
-    reg seen_lock, seen_unlock, seen_fp_handler;
+    reg seen_lock, seen_unlock, seen_fp_handler, memory_ok, fp_end;
+    longint timer_start;
     reg [7:0] nar_seen;
     wire lan_done = request && dut.fetch_ready && dut.iid && !dut.load_id &&
                     pc == 32'h20044e35;
@@ -224,11 +229,15 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     task frame(input verify_menu);
         integer x,y;
         reg [7:0] bits, pixel_byte;
-        integer menu_sum, title_sum, prompt_sum, loader_sum;
+        integer title_sum, loader_sum, row, line_y;
+        integer menu_sum[0:15], prompt_sum[0:15];
+        reg menu_found, prompt_found;
         begin
             loader_sum=0;
-            prompt_sum=0;
-            menu_sum=0;
+            for (row=0;row<16;row=row+1) begin
+                prompt_sum[row]=0;
+                menu_sum[row]=0;
+            end
             title_sum=0;
             fd=$fopen("build/cvax/console.bmp","wb");
             if (fd==0) $fatal(1,"cannot create console.bmp");
@@ -242,9 +251,16 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                 pixel_byte={bits[0],bits[1],bits[2],bits[3],bits[4],bits[5],bits[6],bits[7]};
                 $fwrite(fd,"%c",pixel_byte);
                 if (y>=70 && y<87 && x<89) loader_sum=loader_sum+((y-70)*89+x+1)*int'(pixel_byte);
-                if (y>=574 && y<594 && x<5) prompt_sum=prompt_sum+((y-574)*5+x+1)*int'(pixel_byte);
                 if (y>=24 && y<48) title_sum=title_sum+((y-24)*128+x+1)*int'(pixel_byte);
-                if (y>=335 && y<523) menu_sum=menu_sum+((y-335)*128+x+1)*int'(pixel_byte);
+                // Each diagnostic summary line shifts the menu and prompt
+                // down by one 22-pixel text row. Keep the same pixel checks.
+                if (verify_menu) for (row=0;row<16;row=row+1) begin
+                    line_y=y-22*(row-9);
+                    if (line_y>=574 && line_y<594 && x<5)
+                        prompt_sum[row]=prompt_sum[row]+((line_y-574)*5+x+1)*int'(pixel_byte);
+                    if (line_y>=335 && line_y<523)
+                        menu_sum[row]=menu_sum[row]+((line_y-335)*128+x+1)*int'(pixel_byte);
+                end
             end
             $fclose(fd);
             if ($test$plusargs("loader_test")) begin
@@ -254,13 +270,19 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                 $display("PASS NetBSD/vax loader banner, %0d DKA0 bytes, %0d clock vectors",disk_bytes,clock_vectors);
             end
             if (verify_menu) begin
-                if (title_sum !== 8149911 || menu_sum !== 1417470794 || led[7:0] != 'h75 ||
+                menu_found=0;
+                prompt_found=0;
+                for (row=0;row<16;row=row+1) if (menu_sum[row]===1417470794) begin
+                    menu_found=1;
+                    if (prompt_sum[row]===41824) prompt_found=1;
+                end
+                if (title_sum !== 8149911 || !menu_found || led[7:0] != 'h75 ||
                     unsupported || (mem_valid && !mem_ready))
-                    $fatal(1,"KA42-A language screen title=%d menu=%d",title_sum,menu_sum);
+                    $fatal(1,"KA42-A language screen title=%d menu found=%b",title_sum,menu_found);
                 $display("PASS KA42-A V1.3 title and language menu in video RAM");
                 if (keys) begin
-                    if (sent != 4 || prompt_sum !== 41824)
-                        $fatal(1,"keyboard bytes=%0d prompt=%0d",sent,prompt_sum);
+                    if (sent != 4 || !prompt_found)
+                        $fatal(1,"keyboard bytes=%0d prompt found=%b",sent,prompt_found);
                     $display("PASS LK201 English selection and KA42-A >>> console prompt");
                 end
             end
@@ -328,6 +350,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             fp_count=0; fp_loops=0;
             seen_unlock = 0;
             seen_fp_handler = 0;
+            memory_ok = 0; fp_end = 0; timer_start = 0;
             nar_seen = 0;
             writes = 0;
             iprs = 0;
@@ -358,6 +381,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("%2d uPC=%03h MIB=%011h PC=%08h PSL=%08h",steps,upc,mib,pc,psl);
             if (request && dut.fetch_ready && dut.iid && !dut.load_id && !dut.bad_decode) begin
                 if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
+                // KA42-A V1.3 test exit, last TSTF and interval measurement.
+                if (pc == 32'h20042bf7) memory_ok = dut.rf[0]==1;
+                if (pc == 32'h2004391d) timer_start=steps;
+                if (pc == 32'h20043937) $display("TEST 8 measured %0d ticks in %0d cycles",dut.rf[2],steps-timer_start);
                 if (pc == 32'h2004cce8) seen_fp_handler = 1;
                 instructions = instructions + 1;
             end
@@ -534,7 +561,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         mmu_test = $test$plusargs("mmu_test");
         extended = $value$plusargs("steps=%d",max_steps);
         if (mmu_test || lan_test) begin
-            max_steps = 190000000;
+            max_steps = 240000000;
             extended = 1;
         end
         if (!extended) max_steps = 15000000;
@@ -611,6 +638,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
             for (n=0;n<max_steps && !(login_test && login_done) && !(single_test && single_done) && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
                 if (lan_test && dut.fp_first && dut.fp_done && dut.retired) begin
+                    if (dut.backup_pc==32'h2004e9cb) fp_end=1;
                     fp_count=fp_count+1;
                     if (dut.fp_acb) fp_loops=fp_loops+1;
                 end
@@ -646,9 +674,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                         if (rx_accept) sent=sent+1;
                     end
                 end else if (keys && mode==0) begin
-                    if (n==205000000) $display("keyboard lines %h ready %b",lines,rx_accept);
-                    scheduled = sent < 4 ? 205000000 + 200000*sent :
-                                           215000000 + 200000*(longint'(sent)-4);
+                    if (n==250000000) $display("keyboard lines %h ready %b",lines,rx_accept);
+                    scheduled = sent < 4 ? 250000000 + 200000*sent :
+                                           260000000 + 200000*(longint'(sent)-4);
                     if (n>=scheduled && sent<(boot_disk ? 18 : 4)) begin
                         rx_data=sent[0] ? 8'hb3 : KEY_CODES[(sent/2)*8 +: 8];
                         rx_valid=1;
@@ -705,14 +733,15 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                         $fatal(1,"NetBSD kernel PC=%h VA=%h disk bytes=%0d",pc,va,disk_bytes);
                     $display("PASS NetBSD/vax kernel after EMUL, %0d DKA0 bytes",disk_bytes);
                 end else if (lan_test) begin
-                    if (!lan_done || unsupported || !seen_unlock || !seen_fp_handler ||
+                    if (!memory_ok) $fatal(1,"TEST B failed");
+                    if (!lan_done || unsupported || !seen_unlock || seen_fp_handler==CFPA ||
                         nar_seen !== 8'hff || led[7:0] !== 8'h6e ||
                         board.lance.csr1 !== 16'h0200 || board.lance.csr2 !== 1)
                         $fatal(1,"incomplete LANCE setup lock=%b fp=%b nar=%h",seen_unlock,seen_fp_handler,nar_seen);
                     if (CFPA) begin
-                        if (fp_count<248 || fp_loops<20)
+                        if (!fp_end || fp_count<248 || fp_loops<20)
                             $fatal(1,"TEST 9 incomplete: %d results, %d loops",fp_count,fp_loops);
-                        $display("PASS KA42-A TEST 9 progress: %0d FP results, %0d loops before LANCE setup",fp_count,fp_loops);
+                        $display("PASS KA42-A TEST 9 through final TSTF: %0d FP results, %0d loops before LANCE setup",fp_count,fp_loops);
                     end else $display("PASS KA42-A interlocks, absent CFPA handler, address ROM and LANCE setup");
                 end else if (mmu_test) begin
                     if (!mmu_done || unsupported || !saw_mapped_fetch || !saw_split || !saw_acv)

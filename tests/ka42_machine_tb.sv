@@ -30,10 +30,11 @@ module ka42_machine_tb;
     bit auto_test;
     wire rx_valid=!auto_test && ((sent<9 && prompt>=0 && steps>prompt+20000*(1+sent)) ||
                   (sent==9 && shell>=0 && steps>shell+3000000));
-    bit saw_root,saw_shell;
+    bit saw_root,saw_shell,saw_selftests;
     always @(posedge clk) begin
         if (rx_valid && take) sent<=sent+1;
         if (banner[23:0]==">>>" && prompt<0) prompt<=steps;
+        if (banner=="B...A...9...") saw_selftests<=1;
         if (banner=="root on sd0a") saw_root<=1;
         if (banner=="for /bin/sh:" && shell<0) shell<=steps;
         if (sent==10 && banner[15:0]=="# ") saw_shell<=1;
@@ -162,6 +163,7 @@ module ka42_machine_tb;
                  first_step,cycles-first_step,fetch_wait,data_wait);
         if (auto_test) begin
             while (banner!="em type: ffs" && steps<1100000000) tick();
+            if (!saw_selftests) $fatal(1,"KA42 memory, MMU or floating point self-test failed");
             if (!saw_root || sent!=0 || banner!="em type: ffs") $fatal(1,"automatic boot");
             repeat (9000000) tick();
             if (!saved || !read_year || clock_warning) $fatal(1,"save %b year %b fallback %b",saved,read_year,clock_warning);

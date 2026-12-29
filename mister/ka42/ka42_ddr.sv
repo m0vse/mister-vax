@@ -15,6 +15,7 @@ module ka42_ddr(
     input wire [31:0] wdata,
     input wire [1:0] size,
     output wire [31:0] rdata,
+    output wire [63:0] ram_line,
     output wire complete,
     input wire advance,
     input wire busy,valid,
@@ -44,6 +45,7 @@ module ka42_ddr(
     wire [15:0] mask=(size==2 ? 16'hf : size==1 ? 16'h3 : 16'h1)<<offset;
     wire [127:0] aligned={96'b0,wdata}<<{offset,3'b0};
     wire [31:0] result=32'({second,first}>>{offset,3'b0});
+    assign ram_line=first;
     assign rdata=result & (size==2 ? 32'hffffffff : size==1 ? 32'hffff : 32'hff);
     // When the instruction window is resident and the machine needs
     // no DDR transaction, commit on this edge. Keep FETCH selected if

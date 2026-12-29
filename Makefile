@@ -470,6 +470,8 @@ cvax-seq-test:
 	vvp build/cvax/scsi_tb
 	iverilog -g2012 -s ka42_media_tb -o build/cvax/media_tb mister/ka42/ka42_media.sv tests/ka42_media_tb.sv
 	vvp build/cvax/media_tb
+	iverilog -g2012 -s ka42_cache_tb -o build/cvax/cache_diag_tb devices/ka42_cache/ka42_cache.v tests/ka42_cache_tb.v
+	vvp build/cvax/cache_diag_tb
 	iverilog -g2012 -s ka42_ram_cache_tb -o build/cvax/ram_cache_tb mister/ka42/ka42_ram_cache.sv mister/ka42/ka42_ddr.sv tests/ka42_ram_cache_tb.sv
 	vvp build/cvax/ram_cache_tb
 	iverilog -g2012 -s ka42_uart_rx_tb -o build/cvax/uart_rx_tb models/ka750/ka750_receiver.v mister/ka42/ka42_uart_rx.sv tests/ka42_uart_rx_tb.sv
@@ -540,7 +542,7 @@ vaxstation-3100-m30-installer-test: CVAX_DISK = build/ka42a/ka42.fs
 vaxstation-3100-m30-installer-test: ka42a-powerup
 
 .PHONY: vaxstation-3100-m30-serial-test
-vaxstation-3100-m30-serial-test: CVAX_STEPS = 480000000
+vaxstation-3100-m30-serial-test: CVAX_STEPS = 530000000
 vaxstation-3100-m30-serial-test: CVAX_SERIAL = 1
 vaxstation-3100-m30-serial-test: CVAX_SERIAL_TEST = 1
 vaxstation-3100-m30-serial-test: CVAX_DISK = build/ka42a/ka42.fs
@@ -548,7 +550,7 @@ vaxstation-3100-m30-serial-test: CVAX_LOG = build/cvax/serial.log
 vaxstation-3100-m30-serial-test: ka42a-powerup
 
 .PHONY: vaxstation-3100-m30-kernel-test
-vaxstation-3100-m30-kernel-test: CVAX_STEPS = 400000000
+vaxstation-3100-m30-kernel-test: CVAX_STEPS = 450000000
 vaxstation-3100-m30-kernel-test: CVAX_FRAME = 1
 vaxstation-3100-m30-kernel-test: CVAX_KERNEL = 1
 vaxstation-3100-m30-kernel-test: CVAX_DISK = build/ka42a/ka42.fs
@@ -556,7 +558,7 @@ vaxstation-3100-m30-kernel-test: CVAX_LOG = build/cvax/kernel.log
 vaxstation-3100-m30-kernel-test: ka42a-powerup
 
 .PHONY: vaxstation-3100-m30-loader-test
-vaxstation-3100-m30-loader-test: CVAX_STEPS = 245000000
+vaxstation-3100-m30-loader-test: CVAX_STEPS = 290000000
 vaxstation-3100-m30-loader-test: CVAX_FRAME = 1
 vaxstation-3100-m30-loader-test: CVAX_LOADER = 1
 vaxstation-3100-m30-loader-test: CVAX_DISK = build/ka42a/ka42.fs
@@ -564,7 +566,7 @@ vaxstation-3100-m30-loader-test: CVAX_LOG = build/cvax/loader.log
 vaxstation-3100-m30-loader-test: ka42a-powerup
 
 .PHONY: vaxstation-3100-m30-console-test
-vaxstation-3100-m30-console-test: CVAX_STEPS = 215000000
+vaxstation-3100-m30-console-test: CVAX_STEPS = 260000000
 vaxstation-3100-m30-console-test: CVAX_FRAME = 1
 vaxstation-3100-m30-console-test: CVAX_MENU = 1
 vaxstation-3100-m30-console-test: CVAX_KEYS = 1
@@ -572,7 +574,7 @@ vaxstation-3100-m30-console-test: CVAX_LOG = build/cvax/console.log
 vaxstation-3100-m30-console-test: ka42a-powerup
 
 .PHONY: vaxstation-3100-m30-menu-test
-vaxstation-3100-m30-menu-test: CVAX_STEPS = 205000000
+vaxstation-3100-m30-menu-test: CVAX_STEPS = 250000000
 vaxstation-3100-m30-menu-test: CVAX_FRAME = 1
 vaxstation-3100-m30-menu-test: CVAX_MENU = 1
 vaxstation-3100-m30-menu-test: CVAX_LOG = build/cvax/menu.log
