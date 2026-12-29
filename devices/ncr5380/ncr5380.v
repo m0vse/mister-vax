@@ -23,6 +23,7 @@ module ncr5380 (
     reg [3:0] tcr;
     reg [16:0] dma_address, dma_count;
     reg direction, low_next, parity_error, busy_error;
+    wire bus_busy = busy || icr[3];
     wire drive = icr[0] || icr[6];
     wire [7:0] bus_data = drive ? data_out : busy ? target_data : 0;
     wire parity_bit = (drive || busy) && ~^bus_data;
@@ -41,7 +42,7 @@ module ncr5380 (
     assign ack = (select && write && index==1 && wdata[4] && !icr[4]) ||
                  (dma_valid && dma_ready);
     wire [7:0] current_bus = icr[7] ? 8'h80 :
-        {1'b0,busy || icr[3],mode[6] ? tcr : {req && !icr[4],phase},icr[2],parity_bit};
+        {1'b0,bus_busy,mode[6] ? tcr : {req && !icr[4],phase},icr[2],parity_bit};
     wire [7:0] bus_status = {dma_end,dma_valid,parity_error,irq,!icr[7] && tcr[2:0]==phase,
                              busy_error,icr[1],icr[4]};
     always @* begin
@@ -103,11 +104,12 @@ module ncr5380 (
                         irq<=1;
                 end
                 2: begin
-                    mode<=wdata[7:0];
-                    if (!wdata[1]) begin active<=0; dma_end<=0; end
-                    icr[6]<=wdata[0] && !busy;
-                    icr[5]<=wdata[0] && busy;
-                    if (wdata[2] && !busy) begin
+                    // Initiator DMA requires BSY, including locally driven BSY.
+                    mode<={wdata[7:2],wdata[1] && (bus_busy || wdata[6]),wdata[0]};
+                    if (!wdata[1] || !(bus_busy || wdata[6])) begin active<=0; dma_end<=0; end
+                    icr[6]<=wdata[0] && !bus_busy;
+                    icr[5]<=wdata[0] && bus_busy;
+                    if (wdata[2] && !bus_busy) begin
                         busy_error<=1;
                         irq<=1;
                     end

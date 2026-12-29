@@ -276,9 +276,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     menu_found=1;
                     if (prompt_sum[row]===41824) prompt_found=1;
                 end
-                if (title_sum !== 8149911 || !menu_found || led[7:0] != 'h75 ||
+                if (title_sum !== 8149911 || !menu_found || led[7:0] != 'h77 ||
                     unsupported || (mem_valid && !mem_ready))
-                    $fatal(1,"KA42-A language screen title=%d menu found=%b",title_sum,menu_found);
+                    $fatal(1,"KA42-A language screen title=%d menu found=%b LED=%h",title_sum,menu_found,led[7:0]);
                 $display("PASS KA42-A V1.3 title and language menu in video RAM");
                 if (keys) begin
                     if (sent != 4 || !prompt_found)

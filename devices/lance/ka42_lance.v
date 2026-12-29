@@ -20,9 +20,9 @@ module ka42_lance (
     output wire in_ready, out_valid, out_last,
     output wire [7:0] out_data
 );
-    localparam [3:0] IDLE=0, INIT=1, TX=2, RX=3, FETCH=4, STORE=5,
+    localparam [4:0] IDLE=0, INIT=1, TX=2, RX=3, FETCH=4, STORE=5,
                      FCS_LO=6, FCS_HI=7, RX_COUNT=8, RX_DONE=9, TX_DONE=10,
-                     SEND=11, SEND_CRC=12, RECEIVE=13, COPY=14, FILTER=15;
+                     SEND=11, SEND_CRC=12, RECEIVE=13, COPY=14, FILTER=15, TX_ERROR=16;
     reg [7:0] frame[0:2047];
     reg [7:0] frame_byte;
     reg [47:0] station, destination;
@@ -31,18 +31,24 @@ module ka42_lance (
     reg [1:0] fcs_index;
     reg [9:0] poll;
     reg demand;
-    reg [3:0] state, word_index;
+    reg [4:0] state;
+    reg [3:0] word_index;
+    reg tx_buffer_error;
     reg [1:0] rap;
     reg [15:0] csr1, csr2, csr3;
     reg ie, stopped, started, initializing;
     reg [6:0] status;
     reg [1:0] disabled;
-    reg internal_loop;
+    // Both internal loopback and the modeled transceiver return frames locally.
+    reg loopback, supplied_fcs, checking_address;
     reg [23:0] rx_ring, tx_ring, src, dst;
     reg [6:0] rx_index, tx_index, rx_mask, tx_mask;
     reg [11:0] length, offset;
     reg [15:0] payload;
     reg [31:0] crc;
+    wire check_fcs = loopback && supplied_fcs;
+    wire [12:0] receive_length = {1'b0,length} + (check_fcs ? 13'd0 : 13'd4);
+    wire bad_fcs = check_fcs && crc != 32'hdebb20e3;
     wire [23:0] tx_desc = tx_ring + {14'b0,tx_index,3'b0};
     wire [23:0] rx_desc = rx_ring + {14'b0,rx_index,3'b0};
     wire [23:0] dest = dst + {12'b0,offset};
@@ -58,7 +64,7 @@ module ka42_lance (
     assign ready = (size == 1 || size == 2) && (pointer || address == 32'h200e0000);
     assign rdata = pointer ? {14'b0,rap} :
                    rap == 1 ? csr1 : rap == 2 ? csr2 : rap == 3 ? csr3 : csr0;
-    assign dma_valid = !reset && ((state >= INIT && state <= TX_DONE) || state == COPY);
+    assign dma_valid = !reset && ((state >= INIT && state <= TX_DONE) || state == COPY || state == TX_ERROR);
     assign in_ready = state == RECEIVE && link_up;
     assign out_valid = (state == SEND || state == SEND_CRC) && link_up;
     assign out_last = state == SEND_CRC && fcs_index==3;
@@ -96,9 +102,14 @@ module ka42_lance (
             STORE: begin dma_addr=dest; dma_write=1; dma_wdata=payload; end
             FCS_LO: begin dma_addr=dest; dma_write=1; dma_wdata=~crc[15:0]; end
             FCS_HI: begin dma_addr=dest+2; dma_write=1; dma_wdata=~crc[31:16]; end
-            RX_COUNT: begin dma_addr=rx_desc+6; dma_write=1; dma_wdata={4'b0,length}+16'd4; end
-            RX_DONE: begin dma_addr=rx_desc+2; dma_write=1; dma_wdata={8'h03,dst[23:16]}; end
-            TX_DONE: begin dma_addr=tx_desc+2; dma_write=1; dma_wdata={8'h03,src[23:16]}; end
+            RX_COUNT: begin dma_addr=rx_desc+6; dma_write=1; dma_wdata={3'b0,receive_length}; end
+            RX_DONE: begin dma_addr=rx_desc+2; dma_write=1; dma_wdata={bad_fcs ? 8'h6b : 8'h03,dst[23:16]}; end
+            TX_ERROR: begin dma_addr=tx_desc+6; dma_write=1; dma_wdata=16'hc000; end
+            TX_DONE: begin
+                dma_addr=tx_desc+2;
+                dma_write=1;
+                dma_wdata={tx_buffer_error ? 8'h42 : 8'h03,src[23:16]};
+            end
             default: ;
         endcase
     end
@@ -125,7 +136,9 @@ module ka42_lance (
             state <= IDLE;
             status <= 0;
             disabled <= 0;
-            internal_loop <= 0;
+            loopback <= 0;
+            supplied_fcs <= 0;
+            checking_address <= 0;
             word_index <= 0;
             demand <= 0;
             poll <= 0;
@@ -148,11 +161,11 @@ module ka42_lance (
                 state <= INIT;
                 word_index <= 0;
             end else if (state == IDLE) begin
-                if (started && !disabled[0] && !internal_loop && link_up && in_valid) begin
+                if (started && !disabled[0] && !loopback && link_up && in_valid) begin
                     state<=RECEIVE;
                     offset<=0;
                     crc<=32'hffffffff;
-                end else if (started && !disabled[1] && (internal_loop || (link_up && (demand || poll==0)))) begin
+                end else if (started && !disabled[1] && (loopback || demand || poll==0)) begin
                     state <= TX;
                     word_index <= 0;
                     demand<=0;
@@ -169,10 +182,10 @@ module ka42_lance (
                     else if (offset>=1517) state<=IDLE;
                 end
             end else if (state==FILTER) begin
-                state<=IDLE;
-                if (offset>=64 && crc==32'hdebb20e3 &&
+                state<=loopback ? TX_DONE : IDLE;
+                if ((loopback || (offset>=64 && crc==32'hdebb20e3)) &&
                     (promiscuous || destination==station || &destination || (destination[0] && group_match))) begin
-                    length<=offset-4;
+                    if (!loopback) length<=offset-4;
                     word_index<=0;
                     state<=RX;
                 end
@@ -200,7 +213,8 @@ module ka42_lance (
                             0: begin
                                 promiscuous <= dma_rdata[15];
                                 disabled <= dma_rdata[1:0];
-                                internal_loop <= dma_rdata[6] && dma_rdata[2];
+                                supplied_fcs <= dma_rdata[3];
+                                loopback <= dma_rdata[2];
                             end
                             1,2,3: station<={dma_rdata,station[47:16]};
                             4,5,6,7: multicast<={dma_rdata,multicast[63:16]};
@@ -227,10 +241,16 @@ module ka42_lance (
                             1: begin
                                 if (!dma_rdata[15]) begin
                                     if (state == RX) status[4] <= 1;
-                                    state <= IDLE;
+                                    state <= state == RX && loopback ? TX_DONE : IDLE;
                                 end else if (state == TX) begin
                                     src[23:16] <= dma_rdata[7:0];
-                                    if (dma_rdata[9:8] != 3) begin
+                                    tx_buffer_error <= dma_rdata[9:8]==2;
+                                    if (dma_rdata[9:8]==2) begin
+                                        // Single-buffer engine cannot continue an unterminated packet.
+                                        // Publish BUFF/UFLO before returning ownership and stop TX.
+                                        disabled[1] <= 1;
+                                        state <= TX_ERROR;
+                                    end else if (dma_rdata[9:8] != 3) begin
                                         status[3] <= 1;
                                         started <= 0;
                                         state <= IDLE;
@@ -243,14 +263,17 @@ module ka42_lance (
                                     length <= -dma_rdata[11:0];
                                     offset<=0;
                                     crc<=32'hffffffff;
-                                    state <= internal_loop ? RX : FETCH;
+                                    checking_address <= loopback;
+                                    if (loopback && (-dma_rdata[11:0]) < 12'd6)
+                                        state <= TX_DONE;
+                                    else state <= loopback || link_up ? FETCH : IDLE;
                                 end else if (length == 0 ||
-                                             {1'b0,length}+13'd4 > {1'b0,(-dma_rdata[11:0])}) begin
+                                             receive_length > {1'b0,(-dma_rdata[11:0])}) begin
                                     status[3] <= 1;
                                     started <= 0;
                                     state <= IDLE;
                                 end else begin
-                                    state <= internal_loop ? FETCH : COPY;
+                                    state <= loopback ? FETCH : COPY;
                                     offset <= 0;
                                     crc <= 32'hffffffff;
                                 end
@@ -260,8 +283,18 @@ module ka42_lance (
                     end
                     FETCH: begin
                         payload <= dma_rdata;
-                        if (internal_loop) crc <= next_crc;
-                        state <= internal_loop ? STORE : SEND;
+                        if (loopback) crc <= next_crc;
+                        // Inspect the destination before taking an RX descriptor.
+                        // Restart the CRC when copying the complete packet.
+                        if (checking_address) begin
+                            destination <= {dma_rdata,destination[47:16]};
+                            offset <= offset+2;
+                            if (offset==4) begin
+                                group_match <= multicast[next_crc[31:26]];
+                                checking_address <= 0;
+                                state <= FILTER;
+                            end
+                        end else state <= loopback ? STORE : SEND;
                     end
                     COPY: begin
                         offset<=offset+1'b1;
@@ -269,7 +302,7 @@ module ka42_lance (
                     end
                     STORE: begin
                         offset <= last_byte ? length : offset + 12'd2;
-                        state <= last_byte || offset+12'd2 == length ? FCS_LO : FETCH;
+                        state <= last_byte || offset+12'd2 == length ? (check_fcs ? RX_COUNT : FCS_LO) : FETCH;
                     end
                     FCS_LO: state <= FCS_HI;
                     FCS_HI: state <= RX_COUNT;
@@ -277,8 +310,9 @@ module ka42_lance (
                     RX_DONE: begin
                         rx_index <= (rx_index+1'b1) & rx_mask;
                         status[2] <= 1;
-                        state <= internal_loop ? TX_DONE : IDLE;
+                        state <= loopback ? TX_DONE : IDLE;
                     end
+                    TX_ERROR: state <= TX_DONE;
                     TX_DONE: begin
                         tx_index <= (tx_index+1'b1) & tx_mask;
                         status[1] <= 1;

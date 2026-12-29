@@ -238,7 +238,15 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    Wait for an orderly guest shutdown before changing
    disks, resetting or powering off.
 
-The firmware still reports diagnostic errors during startup.
+The V1.3 firmware checks SCSI-A (7), SCSI-B (6) and Ethernet (1)
+during power-up. With DKA0 mounted, the board simulation prints
+`7...6...` and `1...`. The empty second bus can still report
+`? 6 80A1 0000.4001`. In the VAXstation 3100 Maintenance Guide
+(EK-285AA-MG-001, tables E-15 and E-16), 40 means DMA and interrupts
+were untested and 01 means no controller error. Ethernet loopback
+exercises the emulated device locally, even with networking disconnected.
+It does not check the connection to a host TAP. Other firmware diagnostics
+can still fail, including the display and serial controller tests.
 
 ## Persistent settings and unattended boot
 

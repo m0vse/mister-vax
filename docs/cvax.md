@@ -265,17 +265,21 @@ The LAN test stops before the INIT command at 20044E35, LED 6E. It checks
 that the firmware read the ROM and programmed the LANCE initialization
 block address 010200. The LANCE fetches the initialization block and descriptor rings through
 a separate DMA port. The testbench gives the CPU priority on data accesses
-and blocks DMA while the CPU holds a queue interlock. Internal loopback
-supports single-buffer frames, including odd lengths and the Ethernet FCS.
-The public test stalls every DMA transfer and checks descriptor ownership,
-payload, FCS and interrupts. In normal mode, the LANCE can exchange frames
+and blocks DMA while the CPU holds a queue interlock. Both internal and transceiver loopback return
+single-buffer frames locally. They use the station, broadcast, multicast
+and promiscuous filters before taking a receive descriptor. In loopback
+with DTCR set, the sender supplies the FCS. A bad CRC sets ERR, FRAM
+and CRC on the receive descriptor. An unavailable receive descriptor
+sets MISS while transmit completes. A transmit start without ENP reports
+BUFF and UFLO and stops the transmitter. The public test stalls DMA and
+checks ownership, payload, FCS, error status and interrupts. In normal mode, the LANCE can exchange frames
 with a [private TAP](ka42-disk.md#isolated-ethernet) on MiSTer. The test
 checks minimum-length padding, bad FCS rejection and transfer of a complete
 broadcast frame including FCS into guest memory. Descriptor chaining and
 full AM7990 error reporting remain open.
 
 The menu test runs 250 million cycles with initially empty NVRAM. The ROM
-draws the language menu at LED 75 after listing its diagnostic codes.
+draws the language menu at LED 77 after listing its diagnostic codes.
 The menu and console prompt move one text row per diagnostic message.
 The bench reads the visible 1024 by 864 region from the 2048-line circular
 framebuffer at the current display origin. It checks weighted byte sums over
@@ -306,7 +310,10 @@ and expands netbsd.gz into a single 4 MiB disk, `build/ka42a/ka42.fs`.
 No guest code is patched. The disk and ROMs stay outside Git.
 
 The RTL models the RZ/RZ ROM in option slot zero, two NCR5380 register
-banks and a shared 128 KiB DMA buffer. Controller A supports a [writable disk](ka42-disk.md) at ID 0
+banks and a shared 128 KiB DMA buffer. Initiator DMA mode can be set
+when either a target or the controller itself asserts BSY. The RZ/RZ
+power-up checks exercise both the free bus and locally driven BSY on
+each controller. Controller A supports a [writable disk](ka42-disk.md) at ID 0
 and an optional read-only installer at ID 1. The default installer test
 uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
 The board model exposes 32 KiB of secondary cache data at 10000000

@@ -93,6 +93,14 @@ module ka42_scsi_tb;
     integer i;
     initial begin
         tick();reset=0;
+        // RZ/RZ checks DMA mode both before and after driving BSY.
+        put(S+8,2); check(S+8,0,2);
+        put(S+4,8); put(S+8,2); check(S+8,2,2);
+        check(S+16,'h40,'h40);
+        put(S+8,0); put(S+4,0);
+        put(S+'h108,2); check(S+'h108,0,2);
+        put(S+'h104,8); put(S+'h108,2); check(S+'h108,2,2);
+        put(S+'h108,0); put(S+'h104,0);
         // Probe of the unused ST506 slot must not reach SCSI A.
         put('h200c0004,0);
         check('h200c0004,'hffffffff,'1);
