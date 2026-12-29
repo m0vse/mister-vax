@@ -940,7 +940,8 @@ This exercises the TAP path independently of VMS and the physical board.
 
 ### Isolated UCX test on MiSTer
 
-See [UCX.txt](UCX.txt) for the V3.3 configuration menu and VMS global page settings.
+See [UCX.txt](UCX.txt) for the V3.3 configuration menu, VMS global pages and
+[16 KiB TCP receive quota for FTP](../docs/deuna-receive.md#ftp-uploads-on-vaxvms).
 
 Copy `ka750-net.sh` beside `ka750-tap` in `/media/fat/Scripts`. With the
 Ethernet core running, keep one SSH session open with the following command.

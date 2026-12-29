@@ -73,6 +73,8 @@ Earlier hardware runs completed plain `DI` with 2 MiB and the FP750 installed on
 | TU58 and disk controllers | Load console and diagnostic cartridges, attach two MSCP disks, or experiment with RH750 Massbus storage. |
 | DEUNA Ethernet | Connect VMS to a LAN using the MiSTer Linux helper with stock MiSTer Main. |
 
+**FTP on VAX/VMS 5.5-2 with UCX V3.3** — If uploads stall, [set the TCP receive quota to 16 KiB and reconnect](docs/deuna-receive.md#ftp-uploads-on-vaxvms). The separate Linux receive fix is in `main` and postdates v0.1.0.
+
 ### Getting started
 
 1. Save [downloader_vax.ini](https://github.com/m0vse/mister-vax/releases/latest/download/downloader_vax.ini) beside `downloader.ini` on the SD card and run MiSTer Downloader or Update All. For manual installation see the [release guide](release/). Developers can [build from source](mister/README.md#build-and-test).

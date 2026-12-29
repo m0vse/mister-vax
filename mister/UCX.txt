@@ -46,6 +46,27 @@ Use another SSH session to test the VAX from Linux.
 This peer is local to MiSTer. No LAN address or gateway is needed.
 Stop the helper with Ctrl-C before switching cores.
 
+FTP uploads on VAX/VMS V5.5-2 with UCX V3.3
+-------------------------------------------
+For this system we recommend a TCP receive quota of 16 KiB. With the
+default 4 KiB quota an upload stalled even though ping still worked.
+This setting affects new TCP sockets across UCX. Check existing settings
+first and keep any larger receive quota.
+
+  UCX SHOW PROTOCOL TCP /PARAMETERS
+  UCX SHOW CONFIGURATION PROTOCOL TCP
+
+As SYSTEM, apply the live setting, save it for UCX startup and verify both.
+
+  UCX SET PROTOCOL TCP /QUOTA=RECEIVE:16384
+  UCX SET CONFIGURATION PROTOCOL TCP /QUOTA=RECEIVE:16384
+  UCX SHOW PROTOCOL TCP /PARAMETERS
+  UCX SHOW CONFIGURATION PROTOCOL TCP
+
+Check that the Receive column of the Quota row reads 16384 in both
+reports. The commands leave the send quota alone. Disconnect the old
+FTP session and reconnect before retrying. No reboot is needed.
+
 Increasing global pages on VMS V5.5-2
 -------------------------------------
 As SYSTEM, before starting UCX, check available resources and settings.

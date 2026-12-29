@@ -10,6 +10,8 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 29 December 2026
 
+- On VAX/VMS 5.5-2 with UCX V3.3, raising the [TCP receive quota](docs/deuna-receive.md#ftp-uploads-on-vaxvms) from 4 to 16 KiB and reconnecting allowed an unrestricted FTP upload to complete. We saved the setting and confirmed a second upload of about 7.4 MB.
+
 - **[VAX-11/750 v0.1.0](https://github.com/m0vse/mister-vax/releases/tag/v0.1.0)** is the first MiSTer core release. The [Downloader feed](release/) installs the tested RBF and Linux helpers. Users supply their own cartridges and disks.
 - [VAX/VMS 5.5-2](docs/boot-evidence/df160ed/vms.txt) reached the login prompt on the same RBF at Max with 8 MiB and FP750 enabled. The clock supplied the date automatically. UCX activated FTP and TELNET.
 - ULTRIX 4.5 reached the installer and ran on the KA750 in earlier testing. Sustained FTP transfers still need investigation on both operating systems.
