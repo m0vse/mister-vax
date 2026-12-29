@@ -30,6 +30,13 @@ module cvax_ibox (
     wire word_disp = op == 8'h30 || op == 8'h31;
     wire branch = word_disp || op == 8'h10 || op == 8'h11 ||
                   (op >= 8'h12 && op <= 8'h15) || (op >= 8'h18 && op <= 8'h1f);
+    // CVAX design spec, IPLA bit 22. Without a CFPA, fault before
+    // evaluating any F/D/G specifier. The integer "warm" functions remain.
+    wire fp_short = (op >= 8'h40 && op <= 8'h56) ||
+                    (op >= 8'h60 && op <= 8'h76);
+    wire fp_extended = op == 8'hfd &&
+                       ((spec >= 8'h40 && spec <= 8'h55) ||
+                        spec == 8'h33 || spec == 8'h99);
     wire acb_disp = iid && (opcode == 8'hf1 || opcode == 8'h9d || opcode == 8'h3d);
     wire byte_disp = iid && ((opcode >= 8'he0 && opcode <= 8'he5) ||
                             opcode == 8'he8 || opcode == 8'he9 ||
@@ -96,6 +103,14 @@ module cvax_ibox (
             8'h0c,8'h0d: begin // PROBER, PROBEW
                 count = 3; entry = 11'h4c8; split = 1;
                 first = {R,B}; second = {R,W}; third = {A,B};
+            end
+            8'h5c,8'h5d: begin // INSQHI, INSQTI
+                count = 2; entry = 11'h4cc; split = 1;
+                first = {A,B}; second = {A,Q};
+            end
+            8'h5e,8'h5f: begin // REMQHI, REMQTI
+                count = 2; entry = 11'h4f8; split = 1;
+                first = {A,Q}; second = {V,L};
             end
             8'h35: begin // CMPP3 uses the architectural emulation vector.
                 count = 3; entry = 11'h474; split = 1;
@@ -329,7 +344,10 @@ module cvax_ibox (
         end else if (phase == EXEC) begin
             imab = entry | (split && register_dest ? 11'd2 : 11'd0);
         end else if (ready) begin
-            if (iid && window[15:0] == 16'hffff) begin
+            if (iid && (fp_short || fp_extended)) begin
+                imab = 11'h282;
+                consumed = fp_extended ? 2 : 1;
+            end else if (iid && window[15:0] == 16'hffff) begin
                 // Reserved two-byte instruction used by the KA42-A self-test.
                 imab = 11'h282;
                 consumed = 2;

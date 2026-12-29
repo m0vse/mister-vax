@@ -9,10 +9,10 @@ module ka42_regs (
 );
     wire halt_sel = address == 32'h20080000;
     wire led_sel = address == 32'h20080010;
-    wire parity_sel = address == 32'h20080014 && size == 0;
-    reg [7:0] parity_control;
+    wire parity_sel = address == 32'h20080014 && (size == 0 || size == 2);
+    reg [31:0] parity_control;
     assign ready = (halt_sel && size == 2) || (led_sel && (size == 2 || size == 0)) || parity_sel;
-    assign rdata = halt_sel ? halt_code : led_sel ? led : {24'b0,parity_control};
+    assign rdata = halt_sel ? halt_code : led_sel ? led : size == 0 ? {24'b0,parity_control[7:0]} : parity_control;
     always @(posedge clk) begin
         if (reset) begin
             halt_code <= 0;
@@ -20,7 +20,7 @@ module ka42_regs (
             parity_control <= 0;
         end else if (valid && ready && write) begin
             if (halt_sel) halt_code <= wdata;
-            if (parity_sel) parity_control <= wdata[7:0];
+            if (parity_sel) parity_control <= size == 0 ? {parity_control[31:8],wdata[7:0]} : wdata;
             if (led_sel) led <= size == 0 ? {led[31:8],wdata[7:0]} : wdata;
         end
     end

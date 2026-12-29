@@ -102,6 +102,11 @@ module cvax_ibox_tb;
         if (wsn !== 35 || access_type !== 0) $fatal(1,"string destination");
         issue(0,11'h524,0);
         issue(48'hffff,11'h282,2);
+        // Absent CFPA must not consume the source specifier.
+        issue(48'h505250,11'h282,1);
+        issue(48'h8f70,11'h282,1);
+        issue(48'h8050fd,11'h282,2);
+        issue(48'h8099fd,11'h282,2);
         window=48'hff;
         #1;
         if (bad !== 1) $fatal(1,"unsupported opcode");

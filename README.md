@@ -18,7 +18,7 @@ make cvax-seq-test    # CVAX sequencer, instruction dispatch and KA42-A lint
 
 ## VAXstation 3100 Model 30
 
-The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup, the monochrome cursor command, NVRAM and the board timer. The firmware exercises memory patterns across 737 pages, serial interrupts and video RAM. An extended simulation executes relocated code from RAM and runs the virtual memory diagnostics, including page-table walks and writes across page boundaries.
+The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup, the monochrome cursor command, NVRAM and the board timer. The firmware exercises memory patterns across 737 pages, serial interrupts and video RAM. An extended simulation executes relocated code from RAM and runs the virtual memory diagnostics, including page-table walks and writes across page boundaries. A longer cold start exercises interlocked queues, takes the absent-CFPA exception and sets up the Ethernet controller.
 
 Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS development disk, SIMH executable, microcode inputs and KA42-A ROM. Then run the integration test locally.
 
@@ -27,6 +27,7 @@ make vaxstation-3100-m30          # Assemble and allocate the control store
 make cvax-cpu-test                # CPU tests against the assembled microcode
 make vaxstation-3100-m30-powerup  # Verify the images and trace firmware execution
 make vaxstation-3100-m30-mmu-test # Check the ROM through an MMU diagnostic milestone
+make vaxstation-3100-m30-lan-test # Check through LANCE register setup
 ```
 
 The trace is written to `build/cvax/powerup.log`. The guide describes the current stopping point and distinguishes the RTL run from the separate SIMH reference.

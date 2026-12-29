@@ -11,7 +11,7 @@ module cvax_powerup #(
     input wire [9:0] irq_vector,
     output wire irq_ack,
     input wire [31:0] mem_rdata,
-    output wire mem_valid, mem_write,
+    output wire mem_valid, mem_write, mem_lock,
     output wire [31:0] va, fetch_address,
     output wire [31:0] mem_wdata,
     output wire [1:0] mem_size,
@@ -144,7 +144,11 @@ module cvax_powerup #(
     wire [1:0] last_index = size == 2 ? 3 : size == 1 ? 1 : 0;
     wire [31:0] end_va = start_va + {30'b0,last_index};
     wire pte_update = upc == 11'h3ae || upc == 11'h150 || upc == 11'h47f;
-    wire mapped = mapen && format == 1 && (fn == 0 || fn == 4) && !pte_update;
+    wire interlocked = format == 1 && fn == 2;
+    // WCHECK and the read half of LOCK need write permission before
+    // the bus is acquired. In particular MM.M0 cannot run mid-lock.
+    wire write_intent = b[3] || b == 4;
+    wire mapped = mapen && format == 1 && (fn == 0 || fn == 2 || fn == 4) && !pte_update;
     wire split = mapped && start_va[9] != end_va[9];
     wire [31:0] operand_va = split && checked_first ? end_va : start_va;
     wire [9:0] byte_va = start_va[9:0] + {8'b0,byte_index};
@@ -159,11 +163,11 @@ module cvax_powerup #(
     wire writable = permitted(prot,access_mode,1);
     wire readable = permitted(prot,access_mode,0);
     wire modified = data_prev ? prev_modified : operand_va[31] ? sys_modified : proc_modified;
-    wire modify_trap = mapped && data_hit && b[3] && writable && !modified;
+    wire modify_trap = mapped && data_hit && write_intent && writable && !modified;
     wire data_miss = ((mapped || (probe && mapen && !denied)) && !data_hit) || modify_trap;
     // The failed reference is retried after the PTE read. A protection
     // fault must take priority over a new TB miss on that retry.
-    wire protection_fault = mapped && data_hit && !(b[3] ? writable : readable);
+    wire protection_fault = mapped && data_hit && !(write_intent ? writable : readable);
     wire fault = (denied || protection_fault) && mapped;
     // A fault stacking the original PC/PSL on the kernel stack
     // invokes IE.KSNV. Stop on a second failure or an invalid ISP.
@@ -265,7 +269,7 @@ module cvax_powerup #(
     wire ppte_hit = ppte_prev || (sys_valid && sys_tag == vap[31:9]);
     wire physical_vap = format == 1 && fn == 12;
     wire memory = spte || physical_vap || ((ppte || pte_update) && ppte_hit) ||
-                  (format == 1 && !pte_update && (fn == 0 || fn == 4 || fn == 8));
+                  (format == 1 && !pte_update && (fn == 0 || fn == 2 || fn == 4 || fn == 8));
     assign irq_ack = retired && format == 1 && fn == 15;
     assign va = spte || physical_vap ? vap :
                 ppte || pte_update ? {2'b0,ppte_prev ? prev_pfn : sys_pfn,vap[8:0]} :
@@ -278,6 +282,18 @@ module cvax_powerup #(
                                size == 1 ? {16'b0,mem_rdata[7:0],read_prefix[7:0]} :
                                            {mem_rdata[7:0],read_prefix};
     assign mem_valid = memory && !fault && !preflight && !miss && !reset && !hold && !invalid_op && !wait_spec;
+    // Hold ownership across internal microcycles and bus wait states.
+    // The final write remains locked until its acceptance edge.
+    reg lock_held;
+    reg [31:0] lock_address;
+    assign mem_lock = !reset && (lock_held || (mem_valid && interlocked));
+    always @(posedge clk) begin
+        if (reset) lock_held <= 0;
+        else if (mem_valid && mem_ready && interlocked) begin
+            lock_held <= !mem_write;
+            if (!mem_write) lock_address <= va;
+        end
+    end
     assign ipr = {fn[0], b[2:0]};
     assign ipr_data = aval;
     reg [31:0] result;
@@ -312,7 +328,9 @@ module cvax_powerup #(
                 end else if (memory) begin
                     write_reg = !mem_write && dst != 0;
                     result = mem_write ? aval : operand_data;
-                    if ((mapped && fault && !recoverable) || (fn != 8 && b != 2 && b != 6 && b != 12 && !(fn == 4 && (b == 8 || b == 0)))) bad_data = 1;
+                    if ((mapped && fault && !recoverable) || (fn != 8 && b != 2 && b != 4 && b != 6 && b != 12 && !(fn == 4 && (b == 8 || b == 0)))) bad_data = 1;
+                    if (interlocked && !miss && !fault &&
+                        (mem_write != lock_held || (mem_write && va != lock_address))) bad_data = 1;
                     if (fn == 8 && (b != 0 || dst != 1)) bad_data = 1;
                 end else if (fn == 15 && b == 0 && dst == 1) begin
                     result = {22'b0,irq_vector};
@@ -433,7 +451,12 @@ module cvax_powerup #(
         (fn == 3 && lhs == sign_offset) || (fn == 26 && rhs == sign_offset));
     wire zero = (result & mask) == 0 && (misc != 5'h1a || (mib[24] ? alu_nzv[1] : psl[2]));
     wire [2:0] nzv = {negative,zero,overflow};
-    wire [3:0] flags = map_jizj ? {(lhs ^ sign_offset) < (rhs ^ sign_offset),
+    // Interlocked queues use JIZJ for Z and set C only on a busy
+    // secondary interlock. Removal also sets V on the busy path.
+    wire queue_op = opcode[7:2] == 6'h17;
+    wire [3:0] flags = queue_op ? (misc == 5'h1d ? 4'b0001 :
+                                   misc == 5'h1e ? 4'b0011 : {1'b0,zero,2'b0}) :
+                       map_jizj ? {(lhs ^ sign_offset) < (rhs ^ sign_offset),
                                    lhs == rhs, 1'b0, lhs < rhs}
                                 : {nzv,psl[0]};
 
@@ -477,11 +500,11 @@ module cvax_powerup #(
             backup_pc <= 0;
         end else if (fault_trap) begin
             denied <= 0;
-            fault_write <= b[3];
+            fault_write <= write_intent;
             if (protection_fault) mm_status <= 0;
         end else if (miss) begin
             fault_fetch <= fetching;
-            fault_write <= data_miss && b[3];
+            fault_write <= data_miss && write_intent;
             fault_mode <= access_mode;
         end else if (retired) begin
             if (upc == 11'h0d9) begin
@@ -492,7 +515,7 @@ module cvax_powerup #(
             // TBCHK uses PROBE.NOACCHK while MMGT.TD suppresses fills.
             if (upc == 11'h5f2) probe_status <= data_hit ? 7 : 5;
             if (probe) begin
-                fault_write <= b[3];
+                fault_write <= write_intent;
                 if (!denied) mm_status <= 0;
                 probe_status <= !mapen ? 7 : denied ? mm_status :
                                 (b[3] ? writable : readable) ? 7 : 0;

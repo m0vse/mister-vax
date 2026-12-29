@@ -69,6 +69,7 @@ POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 | `make cvax-cpu-test` | Assembled control store | The preceding tests, control store readback and [directed CPU programs](../tests/cvax_instruction_tb.v) |
 | `make vaxstation-3100-m30-powerup` | Control store and KA42-A ROM | Cold boot to 20040E23 and 15 shorter reset cases |
 | `make vaxstation-3100-m30-mmu-test` | Same images | Cold boot through translated execution, split writes, the first protection fault and CHMK return. Trace in `build/cvax/mmu.log` |
+| `make vaxstation-3100-m30-lan-test` | Same images | Cold boot through queue interlocks, absent CFPA fault handler, station address ROM and LANCE register setup. Trace in `build/cvax/lan.log` |
 
 The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/index.html)
 identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point
@@ -149,7 +150,7 @@ The clock starts at 1 January 1982 and supports BCD, binary, 12/24-hour modes an
 calendar rollover. Host time sync, periodic and alarm interrupts remain open.
 
 For a longer exploratory cold start, run
-`make vaxstation-3100-m30-powerup CVAX_STEPS=180000000`. This reports the stop
+`make vaxstation-3100-m30-powerup CVAX_STEPS=200000000`. This reports the stop
 reason and skips the remaining reset tests. Reaching a later PC does not establish
 that all diagnostics passed. The video interrupt poll at 20043535 times out
 waiting for a second request and the ROM continues. The firmware runs relocated
@@ -187,11 +188,22 @@ probe for the exact frame size. The CMPP3 test verifies DEC's EMULATE.A path
 through SCB offset C8 and the stack frame delivered to software. It does not
 run the handler's decimal arithmetic.
 
-The extended run reaches `INSQHI (SP),(R10)` at 8000140D (opcode 5C) after
-174,578,563 retired microinstructions and 52,431,718 VAX instructions issued.
-The decoder parks at 7FE. The bus currently lacks the interlocked read and
-write-unlock operations needed by the queue microcode. This is an exploratory
-stop, separate from the checked MMU milestone above.
+The four interlocked queue instructions now use the DEC queue microcode.
+The bus asserts `mem_lock` from the header read through acceptance of the
+write-unlock. Directed tests exercise stalls, busy headers, empty queues and
+both ends of a queue. Any DMA arbiter must respect this signal.
+
+This configuration has no CFPA. F, D and G opcodes dispatch to 282 before
+operand evaluation (CVAX design specification, IPLA bit 22). The MOVF at
+2004CD5B invokes the firmware handler at 2004CCE8. This exercises exception
+handling and does not validate floating-point arithmetic.
+
+The station address ROM at 20090000 exposes six configurable MAC bytes
+(default locally administered 02-00-00-00-42-01) and a two-byte checksum.
+The LAN test stops before the INIT command at 20044E35, LED 6E. It checks
+that the firmware read the ROM and programmed the LANCE initialization
+block address 010200. The stopped register interface alone cannot transfer
+packets or boot over the network.
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output

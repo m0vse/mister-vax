@@ -4,7 +4,7 @@ module cvax_powerup_tb;
     reg [7:0] rom [0:262143];
     wire [47:0] instruction;
     wire [31:0] mem_rdata, mem_wdata, va;
-    wire mem_valid, mem_ready, mem_write;
+    wire mem_valid, mem_ready, mem_write, mem_lock;
     wire [1:0] mem_size;
     wire [31:0] halt_code, led, p1lr;
     wire zap_tb;
@@ -68,7 +68,11 @@ module cvax_powerup_tb;
     integer last_timer, tx_irqs, rx_irqs, returns, vector_reads, video_writes, nv_patterns;
     reg [31:0] slot14, slot15, slot41;
     integer max_steps;
-    reg extended, mmu_test;
+    reg extended, mmu_test, lan_test;
+    reg seen_lock, seen_unlock, seen_fp_handler;
+    reg [7:0] nar_seen;
+    wire lan_done = request && dut.fetch_ready && dut.iid && !dut.load_id &&
+                    pc == 32'h20044e35;
     reg saw_mapped_fetch, saw_split, saw_acv, saw_chmk, saw_handler;
     wire mmu_done = saw_chmk && saw_handler && pc == 32'h80000786 &&
                     request && dut.fetch_ready && dut.iid && !dut.load_id;
@@ -133,6 +137,10 @@ module cvax_powerup_tb;
     endtask
     always @(posedge clk) begin
         if (reset) begin
+            seen_lock = 0;
+            seen_unlock = 0;
+            seen_fp_handler = 0;
+            nar_seen = 0;
             writes = 0;
             iprs = 0;
             events = 0;
@@ -162,6 +170,7 @@ module cvax_powerup_tb;
             if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("%2d uPC=%03h MIB=%011h PC=%08h PSL=%08h",steps,upc,mib,pc,psl);
             if (request && dut.fetch_ready && dut.iid && !dut.load_id && !dut.bad_decode) begin
                 if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
+                if (pc == 32'h2004cce8) seen_fp_handler = 1;
                 instructions = instructions + 1;
             end
             if (mmu_test) begin
@@ -186,6 +195,7 @@ module cvax_powerup_tb;
             end
             if (irq_ack) begin
                 case (irq_vector)
+                    'h244: if (!extended || irq_source != 3) $fatal(1,"unexpected vertical sync");
                     'h2c4: tx_irqs = tx_irqs+1;
                     'h2c0: rx_irqs = rx_irqs+1;
                     default: $fatal(1,"unexpected interrupt %h",irq_vector);
@@ -198,6 +208,9 @@ module cvax_powerup_tb;
             if (upc == 11'h504) loops = loops + 1;
             if (upc == 11'h100 && pc == 32'h200400e0 && psl[3:0] == 4) saw_branch = 1;
             if (mem_valid && mem_ready) begin
+                if (mem_lock && !mem_write) seen_lock = 1;
+                if (mem_lock && mem_write && seen_lock) seen_unlock = 1;
+                if (!mem_write && va[31:5] == 27'h1004800) nar_seen[va[4:2]] = 1;
                 if (verbose && mem_write && va == 'h20080010)
                     $display("LED=%02h PC=%h after %0d instructions",mem_wdata[7:0],pc,instructions);
                 if (mem_write && video_ram) video_writes = video_writes+1;
@@ -267,10 +280,11 @@ module cvax_powerup_tb;
     end
 
     initial begin
+        lan_test = $test$plusargs("lan_test");
         mmu_test = $test$plusargs("mmu_test");
         extended = $value$plusargs("steps=%d",max_steps);
-        if (mmu_test) begin
-            max_steps = 180000000;
+        if (mmu_test || lan_test) begin
+            max_steps = 190000000;
             extended = 1;
         end
         if (!extended) max_steps = 15000000;
@@ -345,7 +359,7 @@ module cvax_powerup_tb;
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<max_steps && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
+            for (n=0;n<max_steps && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
                 if (verbose && mem_valid && (steps < 350 || (steps > 1015135 && steps < 1015170)))
                     $display("bus %s %h data=%h",mem_write ? "write" : " read",va,
                              mem_write ? mem_wdata : mem_rdata);
@@ -363,7 +377,13 @@ module cvax_powerup_tb;
                          pc,upc,va,instruction[7:0],steps,instructions,transfers,
                          tx_irqs,rx_irqs,returns,vector_reads,nv_patterns,video_writes);
             if (extended && mode==0) begin
-                if (mmu_test) begin
+                if (lan_test) begin
+                    if (!lan_done || unsupported || !seen_unlock || !seen_fp_handler ||
+                        nar_seen !== 8'hff || led[7:0] !== 8'h6e ||
+                        board.lance.csr1 !== 16'h0200 || board.lance.csr2 !== 1)
+                        $fatal(1,"incomplete LANCE setup lock=%b fp=%b nar=%h",seen_unlock,seen_fp_handler,nar_seen);
+                    $display("PASS KA42-A interlocks, absent CFPA handler, address ROM and LANCE setup");
+                end else if (mmu_test) begin
                     if (!mmu_done || unsupported || !saw_mapped_fetch || !saw_split || !saw_acv)
                         $fatal(1,"incomplete MMU path fetch=%b split=%b ACV=%b CHMK=%b handler=%b",
                                saw_mapped_fetch,saw_split,saw_acv,saw_chmk,saw_handler);

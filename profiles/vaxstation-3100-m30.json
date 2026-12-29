@@ -4,7 +4,7 @@
   "description": "VAXstation 3100 Model 30",
   "cpu": "cvax",
   "stage": "rtl",
-  "devices": ["ka42_regs", "dz", "ka42_cursor", "watch"],
+  "devices": ["ka42_regs", "dz", "ka42_cursor", "watch", "nar", "lance"],
   "reference": "models/ka42a/reference/console.ini",
   "firmware": "ka42a_orig.bin"
 }

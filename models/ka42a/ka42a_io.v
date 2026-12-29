@@ -2,6 +2,7 @@
 // Unmapped accesses remain pending on the bus.
 module ka42a_io #(
     parameter integer CLOCKS_PER_US = 10,
+    parameter [47:0] MAC = 48'h020000004201,
     parameter NVR_IMAGE = ""
 ) (
     input wire clk, reset, valid, write,
@@ -31,6 +32,13 @@ module ka42a_io #(
         else if (valid && write && timer_sel) timer <= timer_hi ? wdata[15:0] : wdata[31:16];
         else if (tick_us) timer <= timer + 1'b1;
     end
+    wire lance_ready;
+    wire [15:0] lance_data;
+    ka42_lance lance(clk,reset || io_reset,valid,write,address,wdata[15:0],size,lance_ready,lance_data);
+    wire nar_sel = !write && {address[31:5],5'b0} == 32'h20090000 &&
+                   address[1:0] == 0 && size != 3;
+    wire [7:0] nar_data;
+    ka42_nar #(.MAC(MAC)) nar(address[4:2],nar_data);
     wire watch_ready;
     wire [31:0] watch_data;
     ka42_watch #(.IMAGE(NVR_IMAGE)) watch_chip(
@@ -76,8 +84,9 @@ module ka42a_io #(
     wire reset_sel = address == 32'h20020000 && size == 0 && write;
     // SIMH vax420_sysdev.c maps this longword to null_rd/null_wr.
     wire unused_sel = address == 32'h20084000 && size == 2;
-    assign ready = video_sel || origin_sel || group_read || request_sel || empty_rom || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || unused_sel;
-    assign rdata = video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
+    assign ready = lance_ready || nar_sel || video_sel || origin_sel || group_read || request_sel || empty_rom || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || unused_sel;
+    assign rdata = lance_ready ? {16'b0,lance_data} :
+                   nar_sel ? {24'b0,nar_data} : video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
                    group_read ? {pending,7'b0,video_select,video_origin,interrupt_mask} :
                    request_sel ? {24'b0,pending} : empty_rom ? open_bus : config_sel ? (size == 0 ? 32'h53 : 32'h0f53) : watch_ready ? watch_data :
                    timer_sel ? (timer_hi ? {16'b0,timer} : {timer,16'b0}) :
