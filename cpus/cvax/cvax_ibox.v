@@ -76,6 +76,12 @@ module cvax_ibox (
             8'h02: begin // REI
                 count = 0; entry = 11'h184;
             end
+            8'h04: entry = 11'h188; // RET
+            8'hfa,8'hfb: begin // CALLG, CALLS
+                count = 2; entry = 11'h498; split = 1;
+                first = op[0] ? {R,L} : {A,B};
+                second = {A,B};
+            end
             8'h05: begin // RSB
                 count = 0; entry = 11'h18a;
             end
@@ -90,6 +96,10 @@ module cvax_ibox (
             8'h0c,8'h0d: begin // PROBER, PROBEW
                 count = 3; entry = 11'h4c8; split = 1;
                 first = {R,B}; second = {R,W}; third = {A,B};
+            end
+            8'h35: begin // CMPP3 uses the architectural emulation vector.
+                count = 3; entry = 11'h474; split = 1;
+                first = {R,W}; second = {A,B}; third = {A,B};
             end
             8'h28: begin // MOVC3
                 count = 3; entry = 11'h524; split = 1;
@@ -163,8 +173,8 @@ module cvax_ibox (
                 count = 1; entry = 11'h4a4;
                 first = {R,W};
             end
-            8'hbc: begin // CHMK
-                count = 1; entry = 11'h4b8;
+            8'hbc,8'hbd,8'hbe,8'hbf: begin // CHMK, CHME, CHMS, CHMU
+                count = 1; entry = 11'h4b8 + {7'b0,op[1:0],2'b0};
                 first = {R,W};
             end
             8'hda: begin // MTPR

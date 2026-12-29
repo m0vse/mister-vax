@@ -11,13 +11,21 @@ module cvax_instruction_tb;
     wire [47:0] instruction = stream >> (pc[3:0]*8);
     reg [31:0] left_data, right_data;
     integer reads;
+    reg call_test=0;
+    reg [31:0] stack [0:31];
+    reg [15:0] mask;
+    wire [31:0] call_data = va == 'h10c8 ? 'h20040008 :
+                            va == 'h1a00 ? 'ha4000010 :
+                            va == 'h1a04 ? 'h98000011 :
+                            va == 'h1a08 ? 'ha4000020 :
+                            va == 'h3000 || va == 'h2100 ? {16'b0,mask} : stack[va[6:2]];
     reg fault_test=0, invalid_page, read_only;
     reg [31:0] readonly_pte;
     wire [31:0] fault_data = va == 'h1a00 ? 'ha4000010 :
                              va == 'h1a04 ? (invalid_page ? 'h20000011 : read_only ? readonly_pte : 'h80000011) :
-                             va == 'h1010 || va == 'h1020 || va == 'h1024 || va == 'h1040 ? 'h80000008 : 0;
+                             va == 'h1010 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
     cvax_powerup dut(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
-        .instruction(instruction),.mem_ready(mem_ready),.mem_rdata(fault_test ? fault_data : reads ? right_data : left_data),
+        .instruction(instruction),.mem_ready(mem_ready),.mem_rdata(call_test ? call_data : fault_test ? fault_data : reads ? right_data : left_data),
         .irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
         .mem_valid(mem_valid),.mem_write(mem_write),.mem_size(mem_size),.va(va),.fetch_address(fetch_address),
         .request(request),.unsupported(unsupported),.retired(retired));
@@ -337,10 +345,10 @@ module cvax_instruction_tb;
             fault_test=0;
         end
     endtask
-    task page_probe(input writing, length_fault, expected_z);
+    task page_probe(input writing, length_fault, expected_z, input [7:0] mode, input [31:0] page);
         integer n;
         begin
-            fault_test=1; read_only=1; readonly_pte='h98000011; invalid_page=0;
+            fault_test=1; read_only=1; readonly_pte=page; invalid_page=0;
             reset=1; ready=0; mem_ready=1;
             tick();
             reset=0;
@@ -351,7 +359,7 @@ module cvax_instruction_tb;
             dut.rf[43]='h001f0000;
             dut.mapen=1;
             dut.rf[0]='h80000234;
-            stream={64'd0,24'h600400,writing ? 8'h0d : 8'h0c};
+            stream={64'd0,16'h6004,mode,writing ? 8'h0d : 8'h0c};
             ready=1;
             #1;
             for(n=0;n<60 && !unsupported;n=n+1) begin
@@ -364,7 +372,169 @@ module cvax_instruction_tb;
             fault_test=0;
         end
     endtask
-    task exception_frame(input reserved);
+    // MTPR #0,MAPEN followed by a queued JMP (R0). Remove the
+    // translated instruction source immediately when mapping goes off.
+    task leave_mapping;
+        integer n;
+        begin
+            fault_test=1;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000000;
+            dut.rf[0]='h20041230;
+            dut.rf[30]='hff001a00;
+            dut.slr='h200;
+            dut.mapen=1;
+            stream=96'h60173800da;
+            ready=1;
+            #1;
+            for(n=0;n<80 && !unsupported;n=n+1) begin
+                tick();
+                if (!dut.mapen) stream=0;
+                #1;
+            end
+            if (pc !== 'h20041230 || dut.mapen || dut.queue_count != 0 || upc !== 'h7fe)
+                $fatal(1,"MAPEN clear PC=%h uPC=%h",pc,upc);
+            fault_test=0;
+        end
+    endtask
+    task procedure_call(input calls, input [15:0] entry_mask);
+        integer n, entries;
+        begin
+            call_test=1; mask=entry_mask; entries=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[14]='h4000;
+            dut.rf[13]='h11111110;
+            dut.rf[12]='h22222220;
+            dut.rf[1]='h5000;
+            dut.rf[0]='h3000;
+            stream=calls ? 96'h6000fb : 96'h6061fa;
+            ready=1;
+            #1;
+            for(n=0;n<300 && !unsupported;n=n+1) begin
+                if (mem_valid) begin
+                    if (va == 'h3000) begin
+                        if (mem_write || mem_size != 1) $fatal(1,"entry mask");
+                    end else if (va >= 'h3f80 && va < 'h4000 && va[1:0] == 0) begin
+                        if (mem_write) stack[va[6:2]]=dut.mem_wdata;
+                    end else $fatal(1,"call bus %h uPC=%h",va,upc);
+                end
+                if (upc == 'h188 && (dut.rf[13] !== dut.rf[14] || dut.rf[14] !== 'h3fe8))
+                    $fatal(1,"frame pointer %h SP %h",dut.rf[13],dut.rf[14]);
+                if (request && dut.iid && pc == 'h3002) begin
+                    if (dut.rf[12] !== (calls ? 'h3ffc : 'h5000))
+                        $fatal(1,"AP/FP %h %h %h",dut.rf[12],dut.rf[13],dut.rf[14]);
+                    entries=entries+1;
+                    if (mask[0]) dut.rf[0]='hdeadbeef;
+                    stream=96'h040000; // RET at 3002
+                    #1;
+                end
+                tick();
+            end
+            if (pc !== 'h20040003 || upc !== 'h7fe || entries != 1 || dut.rf[14] !== 'h4000 ||
+                dut.rf[13] !== 'h11111110 || dut.rf[12] !== 'h22222220 || dut.rf[0] !== 'h3000)
+                $fatal(1,"CALL PC=%h uPC=%h entries=%d SP=%h",pc,upc,entries,dut.rf[14]);
+            call_test=0;
+        end
+    endtask
+    // The worst-case frame reaches a read-only page. With a zero entry
+    // mask the actual 24-byte CALLS frame fits on the writable page.
+    task stack_probe_retry;
+        integer n, writes;
+        reg retried;
+        begin
+            call_test=1; mask=0; writes=0; retried=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000000;
+            dut.rf[14]='h80000440;
+            dut.rf[30]='hff001a00;
+            dut.slr='h600;
+            dut.mapen=1;
+            dut.rf[0]='h80000100;
+            stream=96'h6000fb;
+            ready=1;
+            #1;
+            for(n=0;n<150 && !unsupported && !(request && pc == 'h80000102);n=n+1) begin
+                if (upc == 'h24e) retried=1;
+                if (mem_valid && mem_write) begin
+                    if (!retried || va !== 'h403c-4*writes) $fatal(1,"probe write %h",va);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if (pc !== 'h80000102 || writes != 6 || !retried)
+                $fatal(1,"stack probe PC=%h uPC=%h writes=%d retry=%b",pc,upc,writes,retried);
+            call_test=0;
+        end
+    endtask
+    task emulate_decimal;
+        integer n, writes;
+        begin
+            call_test=1; writes=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[0]='h1234;
+            dut.rf[1]='h5678;
+            dut.rf[14]='h4000;
+            dut.rf[26]='h1000;
+            stream=96'h61600235; // CMPP3 #2,(R0),(R1)
+            ready=1;
+            #1;
+            for(n=0;n<80 && !unsupported;n=n+1) begin
+                if (mem_valid && mem_write) begin
+                    if (va < 'h3fd0 || va >= 'h4000 || mem_size != 2) $fatal(1,"emulation stack");
+                    stack[va[6:2]]=dut.mem_wdata;
+                    writes=writes+1;
+                end else if (mem_valid && va != 'h10c8) $fatal(1,"emulation SCB %h",va);
+                tick();
+            end
+            if (pc !== 'h20040008 || writes != 10 || dut.rf[14] !== 'h3fd0 ||
+                stack[20] !== 'h35 || stack[21] !== 'h20040000 || stack[22] !== 2 ||
+                stack[23] !== 'h1234 || stack[24] !== 'h5678 ||
+                stack[30] !== 'h20040004 || stack[31] !== 'h041f0000)
+                $fatal(1,"CMPP3 PC=%h uPC=%h writes=%d",pc,upc,writes);
+            call_test=0;
+        end
+    endtask
+    task tbchk(input hit);
+        integer n, fills;
+        begin
+            fault_test=1; fills=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000000;
+            dut.rf[0]=hit ? 'h80000100 : 'h80000200;
+            dut.rf[30]='hff001a00;
+            dut.slr='h400;
+            dut.mapen=1;
+            stream=96'h3f50da; // MTPR R0,TBCHK
+            ready=1;
+            #1;
+            for(n=0;n<80 && !unsupported;n=n+1) begin
+                if (mem_valid) begin
+                    if (mem_write || va !== 'h1a00) $fatal(1,"TBCHK bus %h",va);
+                    fills=fills+1;
+                end
+                tick();
+            end
+            if (pc !== 'h80000003 || upc !== 'h7fe || fills != 1 || psl[1] !== hit)
+                $fatal(1,"TBCHK PC=%h uPC=%h PSL=%h fills=%d",pc,upc,psl,fills);
+            fault_test=0;
+        end
+    endtask
+    task exception_frame(input reserved, input [1:0] mode);
         integer n, pushes;
         begin
             fault_test=1; pushes=0;
@@ -381,7 +551,7 @@ module cvax_instruction_tb;
             dut.mapen=1;
             // Reserved instruction faults save the original PC. CHMK pushes
             // its argument and saves the address of the next instruction.
-            stream=reserved ? 96'hffff : 96'hfffe8fbc;
+            stream=reserved ? 96'hffff : {88'hfffe8f,6'h2f,mode};
             ready=1;
             #1;
             for(n=0;n<120 && !unsupported;n=n+1) begin
@@ -393,7 +563,7 @@ module cvax_instruction_tb;
                         2: if (dut.mem_wdata !== 'hfffffffe) $fatal(1,"CHMK parameter %h",dut.mem_wdata);
                     endcase
                     pushes=pushes+1;
-                end else if (mem_valid && va != 'h1a00 && va !== (reserved ? 'h1010 : 'h1040))
+                end else if (mem_valid && va != 'h1a00 && va !== (reserved ? 'h1010 : 'h1040+4*mode))
                     $fatal(1,"unexpected read %h",va);
                 tick();
             end
@@ -430,14 +600,28 @@ module cvax_instruction_tb;
         protection(13,15,3);
         protection(14,15,1);
         protection(15,15,0);
-        page_probe(0,0,0);
-        page_probe(1,0,1);
-        page_probe(0,1,1);
-        page_probe(1,1,1);
+        page_probe(0,0,0,0,32'h98000011);
+        page_probe(1,0,1,0,32'h98000011);
+        page_probe(0,1,1,0,32'h98000011);
+        page_probe(1,1,1,0,32'h98000011);
+        // Invalid KW pages give TNV (accessible to kernel) or ACV
+        // (inaccessible to executive) depending on the requested mode.
+        page_probe(0,0,0,0,32'h10000011);
+        page_probe(0,0,1,1,32'h10000011);
         memory_fault(0,0,1,8'h60);
         memory_fault(0,1,1,8'h60);
-        exception_frame(0);
-        exception_frame(1);
+        stack_probe_retry();
+        procedure_call(1,0);
+        procedure_call(0,1);
+        emulate_decimal();
+        tbchk(1);
+        tbchk(0);
+        leave_mapping();
+        exception_frame(0,0);
+        exception_frame(0,1);
+        exception_frame(0,2);
+        exception_frame(0,3);
+        exception_frame(1,0);
         memory_fault(0,0,0,8'h60);
         memory_fault(0,0,0,8'h70);
         memory_fault(0,0,0,8'h80);
@@ -470,7 +654,7 @@ module cvax_instruction_tb;
         multiply(-7,-9);
         multiply('h80000000,-1);
         multiply('h7fffffff,'h7fffffff);
-        $display("PASS CVAX deferred compares, signed multiply, translation, split data, fault frames, RLOG and CHMK");
+        $display("PASS CVAX deferred compares, signed multiply, translation, split data, fault frames, RLOG, CHMK, probes, TBCHK and procedure calls");
         $finish;
     end
 endmodule

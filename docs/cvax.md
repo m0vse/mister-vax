@@ -76,7 +76,9 @@ and TEST 0 as the system exerciser. The simulation follows the ROM's power-up pa
 It does not issue console commands or run the VAX-11/750 TU58 diagnostic supervisor.
 The MMU target stops at 80000786 after returning from CHMK, partway through
 the ROM test. It checks the return path through the handler at 80000788.
-A passing target does not certify the entire DEC test. The [KA750 diagnostic
+The checked run reaches this point after 174,487,856 retired microinstructions,
+52,420,701 VAX instructions issued and 268 page-table reads. A passing target
+does not certify the entire DEC test. The [KA750 diagnostic
 inventory](../mister/README.md#current-cpu-diagnostics-over-ssh) lists EVKAB
 and EVKAE on cartridges 7 and 8. Running these programs on CVAX would require
 a suitable loader and verification of their hardware dependencies.
@@ -168,13 +170,20 @@ For denied data references the CPU enters MM.ACV.TNV, rolls back
 auto-increment and auto-decrement using the six-entry register modification
 log, and delivers the fault through SCB offsets 20 or 24 (hex). The directed
 tests check the saved PSL, original PC, faulting address and read/write indicator.
-The CHMK test checks the sign-extended argument and return PC. A separate
+The CHMK, CHME, CHMS and CHMU tests check the vector, sign-extended argument
+and return PC when called from kernel mode. A separate
 reserved-instruction test checks the fault PC. The translation buffer stores
 the protection field so REI mode changes take effect on hits. Directed checks
 exercise read and write permissions for all 16 protection codes in all four
 modes, plus PROBER, PROBEW and region-length errors. Split operands use RTL
 preflight checks in place of the full MM.CPB sequence. Nested faults and
 instruction-fetch faults still stop the simulation.
+
+The direct CPU tests also cover TBCHK hit and miss without a fill, CALLS and
+CALLG frames, RET, and a failed worst-case stack probe followed by a successful
+probe for the exact frame size. The CMPP3 test verifies DEC's EMULATE.A path
+through SCB offset C8 and the stack frame delivered to software. It does not
+run the handler's decimal arithmetic.
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output

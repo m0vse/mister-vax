@@ -98,7 +98,7 @@ module cvax_powerup #(
         endcase
     endfunction
     reg [3:0] prev_prot, sys_prot, proc_prot;
-    reg [1:0] probe_mode;
+    reg [1:0] probe_mode, fault_mode;
     reg prev_valid, prev_modified;
     reg [22:0] prev_tag;
     reg [20:0] prev_pfn;
@@ -115,10 +115,11 @@ module cvax_powerup #(
     reg [20:0] sys_pfn, proc_pfn;
     reg [31:0] fault_va, saved_vap;
     // Disabling prefetch stops refills but preserves queued bytes. Model
-    // the visible six-byte window across the transition out of physical mode.
+    // the visible six-byte window across either MAPEN transition.
     reg [47:0] queued;
     reg [2:0] queue_count;
-    wire queued_fetch = mapen && queue_count != 0;
+    reg queued_mapen;
+    wire queued_fetch = mapen != queued_mapen && queue_count != 0;
     wire [47:0] window = queued_fetch ? queued : instruction;
     wire fetch_prev = prev_valid && prev_tag == pc[31:9];
     wire fetch_hit = queued_fetch || (pc[31] ? fetch_prev || (sys_valid && sys_tag == pc[31:9]) :
@@ -159,7 +160,6 @@ module cvax_powerup #(
     wire readable = permitted(prot,access_mode,0);
     wire modified = data_prev ? prev_modified : operand_va[31] ? sys_modified : proc_modified;
     wire modify_trap = mapped && data_hit && b[3] && writable && !modified;
-    wire macro_probe = probe && (b == 3 || b == 13) && (opcode == 12 || opcode == 13);
     wire data_miss = ((mapped || (probe && mapen && !denied)) && !data_hit) || modify_trap;
     // The failed reference is retried after the PTE read. A protection
     // fault must take priority over a new TB miss on that retry.
@@ -214,7 +214,7 @@ module cvax_powerup #(
                             (upc >= 11'h118 && upc <= 11'h11e)) ? mm_status :
                             upc == 11'h395 ? probe_status :
                             ppte_miss && (upc == 11'h04c || upc == 11'h491) ? 3'b101 : 3'b111;
-            5'h1a: utest = 3'b100;
+            5'h1a: utest = {2'b10,probe_status != 7};
             5'h1b: utest = {1'b0,dl};
             5'h1c: utest = {1'b0,previous_reg,register_dest};
             5'h1d: utest = opcode[2:0];
@@ -288,7 +288,7 @@ module cvax_powerup #(
         bad_data = 0;
         case (format)
             0: case (mib[37:28])
-                10'h001,10'h002,10'h020,10'h080,10'h220,10'h244,10'h254: bad_data = 0;
+                10'h001,10'h002,10'h010,10'h020,10'h080,10'h100,10'h220,10'h244,10'h254: bad_data = 0;
                 default: bad_data = 1;
             endcase
             1: begin
@@ -300,7 +300,7 @@ module cvax_powerup #(
                     bad_data = !ppte_hit;
                 end else if (fn == 16 && b == 0 && (upc == 11'h409 || upc == 11'h40b)) begin
                     bad_data = !ppte_miss;
-                end else if (fn == 16 && b == 0 && upc == 11'h386) begin
+                end else if (fn == 16 && b == 0 && (upc == 11'h386 || upc == 11'h5f2)) begin
                     bad_data = 0;
                 end else if (physical_vap || pte_update) begin
                     write_reg = !mem_write && dst != 0;
@@ -315,9 +315,9 @@ module cvax_powerup #(
                     result = {22'b0,irq_vector};
                     write_reg = 1;
                 end else if (probe) begin
-                    // A successful probe checks the page without setting M.
-                    bad_data = mapen && !macro_probe && (outside_region(operand_va[31:9]) ||
-                                         (data_hit && !(b[3] ? writable : readable)));
+                    // Probes report failure via MREF.STATUS. CALL and
+                    // PUSHR then retry with the actual frame length.
+                    bad_data = 0;
                 end else if (fn == 29 && (b[2:0] == 1 || b[2:0] == 2 || b[2:0] == 4)) begin
                     // Translation length registers are stored in E-box format.
                     write_reg = !b[3];
@@ -337,6 +337,9 @@ module cvax_powerup #(
                     write_reg = 1;
                 end else if (ipr == 2 && dst == 1) begin
                     result = {27'b0,accepted_ipl};
+                    write_reg = 1;
+                end else if (ipr == 3 && dst == 1) begin
+                    result = {24'b0,opcode};
                     write_reg = 1;
                 end else if (ipr == 4 && dst == 1) begin
                     result = register_dest ? {24'b0,4'h5,rn} : {26'b0,spec_literal};
@@ -473,15 +476,20 @@ module cvax_powerup #(
             fault_write <= b[3];
             if (protection_fault) mm_status <= 0;
         end else if (miss) begin
-            fault_fetch <= fetching || (probe && !macro_probe);
+            fault_fetch <= fetching;
             fault_write <= data_miss && b[3];
+            fault_mode <= access_mode;
         end else if (retired) begin
             if (upc == 11'h0d9) begin
                 // MM.ERROR.EXIT arms the next retry with the DEC status.
                 mm_status <= aval[2:0];
                 denied <= 1;
             end
+            // TBCHK uses PROBE.NOACCHK while MMGT.TD suppresses fills.
+            if (upc == 11'h5f2) probe_status <= data_hit ? 7 : 5;
             if (probe) begin
+                fault_write <= b[3];
+                if (!denied) mm_status <= 0;
                 probe_status <= !mapen ? 7 : denied ? mm_status :
                                 (b[3] ? writable : readable) ? 7 : 0;
                 denied <= 0;
@@ -490,7 +498,7 @@ module cvax_powerup #(
                 denied <= 1;
                 // Access checks precede the valid-bit check. A write to
                 // a read-only invalid page takes ACV, not TNV.
-                mm_status <= permitted(mem_rdata[30:27],psl[25:24],fault_write) ? 4 : 0;
+                mm_status <= permitted(mem_rdata[30:27],fault_mode,fault_write) ? 4 : 0;
             end
             if (take_irq || (decode && iid && fetch_ready && !load_id && !bad_decode)) begin
                 backup_pc <= pc;
@@ -586,7 +594,7 @@ module cvax_powerup #(
             rn_active <= 0;
             state_bits <= 0;
         end else if (retired) begin
-            if (upc == 11'h3c8 || upc == 11'h5dc) rf[PC] <= backup_pc;
+            if (upc == 11'h3c8 || upc == 11'h5dc || upc == 11'h7ed) rf[PC] <= backup_pc;
             // FIELD.RMODE temporarily reads the previous specifier's GPR
             // pair. MXPS0[RN] takes effect after the second register read.
             restore_pending <= format == 1 && fn == 30 && b == 12;
@@ -645,7 +653,8 @@ module cvax_powerup #(
             if (misc == 6) begin
                 prefetch <= 0;
                 queued <= instruction;
-                queue_count <= ready && !mapen ? 6 : 0;
+                queued_mapen <= mapen;
+                queue_count <= fetch_ready ? 6 : 0;
             end else if (decode && fetch_ready && !bad_decode && queue_count != 0) begin
                 queued <= queued >> {consumed,3'b000};
                 queue_count <= consumed < queue_count ? queue_count - consumed : 0;
