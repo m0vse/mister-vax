@@ -435,8 +435,25 @@ cvax-seq-test:
 	vvp build/cvax/watch_tb
 	iverilog -g2012 -s ka42_nar_tb -o build/cvax/nar_tb devices/nar/ka42_nar.v tests/ka42_nar_tb.v
 	vvp build/cvax/nar_tb
+	iverilog -g2012 -s ka42_lance_tb -o build/cvax/lance_tb devices/lance/ka42_lance.v tests/ka42_lance_tb.v
+	vvp build/cvax/lance_tb
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
+
+.PHONY: vaxstation-3100-m30-console-test
+vaxstation-3100-m30-console-test: CVAX_STEPS = 215000000
+vaxstation-3100-m30-console-test: CVAX_FRAME = 1
+vaxstation-3100-m30-console-test: CVAX_MENU = 1
+vaxstation-3100-m30-console-test: CVAX_KEYS = 1
+vaxstation-3100-m30-console-test: CVAX_LOG = build/cvax/console.log
+vaxstation-3100-m30-console-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-menu-test
+vaxstation-3100-m30-menu-test: CVAX_STEPS = 205000000
+vaxstation-3100-m30-menu-test: CVAX_FRAME = 1
+vaxstation-3100-m30-menu-test: CVAX_MENU = 1
+vaxstation-3100-m30-menu-test: CVAX_LOG = build/cvax/menu.log
+vaxstation-3100-m30-menu-test: ka42a-powerup
 
 CVAX_LOG = build/cvax/$(if $(CVAX_LAN_TEST),lan,$(if $(CVAX_MMU_TEST),mmu,powerup)).log
 ka42a-powerup: ka42a-test cvax-seq-test
@@ -445,6 +462,7 @@ ka42a-powerup: ka42a-test cvax-seq-test
 	trap 'rm -rf "$$obj"' EXIT; \
 	verilator --binary --timing -j 4 --top-module cvax_powerup_tb --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
+	"$$obj/Vcvax_powerup_tb" $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
 	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
 	tail -n 30 $(CVAX_LOG)

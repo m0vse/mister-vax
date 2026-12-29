@@ -356,6 +356,11 @@ module cvax_powerup #(
                 end else if (ipr == 4'hc && dst == 1) begin
                     result = rlog_depth == 0 ? 32'h80 : {25'b0,rlog[6:0]};
                     write_reg = 1;
+                end else if (ipr == 1 && dst == 1) begin
+                    // MXPS0[MSER]. The memory port has no parity/error
+                    // inputs yet, so the clear-on-write register stays clear.
+                    result = 0;
+                    write_reg = 1;
                 end else if (ipr == 2 && dst == 1) begin
                     result = {27'b0,accepted_ipl};
                     write_reg = 1;

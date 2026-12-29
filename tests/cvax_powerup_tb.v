@@ -19,12 +19,27 @@ module cvax_powerup_tb;
     // KA42 vector table starts at ROM offset 0x20. DZ transmit and receive are sources 6 and 7.
     wire [17:0] vector_offset = 18'h20 + {13'b0,irq_source,2'b0};
     wire [9:0] irq_vector = {rom[vector_offset+1][1:0],rom[vector_offset]};
+    wire dma_valid, dma_write, dma_byte, dma_ready;
+    wire [23:0] dma_addr;
+    wire [15:0] dma_wdata, dma_rdata;
+    reg keys;
+    integer sent;
+    reg rx_valid=0;
+    reg [7:0] rx_data=0;
+    wire rx_accept,tx_valid;
+    wire [1:0] tx_channel;
+    wire [7:0] tx_data;
     ka42a_io board(clk,reset,mem_valid,mem_write,va,mem_wdata,mem_size,
-                   io_ready,io_data,halt_code,led,cursor_command,lines,dz_clear,io_reset,interrupt_mask,irq_ack,irq_level,irq_source);
+                   io_ready,io_data,halt_code,led,cursor_command,lines,dz_clear,io_reset,interrupt_mask,irq_ack,irq_level,irq_source,
+                   dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata,
+                   rx_valid,2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
     // Byte-addressed test memory. Keep 16 MiB of DRAM and the 256 KiB
     // monochrome diagnostic aperture separate even at the wrap boundary.
     reg [7:0] ram [0:17039359];
+    wire [31:0] dma_index = {8'b0,dma_addr};
+    assign dma_ready = !mem_lock && !(mem_valid && ram_sel);
+    assign dma_rdata = {ram[dma_index+1],ram[dma_index]};
     wire video_ram = va[31:18] == 14'hc00;
     wire [31:0] last_byte = va + ((1 << mem_size) - 1);
     wire ram_sel = (va[31:24] == 0 && last_byte[31:24] == 0) ||
@@ -33,6 +48,10 @@ module cvax_powerup_tb;
     wire [31:0] ram_data = {mem_size == 2 ? {ram[ra+3],ram[ra+2]} : 16'b0,
                             mem_size >= 1 ? ram[ra+1] : 8'b0,ram[ra]};
     always @(posedge clk) begin
+        if (dma_valid && dma_ready && dma_write) begin
+            ram[dma_index] <= dma_wdata[7:0];
+            if (!dma_byte) ram[dma_index+1] <= dma_wdata[15:8];
+        end
         if (mem_valid && ram_sel && mem_write) begin
             ram[ra] <= mem_wdata[7:0];
             if (mem_size >= 1) ram[ra+1] <= mem_wdata[15:8];
@@ -129,6 +148,49 @@ module cvax_powerup_tb;
                          {rom[fetch_address[17:0]+5],rom[fetch_address[17:0]+4],rom[fetch_address[17:0]+3],rom[fetch_address[17:0]+2],rom[fetch_address[17:0]+1],rom[fetch_address[17:0]]} :
                          fetch_address <= 32'h00fffffa ?
                          {ram[fetch_address+5],ram[fetch_address+4],ram[fetch_address+3],ram[fetch_address+2],ram[fetch_address+1],ram[fetch_address]} : 48'b0;
+    task little32(input [31:0] value);
+        $fwrite(fd,"%c%c%c%c",value[7:0],value[15:8],value[23:16],value[31:24]);
+    endtask
+    // Encode the KA42 monochrome plane as a one-bit bottom-up BMP.
+    // The origin register counts groups of eight lines. Within each
+    // byte the KA42 displays bit zero first, BMP displays bit seven first.
+    task frame(input verify_menu);
+        integer x,y;
+        reg [7:0] bits, pixel_byte;
+        integer menu_sum, title_sum, prompt_sum;
+        begin
+            prompt_sum=0;
+            menu_sum=0;
+            title_sum=0;
+            fd=$fopen("build/cvax/console.bmp","wb");
+            if (fd==0) $fatal(1,"cannot create console.bmp");
+            $fwrite(fd,"BM");
+            little32(62+864*128); little32(0); little32(62);
+            little32(40); little32(1024); little32(864); little32('h10001);
+            little32(0); little32(864*128); little32(0); little32(0);
+            little32(2); little32(2); little32(0); little32('hffffff);
+            for(y=863;y>=0;y=y-1) for(x=0;x<128;x=x+1) begin
+                bits=ram['h1000000+(((y+8*int'(board.video_origin))&2047)*128)+x];
+                pixel_byte={bits[0],bits[1],bits[2],bits[3],bits[4],bits[5],bits[6],bits[7]};
+                $fwrite(fd,"%c",pixel_byte);
+                if (y>=574 && y<594 && x<5) prompt_sum=prompt_sum+((y-574)*5+x+1)*int'(pixel_byte);
+                if (y>=24 && y<48) title_sum=title_sum+((y-24)*128+x+1)*int'(pixel_byte);
+                if (y>=335 && y<523) menu_sum=menu_sum+((y-335)*128+x+1)*int'(pixel_byte);
+            end
+            $fclose(fd);
+            if (verify_menu) begin
+                if (title_sum !== 8149911 || menu_sum !== 1417470794 || led[7:0] != 'h75 ||
+                    unsupported || (mem_valid && !mem_ready))
+                    $fatal(1,"KA42-A language screen title=%d menu=%d",title_sum,menu_sum);
+                $display("PASS KA42-A V1.3 title and language menu in video RAM");
+                if (keys) begin
+                    if (sent != 4 || prompt_sum !== 41824)
+                        $fatal(1,"keyboard bytes=%0d prompt=%0d",sent,prompt_sum);
+                    $display("PASS LK201 English selection and KA42-A >>> console prompt");
+                end
+            end
+        end
+    endtask
     task tick;
         begin
             #5 clk = 1;
@@ -195,6 +257,7 @@ module cvax_powerup_tb;
             end
             if (irq_ack) begin
                 case (irq_vector)
+                    'h250: if (!extended || irq_source != 5) $fatal(1,"unexpected Ethernet interrupt");
                     'h244: if (!extended || irq_source != 3) $fatal(1,"unexpected vertical sync");
                     'h2c4: tx_irqs = tx_irqs+1;
                     'h2c0: rx_irqs = rx_irqs+1;
@@ -280,6 +343,8 @@ module cvax_powerup_tb;
     end
 
     initial begin
+        sent=0;
+        keys=$test$plusargs("keys");
         lan_test = $test$plusargs("lan_test");
         mmu_test = $test$plusargs("mmu_test");
         extended = $value$plusargs("steps=%d",max_steps);
@@ -360,6 +425,22 @@ module cvax_powerup_tb;
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
             for (n=0;n<max_steps && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
+                if (keys && mode==0) begin
+                    if (n==205000000) $display("keyboard lines %h ready %b",lines,rx_accept);
+                    if (n>=205000000 + 200000*sent && sent<4) begin
+                        case (sent)
+                            0: rx_data=8'hcb; // LK201 main keyboard 3
+                            2: rx_data=8'hbd; // Return
+                            default: rx_data=8'hb3; // All keys up
+                        endcase
+                        rx_valid=1;
+                        #1;
+                        if (rx_accept) begin
+                            $display("LK201 %h at cycle %0d",rx_data,n);
+                            sent=sent+1;
+                        end
+                    end else rx_valid=0;
+                end
                 if (verbose && mem_valid && (steps < 350 || (steps > 1015135 && steps < 1015170)))
                     $display("bus %s %h data=%h",mem_write ? "write" : " read",va,
                              mem_write ? mem_wdata : mem_rdata);
@@ -377,6 +458,7 @@ module cvax_powerup_tb;
                          pc,upc,va,instruction[7:0],steps,instructions,transfers,
                          tx_irqs,rx_irqs,returns,vector_reads,nv_patterns,video_writes);
             if (extended && mode==0) begin
+                if ($test$plusargs("frame")) frame($test$plusargs("menu"));
                 if (lan_test) begin
                     if (!lan_done || unsupported || !seen_unlock || !seen_fp_handler ||
                         nar_seen !== 8'hff || led[7:0] !== 8'h6e ||

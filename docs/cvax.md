@@ -70,6 +70,8 @@ POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 | `make vaxstation-3100-m30-powerup` | Control store and KA42-A ROM | Cold boot to 20040E23 and 15 shorter reset cases |
 | `make vaxstation-3100-m30-mmu-test` | Same images | Cold boot through translated execution, split writes, the first protection fault and CHMK return. Trace in `build/cvax/mmu.log` |
 | `make vaxstation-3100-m30-lan-test` | Same images | Cold boot through queue interlocks, absent CFPA fault handler, station address ROM and LANCE register setup. Trace in `build/cvax/lan.log` |
+| `make vaxstation-3100-m30-menu-test` | Same images | Cold boot to the language prompt. Check title and menu pixels and save `build/cvax/console.bmp` |
+| `make vaxstation-3100-m30-console-test` | Same images | Select English through the DZ keyboard port and check the console prompt |
 
 The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/index.html)
 identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point
@@ -202,11 +204,28 @@ The station address ROM at 20090000 exposes six configurable MAC bytes
 (default locally administered 02-00-00-00-42-01) and a two-byte checksum.
 The LAN test stops before the INIT command at 20044E35, LED 6E. It checks
 that the firmware read the ROM and programmed the LANCE initialization
-block address 010200. The stopped register interface alone cannot transfer
-packets or boot over the network.
+block address 010200. The LANCE fetches the initialization block and descriptor rings through
+a separate DMA port. The testbench gives the CPU priority on data accesses
+and blocks DMA while the CPU holds a queue interlock. Internal loopback
+supports single-buffer frames, including odd lengths and the Ethernet FCS.
+The public test stalls every DMA transfer and checks descriptor ownership,
+payload, FCS and interrupts. External Ethernet and chained buffers remain open.
+
+The menu test runs 205 million cycles with initially empty NVRAM. The ROM
+reports diagnostic codes for F, E, D, C, B, 9, 8, 5 and 1, then draws the
+language menu at LED 75. This is a progress check, not a clean self-test.
+The bench reads the visible 1024 by 864 region from the 2048-line circular
+framebuffer at the current display origin. It checks weighted byte sums over
+the title and menu, excluding the blinking cursor, and writes a one-bit BMP.
+Add `CVAX_FRAME=1` to an exploratory run to save the same view at the stop.
+The DZ accepts external bytes through a valid/accept handshake. The console
+test sends LK201 3 and Return with an all-keys-up event after each key,
+starting at cycle 205 million. At 215 million cycles it checks the pixels of
+the `>>>` prompt and writes the resulting screen to the same BMP file. MSER
+reads zero because the memory port cannot report parity faults yet.
 
 CPU coverage is limited to the operand forms and operations exercised here.
-Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output
+Full prefetch, translation, caches, general exception handling, CFPA, physical serial ports and live video output
 remain open. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.

@@ -1,0 +1,71 @@
+`timescale 1ns/1ps
+module ka42_lance_tb;
+    reg clk=0, reset=1, valid=0, write=0, dma_ready=0;
+    reg [31:0] address;
+    reg [15:0] wdata;
+    reg [1:0] size=1;
+    wire [15:0] rdata, dma_wdata;
+    wire ready, irq, dma_valid, dma_write, dma_byte;
+    wire [23:0] dma_addr;
+    reg [7:0] ram[0:1023];
+    wire [15:0] dma_rdata={ram[dma_addr+1],ram[dma_addr]};
+    ka42_lance dut(.*);
+    always @(posedge clk) if (dma_valid && dma_ready && dma_write) begin
+        ram[dma_addr]<=dma_wdata[7:0];
+        if (!dma_byte) ram[dma_addr+1]<=dma_wdata[15:8];
+    end
+    task tick;
+        begin #2 clk=1; #2 clk=0; end
+    endtask
+    task put(input pointer, input [15:0] value);
+        begin
+            valid=1; write=1; address=pointer ? 'h200e0004 : 'h200e0000;
+            wdata=value;
+            #1;
+            if (!ready) $fatal(1,"register write");
+            tick();
+            valid=0; write=0;
+        end
+    endtask
+    task beat;
+        reg [41:0] held;
+        begin
+            if (!dma_valid || dma_addr>=1023) $fatal(1,"DMA address %h",dma_addr);
+            held={dma_addr,dma_write,dma_byte,dma_wdata};
+            tick();
+            if (!dma_valid || {dma_addr,dma_write,dma_byte,dma_wdata} !== held)
+                $fatal(1,"DMA changed during stall");
+            dma_ready=1;
+            tick();
+            dma_ready=0;
+        end
+    endtask
+    integer i;
+    initial begin
+        for(i=0;i<1024;i=i+1) ram[i]=0;
+        ram[0]='h44;
+        ram[16]='h40;
+        ram[20]='h50;
+        ram['h41]=2; ram['h43]='h80; ram['h44]='hc0; ram['h45]='hff;
+        ram['h51]=1; ram['h53]='h83; ram['h54]='hf1; ram['h55]='hff;
+        for(i=0;i<15;i=i+1) ram[256+i]=i;
+        ram[531]='ha5;
+        tick(); reset=0;
+        put(1,0); put(0,'h41);
+        for(i=0;i<12;i=i+1) beat();
+        if (!irq || !rdata[8]) $fatal(1,"missing IDON");
+        put(0,'h142);
+        if (irq) $fatal(1,"IDON still pending");
+        tick();
+        for(i=0;i<64 && !rdata[9];i=i+1) beat();
+        if (!irq || rdata[10:9] !== 3 || ram['h43] !== 3 || ram['h53] !== 3 ||
+            ram['h46] !== 19) $fatal(1,"descriptor completion");
+        for(i=0;i<15;i=i+1) if (ram[512+i] !== i[7:0]) $fatal(1,"byte %d",i);
+        if ({ram[531],ram[530],ram[529],ram[528],ram[527]} !== 40'ha5a06c675e)
+            $fatal(1,"frame check sequence or overrun");
+        put(0,4);
+        if (dma_valid || irq || rdata !== 4) $fatal(1,"STOP");
+        $display("PASS KA42 LANCE stalled DMA, odd loopback, FCS, interrupts and STOP");
+        $finish;
+    end
+endmodule
