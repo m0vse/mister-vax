@@ -328,17 +328,27 @@ power-up checks exercise both the free bus and locally driven BSY on
 each controller. Controller A supports a [writable disk](ka42-disk.md) at ID 0
 and an optional read-only installer at ID 1. The default installer test
 uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
-The board model exposes 32 KiB of secondary cache data at 10000000
-and the corresponding tags at 10010000. The cache fills both halves
+
+### Model 30 caches
+
+DEC specifies **32 KiB of board-level backup cache** for the 90 ns KA42-AA
+in the VAXstation 3100 Model 30 Desktop-VMS Basic System Guide and the
+[owner’s manual, page 176](https://www.manualslib.com/manual/1427108/Dec-Vaxstation-3100.html?page=176).
+The model follows that specification. It exposes secondary cache data at
+10000000 and the corresponding tags at 10010000. The cache fills both halves
 of a line on an aligned CPU data read. The ROM can disable it, write RAM
 and inspect the retained data. DMA stores invalidate affected entries.
-The MiSTer DDR bridge also has a 64 KiB direct-mapped buffer for
+
+The separate 64 KiB direct-mapped buffer in the MiSTer DDR bridge accelerates
+access to
 physical RAM beats, including instruction fetches. CPU and DMA stores
 invalidate that buffer even in bypass mode. ROM, video and device accesses
 bypass both. The direct-memory bench omits the DDR bridge.
-L1 timing and full hardware parity checking remain open.
-Firmware still reports diagnostic failures, including
-tests 7 and 6 with the option attached.
+
+CVAX stores the CADR register, but the 1 KiB on-chip cache is still missing.
+Cache hit and miss timing and full hardware parity checking remain open.
+
+### NetBSD loader and kernel
 
 The loader and kernel tests select English and type `B DKA0` using LK201 scan codes. The
 kernel test observed 4,145,664 bytes transferred and reached 800AD098
