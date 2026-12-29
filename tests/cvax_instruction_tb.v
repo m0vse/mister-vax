@@ -1,5 +1,5 @@
 // Small programs executed from POWERUP against the assembled control store.
-// The unsupported opcode FF is a sentinel, never an instruction under test.
+// The unsupported opcode 00 is a sentinel, never an instruction under test.
 `timescale 1ns/1ps
 module cvax_instruction_tb;
     reg clk=0, reset=1, ready=0, mem_ready=1;
@@ -15,7 +15,7 @@ module cvax_instruction_tb;
     reg [31:0] readonly_pte;
     wire [31:0] fault_data = va == 'h1a00 ? 'ha4000010 :
                              va == 'h1a04 ? (invalid_page ? 'h20000011 : read_only ? readonly_pte : 'h80000011) :
-                             va == 'h1020 || va == 'h1024 || va == 'h1040 ? 'h80000008 : 0;
+                             va == 'h1010 || va == 'h1020 || va == 'h1024 || va == 'h1040 ? 'h80000008 : 0;
     cvax_powerup dut(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
         .instruction(instruction),.mem_ready(mem_ready),.mem_rdata(fault_test ? fault_data : reads ? right_data : left_data),
         .irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
@@ -30,7 +30,7 @@ module cvax_instruction_tb;
     task run(input [31:0] code, input integer bytes, input [31:0] r0,r1);
         integer n;
         begin
-            stream={64'hffffffffffffffff,code};
+            stream={64'd0,code};
             reset=1; ready=0; mem_ready=1; reads=0;
             tick();
             reset=0;
@@ -61,7 +61,7 @@ module cvax_instruction_tb;
     task compare(input [31:0] x,y, input [3:0] cc);
         begin
             left_data=x; right_data=y;
-            run('hff6160d1,3,'h1000,'h1004);
+            run('h006160d1,3,'h1000,'h1004);
             if (reads != 2 || psl[3:0] !== cc)
                 $fatal(1,"CMPL %h %h reads=%d CC=%h",x,y,reads,psl[3:0]);
         end
@@ -91,7 +91,7 @@ module cvax_instruction_tb;
             dut.slr='h7e00;
             dut.p0lr='h400;
             dut.mapen=1;
-            stream={96{1'b1}};
+            stream=0;
             stream[71:64]=8'h01; // NOP
             left_data=process_space ? 'ha000000d : 'ha0000010;
             right_data='ha0000010;
@@ -135,7 +135,7 @@ module cvax_instruction_tb;
             dut.rf[0]='h12345678;
             dut.rf[1]=dut.rf[15]+'h124;
             dut.mapen=1;
-            stream={72'hffffffffffffffffff,24'h6150d0}; // MOVL R0,(R1)
+            stream={72'd0,24'h6150d0}; // MOVL R0,(R1)
             left_data=process_space ? 'ha400000d : 'ha0000010;
             right_data='ha0000010;
             ready=1;
@@ -179,7 +179,7 @@ module cvax_instruction_tb;
             dut.slr='h7e00;
             dut.rf[0]='h80000240;
             dut.mapen=1;
-            stream={40'hffffffffff,56'h000000058f60d1};
+            stream={40'd0,56'h000000058f60d1};
             left_data='ha0000010;
             right_data='ha0000011;
             ready=1;
@@ -220,10 +220,10 @@ module cvax_instruction_tb;
             dut.rf[0]=value;
             dut.rf[1]='h80000200-first_bytes;
             // MOVL R0,(R1) then MOVL (R1),R2
-            stream={48'hffffffffffff,48'h5261d06150d0};
+            stream={48'd0,48'h5261d06150d0};
             ready=1;
             #1;
-            for(n=0;n<80 && !unsupported;n=n+1) begin
+            for(n=0;n<80 && !unsupported && upc != 'h124;n=n+1) begin
                 if (mem_valid) begin
                     if (mem_size == 2 && !mem_write) begin
                         case (va)
@@ -248,7 +248,8 @@ module cvax_instruction_tb;
                 tick();
             end
             if (deny_second) begin
-                if (!unsupported || beats != 0) $fatal(1,"partial store");
+                if (upc !== 'h124 || dut.va_base !== 'h8000020c || beats != 0 || dut.checked_first)
+                    $fatal(1,"partial store or wrong fault address %h",dut.va_base);
             end else if (beats != 8 || dut.rf[2] !== value || pc !== 'h80000006 || upc !== 'h7fe)
                 $fatal(1,"split transfer PC=%h upc=%h beats=%d R2=%h",pc,upc,beats,dut.rf[2]);
         end
@@ -268,7 +269,7 @@ module cvax_instruction_tb;
             dut.slr='h7e00;
             dut.mapen=1;
             dut.rf[0]='h800003fe;
-            stream={40'hffffffffff,56'hfefefefe8f60d1};
+            stream={40'd0,56'hfefefefe8f60d1};
             left_data='ha0000010;
             ready=1;
             #1;
@@ -295,7 +296,7 @@ module cvax_instruction_tb;
                 $fatal(1,"split compare PC=%h uPC=%h bytes=%d fetches=%d",pc,upc,bytes_read,fetches);
         end
     endtask
-    task memory_fault(input tnv, store, input [7:0] spec);
+    task memory_fault(input tnv, store, length_fault, input [7:0] spec);
         integer n, pushes;
         begin
             fault_test=1; invalid_page=tnv; read_only=store; pushes=0;
@@ -308,12 +309,12 @@ module cvax_instruction_tb;
             dut.rf[26]='h1000;
             dut.rf[30]='hff001a00;
             dut.rf[43]='h001f0000;
-            dut.slr='h7e00;
+            dut.slr=length_fault ? 'h200 : 'h7e00;
             dut.mapen=1;
             dut.rf[0]=spec == 8'h70 ? 'h80000238 : 'h80000234;
             // MOVL R1,(R0) or TSTL (R0)
-            stream=store ? {72'hffffffffffffffffff,24'h6051d0} :
-                          {80'hffffffffffffffffffff,spec,8'hd5};
+            stream=store ? {72'd0,24'h6051d0} :
+                          {80'd0,spec,8'hd5};
             ready=1;
             #1;
             for(n=0;n<120 && !unsupported;n=n+1) begin
@@ -323,10 +324,10 @@ module cvax_instruction_tb;
                         0: if (dut.mem_wdata !== 'h001f0000) $fatal(1,"saved PSL");
                         1: if (dut.mem_wdata !== 'h80000000) $fatal(1,"saved PC");
                         2: if (dut.mem_wdata !== 'h80000234) $fatal(1,"fault address");
-                        3: if (dut.mem_wdata !== (store ? 4 : 0)) $fatal(1,"fault type");
+                        3: if (dut.mem_wdata !== {29'b0,store,1'b0,length_fault}) $fatal(1,"fault type");
                     endcase
                     pushes=pushes+1;
-                end else if (mem_valid && va != 'h1a00 && va != 'h1a04 && va !== (tnv ? 'h1024 : 'h1020))
+                end else if (mem_valid && va != 'h1a00 && (length_fault || va != 'h1a04) && va !== (tnv ? 'h1024 : 'h1020))
                     $fatal(1,"unexpected read %h",va);
                 tick();
             end
@@ -336,7 +337,34 @@ module cvax_instruction_tb;
             fault_test=0;
         end
     endtask
-    task change_mode;
+    task page_probe(input writing, length_fault, expected_z);
+        integer n;
+        begin
+            fault_test=1; read_only=1; readonly_pte='h98000011; invalid_page=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000000;
+            dut.rf[30]='hff001a00;
+            dut.slr=length_fault ? 'h200 : 'h400;
+            dut.rf[43]='h001f0000;
+            dut.mapen=1;
+            dut.rf[0]='h80000234;
+            stream={64'd0,24'h600400,writing ? 8'h0d : 8'h0c};
+            ready=1;
+            #1;
+            for(n=0;n<60 && !unsupported;n=n+1) begin
+                if (mem_valid && (mem_write || (va != 'h1a00 && (va != 'h1a04 || length_fault))))
+                    $fatal(1,"unexpected probe bus access %h",va);
+                tick();
+            end
+            if (pc !== 'h80000004 || upc !== 'h7fe || psl[2] !== expected_z)
+                $fatal(1,"probe PC=%h uPC=%h PSL=%h expected Z=%b",pc,upc,psl,expected_z);
+            fault_test=0;
+        end
+    endtask
+    task exception_frame(input reserved);
         integer n, pushes;
         begin
             fault_test=1; pushes=0;
@@ -351,7 +379,9 @@ module cvax_instruction_tb;
             dut.rf[43]='h001f0000;
             dut.slr='h7e00;
             dut.mapen=1;
-            stream={64'hffffffffffffffff,32'hfffe8fbc}; // CHMK #-2
+            // Reserved instruction faults save the original PC. CHMK pushes
+            // its argument and saves the address of the next instruction.
+            stream=reserved ? 96'hffff : 96'hfffe8fbc;
             ready=1;
             #1;
             for(n=0;n<120 && !unsupported;n=n+1) begin
@@ -359,29 +389,63 @@ module cvax_instruction_tb;
                     if (va !== 'h217c-4*pushes) $fatal(1,"CHMK stack");
                     case (pushes)
                         0: if (dut.mem_wdata !== 'h001f0000) $fatal(1,"CHMK saved PSL");
-                        1: if (dut.mem_wdata !== 'h80000004) $fatal(1,"CHMK next PC");
+                        1: if (dut.mem_wdata !== (reserved ? 'h80000000 : 'h80000004)) $fatal(1,"saved PC");
                         2: if (dut.mem_wdata !== 'hfffffffe) $fatal(1,"CHMK parameter %h",dut.mem_wdata);
                     endcase
                     pushes=pushes+1;
-                end else if (mem_valid && va != 'h1a00 && va !== 'h1040)
+                end else if (mem_valid && va != 'h1a00 && va !== (reserved ? 'h1010 : 'h1040))
                     $fatal(1,"unexpected read %h",va);
                 tick();
             end
-            if (pc !== 'h80000008 || upc !== 'h7fe || pushes != 3)
+            if (pc !== 'h80000008 || upc !== 'h7fe || pushes != (reserved ? 2 : 3))
                 $fatal(1,"CHMK PC=%h uPC=%h pushes=%d",pc,upc,pushes);
             fault_test=0;
         end
     endtask
+    // Each nibble uses bit 0 for kernel through bit 3 for user.
+    task protection(input [3:0] prot, read_mask, write_mask);
+        integer mode;
+        begin
+            for (mode=0;mode<4;mode=mode+1)
+                if (dut.permitted(prot,mode[1:0],0) !== read_mask[mode] ||
+                    dut.permitted(prot,mode[1:0],1) !== write_mask[mode])
+                    $fatal(1,"PTE protection %h mode %d",prot,mode);
+        end
+    endtask
+
     initial begin
-        change_mode();
-        memory_fault(0,0,8'h60);
-        memory_fault(0,0,8'h70);
-        memory_fault(0,0,8'h80);
+        protection(0,0,0);
+        protection(1,0,0);
+        protection(2,1,1);
+        protection(3,1,0);
+        protection(4,15,15);
+        protection(5,3,3);
+        protection(6,3,1);
+        protection(7,3,0);
+        protection(8,7,7);
+        protection(9,7,3);
+        protection(10,7,1);
+        protection(11,7,0);
+        protection(12,15,7);
+        protection(13,15,3);
+        protection(14,15,1);
+        protection(15,15,0);
+        page_probe(0,0,0);
+        page_probe(1,0,1);
+        page_probe(0,1,1);
+        page_probe(1,1,1);
+        memory_fault(0,0,1,8'h60);
+        memory_fault(0,1,1,8'h60);
+        exception_frame(0);
+        exception_frame(1);
+        memory_fault(0,0,0,8'h60);
+        memory_fault(0,0,0,8'h70);
+        memory_fault(0,0,0,8'h80);
         readonly_pte='h98000011;
-        memory_fault(0,1,8'h60);
+        memory_fault(0,1,0,8'h60);
         readonly_pte='h18000011;
-        memory_fault(0,1,8'h60);
-        memory_fault(1,0,8'h60);
+        memory_fault(0,1,0,8'h60);
+        memory_fault(1,0,0,8'h60);
         split_compare();
         split_operand(1,0);
         split_operand(2,0);
@@ -392,6 +456,8 @@ module cvax_instruction_tb;
         first_write(1);
         translated_fetch(0);
         translated_fetch(1);
+        run('h05b90fb8,4,0,0); // BISPSW #15 then BICPSW #5
+        if (psl !== 'h041f000a) $fatal(1,"PSW masking %h",psl);
         compare(5,5,4);
         compare(1,2,9);
         compare(-1,2,8);

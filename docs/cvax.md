@@ -74,8 +74,12 @@ The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/in
 identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point
 and TEST 0 as the system exerciser. The simulation follows the ROM's power-up path.
 It does not issue console commands or run the VAX-11/750 TU58 diagnostic supervisor.
-The MMU target checks a point partway through the ROM test. A passing target
-does not certify the entire DEC test.
+The MMU target stops at 80000786 after returning from CHMK, partway through
+the ROM test. It checks the return path through the handler at 80000788.
+A passing target does not certify the entire DEC test. The [KA750 diagnostic
+inventory](../mister/README.md#current-cpu-diagnostics-over-ssh) lists EVKAB
+and EVKAE on cartridges 7 and 8. Running these programs on CVAX would require
+a suitable loader and verification of their hardware dependencies.
 
 ## POWERUP execution
 
@@ -160,13 +164,17 @@ byte accesses. Directed tests cover system and P0 walks, stalls, discontiguous
 frames, read-only protection on the second page and instruction refill during
 a split compare.
 
-For ordinary kernel data references the CPU enters MM.ACV.TNV, rolls back
+For denied data references the CPU enters MM.ACV.TNV, rolls back
 auto-increment and auto-decrement using the six-entry register modification
 log, and delivers the fault through SCB offsets 20 or 24 (hex). The directed
 tests check the saved PSL, original PC, faulting address and read/write indicator.
-The CHMK test checks the sign-extended argument and return PC. The model stops
-on unsupported cases including nested faults, denied split writes and faults
-during instruction fetch. It does not implement the full privilege matrix.
+The CHMK test checks the sign-extended argument and return PC. A separate
+reserved-instruction test checks the fault PC. The translation buffer stores
+the protection field so REI mode changes take effect on hits. Directed checks
+exercise read and write permissions for all 16 protection codes in all four
+modes, plus PROBER, PROBEW and region-length errors. Split operands use RTL
+preflight checks in place of the full MM.CPB sequence. Nested faults and
+instruction-fetch faults still stop the simulation.
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output

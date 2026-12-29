@@ -101,6 +101,7 @@ module cvax_ibox_tb;
         issue(48'h04bb,11'h096,2);
         if (wsn !== 35 || access_type !== 0) $fatal(1,"string destination");
         issue(0,11'h524,0);
+        issue(48'hffff,11'h282,2);
         window=48'hff;
         #1;
         if (bad !== 1) $fatal(1,"unsupported opcode");

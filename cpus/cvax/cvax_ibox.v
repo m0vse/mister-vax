@@ -87,6 +87,10 @@ module cvax_ibox (
                 count = 1; entry = 11'h480;
                 first = {A,B};
             end
+            8'h0c,8'h0d: begin // PROBER, PROBEW
+                count = 3; entry = 11'h4c8; split = 1;
+                first = {R,B}; second = {R,W}; third = {A,B};
+            end
             8'h28: begin // MOVC3
                 count = 3; entry = 11'h524; split = 1;
                 first = {R,W}; second = {A,B}; third = {A,B};
@@ -146,6 +150,10 @@ module cvax_ibox (
             8'hdf: begin // PUSHAL
                 count = 1; entry = 11'h444;
                 first = {A,L};
+            end
+            8'hb8,8'hb9: begin // BISPSW, BICPSW
+                count = 1; entry = 11'h520;
+                first = {R,W};
             end
             8'hba: begin // POPR
                 count = 1; entry = 11'h4a0;
@@ -307,7 +315,11 @@ module cvax_ibox (
         end else if (phase == EXEC) begin
             imab = entry | (split && register_dest ? 11'd2 : 11'd0);
         end else if (ready) begin
-            if (iid && branch) begin
+            if (iid && window[15:0] == 16'hffff) begin
+                // Reserved two-byte instruction used by the KA42-A self-test.
+                imab = 11'h282;
+                consumed = 2;
+            end else if (iid && branch) begin
                 imab = op == 8'h10 || op == 8'h30 ? 11'h190 :
                        op == 8'h11 || op == 8'h31 ? 11'h192 : 11'h19e;
                 consumed = word_disp ? 3 : 2;
