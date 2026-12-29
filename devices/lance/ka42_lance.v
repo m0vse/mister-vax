@@ -55,6 +55,7 @@ module ka42_lance (
             fcs_word = c;
         end
     endfunction
+    wire [31:0] next_crc = fcs_word(crc,dma_rdata,last_byte);
     always @* begin
         dma_write = 0;
         dma_wdata = 0;
@@ -182,7 +183,7 @@ module ka42_lance (
                     end
                     FETCH: begin
                         payload <= dma_rdata;
-                        crc <= fcs_word(crc,dma_rdata,last_byte);
+                        crc <= next_crc;
                         state <= STORE;
                     end
                     STORE: begin
