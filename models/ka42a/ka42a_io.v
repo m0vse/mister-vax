@@ -1,6 +1,7 @@
 // Board register subset used by KA42-A V1.3 early startup.
 // Unmapped accesses remain pending on the bus.
 module ka42a_io #(
+    parameter bit EXTERNAL_TIME = 0,
     parameter integer CLOCKS_PER_US = 10,
     parameter [47:0] MAC = 48'h020000004201,
     parameter bit KEYBOARD = 0,
@@ -49,11 +50,12 @@ module ka42a_io #(
     input wire [7:0] in_data,
     output wire in_ready, out_valid, out_last,
     output wire [7:0] out_data,
-    output wire cache_enabled
+    output wire cache_enabled,
+    input wire elapsed_us
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
-    wire tick_us = divider == DIV_BITS'(CLOCKS_PER_US-1);
+    wire tick_us = EXTERNAL_TIME ? elapsed_us : divider == DIV_BITS'(CLOCKS_PER_US-1);
     reg [13:0] interval_us;
     assign clock_tick = tick_us && interval_us==9999;
     always @(posedge clk) begin

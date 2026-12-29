@@ -2,15 +2,15 @@ module ka42_uart_rx_tb;
     bit clk, reset=1, rx=1, take;
     wire valid;
     wire [7:0] data;
-    ka42_uart_rx dut(.*);
+    ka42_uart_rx #(.BIT_CLOCKS(174)) dut(.*);
     task tick;
         begin #1 clk=1; #1 clk=0; end
     endtask
     task send_byte(input [7:0] value);
         begin
-            rx=0; repeat(87) tick();
-            for(integer i=0;i<8;i=i+1) begin rx=value[i]; repeat(87) tick(); end
-            rx=1; repeat(87) tick();
+            rx=0; repeat(174) tick();
+            for(integer i=0;i<8;i=i+1) begin rx=value[i]; repeat(174) tick(); end
+            rx=1; repeat(174) tick();
         end
     endtask
     task read_byte(input [7:0] expected);

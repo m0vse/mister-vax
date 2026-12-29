@@ -12,7 +12,7 @@ module ka42_machine_tb;
     wire [7:0] be;
     wire [31:0] pc;
     integer fd,n,steps=0;
-    longint unsigned cycles=0;
+    longint unsigned cycles=0, first_step=0, fetch_wait=0, data_wait=0;
     string path;
     import "DPI-C" function int unsigned ka42_open(input string path);
     import "DPI-C" function byte unsigned ka42_read(input int unsigned lba, offset);
@@ -63,7 +63,14 @@ module ka42_machine_tb;
         .ddr_we(ddr_we),.ddr_addr(ddr_addr),.ddr_out(ddr_out),.be(be));
     always @(posedge clk) begin
         cycles<=cycles+1;
-        if (dut.advance) steps<=steps+1;
+        if (dut.advance) begin
+            if (steps==0) first_step<=cycles;
+            steps<=steps+1;
+        end else if (steps!=0 && !dut.complete) begin
+            if (dut.bridge.state==2 ? !dut.bridge.resident : dut.bridge.fetching)
+                fetch_wait<=fetch_wait+1;
+            else data_wait<=data_wait+1;
+        end
         if (fault) $fatal(1,"board PC %h uPC %h VA %h step %d",pc,dut.cpu.upc,dut.va,steps);
         valid<=ddr_rd && !busy;
         if (ddr_rd || ddr_we) begin
@@ -103,10 +110,12 @@ module ka42_machine_tb;
         if (mem[2358275]!==64'h4b413432304e0101 || mem[2358276][31:0]==0)
             $fatal(1,"missing KA42 Ethernet mailbox or heartbeat");
         if (!dut.board.lines[60]) $fatal(1,"DZ setup");
-        $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps",pc,steps);
+        $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps, %d system clocks",pc,steps,cycles);
+        $display("Startup %0d clocks, CPU %0d clocks, instruction waits %0d, data waits %0d",
+                 first_step,cycles-first_step,fetch_wait,data_wait);
         if (sectors!=0) begin
             while (!saw_shell && steps<1200000000 && cycles<64'd7000000000) tick();
-            if (!saw_shell || !saw_root) $fatal(1,"disk boot stopped at %h after %d steps",pc,steps);
+            if (!saw_shell || !saw_root) $fatal(1,"disk boot stopped at %h after %d steps, %d system clocks",pc,steps,cycles);
             $display("PASS MiSTer DDR, DKA0, sd0a and single-user shell");
         end
         $finish;

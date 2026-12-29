@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module ka42_ram_cache_tb;
-    reg clk=0, reset=0, cache_enabled=1, advance=0, writing=0;
+    reg access=1, clk=0, reset=0, cache_enabled=1, advance=0, writing=0;
     reg [24:0] address;
     wire [31:0] rdata;
     wire [28:0] addr;
@@ -12,7 +12,7 @@ module ka42_ram_cache_tb;
     integer reads=0,writes=0;
     ka42_ddr dut(.clk(clk),.reset(reset),.cache_enabled(cache_enabled),
         .download(1'b0),.loader_wr(1'b0),.loader_addr(27'd0),.loader_data(8'd0),
-        .fetch_address(25'd0),.access(1'b1),.writing(writing),.address(address),
+        .fetch_needed(1'b1),.fetch_address(25'd0),.access(access),.writing(writing),.address(address),
         .size(2'd2),.wdata(32'h11223344),.rdata(rdata),.advance(advance),
         .busy(1'b0),.valid(valid),.dout(dout),.rd(rd),.we(we),.addr(addr),
         .din(din),.be(be),.complete(complete));
@@ -59,6 +59,12 @@ module ka42_ram_cache_tb;
         cache_enabled=1;
         request(8,0,'h11223344,1);
         request(8,0,'h11223344,0);
+        access=0; advance=1;
+        for (integer i=0;i<32;i=i+1) begin
+            advance=(i%3)!=0;
+            tick();
+            if (!complete || rd || we) $fatal(1,"resident instruction should need no extra cycles");
+        end
         $display("PASS KA42 RAM cache fills, collisions, split writes and bypass");
         $finish;
     end

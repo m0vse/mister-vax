@@ -468,6 +468,8 @@ cvax-seq-test:
 	vvp build/cvax/ram_cache_tb
 	iverilog -g2012 -s ka42_uart_rx_tb -o build/cvax/uart_rx_tb models/ka750/ka750_receiver.v mister/ka42/ka42_uart_rx.sv tests/ka42_uart_rx_tb.sv
 	vvp build/cvax/uart_rx_tb
+	iverilog -g2012 -s ka42_timebase_tb -o build/cvax/timebase_tb mister/ka42/ka42_timebase.sv tests/ka42_timebase_tb.sv
+	vvp build/cvax/timebase_tb
 	python3 -B mister/font.py build/cvax/glyph.hex
 	iverilog -g2012 -s ka42_terminal_tb -o build/cvax/terminal_tb models/ka750/ka750_receiver.v mister/ka42/ka42_terminal.sv tests/ka42_terminal_tb.sv
 	cd build/cvax && vvp terminal_tb

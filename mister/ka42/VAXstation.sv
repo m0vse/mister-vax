@@ -61,20 +61,22 @@ module emu(
     wire [7:0] rx_data,key_data,tx_data;
     keyboard keys(.clk(clk),.reset(reset),.osd(OSD_STATUS),.key(ps2),
         .valid(key_valid),.data(key_data),.take(take && !rx_valid));
-    ka42_uart_rx receiver(.clk(clk),.reset(reset),
+    // Keep the UART at 115200 on the 20 MHz system clock.
+    localparam integer UART_TICKS=174;
+    ka42_uart_rx #(.BIT_CLOCKS(UART_TICKS)) receiver(.clk(clk),.reset(reset),
         .rx(UART_RXD),.valid(rx_valid),.data(rx_data),.take(take && rx_valid));
     reg [9:0] shift;
     reg [3:0] left;
-    reg [6:0] timer;
+    reg [7:0] timer;
     wire tx_busy=left!=0;
     assign UART_TXD=tx_busy ? shift[0] : 1'b1;
     always @(posedge clk) begin
         if (reset) left<=0;
         else if (tx_valid) begin
-            shift<={1'b1,tx_data,1'b0}; timer<=86; left<=10;
+            shift<={1'b1,tx_data,1'b0}; timer<=UART_TICKS-1; left<=10;
         end else if (tx_busy) begin
             if (timer==0) begin
-                shift<={1'b1,shift[9:1]}; timer<=86; left<=left-1'b1;
+                shift<={1'b1,shift[9:1]}; timer<=UART_TICKS-1; left<=left-1'b1;
             end else timer<=timer-1'b1;
         end
     end

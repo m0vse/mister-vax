@@ -42,7 +42,7 @@ module ka42_machine(
         .intended_device_family("Cyclone V")) machine_gate(
         .inclk({3'b000,clk}),.clkselect(2'b00),.ena(enable),.outclk(machine_clk));
 `endif
-    wire unsupported,mem_valid,mem_write,mem_lock,io_ready,buffer_wait;
+    wire fetch_needed,unsupported,mem_valid,mem_write,mem_lock,io_ready,buffer_wait;
     wire [31:0] va,wdata,fetch,io_data,result;
     wire [1:0] size;
     wire [47:0] instruction;
@@ -75,7 +75,15 @@ module ka42_machine(
     wire [24:0] code=fetch[31:18]==14'h801 ? {7'h44,fetch[17:0]} : {1'b0,fetch[23:0]};
     wire mem_ready=external || io_ready;
     assign fault=!machine_reset && complete && (unsupported || (mem_valid && !mem_ready && !buffer_wait));
-    assign advance=!machine_reset && complete && !stall && !tx_busy && !fault;
+    wire elapsed_us;
+    reg running;
+    always @(posedge clk) begin
+        if (machine_reset) running<=0;
+        else if (complete) running<=1;
+    end
+    ka42_timebase timebase(.clk(clk),.reset(machine_reset || !running),
+        .advance(advance),.tick_us(elapsed_us));
+    assign advance= !machine_reset && complete && !stall && !tx_busy && !fault;
     assign take=advance && rx_accept;
     assign tx_valid=advance && tx && line==3;
 
@@ -108,7 +116,7 @@ module ka42_machine(
 
     ka42_ddr bridge(.cache_enabled(cache_enabled),.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
-        .fetch_address(code),.instruction(instruction),.access(cpu_access || dma),
+        .fetch_needed(fetch_needed),.fetch_address(code),.instruction(instruction),.access(cpu_access || dma),
         .writing(dma ? dma_write : mem_write),.address(location),
         .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : option_rom ? 2'd1 : size),
         .rdata(result),.complete(complete),.advance(advance),.busy(cpu_busy),.valid(cpu_valid),
@@ -118,8 +126,8 @@ module ka42_machine(
         .clock_tick(clock_tick),.irq_level(level),.irq_vector(vectors[src]),.irq_ack(irq_ack),
         .mem_rdata(external ? result : io_data),.mem_valid(mem_valid),.mem_write(mem_write),
         .mem_lock(mem_lock),.va(va),.fetch_address(fetch),.mem_wdata(wdata),.mem_size(size),
-        .pc(pc),.unsupported(unsupported));
-    ka42a_io #(.SERIAL_CONSOLE(1)) board(.clk(machine_clk),.reset(machine_reset),
+        .request(fetch_needed),.pc(pc),.unsupported(unsupported));
+    ka42a_io #(.SERIAL_CONSOLE(1),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
         .valid(mem_valid),.write(mem_write),.address(va),.wdata(wdata),.size(size),
         .ready(io_ready),.rdata(io_data),.irq_ack(irq_ack),.irq_level(level),.irq_source(src),
         .dma_valid(dma_valid),.dma_write(dma_write),.dma_byte(dma_byte),.dma_addr(dma_addr),

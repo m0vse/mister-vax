@@ -7,6 +7,7 @@ module ka42_ddr(
     input wire [7:0] loader_data,
     output wire loader_wait,
     output reg loaded,
+    input wire fetch_needed,
     input wire [24:0] fetch_address,
     output wire [47:0] instruction,
     input wire access,writing,
@@ -24,7 +25,7 @@ module ka42_ddr(
     output wire [7:0] be
 );
     localparam [3:0] START=0, ZERO=1, FETCH=2, ISSUE=3, WAIT_READ=4,
-                     DATA=5, DONE=6, LOAD=7;
+                     DONE=5, LOAD=6;
     reg [3:0] state;
     reg [21:0] location, tag0,tag1;
     reg [63:0] word0,word1,first,second;
@@ -44,15 +45,18 @@ module ka42_ddr(
     wire [127:0] aligned={96'b0,wdata}<<{offset,3'b0};
     wire [31:0] result=32'({second,first}>>{offset,3'b0});
     assign rdata=result & (size==2 ? 32'hffffffff : size==1 ? 32'hffff : 32'hff);
-    assign complete=state==DONE;
+    // When the instruction window is resident and the machine needs
+    // no DDR transaction, commit on this edge. Keep FETCH selected if
+    // the UART or disk holds the machine, so no transfer is repeated.
+    wire resident=!fetch_needed || (first_hit && (next_hit || fetch_address[2:0]<=2));
+    assign complete=state==DONE || (state==FETCH && resident && !access);
     assign addr={7'h18,location}; // 64-bit words at byte address 0x30000000
     assign din=state==ZERO ? 0 : payload;
     assign be=state==ZERO || rd ? 8'hff : lanes;
     // Look up the upcoming physical beat while the bridge prepares it.
     // Both instruction and data reads use the same 64 KiB store. All CPU
     // and DMA writes reach DDR and invalidate the corresponding entry.
-    wire [21:0] lookup=state==FETCH ? (first_hit ? next_word : base) :
-                       state==DATA ? address[24:3] :
+    wire [21:0] lookup=state==FETCH ? (resident ? address[24:3] : first_hit ? next_word : base) :
                        (state==ISSUE || state==WAIT_READ) && !fetching && !high && |mask[15:8] ?
                        location+1'b1 : location;
     wire hit;
@@ -121,15 +125,12 @@ module ka42_ddr(
                 if (location==22'h207fff) state<=FETCH;
             end
             FETCH: begin
-                if (!first_hit || (!next_hit && fetch_address[2:0]>2)) begin
+                if (!resident) begin
                     fetching<=1;
                     store<=0;
                     location<=first_hit ? next_word : base;
                     state<=ISSUE;
-                end else state<=DATA;
-            end
-            DATA: begin
-                if (access) begin
+                end else if (access) begin
                     store<=writing;
                     fetching<=0;
                     location<=address[24:3];
@@ -137,7 +138,7 @@ module ka42_ddr(
                     payload<=aligned[63:0];
                     lanes<=mask[7:0];
                     state<=ISSUE;
-                end else state<=DONE;
+                end
             end
             ISSUE: if (local_read || !busy) begin
                 if (local_read || store || valid) finish_beat();

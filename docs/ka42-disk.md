@@ -113,6 +113,16 @@ filesystem, so discard that copy afterward.
 make vaxstation-3100-m30-login-test CVAX_HDD=build/ka42a/run.img
 ```
 
+A cold boot from the installed 9.5 GENERIC disk reached the console
+`login:` prompt after 7,146,122,511 steps and 933,533,157 instructions.
+For this run the stock NetBSD `/etc/rc.d/sysdb start` script had already
+prepared services.cdb on a mounted copy under SIMH, followed by a clean
+shutdown. NetBSD ran its normal /etc/rc on the CVAX. No installer was
+attached. A second cold boot from the original installation without
+preparing services.cdb also reached login, after 10,143,063,298 steps
+and 1,296,181,728 instructions. The test sets no password and sends
+no login name.
+
 The CFPA now executes the CVTLD at 0x11a18 in /bin/ps. The CPU also
 discards a failed speculative instruction fetch when an interrupt wins
 dispatch, so the denial cannot affect the interrupt stack write.
@@ -178,9 +188,24 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    Wait for an orderly guest shutdown before changing
    disks, resetting or powering off.
 
-The machine uses 16 MiB of DDR-backed RAM. The CPU pauses during DDR
-access and sector transfers, so guest time can run slower than wall time.
 The firmware still reports diagnostic errors during startup.
+
+## MiSTer timing
+
+The machine uses 16 MiB of DDR-backed RAM and a 64 KiB bridge cache.
+A microstep can finish in one system clock when no memory transfer is
+required and the requested instruction bytes are available. The CPU
+runs uncapped. The 20 MHz system clock also drives a microsecond counter
+that retains elapsed ticks across CPU stalls. The devices receive one
+pending tick per accepted machine clock until they catch up.
+
+In the board simulation, reaching the KA42-A banner took 71,745,701
+clocks including 3,064,265 for startup. The CPU completed 37,493,496
+microsteps in the remaining 68,681,436 clocks, or 10.92 million per
+second at 20 MHz. Instruction reads cost 18,771,912 wait clocks and
+data transfers cost 12,416,028. This test uses simulated DDR latency
+and no UART transmit delay. Microstep rate alone does not establish
+instruction throughput or timing equivalence with a physical Model 30.
 
 ## Isolated Ethernet
 
