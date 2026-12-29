@@ -51,7 +51,14 @@ module ka42a_io #(
     output wire in_ready, out_valid, out_last,
     output wire [7:0] out_data,
     output wire cache_enabled,
-    input wire elapsed_us
+    input wire elapsed_us,
+    input wire rtc_load,
+    input wire [55:0] rtc_time,
+    input wire epoch_1970,
+    input wire nv_load,
+    input wire [7:0] nv_index, nv_byte,
+    output wire nv_write,
+    output wire [7:0] nv_slot, nv_value
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -143,7 +150,8 @@ module ka42a_io #(
     wire watch_ready;
     wire [31:0] watch_data;
     ka42_watch #(.IMAGE(NVR_IMAGE)) watch_chip(
-        clk,tick_us,valid && !reset,write,address,wdata[9:0],size,watch_ready,watch_data);
+        clk,tick_us,valid && !reset,write,address,wdata[9:0],size,watch_ready,watch_data,
+        rtc_load,rtc_time,epoch_1970,nv_load,nv_index,nv_byte,nv_write,nv_slot,nv_value);
     wire local_ready, dz_ready, cursor_ready;
     wire [31:0] local_data, dz_data;
     ka42_regs regs(clk,reset,valid,write,address,wdata,size,local_ready,local_data,halt_code,led);

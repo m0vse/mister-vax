@@ -442,7 +442,7 @@ ka42a-mister-test:
 	cp tests/ka42_media.cpp "$$obj/"; cd "$$stage"; \
 	verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING \
 	    --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
-	"$$obj/Vka42_machine_tb" $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")
+	"$$obj/Vka42_machine_tb" $(if $(KA42_NVR),"+nvr=$(abspath $(KA42_NVR))") $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")
 
 cvax-seq-test:
 	mkdir -p build/cvax
@@ -454,6 +454,12 @@ cvax-seq-test:
 	vvp build/cvax/cfpa_tb
 	iverilog -g2012 -s ka42_watch_tb -o build/cvax/watch_tb devices/watch/ka42_watch.v tests/ka42_watch_tb.v
 	vvp build/cvax/watch_tb
+	iverilog -g2012 -s ka42_rtc_tb -o build/cvax/rtc_tb mister/ka42/ka42_rtc.sv tests/ka42_rtc_tb.sv
+	vvp build/cvax/rtc_tb
+	iverilog -g2012 -s ka42_nvram_tb -o build/cvax/nvram_tb mister/ka42/ka42_nvram.sv tests/ka42_nvram_tb.sv
+	vvp build/cvax/nvram_tb
+	iverilog -g2012 -s ka42_autoboot_tb -o build/cvax/autoboot_tb mister/ka42/ka42_autoboot.sv tests/ka42_autoboot_tb.sv
+	vvp build/cvax/autoboot_tb
 	iverilog -g2012 -s lk201_tb -o build/cvax/lk201_tb devices/lk201/lk201.v tests/lk201_tb.v
 	vvp build/cvax/lk201_tb
 	iverilog -g2012 -s ka42_nar_tb -o build/cvax/nar_tb devices/nar/ka42_nar.v tests/ka42_nar_tb.v

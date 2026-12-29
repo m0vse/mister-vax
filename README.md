@@ -22,6 +22,8 @@ make cvax-seq-test    # CVAX sequencer, instruction dispatch and KA42-A lint
 
 The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup, the monochrome cursor command, NVRAM and the board timer. The firmware exercises memory patterns across 737 pages, serial interrupts and video RAM. An extended simulation executes relocated code from RAM and runs the virtual memory diagnostics, including page-table walks and writes across page boundaries. Cold boot tests exercise interlocked queues, CFPA arithmetic and Ethernet loopback. A separate configuration checks the absent-CFPA exception. The original ROM draws its language menu in monochrome video RAM and accepts LK201 scan codes to reach the `>>>` prompt. With the RZ/RZ option installed, the console accepts `B DKA0` and loads NetBSD/vax from SCSI. The installed GENERIC kernel mounts its FFS root on sd0a and reaches the single-user shell with `B/2 DKA0`. Both the serial-console RTL test and [MiSTer hardware](docs/ka42-disk.md#mister-timing) reach multi-user `login:` with `B DKA0`.
 
+The [MiSTer launcher](mister/ka42/VAXstation.mgl) supports [unattended DKA0 startup](docs/ka42-disk.md#persistent-settings-and-unattended-boot), persistent watch RAM and selectable clock conventions for different guests.
+
 Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS development disk, SIMH executable, microcode inputs and KA42-A ROM. Then run the integration test locally.
 
 ```sh

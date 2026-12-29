@@ -7,6 +7,25 @@ import tempfile
 import unittest
 
 from cpus.cvax import calloc
+from tools import ka42_nvram
+
+
+class WatchImage(unittest.TestCase):
+    def test_defaults(self):
+        image = ka42_nvram.image()
+        self.assertEqual(len(ka42_nvram.check(image)), 242)
+        self.assertEqual(image[48:53], b'\x04DKA0')
+        self.assertEqual((image[14] >> 4) & 3, 2)
+        self.assertEqual(ka42_nvram.check(ka42_nvram.image(empty=True)), bytes(242))
+
+    def test_invalid_image(self):
+        data = bytearray(ka42_nvram.image())
+        for invalid in (data[:-1], bytes(512)):
+            with self.assertRaises(ValueError):
+                ka42_nvram.check(invalid)
+        data[255] ^= 1
+        with self.assertRaises(ValueError):
+            ka42_nvram.check(data)
 
 
 class Placement(unittest.TestCase):

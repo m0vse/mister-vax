@@ -10,7 +10,14 @@ module ka42_watch #(
     input wire [9:0] wdata,
     input wire [1:0] size,
     output wire ready,
-    output wire [31:0] rdata
+    output wire [31:0] rdata,
+    input wire rtc_load,
+    input wire [55:0] rtc_time,
+    input wire epoch_1970,
+    input wire nv_load,
+    input wire [7:0] nv_index, nv_byte,
+    output wire nv_write,
+    output wire [7:0] nv_slot, nv_value
 );
     wire [7:0] slot = address[9:2];
     wire high_byte = address[1:0] == 1;
@@ -45,10 +52,12 @@ module ka42_watch #(
     function [7:0] decode(input [7:0] v);
         decode = binary_mode ? v : (v >> 4)*8'd10 + {4'b0,v[3:0]};
     endfunction
+    // A year offset from 1970 puts leap years at 2 mod 4.
+    wire leap = year[1:0] == (epoch_1970 ? 2 : 0);
     reg [7:0] last_day;
     always @* begin
         case (month)
-            2: last_day = year[1:0] == 0 ? 29 : 28;
+            2: last_day = leap ? 29 : 28;
             4,6,9,11: last_day = 30;
             default: last_day = 31;
         endcase
@@ -78,6 +87,10 @@ module ka42_watch #(
                    size == 0 ? {24'b0,value[5:0],2'b0} : {22'b0,value,2'b0};
     wire [7:0] incoming = high_byte ? {wdata[1:0],value[5:0]} :
                           size == 0 ? {value[7:6],wdata[7:2]} : wdata[9:2];
+    // Mirror the merged value, including writes to either byte lane.
+    assign nv_write = valid && ready && write && slot>=14;
+    assign nv_slot = slot;
+    assign nv_value = incoming;
     always @(posedge clk) begin
         if (freeze || update) micros <= 0;
         else if (tick_us) micros <= micros + 1'b1;
@@ -89,7 +102,8 @@ module ka42_watch #(
                 if (minutes == 59) begin
                     hours <= hours == 23 ? 0 : hours + 1'b1;
                     if (hours == 23) begin
-                        weekday <= weekday == 7 ? 1 : weekday + 1'b1;
+                        weekday <= epoch_1970 && weekday == 6 ? 0 :
+                                   weekday == 7 ? 1 : weekday + 1'b1;
                         day <= day == last_day ? 1 : day + 1'b1;
                         if (day == last_day) begin
                             month <= month == 12 ? 1 : month + 1'b1;
@@ -120,8 +134,19 @@ module ka42_watch #(
                 11: csr_b <= incoming & 8'h87;
                 12: ;
                 13: vrt <= incoming[7];
-                default: ram[slot] <= incoming;
+                default: ;
             endcase
+        end
+        if (nv_load && nv_index>=14) ram[nv_index] <= nv_byte;
+        else if (nv_write) ram[slot] <= incoming;
+        // One cold-start seed. Guest writes own the clock from then on.
+        if (rtc_load) begin
+            {year,month,day,weekday,hours,minutes,seconds} <= rtc_time;
+            micros <= 0;
+            updated <= 0;
+            csr_a <= 7'h20;
+            csr_b <= 8'h06;
+            vrt <= 1;
         end
     end
 endmodule

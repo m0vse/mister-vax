@@ -1,0 +1,10 @@
+<mistergamedescription>
+  <rbf>_Computer/VAXstation</rbf>
+  <option name="DKA0 writes" value="Enabled"/>
+  <option name="LANCE Ethernet" value="Disconnected"/>
+  <option name="Watch year" value="Since 1970"/>
+  <option name="Boot at first prompt" value="On"/>
+  <file delay="2" type="s" index="0" path="/media/fat/games/VAXstation/NetBSD.img"/>
+  <file delay="2" type="s" index="1" path="/media/fat/games/VAXstation/DKA0.nvr"/>
+  <file delay="2" type="f" index="1" path="/media/fat/games/VAXstation/VAXstation.rom"/>
+</mistergamedescription>

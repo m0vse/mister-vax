@@ -183,7 +183,7 @@ unchanged. This is a guest modification. The FPGA uses the original
 firmware to interpret either request, with no kernel-specific checks.
 
 Set the default device at the console before booting that kernel.
-Repeat this after a cold load because watch RAM is not saved to disk.
+Without a mounted NVRAM image repeat this after each cold load.
 
 ```text
 >>> SET BOOT DKA0
@@ -239,6 +239,66 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    disks, resetting or powering off.
 
 The firmware still reports diagnostic errors during startup.
+
+## Persistent settings and unattended boot
+
+The [sample MGL](../mister/ka42/VAXstation.mgl) uses a writable NetBSD.img,
+a separate DKA0.nvr and VAXstation.rom. Back up the disk first. Put those
+three files under games/VAXstation and the RBF under _Computer. Copy the
+MGL to Scripts. The launcher selects the NetBSD clock and enables boot
+at the first console prompt.
+
+Create the 512-byte battery file once. The tool refuses to replace a file.
+Its default settings match the V1.3 serial console after `SET BOOT DKA0`
+and `SET HALT 2`. Use `--empty` to start with zeroed settings instead.
+
+```sh
+python3 tools/ka42_nvram.py build/ka42a/DKA0.nvr
+python3 tools/ka42_nvram.py --check build/ka42a/DKA0.nvr
+```
+
+For manual setup, mount DKA0 in slot 0 and **Mount watch NVRAM** in
+slot 1 before loading the ROM. Mounting or changing a battery file after
+startup disables saving until the next cold load. Choose **Watch year**
+before loading firmware. Each guest can have its own disk, NVRAM file
+and MGL. The board does not inspect the disk to guess the guest.
+
+| Watch year | Initial clock convention |
+| --- | --- |
+| Calendar | Two-digit local calendar year |
+| DEC 1982 | Day of the year counted from 1 January 1982, for testing VMS and Ultrix |
+| Since 1970 | Years since 1970, for NetBSD/vax 9.5 |
+| Guest | Skip host seeding when selected at startup |
+
+MiSTer supplies local time. The watch runs independently after seeding
+and the guest can set its registers. Only battery RAM persists on disk.
+A changed guest date is not a permanent offset from the host clock.
+The DEC mode follows the [DEC clock convention](https://ftpmirror.your.org/pub/misc/bitsavers/www.computer.museum.uq.edu.au/pdf/EK-KA820-TM-003%20KA820-KA825%20Processor%20Technical%20Manual.pdf#page=118)
+and [SIMH watch model](https://github.com/simh/simh/blob/master/VAX/vax_watch.c).
+VMS and Ultrix have not been boot-tested on this core.
+
+The V1.3 ROM can stop at `>>>` after power-up diagnostic failures even
+with `SET HALT 2`. **Boot at first prompt** optionally sends `B` followed
+by Return once. The ROM chooses the saved device. This leaves diagnostic
+messages visible and does not retry a failed boot. Keyboard or UART input
+cancels the command. Turn it off to work in the console. A guest HALT
+does not rearm it. Check the selected device with `SHOW BOOT`.
+
+Settings save automatically after one second without a battery RAM
+write. Wait for disk activity to finish before switching cores or cutting
+power. The first eight file bytes are `KA42NVR1`, followed by six reserved
+bytes and slots 14 through 255. The second half is the bitwise complement
+of the first. The core ignores invalid images and never saves to a
+read-only image. Keep a backup in case of interrupted writes.
+
+For a cold board test use a disposable installed disk. The test supplies
+a fixed MiSTer clock sample, restores the battery file, simulates sector
+transfers and checks for an FFS root mount without operator input.
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer \
+    KA42_NVR=build/ka42a/DKA0.nvr CVAX_HDD=build/ka42a/run.img
+```
 
 ## MiSTer timing
 

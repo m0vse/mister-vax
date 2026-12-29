@@ -27,8 +27,9 @@ module ka42_machine_tb;
     wire [8:0] addr=count[8:0];
     wire [7:0] dout=ack && !writing ? ka42_read(lba,{23'b0,addr}) : 0;
     wire [71:0] command={8'h0d,"0AKD 2/B"};
-    wire rx_valid=(sent<9 && prompt>=0 && steps>prompt+20000*(1+sent)) ||
-                  (sent==9 && shell>=0 && steps>shell+3000000);
+    bit auto_test;
+    wire rx_valid=!auto_test && ((sent<9 && prompt>=0 && steps>prompt+20000*(1+sent)) ||
+                  (sent==9 && shell>=0 && steps>shell+3000000));
     bit saw_root,saw_shell;
     always @(posedge clk) begin
         if (rx_valid && take) sent<=sent+1;
@@ -52,7 +53,41 @@ module ka42_machine_tb;
         banner<={banner[87:0],dut.tx_data};
     end
     wire busy=cycles[3:0]==4'h7;
-    ka42_machine dut(.net_enabled(1'b0),.clk(clk),.reset(reset),.download(download),
+    bit [64:0] rtc;
+    bit nv_mount,nv_ack,nv_writing;
+    bit [9:0] nv_count;
+    wire nv_load,nv_loading,nv_changed,nv_rd,nv_wr;
+    wire [7:0] nv_index,nv_byte,nv_slot,nv_value,nv_din;
+    bit saved,read_year,clock_warning;
+    integer restored=0;
+    reg [7:0] battery[0:511];
+    ka42_nvram battery_slot(.clk(clk),.mount(nv_mount),.readonly(1'b0),.size(64'd512),
+        .startup(!loaded),.rd(nv_rd),.wr(nv_wr),.ack(nv_ack),.buff_wr(nv_ack && !nv_writing),
+        .addr(nv_count[8:0]),.dout(battery[nv_count[8:0]]),.din(nv_din),
+        .loading(nv_loading),.restore(nv_load),.index(nv_index),.data(nv_byte),
+        .changed(nv_changed),.slot(nv_slot),.value(nv_value),.saving());
+    always @(posedge clk) begin
+        if (nv_load) restored<=restored+1;
+        if (nv_ack) begin
+            if (nv_writing && nv_count!=0) battery[nv_count[8:0]-9'd1]<=nv_din;
+            if (nv_count==(nv_writing ? 512 : 511)) begin
+                nv_ack<=0;
+                if (nv_writing) saved<=1;
+            end
+            nv_count<=nv_count+1'b1;
+        end else if (nv_rd || nv_wr) begin
+            nv_count<=0; nv_ack<=1; nv_writing<=nv_wr;
+        end
+        if (auto_test && dut.advance && dut.mem_valid && !dut.mem_write &&
+            pc[31] && dut.va=='h200b0024) begin
+            if (dut.io_data!==56*4) $fatal(1,"kernel year %h",dut.io_data);
+            read_year<=1;
+        end
+        if (banner=="esystem time") clock_warning<=1;
+    end
+    ka42_machine dut(.autoboot(auto_test),.rtc(rtc),.watch_mode(2'd2),.nv_load(nv_load),
+        .nv_index(nv_index),.nv_byte(nv_byte),
+        .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
         .loader_wr(loader_wr),.loader_addr(loader_addr),
         .loader_data(firmware[loader_addr[18:0]]),.loader_wait(loader_wait),
         .loaded(loaded),.sectors(sectors),.protected_disk(1'b0),
@@ -94,6 +129,18 @@ module ka42_machine_tb;
         if (fd==0 || $fread(firmware,fd)!=393216) $fatal(1,"firmware size");
         $fclose(fd);
         repeat(4) tick();
+        auto_test=$value$plusargs("nvr=%s",path);
+        if (auto_test) begin
+            fd=$fopen(path,"rb");
+            if (fd==0 || $fread(battery,fd)!=512 || sectors==0) $fatal(1,"need NVR and HDD");
+            $fclose(fd);
+            rtc={1'b1,64'h4002261229163555};
+            nv_mount=1; tick(); nv_mount=0;
+            repeat (800) tick();
+            if (restored!=242 || nv_loading) $fatal(1,"NVRAM restore");
+            for (n=14;n<256;n++)
+                if (dut.board.watch_chip.ram[n]!==battery[n]) $fatal(1,"NVRAM slot %d",n);
+        end
         reset=0;download=1;
         tick();
         for (n=0;n<393216;n++) begin
@@ -113,7 +160,15 @@ module ka42_machine_tb;
         $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps, %d system clocks",pc,steps,cycles);
         $display("Startup %0d clocks, CPU %0d clocks, instruction waits %0d, data waits %0d",
                  first_step,cycles-first_step,fetch_wait,data_wait);
-        if (sectors!=0) begin
+        if (auto_test) begin
+            while (banner!="em type: ffs" && steps<1100000000) tick();
+            if (!saw_root || sent!=0 || banner!="em type: ffs") $fatal(1,"automatic boot");
+            repeat (9000000) tick();
+            if (!saved || !read_year || clock_warning) $fatal(1,"save %b year %b fallback %b",saved,read_year,clock_warning);
+            for (n=0;n<256;n++)
+                if (battery[n]!==~battery[n+256]) $fatal(1,"torn NVRAM save");
+            $display("PASS MiSTer DKA0 from NVRAM with no operator input");
+        end else if (sectors!=0) begin
             while (!saw_shell && steps<1200000000 && cycles<64'd7000000000) tick();
             if (!saw_shell || !saw_root) $fatal(1,"disk boot stopped at %h after %d steps, %d system clocks",pc,steps,cycles);
             $display("PASS MiSTer DDR, DKA0, sd0a and single-user shell");

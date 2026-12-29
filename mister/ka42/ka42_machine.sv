@@ -1,7 +1,13 @@
 // Serial-console KA42-A. A single machine edge commits CPU, memory,
 // device DMA and bus handshakes together, regardless of host latency.
 module ka42_machine(
-    input wire clk,reset,net_enabled,
+    input wire clk,reset,net_enabled,autoboot,
+    input wire [64:0] rtc,
+    input wire [1:0] watch_mode,
+    input wire nv_load,
+    input wire [7:0] nv_index,nv_byte,
+    output wire nv_changed,
+    output wire [7:0] nv_slot,nv_value,
     input wire download,loader_wr,
     input wire [26:0] loader_addr,
     input wire [7:0] loader_data,
@@ -76,15 +82,24 @@ module ka42_machine(
     wire mem_ready=external || io_ready;
     assign fault=!machine_reset && complete && (unsupported || (mem_valid && !mem_ready && !buffer_wait));
     wire elapsed_us;
-    reg running;
-    always @(posedge clk) begin
-        if (machine_reset) running<=0;
-        else if (complete) running<=1;
-    end
-    ka42_timebase timebase(.clk(clk),.reset(machine_reset || !running),
-        .advance(advance),.tick_us(elapsed_us));
+    // Keep the watch running while the CPU is held in reset. The gated
+    // clock is enabled during reset as well as accepted microsteps.
+    reg power_on=1;
+    always @(posedge clk) power_on<=0;
+    ka42_timebase timebase(.clk(clk),.reset(power_on),
+        .advance(machine_reset || advance),.tick_us(elapsed_us));
+    wire rtc_load,epoch_1970,nv_write;
+    wire [55:0] rtc_time;
+    ka42_rtc calendar(.clk(clk),.startup(!loaded),.rtc(rtc),.mode(watch_mode),
+        .load(rtc_load),.seed(rtc_time),.epoch_1970(epoch_1970));
+    assign nv_changed=advance && nv_write;
     assign advance= !machine_reset && complete && !stall && !tx_busy && !fault;
-    assign take=advance && rx_accept;
+    wire boot_valid;
+    wire [7:0] boot_data;
+    ka42_autoboot console_boot(.clk(clk),.reset(machine_reset),.enable(autoboot),
+        .manual(rx_valid),.tx_valid(tx_valid),.tx_data(tx_data),
+        .take(advance && rx_accept),.valid(boot_valid),.data(boot_data));
+    assign take=advance && rx_accept && !boot_valid;
     assign tx_valid=advance && tx && line==3;
 
     // The KA750 mailbox address overlaps installed KA42 RAM. Place the
@@ -128,11 +143,14 @@ module ka42_machine(
         .mem_lock(mem_lock),.va(va),.fetch_address(fetch),.mem_wdata(wdata),.mem_size(size),
         .request(fetch_needed),.pc(pc),.unsupported(unsupported));
     ka42a_io #(.SERIAL_CONSOLE(1),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
+        .rtc_load(rtc_load),.rtc_time(rtc_time),.epoch_1970(epoch_1970),
+        .nv_load(nv_load),.nv_index(nv_index),.nv_byte(nv_byte),.nv_write(nv_write),
+        .nv_slot(nv_slot),.nv_value(nv_value),
         .valid(mem_valid),.write(mem_write),.address(va),.wdata(wdata),.size(size),
         .ready(io_ready),.rdata(io_data),.irq_ack(irq_ack),.irq_level(level),.irq_source(src),
         .dma_valid(dma_valid),.dma_write(dma_write),.dma_byte(dma_byte),.dma_addr(dma_addr),
         .dma_wdata(dma_wdata),.dma_ready(dma_ready),.dma_rdata(result[15:0]),
-        .rx_valid(rx_valid),.rx_channel(2'd3),.rx_data(rx_data),.rx_accept(rx_accept),
+        .rx_valid(rx_valid || boot_valid),.rx_channel(2'd3),.rx_data(boot_valid ? boot_data : rx_data),.rx_accept(rx_accept),
         .tx_valid(tx),.tx_channel(line),.tx_data(tx_data),.storage_present(1'b1),
         .storage_word(option_word),.storage_data(result[15:0]),.buffer_wait(buffer_wait),
         .sectors(sectors),.read_request(read_request),.sector(sector),.byte_offset(offset),

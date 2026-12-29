@@ -20,40 +20,47 @@ module emu(
     wire [127:0] status;
     wire [10:0] ps2;
     wire [1:0] buttons;
-    wire mount,readonly,buff_wr,rd,wr,ack;
+    wire readonly,buff_wr;
+    wire [1:0] mount,rd,wr,ack;
+    wire [64:0] rtc;
     wire [63:0] size;
-    wire [31:0] lba[1];
-    wire [5:0] count[1];
-    wire [7:0] din[1];
+    wire [31:0] lba[2];
+    wire [5:0] count[2];
+    wire [7:0] din[2];
     wire [7:0] dout,loader_data;
     wire [13:0] addr;
     wire download,loader_wr,loader_wait,loaded,fault;
     wire [26:0] loader_addr;
     wire [31:0] pc;
     assign count[0]=0;
+    assign count[1]=0;
+    assign lba[1]=0;
     localparam CONF_STR={
         "VAXstation;;",
         "S0,IMGDSK,Mount DKA0;",
+        "S1,NVR,Mount watch NVRAM;",
+        "O[6:5],Watch year,Calendar,DEC 1982,Since 1970,Guest;",
+        "O[7],Boot at first prompt,Off,On;",
         "F1,ROM,Load KA42-A firmware;",
         "O[1],DKA0 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
         "R[0],Reset;"
     };
-    hps_io #(.CONF_STR(CONF_STR),.VDNUM(1),.WIDE(0),.BLKSZ(2)) hps_io(
+    hps_io #(.CONF_STR(CONF_STR),.VDNUM(2),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),
         .ioctl_wait(download && loader_wait),.ioctl_download(download),.ioctl_wr(loader_wr),
         .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask(16'b0),
-        .img_mounted(mount),.img_size(size),.img_readonly(readonly),
+        .RTC(rtc),.img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
         .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));
     reg [3:0] startup=15;
     always @(posedge clk or negedge locked)
         if(!locked) startup<=15;
-        else startup<={startup[2:0],RESET || status[0] || buttons[1] || mount};
+        else startup<={startup[2:0],RESET || status[0] || buttons[1] || mount[0]};
     wire reset=|startup;
     reg [31:0] sectors=0;
     reg ro=1;
-    always @(posedge clk) if(mount) begin
+    always @(posedge clk) if(mount[0]) begin
         sectors<=|size[63:41] || |size[8:0] ? 0 : size[40:9];
         ro<=readonly;
     end
@@ -84,11 +91,21 @@ module emu(
     // to the faster raster clock. Only the indicator is delayed.
     (* preserve *) reg fault_indicator;
     always @(posedge clk) fault_indicator<=!reset && fault;
-    assign LED_USER=fault_indicator || rd || wr;
-    ka42_machine machine(.net_enabled(status[2]),.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
+    wire nv_loading,nv_load,nv_changed,nv_saving;
+    wire [7:0] nv_index,nv_byte,nv_slot,nv_value;
+    ka42_nvram battery(.clk(clk),.mount(mount[1]),.readonly(readonly),.size(size),
+        .startup(!loaded),.rd(rd[1]),.wr(wr[1]),.ack(ack[1]),.buff_wr(buff_wr),
+        .addr(addr[8:0]),.dout(dout),.din(din[1]),.loading(nv_loading),.restore(nv_load),
+        .index(nv_index),.data(nv_byte),.changed(nv_changed),.slot(nv_slot),
+        .value(nv_value),.saving(nv_saving));
+    assign LED_USER=fault_indicator || |rd || |wr || nv_saving;
+    ka42_machine machine(.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
+        .rtc(rtc),.watch_mode(status[6:5]),.nv_load(nv_load),.nv_index(nv_index),
+        .nv_byte(nv_byte),.nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),
+        .download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
         .sectors(sectors),.protected_disk(ro || !status[1]),
-        .lba(lba[0]),.rd(rd),.wr(wr),.ack(ack),.buff_wr(buff_wr),.addr(addr[8:0]),
+        .lba(lba[0]),.rd(rd[0]),.wr(wr[0]),.ack(ack[0]),.buff_wr(buff_wr && ack[0]),.addr(addr[8:0]),
         .dout(dout),.din(din[0]),.rx_valid(rx_valid || key_valid),.rx_data(rx_valid ? rx_data : key_data),
         .take(take),.tx_valid(tx_valid),.tx_data(tx_data),.tx_busy(tx_busy),.fault(fault),.pc(pc),
         .busy(DDRAM_BUSY),.valid(DDRAM_DOUT_READY),.ddr_data(DDRAM_DOUT),.ddr_rd(DDRAM_RD),

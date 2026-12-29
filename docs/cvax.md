@@ -153,9 +153,10 @@ The parity control latch stores its value without implementing parity checking.
 The [watch chip](../devices/watch/ka42_watch.v) maps 256 byte slots to bits 9–2
 of longwords at 200B0000–200B03FF. Slots 0–13 hold the clock and control registers.
 The other 242 bytes start at zero or load from an optional `NVR_IMAGE` hex file.
-They survive CPU reset within a simulation. Changes are lost when simulation ends.
-The clock starts at 1 January 1982 and supports BCD, binary, 12/24-hour modes and
-calendar rollover. Host time sync, periodic and alarm interrupts remain open.
+They survive CPU reset. On MiSTer a [separate battery image](ka42-disk.md#persistent-settings-and-unattended-boot)
+can retain them across core loads. The watch supports BCD, binary, 12/24-hour
+modes and calendar rollover. Without a valid host seed it starts at 1 January
+1982. Periodic and alarm interrupts remain open.
 
 For a longer exploratory cold start, run
 `make vaxstation-3100-m30-powerup CVAX_STEPS=200000000`. This reports the stop
