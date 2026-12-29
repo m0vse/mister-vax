@@ -48,17 +48,33 @@ module ka42_disk_buffer (
     end
     genvar n;
     generate for (n=0;n<4;n=n+1) begin : lane
-        reg [7:0] mem[0:32767];
-        reg [7:0] data;
+        wire [7:0] data;
         wire [1:0] pos = 2'(n) - location[1:0];
         wire [14:0] word_addr = 15'((location + {15'b0,pos}) >> 2);
         wire [14:0] row = large_buffer ? word_addr : {3'b0,word_addr[11:0]};
-        always @(posedge clk) begin
-            if (waiting || dma_fetch) data <= mem[row];
-            if (from_disk && pos==0) mem[row] <= dma_data;
-            else if (access && write && mask[{pos,3'b0}])
-                mem[row] <= wdata[{pos,3'b0} +: 8];
-        end
+        // Keep one synchronous write port per byte lane so Quartus
+        // infers M10K RAM. CPU accesses exclude DMA via available.
+        wire store = (from_disk && pos==0) || (access && write && mask[{pos,3'b0}]);
+        wire [7:0] byte_in = from_disk ? dma_data : wdata[{pos,3'b0} +: 8];
+        ka42_disk_lane ram(clk, row, waiting || dma_fetch, store, byte_in, data);
         assign lanes[n*8 +: 8] = data;
     end endgenerate
 endmodule
+
+// Quartus 17 expands a memory declared inside the generate loop
+// into 262144 flip-flops per lane. Infer each lane independently.
+/* verilator lint_off DECLFILENAME */
+module ka42_disk_lane (
+    input wire clk,
+    input wire [14:0] row,
+    input wire reading, writing,
+    input wire [7:0] byte_in,
+    output reg [7:0] data
+);
+    (* ramstyle = "M10K" *) reg [7:0] mem[0:32767];
+    always @(posedge clk) begin
+        if (writing) mem[row] <= byte_in;
+        if (reading) data <= mem[row];
+    end
+endmodule
+/* verilator lint_on DECLFILENAME */

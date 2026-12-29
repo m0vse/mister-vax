@@ -1,5 +1,10 @@
 `timescale 1ns/1ps
 module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOARD = 0);
+    localparam [71:0] BOOT_SINGLE = {8'h0d,"0AKD 2/B"};
+    reg single_test, saw_ffs, saw_shell;
+    integer shell_cycle;
+    wire single_done = saw_ffs && saw_shell && saw_root && saw_user;
+    localparam [71:0] BOOT_SECOND = {8'h0d,"001AKD B"};
     localparam [55:0] BOOT_COMMAND = {8'h0d,"0AKD B"};
     reg [159:0] serial_tail;
     reg serial_test, saw_install, saw_ka420, saw_si0, saw_si1;
@@ -50,7 +55,23 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     reg [31:0] sectors;
     reg [7:0] media[0:4194303];
     string media_file, serial_path;
-    wire [7:0] media_data = media[{sector[12:0],byte_offset}];
+    import "DPI-C" function int unsigned ka42_open(input string path);
+    import "DPI-C" function byte unsigned ka42_read(input int unsigned lba, offset);
+    import "DPI-C" function void ka42_write(input int unsigned lba, offset, input byte unsigned data);
+    wire secondary, write_request, write_strobe;
+    wire [7:0] write_data;
+    reg [31:0] hdd_sectors;
+    wire writable = hdd_sectors!=0;
+    wire boot_secondary = writable && sectors!=0;
+    wire [31:0] command_len = (boot_secondary || single_test) ? 9 : 7;
+    wire [7:0] media_data = writable && !secondary ?
+        (read_request ? ka42_read(sector,{23'd0,byte_offset}) : 8'd0) :
+        media[{sector[12:0],byte_offset}];
+    always @(posedge clk) if (write_strobe) begin
+        if (!writable || secondary || !write_request) $fatal(1,"write protected");
+        ka42_write(sector,{23'd0,byte_offset},write_data);
+        if (&byte_offset) $display("DKA0 wrote LBA %0d PC=%h",sector,pc);
+    end
     wire buffer_wait;
     reg storage_present;
     wire [15:0] storage_word;
@@ -60,7 +81,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                    dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata,
                    rx_valid,SERIAL_CONSOLE ? 2'd3 : 2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data,
                    storage_present,storage_word,storage_data,buffer_wait,
-                   sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick);
+                   writable ? hdd_sectors : sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick,
+                   !writable,writable ? sectors : 0,secondary,write_request,write_strobe,write_data);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
     // Byte-addressed test memory. Keep 16 MiB of DRAM and the 256 KiB
     // monochrome diagnostic aperture separate even at the wrap boundary.
@@ -237,18 +259,23 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (!reset && SERIAL_CONSOLE && tx_valid && tx_channel==3) begin
             $write("%c",tx_data);
             $fwrite(serial_file,"%c",tx_data);
+            if (tx_data==10) $fflush(serial_file);
             serial_tail={serial_tail[151:0],tx_data};
             if (serial_tail[159:0]=="NetBSD 9.5 (INSTALL)") saw_install=1;
             if (serial_tail[87:0]=="KA420, CVAX") saw_ka420=1;
             if (serial_tail[135:0]=="scsibus0: waiting") saw_si0=1;
             if (serial_tail[135:0]=="scsibus1: waiting") saw_si1=1;
-            if (serial_tail[95:0]=="root on md0a") saw_root=1;
+            if (serial_tail[95:0]==(single_test ? "root on sd0a" : "root on md0a")) saw_root=1;
+            if (single_test && serial_tail[159:0]=="ile system type: ffs") saw_ffs=1;
+            if (single_test && serial_tail[95:0]=="for /bin/sh:" && shell_cycle<0)
+                shell_cycle=steps;
+            if (single_test && shell_cycle>=0 && sent==10 && serial_tail[15:0]=="# ") saw_shell=1;
             if (serial_tail[119:0]=="ages in English") saw_english=1;
             // Sysinst positions the cursor on the default language
             // after drawing the entire dialog. Allow the tty to settle.
             if (saw_english && serial_tail[63:0]=={8'h1b,"[14;18H"} && language_cycle<0)
                 language_cycle=steps;
-            if (sent==8 && serial_tail[95:0]=="Utility menu") saw_main=1;
+            if (sent==command_len+1 && serial_tail[95:0]=="Utility menu") saw_main=1;
             if (serial_tail[23:0]==">>>" && prompt_cycle<0) begin
                 prompt_cycle=steps;
                 $display(" serial prompt at %0d",steps);
@@ -260,14 +287,14 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (!reset && read_request && board.ack) begin
             disk_bytes=disk_bytes+1;
             if (sector==0 && byte_offset==511) saw_block_zero=1;
-            if (byte_offset==0) $display("DKA0 read LBA %0d PC=%h",sector,pc);
+            if (byte_offset==0) $display("DKA%0d read LBA %0d PC=%h",secondary ? 100 : 0,sector,pc);
         end
         if (!reset && dut.vector_cycle && dut.accepted_ipl==22)
             clock_vectors=clock_vectors+1;
         if (reset) begin
             prompt_cycle = -1;
             language_cycle = -1;
-            saw_root=0; saw_user=0; saw_english=0; saw_main=0;
+            saw_ffs=0; saw_shell=0; shell_cycle=-1; saw_root=0; saw_user=0; saw_english=0; saw_main=0;
             serial_tail = 0;
             saw_install=0; saw_ka420=0; saw_si0=0; saw_si1=0;
             clock_vectors = 0;
@@ -426,6 +453,11 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     initial begin
         storage_present=$test$plusargs("rzrz");
         sectors=0;
+        hdd_sectors=0;
+        if ($value$plusargs("hdd=%s",media_file)) begin
+            hdd_sectors=ka42_open(media_file);
+            if (hdd_sectors==0) $fatal(1,"expected an unlocked writable raw hard disk image");
+        end
         if ($value$plusargs("disk=%s",media_file)) begin
             if (!storage_present) $fatal(1,"disk requires --rzrz");
             fd=$fopen(media_file,"rb");
@@ -443,8 +475,12 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             $fclose(fd);
             if (count!=131072) $fatal(1,"short SCSI option ROM");
         end
+        if (boot_secondary && !SERIAL_CONSOLE) $fatal(1,"two disks require serial boot");
         sent=0;
         installer_test=$test$plusargs("installer_test");
+        single_test=$test$plusargs("single_test");
+        if (single_test && (!SERIAL_CONSOLE || !writable || boot_secondary || installer_test))
+            $fatal(1,"single_test requires serial and only a hard disk");
         serial_test=installer_test || $test$plusargs("serial_test");
         if (SERIAL_CONSOLE) begin
             if (!$value$plusargs("serial_path=%s",serial_path)) serial_path="build/cvax/serial-console.txt";
@@ -533,13 +569,17 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<max_steps && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
+            for (n=0;n<max_steps && !(single_test && single_done) && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
                 if (SERIAL_CONSOLE && boot_disk && mode==0) begin
-                    rx_valid=prompt_cycle>=0 && sent<7 && steps>prompt_cycle+20000*(1+sent);
-                    if (installer_test && sent==7 && language_cycle>=0 && steps>language_cycle+3000000)
+                    rx_valid=prompt_cycle>=0 && sent<command_len && steps>prompt_cycle+20000*(1+sent);
+                    if (installer_test && sent==command_len && language_cycle>=0 && steps>language_cycle+3000000)
+                        rx_valid=1;
+                    if (single_test && sent==command_len && shell_cycle>=0 && steps>shell_cycle+3000000)
                         rx_valid=1;
                     if (rx_valid) begin
-                        rx_data=sent==7 ? 8'h0d : BOOT_COMMAND[sent*8+:8];
+                        rx_data=sent==command_len ? 8'h0d :
+                                single_test ? BOOT_SINGLE[sent*8+:8] :
+                                boot_secondary ? BOOT_SECOND[sent*8+:8] : BOOT_COMMAND[sent*8+:8];
                         #1;
                         if (rx_accept) sent=sent+1;
                     end
@@ -576,9 +616,14 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (extended && mode==0) begin
                 if ($test$plusargs("frame")) frame($test$plusargs("menu"));
                 if (SERIAL_CONSOLE) $fclose(serial_file);
-                if (serial_test) begin
+                if (single_test) begin
+                    if (!single_done || !saw_block_zero || unsupported || sent!=10)
+                        $fatal(1,"hard disk boot PC=%h VA=%h sd0a=%b FFS=%b user=%b shell=%b",
+                               pc,va,saw_root,saw_ffs,saw_user,saw_shell);
+                    $display("PASS NetBSD/vax sd0a, FFS and single-user shell");
+                end else if (serial_test) begin
                     if (!serial_done || !saw_block_zero || disk_bytes<3800000 ||
-                        clock_vectors<500 || sent!=(installer_test ? 8 : 7) || unsupported)
+                        clock_vectors<500 || sent!=command_len+32'(installer_test) || unsupported)
                         $fatal(1,"serial boot PC=%h VA=%h DKA0 bytes=%0d",pc,va,disk_bytes);
                     if (installer_test) $display("PASS NetBSD/vax md0a, user mode and sysinst main menu after Enter");
                     $display("PASS NetBSD/vax INSTALL, KA420 and two SCSI buses on DZ line 3");

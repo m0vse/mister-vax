@@ -10,7 +10,8 @@ module ncr5380 (
     input wire busy, req,
     input wire [2:0] phase,
     input wire [7:0] target_data,
-    output wire selected, attention, ack, bus_reset,
+    output wire [1:0] selected,
+    output wire attention, ack, bus_reset,
     output wire [7:0] initiator_data,
     output wire dma_valid,
     output wire [16:0] dma_offset,
@@ -28,11 +29,11 @@ module ncr5380 (
     reg active, dma_end;
     assign dma_receive = direction;
     assign bus_reset = reset || icr[7];
-    // ID 0 responds to its own bit plus exactly one initiator bit.
-    // The firmware and the kernel may arbitrate with different IDs.
-    wire [6:0] initiator = data_out[7:1];
-    assign selected = icr[2] && icr[0] && data_out[0] && |initiator &&
-                      !(|(initiator & (initiator - 1'b1)));
+    // Select exactly one of IDs 0 and 1 plus one initiator ID.
+    wire [5:0] initiator = data_out[7:2];
+    wire selecting = icr[2] && icr[0] && ^data_out[1:0] && |initiator &&
+                     !(|(initiator & (initiator - 1'b1)));
+    assign selected = selecting ? data_out[1:0] : 2'b00;
     assign attention = icr[1];
     assign initiator_data = active && !direction ? dma_data : data_out;
     assign dma_valid = !(select && write) && active && mode[1] && req && phase[0]==direction && tcr[2:0]==phase;

@@ -1,4 +1,4 @@
-// Single-LUN read-only SCSI disk. The media port addresses 512-byte
+// Single-LUN SCSI disk. The media port addresses 512-byte
 // sectors. Hold data stable while REQ is asserted, until the initiator ACKs.
 module scsi_disk (
     input wire clk, reset, selected, attention, ack,
@@ -12,9 +12,11 @@ module scsi_disk (
     output wire [31:0] sector,
     output wire [8:0] byte_offset,
     input wire [7:0] media_data,
-    input wire media_ready
+    input wire media_ready, write_protect,
+    output wire write_request, write_strobe,
+    output wire [7:0] write_data
 );
-    localparam [2:0] DATA_IN=1, COMMAND=2, STATUS=3, MSG_OUT=6, MSG_IN=7;
+    localparam [2:0] DATA_OUT=0, DATA_IN=1, COMMAND=2, STATUS=3, MSG_OUT=6, MSG_IN=7;
     reg [7:0] cdb[0:8];
     reg [3:0] pos;
     reg [24:0] cursor, remaining;
@@ -22,15 +24,20 @@ module scsi_disk (
     reg [7:0] sense, asc;
     reg check_condition, streaming;
     wire [31:0] last_sector = sectors-1;
-    wire [31:0] start = cdb[0]==8'h08 ?
+    wire [31:0] start = cdb[0][7:5]==0 ?
         {11'b0,cdb[1][4:0],cdb[2],cdb[3]} : {cdb[2],cdb[3],cdb[4],cdb[5]};
-    wire [15:0] blocks = cdb[0]==8'h08 ?
+    wire [15:0] blocks = cdb[0][7:5]==0 ?
         (cdb[4]==0 ? 16'd256 : {8'b0,cdb[4]}) : {cdb[7],cdb[8]};
     wire [3:0] final_pos = cdb[0][7:5]==0 ? 5 : 9;
     assign sector = lba + {16'b0,cursor[24:9]};
     assign byte_offset = cursor[8:0];
     assign read_request = busy && phase==DATA_IN && streaming;
-    assign req = busy && !selected && (!read_request || media_ready);
+    // Request identifies the byte being offered. Only the REQ/ACK
+    // handshake commits it, including when the initiator stalls DMA.
+    assign write_request = busy && phase==DATA_OUT && streaming;
+    assign write_strobe = write_request && req && ack && !reset;
+    assign write_data = initiator_data;
+    assign req = busy && !selected && (!(read_request || write_request) || media_ready);
     localparam [223:0] IDENT = "MISTER  VIRTUAL DISK    0001";
     always @* begin
         data=0;
@@ -63,9 +70,9 @@ module scsi_disk (
                     6: data=2;
                     default: data=0;
                 endcase
-                8'h1a: case (cursor) // MODE SENSE(6), write protected
+                8'h1a: case (cursor) // MODE SENSE(6)
                     0: data=11;
-                    2: data=8'h80;
+                    2: data={write_protect,7'd0};
                     3: data=8;
                     5: data=sectors[23:16];
                     6: data=sectors[15:8];
@@ -127,28 +134,29 @@ module scsi_disk (
                         phase<=STATUS;
                         if (cdb[1][7:5]!=0 && cdb[0]!=8'h12 && cdb[0]!=8'h03) fail(5,8'h25);
                         else case (cdb[0])
-                            8'h00,8'h1b,8'h1e: phase<=STATUS;
+                            // The backend commits each sector before reporting success.
+                            8'h00,8'h1b,8'h1e,8'h35: phase<=STATUS;
                             8'h03: reply(18);
                             8'h12: reply(36);
                             8'h1a: reply(12);
                             8'h25: begin remaining<=8; phase<=DATA_IN; end
-                            8'h08,8'h28: begin
+                            8'h08,8'h28,8'h0a,8'h2a: begin
                                 if (blocks==0) phase<=STATUS;
+                                else if (cdb[0][1] && write_protect) fail(7,8'h27);
                                 else if (start>=sectors || {16'b0,blocks}>sectors-start)
                                     fail(5,8'h21);
                                 else begin
                                     streaming<=1;
                                     lba<=start;
                                     remaining<={blocks,9'b0};
-                                    phase<=DATA_IN;
+                                    phase<=cdb[0][1] ? DATA_OUT : DATA_IN;
                                 end
                             end
-                            8'h0a,8'h2a: fail(7,8'h27);
                             default: fail(5,8'h20);
                         endcase
                     end
                 end
-                DATA_IN: begin
+                DATA_OUT,DATA_IN: begin
                     cursor<=cursor+1'b1;
                     remaining<=remaining-1'b1;
                     if (remaining==1) phase<=STATUS;

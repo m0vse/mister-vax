@@ -16,11 +16,12 @@ module ka42_watch #(
     wire high_byte = address[1:0] == 1;
     assign ready = address[31:10] == 22'h802c0 &&
                    ((address[1:0] == 0 && size != 3) || (high_byte && size == 0));
-    reg [7:0] ram [14:255];
+    // Quartus MIF addresses start at zero. RTC registers shadow 0..13.
+    reg [7:0] ram [0:255];
     integer i;
     initial begin
-        for (i=14; i<256; i=i+1) ram[i] = 0;
-        if (IMAGE != "") $readmemh(IMAGE,ram);
+        for (i=0; i<256; i=i+1) ram[i] = 0;
+        if (IMAGE != "") $readmemh(IMAGE,ram,14,255);
     end
 
     reg [7:0] seconds, minutes, hours, weekday, day, month, year;

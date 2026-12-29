@@ -261,8 +261,9 @@ and expands netbsd.gz into a single 4 MiB disk, `build/ka42a/ka42.fs`.
 No guest code is patched. The disk and ROMs stay outside Git.
 
 The RTL models the RZ/RZ ROM in option slot zero, two NCR5380 register
-banks and a shared 128 KiB DMA buffer. Controller A has one read-only target
-at ID 0. The bench supplies sectors through the disk byte interface.
+banks and a shared 128 KiB DMA buffer. Controller A supports a [writable disk](ka42-disk.md) at ID 0
+and an optional read-only installer at ID 1. The default installer test
+uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
 The cache diagnostic windows hold data and tags. Normal CPU references
 bypass the cache. Firmware still reports diagnostic failures, including
 tests 7 and 6 with the option attached.
@@ -304,7 +305,7 @@ make ka42a-powerup CVAX_DISK=build/ka42a/generic.fs CVAX_STEPS=750000000 CVAX_KE
 ```
 
 CPU coverage is limited to the operand forms and operations exercised here.
-Full prefetch, translation, caches, general exception handling, CFPA, physical serial ports and live video output
+Full prefetch, translation, caches, general exception handling, CFPA and native workstation video output
 remain open. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.

@@ -1,0 +1,98 @@
+module emu(
+    `include "sys/emu_ports.vh"
+);
+    assign ADC_BUS='Z;
+    assign USER_OUT='1;
+    assign {UART_RTS,UART_DTR}=2'b11;
+    assign {SD_SCK,SD_MOSI,SD_CS}='Z;
+    assign {SDRAM_DQ,SDRAM_A,SDRAM_BA,SDRAM_CLK,SDRAM_CKE,SDRAM_DQML,
+        SDRAM_DQMH,SDRAM_nWE,SDRAM_nCAS,SDRAM_nRAS,SDRAM_nCS}='Z;
+    assign {VGA_SL,VGA_F1,VGA_SCALER,VGA_DISABLE,HDMI_FREEZE,HDMI_BLACKOUT,HDMI_BOB_DEINT}='0;
+    assign {AUDIO_S,AUDIO_L,AUDIO_R,AUDIO_MIX,BUTTONS,LED_POWER,LED_DISK}='0;
+    assign VIDEO_ARX=4;
+    assign VIDEO_ARY=3;
+    wire clk,locked,video;
+    pll pll(.refclk(CLK_50M),.rst(1'b0),.outclk_0(clk),.outclk_1(video),.locked(locked));
+    assign CLK_VIDEO=video;
+    assign CE_PIXEL=1;
+    assign DDRAM_CLK=clk;
+    assign DDRAM_BURSTCNT=1;
+    wire [127:0] status;
+    wire [10:0] ps2;
+    wire [1:0] buttons;
+    wire mount,readonly,buff_wr,rd,wr,ack;
+    wire [63:0] size;
+    wire [31:0] lba[1];
+    wire [5:0] count[1];
+    wire [7:0] din[1];
+    wire [7:0] dout,loader_data;
+    wire [13:0] addr;
+    wire download,loader_wr,loader_wait,loaded,fault;
+    wire [26:0] loader_addr;
+    wire [31:0] pc;
+    assign count[0]=0;
+    localparam CONF_STR={
+        "VAXstation;;",
+        "S0,IMGDSK,Mount DKA0;",
+        "F1,ROM,Load KA42-A firmware;",
+        "O[1],DKA0 writes,Disabled,Enabled;",
+        "R[0],Reset;"
+    };
+    hps_io #(.CONF_STR(CONF_STR),.VDNUM(1),.WIDE(0),.BLKSZ(2)) hps_io(
+        .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),
+        .ioctl_wait(download && loader_wait),.ioctl_download(download),.ioctl_wr(loader_wr),
+        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask(16'b0),
+        .img_mounted(mount),.img_size(size),.img_readonly(readonly),
+        .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
+        .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));
+    reg [3:0] startup=15;
+    always @(posedge clk or negedge locked)
+        if(!locked) startup<=15;
+        else startup<={startup[2:0],RESET || status[0] || buttons[1] || mount};
+    wire reset=|startup;
+    reg [31:0] sectors=0;
+    reg ro=1;
+    always @(posedge clk) if(mount) begin
+        sectors<=|size[63:41] || |size[8:0] ? 0 : size[40:9];
+        ro<=readonly;
+    end
+    wire rx_valid,key_valid,take,tx_valid;
+    wire [7:0] rx_data,key_data,tx_data;
+    keyboard keys(.clk(clk),.reset(reset),.osd(OSD_STATUS),.key(ps2),
+        .valid(key_valid),.data(key_data),.take(take && !rx_valid));
+    ka750_receiver #(.BIT_CLOCKS(87)) receiver(.clk(clk),.reset(reset),
+        .rx(UART_RXD),.valid(rx_valid),.data(rx_data),.take(take && rx_valid));
+    reg [9:0] shift;
+    reg [3:0] left;
+    reg [6:0] timer;
+    wire tx_busy=left!=0;
+    assign UART_TXD=tx_busy ? shift[0] : 1'b1;
+    always @(posedge clk) begin
+        if (reset) left<=0;
+        else if (tx_valid) begin
+            shift<={1'b1,tx_data,1'b0}; timer<=86; left<=10;
+        end else if (tx_busy) begin
+            if (timer==0) begin
+                shift<={1'b1,shift[9:1]}; timer<=86; left<=left-1'b1;
+            end else timer<=timer-1'b1;
+        end
+    end
+    assign LED_USER=fault || rd || wr;
+    ka42_machine machine(.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
+        .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
+        .sectors(sectors),.protected_disk(ro || !status[1]),
+        .lba(lba[0]),.rd(rd),.wr(wr),.ack(ack),.buff_wr(buff_wr),.addr(addr[8:0]),
+        .dout(dout),.din(din[0]),.rx_valid(rx_valid || key_valid),.rx_data(rx_valid ? rx_data : key_data),
+        .take(take),.tx_valid(tx_valid),.tx_data(tx_data),.tx_busy(tx_busy),.fault(fault),.pc(pc),
+        .busy(DDRAM_BUSY),.valid(DDRAM_DOUT_READY),.ddr_data(DDRAM_DOUT),.ddr_rd(DDRAM_RD),
+        .ddr_we(DDRAM_WE),.ddr_addr(DDRAM_ADDR),.ddr_out(DDRAM_DIN),.be(DDRAM_BE));
+    reg [2:0] vr;
+    reg [1:0] sync,state;
+    always @(posedge video) begin
+        vr<={vr[1:0],RESET || !locked};
+        sync<={loaded,fault};
+        state<=sync;
+    end
+    ka42_terminal terminal(.clk(video),.reset(|vr),.tx(UART_TXD),.loaded(state[1]),.fault(state[0]),
+        .rgb({VGA_R,VGA_G,VGA_B}),.hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE));
+endmodule

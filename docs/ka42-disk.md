@@ -1,0 +1,149 @@
+# VAXstation 3100 Model 30 hard disk
+
+Prepare the CVAX control store, KA42-A V1.3 console and RZ/RZ ROM as
+described in [the CVAX guide](cvax.md). Keep all ROMs, disk images and
+generated FPGA files in the ignored build directory.
+
+## Reproduce the NetBSD/vax 9.5 installation
+
+This installation used the shell on the [9.5 VAX ISO](https://cdn.netbsd.org/pub/NetBSD/NetBSD-9.5/iso/)
+under SIMH MicroVAX 3900. The KA42-A RTL boots the resulting disk directly.
+The earlier 4 MiB installer disk contains no distribution sets.
+Check the ISO against the release SHA512 file. The image used here had this digest.
+
+```text
+1d6927519f1d890e736e24dedda06f4d063b5f364f55c3092cf0873acd1fe9005df0b64820e04f6984e3b38e43336b1779949791d14ee4378d926d9f70c17604
+```
+
+Use an empty directory containing only NetBSD-9.5-vax.iso. The following
+SIMH commands create a new RA82. At the firmware prompt enter `B DUA1`.
+
+```text
+set cpu 64m
+set rq0 ra82
+attach rq0 ra.dsk
+set rq1 cdrom
+attach -r rq1 NetBSD-9.5-vax.iso
+set rq2 disable
+set rq3 disable
+boot cpu
+```
+
+Select English and run /bin/sh from the utility menu. These commands
+**erase ra0**. First confirm that ra0 is the new 1,216,665-sector disk
+and the ISO is ra1. Stop if any command fails. Keep the VAX whole-disk
+partition c and install the sdboot bootstrap for the final SCSI device.
+
+```sh
+disklabel ra0
+disklabel ra0 | sed '/^ a:/d' >/tmp/label
+echo ' a: 1085440 0 4.2BSD 1024 8192 16' >>/tmp/label
+echo ' b: 131072 1085440 swap' >>/tmp/label
+disklabel -R -r ra0 /tmp/label
+newfs -O 1 -b 8192 -f 1024 -m 2 /dev/rra0a
+mount /dev/ra0a /mnt
+cd /mnt
+for s in kern-GENERIC base etc modules rescue
+do
+    tar xzpf /vax/binary/sets/$s.tgz || exit 1
+done
+cp usr/mdec/boot ./boot
+installboot -v /dev/rra0c usr/mdec/sdboot
+echo '/dev/sd0a / ffs rw 1 1' >etc/fstab
+echo '/dev/sd0b none swap sw 0 0' >>etc/fstab
+echo rc_configured=YES >>etc/rc.conf
+echo hostname=ka42a >>etc/rc.conf
+echo sshd=NO >>etc/rc.conf
+echo postfix=NO >>etc/rc.conf
+cd dev
+sh MAKEDEV all
+cd /
+sync
+umount /mnt
+```
+
+Stop SIMH with Ctrl-E, detach rq0 and exit. Copy exactly the RA82 payload
+to a new file, leaving any SIMH footer behind. This disposable console
+installation has no root password. Keep it isolated and keep a clean copy.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+n = 1216665 * 512
+src = Path('ra.dsk')
+assert src.stat().st_size in (n, n + 512)
+with src.open('rb') as disk, open('NetBSD.img', 'xb') as output:
+    for offset in range(0, n, 1048576):
+        output.write(disk.read(min(n - offset, 1048576)))
+PY
+```
+
+## Simulate a cold boot
+
+Copy NetBSD.img to build/ka42a/run.img at the repository root. This
+command allows guest writes to the copy. A step limit can interrupt a
+filesystem update. Discard the copy after a forced stop.
+
+```sh
+make ka42a-powerup CVAX_SERIAL=1 CVAX_HDD=build/ka42a/run.img \
+    CVAX_SERIAL_PATH=build/cvax/hard-disk.txt CVAX_LOG=build/cvax/hard-disk.log \
+    CVAX_STEPS=2000000000
+```
+
+To check single-user startup from reset, use a separate copy of the
+image. This test sends `B/2 DKA0`, accepts the default shell and checks
+for the shell prompt. It saves the transcript to build/cvax/single.txt.
+
+```sh
+make vaxstation-3100-m30-single-test CVAX_HDD=build/ka42a/run.img
+```
+
+The cold RTL test reached the root shell after 871,363,196 steps and
+152,363,619 VAX instructions with the installer detached. The default
+watch time caused a clock warning. The normal multi-user startup path
+also runs /etc/rc, where a ps command reported an illegal instruction.
+
+With CVAX_HDD alone on the exploratory target, the bench sends `B DKA0`. Adding
+`CVAX_DISK=build/ka42a/ka42.fs` mounts the read-only installer as DKA100
+and boots it instead. With CVAX_DISK alone it remains DKA0. The writable
+backend takes an exclusive advisory lock on a regular file and syncs each
+complete sector. The RTL supports WRITE(6), WRITE(10), write protection
+and SYNCHRONIZE CACHE. The MiSTer bridge waits for host acknowledgement
+of each sector. Host acknowledgement does not guarantee physical media flush.
+
+## Build and try the MiSTer core
+
+Use a clone of [MiSTer Template](https://github.com/MiSTer-devel/Template_MiSTer)
+containing the revision pinned by the preparation script. From the repository
+root with the control store and ROMs already prepared, run
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer
+stage=$(sh mister/ka42/prepare.sh /path/to/Template_MiSTer)
+(cd "$stage" && quartus_sh --flow compile VAXstation)
+```
+
+The wrapper test streams the firmware through the loader, stalls DDR and
+checks for the serial banner. To run the slower disk test with simulated
+host sector transfers, also pass CVAX_HDD=build/ka42a/run.img to the
+wrapper test. Use a fresh copy for each test. Quartus uses the staged project. The separate
+384 KiB build/ka42a/VAXstation.rom contains the console followed by RZ/RZ.
+
+1. Copy output_files/VAXstation.rbf from the stage to the MiSTer computer
+   cores directory. Put VAXstation.rom and a working copy of NetBSD.img in
+   games/VAXstation.
+2. Start the core. Mount the disk with **Mount DKA0**. Set **DKA0 writes**
+   to **Enabled** before booting. The default protects the disk.
+3. Select **Load KA42-A firmware** and choose VAXstation.rom. The display
+   border turns green when loaded. Red indicates a CPU or bus stop.
+4. Wait for the console tests, then type `B/2 DKA0` at `>>>`.
+   Press Return when NetBSD asks for a shell. Use `B DKA0` to try
+   multi-user startup instead. The core uses
+   DZ line 3 with a keyboard and a simple text monitor. For escape sequences
+   use an external serial terminal at 115200 8N1. This build has no graphical
+   workstation display. Wait for an orderly guest shutdown before changing
+   disks, resetting or powering off.
+
+The machine uses 16 MiB of DDR-backed RAM. The CPU pauses during DDR
+access and sector transfers, so guest time can run slower than wall time.
+The firmware still reports diagnostic errors during startup.

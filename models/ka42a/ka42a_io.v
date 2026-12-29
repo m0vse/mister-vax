@@ -40,7 +40,11 @@ module ka42a_io #(
     output wire [8:0] byte_offset,
     input wire [7:0] media_data,
     input wire media_ready,
-    output wire clock_tick
+    output wire clock_tick,
+    input wire write_protect,
+    input wire [31:0] secondary_sectors,
+    output wire secondary, write_request, write_strobe,
+    output wire [7:0] write_data
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -63,14 +67,35 @@ module ka42a_io #(
         else if (valid && write && timer_sel) timer <= timer_hi ? wdata[15:0] : wdata[31:16];
         else if (tick_us) timer <= timer + 1'b1;
     end
-    wire selected, attention, ack, bus_reset, busy, req, disk_valid, disk_ready;
+    wire [1:0] selected;
+    wire attention, ack, bus_reset, busy, req, disk_valid, disk_ready;
     wire [16:0] disk_offset;
     wire disk_receive;
     wire [7:0] disk_out;
     wire [2:0] phase;
     wire [7:0] initiator_data, target_data;
-    scsi_disk dka0(clk,bus_reset,selected,attention,ack,initiator_data,busy,req,phase,
-                   target_data,sectors,read_request,sector,byte_offset,media_data,media_ready);
+    // Targets have independent sense state. DKA100 is removable
+    // installation media and always write protected.
+    wire busy0, req0, req1, read0, read1;
+    wire [2:0] phase0, phase1;
+    wire [7:0] data0, data1;
+    wire [31:0] sector0, sector1;
+    wire [8:0] offset0, offset1;
+    assign busy = busy0 || secondary;
+    assign req = req0 || req1;
+    assign phase = secondary ? phase1 : phase0;
+    assign target_data = secondary ? data1 : data0;
+    assign read_request = read0 || read1;
+    assign sector = secondary ? sector1 : sector0;
+    assign byte_offset = secondary ? offset1 : offset0;
+    scsi_disk dka0(clk,bus_reset,selected[0] && !secondary,attention,ack,initiator_data,
+                   busy0,req0,phase0,data0,sectors,read0,sector0,offset0,media_data,
+                   media_ready,write_protect,write_request,write_strobe,write_data);
+    /* verilator lint_off PINNOCONNECT */
+    scsi_disk dka100(clk,bus_reset,selected[1] && !busy0,attention,ack,initiator_data,
+                     secondary,req1,phase1,data1,secondary_sectors,read1,sector1,offset1,
+                     media_data,media_ready,1'b1,,,);
+    /* verilator lint_on PINNOCONNECT */
     wire buffer_ready, disk_wait, cache_wait, cache_ready;
     wire [31:0] cache_data;
     assign buffer_wait = disk_wait || cache_wait;
