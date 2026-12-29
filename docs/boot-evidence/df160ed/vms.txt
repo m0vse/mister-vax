@@ -1,0 +1,101 @@
+\xff
+%%
+
+%%
+@?
+%%
+
+%%
+@@
+Patch Control Store is Present
+
+Done loading Patch bits and PCS
+
+\x00\x00
+   VAX/VMS Version V5.5-2   Major version id = 1 Minor version id = 0
+\x00\x00
+
+$!  Copyright (c) 1992 Digital Equipment Corporation.  All rights reserved.
+
+%STDRV-I-STARTUP, VMS startup begun at 29-DEC-2026 00:07:15.66
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:07:40.16  %%%%%%%%%%%
+Operator _OPA0: has been enabled, username SYSTEM
+
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:07:40.19  %%%%%%%%%%%
+Operator status for operator _OPA0:
+CENTRAL, PRINTER, TAPES, DISKS, DEVICES, CARDS, NETWORK, CLUSTER, SECURITY,
+LICENSE, OPER1, OPER2, OPER3, OPER4, OPER5, OPER6, OPER7, OPER8, OPER9, OPER10,
+OPER11, OPER12
+
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:07:40.45  %%%%%%%%%%%
+Logfile has been initialized by operator _OPA0:
+Logfile is SYS$SYSROOT:[SYSMGR]OPERATOR.LOG;36
+
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:07:40.46  %%%%%%%%%%%
+Operator status for operator SYS$SYSROOT:[SYSMGR]OPERATOR.LOG;36
+CENTRAL, PRINTER, TAPES, DISKS, DEVICES, CARDS, NETWORK, CLUSTER, SECURITY,
+LICENSE, OPER1, OPER2, OPER3, OPER4, OPER5, OPER6, OPER7, OPER8, OPER9, OPER10,
+OPER11, OPER12
+
+%SET-I-NEWAUDSRV, identification of new audit server process is 0000008A
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:07:43.82  %%%%%%%%%%%
+Message from user AUDIT$SERVER
+Security alarm (SECURITY) and security audit (SECURITY), system id: 65534
+Auditable event:        Audit server starting up
+Event time:             29-DEC-2026 00:07:43.39
+
+%RUN-S-PROC_ID, identification of created process is 0000008E
+The Internet driver and ACP were successfully loaded.
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:08:22.86  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet Loaded
+
+%UCX-I-SETLOCAL, Setting domain and/or local host
+%UCX-I-STARTCOMM, Starting communication
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:08:26.17  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet Started
+
+%UCX-I-DEFINTE, Defining interfaces
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:08:29.78  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Created INTERnet interface: DE0
+
+%UCX-I-SETPROTP, Setting protocol parameters
+%UCX-I-ENABSERV, Enabling services
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:08:30.52  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Activate FTP Server
+
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:08:30.61  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Remote Terminal Services START - TELNET
+
+\x07%%%%%%%%%%%  OPCOM  29-DEC-2026 00:08:30.62  %%%%%%%%%%%
+Message from user INTERnet
+INTERnet ACP Activate TELNET Server
+
+%UCX-I-STARTNAME, Starting name_service
+%UCX-I-LOADSERV, Loading UCX Server proxy information
+%UCX-I-SERVLOADED, UCX Aux. Server loaded with 0 proxy records
+-UCX-I-SERVSKIP,  Skipped 0 communication proxy records
+-UCX-I-SERVTOTAL,  Total of 0 proxy records read
+%WPC050-S-LOGICALSINS, logicals defined for WordPerfect 5.0
+%WPC050-S-IMAGESINS, images installed for WordPerfect 5.0
+%ENV000-S-LOGICALSINS, logicals defined for Environment
+%ENV000-S-IMAGESINS, images installed for Environment
+%SET-I-INTSET, login interactive limit = 64, current interactive value = 0
+  29-DEC-2026 00:09:01
+  SYSTEM       job terminated at 29-DEC-2026 00:09:06.22
+
+  Accounting information:
+  Buffered I/O count:            2592         Peak working set size:     774
+  Direct I/O count:               994         Peak page file size:      4776
+  Page faults:                  12724         Mounted volumes:             0
+  Charged CPU time:           0 00:01:18.19   Elapsed time:     0 00:01:51.50
+\x07
+
+        Welcome to VAX/VMS V5.5-2
+
+
+Username:

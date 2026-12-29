@@ -6,6 +6,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## 29 December 2026
 
+- **[VAX-11/750 v0.1.0](https://github.com/m0vse/mister-vax/releases/tag/v0.1.0)** is the first MiSTer core release. The [Downloader feed](release/) installs the tested RBF and Linux helpers. Users supply their own cartridges and disks.
+- [VAX/VMS 5.5-2](docs/boot-evidence/df160ed/vms.txt) reached the login prompt on the same RBF at Max with 8 MiB and FP750 enabled. The clock supplied the date automatically. UCX activated FTP and TELNET.
+- ULTRIX 4.5 reached the installer and ran on the KA750 in earlier testing. Sustained FTP transfers still need investigation on both operating systems.
+
+
 - [MiSTer tapes 7 and 8](docs/boot-evidence/df160ed/) on KA750 df160ed recorded EVKAA pass messages 1 and 19. EVKAB, EVKAC, EVKAD and EVKAE all completed with zero errors. This clears the previous 49 EVKAC overflow trap errors on hardware.
 
 ## 28 December 2026
