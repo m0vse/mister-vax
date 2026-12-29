@@ -75,6 +75,16 @@ module ka42_machine(
     wire cpu_access=mem_valid && (external || option_rom);
     wire dma_ready=!mem_lock && !cpu_access;
     wire dma=dma_valid && dma_ready;
+    // Allow a DMA burst to retain the bus after the first three accepted
+    // words. Idle descriptor polls end after two words and never hold
+    // the CPU. The counter wraps to give the CPU a turn on long packets.
+    // Only an unlocked grant can start a burst. Keep device time running.
+    reg [5:0] dma_words;
+    always @(posedge machine_clk) begin
+        if (machine_reset || !dma_valid) dma_words<=0;
+        else if (dma) dma_words<=dma_words+1'b1;
+    end
+    wire dma_hold=dma_words>=6'd3;
     wire [24:0] location=dma ? {1'b0,dma_addr} :
         option_rom ? {8'h8a,option_word,1'b0} :
         rom ? {7'h44,va[17:0]} : {video,va[23:0]};
@@ -138,7 +148,7 @@ module ka42_machine(
         .rdata(result),.ram_line(ram_line),.complete(complete),.advance(advance),.busy(cpu_busy),.valid(cpu_valid),
         .dout(ddr_data),.rd(cpu_rd),.we(cpu_wr),.addr(cpu_addr),.din(cpu_data),.be(cpu_be));
     cvax_powerup #(.IMAGE("cvax2.hex")) cpu(.clk(machine_clk),.reset(machine_reset),
-        .hold(1'b0),.instruction(instruction),.ready(1'b1),.mem_ready(mem_ready),.mem_parity(mem_parity),
+        .hold(dma_hold),.instruction(instruction),.ready(1'b1),.mem_ready(mem_ready),.mem_parity(mem_parity),
         .clock_tick(clock_tick),.irq_level(level),.irq_vector(vectors[src]),.irq_ack(irq_ack),
         .mem_rdata(external && !io_ready ? result : io_data),.mem_valid(mem_valid),.mem_write(mem_write),
         .mem_lock(mem_lock),.va(va),.fetch_address(fetch),.mem_wdata(wdata),.mem_size(size),

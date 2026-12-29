@@ -265,7 +265,16 @@ The LAN test stops before the INIT command at 20044E35, LED 6E. It checks
 that the firmware read the ROM and programmed the LANCE initialization
 block address 010200. The LANCE fetches the initialization block and descriptor rings through
 a separate DMA port. The testbench gives the CPU priority on data accesses
-and blocks DMA while the CPU holds a queue interlock. Both internal and transceiver loopback return
+and blocks DMA while the CPU holds a queue interlock.
+
+On MiSTer the LANCE retains the bus after three accepted DMA words.
+Two-word polls of unowned descriptors leave the CPU running. Long
+bursts yield at the 64-word counter wrap. The watch and interval timer
+continue advancing during a CPU hold. The board regression adds six
+cycles to DDR reads during TEST 1. Without burst arbitration this
+reproduced the physical board's `0D00.2004` transmit timeout.
+
+Both internal and transceiver loopback return
 single-buffer frames locally. They use the station, broadcast, multicast
 and promiscuous filters before taking a receive descriptor. In loopback
 with DTCR set, the sender supplies the FCS. A bad CRC sets ERR, FRAM

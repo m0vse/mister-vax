@@ -55,6 +55,11 @@ module ka42_machine_tb;
         $write("%c",dut.tx_data); $fflush();
         banner<={banner[87:0],dut.tx_data};
     end
+    // Model longer DDR responses during the firmware's Ethernet test.
+    // One-cycle reads hide a descriptor polling timeout seen on MiSTer.
+    bit [2:0] read_delay;
+    wire delay_read = dut.board.regs.led[7:0]==8'h6e;
+    bit saw_burst;
     wire busy=cycles[3:0]==4'h7;
     bit [64:0] rtc;
     bit nv_mount,nv_ack,nv_writing;
@@ -110,7 +115,18 @@ module ka42_machine_tb;
             else data_wait<=data_wait+1;
         end
         if (fault) $fatal(1,"board PC %h uPC %h VA %h step %d",pc,dut.cpu.upc,dut.va,steps);
-        valid<=ddr_rd && !busy;
+        if (dut.dma_hold) begin
+            if (dut.mem_lock || dut.mem_valid || dut.cpu.retired)
+                $fatal(1,"CPU active during LANCE bus grant");
+            if (dut.dma && dut.advance) saw_burst<=1;
+        end
+        valid<=read_delay==1;
+        if (read_delay!=0) read_delay<=read_delay-1'b1;
+        if (ddr_rd && !busy) begin
+            if (read_delay!=0) $fatal(1,"overlapping DDR reads");
+            if (delay_read) read_delay<=6;
+            else valid<=1;
+        end
         if (ddr_rd || ddr_we) begin
             if ({ddr_addr,3'b0} < 32'h30000000 || {ddr_addr,3'b0} >= 32'h31200000 || (ddr_addr[21:0]>=2277376 && ddr_addr[28:10]!=19'h188ff))
                 $fatal(1,"DDR range %h",ddr_addr);
@@ -166,7 +182,8 @@ module ka42_machine_tb;
         if (auto_test) begin
             while (banner!="em type: ffs" && steps<1100000000) tick();
             if (!saw_selftests) $fatal(1,"KA42 memory, MMU or floating point self-test failed");
-            if (!saw_scsi || !saw_lan) $fatal(1,"KA42 SCSI %b Ethernet %b",saw_scsi,saw_lan);
+            if (!saw_scsi || !saw_lan || !saw_burst)
+                $fatal(1,"KA42 SCSI %b Ethernet %b burst %b",saw_scsi,saw_lan,saw_burst);
             if (!saw_root || sent!=0 || banner!="em type: ffs") $fatal(1,"automatic boot");
             repeat (9000000) tick();
             if (!saved || !read_year || clock_warning) $fatal(1,"save %b year %b fallback %b",saved,read_year,clock_warning);
