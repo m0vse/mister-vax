@@ -890,6 +890,15 @@ payload, then waits for the consumer to clear the length. Slots 2, 3
 and 4 hold the Linux heartbeat, FPGA signature and FPGA activity count.
 Linux supplies and checks the FCS because TAP packets omit it.
 
+On the LAN path, Linux generic receive offload (GRO) can combine multiple
+TCP segments before the macvlan packet socket sees them. The helper requests
+`PACKET_VNET_HDR` metadata, splits TCP/IPv4 aggregates at the reported MSS
+and rebuilds the IP and TCP checksums before adding each Ethernet FCS.
+It requests a 1 MiB socket receive buffer for bursts while the single
+mailbox slot is occupied. Linux may cap or double this request. The parent
+NIC settings and the guest MTU stay unchanged. The isolated TAP uses
+ordinary Ethernet frames. See [receive tests](../docs/deuna-receive.md).
+
 Build the Linux helper from the project root with an ARM hard-float
 cross compiler. The self-test runs without access to the board.
 

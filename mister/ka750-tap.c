@@ -8,6 +8,8 @@
 #include <linux/if_ether.h>
 #include <linux/if.h>
 #include <linux/if_tun.h>
+#include <linux/virtio_net.h>
+#include <sys/uio.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
@@ -62,6 +64,78 @@ static int consume(volatile uint32_t *m, uint8_t *buf) {
     }
     return crc32(buf,n)==0x2144df1c ? (int)n-4 : -1;
 }
+// AF_PACKET sees Linux GRO aggregates on macvlan. PACKET_VNET_HDR
+// supplies the actual MSS even when two small segments fit in one MTU.
+// Keep one aggregate until all of its frames have crossed the mailbox.
+struct ingress {
+    struct virtio_net_hdr hdr;
+    uint8_t packet[14+65535];
+    size_t size, offset;
+};
+static uint16_t be16(const uint8_t *p) { return (p[0]<<8)|p[1]; }
+static void put16(uint8_t *p, uint16_t x) { p[0]=x>>8; p[1]=x; }
+static uint16_t checksum(const uint8_t *p,size_t n,uint32_t sum) {
+    while(n>=2) { sum+=be16(p); p+=2; n-=2; }
+    if(n) sum+=*p<<8;
+    while(sum>>16) sum=(sum&65535)+(sum>>16);
+    return (uint16_t)~sum;
+}
+// Return one wire frame without FCS. Reject unsupported offloads rather
+// than forwarding truncated data or treating ordinary bad checksums as good.
+static size_t next_frame(struct ingress *r,uint8_t *out) {
+    size_t n=r->size;
+    r->size=0;
+    if(n<14 || n>sizeof r->packet) return 0;
+    if(r->hdr.gso_type==VIRTIO_NET_HDR_GSO_NONE) {
+        if(n>1514) return 0;
+        memcpy(out,r->packet,n);
+        if(r->hdr.flags & VIRTIO_NET_HDR_F_NEEDS_CSUM) {
+            size_t start=r->hdr.csum_start, field=start+r->hdr.csum_offset;
+            if(start<14 || field+2>n) return 0;
+            put16(out+field,checksum(out+start,n-start,0));
+        }
+        return n;
+    }
+    size_t mss=r->hdr.gso_size, off=r->offset;
+    const uint8_t *ip=r->packet+14;
+    if((r->hdr.gso_type & ~VIRTIO_NET_HDR_GSO_ECN)!=VIRTIO_NET_HDR_GSO_TCPV4 ||
+       !mss || n<54 || be16(r->packet+12)!=ETH_P_IP || ip[0]>>4!=4 ||
+       ip[9]!=6 || (be16(ip+6)&0x3fff) || be16(ip+2)!=n-14) return 0;
+    size_t ihl=(ip[0]&15)*4;
+    if(ihl<20 || 14+ihl+20>n) return 0;
+    const uint8_t *tcp=ip+ihl;
+    size_t thl=(tcp[12]>>4)*4, head=14+ihl+thl;
+    if(thl<20 || head+off>=n || head+mss>1514 || (tcp[13]&0x26)) return 0;
+    size_t len=n-head-off;
+    if(len>mss) len=mss;
+    memcpy(out,r->packet,head);
+    memcpy(out+head,r->packet+head+off,len);
+    uint8_t *v4=out+14,*t=v4+ihl;
+    put16(v4+2,ihl+thl+len);
+    put16(v4+4,be16(ip+4)+off/mss);
+    put16(v4+10,0);
+    put16(v4+10,checksum(v4,ihl,0));
+    uint32_t seq=((uint32_t)be16(tcp+4)<<16)|be16(tcp+6);
+    seq+=off;
+    put16(t+4,seq>>16); put16(t+6,seq);
+    if(off) t[13]&=~0x80; // CWR on the first segment only
+    if(head+off+len<n) {
+        t[13]&=~0x09; // PSH and FIN on the last segment only
+        r->offset+=len;
+        r->size=n;
+    }
+    uint32_t pseudo=6+thl+len;
+    for(int i=12;i<20;i+=2) pseudo+=be16(v4+i);
+    put16(t+16,0);
+    put16(t+16,checksum(t,thl+len,pseudo));
+    return head+len;
+}
+static ssize_t send_frame(int fd,int lan,uint8_t *data,size_t n) {
+    if(!lan) return write(fd,data,n);
+    struct virtio_net_hdr hdr={0};
+    struct iovec parts[]={{&hdr,sizeof hdr},{data,n}};
+    return writev(fd,parts,2);
+}
 static int selftest(void) {
     uint32_t mock[2048]={0};
     uint8_t a[1520]={0},b[1520];
@@ -83,6 +157,12 @@ static int selftest(void) {
 static int guest_socket(void) {
     int fd=socket(AF_PACKET,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
     if(fd<0) return -1;
+    // A GRO skb can retain several pages per original segment. Leave
+    // room for a full TCP window while the FPGA drains one frame at a time.
+    int rcvbuf=1024*1024;
+    if(setsockopt(fd,SOL_SOCKET,SO_RCVBUF,&rcvbuf,sizeof rcvbuf)<0) goto fail;
+    int vnet=1;
+    if(setsockopt(fd,SOL_PACKET,PACKET_VNET_HDR,&vnet,sizeof vnet)<0) goto fail;
     struct ifreq ifr={.ifr_name="vaxlan0"};
     if(ioctl(fd,SIOCGIFINDEX,&ifr)<0) goto fail;
     struct sockaddr_ll addr={.sll_family=AF_PACKET,.sll_protocol=htons(ETH_P_ALL),
@@ -154,6 +234,7 @@ int main(int argc,char **argv) {
     signal(SIGTERM,stop); signal(SIGINT,stop); signal(SIGHUP,stop);
     fprintf(stderr,"%s\n",lan ? "DEUNA attached to vaxlan0" :
             "TAP vax750 created, waiting for link configuration");
+    static struct ingress rx;
     uint8_t buf[2048];
     uint64_t last=now_ms(),beat=0;
     int rc=0;
@@ -165,10 +246,15 @@ int main(int argc,char **argv) {
         if(now-beat>=100) { m[HEART]=(uint32_t)now|1; beat=now; }
         int n=consume(m,buf);
         if(n) {
-            int sent=n<0 ? 0 : (int)write(fd,buf,n);
+            int sent=n<0 ? 0 : (int)send_frame(fd,lan,buf,n);
             if(sent>=0 || errno==EIO || errno==ENETDOWN) {
                 __sync_synchronize(); m[TX]=0;
             } else if(errno!=EAGAIN && errno!=EINTR) { perror("Ethernet write"); rc=1; break; }
+        }
+        if(rx.size && !m[RX]) {
+            size_t len=next_frame(&rx,buf);
+            if(len) publish(m,buf,len);
+            continue;
         }
         struct pollfd p={.fd=fd,.events=m[RX]?0:POLLIN};
         if(poll(&p,1,1)<0) {
@@ -177,9 +263,14 @@ int main(int argc,char **argv) {
         }
         if(p.revents&(POLLERR|POLLHUP|POLLNVAL)) { rc=1; break; }
         if(p.revents&POLLIN) {
-            ssize_t got=read(fd,buf,sizeof buf);
-            if(got>=14 && got<=1514) publish(m,buf,(size_t)got);
-            else if(got<0 && errno!=EAGAIN && errno!=EINTR) { perror("Ethernet read"); rc=1; break; }
+            struct iovec parts[]={{&rx.hdr,sizeof rx.hdr},{rx.packet,sizeof rx.packet}};
+            ssize_t got=lan ? readv(fd,parts,2) : read(fd,rx.packet,sizeof rx.packet);
+            if(got<0) {
+                if(errno==EAGAIN || errno==EINTR) continue;
+                perror("Ethernet read"); rc=1; break;
+            }
+            size_t prefix=lan ? sizeof rx.hdr : 0;
+            if((size_t)got>prefix) { rx.size=(size_t)got-prefix; rx.offset=0; }
         }
     }
     if(signature(m)) m[HEART]=0;

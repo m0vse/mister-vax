@@ -167,6 +167,8 @@ test: control_banks init transport fp-test
 ifeq ($(shell uname -s),Linux)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror mister/ka750-tap.c -o build/ka750-tap-test
 	build/ka750-tap-test --selftest
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/deuna_gro.c -o build/deuna-gro
+	build/deuna-gro
 endif
 	iverilog -g2012 -s deuna_system_tb -o build/deuna_system $(KA750_RTL) tests/deuna_system_tb.sv
 	vvp build/deuna_system
