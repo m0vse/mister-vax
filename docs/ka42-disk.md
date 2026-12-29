@@ -1,362 +1,184 @@
-# CVAX and the VAXstation 3100
+# VAXstation 3100 Model 30 hard disk
 
-Start with the VAXstation 3100 Model 30 (KA42-A) and its built-in 1024 × 864 monochrome display. The first hardware milestones are the ROM banner, power-up tests and the T 60 circle and crosshatch pattern. DECwindows additionally needs a working OS, storage, input devices and display driver.
+Prepare the CVAX control store, KA42-A V1.3 console and RZ/RZ ROM as
+described in [the CVAX guide](cvax.md). Keep all ROMs, disk images and
+generated FPGA files in the ignored build directory.
 
-## CPU and microcode
+## Reproduce the NetBSD/vax 9.5 installation
 
-[Bob Supnik's archive](https://simh.trailing-edge.com/dsarchive.html) has the [chip specification](https://simh.trailing-edge.com/semi/docs/cvaxspec.txt), [design specification](https://simh.trailing-edge.com/semi/docs/cvaxdesign.txt), [microcode documentation](https://simh.trailing-edge.com/semi/docs/cvaxudoc.txt), [sources](https://simh.trailing-edge.com/semi/cvax_ucode.html) and [tools](https://simh.trailing-edge.com/semi/ucode_tools.html). The design specification describes a 1,600 × 41-bit control store (8,200 bytes packed). The 45-bit assembly width in defin.mic is intermediate.
+This installation used the shell on the [9.5 VAX ISO](https://cdn.netbsd.org/pub/NetBSD/NetBSD-9.5/iso/)
+under SIMH MicroVAX 3900. The KA42-A RTL boots the resulting disk directly.
+The earlier 4 MiB installer disk contains no distribution sets.
+Check the ISO against the release SHA512 file. The image used here had this digest.
 
-DEC MICRO2 1Q(01) assembled the 18 modules named in [b.com](https://simh.trailing-edge.com/semi/ucode/cvax/b.com), including [fpoint.mic](https://simh.trailing-edge.com/semi/ucode/cvax/fpoint.mic), omitted from the HTML index. The source defines CVAX.UREV = 6. Both passes completed with zero errors and warnings. All 1,590 logical words at 000–635 hex match between the listing and load file. The ULD body and all 571 listing lines containing `;=` placement annotations reproduced across fresh guest runs. Both are checked independently so a damaged placement directive fails verification even if the word values still agree.
-
-## Reproduce the assembly
-
-Use Python 3, Expect, a SIMH VAX-11/750 executable with TU and RQ support, and an installed VAX/VMS 4.7 RD54 development disk. The guest runs on a temporary copy of the supplied image, with a dedicated [CVAX] directory and no network or external disk writes. Use a clean image without prior CVAX2 outputs. A VMS installation kit alone is insufficient.
-
-```sh
-export CVAX_SIMH=/path/to/vax750
-export CVAX_VMS_DISK=/path/to/development.dsk
-python3 -B tools/microcode.py --model vaxstation-3100-m30 --fetch
-make ka42a-verify
+```text
+1d6927519f1d890e736e24dedda06f4d063b5f364f55c3092cf0873acd1fe9005df0b64820e04f6984e3b38e43336b1779949791d14ee4378d926d9f70c17604
 ```
 
-After the first fetch, `make ka42a` runs offline. With no environment variables, it reads `build/cvax/host/vax750` and `build/cvax/host/system.dsk`. The executable and all source inputs are checked against [inputs.tsv](../cpus/cvax/inputs.tsv). Keep DEC media, tools, sources and generated listings in the ignored local directories. The normal CI tests use synthetic inputs only.
+Use an empty directory containing only NetBSD-9.5-vax.iso. The following
+SIMH commands create a new RA82. At the firmware prompt enter `B DUA1`.
 
-The host concatenates the original source modules in DEC command order, pads 19,196 records to 128 bytes and supplies them and the assembler as separate read-only SIMH tapes. The guest assembles the combined input in VMS. The host reads ODS-2 variable records from the scratch disk, verifies both outputs, and writes these under `build/cvax/`.
-
-| File | Purpose |
-| --- | --- |
-| `cvax2.uld` | Logical address and word records, followed by field definitions |
-| `cvax2.mcr` | Assembly listing with source, allocation constraints and pass summaries |
-| `assembly.json` | Module order and SHA-256 of the ULD after excluding the dated first line |
-| `micro2.log` | Guest transcript including the MICRO2 completion message |
-| `cvax2.u41` | DECSIM-style physical address and 41-bit word for each instruction in assembly order |
-| `cvax2.map` | Logical to physical address translation and source labels |
-| `cvax2.hex` | 1,600 dense 41-bit words for Verilog `$readmemh` |
-| `cvax2.rows` | 200 word lines in ascending order, each with bit lines 0–327 from left to right |
-| `allocation.json` | Branch counts, spare locations and artifact hashes |
-
-## Physical control store
-
-`make ka42a` runs MICRO2 and then the [local allocator](../cpus/cvax/calloc.py).
-`make ka42a-allocate` rebuilds the physical outputs from an existing verified ULD and MCR without VMS.
-`make ka42a-verify` recomputes and compares those outputs without changing them.
-`make ka42a-test` also runs the [Icarus testbench](../tests/cvax_store_tb.v) against the real image.
-CI uses generated test data.
-
-`make ka42a-synth` checks Cyclone V memory mapping up to the LUT mapping stage.
-Yosys 0.72 mapped this image to nine M10K blocks. Quartus fitting and timing remain unverified.
-
-This implementation follows the [DEC allocation pipeline](https://simh.trailing-edge.com/semi/ucode/cvax/alloc.com)
-for CVAX2 revision 6. It implements the directives used by that listing in Python.
-The original PL/I and Pascal programs were consulted as source. No DEC-built U41 or mask dump was available for comparison.
-The local first-fit algorithm can give different addresses to routines whose positions are flexible.
-The ROM hash in the allocator checks reproducibility of this layout. It cannot establish a match to production silicon.
-
-1. CALLOC1 rules recover 314 ALIGNLISTs, absolute positions and label relationships. Blank list entries leave slots available. Dispatch positions count only in the pattern's zero bits.
-2. Fixed groups are reserved first. The allocator places related sets in 128-word pages, largest groups first among those with equal page choice. CALL must be followed by its return instruction on the same page because the hardware increments only seven bits (design spec §7.2.3).
-3. Preserve all 12 hex digits from MICRO2 until encoding. The data path uses bits 44–17. The sequencer takes either an 11-bit physical jump or call destination, or a five-bit BCS and seven-bit page offset (§7.5). The verifier decodes the resulting MIB and checks all 848 jumps, 138 calls, 471 local transfers, 47 returns and 86 unconditional decodes.
-4. CALLOC4 interleaves eight columns per bit. Even and odd addresses use adjacent word lines. The testbench independently reverses this mapping for all 65,600 cells and compares the [synchronous ROM](../cpus/cvax/cvax_store.v) against U41 at every microaddress.
-
-The ROM samples the microaddress on a rising edge. Addresses 000–61F and 7E0–7FF select physical words.
-The gap 620–7DF returns zero per §8. Ten spare implemented words are zero-filled by local convention.
-POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
-
-## CVAX tests
-
-| Command | Inputs | What it verifies |
-|---|---|---|
-| `make cvax-seq-test` | Public sources | Microsequencer, operand dispatch, watch and NVRAM simulation, CPU and board lint |
-| `make cvax-cpu-test` | Assembled control store | The preceding tests, control store readback and [directed CPU programs](../tests/cvax_instruction_tb.v) |
-| `make vaxstation-3100-m30-powerup` | Control store and KA42-A ROM | Cold boot to 20040E23 and 15 shorter reset cases |
-| `make vaxstation-3100-m30-mmu-test` | Same images | Cold boot through translated execution, split writes, the first protection fault and CHMK return. Trace in `build/cvax/mmu.log` |
-| `make vaxstation-3100-m30-fp-test` | Same images | Check floating-point results and loop counts during TEST 9 through LANCE setup. Trace in `build/cvax/fp.log` |
-| `make vaxstation-3100-m30-lan-test` | Same images | Cold boot through queue interlocks, absent CFPA fault handler, station address ROM and LANCE register setup. Trace in `build/cvax/lan.log` |
-| `make vaxstation-3100-m30-menu-test` | Same images | Cold boot to the language prompt. Check title and menu pixels and save `build/cvax/console.bmp` |
-| `make vaxstation-3100-m30-console-test` | Same images | Select English through the DZ keyboard port and check the console prompt |
-| `make vaxstation-3100-m30-loader-test` | Also RZ/RZ and NetBSD boot media | Check block zero, loader banner pixels, keyboard input and 100 Hz interrupts |
-| `make vaxstation-3100-m30-kernel-test` | Same SCSI images | Run from reset through the kernel's EMUL at 800AD093 |
-| `make vaxstation-3100-m30-serial-test` | Same SCSI images | Boot over DZ line 3 through NetBSD SCSI controller discovery |
-| `make vaxstation-3100-m30-installer-test` | Same SCSI images | Mount md0a, enter user mode and select English in sysinst |
-
-The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/index.html)
-identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point
-and TEST 0 as the system exerciser. The MMU and LAN tests follow the ROM's power-up path.
-The SCSI boot tests also issue console commands. CVAX tests do not use
-the VAX-11/750 TU58 diagnostic supervisor.
-The MMU target stops at 80000786 after returning from CHMK, partway through
-the ROM test. It checks the return path through the handler at 80000788.
-The checked run reaches this point after 174,487,856 retired microinstructions,
-52,420,701 VAX instructions issued and 268 page-table reads. A passing target
-does not certify the entire DEC test. The [KA750 diagnostic
-inventory](../mister/README.md#current-cpu-diagnostics-over-ssh) lists EVKAB
-and EVKAE on cartridges 7 and 8. Running these programs on CVAX would require
-a suitable loader and verification of their hardware dependencies.
-
-## POWERUP execution
-
-Run `make cvax-seq-test` for firmware-independent sequencer simulation and lint.
-For the integration test, build the physical control store as above and place
-`ka42a_orig.bin` in `build/ka42a/`, or fetch the pinned SIMH copy once.
-
-```sh
-python3 -B tools/check_ka42a.py --fetch
-make vaxstation-3100-m30-powerup
+```text
+set cpu 64m
+set rq0 ra82
+attach rq0 ra.dsk
+set rq1 cdrom
+attach -r rq1 NetBSD-9.5-vax.iso
+set rq2 disable
+set rq3 disable
+boot cpu
 ```
 
-The target verifies the control store and original ROM, runs the RTL tests and records
-the cold-start trace in `build/cvax/powerup.log`. The [sequencer](../cpus/cvax/cvax_useq.v)
-implements the §7 microaddress mux, circular eight-entry stack, stall and trap retry.
-Case inputs are ORed into address bits 3–1. Trap priority and UTEST generation belong
-to the requesting units. The testbench separately exercises these sequencer inputs.
-
-The [POWERUP core](../cpus/cvax/cvax_powerup.v) executes the real control words in one
-clock per unstalled microinstruction. The [partial I-box](../cpus/cvax/cvax_ibox.v)
-dispatches specifier and execution routines, including indexed word reads. The testbench
-supplies six ROM or RAM bytes at the current PC
-and can withhold them to exercise the empty-queue dispatch. The cold reset model
-initializes PC, PSL, SP, ISP and MAPEN to zero. The test also seeds all 16 combinations
-of the old MAPEN and PSL mode bits to check the saved console state.
-
-| Cold-start milestone | Observed result |
-|---|---|
-| First DEC.NEXT at 182 after 25 microinstructions | PC and VIBA 20040000, PSL 041F0000, SAVPSL 00000300, MAPEN clear |
-| Fetch delayed | IE.IID.STALL at 7FE retries without advancing PC |
-| Firmware bytes 31 C8 00 | BRX at 192 adds the signed displacement to 20040003 and loads 200400CB |
-| MFPR SAVPSL at 200400CB | Literal 2B and absolute destination dispatch through 080 and 092. MFPR.43 at 04F copies SAVPSL to SC. Write at 00C sends 00000300 to HLTCOD at 20080000 |
-| CMPZV and BEQL | Read HLTCOD, compare bits 8–12 with 3 and branch via microtrap 100 to 200400E0. FIELD.1 needs the previous shift count |
-| MOVL, MTPR and MCOML | Replace HLTCOD with 041F0300, clear P1LR, request translation buffer invalidation and write FFFFFF0F to the LED register |
-| Serial initialization | Clear DZ, execute ten SOBGTR iterations, test CLR, enable scanning and copy 1C18, 1CD9, 171A, 1C1B from ROM 2004255A–20042561 to the line parameter register |
-| Monochrome cursor | MOVW writes C008 to the command latch at 200F0000 |
-| I/O initialization | Issue ICCS and two CADR writes, clear 20084000 and the interrupt mask, then assert I/O reset |
-| BICW2 at 2004014F | Read and modify NVRAM at 200B003C, 200B0038 and 200B00A4. Store FF in slots 18 and 19 (decimal) |
-| Timer and configuration | Clear 2008001E and poll through 51 µs. Read 0F53 from 20020000 for the diskless 16 MiB monochrome configuration |
-| Alignment tests | Check nine word and longword placements across the first eight bytes of each of 737 pages starting at 00FA3E00 |
-| Memory fill at 200403F5 | Write AAAAAAAA to 94,336 consecutive longwords through 00FFFFFC |
-| CMPL (R2),(R2) at 20040408 | Perform two independent reads. Check the full sequence of forward and reverse pattern tests |
-| Serial and video diagnostics | Observe 137 transmit and 68 receive interrupts, 205 REI entries and 375,953 video RAM writes |
-| After ACBB at the end of the bounded run | PC 20040E23, 12,285,754 retired microwords, 2,779,693 instructions issued and 1,948,821 data transfers |
-
-The Verilator regression checks the initial bus sequence, alignment reads and memory patterns.
-Icarus independently tests deferred compares with unequal operands, bus waits and signed multiply.
-All 16 reset cases run through the NVRAM writes and timer clear. The test checks the
-first HLTCOD write against the saved state for each case before firmware overwrites it.
-
-The [board decoder](../models/ka42a/ka42a_io.v) follows the SIMH
-[KA420 memory map](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax420_sysdev.c),
-including its no-op longword at 20084000. The DZ has a single-character maintenance loopback and simplified
-transmitter timing. The cursor has a command latch. The model raises a periodic
-video interrupt and provides 256 KiB of video RAM in the testbench. I/O reset is observed as a strobe with no peripheral reset sequencing.
-The testbench provides ROM and byte-addressable main memory. The board timer
-counts one microsecond every ten clocks by default and loads immediately on write.
-The parity control latch stores its value without implementing parity checking.
-
-The [watch chip](../devices/watch/ka42_watch.v) maps 256 byte slots to bits 9–2
-of longwords at 200B0000–200B03FF. Slots 0–13 hold the clock and control registers.
-The other 242 bytes start at zero or load from an optional `NVR_IMAGE` hex file.
-They survive CPU reset within a simulation. Changes are lost when simulation ends.
-The clock starts at 1 January 1982 and supports BCD, binary, 12/24-hour modes and
-calendar rollover. Host time sync, periodic and alarm interrupts remain open.
-
-For a longer exploratory cold start, run
-`make vaxstation-3100-m30-powerup CVAX_STEPS=200000000`. This reports the stop
-reason and skips the remaining reset tests. Reaching a later PC does not establish
-that all diagnostics passed. The video interrupt poll at 20043535 times out
-waiting for a second request and the ROM continues. The firmware runs relocated
-code at 00FFF600, enables MAPEN and jumps to 8000001E. The first system PTE
-at 00001A00 maps that PC to 0000021E. The ROM checks modified bits, including
-longwords straddling two pages, then tests protection. The first denied read
-is TSTL (R7) at 800005D6, with PTE 8000001F at physical 00001A78.
-
-The CPU keeps two system and two process translations. DEC's MM.TBM
-and MM.M0 microcode read page tables, update the modified bit and retry the
-original request. The prefetch model preserves a six-byte window across MAPEN
-and discards it on a branch. Split data transfers check both pages and issue
-byte accesses. Directed tests cover system and P0 walks, stalls, discontiguous
-frames, read-only protection on the second page and instruction refill during
-a split compare. A specifier or immediate operand can also span discontiguous
-instruction pages. The CPU preserves the first page's bytes, translates the
-following page and combines both parts before advancing the PC. The test
-exercises all five splits of a six-byte PC-relative fetch.
-
-For denied data references the CPU enters MM.ACV.TNV, rolls back
-auto-increment and auto-decrement using the six-entry register modification
-log, and delivers the fault through SCB offsets 20 or 24 (hex). The directed
-tests check the saved PSL, original PC, faulting address and read/write indicator.
-The CHMK, CHME, CHMS and CHMU tests check the vector, sign-extended argument
-and return PC when called from kernel mode. A separate
-reserved-instruction test checks the fault PC. The translation buffer stores
-the protection field so REI mode changes take effect on hits. Directed checks
-exercise read and write permissions for all 16 protection codes in all four
-modes, plus PROBER, PROBEW and region-length errors. NetBSD initially
-sets P1LR to 0x200000 pages. That extra length bit makes the entire P1
-region inaccessible. A regression checks that an access at 7FFFFFFD
-takes a length fault without reading a stale page-table entry.
-Split operands use RTL
-preflight checks in place of the full MM.CPB sequence. A kernel stack failure
-during exception entry invokes IE.KSNV through SCB offset 08 and switches to the
-interrupt stack. A second stack failure still stops the simulation.
-
-An instruction-fetch fault saves the opcode PC and the address of the
-faulting page reference. The MOVC3 test forces a translation fault on
-the source, checks the first-part-done flag in the saved PSL, supplies a
-valid page and executes ADDL2 and REI in a short handler. It verifies
-that the microcode restarts through FPD and copies the longword once.
-
-The direct CPU tests also cover TBCHK hit and miss without a fill, CALLS and
-CALLG frames, RET, and a failed worst-case stack probe followed by a successful
-probe for the exact frame size. The CMPP3 test verifies DEC's EMULATE.A path
-through SCB offset C8 and the stack frame delivered to software. It does not
-run the handler's decimal arithmetic.
-
-The four interlocked queue instructions now use the DEC queue microcode.
-The bus asserts `mem_lock` from the header read through acceptance of the
-write-unlock. Directed tests exercise stalls, busy headers, empty queues and
-both ends of a queue. Any DMA arbiter must respect this signal.
-
-The default CPU enables the functional CFPA in `cpus/cvax/cvax_cfpa.v`.
-The DEC specifier flows supply VAX word-order operands and stall at the
-first FPA.DATA read until the accelerator completes. F, D and G operations
-include moves, negation, test, compare, integer and format conversions,
-addition, subtraction, multiplication, division and ACB. The G prefix
-uses a separate decode step so a long displacement still fits the fetch
-window. The arithmetic unit rounds nearest with ties away from zero.
-It handles reserved operands, floating overflow, division by zero and
-PSL.FU-controlled underflow through the microcode fault entries. EMOD
-and POLY remain unsupported. Firmware TEST 9 reaches EMODF at 2004E1A8
-and still reports a diagnostic error.
-
-`make cvax-seq-test` includes ROM-independent arithmetic vectors.
-`make cvax-cpu-test` also checks register pairs, short literals, branch
-decisions, saved PC and PSL, fault codes and destination preservation.
-An interrupt regression rejects a text PTE, then takes a clock interrupt
-before the fetch retries. The interrupt stack must translate independently.
-Otherwise a stale denial can stop the first PSL push at microaddress 2D5.
-
-The LAN regression explicitly sets CFPA=0. F, D and G opcodes then
-dispatch to 282 before operand evaluation (CVAX design specification,
-IPLA bit 22). MOVF at 2004CD5B invokes the handler at 2004CCE8.
-
-The station address ROM at 20090000 exposes six configurable MAC bytes
-(default locally administered 02-00-00-00-42-01) and a two-byte checksum.
-The LAN test stops before the INIT command at 20044E35, LED 6E. It checks
-that the firmware read the ROM and programmed the LANCE initialization
-block address 010200. The LANCE fetches the initialization block and descriptor rings through
-a separate DMA port. The testbench gives the CPU priority on data accesses
-and blocks DMA while the CPU holds a queue interlock. Internal loopback
-supports single-buffer frames, including odd lengths and the Ethernet FCS.
-The public test stalls every DMA transfer and checks descriptor ownership,
-payload, FCS and interrupts. In normal mode, the LANCE can exchange frames
-with a [private TAP](ka42-disk.md#isolated-ethernet) on MiSTer. The test
-checks minimum-length padding, bad FCS rejection and transfer of a complete
-broadcast frame including FCS into guest memory. Descriptor chaining and
-full AM7990 error reporting remain open.
-
-The menu test runs 205 million cycles with initially empty NVRAM. The ROM
-reports diagnostic codes for F, E, D, C, B, 9, 8, 5 and 1, then draws the
-language menu at LED 75. This is a progress check, not a clean self-test.
-The bench reads the visible 1024 by 864 region from the 2048-line circular
-framebuffer at the current display origin. It checks weighted byte sums over
-the title and menu, excluding the blinking cursor, and writes a one-bit BMP.
-Add `CVAX_FRAME=1` to an exploratory run to save the same view at the stop.
-The DZ accepts external bytes through a valid/accept handshake. The console
-test sends LK201 3 and Return with an all-keys-up event after each key,
-starting at cycle 205 million. At 215 million cycles it checks the pixels of
-the `>>>` prompt and writes the resulting screen to the same BMP file. MSER
-reads zero because the memory port cannot report parity faults yet.
-
-## SCSI boot from reset
-
-After preparing the control store and original console firmware, run
+Select English and run /bin/sh from the utility menu. These commands
+**erase ra0**. First confirm that ra0 is the new 1,216,665-sector disk
+and the ISO is ra1. Stop if any command fails. Keep the VAX whole-disk
+partition c and install the sdboot bootstrap for the final SCSI device.
 
 ```sh
-python3 -B tools/check_ka42a.py --rzrz --fetch
-python3 -B tools/check_ka42a.py --bootfs --fetch
-make vaxstation-3100-m30-loader-test
-make vaxstation-3100-m30-kernel-test
-make vaxstation-3100-m30-serial-test
-make vaxstation-3100-m30-installer-test
+disklabel ra0
+disklabel ra0 | sed '/^ a:/d' >/tmp/label
+echo ' a: 1085440 0 4.2BSD 1024 8192 16' >>/tmp/label
+echo ' b: 131072 1085440 swap' >>/tmp/label
+disklabel -R -r ra0 /tmp/label
+newfs -O 1 -b 8192 -f 1024 -m 2 /dev/rra0a
+mount /dev/ra0a /mnt
+cd /mnt
+for s in kern-GENERIC base etc modules rescue
+do
+    tar xzpf /vax/binary/sets/$s.tgz || exit 1
+done
+cp usr/mdec/boot ./boot
+installboot -v /dev/rra0c usr/mdec/sdboot
+echo '/dev/sd0a / ffs rw 1 1' >etc/fstab
+echo '/dev/sd0b none swap sw 0 0' >>etc/fstab
+echo rc_configured=YES >>etc/rc.conf
+echo hostname=ka42a >>etc/rc.conf
+echo sshd=NO >>etc/rc.conf
+echo postfix=NO >>etc/rc.conf
+cd dev
+sh MAKEDEV all
+cd /
+sync
+umount /mnt
 ```
 
-The helper checks locally recorded SHA-256 digests before using either input.
-It keeps the bootstrap and boot.vax from the [NetBSD 9.5 installation image](https://cdn.netbsd.org/pub/NetBSD/NetBSD-9.5/vax/installation/bootfs/boot.fs)
-in place. It adds [USTAR volume metadata](https://github.com/NetBSD/src/blob/netbsd-9/sys/lib/libsa/ustarfs.c)
-and expands netbsd.gz into a single 4 MiB disk, `build/ka42a/ka42.fs`.
-No guest code is patched. The disk and ROMs stay outside Git.
-
-The RTL models the RZ/RZ ROM in option slot zero, two NCR5380 register
-banks and a shared 128 KiB DMA buffer. Controller A supports a [writable disk](ka42-disk.md) at ID 0
-and an optional read-only installer at ID 1. The default installer test
-uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
-Cache diagnostic windows hold data and tags separately from the working
-MiSTer RAM cache. The board bridge uses the cache enable latch to select
-a direct-mapped 64 KiB store for 64-bit RAM beats. The startup clear
-invalidates every line. CPU stores and DMA writes invalidate affected
-lines even in bypass mode. ROM, video and device accesses bypass the cache.
-The direct-memory testbench omits the bridge. L1 timing, tag diagnostics
-against live data and parity faults remain open. Firmware still reports diagnostic failures, including
-tests 7 and 6 with the option attached.
-
-The loader and kernel tests select English and type `B DKA0` using LK201 scan codes. The
-kernel test observed 4,145,664 bytes transferred and reached 800AD098
-with translation still off after 374,948,608 cycles. Both runs save
-`build/cvax/console.bmp`. The kernel test stops before console initialization.
-This [INSTALL configuration](https://github.com/NetBSD/src/blob/netbsd-9/sys/arch/vax/conf/INSTALL)
-has an 8×16 font. In a longer replay the [monochrome driver](https://github.com/NetBSD/src/blob/netbsd-9/sys/arch/vax/vsa/smg.c#L595-L606)
-failed to find its required 8×15 font, then faulted displaying the error.
-The serial test straps the console to DZ line 3 and sends `B DKA0` at
-the firmware prompt. It checks both kernel SCSI probes and saves the
-transcript to `build/cvax/serial-console.txt`.
-
-The installer test starts independently from reset. It watches for the
-kernel to mount md0a and the CPU to execute in user mode. When sysinst
-finishes drawing the language dialog, the bench sends one carriage
-return to accept English. It checks for the `Utility menu` entry on the
-resulting screen and stops before selecting an installation destination.
-The verified run took 728,315,802 testbench steps and issued 132,210,992
-VAX instructions. It read 17,928,851 page-table entries. The run used
-the original KA42-A V1.3 and RZ/RZ ROMs and the unmodified INSTALL
-kernel. No saved CPU or RAM state was loaded.
-
-The test saves the serial byte stream, including VT100 escape sequences,
-in `build/cvax/installer-console.txt` and the bus trace in
-`build/cvax/installer.log`. Use the serial transcript to inspect the menus.
-The disk holds the boot programs and kernel. The installer runs from
-its embedded RAM disk and does not need to write to the SCSI target.
-
-For a monochrome kernel with the required font, use the GENERIC image.
-It needs a separate root filesystem. The optional LK201 model supplies
-identification and command responses on DZ line 0.
+Stop SIMH with Ctrl-E, detach rq0 and exit. Copy exactly the RA82 payload
+to a new file, leaving any SIMH footer behind. This disposable console
+installation has no root password. Keep it isolated and keep a clean copy.
 
 ```sh
-python3 -B tools/check_ka42a.py --generic --fetch
-make ka42a-powerup CVAX_DISK=build/ka42a/generic.fs CVAX_STEPS=750000000 CVAX_KEYBOARD=1 CVAX_FRAME=1
+python3 - <<'PY'
+from pathlib import Path
+n = 1216665 * 512
+src = Path('ra.dsk')
+assert src.stat().st_size in (n, n + 512)
+with src.open('rb') as disk, open('NetBSD.img', 'xb') as output:
+    for offset in range(0, n, 1048576):
+        output.write(disk.read(min(n - offset, 1048576)))
+PY
 ```
 
-CPU coverage is limited to the operand forms and operations exercised here.
-Full prefetch, translation, caches, full exception coverage and native workstation video output
-remain open. The SIMH results below are separate.
+## Simulate a cold boot
 
-The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.
+Copy NetBSD.img to build/ka42a/run.img at the repository root. This
+command allows guest writes to the copy. A step limit can interrupt a
+filesystem update. Discard the copy after a forced stop.
 
-## Boards and firmware
+```sh
+make ka42a-powerup CVAX_SERIAL=1 CVAX_HDD=build/ka42a/run.img \
+    CVAX_SERIAL_PATH=build/cvax/hard-disk.txt CVAX_LOG=build/cvax/hard-disk.log \
+    CVAX_STEPS=2000000000
+```
 
-| Target | Firmware | Hardware evidence |
-|---|---|---|
-| KA42-A, M30/M40 | ka42a_orig.bin, 256 KiB, V1.3 | [Maintenance guide](https://bitsavers.trailing-edge.com/pdf/dec/vax/3100/EK-285AA-MG-001_Vaxstation_3100_Maintenance_Guide_198902.pdf) and [MP02793 service prints](https://bitsavers.trailing-edge.com/pdf/dec/vax/3100/MP02793_PV3100_Jan89.pdf). Complete circuit coverage unverified |
-| KA42-B, M38/M48 | ka42b_orig.bin, 256 KiB, V1.5 | [NetBSD model comparison](https://www.netbsd.org/docs/Hardware/Machines/DEC/vax/full.html) and [SIMH board logic](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax420_sysdev.c) |
-| KA655, MicroVAX 3800/3900 | ka655_orig.bin, 128 KiB | [CPU technical manual](https://bitsavers.trailing-edge.com/pdf/dec/vax/655/EK-KA655-TM-001_KA655_CPU_Module_Technical_Manual_Jan89.pdf) covers CFPA, both caches, memory controller, system support and Q-bus. [Maintenance manual](https://bitsavers.trailing-edge.com/pdf/dec/vax/655/EK-306A-MG-001_655Mnt_Mar89.pdf) |
+To check single-user startup from reset, use a separate copy of the
+image. This test sends `B/2 DKA0`, accepts the default shell and checks
+for the shell prompt. It saves the transcript to build/cvax/single.txt.
 
-Each patched KA42 image differs by three bytes and ignores 8-plane graphics test failures. KA655X differs by 796 bytes and changes diagnostics and memory limits. The manifest also lists storage and graphics option firmware. Only KA42-A was exercised.
+```sh
+make vaxstation-3100-m30-single-test CVAX_HDD=build/ka42a/run.img
+```
 
-[CVAX-60](https://simh.trailing-edge.com/semi/cvax.html) was an optical shrink. Model 38/48 and KA655 are natural follow-ons. Earlier KA650 systems and VAX 6200 also use CVAX, with different boards and buses. Model 76 uses Rigel.
+The cold RTL test reached the root shell after 871,363,196 steps and
+152,363,619 VAX instructions with the installer detached. The default
+watch time caused a clock warning.
 
-## Reference run
+For normal multi-user startup, use another disposable copy. This test
+sends `B DKA0` and checks the boot sector read, sd0a root, FFS, user-mode
+execution and the serial login prompt. The transcript goes to
+`build/cvax/login.txt`. The initial database builds can take a long time
+with little console output. The test stops at the prompt with a mounted
+filesystem, so discard that copy afterward.
 
-Use a video-enabled SIMH vaxstation3100m30. From the directory containing ka42a_orig.bin, pass [console.ini](../models/ka42a/reference/console.ini) as the simulator argument. The test used SDL2 software video and the original ROM loaded explicitly. No disks are attached. SIMH executes VAX instructions independently of the DEC microcode.
+```sh
+make vaxstation-3100-m30-login-test CVAX_HDD=build/ka42a/run.img
+```
 
-## Observed Model 30 result
+The CFPA now executes the CVTLD at 0x11a18 in /bin/ps. The CPU also
+discards a failed speculative instruction fetch when an interrupt wins
+dispatch, so the denial cannot affect the interrupt stack write.
 
-On Apple Silicon, SIMH at 76ffa037 with SDL 2.32.10 reached KA42-A V1.3 keyboard language selection after a 100 million instruction run with 16 MiB. The original ROM flagged tests F, E, D, C, B, 8, 5 and 1. This was a diskless startup with no saved NVRAM. The host build needed Clang -fwrapv on vax_fpa.c to get past a stall in op_cvtifdg. Interactive input, the alignment test and an OS desktop remain unverified.
+To verify guest writes on a throwaway copy, run
+
+```sh
+make vaxstation-3100-m30-persistence-test CVAX_HDD=build/ka42a/run.img
+```
+
+This target needs enough free space in /tmp for a copy of the disk.
+The first boot mounts the root writable, creates /ka42.test, runs sync,
+remounts read-only and checks the file contents. A second simulator
+process boots the same copy from reset and reads the file again. See
+build/cvax/write_test.txt and build/cvax/readback_test.txt for the two
+serial transcripts. The test removes the copy when it exits. The first
+successful run recorded 314 sector writes, then read KA42-persist again
+in the second process.
+
+With CVAX_HDD alone on the exploratory target, the bench sends `B DKA0`. Adding
+`CVAX_DISK=build/ka42a/ka42.fs` mounts the read-only installer as DKA100
+and boots it instead. With CVAX_DISK alone it remains DKA0. The writable
+backend takes an exclusive advisory lock on a regular file and syncs each
+complete sector. The RTL supports WRITE(6), WRITE(10), write protection
+and SYNCHRONIZE CACHE. The MiSTer bridge waits for host acknowledgement
+of each sector. Host acknowledgement does not guarantee physical media flush.
+
+## Build and try the MiSTer core
+
+Use a clone of [MiSTer Template](https://github.com/MiSTer-devel/Template_MiSTer)
+containing the revision pinned by the preparation script. From the repository
+root with the control store and ROMs already prepared, run
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer
+stage=$(sh mister/ka42/prepare.sh /path/to/Template_MiSTer)
+(cd "$stage" && quartus_sh --flow compile VAXstation)
+```
+
+The wrapper test streams the firmware through the loader, stalls DDR and
+checks for the serial banner. To run the slower disk test with simulated
+host sector transfers, also pass CVAX_HDD=build/ka42a/run.img to the
+wrapper test. Use a fresh copy for each test. Quartus uses the staged project. The separate
+384 KiB build/ka42a/VAXstation.rom contains the console followed by RZ/RZ.
+
+1. Copy output_files/VAXstation.rbf from the stage to the MiSTer computer
+   cores directory. Put VAXstation.rom and a working copy of NetBSD.img in
+   games/VAXstation.
+2. Start the core. Mount the disk with **Mount DKA0**. Set **DKA0 writes**
+   to **Enabled** before booting. The default protects the disk.
+3. Select **Load KA42-A firmware** and choose VAXstation.rom. The display
+   border turns green when loaded. Red indicates a CPU or bus stop.
+4. Wait for the console tests, then type `B/2 DKA0` at `>>>`.
+   Press Return when NetBSD asks for a shell. Use `B DKA0` to try
+   multi-user startup instead. The core uses
+   DZ line 3 with a keyboard and a simple text monitor. For escape sequences
+   use an external serial terminal at 115200 8N1. This build has no graphical
+   workstation display. The serial monitor uses 1024 × 768. The
+   [original display](https://www.manualslib.com/manual/1427108/Dec-Vaxstation-3100.html?page=176)
+   and the firmware framebuffer captures use 1024 × 864.
+   Wait for an orderly guest shutdown before changing
+   disks, resetting or powering off.
+
+The machine uses 16 MiB of DDR-backed RAM. The CPU pauses during DDR
+access and sector transfers, so guest time can run slower than wall time.
+The firmware still reports diagnostic errors during startup.
 
 ## Isolated Ethernet
 
