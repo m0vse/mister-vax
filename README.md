@@ -55,7 +55,7 @@ The source selector includes top-level `.v` files in the selected directories. U
 
 This project recreates Digital Equipment Corporation’s VAX-11/750 in FPGA logic on the MiSTer DE10-Nano. The KA750 processor executes microinstructions reconstructed from DEC listings. You can operate the machine from its front panel, type commands at the `>>>` console, load a TU58 cartridge and boot VAX/VMS from a virtual disk.
 
-**[Download VAX-11/750 v0.1.0](https://github.com/m0vse/mister-vax/releases/tag/v0.1.0)** for the DE10-Nano. The same FPGA image passed the standalone EVKAA–EVKAE instruction tests on tapes 7 and 8 and [booted VAX/VMS 5.5-2](docs/boot-evidence/df160ed/vms.txt) at Max with 8 MiB and the FP750 installed. EVKAM still needs the online diagnostic supervisor.
+**[Download VAX-11/750 v0.1.1](https://github.com/m0vse/mister-vax/releases/tag/v0.1.1)** for the DE10-Nano. The same FPGA image passed the standalone EVKAA–EVKAE instruction tests on tapes 7 and 8 and [booted VAX/VMS 5.5-2](docs/boot-evidence/df160ed/vms.txt) at Max with 8 MiB and the FP750 installed. EVKAM still needs the online diagnostic supervisor.
 
 Earlier hardware runs completed plain `DI` with 2 MiB and the FP750 installed on the [DPM](docs/diagnostics/def668f-tape1.txt) and [MIC](docs/diagnostics/def668f-tape2.txt) cartridges.
 
@@ -73,7 +73,7 @@ Earlier hardware runs completed plain `DI` with 2 MiB and the FP750 installed on
 | TU58 and disk controllers | Load console and diagnostic cartridges, attach two MSCP disks, or experiment with RH750 Massbus storage. |
 | DEUNA Ethernet | Connect VMS to a LAN using the MiSTer Linux helper with stock MiSTer Main. |
 
-**FTP on VAX/VMS 5.5-2 with UCX V3.3** — If uploads stall, [set the TCP receive quota to 16 KiB and reconnect](docs/deuna-receive.md#ftp-uploads-on-vaxvms). The separate Linux receive fix is in `main` and postdates v0.1.0.
+**FTP on VAX/VMS 5.5-2 with UCX V3.3** — If uploads stall, [set the TCP receive quota to 16 KiB and reconnect](docs/deuna-receive.md#ftp-uploads-on-vaxvms). Version 0.1.1 includes the Linux Ethernet receive fix.
 
 ### Getting started
 

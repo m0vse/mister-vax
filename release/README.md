@@ -1,6 +1,17 @@
-# VAX-11/750 for MiSTer · v0.1.0
+# VAX-11/750 for MiSTer · v0.1.1
 
-[Release files](https://github.com/m0vse/mister-vax/releases/tag/v0.1.0) · [Serial evidence and timing](../docs/boot-evidence/df160ed/) · [Known limitations](../TODO.md)
+[Release files](https://github.com/m0vse/mister-vax/releases/tag/v0.1.1) · [Serial evidence and timing](../docs/boot-evidence/df160ed/) · [Known limitations](../TODO.md)
+
+## Updating from v0.1.0
+
+Keep your existing INI and run Downloader or Update All. Only
+`Scripts/ka750-tap` changed. The RBF is byte-for-byte identical.
+For a manual upgrade, replace just the [Ethernet helper](https://github.com/m0vse/mister-vax/releases/download/v0.1.1/ka750-tap)
+while the helper is stopped. A running helper uses the new binary on
+its next start. Shut down the guest before switching cores.
+
+The update leaves guest settings alone. For VAX/VMS 5.5-2 and UCX V3.3,
+see the [16 KiB TCP receive quota instructions](../docs/deuna-receive.md#ftp-uploads-on-vaxvms).
 
 ## Install
 
@@ -9,7 +20,7 @@ beside `downloader.ini` at the SD card root. Run a current MiSTer Downloader
 or Update All. Leave the INI in place for future updates. See the
 [Downloader drop-in guide](https://github.com/MiSTer-devel/Downloader_MiSTer/blob/main/docs/drop-in-databases.md).
 
-For manual installation, extract [VAX750-v0.1.0.zip](https://github.com/m0vse/mister-vax/releases/download/v0.1.0/VAX750-v0.1.0.zip)
+For manual installation, extract [VAX750-v0.1.1.zip](https://github.com/m0vse/mister-vax/releases/download/v0.1.1/VAX750-v0.1.1.zip)
 at the SD card root. Preserve the folder structure. The package installs
 `_Computer/VAX750_20261228.rbf` and six `Scripts/ka750-*` helpers.
 Back up any local edits to those files. It creates media directories under

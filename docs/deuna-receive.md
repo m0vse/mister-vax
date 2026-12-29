@@ -39,7 +39,7 @@ The cause of the stalled UCX read remains open.
 
 ## Linux receive offload
 
-The v0.1.0 release predates the [helper correction](https://github.com/m0vse/mister-vax/commit/31b921f).
+[Version 0.1.1](../release/) includes the [helper correction](https://github.com/m0vse/mister-vax/commit/31b921f).
 See the [helper build instructions](../mister/README.md) for the updated source.
 
 A 1,024-byte TCP MSS yields a 1,078-byte Ethernet frame without TCP
