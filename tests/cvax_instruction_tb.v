@@ -33,7 +33,8 @@ module cvax_instruction_tb;
                              restart_test && va == 'h2234 ? 'h76543210 :
                              va == 'h1a00 ? 'ha4000010 :
                              va == 'h1a04 ? (invalid_page ? 'h20000011 : read_only ? readonly_pte : 'h80000011) :
-                             va == 'h1008 || va == 'h1010 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
+                             va == 'h10c0 ? 'h80000009 :
+                             va == 'h1008 || va == 'h1010 || va == 'h1018 || va == 'h1034 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
     cvax_powerup dut(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
         .instruction(instruction),.mem_ready(mem_ready),.mem_rdata(call_test ? call_data : fault_test ? fault_data : reads ? right_data : left_data),
         .clock_tick(1'b0),.irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
@@ -726,6 +727,84 @@ module cvax_instruction_tb;
             fault_test=0;
         end
     endtask
+    // An interval interrupt arrives as the translation for the next
+    // instruction fails. The ISP is on a different, valid page.
+    task interrupted_fetch;
+        integer n,pushes;
+        begin
+            fault_test=1; invalid_page=1; pushes=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000200;
+            dut.rf[14]='h80000100;
+            dut.rf[20]='h80000180;
+            dut.rf[26]='h1000;
+            dut.rf[30]='hff001a00;
+            dut.rf[43]=0;
+            dut.slr='h7e00;
+            dut.mapen=1;
+            stream=0; ready=1;
+            #1;
+            for(n=0;n<60 && !(dut.denied && dut.dispatch);n=n+1) tick();
+            if (!dut.fault_fetch || !dut.denied) $fatal(1,"expected a rejected text PTE");
+            dut.clock_pending=1;
+            #1;
+            for(n=0;n<100 && !unsupported;n=n+1) begin
+                if (mem_valid && mem_write) begin
+                    if (va !== 'h217c-4*pushes ||
+                        dut.mem_wdata !== (pushes==0 ? 32'd0 : 32'h80000200))
+                        $fatal(1,"interrupt frame %h %h",va,dut.mem_wdata);
+                    pushes=pushes+1;
+                end
+                tick();
+            end
+            if (pc!=='h80000008 || pushes!=2 || upc!=='h7fe || dut.denied)
+                $fatal(1,"interrupted fetch PC=%h uPC=%h pushes=%d",pc,upc,pushes);
+            invalid_page=0; fault_test=0;
+        end
+    endtask
+
+    task floating_fault(input [31:0] dividend, divisor, input [3:0] reason);
+        integer n, pushes;
+        begin
+            fault_test=1; pushes=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000000;
+            dut.rf[14]='h80000180;
+            dut.rf[26]='h1000;
+            dut.rf[30]='hff001a00;
+            dut.rf[43]='h001f0040;
+            dut.rf[0]=divisor;
+            dut.rf[1]=dividend;
+            dut.rf[2]='hdeadbeef;
+            dut.slr='h7e00;
+            dut.mapen=1;
+            stream=96'h52515047; // DIVF3 R0,R1,R2
+            ready=1;
+            #1;
+            for(n=0;n<220 && !unsupported;n=n+1) begin
+                if (mem_valid && mem_write) begin
+                    if (va !== 'h217c-4*pushes) $fatal(1,"floating fault stack");
+                    case (pushes)
+                        0: if (dut.mem_wdata !== 'h001f0040) $fatal(1,"floating fault saved PSL");
+                        1: if (dut.mem_wdata !== 'h80000000) $fatal(1,"saved PC");
+                        2: if (dut.mem_wdata !== {28'b0,reason}) $fatal(1,"floating fault parameter %h",dut.mem_wdata);
+                    endcase
+                    pushes=pushes+1;
+                end else if (mem_valid && va != 'h1a00 && va !== (reason==0 ? 'h1018 : 'h1034))
+                    $fatal(1,"unexpected read %h",va);
+                tick();
+            end
+            if (pc !== 'h80000008 || upc !== 'h7fe || pushes != (reason==0 ? 2 : 3) || dut.rf[2] !== 'hdeadbeef)
+                $fatal(1,"floating fault PC=%h uPC=%h pushes=%d",pc,upc,pushes);
+            fault_test=0;
+        end
+    endtask
     // Each nibble uses bit 0 for kernel through bit 3 for user.
     task protection(input [3:0] prot, read_mask, write_mask);
         integer mode;
@@ -784,6 +863,11 @@ module cvax_instruction_tb;
         exception_frame(0,2);
         exception_frame(0,3);
         exception_frame(1,0);
+        interrupted_fetch();
+        floating_fault('h4080,0,9);
+        floating_fault('h4080,'h8000,0);
+        floating_fault('h7f80,'h4000,8);
+        floating_fault('h0080,'h4100,10);
         memory_fault(0,0,0,8'h60);
         memory_fault(0,0,0,8'h70);
         memory_fault(0,0,0,8'h80);
@@ -843,6 +927,36 @@ module cvax_instruction_tb;
         if (psl[3:0] !== 0 || dut.rf[0] !== 'h7f6fe911) $fatal(1,"CMPZV literal");
         run(48'h0000500404ed,5,'h7f6fe901,0);
         if (psl[3:0] !== 4 || dut.rf[0] !== 'h7f6fe901) $fatal(1,"CMPZV zero");
+        // CFPA operands pass through the DEC specifier flows and FPA.DATA.
+        run(48'h0050506e,3,1,0);
+        if ({dut.rf[1],dut.rf[0]} !== 64'h4080 || psl[3:0]!==0) $fatal(1,"CVTLD %h %h",dut.rf[1],dut.rf[0]);
+        run(48'h0052506e,3,-3,0);
+        if ({dut.rf[3],dut.rf[2]} !== 64'hc140 || psl[3:0]!==8) $fatal(1,"CVTLD negative");
+        run(48'h0052506a,3,'h4140,0);
+        if (dut.rf[2]!==3) $fatal(1,"CVTDL");
+        run(48'h00525068,3,'h4140,0);
+        if (dut.rf[2]!=='hface0003) $fatal(1,"CVTDB");
+        run(48'h00500860,3,'h4080,0);
+        if ({dut.rf[1],dut.rf[0]}!==64'h4100) $fatal(1,"ADDD2 %h %h",dut.rf[1],dut.rf[0]);
+        run(48'h0052100861,4,0,0);
+        if ({dut.rf[3],dut.rf[2]}!==64'h4140) $fatal(1,"ADDD3");
+        run(48'h0052100867,4,0,0);
+        if ({dut.rf[3],dut.rf[2]}!==64'h4100) $fatal(1,"DIVD3");
+        run(48'h0052100845,4,0,0);
+        if (dut.rf[2]!=='h4100) $fatal(1,"MULF3");
+        run(48'h0052504efd,4,1,0);
+        if ({dut.rf[3],dut.rf[2]}!==64'h4010) $fatal(1,"CVTLG %h",dut.rf[2]);
+        run(48'h0052100841fd,5,0,0);
+        if ({dut.rf[3],dut.rf[2]}!==64'h4028) $fatal(1,"ADDG3");
+        run(48'h00500871,3,'h4100,0);
+        if (psl[3:0]!==8) $fatal(1,"CMPD");
+        run(48'h005073,2,'hc100,0);
+        if (psl[3:0]!==8) $fatal(1,"TSTD");
+        run(48'h00025008084f,6,32'h4080,0);
+        if (dut.rf[0]!==32'h4100 || psl[2:1]!==0) $fatal(1,"ACBF fallthrough %h",dut.rf[0]);
+        run(48'h00025008184f,8,32'h4080,0);
+        if (dut.rf[0]!==32'h4100 || psl[2:1]!==0) $fatal(1,"ACBF branch %h",dut.rf[0]);
+        $display("PASS F/D/G conversion, compare and arithmetic via FPA.DATA");
         compare(5,5,4);
         compare(1,2,9);
         compare(-1,2,8);

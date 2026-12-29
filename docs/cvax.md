@@ -212,10 +212,28 @@ The bus asserts `mem_lock` from the header read through acceptance of the
 write-unlock. Directed tests exercise stalls, busy headers, empty queues and
 both ends of a queue. Any DMA arbiter must respect this signal.
 
-This configuration has no CFPA. F, D and G opcodes dispatch to 282 before
-operand evaluation (CVAX design specification, IPLA bit 22). The MOVF at
-2004CD5B invokes the firmware handler at 2004CCE8. This exercises exception
-handling and does not validate floating-point arithmetic.
+The default CPU enables the functional CFPA in `cpus/cvax/cvax_cfpa.v`.
+The DEC specifier flows supply VAX word-order operands and stall at the
+first FPA.DATA read until the accelerator completes. F, D and G operations
+include moves, negation, test, compare, integer and format conversions,
+addition, subtraction, multiplication, division and ACB. The G prefix
+uses a separate decode step so a long displacement still fits the fetch
+window. The arithmetic unit rounds nearest with ties away from zero.
+It handles reserved operands, floating overflow, division by zero and
+PSL.FU-controlled underflow through the microcode fault entries. EMOD
+and POLY remain unsupported. Firmware TEST 9 reaches EMODF at 2004E1A8
+and still reports a diagnostic error.
+
+`make cvax-seq-test` includes ROM-independent arithmetic vectors.
+`make cvax-cpu-test` also checks register pairs, short literals, branch
+decisions, saved PC and PSL, fault codes and destination preservation.
+An interrupt regression rejects a text PTE, then takes a clock interrupt
+before the fetch retries. The interrupt stack must translate independently.
+Otherwise a stale denial can stop the first PSL push at microaddress 2D5.
+
+The LAN regression explicitly sets CFPA=0. F, D and G opcodes then
+dispatch to 282 before operand evaluation (CVAX design specification,
+IPLA bit 22). MOVF at 2004CD5B invokes the handler at 2004CCE8.
 
 The station address ROM at 20090000 exposes six configurable MAC bytes
 (default locally administered 02-00-00-00-42-01) and a two-byte checksum.
@@ -305,7 +323,7 @@ make ka42a-powerup CVAX_DISK=build/ka42a/generic.fs CVAX_STEPS=750000000 CVAX_KE
 ```
 
 CPU coverage is limited to the operand forms and operations exercised here.
-Full prefetch, translation, caches, general exception handling, CFPA and native workstation video output
+Full prefetch, translation, caches, full exception coverage and native workstation video output
 remain open. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.

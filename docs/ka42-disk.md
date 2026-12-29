@@ -100,12 +100,22 @@ make vaxstation-3100-m30-single-test CVAX_HDD=build/ka42a/run.img
 
 The cold RTL test reached the root shell after 871,363,196 steps and
 152,363,619 VAX instructions with the installer detached. The default
-watch time caused a clock warning. The normal multi-user startup path
-also runs /etc/rc. The installed /bin/ps takes a reserved instruction
-fault on CVTLD at 0x11a18 because this model has no floating-point
-accelerator. The startup script continues. A longer run resumed from
-simulation checkpoints reached database creation and stopped at CVAX
-microaddress 2D5 during exception entry. Multi-user login is unverified.
+watch time caused a clock warning.
+
+For normal multi-user startup, use another disposable copy. This test
+sends `B DKA0` and checks the boot sector read, sd0a root, FFS, user-mode
+execution and the serial login prompt. The transcript goes to
+`build/cvax/login.txt`. The initial database builds can take a long time
+with little console output. The test stops at the prompt with a mounted
+filesystem, so discard that copy afterward.
+
+```sh
+make vaxstation-3100-m30-login-test CVAX_HDD=build/ka42a/run.img
+```
+
+The CFPA now executes the CVTLD at 0x11a18 in /bin/ps. The CPU also
+discards a failed speculative instruction fetch when an interrupt wins
+dispatch, so the denial cannot affect the interrupt stack write.
 
 To verify guest writes on a throwaway copy, run
 

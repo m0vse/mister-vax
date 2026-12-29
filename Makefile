@@ -443,6 +443,8 @@ cvax-seq-test:
 	vvp build/cvax/useq_tb
 	iverilog -g2012 -s cvax_ibox_tb -o build/cvax/ibox_tb cpus/cvax/cvax_ibox.v tests/cvax_ibox_tb.v
 	vvp build/cvax/ibox_tb
+	iverilog -g2012 -s cvax_cfpa_tb -o build/cvax/cfpa_tb cpus/cvax/cvax_cfpa.v tests/cvax_cfpa_tb.v
+	vvp build/cvax/cfpa_tb
 	iverilog -g2012 -s ka42_watch_tb -o build/cvax/watch_tb devices/watch/ka42_watch.v tests/ka42_watch_tb.v
 	vvp build/cvax/watch_tb
 	iverilog -g2012 -s lk201_tb -o build/cvax/lk201_tb devices/lk201/lk201.v tests/lk201_tb.v
@@ -466,6 +468,14 @@ cvax-seq-test:
 	echo "PASS DKA0 complete sector persistence and partial sector abort"
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
+
+.PHONY: vaxstation-3100-m30-login-test
+vaxstation-3100-m30-login-test: CVAX_STEPS = 12000000000
+vaxstation-3100-m30-login-test: CVAX_LOGIN = 1
+vaxstation-3100-m30-login-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-login-test: CVAX_LOG = build/cvax/login.log
+vaxstation-3100-m30-login-test: CVAX_SERIAL_PATH = build/cvax/login.txt
+vaxstation-3100-m30-login-test: ka42a-powerup
 
 .PHONY: vaxstation-3100-m30-persistence-test
 vaxstation-3100-m30-persistence-test:
@@ -543,9 +553,9 @@ ka42a-powerup: ka42a-test cvax-seq-test
 	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
-	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
+	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_LAN_TEST),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK)),+boot_disk) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK)),+boot_disk) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
 	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
 	tail -n 30 $(CVAX_LOG)

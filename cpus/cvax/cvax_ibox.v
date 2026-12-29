@@ -1,13 +1,14 @@
 // Partial CVAX IPLA and specifier counter. Window starts at the current PC.
 // DEC.NEXT consumes opcode + first specifier, then successive specifiers,
 // then dispatches execution without consuming another byte.
-module cvax_ibox (
+module cvax_ibox #(parameter bit CFPA=0) (
     input wire clk, reset, advance, ready, load_id, fpd,
     input wire [47:0] window,
     output wire need_bytes, bad, iid,
     output reg [10:0] imab,
     output reg [2:0] consumed,
     output reg [7:0] opcode,
+    output reg extended_fp,
     output reg [7:0] specifier,
     output reg [5:0] wsn,
     output reg [3:0] rn,
@@ -17,7 +18,7 @@ module cvax_ibox (
     output reg [31:0] mid
 );
 
-    localparam IID=0, SECOND=1, THIRD=2, FOURTH=3, FIFTH=4, EXEC=5, INDEX_BASE=6;
+    localparam IID=0, SECOND=1, THIRD=2, FOURTH=3, FIFTH=4, EXEC=5, INDEX_BASE=6, FP_FIRST=7;
     localparam [1:0] A=0, V=1, R=2, M=3; // address, variable, read, modify
     localparam [1:0] B=0, W=1, L=2, Q=3;
     reg [2:0] phase, next_phase, after_index;
@@ -38,7 +39,7 @@ module cvax_ibox (
     wire fp_extended = op == 8'hfd &&
                        ((spec >= 8'h40 && spec <= 8'h55) ||
                         spec == 8'h33 || spec == 8'h99);
-    wire acb_disp = iid && (opcode == 8'hf1 || opcode == 8'h9d || opcode == 8'h3d);
+    wire acb_disp = iid && (opcode == 8'h4f || opcode == 8'h6f || opcode == 8'hf1 || opcode == 8'h9d || opcode == 8'h3d);
     wire byte_disp = iid && ((opcode >= 8'he0 && opcode <= 8'he7) ||
                             opcode == 8'he8 || opcode == 8'he9 ||
                             (opcode >= 8'hf2 && opcode <= 8'hf5));
@@ -49,7 +50,10 @@ module cvax_ibox (
     reg [10:0] entry;
     reg [3:0] first, second, third, fourth, fifth;
     reg split;
-    wire [3:0] operand = iid ? first : phase == SECOND ? second :
+    wire fp_g = !iid && extended_fp;
+    wire fp_wide = fp_g || op[5];
+    wire [1:0] fp_len = fp_wide ? Q : L;
+    wire [3:0] operand = (iid || phase==FP_FIRST) ? first : phase == SECOND ? second :
                          phase == THIRD ? third : phase == FOURTH ? fourth : fifth;
     wire [1:0] len = op[6] ? L : op[5] ? W : B;
     always @* begin
@@ -61,7 +65,40 @@ module cvax_ibox (
         third = {R,L};
         fourth = {R,L};
         fifth = {R,L};
-        case (op)
+        if (CFPA && (fp_short || fp_g)) begin
+            split=1;
+            first={R,fp_len}; second={V,fp_len};
+            count=2;
+            case (op[4:0])
+                0,2,4,6: begin second={M,fp_len}; entry=fp_wide ? 11'h4d4 : 11'h4d0; end
+                1,3,5,7: begin
+                    second={R,fp_len}; third={V,fp_len};
+                    count=3; entry=fp_wide ? 11'h464 : 11'h460;
+                end
+                8,9,10,11: begin
+                    second={V,op[1:0]==0 ? B : op[1:0]==1 ? W : L};
+                    entry=11'h460;
+                end
+                12,13,14: begin
+                    first={R,op[1:0]==0 ? B : op[1:0]==1 ? W : L};
+                    entry=fp_wide ? 11'h464 : 11'h460;
+                end
+                15: begin
+                    second={R,fp_len}; third={M,fp_len};
+                    count=3; entry=fp_wide ? 11'h4e4 : 11'h4e0;
+                end
+                16: entry=fp_wide ? 11'h594 : 11'h590;
+                17: begin second={R,fp_len}; entry=fp_wide ? 11'h4dc : 11'h4d8; end
+                18: entry=fp_wide ? 11'h464 : 11'h460;
+                19: begin split=0; count=1; entry=fp_wide ? 11'h518 : 11'h528; end
+                22: begin second={V,fp_wide ? L : Q}; entry=fp_wide ? 11'h460 : 11'h464; end
+                default: entry=11'h282;
+            endcase
+            if (fp_g && (op==8'h99 || op==8'h33)) begin
+                first={R,op==8'h99 ? L : Q}; second={V,op==8'h99 ? Q : L};
+                entry=op==8'h99 ? 11'h464 : 11'h460;
+            end
+        end else case (op)
             8'h86,8'ha6,8'hc6: begin // DIVx2
                 count = 2; entry = 11'h468; split = 1;
                 first = {R,len}; second = {M,len};
@@ -369,7 +406,7 @@ module cvax_ibox (
         endcase
     end
 
-    wire [2:0] following = phase + 3'd1 == count ? EXEC : phase + 3'd1;
+    wire [2:0] following = phase==FP_FIRST ? (count==1 ? EXEC : SECOND) : phase + 3'd1 == count ? EXEC : phase + 3'd1;
     wire indexed = phase == INDEX_BASE;
     wire [2:0] spec_bytes = iid ? 2 : 1;
     reg invalid;
@@ -389,7 +426,13 @@ module cvax_ibox (
                 // Restart from registers, without fetching the specifiers again.
                 imab = 11'h380;
                 consumed = 1;
-            end else if (iid && (fp_short || fp_extended)) begin
+            end else if (iid && CFPA && fp_extended && spec!=8'h54 && spec!=8'h55) begin
+                // Consume the FD prefix separately so a long displacement
+                // still fits in the six-byte instruction window.
+                imab=11'h182;
+                consumed=2;
+                next_phase=FP_FIRST;
+            end else if (iid && ((fp_short && (!CFPA || entry==11'h282)) || fp_extended)) begin
                 imab = 11'h282;
                 consumed = fp_extended ? 2 : 1;
             end else if (iid && window[15:0] == 16'hffff) begin
@@ -451,6 +494,7 @@ module cvax_ibox (
         if (reset) begin
             phase <= IID;
             opcode <= 0;
+            extended_fp <= 0;
             access_type <= A;
             data_length <= L;
             wsn <= 32;
@@ -469,7 +513,11 @@ module cvax_ibox (
                        data_length == W ? {16'b0,window[15:0]} : window[31:0];
             else begin
                 phase <= next_phase;
-                if (iid) opcode <= op;
+                if (iid) begin
+                    extended_fp <= next_phase==FP_FIRST;
+                    opcode <= next_phase==FP_FIRST ? spec : op;
+                end
+                if (phase==EXEC && (entry==11'h518 || entry==11'h528)) wsn<=34;
                 if (iid && branch)
                     mid <= word_disp ? {{16{window[23]}},window[23:8]} :
                                        {{24{window[15]}},window[15:8]};
@@ -490,7 +538,7 @@ module cvax_ibox (
                         if (mode == 4) after_index <= following;
                         {access_type,data_length} <= operand;
                         case (phase)
-                            IID:    wsn <= 32;
+                            IID, FP_FIRST: wsn <= 32;
                             SECOND: wsn <= 34;
                             THIRD:  wsn <= 36;
                             FOURTH: wsn <= 39;

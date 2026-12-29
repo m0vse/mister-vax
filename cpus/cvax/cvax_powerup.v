@@ -2,6 +2,7 @@
 // per microword. The instruction source supplies six bytes at PC, with
 // the opcode in the low byte. Unsupported work stops before writeback.
 module cvax_powerup #(
+    parameter bit CFPA=1,
     parameter IMAGE = "build/cvax/cvax2.hex"
 ) (
     input wire clk, reset, hold,
@@ -233,10 +234,11 @@ module cvax_powerup #(
     wire take_irq = dispatch && iid && prefetch && pending_ipl > psl[20:16];
     wire decode = (dispatch && !take_irq) || load_id;
     reg [4:0] accepted_ipl;
-    cvax_ibox ibox(
+    wire extended_fp;
+    cvax_ibox #(.CFPA(CFPA)) ibox(
         .clk(clk), .reset(reset || (fault_trap && !state_bits[3])), .fpd(psl[27]), .advance(retired && decode && !bad_decode && (!load_id || fetch_ready)),
         .ready(page_ready), .load_id(load_id), .window(window), .need_bytes(need_bytes), .iid(iid),
-        .bad(bad_decode), .imab(imab), .consumed(consumed), .opcode(opcode), .rn(rn), .register_dest(register_dest),
+        .bad(bad_decode), .imab(imab), .consumed(consumed), .opcode(opcode), .extended_fp(extended_fp), .rn(rn), .register_dest(register_dest),
         .previous_reg(previous_reg), .old_rn(old_rn),
         .specifier(specifier), .wsn(wsn), .access_type(access_type), .data_length(operand_dl), .mid(mid)
     );
@@ -272,12 +274,30 @@ module cvax_powerup #(
     wire wait_spec = !more_bytes && (need_bytes || load_id) &&
                      ((dispatch && !iid && !fetch_ready) || (decode && gather));
     wire invalid_op, bad_fetch;
-    wire stall = fault_trap || preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
+    // The accelerator sees the W0/W1 and W2/W3 operand pairs after
+    // specifier evaluation. Stall at the first FPA.DATA microinstruction.
+    wire fp_data=CFPA && format==1 && fn==24;
+    wire fp_acb=opcode==8'h4f || opcode==8'h6f;
+    wire fp_high=upc==11'h3b2 || upc==11'h61a || upc==11'h61b;
+    wire fp_done;
+    wire [2:0] fp_error;
+    wire [3:0] fp_cc;
+    wire [63:0] fp_value;
+    wire fp_first=fp_data && !fp_high;
+    wire fp_trap=fp_first && fp_done && |fp_error && !hold;
+    wire fp_wait=fp_first && (!fp_done || fp_trap);
+    cvax_cfpa accelerator(.clk(clk),.reset(reset || fault_trap),
+        .start(fp_first && !hold),.consume(fp_trap || (fp_first && retired)),
+        .op({extended_fp,opcode}),.limit({rf[33],rf[32]}),
+        .a(fp_acb ? {rf[35],rf[34]} : {rf[33],rf[32]}),
+        .b(fp_acb ? {rf[37],rf[36]} : {rf[35],rf[34]}),
+        .fu(psl[6]),.carry(psl[0]),.done(fp_done),.value(fp_value),.cc(fp_cc),.error(fp_error));
+    wire stall = fp_wait || fault_trap || preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
     cvax_store #(.IMAGE(IMAGE)) store(clk, fetch, mib);
     cvax_useq sequencer(
         .clk(clk), .reset(reset), .stall(stall), .seq(mib[12:0]),
         .access_type(access_type), .data_length(dl), .imab(take_irq ? 11'h302 : bad_decode ? 11'h7fe : imab), .utest(utest),
-        .trap(fault_trap || miss || (take_branch && !hold)), .trap_base(fault_trap ? 11'h124 : modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(3'b0),
+        .trap(fp_trap || fault_trap || miss || (take_branch && !hold)), .trap_base(fp_trap ? 11'h140 : fault_trap ? 11'h124 : modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(fp_trap ? fp_error : 3'b0),
         .upc(upc), .fetch(fetch), .dispatch(dispatch), .illegal(illegal), .bcs(bcs)
     );
     assign request = decode && (need_bytes || load_id) && prefetch && !hold;
@@ -358,7 +378,10 @@ module cvax_powerup #(
             endcase
             1: begin
                 // MXPS0/MXPS1. Route writes to the owning hardware block.
-                if (spte || ppte) begin
+                if (fp_data) begin
+                    write_reg=dst!=0;
+                    result=fp_high ? fp_value[63:32] : fp_value[31:0];
+                end else if (spte || ppte) begin
                     // A PPTE retry must find the SPTE installed by the double miss.
                     bad_data = (ppte && !ppte_hit && misc == 5'h15);
                 end else if (fn == 20 && b == 0 && (upc == 11'h0e3 || upc == 11'h178)) begin
@@ -422,7 +445,12 @@ module cvax_powerup #(
                     result = {24'b0,opcode};
                     write_reg = 1;
                 end else if (ipr == 4 && dst == 1) begin
-                    result = rn_active ? {28'b0,override_rn} : {24'b0,specifier};
+                    if (CFPA && upc==11'h080 &&
+                        (extended_fp || (opcode>=8'h40 && opcode<=8'h56) ||
+                         (opcode>=8'h60 && opcode<=8'h76)) &&
+                        !(opcode[4:0]>=12 && opcode[4:0]<=14))
+                        result=32'h4000 | ({26'd0,specifier[5:0]} << (extended_fp && opcode!=8'h99 ? 1 : 4));
+                    else result = rn_active ? {28'b0,override_rn} : {24'b0,specifier};
                     write_reg = 1;
                 end else if (ipr == 6 && dst == 1) begin
                     result = {28'b0,hsir};
@@ -545,7 +573,7 @@ module cvax_powerup #(
                                    lhs == rhs, 1'b0, lhs < rhs}
                                 : {nzv,carry};
 
-    wire loop_taken = (opcode == 8'hf2 && alu_nzv[2] != alu_nzv[0]) ||
+    wire loop_taken = (fp_acb && psl[1]) || (opcode == 8'hf2 && alu_nzv[2] != alu_nzv[0]) ||
                       (opcode >= 8'he2 && opcode <= 8'he5 && branch_condition) ||
                       (opcode == 8'hf4 && !psl[3]) ||
                       (opcode == 8'hf5 && !psl[2] && psl[3] == psl[1]) ||
@@ -624,6 +652,13 @@ module cvax_powerup #(
                 // a read-only invalid page takes ACV, not TNV.
                 mm_status <= permitted(mem_rdata[30:27],fault_mode,fault_write) ? 4 : 0;
             end
+            // An interrupt can win IID dispatch between a rejected text
+            // PTE and its retry. Discard that speculative denial before an
+            // ISP translation can relabel it as a data fault. REI retries PC.
+            if (take_irq && fault_fetch) begin
+                denied <= 0;
+                fault_fetch <= 0;
+            end
             if (take_irq || (decode && iid && fetch_ready && !load_id && !bad_decode)) begin
                 backup_pc <= pc;
                 rlog_depth <= 0;
@@ -664,7 +699,7 @@ module cvax_powerup #(
             ppte_miss <= 0;
         end else begin
             if (fault_trap) fetching <= 0;
-            if (request && mapen && (!fetch_hit || !fetch_access) && !fetch_fault && !unsupported && !preflight && !more_bytes) fetching <= 1;
+            if (!fp_wait && request && mapen && (!fetch_hit || !fetch_access) && !fetch_fault && !unsupported && !preflight && !more_bytes) fetching <= 1;
             if (retired && format == 0 && fn == 17 && upc != 11'h122) begin
                 if (prev_tag == va_base[31:9]) prev_valid <= 0;
                 if (sys_tag == va_base[31:9]) sys_valid <= 0;
@@ -760,9 +795,9 @@ module cvax_powerup #(
             prior_sc <= rf[SC][5:0];
             if (write_reg) begin
                 if (dest == 38 && format == 2 && fn == 7) rf[dest] <= result & 32'hfffffffc;
-                else if (dest < 16 && format == 3 && byte_cc)
+                else if (dest < 16 && (format == 3 || fp_data) && byte_cc)
                     rf[dest][7:0] <= result[7:0];
-                else if (dest < 16 && format == 3 && word_cc)
+                else if (dest < 16 && (format == 3 || fp_data) && word_cc)
                     rf[dest][15:0] <= result[15:0];
                 else if (dest >= 32 && dest <= SC && format == 3) rf[dest] <= result & mask;
                 else rf[dest] <= result;
@@ -794,7 +829,7 @@ module cvax_powerup #(
                              format[2] && mib[37:35]==1 ? literal >= aval :
                              divide_step ? ~partial[31] : (fn == 20 && aval >= bval) || (fn == 24 && bval >= aval);
             end
-            if (mib[25]) rf[PSL][3:0] <= flags;
+            if (mib[25]) rf[PSL][3:0] <= fp_data ? fp_cc : flags;
             if (write_ipr && ipr == 15) probe_mode <= aval[1:0];
             if (write_ipr && ipr == 9) cadr <= aval;
             if (write_ipr && ipr == 4'hd) mapen <= aval[0];

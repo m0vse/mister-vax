@@ -3,7 +3,7 @@
 module cvax_ibox_tb;
     reg clk = 0, reset = 1, advance = 1, ready = 1, load_id = 0, fpd = 0;
     reg [47:0] window;
-    wire need_bytes, bad, iid, register_dest;
+    wire extended_fp, need_bytes, bad, iid, register_dest;
     wire [10:0] imab;
     wire [2:0] consumed;
     wire [7:0] opcode;

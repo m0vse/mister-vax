@@ -1,8 +1,10 @@
 `timescale 1ns/1ps
-module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOARD = 0);
+module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOARD = 0, parameter bit CFPA = 1);
     localparam [71:0] BOOT_SINGLE = {8'h0d,"0AKD 2/B"};
-    reg single_test, saw_ffs, saw_shell;
-    integer shell_cycle, command_cycle, written_sectors;
+    reg single_test, login_test, saw_ffs, saw_shell;
+    wire login_done=saw_ffs && saw_root && saw_user && serial_tail[47:0]=="login:";
+    longint shell_cycle, command_cycle;
+    integer written_sectors;
     reg write_test, readback_test;
     string shell_command;
     // Require a distinct output line so terminal echo cannot satisfy the test.
@@ -14,10 +16,11 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     reg [159:0] serial_tail;
     reg serial_test, saw_install, saw_ka420, saw_si0, saw_si1;
     reg installer_test, saw_root, saw_user, saw_english, saw_main;
-    integer serial_file, language_cycle;
+    integer serial_file;
+    longint language_cycle;
     wire installer_done = saw_root && saw_user && saw_english && saw_main;
     wire serial_done = saw_install && saw_ka420 && saw_si0 && saw_si1 && (!installer_test || installer_done);
-    integer prompt_cycle;
+    longint prompt_cycle;
     reg clk = 0, reset = 1, hold = 0, ready = 0;
     reg [7:0] rom [0:262143];
     wire [47:0] instruction;
@@ -43,7 +46,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     reg keys, boot_disk, kernel_test;
     wire kernel_done = !mapen && pc==32'h800ad098 && instruction==48'h69ef9e5152c0 && request && dut.fetch_ready &&
                        dut.iid && !dut.load_id;
-    integer scheduled;
+    longint scheduled;
     // Main keyboard 3, Return, then B DKA0 and Return.
     localparam [71:0] KEY_CODES=72'hbd_ef_c2_e7_cd_d4_d9_bd_cb;
     integer sent, clock_vectors, disk_bytes;
@@ -126,8 +129,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     wire [3:0] ipr;
     wire request, unsupported, retired, mapen, prefetch, clear_buffers,
          clear_mmgt_td, clear_state54, map_jizj, ipr_write;
-    cvax_powerup dut(.*);
-    integer fd, count, n, mode, writes, steps, transfers, loops, line_count, instructions;
+    cvax_powerup #(.CFPA(CFPA)) dut(.*);
+    integer fd, count, mode, writes, transfers, loops, line_count;
+    longint n, steps, instructions;
     reg saw_reset, saw_zap, saw_clear, saw_branch;
     localparam [63:0] PARAMETERS = 64'h1c1b171a1cd91c18;
     task check_bus(input wr, input [1:0] size, input [31:0] addr, data);
@@ -141,7 +145,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     localparam FIRST_PAGE = 32'hfa3e00, PAGE_TRANSFERS = 737*45;
     integer last_timer, tx_irqs, rx_irqs, returns, vector_reads, video_writes, nv_patterns;
     reg [31:0] slot14, slot15, slot41;
-    integer max_steps;
+    longint max_steps;
     reg extended, mmu_test, lan_test;
     reg seen_lock, seen_unlock, seen_fp_handler;
     reg [7:0] nar_seen;
@@ -270,8 +274,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (serial_tail[87:0]=="KA420, CVAX") saw_ka420=1;
             if (serial_tail[135:0]=="scsibus0: waiting") saw_si0=1;
             if (serial_tail[135:0]=="scsibus1: waiting") saw_si1=1;
-            if (serial_tail[95:0]==(single_test ? "root on sd0a" : "root on md0a")) saw_root=1;
-            if (single_test && serial_tail[159:0]=="ile system type: ffs") saw_ffs=1;
+            if (serial_tail[95:0]==((single_test || login_test) ? "root on sd0a" : "root on md0a")) saw_root=1;
+            if ((single_test || login_test) && serial_tail[159:0]=="ile system type: ffs") saw_ffs=1;
             if (single_test && serial_tail[95:0]=="for /bin/sh:" && shell_cycle<0)
                 shell_cycle=steps;
             if (single_test && shell_cycle>=0 && sent==10 && serial_tail[15:0]=="# ") saw_shell=1;
@@ -491,6 +495,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             "mount -u -w / && echo KA42-persist > /ka42.test && sync && mount -u -r / && cat /ka42.test\r" :
             "cat /ka42.test\r";
         single_test=$test$plusargs("single_test") || write_test || readback_test;
+        login_test=$test$plusargs("login_test");
+        if (login_test && (single_test || !SERIAL_CONSOLE || !writable || boot_secondary || installer_test))
+            $fatal(1,"login_test requires serial and only a hard disk");
         if (single_test && (!SERIAL_CONSOLE || !writable || boot_secondary || installer_test))
             $fatal(1,"single_test requires serial and only a hard disk");
         serial_test=installer_test || $test$plusargs("serial_test");
@@ -581,16 +588,16 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<max_steps && !(single_test && single_done) && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
+            for (n=0;n<max_steps && !(login_test && login_done) && !(single_test && single_done) && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
                 if (SERIAL_CONSOLE && boot_disk && mode==0) begin
-                    rx_valid=prompt_cycle>=0 && sent<command_len && steps>prompt_cycle+20000*(1+sent);
+                    rx_valid=prompt_cycle>=0 && sent<command_len && steps>prompt_cycle+20000*(1+longint'(sent));
                     if (installer_test && sent==command_len && language_cycle>=0 && steps>language_cycle+3000000)
                         rx_valid=1;
                     if (single_test && sent==command_len && shell_cycle>=0 && steps>shell_cycle+3000000)
                         rx_valid=1;
                     if (saw_shell && command_cycle<0) command_cycle=steps;
                     if (command_cycle>=0 && sent<10+shell_command.len() &&
-                        steps>command_cycle+100000*(sent-9)) rx_valid=1;
+                        steps>command_cycle+100000*(longint'(sent)-9)) rx_valid=1;
                     if (rx_valid) begin
                         rx_data=sent>=10 ? shell_command[sent-10] :
                                 sent==command_len ? 8'h0d :
@@ -602,7 +609,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                 end else if (keys && mode==0) begin
                     if (n==205000000) $display("keyboard lines %h ready %b",lines,rx_accept);
                     scheduled = sent < 4 ? 205000000 + 200000*sent :
-                                           215000000 + 200000*(sent-4);
+                                           215000000 + 200000*(longint'(sent)-4);
                     if (n>=scheduled && sent<(boot_disk ? 18 : 4)) begin
                         rx_data=sent[0] ? 8'hb3 : KEY_CODES[(sent/2)*8 +: 8];
                         rx_valid=1;
@@ -632,7 +639,11 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (extended && mode==0) begin
                 if ($test$plusargs("frame")) frame($test$plusargs("menu"));
                 if (SERIAL_CONSOLE) $fclose(serial_file);
-                if (single_test) begin
+                if (login_test) begin
+                    if (!login_done || unsupported || !saw_block_zero || sent!=7)
+                        $fatal(1,"multi-user boot PC=%h uPC=%h PSL=%h SP=%h VA=%h",pc,upc,psl,sp,dut.va_base);
+                    $display("PASS NetBSD/vax multi-user login from DKA0");
+                end else if (single_test) begin
                     if (!single_done || !saw_block_zero || unsupported ||
                         sent!=10+((write_test || readback_test) ? shell_command.len() : 0) ||
                         (write_test && written_sectors==0))

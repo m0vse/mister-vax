@@ -26,7 +26,7 @@ Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS deve
 
 ```sh
 make vaxstation-3100-m30          # Assemble and allocate the control store
-make cvax-cpu-test                # CPU tests against the assembled microcode
+make cvax-cpu-test                # CPU, floating-point and exception tests against the microcode
 make vaxstation-3100-m30-powerup  # Verify the images and trace firmware execution
 make vaxstation-3100-m30-mmu-test # Check the ROM through an MMU diagnostic milestone
 make vaxstation-3100-m30-lan-test # Check through LANCE register setup
