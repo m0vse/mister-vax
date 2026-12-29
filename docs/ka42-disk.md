@@ -101,7 +101,22 @@ make vaxstation-3100-m30-single-test CVAX_HDD=build/ka42a/run.img
 The cold RTL test reached the root shell after 871,363,196 steps and
 152,363,619 VAX instructions with the installer detached. The default
 watch time caused a clock warning. The normal multi-user startup path
-also runs /etc/rc, where a ps command reported an illegal instruction.
+also runs /etc/rc. The installed /bin/ps takes a reserved instruction
+fault on CVTLD at 0x11a18 because this model has no floating-point
+accelerator. The startup script continues.
+
+To verify guest writes on a throwaway copy, run
+
+```sh
+make vaxstation-3100-m30-persistence-test CVAX_HDD=build/ka42a/run.img
+```
+
+This target needs enough free space in /tmp for a copy of the disk.
+The first boot mounts the root writable, creates /ka42.test, runs sync,
+remounts read-only and checks the file contents. A second simulator
+process boots the same copy from reset and reads the file again. See
+build/cvax/write_test.txt and build/cvax/readback_test.txt for the two
+serial transcripts. The test removes the copy when it exits.
 
 With CVAX_HDD alone on the exploratory target, the bench sends `B DKA0`. Adding
 `CVAX_DISK=build/ka42a/ka42.fs` mounts the read-only installer as DKA100

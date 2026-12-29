@@ -41,6 +41,7 @@ module ka42_terminal(input wire clk,reset,tx,loaded,fault,
     reg [9:0] y;
     reg [6:0] column,ch;
     reg [4:0] scanline;
+    reg [1:0] line_repeat;
     reg [3:0] subx;
     reg [2:0] dot,delayed_dot,gy;
     reg [4:0] dots;
@@ -54,12 +55,21 @@ module ka42_terminal(input wire clk,reset,tx,loaded,fault,
         if (x<32 || x>=992) begin column<=0; subx<=0; end
         else if(subx==11) begin column<=column+1'b1;subx<=0;end
         else subx<=subx+1'b1;
-        scanline<=5'((y-10'd24)/24);
+        // Eight glyph rows, each held for three raster lines. Advance
+        // during blanking so no divider sits in the pixel path.
+        if (reset || (x==1247 && y==23)) begin
+            scanline<=0; gy<=0; line_repeat<=0;
+        end else if (x==1247 && y>=24 && y<744) begin
+            if (line_repeat==2) begin
+                line_repeat<=0;
+                gy<=gy+1'b1;
+                if (&gy) scanline<=scanline+1'b1;
+            end else line_repeat<=line_repeat+1'b1;
+        end
         ch<=text_ram[{line_no,column}];
-        gy<=3'(((y-10'd24)%24)/3);
         dots<=glyph[{ch,gy}][4:0];
         dot<=subx[3:1]; delayed_dot<=dot;
-        cursor<={cursor[0],line_no==row && column==col && (y%24)>=21};
+        cursor<={cursor[0],line_no==row && column==col && gy==7};
         inside_text<={inside_text[0],x>=32 && x<992 && y>=24 && y<744};
         h<={h[0],x>=1048 && x<1152};
         v<={v[0],y>=771 && y<777};

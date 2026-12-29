@@ -2,8 +2,13 @@
 module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOARD = 0);
     localparam [71:0] BOOT_SINGLE = {8'h0d,"0AKD 2/B"};
     reg single_test, saw_ffs, saw_shell;
-    integer shell_cycle;
-    wire single_done = saw_ffs && saw_shell && saw_root && saw_user;
+    integer shell_cycle, command_cycle, written_sectors;
+    reg write_test, readback_test;
+    string shell_command;
+    // Require a distinct output line so terminal echo cannot satisfy the test.
+    wire marker = sent>10 && serial_tail[111:0]=={16'h0d0a,"KA42-persist"};
+    wire single_done = saw_ffs && saw_shell && saw_root && saw_user &&
+                       (!(write_test || readback_test) || marker);
     localparam [71:0] BOOT_SECOND = {8'h0d,"001AKD B"};
     localparam [55:0] BOOT_COMMAND = {8'h0d,"0AKD B"};
     reg [159:0] serial_tail;
@@ -284,6 +289,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (!reset && saw_root && mapen && psl[25:24]==3 && request &&
             dut.iid && dut.fetch_ready && dut.retired && !dut.load_id && !dut.bad_decode)
             saw_user=1;
+        if (!reset && write_strobe && &byte_offset) written_sectors=written_sectors+1;
         if (!reset && read_request && board.ack) begin
             disk_bytes=disk_bytes+1;
             if (sector==0 && byte_offset==511) saw_block_zero=1;
@@ -294,6 +300,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (reset) begin
             prompt_cycle = -1;
             language_cycle = -1;
+            command_cycle=-1; written_sectors=0;
             saw_ffs=0; saw_shell=0; shell_cycle=-1; saw_root=0; saw_user=0; saw_english=0; saw_main=0;
             serial_tail = 0;
             saw_install=0; saw_ka420=0; saw_si0=0; saw_si1=0;
@@ -478,7 +485,12 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (boot_secondary && !SERIAL_CONSOLE) $fatal(1,"two disks require serial boot");
         sent=0;
         installer_test=$test$plusargs("installer_test");
-        single_test=$test$plusargs("single_test");
+        write_test=$test$plusargs("write_test");
+        readback_test=$test$plusargs("readback_test");
+        shell_command=write_test ?
+            "mount -u -w / && echo KA42-persist > /ka42.test && sync && mount -u -r / && cat /ka42.test\r" :
+            "cat /ka42.test\r";
+        single_test=$test$plusargs("single_test") || write_test || readback_test;
         if (single_test && (!SERIAL_CONSOLE || !writable || boot_secondary || installer_test))
             $fatal(1,"single_test requires serial and only a hard disk");
         serial_test=installer_test || $test$plusargs("serial_test");
@@ -576,8 +588,12 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                         rx_valid=1;
                     if (single_test && sent==command_len && shell_cycle>=0 && steps>shell_cycle+3000000)
                         rx_valid=1;
+                    if (saw_shell && command_cycle<0) command_cycle=steps;
+                    if (command_cycle>=0 && sent<10+shell_command.len() &&
+                        steps>command_cycle+100000*(sent-9)) rx_valid=1;
                     if (rx_valid) begin
-                        rx_data=sent==command_len ? 8'h0d :
+                        rx_data=sent>=10 ? shell_command[sent-10] :
+                                sent==command_len ? 8'h0d :
                                 single_test ? BOOT_SINGLE[sent*8+:8] :
                                 boot_secondary ? BOOT_SECOND[sent*8+:8] : BOOT_COMMAND[sent*8+:8];
                         #1;
@@ -617,10 +633,14 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                 if ($test$plusargs("frame")) frame($test$plusargs("menu"));
                 if (SERIAL_CONSOLE) $fclose(serial_file);
                 if (single_test) begin
-                    if (!single_done || !saw_block_zero || unsupported || sent!=10)
+                    if (!single_done || !saw_block_zero || unsupported ||
+                        sent!=10+((write_test || readback_test) ? shell_command.len() : 0) ||
+                        (write_test && written_sectors==0))
                         $fatal(1,"hard disk boot PC=%h VA=%h sd0a=%b FFS=%b user=%b shell=%b",
                                pc,va,saw_root,saw_ffs,saw_user,saw_shell);
                     $display("PASS NetBSD/vax sd0a, FFS and single-user shell");
+                    if (write_test) $display("PASS FFS write, sync, read-only remount and readback, %d sectors written",written_sectors);
+                    if (readback_test) $display("PASS KA42-persist survived a cold restart");
                 end else if (serial_test) begin
                     if (!serial_done || !saw_block_zero || disk_bytes<3800000 ||
                         clock_vectors<500 || sent!=command_len+32'(installer_test) || unsupported)

@@ -453,6 +453,9 @@ cvax-seq-test:
 	vvp build/cvax/scsi_tb
 	iverilog -g2012 -s ka42_media_tb -o build/cvax/media_tb mister/ka42/ka42_media.sv tests/ka42_media_tb.sv
 	vvp build/cvax/media_tb
+	python3 -B mister/font.py build/cvax/glyph.hex
+	iverilog -g2012 -s ka42_terminal_tb -o build/cvax/terminal_tb models/ka750/ka750_receiver.v mister/ka42/ka42_terminal.sv tests/ka42_terminal_tb.sv
+	cd build/cvax && vvp terminal_tb
 	@set -e; obj=$$(mktemp -d /tmp/ka42-file.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	$(CXX) tests/ka42_media.cpp tests/ka42_file_test.cpp -o "$$obj/test"; \
@@ -461,6 +464,17 @@ cvax-seq-test:
 	echo "PASS DKA0 complete sector persistence and partial sector abort"
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
+
+.PHONY: vaxstation-3100-m30-persistence-test
+vaxstation-3100-m30-persistence-test:
+	@set -e; dir=$$(mktemp -d /tmp/ka42-disk.XXXXXXXX); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	test -f "$(CVAX_HDD)" && cp "$(CVAX_HDD)" "$$dir/test.img" || exit 1; \
+	for phase in write_test readback_test; do \
+	    "$(MAKE)" vaxstation-3100-m30-single-test CVAX_HDD="$$dir/test.img" \
+	        CVAX_PHASE="$$phase" CVAX_LOG="build/cvax/$$phase.log" \
+	        CVAX_SERIAL_PATH="build/cvax/$$phase.txt"; \
+	done
 
 .PHONY: vaxstation-3100-m30-single-test
 vaxstation-3100-m30-single-test: CVAX_STEPS = 1200000000
@@ -529,7 +543,7 @@ ka42a-powerup: ka42a-test cvax-seq-test
 	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
 	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK)),+boot_disk) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_SINGLE),+single_test) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK)),+boot_disk) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
 	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
 	tail -n 30 $(CVAX_LOG)
