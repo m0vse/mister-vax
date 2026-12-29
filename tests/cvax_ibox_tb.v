@@ -62,6 +62,45 @@ module cvax_ibox_tb;
         issue(48'hfca6,11'h094,2);
         if (mid !== 32'hfffffffc || rn !== 6) $fatal(1,"negative displacement");
         issue(0,11'h59c,0);
+        // CMPL (R2),(R2) reads both operands independently.
+        issue(48'h6262d1,11'h086,2);
+        if (rn !== 2 || wsn !== 32 || access_type !== 2) $fatal(1,"first deferred read");
+        issue(48'h62,11'h086,1);
+        if (rn !== 2 || wsn !== 34 || access_type !== 2) $fatal(1,"second deferred read");
+        issue(0,11'h404,0);
+        issue(48'h73d1,11'h088,2);
+        issue(48'h84,11'h08c,1);
+        if (rn !== 4 || access_type !== 2) $fatal(1,"autoincrement read");
+        issue(0,11'h404,0);
+        // ACB's immediate addend is long. Its branch displacement is word.
+        issue(48'h59f1,11'h084,2);
+        issue(48'h8f,11'h08e,1);
+        load_id=1;
+        issue(48'h00000200,11'h7fe,4);
+        load_id=0;
+        issue(48'h54,11'h084,1);
+        issue(0,11'h48e,0);
+        load_id=1;
+        issue(48'hffec,11'h7fe,2);
+        load_id=0;
+        if (mid !== 32'hffffffec) $fatal(1,"ACBL displacement");
+        // Keep the indexed destination's access and length through its base.
+        issue(48'h50c8,11'h084,2);
+        issue(48'h41,11'h082,1);
+        issue(48'h0106cb,11'h0d4,3);
+        if (mid !== 'h106 || wsn !== 34 || access_type !== 3 || data_length !== 2)
+            $fatal(1,"BISL2 indexed destination");
+        issue(0,11'h414,0);
+        // Five MOVC5 operands require distinct W registers.
+        issue(48'h002c,11'h080,2);
+        issue(48'h61,11'h086,1);
+        if (wsn !== 34 || access_type !== 0) $fatal(1,"string source");
+        issue(48'h00,11'h080,1);
+        issue(48'h51,11'h084,1);
+        if (wsn !== 39 || data_length !== 1) $fatal(1,"string length");
+        issue(48'h04bb,11'h096,2);
+        if (wsn !== 35 || access_type !== 0) $fatal(1,"string destination");
+        issue(0,11'h524,0);
         window=48'hff;
         #1;
         if (bad !== 1) $fatal(1,"unsupported opcode");

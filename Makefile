@@ -407,6 +407,8 @@ ka42a-allocate:
 ka42a-test: ka42a-verify
 	iverilog -g2012 -s cvax_store_tb -o build/cvax/store_tb cpus/cvax/cvax_store.v tests/cvax_store_tb.v
 	vvp build/cvax/store_tb
+	iverilog -g2012 -s cvax_instruction_tb -o build/cvax/instruction_tb $(KA42A_RTL) tests/cvax_instruction_tb.v
+	vvp build/cvax/instruction_tb
 
 .PHONY: ka42a-synth
 ka42a-synth: ka42a-verify
@@ -427,6 +429,10 @@ cvax-seq-test:
 
 ka42a-powerup: ka42a-test cvax-seq-test
 	python3 -B tools/check_ka42a.py
-	iverilog -g2012 -s cvax_powerup_tb -o build/cvax/powerup_tb $(KA42A_RTL) tests/cvax_powerup_tb.v
-	vvp build/cvax/powerup_tb > build/cvax/powerup.log || { cat build/cvax/powerup.log; exit 1; }
+	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
+	trap 'rm -rf "$$obj"' EXIT; \
+	verilator --binary --timing -j 4 --top-module cvax_powerup_tb --Mdir "$$obj" \
+	    tests/cvax_powerup_tb.v $(KA42A_RTL); \
+	"$$obj/Vcvax_powerup_tb" $(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)) \
+	    > build/cvax/powerup.log || { tail -30 build/cvax/powerup.log; exit 1; }
 	cat build/cvax/powerup.log

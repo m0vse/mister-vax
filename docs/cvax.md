@@ -81,7 +81,7 @@ to the requesting units. The testbench separately exercises these sequencer inpu
 The [POWERUP core](../cpus/cvax/cvax_powerup.v) executes the real control words in one
 clock per unstalled microinstruction. The [partial I-box](../cpus/cvax/cvax_ibox.v)
 dispatches specifier and execution routines, including indexed word reads. The testbench
-supplies six ROM bytes at the current PC
+supplies six ROM or RAM bytes at the current PC
 and can withhold them to exercise the empty-queue dispatch. The cold reset model
 initializes PC, PSL, SP, ISP and MAPEN to zero. The test also seeds all 16 combinations
 of the old MAPEN and PSL mode bits to check the saved console state.
@@ -101,17 +101,20 @@ of the old MAPEN and PSL mode bits to check the saved console state.
 | Timer and configuration | Clear 2008001E and poll through 51 µs. Read 0F53 from 20020000 for the diskless 16 MiB monochrome configuration |
 | Alignment tests | Check nine word and longword placements across the first eight bytes of each of 737 pages starting at 00FA3E00 |
 | Memory fill at 200403F5 | Write AAAAAAAA to 94,336 consecutive longwords through 00FFFFFC |
-| CMPL (R2),(R2) at 20040408 | Stop at 7FE. The decoder lacks register deferred addressing for the first compare operand |
+| CMPL (R2),(R2) at 20040408 | Perform two independent reads. Check the full sequence of forward and reverse pattern tests |
+| Serial and video diagnostics | Observe 137 transmit and 68 receive interrupts, 205 REI entries and 375,953 video RAM writes |
+| After ACBB at the end of the bounded run | PC 20040E23, 12,285,754 retired microwords, 2,779,693 instructions issued and 1,948,821 data transfers |
 
-The cold run retires 1,015,137 microwords and issues 230,194 VAX instructions.
-The test checks each bus transfer, including both reads after every alignment test.
+The Verilator regression checks the initial bus sequence, alignment reads and memory patterns.
+Icarus independently tests deferred compares with unequal operands, bus waits and signed multiply.
 All 16 reset cases run through the NVRAM writes and timer clear. The test checks the
 first HLTCOD write against the saved state for each case before firmware overwrites it.
 
 The [board decoder](../models/ka42a/ka42a_io.v) follows the SIMH
 [KA420 memory map](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax420_sysdev.c),
-including its no-op longword at 20084000. The serial and cursor devices model register
-access only. I/O reset is observed as a strobe with no peripheral reset sequencing.
+including its no-op longword at 20084000. The DZ has a single-character maintenance loopback and simplified
+transmitter timing. The cursor has a command latch. The model raises a periodic
+video interrupt and provides 256 KiB of video RAM in the testbench. I/O reset is observed as a strobe with no peripheral reset sequencing.
 The testbench provides ROM and byte-addressable main memory. The board timer
 counts one microsecond every ten clocks by default and loads immediately on write.
 The parity control latch stores its value without implementing parity checking.
@@ -123,8 +126,16 @@ They survive CPU reset within a simulation. Changes are lost when simulation end
 The clock starts at 1 January 1982 and supports BCD, binary, 12/24-hour modes and
 calendar rollover. Host time sync, periodic and alarm interrupts remain open.
 
+For a longer exploratory cold start, run
+`make vaxstation-3100-m30-powerup CVAX_STEPS=180000000`. This reports the stop
+reason and skips the remaining reset tests. Reaching a later PC does not establish
+that all diagnostics passed. The video interrupt poll at 20043535 times out
+waiting for a second request and the ROM continues. The firmware runs relocated
+code at 00FFF600, enables MAPEN and jumps to 8000001E. The current instruction
+source cannot translate that virtual address.
+
 CPU coverage is limited to the operand forms and operations exercised here.
-Full prefetch, translation, caches, interrupts, CFPA, serial traffic and pixel output
+Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output
 remain open. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.

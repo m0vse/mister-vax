@@ -13,21 +13,32 @@ module cvax_powerup_tb;
     wire [15:0] cursor_command;
     wire [7:0] interrupt_mask;
     wire [63:0] lines;
+    wire irq_ack;
+    wire [2:0] irq_source;
+    wire [4:0] irq_level;
+    // KA42 vector table starts at ROM offset 0x20. DZ transmit and receive are sources 6 and 7.
+    wire [17:0] vector_offset = 18'h20 + {13'b0,irq_source,2'b0};
+    wire [9:0] irq_vector = {rom[vector_offset+1][1:0],rom[vector_offset]};
     ka42a_io board(clk,reset,mem_valid,mem_write,va,mem_wdata,mem_size,
-                   io_ready,io_data,halt_code,led,cursor_command,lines,dz_clear,io_reset,interrupt_mask);
+                   io_ready,io_data,halt_code,led,cursor_command,lines,dz_clear,io_reset,interrupt_mask,irq_ack,irq_level,irq_source);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
-    // Byte-addressed 16 MiB main memory for unaligned firmware accesses.
-    reg [7:0] ram [0:16777215];
-    wire ram_sel = va[31:24] == 0;
-    wire [31:0] ram_data = {mem_size == 2 ? {ram[va+3],ram[va+2]} : 16'b0,
-                            mem_size >= 1 ? ram[va+1] : 8'b0,ram[va]};
+    // Byte-addressed test memory. Keep 16 MiB of DRAM and the 256 KiB
+    // monochrome diagnostic aperture separate even at the wrap boundary.
+    reg [7:0] ram [0:17039359];
+    wire video_ram = va[31:18] == 14'hc00;
+    wire [31:0] last_byte = va + ((1 << mem_size) - 1);
+    wire ram_sel = (va[31:24] == 0 && last_byte[31:24] == 0) ||
+                   (video_ram && last_byte[31:18] == 14'hc00);
+    wire [31:0] ra = video_ram ? (32'h1000000 + {14'b0,va[17:0]}) : va;
+    wire [31:0] ram_data = {mem_size == 2 ? {ram[ra+3],ram[ra+2]} : 16'b0,
+                            mem_size >= 1 ? ram[ra+1] : 8'b0,ram[ra]};
     always @(posedge clk) begin
         if (mem_valid && ram_sel && mem_write) begin
-            ram[va] <= mem_wdata[7:0];
-            if (mem_size >= 1) ram[va+1] <= mem_wdata[15:8];
+            ram[ra] <= mem_wdata[7:0];
+            if (mem_size >= 1) ram[ra+1] <= mem_wdata[15:8];
             if (mem_size == 2) begin
-                ram[va+2] <= mem_wdata[23:16];
-                ram[va+3] <= mem_wdata[31:24];
+                ram[ra+2] <= mem_wdata[23:16];
+                ram[ra+3] <= mem_wdata[31:24];
             end
         end
     end
@@ -54,7 +65,32 @@ module cvax_powerup_tb;
         end
     endtask
     localparam FIRST_PAGE = 32'hfa3e00, PAGE_TRANSFERS = 737*45;
-    integer last_timer;
+    integer last_timer, tx_irqs, rx_irqs, returns, vector_reads, video_writes, nv_patterns;
+    reg [31:0] slot14, slot15, slot41;
+    integer max_steps;
+    reg extended;
+    localparam WORDS = 94336, SWEEPS = 90 + PAGE_TRANSFERS + WORDS;
+    // Firmware walks the same region in both directions. In particular
+    // CMPL (R2),(R2) must issue two reads, even for identical addresses.
+    task check_sweep(input integer index);
+        integer offset, beat;
+        reg [31:0] addr;
+        begin
+            offset = index % (4*WORDS);
+            beat = offset % 4;
+            addr = FIRST_PAGE + (offset/4)*4;
+            if (index < 4*WORDS)
+                check_bus(beat==3,2,addr,beat==3 ? 'h55555555 : 'haaaaaaaa);
+            else if (index < 8*WORDS)
+                check_bus(beat==3,2,'hfffffc-(offset/4)*4,beat==3 ? 'haaaaaaaa : 'h55555555);
+            else if (index < 9*WORDS)
+                check_bus(1,2,FIRST_PAGE+4*(index-8*WORDS),'h01010101);
+            else if (index < 11*WORDS)
+                check_bus(0,2,FIRST_PAGE+4*((index-9*WORDS)/2),'h01010101);
+            else check_bus(1,2,FIRST_PAGE+4*(index-11*WORDS),0);
+        end
+    endtask
+
     task check_page(input integer index);
         integer base, test;
         reg [63:0] pair;
@@ -81,7 +117,9 @@ module cvax_powerup_tb;
     reg [10:0] held_pc;
     reg [2:0] held_top;
     assign instruction = pc >= 'h20040000 && pc <= 'h2007fffa ?
-                         {rom[pc[17:0]+5],rom[pc[17:0]+4],rom[pc[17:0]+3],rom[pc[17:0]+2],rom[pc[17:0]+1],rom[pc[17:0]]} : 48'b0;
+                         {rom[pc[17:0]+5],rom[pc[17:0]+4],rom[pc[17:0]+3],rom[pc[17:0]+2],rom[pc[17:0]+1],rom[pc[17:0]]} :
+                         pc <= 32'h00fffffa ?
+                         {ram[pc+5],ram[pc+4],ram[pc+3],ram[pc+2],ram[pc+1],ram[pc]} : 48'b0;
     task tick;
         begin
             #5 clk = 1;
@@ -96,6 +134,12 @@ module cvax_powerup_tb;
             steps = 0;
             instructions = 0;
             transfers = 0;
+            tx_irqs = 0;
+            rx_irqs = 0;
+            returns = 0;
+            vector_reads = 0;
+            video_writes = 0;
+            nv_patterns = 0;
             last_timer = 0;
             loops = 0;
             line_count = 0;
@@ -104,17 +148,32 @@ module cvax_powerup_tb;
             saw_clear = 0;
             saw_branch = 0;
         end else if (retired) begin
-            if (verbose && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5)) $display("%2d uPC=%03h MIB=%011h PC=%08h PSL=%08h",steps,upc,mib,pc,psl);
+            if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("%2d uPC=%03h MIB=%011h PC=%08h PSL=%08h",steps,upc,mib,pc,psl);
             if (request && ready && dut.iid && !dut.load_id && !dut.bad_decode) begin
-                if (verbose && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5)) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
+                if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
                 instructions = instructions + 1;
             end
+            if (irq_ack) begin
+                case (irq_vector)
+                    'h2c4: tx_irqs = tx_irqs+1;
+                    'h2c0: rx_irqs = rx_irqs+1;
+                    default: $fatal(1,"unexpected interrupt %h",irq_vector);
+                endcase
+            end
+            if (upc == 'h184) returns = returns+1;
             if (zap_tb) saw_zap = 1;
             if (io_reset) saw_reset = 1;
             if (dz_clear) saw_clear = 1;
             if (upc == 11'h504) loops = loops + 1;
             if (upc == 11'h100 && pc == 32'h200400e0 && psl[3:0] == 4) saw_branch = 1;
             if (mem_valid && mem_ready) begin
+                if (verbose && mem_write && va == 'h20080010)
+                    $display("LED=%02h PC=%h after %0d instructions",mem_wdata[7:0],pc,instructions);
+                if (mem_write && video_ram) video_writes = video_writes+1;
+                if (!mem_write && va >= 'h20049800 && va <= 'h20049bfc &&
+                    dut.opcode == 'h28) vector_reads = vector_reads+1;
+                if (mem_write && va >= 'h200b0038 && va < 'h200b0100 && dut.opcode == 'hf0)
+                    nv_patterns = nv_patterns+1;
                 case (transfers)
                     0: check_bus(1,2,'h20080000,expected_psl);
                     1: check_bus(0,2,'h20080000,expected_psl);
@@ -133,13 +192,15 @@ module cvax_powerup_tb;
                     16: check_bus(1,2,'h20084000,0);
                     17: check_bus(1,0,'h2008000c,0);
                     18: check_bus(1,0,'h20020000,0);
-                    19,20: check_bus(transfers==20,1,'h200b003c,0);
-                    21,22: check_bus(transfers==22,1,'h200b0038,0);
-                    23,24: check_bus(transfers==24,1,'h200b00a4,0);
+                    19,20: check_bus(transfers==20,1,'h200b003c,transfers==19 ? slot15 : slot15 & ~32'hfc);
+                    21,22: check_bus(transfers==22,1,'h200b0038,transfers==21 ? slot14 : slot14 & ~32'h30);
+                    23,24: check_bus(transfers==24,1,'h200b00a4,transfers==23 ? slot41 : slot41 & ~32'h100);
                     25,26: check_bus(1,1,'h200b0048+4*(transfers-25),'h3fc);
                     27: begin
                         check_bus(1,2,'h2008001e,0);
-                        if (instructions != 49 || loops != 10 || writes != 9 || iprs[11:0] !== 12'h899)
+                        if (led !== 32'hffffff0f || lines !== PARAMETERS || cursor_command !== 16'hc008 ||
+                            board.watch_chip.ram[18] !== 255 || board.watch_chip.ram[19] !== 255 ||
+                            instructions != 49 || loops != 10 || writes != 9 || iprs[11:0] !== 12'h899)
                             $fatal(1,"startup sequence");
                     end
                     85: check_bus(0,2,'h20020000,'hf53);
@@ -152,7 +213,15 @@ module cvax_powerup_tb;
                             $fatal(1,"timer discontinuity");
                         last_timer = mem_rdata;
                     end else if (transfers < 87+PAGE_TRANSFERS) check_page(transfers-87);
-                    else check_bus(1,2,FIRST_PAGE+4*(transfers-89-PAGE_TRANSFERS),'haaaaaaaa);
+                    else if (transfers < SWEEPS)
+                        check_bus(1,2,FIRST_PAGE+4*(transfers-89-PAGE_TRANSFERS),'haaaaaaaa);
+                    else if (transfers < SWEEPS+12*WORDS) check_sweep(transfers-SWEEPS);
+                    else if (transfers == SWEEPS+12*WORDS) begin
+                        check_bus(1,0,'h20080010,'h1f);
+                        if (dut.rf[7] !== 'h5c200 || dut.rf[10] !== FIRST_PAGE)
+                            $fatal(1,"memory range");
+                        $display("PASS 737 pages and 94336 longwords, including both deferred reads");
+                    end
                 endcase
                 transfers = transfers + 1;
             end
@@ -160,21 +229,27 @@ module cvax_powerup_tb;
             if (ipr_write) begin
                 writes = writes + 1;
                 iprs = {iprs[19:0],ipr};
-                if (ipr_data !== (ipr == 13 ? 32'h40000 : 0)) $fatal(1,"IPR data");
+                if (writes <= 9 && ipr_data !== (ipr == 13 ? 32'h40000 : 0)) $fatal(1,"IPR data");
             end
             events = events | {clear_buffers,clear_mmgt_td,clear_state54,map_jizj};
         end
     end
 
     initial begin
+        extended = $value$plusargs("steps=%d",max_steps);
+        if (!extended) max_steps = 15000000;
         fd = $fopen("build/ka42a/ka42a_orig.bin","rb");
-        if (!fd) $fatal(1,"missing KA42-A ROM");
+        if (fd == 0) $fatal(1,"missing KA42-A ROM");
         count = $fread(rom,fd);
         $fclose(fd);
         if (count != 262144) $fatal(1,"short KA42-A ROM");
         // Exercise every MAPEN / PSL case, including corrupted old modes.
         for (mode=0; mode<16; mode=mode+1) begin
             verbose = mode==0;
+            // Check the previous run's battery RAM after a CPU reset.
+            slot14 = {22'b0,board.watch_chip.ram[14],2'b0};
+            slot15 = {22'b0,board.watch_chip.ram[15],2'b0};
+            slot41 = {22'b0,board.watch_chip.ram[41],2'b0};
             reset=1; hold=0; ready=0;
             tick();
             initial_psl = mode==0 ? 0 : ((mode & 7)<<24) | 32'h00120005;
@@ -217,11 +292,11 @@ module cvax_powerup_tb;
                 writes != 6 || iprs !== 24'h86199d || events !== 4'hf)
                 $fatal(1,"console mode=%x upc=%h step=%d pc=%h psl=%h saved=%h writes=%h events=%h",
                        mode,upc,steps,pc,psl,savepsl,iprs,events);
-            if (mode!=0 && mode[2:0]<=4 && dut.rf[16+mode[2:0]] !== 32'hcccc0000)
+            if (mode!=0 && mode[2:0]<=4 && dut.rf[16+(mode & 7)] !== 32'hcccc0000)
                 $fatal(1,"wrong saved stack");
             if (sp !== (mode==0 ? 0 : mode[2:0]==4 ? 32'hcccc0000 : 32'hdddd0000))
                 $fatal(1,"wrong SP");
-            if (verbose && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5)) $display("POWERUP complete after %0d microwords, first fetch %h",steps,pc);
+            if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("POWERUP complete after %0d microwords, first fetch %h",steps,pc);
             repeat (2) begin
                 tick();
                 if (upc !== 11'h7fe || pc !== 32'h20040000) $fatal(1,"dry PFQ");
@@ -234,8 +309,8 @@ module cvax_powerup_tb;
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<1200000 && (mode==0 || transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
-                if (verbose && mem_valid && (steps < 350 || pc >= 32'h200403d4 && pc < 32'h200403f5))
+            for (n=0;n<max_steps && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
+                if (verbose && mem_valid && (steps < 350 || (steps > 1015135 && steps < 1015170)))
                     $display("bus %s %h data=%h",mem_write ? "write" : " read",va,
                              mem_write ? mem_wdata : mem_rdata);
                 if (mode==2 && mem_valid) begin
@@ -247,18 +322,24 @@ module cvax_powerup_tb;
                 end
                 tick();
             end
-            if (unsupported !== (mode==0) || n == 1200000 || !saw_branch || line_count != 4 ||
-                !saw_reset || !saw_clear || !saw_zap || lines !== PARAMETERS ||
-                led !== 32'hffffff0f || cursor_command !== 16'hc008 ||
-                halt_code !== 32'h041f0300 || interrupt_mask !== 0 || p1lr !== 0 ||
-                board.watch_chip.ram[18] !== 255 || board.watch_chip.ram[19] !== 255)
+            if (mode==0)
+                $display("PC=%h uPC=%h VA=%h opcode=%h steps=%0d issued=%0d transfers=%0d TX=%0d RX=%0d REI=%0d vectors=%0d NVR=%0d VRAM=%0d",
+                         pc,upc,va,instruction[7:0],steps,instructions,transfers,
+                         tx_irqs,rx_irqs,returns,vector_reads,nv_patterns,video_writes);
+            if (extended && mode==0) begin
+                $display("Exploratory run ended, unsupported=%b bus_wait=%b",unsupported,mem_valid && !mem_ready);
+                $finish;
+            end
+            if (unsupported !== 0 || n == max_steps || !saw_branch || line_count != 4 ||
+                !saw_reset || !saw_clear || !saw_zap || halt_code !== 32'h041f0300)
                 $fatal(1,"startup mode=%d PC=%h uPC=%h transfers=%d",mode,pc,upc,transfers);
             if (mode==0) begin
-                if (pc !== 32'h20040408 || upc !== 11'h7fe || instructions != 230194 || last_timer != 51 || transfers != 90+PAGE_TRANSFERS+94336 ||
-                    dut.rf[7] !== 'h5c200 || dut.rf[10] !== FIRST_PAGE)
-                    $fatal(1,"memory check PC=%h transfers=%d",pc,transfers);
-                $display("PASS 737 pages and 94336 longword fills, %0d microwords, %0d instructions issued, PC=%h",steps,instructions,pc);
-            end else if (transfers != 28) $fatal(1,"short startup");
+                if (pc !== 32'h20040e23 || last_timer != 51 || vector_reads != 256 ||
+                    tx_irqs < 4 || rx_irqs < 4 || returns < tx_irqs+rx_irqs ||
+                    nv_patterns < 16 || video_writes < 65536)
+                    $fatal(1,"incomplete diagnostics");
+            end else if (transfers != 28 || interrupt_mask !== 0 || p1lr !== 0)
+                $fatal(1,"short startup");
         end
         $display("PASS 16 startup paths, MFPR SAVPSL, CMPZV, LEDs, DZ lines, cursor, I/O reset and NVRAM");
 
