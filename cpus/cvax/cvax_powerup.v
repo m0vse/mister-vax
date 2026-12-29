@@ -87,6 +87,12 @@ module cvax_powerup #(
     reg prev_valid, prev_modified, prev_write;
     reg [22:0] prev_tag;
     reg [20:0] prev_pfn;
+    reg [31:0] backup_pc;
+    reg fault_fetch, denied, not_valid, fault_write, in_exception;
+    // CVAX design section 3.10. IE.CLEANUP pops the modification log
+    // and reverses specifier side effects in last-in, first-out order.
+    reg [41:0] rlog;
+    reg [2:0] rlog_depth;
     reg sys_valid, proc_valid, fetching, ppte_miss;
     reg [22:0] sys_tag, proc_tag;
     reg [20:0] sys_pfn, proc_pfn;
@@ -126,14 +132,20 @@ module cvax_powerup #(
     wire preflight = split && !checked_first;
     wire more_bytes = split && byte_index != last_index;
     wire data_prev = prev_valid && prev_tag == operand_va[31:9];
-    wire probe = format == 1 && fn == 16 && (b == 2 || b == 12);
+    wire probe = format == 1 && fn == 16 && (b == 2 || b == 12 || b == 13);
     wire data_hit = operand_va[31] ? data_prev || (sys_valid && sys_tag == operand_va[31:9]) :
                                      proc_valid && proc_tag == operand_va[31:9];
     wire writable = data_prev ? prev_write : operand_va[31] ? sys_write : proc_write;
     wire modified = data_prev ? prev_modified : operand_va[31] ? sys_modified : proc_modified;
     wire modify_trap = mapped && data_hit && b[3] && writable && !modified;
     wire data_miss = ((mapped || (probe && mapen)) && !data_hit) || modify_trap;
-    wire miss = (fetching || data_miss) && !hold && !reset;
+    // The failed reference is retried after the PTE read. A protection
+    // fault must take priority over a new TB miss on that retry.
+    wire protected_write = mapped && data_hit && b[3] && !writable;
+    wire fault = (denied || protected_write) && mapped;
+    wire recoverable = !in_exception && !split && psl[25:24] == 0;
+    wire fault_trap = fault && recoverable && !hold && !reset;
+    wire miss = (fetching || (data_miss && !fault)) && !hold && !reset;
     wire [31:0] physical = {2'b0,data_prev ? prev_pfn : operand_va[31] ? sys_pfn : proc_pfn,operand_va[8:0]};
     function automatic outside_region(input [31:9] addr);
         case (addr[31:30])
@@ -151,7 +163,7 @@ module cvax_powerup #(
     wire decode = (dispatch && !take_irq) || load_id;
     reg [4:0] accepted_ipl;
     cvax_ibox ibox(
-        .clk(clk), .reset(reset), .advance(retired && decode && !bad_decode),
+        .clk(clk), .reset(reset || fault_trap), .advance(retired && decode && !bad_decode),
         .ready(fetch_ready), .load_id(load_id), .window(window), .need_bytes(need_bytes), .iid(iid),
         .bad(bad_decode), .imab(imab), .consumed(consumed), .opcode(opcode), .rn(rn), .register_dest(register_dest),
         .previous_reg(previous_reg), .old_rn(old_rn),
@@ -170,8 +182,11 @@ module cvax_powerup #(
             5'h13: utest = prior_sc[5:3];
             5'h15: utest = psl[26:24];
             5'h16: utest = state_bits;
-            5'h18: utest = {1'b0,status_va[31:30]};
-            5'h19: utest = ppte_miss && (upc == 11'h04c || upc == 11'h491) ? 3'b101 : 3'b111;
+            5'h17: utest = {1'b0,in_exception,1'b0};
+            5'h18: utest = {fault_write,status_va[31:30]};
+            5'h19: utest = (upc == 11'h137 || upc == 11'h13f ||
+                            (upc >= 11'h118 && upc <= 11'h11e)) ? {not_valid,2'b0} :
+                            ppte_miss && (upc == 11'h04c || upc == 11'h491) ? 3'b101 : 3'b111;
             5'h1a: utest = 3'b100;
             5'h1b: utest = {1'b0,dl};
             5'h1c: utest = {1'b0,previous_reg,register_dest};
@@ -182,12 +197,12 @@ module cvax_powerup #(
     end
     wire wait_spec = !more_bytes && dispatch && !iid && need_bytes && !fetch_ready;
     wire invalid_op, bad_fetch;
-    wire stall = preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
+    wire stall = fault_trap || preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
     cvax_store #(.IMAGE(IMAGE)) store(clk, fetch, mib);
     cvax_useq sequencer(
         .clk(clk), .reset(reset), .stall(stall), .seq(mib[12:0]),
         .access_type(access_type), .data_length(dl), .imab(take_irq ? 11'h302 : bad_decode ? 11'h7fe : imab), .utest(utest),
-        .trap(miss || (take_branch && !hold)), .trap_base(modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(3'b0),
+        .trap(fault_trap || miss || (take_branch && !hold)), .trap_base(fault_trap ? 11'h124 : modify_trap ? 11'h122 : miss ? 11'h120 : 11'h100), .trap_test(3'b0),
         .upc(upc), .fetch(fetch), .dispatch(dispatch), .illegal(illegal), .bcs(bcs)
     );
     assign request = decode && need_bytes && prefetch && !hold;
@@ -232,7 +247,7 @@ module cvax_powerup #(
     wire [31:0] operand_data = !split ? mem_rdata :
                                size == 1 ? {16'b0,mem_rdata[7:0],read_prefix[7:0]} :
                                            {mem_rdata[7:0],read_prefix};
-    assign mem_valid = memory && !preflight && !miss && !reset && !hold && !invalid_op && !wait_spec;
+    assign mem_valid = memory && !fault && !preflight && !miss && !reset && !hold && !invalid_op && !wait_spec;
     assign ipr = {fn[0], b[2:0]};
     assign ipr_data = aval;
     reg [31:0] result;
@@ -245,7 +260,7 @@ module cvax_powerup #(
         write_ipr = 0;
         bad_data = 0;
         case (format)
-            0: if (mib[37:28] != 10'd1 && mib[37:28] != 10'h20 && mib[37:28] != 2 && mib[37:28] != 10'h220 && mib[37:28] != 10'h254) bad_data = 1; // clear STATE<5:4>
+            0: if (mib[37:28] != 10'd1 && mib[37:28] != 10'h20 && mib[37:28] != 2 && mib[37:28] != 10'h244 && mib[37:28] != 10'h220 && mib[37:28] != 10'h254) bad_data = 1; // clear STATE<5:4>
             1: begin
                 // MXPS0/MXPS1. Route writes to the owning hardware block.
                 if (spte || ppte) begin
@@ -265,7 +280,7 @@ module cvax_powerup #(
                     write_reg = !mem_write && dst != 0;
                     result = mem_write ? aval : operand_data;
                     if ((mapped && (psl[25:24] != 0 || outside_region(operand_va[31:9]) ||
-                        (mem_write && data_hit && !writable))) || (fn != 8 && b != 2 && b != 6 && b != 12 && !(fn == 4 && (b == 8 || b == 0)))) bad_data = 1;
+                        (fault && !recoverable))) || (fn != 8 && b != 2 && b != 6 && b != 12 && !(fn == 4 && (b == 8 || b == 0)))) bad_data = 1;
                     if (fn == 8 && (b != 0 || dst != 1)) bad_data = 1;
                 end else if (fn == 15 && b == 0 && dst == 1) begin
                     result = {22'b0,irq_vector};
@@ -273,7 +288,7 @@ module cvax_powerup #(
                 end else if (probe) begin
                     // A successful probe checks the page without setting M.
                     bad_data = mapen && (psl[25:24] != 0 || outside_region(operand_va[31:9]) ||
-                                         (b == 12 && data_hit && !writable));
+                                         (b[3] && data_hit && !writable));
                 end else if (fn == 29 && (b[2:0] == 1 || b[2:0] == 2 || b[2:0] == 4)) begin
                     // Translation length registers are stored in E-box format.
                     write_reg = !b[3];
@@ -281,11 +296,15 @@ module cvax_powerup #(
                 end else if (fn != 30 && fn != 31) bad_data = 1;
                 else if (b[3]) begin
                     case (ipr)
+                        4'hf: bad_data = aval != 0; // Kernel probe mode only
                         4'h4: write_ipr = 0; // delayed RN restore
                         4'h1, 4'h6, 4'h8, 4'h9, 4'hd: write_ipr = 1;
                         default: bad_data = 1;
                     endcase
                     if (dst != 0) bad_data = 1;
+                end else if (ipr == 4'hc && dst == 1) begin
+                    result = rlog_depth == 0 ? 32'h80 : {25'b0,rlog[6:0]};
+                    write_reg = 1;
                 end else if (ipr == 2 && dst == 1) begin
                     result = {27'b0,accepted_ipl};
                     write_reg = 1;
@@ -350,8 +369,10 @@ module cvax_powerup #(
     // Retire it once, then park at IE.IID.STALL for an unknown next opcode.
     assign invalid_op = !reset && (illegal || (decode && need_bytes && bad_fetch) || bad_case || bad_data || bad_misc ||
                           (decode && (!prefetch || (bad_decode && upc == 11'h7fe))));
-    wire bad_pte = (spte || ppte) && mem_valid && mem_ready &&
-                   (!mem_rdata[31] || mem_rdata[30:27] < 2);
+    wire kernel_write = mem_rdata[28:27] != 2'b11;
+    wire rejected_pte = (spte || ppte) && mem_valid && mem_ready &&
+                        (!mem_rdata[31] || mem_rdata[30:27] < 2);
+    wire bad_pte = rejected_pte && (fault_fetch || (spte && ppte_miss) || !recoverable);
     assign unsupported = invalid_op || bad_pte;
     assign retired = !reset && !stall;
     assign ipr_write = retired && write_ipr;
@@ -406,7 +427,44 @@ module cvax_powerup #(
         end
     end
 
-    wire kernel_write = mem_rdata[28:27] != 2'b11;
+    always @(posedge clk) begin
+        if (reset) begin
+            in_exception <= 0;
+            rlog_depth <= 0;
+            denied <= 0;
+            not_valid <= 0;
+            fault_write <= 0;
+            fault_fetch <= 0;
+            backup_pc <= 0;
+        end else if (fault_trap) begin
+            denied <= 0;
+            fault_write <= b[3];
+            if (protected_write) not_valid <= 0;
+        end else if (miss) begin
+            fault_fetch <= fetching || probe;
+            fault_write <= data_miss && b[3];
+        end else if (retired) begin
+            if (rejected_pte) begin
+                denied <= 1;
+                // Access checks precede the valid-bit check. A write to
+                // a read-only invalid page takes ACV, not TNV.
+                not_valid <= mem_rdata[30:27] >= 2 && (!fault_write || kernel_write);
+            end
+            if (decode && iid && fetch_ready && !load_id && !bad_decode) begin
+                backup_pc <= pc;
+                rlog_depth <= 0;
+            end else if (misc == 5'h1c) begin
+                rlog <= {rlog[34:0],format != 3 || fn == 0,format == 3 ? dl : 2'd2,rn};
+                rlog_depth <= rlog_depth + 1'b1;
+            end else if (format == 1 && fn == 31 && b == 4 && rlog_depth != 0) begin
+                rlog <= {7'b0,rlog[41:7]};
+                rlog_depth <= rlog_depth - 1'b1;
+            end
+            if (upc == 11'h3c8 || upc == 11'h34c) in_exception <= 1;
+            if (clear_state54) in_exception <= 0;
+        end
+    end
+
     always @(posedge clk) begin
         if (reset) begin
             prev_valid <= 0;
@@ -436,7 +494,7 @@ module cvax_powerup #(
                 sys_valid <= 0;
                 proc_valid <= 0;
             end
-            if (retired && spte) begin
+            if (retired && spte && !rejected_pte) begin
                 prev_valid <= sys_valid;
                 prev_tag <= sys_tag;
                 prev_pfn <= sys_pfn;
@@ -451,7 +509,7 @@ module cvax_powerup #(
             if (retired && upc == 11'h3ae) ppte_miss <= !ppte_hit;
             if (retired && ppte) begin
                 ppte_miss <= !ppte_hit;
-                if (ppte_hit) begin
+                if (ppte_hit && !rejected_pte) begin
                     proc_valid <= 1;
                     proc_tag <= fault_va[31:9];
                     proc_pfn <= mem_rdata[20:0];
@@ -479,12 +537,21 @@ module cvax_powerup #(
             mapen <= 0;
             prefetch <= 0;
             viba <= 0;
+        end else if (fault_trap) begin
+            va_base <= operand_va;
+            dl_override <= 0;
+            rn_active <= 0;
+            state_bits <= 0;
         end else if (retired) begin
+            if (upc == 11'h3c8) rf[PC] <= backup_pc;
             // FIELD.RMODE temporarily reads the previous specifier's GPR
             // pair. MXPS0[RN] takes effect after the second register read.
             restore_pending <= format == 1 && fn == 30 && b == 12;
             if (restore_pending || decode) rn_active <= 0;
-            if (misc == 5'h17) begin
+            if (upc == 11'h293) begin
+                rn_active <= 1;
+                override_rn <= aval[3:0];
+            end else if (misc == 5'h17) begin
                 rn_active <= 1;
                 override_rn <= old_rn;
             end else if (misc == 8) begin

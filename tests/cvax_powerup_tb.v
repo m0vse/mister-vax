@@ -68,7 +68,10 @@ module cvax_powerup_tb;
     integer last_timer, tx_irqs, rx_irqs, returns, vector_reads, video_writes, nv_patterns;
     reg [31:0] slot14, slot15, slot41;
     integer max_steps;
-    reg extended;
+    reg extended, mmu_test;
+    reg saw_mapped_fetch, saw_split, saw_acv, saw_chmk, saw_handler;
+    wire mmu_done = saw_chmk && saw_handler && pc == 32'h80000786 &&
+                    request && dut.fetch_ready && dut.iid && !dut.load_id;
     integer page_reads;
     localparam WORDS = 94336, SWEEPS = 90 + PAGE_TRANSFERS + WORDS;
     // Firmware walks the same region in both directions. In particular
@@ -136,6 +139,11 @@ module cvax_powerup_tb;
             steps = 0;
             instructions = 0;
             page_reads = 0;
+            saw_mapped_fetch = 0;
+            saw_split = 0;
+            saw_acv = 0;
+            saw_chmk = 0;
+            saw_handler = 0;
             transfers = 0;
             tx_irqs = 0;
             rx_irqs = 0;
@@ -156,6 +164,21 @@ module cvax_powerup_tb;
                 if (verbose && (steps < 350 || (steps > 1015135 && steps < 1015170))) $display("IID %0d PC=%h opcode=%h",instructions+1,pc,instruction[7:0]);
                 instructions = instructions + 1;
             end
+            if (mmu_test) begin
+                if (mapen && request && dut.fetch_ready && pc == 'h8000001e &&
+                    fetch_address == 'h21e) saw_mapped_fetch = 1;
+                if (dut.split && mem_valid && mem_write) saw_split = 1;
+                if (upc == 'h147 && dut.backup_pc == 'h800005d6 && dut.va_base == 'h80003c00)
+                    saw_acv = 1;
+                if (upc == 'h4b8 && dut.backup_pc == 'h80000784) saw_chmk = 1;
+                if (saw_chmk && pc == 'h80000788 && request && dut.fetch_ready) saw_handler = 1;
+            end
+            if (extended && upc == 11'h124)
+                $display("Fault PC=%h VA=%h",dut.backup_pc,dut.va_base);
+            if (extended && request && dut.iid && !dut.load_id && dut.fetch_ready &&
+                mapen && pc >= 'h80001600 && pc < 'h800016a0)
+                $display("MM diagnostic PC=%h R0=%h R6=%h R7=%h R8=%h R9=%h R12=%h",pc,
+                         dut.rf[0],dut.rf[6],dut.rf[7],dut.rf[8],dut.rf[9],dut.rf[12]);
             if (extended && (dut.spte || dut.ppte) && mem_valid) begin
                 if (page_reads < 100)
                     $display("Page walk PC=%h uPC=%h address=%h PTE=%h",pc,upc,va,mem_rdata);
@@ -244,7 +267,12 @@ module cvax_powerup_tb;
     end
 
     initial begin
+        mmu_test = $test$plusargs("mmu_test");
         extended = $value$plusargs("steps=%d",max_steps);
+        if (mmu_test) begin
+            max_steps = 180000000;
+            extended = 1;
+        end
         if (!extended) max_steps = 15000000;
         fd = $fopen("build/ka42a/ka42a_orig.bin","rb");
         if (fd == 0) $fatal(1,"missing KA42-A ROM");
@@ -317,7 +345,7 @@ module cvax_powerup_tb;
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<max_steps && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
+            for (n=0;n<max_steps && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
                 if (verbose && mem_valid && (steps < 350 || (steps > 1015135 && steps < 1015170)))
                     $display("bus %s %h data=%h",mem_write ? "write" : " read",va,
                              mem_write ? mem_wdata : mem_rdata);
@@ -335,7 +363,12 @@ module cvax_powerup_tb;
                          pc,upc,va,instruction[7:0],steps,instructions,transfers,
                          tx_irqs,rx_irqs,returns,vector_reads,nv_patterns,video_writes);
             if (extended && mode==0) begin
-                $display("Exploratory run ended, unsupported=%b bus_wait=%b",unsupported,mem_valid && !mem_ready);
+                if (mmu_test) begin
+                    if (!mmu_done || unsupported || !saw_mapped_fetch || !saw_split || !saw_acv)
+                        $fatal(1,"incomplete MMU path fetch=%b split=%b ACV=%b CHMK=%b handler=%b",
+                               saw_mapped_fetch,saw_split,saw_acv,saw_chmk,saw_handler);
+                    $display("PASS KA42-A mapped fetch, split write, access violation and CHMK return");
+                end else $display("Exploratory run ended, unsupported=%b bus_wait=%b",unsupported,mem_valid && !mem_ready);
                 $display("MAPEN=%b fetch=%h P0LR=%h SLR=%h bus_data=%h",mapen,fetch_address,dut.p0lr,dut.slr,mem_rdata);
                 $display("Page table reads=%0d",page_reads);
             end else if (unsupported !== 0 || n == max_steps || !saw_branch || line_count != 4 ||

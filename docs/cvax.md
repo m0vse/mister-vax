@@ -61,6 +61,22 @@ The ROM samples the microaddress on a rising edge. Addresses 000–61F and 7E0�
 The gap 620–7DF returns zero per §8. Ten spare implemented words are zero-filled by local convention.
 POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 
+## CVAX tests
+
+| Command | Inputs | What it verifies |
+|---|---|---|
+| `make cvax-seq-test` | Public sources | Microsequencer, operand dispatch, watch and NVRAM simulation, CPU and board lint |
+| `make cvax-cpu-test` | Assembled control store | The preceding tests, control store readback and [directed CPU programs](../tests/cvax_instruction_tb.v) |
+| `make vaxstation-3100-m30-powerup` | Control store and KA42-A ROM | Cold boot to 20040E23 and 15 shorter reset cases |
+| `make vaxstation-3100-m30-mmu-test` | Same images | Cold boot through translated execution, split writes, the first protection fault and CHMK return. Trace in `build/cvax/mmu.log` |
+
+The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/index.html)
+identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point
+and TEST 0 as the system exerciser. The simulation follows the ROM's power-up path.
+It does not issue console commands or run the VAX-11/750 TU58 diagnostic supervisor.
+The MMU target checks a point partway through the ROM test. A passing target
+does not certify the entire DEC test.
+
 ## POWERUP execution
 
 Run `make cvax-seq-test` for firmware-independent sequencer simulation and lint.
@@ -143,6 +159,14 @@ and discards it on a branch. Split data transfers check both pages and issue
 byte accesses. Directed tests cover system and P0 walks, stalls, discontiguous
 frames, read-only protection on the second page and instruction refill during
 a split compare.
+
+For ordinary kernel data references the CPU enters MM.ACV.TNV, rolls back
+auto-increment and auto-decrement using the six-entry register modification
+log, and delivers the fault through SCB offsets 20 or 24 (hex). The directed
+tests check the saved PSL, original PC, faulting address and read/write indicator.
+The CHMK test checks the sign-extended argument and return PC. The model stops
+on unsupported cases including nested faults, denied split writes and faults
+during instruction fetch. It does not implement the full privilege matrix.
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output

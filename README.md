@@ -24,7 +24,9 @@ Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS deve
 
 ```sh
 make vaxstation-3100-m30          # Assemble and allocate the control store
+make cvax-cpu-test                # CPU tests against the assembled microcode
 make vaxstation-3100-m30-powerup  # Verify the images and trace firmware execution
+make vaxstation-3100-m30-mmu-test # Check the ROM through an MMU diagnostic milestone
 ```
 
 The trace is written to `build/cvax/powerup.log`. The guide describes the current stopping point and distinguishes the RTL run from the separate SIMH reference.

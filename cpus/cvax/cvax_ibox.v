@@ -155,6 +155,10 @@ module cvax_ibox (
                 count = 1; entry = 11'h4a4;
                 first = {R,W};
             end
+            8'hbc: begin // CHMK
+                count = 1; entry = 11'h4b8;
+                first = {R,W};
+            end
             8'hda: begin // MTPR
                 count = 2; entry = 11'h4b0;
             end

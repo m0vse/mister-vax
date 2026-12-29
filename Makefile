@@ -395,6 +395,11 @@ vax-11-750: test
 vaxstation-3100-m30: ka42a
 vaxstation-3100-m30-powerup: ka42a-powerup
 
+.PHONY: cvax-cpu-test vaxstation-3100-m30-mmu-test
+cvax-cpu-test: cvax-seq-test ka42a-test
+vaxstation-3100-m30-mmu-test: CVAX_MMU_TEST = 1
+vaxstation-3100-m30-mmu-test: ka42a-powerup
+
 ka42a:
 	python3 -B tools/microcode.py --model vaxstation-3100-m30
 
@@ -427,12 +432,13 @@ cvax-seq-test:
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
 
+CVAX_LOG = build/cvax/$(if $(CVAX_MMU_TEST),mmu,powerup).log
 ka42a-powerup: ka42a-test cvax-seq-test
 	python3 -B tools/check_ka42a.py
 	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	verilator --binary --timing -j 4 --top-module cvax_powerup_tb --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)) \
-	    > build/cvax/powerup.log || { tail -30 build/cvax/powerup.log; exit 1; }
-	cat build/cvax/powerup.log
+	"$$obj/Vcvax_powerup_tb" $(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS))) \
+	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
+	cat $(CVAX_LOG)
