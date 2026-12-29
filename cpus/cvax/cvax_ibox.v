@@ -38,7 +38,7 @@ module cvax_ibox (
                        ((spec >= 8'h40 && spec <= 8'h55) ||
                         spec == 8'h33 || spec == 8'h99);
     wire acb_disp = iid && (opcode == 8'hf1 || opcode == 8'h9d || opcode == 8'h3d);
-    wire byte_disp = iid && ((opcode >= 8'he0 && opcode <= 8'he5) ||
+    wire byte_disp = iid && ((opcode >= 8'he0 && opcode <= 8'he7) ||
                             opcode == 8'he8 || opcode == 8'he9 ||
                             (opcode >= 8'hf2 && opcode <= 8'hf5));
 
@@ -61,21 +61,34 @@ module cvax_ibox (
         fourth = {R,L};
         fifth = {R,L};
         case (op)
-            8'hc4: begin // MULL2
-                count = 2; entry = 11'h510; split = 1;
-                second = {M,L};
+            8'h86,8'ha6,8'hc6: begin // DIVx2
+                count = 2; entry = 11'h468; split = 1;
+                first = {R,len}; second = {M,len};
             end
-            8'hc5: begin // MULL3
+            8'h87,8'ha7,8'hc7: begin // DIVx3
+                count = 3; entry = 11'h46c; split = 1;
+                first = {R,len}; second = {R,len}; third = {V,len};
+            end
+            8'h84,8'ha4,8'hc4: begin // MULx2
+                count = 2; entry = 11'h510; split = 1;
+                first = {R,len}; second = {M,len};
+            end
+            8'h85,8'ha5,8'hc5: begin // MULx3
                 count = 3; entry = 11'h514; split = 1;
-                third = {V,L};
+                first = {R,len}; second = {R,len}; third = {V,len};
+            end
+            8'hd8,8'hd9: begin // ADWC, SBWC
+                count = 2; entry = op[0] ? 11'h424 : 11'h420; split = 1;
+                second = {M,L};
             end
             8'hdc: begin // MOVPSL
                 count = 1; entry = 11'h58c;
                 first = {V,L};
             end
-            8'hf6: begin // CVTLB
-                count = 2; entry = 11'h58e;
-                second = {V,B};
+            8'h33,8'hf6,8'hf7: begin // CVTWB, CVTLB, CVTLW
+                count = 2; entry = 11'h598; split = 1;
+                first = {R,op == 8'h33 ? W : L};
+                second = {V,op == 8'hf7 ? W : B};
             end
             8'h01: begin // NOP
                 count = 0; entry = 11'h182;
@@ -128,9 +141,21 @@ module cvax_ibox (
                 count = 2; entry = 11'h59c; split = 1;
                 first = {R,W}; second = {V,L};
             end
-            8'h78: begin // ASHL
+            8'h78,8'h79: begin // ASHL, ASHQ
                 count = 3; entry = 11'h45c; split = 1;
-                first = {R,B}; third = {V,L};
+                first = {R,B}; second = {R,op[0] ? Q : L}; third = {V,op[0] ? Q : L};
+            end
+            8'h3a,8'h3b: begin // LOCC, SKPC
+                count = 3; entry = 11'h454; split = 1;
+                first = {R,B}; second = {R,W}; third = {A,B};
+            end
+            8'h7a: begin // EMUL
+                count = 4; entry = 11'h514; split = 1;
+                fourth = {V,Q};
+            end
+            8'h7b: begin // EDIV
+                count = 4; entry = 11'h51c; split = 1;
+                second = {R,Q}; third = {V,L}; fourth = {V,L};
             end
             8'h7c: begin // CLRQ
                 count = 1; entry = 11'h588;
@@ -139,6 +164,11 @@ module cvax_ibox (
             8'h7d: begin // MOVQ
                 count = 2; entry = 11'h59c; split = 1;
                 first = {R,Q}; second = {V,Q};
+            end
+            8'h98,8'h99,8'h32: begin // CVTBL, CVTBW, CVTWL
+                count = 2; entry = op == 8'h32 ? 11'h450 : 11'h44c; split = 1;
+                first = {R,op == 8'h32 ? W : B};
+                second = {V,op == 8'h99 ? W : L};
             end
             8'h9a: begin // MOVZBL
                 count = 2; entry = 11'h59c; split = 1;
@@ -206,7 +236,7 @@ module cvax_ibox (
             8'hdd: begin // PUSHL
                 count = 1; entry = 11'h444;
             end
-            8'he0, 8'he1, 8'he2, 8'he3, 8'he4, 8'he5: begin // BBx
+            8'he0, 8'he1, 8'he2, 8'he3, 8'he4, 8'he5, 8'he6, 8'he7: begin // BBx
                 count = 2; entry = 11'h490; split = 1;
                 second = {V,B};
             end

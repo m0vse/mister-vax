@@ -3,6 +3,7 @@
 module ka42a_io #(
     parameter integer CLOCKS_PER_US = 10,
     parameter [47:0] MAC = 48'h020000004201,
+    parameter bit SERIAL_CONSOLE = 0,
     parameter NVR_IMAGE = ""
 ) (
     input wire clk, reset, valid, write,
@@ -27,11 +28,28 @@ module ka42a_io #(
     input wire [7:0] rx_data,
     output wire rx_accept, tx_valid,
     output wire [1:0] tx_channel,
-    output wire [7:0] tx_data
+    output wire [7:0] tx_data,
+    input wire storage_present,
+    output wire [15:0] storage_word,
+    input wire [15:0] storage_data,
+    output wire buffer_wait,
+    input wire [31:0] sectors,
+    output wire read_request,
+    output wire [31:0] sector,
+    output wire [8:0] byte_offset,
+    input wire [7:0] media_data,
+    input wire media_ready,
+    output wire clock_tick
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
     wire tick_us = divider == DIV_BITS'(CLOCKS_PER_US-1);
+    reg [13:0] interval_us;
+    assign clock_tick = tick_us && interval_us==9999;
+    always @(posedge clk) begin
+        if (reset || clock_tick) interval_us <= 0;
+        else if (tick_us) interval_us <= interval_us+1'b1;
+    end
     reg [15:0] timer;
     wire timer_byte = !write && size == 0 && address[31:1] == 31'h1004000f;
     wire timer_sel = timer_byte || (address == 32'h2008001e && (size == 1 || size == 2)) ||
@@ -44,6 +62,40 @@ module ka42a_io #(
         else if (valid && write && timer_sel) timer <= timer_hi ? wdata[15:0] : wdata[31:16];
         else if (tick_us) timer <= timer + 1'b1;
     end
+    wire selected, attention, ack, bus_reset, busy, req, disk_valid, disk_ready;
+    wire [16:0] disk_offset;
+    wire disk_receive;
+    wire [7:0] disk_out;
+    wire [2:0] phase;
+    wire [7:0] initiator_data, target_data;
+    scsi_disk dka0(clk,bus_reset,selected,attention,ack,initiator_data,busy,req,phase,
+                   target_data,sectors,read_request,sector,byte_offset,media_data,media_ready);
+    wire buffer_ready, disk_wait, cache_wait, cache_ready;
+    wire [31:0] cache_data;
+    assign buffer_wait = disk_wait || cache_wait;
+    ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data);
+    wire [31:0] buffer_data;
+    ka42_disk_buffer disk_buffer(clk,reset || io_reset,valid && storage_present,write,
+                                 address,wdata,size,buffer_ready,disk_wait,buffer_data,
+                                 disk_valid,disk_offset,target_data,disk_ready,disk_receive,disk_out);
+    wire scsi_sel = storage_present && address[31:9] == 23'h100600 &&
+                    address[7] && address[6:2] <= 20 && address[1:0]==0 && size != 3;
+    wire [16:0] scsi_a, scsi_b;
+    wire [1:0] scsi_irq;
+    reg [1:0] prev_scsi;
+    ncr5380 sca(clk,reset || io_reset,valid && scsi_sel && !address[8],write,
+                address[6:2],size,wdata[16:0],scsi_a,scsi_irq[1],
+                busy,req,phase,target_data,selected,attention,ack,bus_reset,initiator_data,
+                disk_valid,disk_offset,disk_ready,disk_receive,disk_out);
+    // Bus B is unpopulated. Leave its initiator outputs open.
+    /* verilator lint_off PINCONNECTEMPTY */
+    ncr5380 scb(.clk(clk),.reset(reset || io_reset),.select(valid && scsi_sel && address[8]),
+                .write(write),.index(address[6:2]),.size(size),.wdata(wdata[16:0]),
+                .rdata(scsi_b),.irq(scsi_irq[0]),.busy(1'b0),.req(1'b0),.phase(3'b0),
+                .target_data(8'b0),.selected(),.attention(),.ack(),.bus_reset(),
+                .initiator_data(),.dma_valid(),.dma_offset(),.dma_ready(1'b0),
+                .dma_receive(),.dma_data(8'b0));
+    /* verilator lint_on PINCONNECTEMPTY */
     wire lance_ready, lance_irq;
     wire [15:0] lance_data;
     ka42_lance lance(clk,reset || io_reset,valid,write,address,wdata[15:0],size,lance_ready,lance_data,
@@ -67,15 +119,16 @@ module ka42a_io #(
     wire request_sel = address == 32'h2008000f && size == 0;
     reg [7:0] pending;
     wire [7:0] enabled = pending & interrupt_mask;
-    assign irq_source = enabled[7] ? 7 : enabled[6] ? 6 : enabled[5] ? 5 : 3;
+    assign irq_source = enabled[7] ? 7 : enabled[6] ? 6 : enabled[5] ? 5 : enabled[3] ? 3 : enabled[1] ? 1 : 0;
     assign irq_level = |enabled ? 5'h14 : 0;
     wire [7:0] clear_bits = (irq_ack ? (8'd1 << irq_source) : 0) |
                             (dz_clear ? 8'hc0 : 0) |
                             (valid && request_sel && write ? wdata[7:0] : 0);
-    wire [7:0] edges = {rx_ready && !prev_rx,tx_ready && !prev_ready,lance_irq && !prev_lance,1'b0,vsync,3'b0};
+    wire [7:0] edges = {rx_ready && !prev_rx,tx_ready && !prev_ready,lance_irq && !prev_lance,1'b0,vsync,1'b0,scsi_irq & ~prev_scsi};
     always @(posedge clk) begin
         if (reset || vsync) frame_us <= 0;
         else if (tick_us) frame_us <= frame_us + 1'b1;
+        prev_scsi <= scsi_irq;
         prev_lance <= lance_irq;
         prev_ready <= tx_ready;
         prev_rx <= rx_ready;
@@ -92,18 +145,22 @@ module ka42a_io #(
     wire group_read = address == 32'h2008000c && !write && size == 2;
     wire mask_sel = address == 32'h2008000c && size == 0;
     // Diskless monochrome board, 16 MiB, cache and cursor test present.
-    // Four unpopulated option ROM slots (SIMH vax4xx_stddev.c, or_rd).
-    wire empty_rom = !write && address[31:20] == 12'h201 && size != 3;
-    wire [31:0] open_bus = size == 0 ? 32'hff : size == 1 ? 32'hffff : 32'hffffffff;
+    // Slot zero has two byte-wide ROMs on the lower half of the bus.
+    // The remaining slots, and the high two byte lanes, are pulled up.
+    assign storage_word = address[17:2];
+    wire [31:0] socket = storage_present && address[19:18] == 0 ?
+                         {16'hffff,storage_data} : 32'hffffffff;
+    wire [31:0] socket_read = socket >> {address[1:0],3'b0};
+    wire option_sel = !write && address[31:20] == 12'h201 && size != 3;
+    wire [31:0] size_mask = size == 0 ? 32'hff : size == 1 ? 32'hffff : 32'hffffffff;
     wire config_sel = address == 32'h20020000 && !write && (size == 2 || size == 0);
     wire reset_sel = address == 32'h20020000 && size == 0 && write;
-    // SIMH vax420_sysdev.c maps this longword to null_rd/null_wr.
-    wire unused_sel = address == 32'h20084000 && size == 2;
-    assign ready = lance_ready || nar_sel || video_sel || origin_sel || group_read || request_sel || empty_rom || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || unused_sel;
-    assign rdata = lance_ready ? {16'b0,lance_data} :
+    assign ready = buffer_ready || scsi_sel || lance_ready || nar_sel || video_sel || origin_sel || group_read || request_sel || option_sel || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || cache_ready;
+    assign rdata = cache_ready ? cache_data : buffer_ready ? buffer_data : scsi_sel ? {15'b0,address[8] ? scsi_b : scsi_a} :
+                   lance_ready ? {16'b0,lance_data} :
                    nar_sel ? {24'b0,nar_data} : video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
                    group_read ? {pending,7'b0,video_select,video_origin,interrupt_mask} :
-                   request_sel ? {24'b0,pending} : empty_rom ? open_bus : config_sel ? (size == 0 ? 32'h53 : 32'h0f53) : watch_ready ? watch_data :
+                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? ((size == 0 ? 32'h53 : 32'h0f53) | (SERIAL_CONSOLE ? 32'h20 : 0)) : watch_ready ? watch_data :
                    timer_byte ? {24'b0,address[0] ? timer[15:8] : timer[7:0]} :
                    timer_sel ? (timer_hi ? {16'b0,timer} : {timer,16'b0}) :
                    local_ready ? local_data : dz_ready ? dz_data :

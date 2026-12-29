@@ -72,6 +72,8 @@ POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 | `make vaxstation-3100-m30-lan-test` | Same images | Cold boot through queue interlocks, absent CFPA fault handler, station address ROM and LANCE register setup. Trace in `build/cvax/lan.log` |
 | `make vaxstation-3100-m30-menu-test` | Same images | Cold boot to the language prompt. Check title and menu pixels and save `build/cvax/console.bmp` |
 | `make vaxstation-3100-m30-console-test` | Same images | Select English through the DZ keyboard port and check the console prompt |
+| `make vaxstation-3100-m30-loader-test` | Also RZ/RZ and NetBSD boot media | Check block zero, loader banner pixels, keyboard input and 100 Hz interrupts |
+| `make vaxstation-3100-m30-kernel-test` | Same SCSI images | Run from reset through the kernel's EMUL at 800AD093 |
 
 The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/index.html)
 identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point
@@ -223,6 +225,40 @@ test sends LK201 3 and Return with an all-keys-up event after each key,
 starting at cycle 205 million. At 215 million cycles it checks the pixels of
 the `>>>` prompt and writes the resulting screen to the same BMP file. MSER
 reads zero because the memory port cannot report parity faults yet.
+
+## SCSI boot from reset
+
+After preparing the control store and original console firmware, run
+
+```sh
+python3 -B tools/check_ka42a.py --rzrz --fetch
+python3 -B tools/check_ka42a.py --bootfs --fetch
+make vaxstation-3100-m30-loader-test
+make vaxstation-3100-m30-kernel-test
+```
+
+The helper checks locally recorded SHA-256 digests before using either input.
+It keeps the bootstrap and boot.vax from the [NetBSD 9.5 installation image](https://cdn.netbsd.org/pub/NetBSD/NetBSD-9.5/vax/installation/bootfs/boot.fs)
+in place. It adds [USTAR volume metadata](https://github.com/NetBSD/src/blob/netbsd-9/sys/lib/libsa/ustarfs.c)
+and expands netbsd.gz into a single 4 MiB disk, `build/ka42a/ka42.fs`.
+No guest code is patched. The disk and ROMs stay outside Git.
+
+The RTL models the RZ/RZ ROM in option slot zero, two NCR5380 register
+banks and a shared 128 KiB DMA buffer. Controller A has one read-only target
+at ID 0. The bench supplies sectors through the disk byte interface.
+The cache diagnostic windows hold data and tags. Normal CPU references
+bypass the cache. Firmware still reports diagnostic failures, including
+tests 7 and 6 with the option attached.
+
+The tests select English and type `B DKA0` using LK201 scan codes. The
+kernel test observed 4,145,664 bytes transferred and reached 800AD098
+with translation still off after 374,948,608 cycles. Both runs save
+`build/cvax/console.bmp`. The kernel test stops before console initialization.
+This [INSTALL configuration](https://github.com/NetBSD/src/blob/netbsd-9/sys/arch/vax/conf/INSTALL)
+has an 8×16 font. In a longer replay the [monochrome driver](https://github.com/NetBSD/src/blob/netbsd-9/sys/arch/vax/vsa/smg.c#L595-L606)
+failed to find its required 8×15 font, then faulted displaying the error.
+Use `make ka42a-powerup CVAX_DISK=build/ka42a/ka42.fs CVAX_SERIAL=1 CVAX_STEPS=500000000`
+to explore the line 3 console.
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, physical serial ports and live video output

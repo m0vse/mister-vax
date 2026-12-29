@@ -26,9 +26,9 @@ module ka42_dz (
     wire [15:0] status = control | {tx_ready,5'b0,tx_ready ? tx_line : 2'b0,rx_ready,7'b0};
     wire tdr = address == 32'h200a000c && write && size <= 1;
     wire csr = address == 32'h200a0000;
+    wire high = size == 0 && address[0];
     wire lpr = address == 32'h200a0004 || (high && address == 32'h200a0005);
     wire tcr = address == 32'h200a0008;
-    wire high = size == 0 && address[0];
     wire csr_hi = high && address == 32'h200a0001;
     wire tcr_hi = high && address == 32'h200a0009;
     // Writing TCR updates TRDY even with the scanner stopped (KA42

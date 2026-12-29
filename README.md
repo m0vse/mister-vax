@@ -5,7 +5,7 @@ This repository builds DEC VAX machines from processor, board and device models.
 | Machine | Profile | Processor | What runs today |
 | --- | --- | --- | --- |
 | [VAX-11/750](#vax-11750) | [vax-11-750](profiles/vax-11-750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
-| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | Cold boots to the KA42-A firmware console in RTL simulation. No OS boot or RBF yet |
+| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | Original KA42-A firmware boots the NetBSD/vax loader and enters the kernel from SCSI in RTL simulation. Installer and RBF pending |
 
 ## Choose a model
 
@@ -18,7 +18,7 @@ make cvax-seq-test    # CVAX sequencer, instruction dispatch and KA42-A lint
 
 ## VAXstation 3100 Model 30
 
-The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup, the monochrome cursor command, NVRAM and the board timer. The firmware exercises memory patterns across 737 pages, serial interrupts and video RAM. An extended simulation executes relocated code from RAM and runs the virtual memory diagnostics, including page-table walks and writes across page boundaries. A longer cold start exercises interlocked queues, takes the absent-CFPA exception and runs Ethernet loopback diagnostics. The original ROM draws its language menu in monochrome video RAM and accepts LK201 scan codes to reach the `>>>` prompt.
+The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup, the monochrome cursor command, NVRAM and the board timer. The firmware exercises memory patterns across 737 pages, serial interrupts and video RAM. An extended simulation executes relocated code from RAM and runs the virtual memory diagnostics, including page-table walks and writes across page boundaries. A longer cold start exercises interlocked queues, takes the absent-CFPA exception and runs Ethernet loopback diagnostics. The original ROM draws its language menu in monochrome video RAM and accepts LK201 scan codes to reach the `>>>` prompt. With the RZ/RZ option installed, the console accepts `B DKA0` and loads NetBSD/vax from a read-only SCSI target.
 
 Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS development disk, SIMH executable, microcode inputs and KA42-A ROM. Then run the integration test locally.
 
@@ -30,6 +30,10 @@ make vaxstation-3100-m30-mmu-test # Check the ROM through an MMU diagnostic mile
 make vaxstation-3100-m30-lan-test # Check through LANCE register setup
 make vaxstation-3100-m30-menu-test # Check the title and language menu, save console.bmp
 make vaxstation-3100-m30-console-test # Select English and check the >>> prompt
+python3 -B tools/check_ka42a.py --fetch --rzrz
+python3 -B tools/check_ka42a.py --fetch --bootfs
+make vaxstation-3100-m30-loader-test # Check the NetBSD loader banner and clock
+make vaxstation-3100-m30-kernel-test # Check early kernel execution
 ```
 
 The menu test saves `build/cvax/console.bmp` and `build/cvax/menu.log`. The guide describes the current stopping point and distinguishes the RTL run from the separate SIMH reference.

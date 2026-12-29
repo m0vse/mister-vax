@@ -11,7 +11,7 @@ module cvax_queue_tb;
     wire [47:0] window = {24'b0,code} >> (8*pc[2:0]);
     cvax_powerup cpu(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
         .instruction(window),.mem_ready(mem_ready),.mem_rdata(ram[va[5:2]]),
-        .irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
+        .clock_tick(1'b0),.irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
         .mem_valid(valid),.mem_write(writing),.mem_size(size),.va(va),
         .mem_wdata(wdata),.mem_lock(locked),.request(request),
         .unsupported(unsupported),.retired(retired));

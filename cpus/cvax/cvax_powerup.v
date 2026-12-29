@@ -7,6 +7,7 @@ module cvax_powerup #(
     input wire clk, reset, hold,
     input wire [47:0] instruction,
     input wire mem_ready,
+    input wire clock_tick,
     input wire [4:0] irq_level,
     input wire [9:0] irq_vector,
     output wire irq_ack,
@@ -38,7 +39,8 @@ module cvax_powerup #(
     reg [2:0] state_bits;
     reg [1:0] micro_dl;
     reg dl_override;
-    reg [31:0] iccs, cadr, p0lr, slr;
+    reg [31:0] cadr, p0lr, slr;
+    reg clock_enable, clock_pending;
     assign pc = rf[PC];
     assign sp = rf[SP];
     assign psl = rf[PSL];
@@ -76,8 +78,8 @@ module cvax_powerup #(
             8'h1d: branch_condition = psl[1];
             8'h1e: branch_condition = !psl[0];
             8'h1f: branch_condition = psl[0];
-            8'he0,8'he2,8'he4,8'he8: branch_condition = !alu_nzv[1];
-            8'he1,8'he3,8'he5,8'he9: branch_condition = alu_nzv[1];
+            8'he0,8'he2,8'he4,8'he6,8'he8: branch_condition = !alu_nzv[1];
+            8'he1,8'he3,8'he5,8'he7,8'he9: branch_condition = alu_nzv[1];
             default: branch_condition = 0;
         endcase
     end
@@ -124,7 +126,7 @@ module cvax_powerup #(
     wire fetch_prev = prev_valid && prev_tag == pc[31:9];
     wire fetch_hit = queued_fetch || (pc[31] ? fetch_prev || (sys_valid && sys_tag == pc[31:9]) :
                               proc_valid && proc_tag == pc[31:9]);
-    assign fetch_address = !mapen || queued_fetch ? pc :
+    assign fetch_address = !mapen || queued_fetch ? {2'b0,pc[29:0]} :
                            {2'b0,fetch_prev ? prev_pfn : pc[31] ? sys_pfn : proc_pfn,pc[8:0]};
     wire [3:0] fetch_prot = fetch_prev ? prev_prot : pc[31] ? sys_prot : proc_prot;
     wire fetch_ready = ready && (!mapen || fetch_hit);
@@ -192,7 +194,8 @@ module cvax_powerup #(
     wire take_branch = mib[23:19] == 5'h18 && branch_condition;
     // At an initial decode the PC still addresses the unconsumed opcode.
     // Enter IE.VAX.INTERRUPT instead of advancing the specifier counter.
-    wire take_irq = dispatch && iid && prefetch && irq_level > psl[20:16];
+    wire [4:0] pending_ipl = clock_pending && irq_level < 22 ? 5'd22 : irq_level;
+    wire take_irq = dispatch && iid && prefetch && pending_ipl > psl[20:16];
     wire decode = (dispatch && !take_irq) || load_id;
     reg [4:0] accepted_ipl;
     cvax_ibox ibox(
@@ -250,6 +253,10 @@ module cvax_powerup #(
     wire [31:0] bval = b == 11 ? 32'd1 << dl : b == 12 ? ((upc == 11'h120 || upc == 11'h12c) ? fault_va : va_base) : b == 13 ? vap : b == 10 ? mid : b == 8 ? rf[wsn] : rf[{2'b10,b}];
     // One SMULS step. The last step's negative-multiplier correction
     // is a separate subtraction in DEC's INT.MULT.NEG routine.
+    // UDIV.STEP uses the previous unshifted ALU sign to select
+    // add/subtract. The next quotient bit is the inverse new sign.
+    wire [31:0] partial = alu_nzv[2] ? aval + bval : aval - bval;
+    wire divide_step = format==3 && fn==22;
     wire [32:0] product_sum = {aval[31],aval} +
                               (rf[Q][0] ? {bval[31],bval} : 33'b0);
     wire [31:0] literal = {24'b0, mib[34:27]} << {mib[39:38], 3'b000};
@@ -270,11 +277,12 @@ module cvax_powerup #(
     wire physical_vap = format == 1 && fn == 12;
     wire memory = spte || physical_vap || ((ppte || pte_update) && ppte_hit) ||
                   (format == 1 && !pte_update && (fn == 0 || fn == 2 || fn == 4 || fn == 8));
-    assign irq_ack = retired && format == 1 && fn == 15;
-    assign va = spte || physical_vap ? vap :
+    wire vector_cycle = retired && format == 1 && fn == 15;
+    assign irq_ack = vector_cycle && accepted_ipl != 22;
+    assign va = spte || physical_vap ? {2'b0,vap[29:0]} :
                 ppte || pte_update ? {2'b0,ppte_prev ? prev_pfn : sys_pfn,vap[8:0]} :
                 split ? {2'b0,byte_va[9] == start_va[9] ? first_pfn : physical[29:9],byte_va[8:0]} :
-                mapped ? physical : start_va;
+                mapped ? physical : {2'b0,start_va[29:0]};
     assign mem_write = b[3];
     assign mem_size = split ? 0 : size;
     assign mem_wdata = split ? aval >> {byte_index,3'b0} : aval;
@@ -332,8 +340,13 @@ module cvax_powerup #(
                     if (interlocked && !miss && !fault &&
                         (mem_write != lock_held || (mem_write && va != lock_address))) bad_data = 1;
                     if (fn == 8 && (b != 0 || dst != 1)) bad_data = 1;
+                end else if (fn == 11 && (b == 0 || b == 8)) begin
+                    // No external processor registers fitted. DEC OPSYS
+                    // specifies zero on reads and ignored writes.
+                    write_reg = !b[3];
+                    result = b[3] ? aval : 32'b0;
                 end else if (fn == 15 && b == 0 && dst == 1) begin
-                    result = {22'b0,irq_vector};
+                    result = accepted_ipl == 22 ? 32'hc0 : {22'b0,irq_vector};
                     write_reg = 1;
                 end else if (probe) begin
                     // Probes report failure via MREF.STATUS. CALL and
@@ -374,7 +387,7 @@ module cvax_powerup #(
                     result = cadr;
                     write_reg = 1;
                 end else if (ipr == 8 && dst == 1) begin
-                    result = iccs;
+                    result = {25'b0,clock_enable,6'b0};
                     write_reg = 1;
                 end else if (ipr == 4'hd && dst == 1) begin
                     result = {31'b0,mapen};
@@ -390,6 +403,8 @@ module cvax_powerup #(
                 else case (fn)
                     0: result = aval + bval;
                     1: result = aval | bval;
+                    2: result = aval + bval + {31'b0,psl[0]};
+                    5: result = aval - bval - {31'b0,psl[0]};
                     3: result = aval - 1;
                     4: result = bval;
                     6: result = aval & ~bval;
@@ -398,6 +413,7 @@ module cvax_powerup #(
                     17: result = aval + bval + 1;
                     12: result = aval & bval;
                     13: result = product_sum[32:1];
+                    22: result = {partial[30:0],rf[Q][31]};
                     20: result = aval - bval;
                     24: result = bval - aval;
                     25: result = aval + 1;
@@ -435,6 +451,18 @@ module cvax_powerup #(
     assign unsupported = invalid_op || bad_pte;
     assign retired = !reset && !stall;
     assign ipr_write = retired && write_ipr;
+    // Fixed-rate interval clock. Latch requests across stalls and
+    // masked IPLs, then acknowledge only the accepted clock vector.
+    always @(posedge clk) begin
+        if (reset) begin
+            clock_enable <= 0;
+            clock_pending <= 0;
+        end else if (ipr_write && ipr==8) begin
+            clock_enable <= aval[6];
+            if (!aval[6] || aval[7]) clock_pending <= 0;
+        end else if (clock_tick && clock_enable) clock_pending <= 1;
+        else if (vector_cycle && accepted_ipl==22) clock_pending <= 0;
+    end
     assign clear_buffers = retired && misc == 4;
     assign clear_mmgt_td = retired && misc == 5'h15;
     assign clear_state54 = retired && format == 0 && b == 1;
@@ -450,8 +478,8 @@ module cvax_powerup #(
     wire [31:0] sign_offset = (mask >> 1) + 1;
     wire negative = |(result & sign_offset);
     wire overflow = format == 3 && (
-        ((fn == 20 || fn == 24) && |((lhs ^ rhs) & (lhs ^ result) & sign_offset)) ||
-        (fn == 0 && |(~(lhs ^ rhs) & (lhs ^ result) & sign_offset)) ||
+        ((fn == 20 || fn == 24 || fn == 5) && |((lhs ^ rhs) & (lhs ^ result) & sign_offset)) ||
+        ((fn == 0 || fn == 2) && |(~(lhs ^ rhs) & (lhs ^ result) & sign_offset)) ||
         (fn == 25 && lhs == sign_offset - 1) ||
         (fn == 3 && lhs == sign_offset) || (fn == 26 && rhs == sign_offset));
     wire zero = (result & mask) == 0 && (misc != 5'h1a || (mib[24] ? alu_nzv[1] : psl[2]));
@@ -459,11 +487,19 @@ module cvax_powerup #(
     // Interlocked queues use JIZJ for Z and set C only on a busy
     // secondary interlock. Removal also sets V on the busy path.
     wire queue_op = opcode[7:2] == 6'h17;
+    // Use the selected operand width for carry and borrow, including
+    // a carry-in when the truncated result equals the first operand.
+    wire carry = format != 3 ? psl[0] :
+                 fn == 0 || fn == 2 ? (result & mask) < lhs ||
+                    (fn == 2 && psl[0] && (result & mask) == lhs) :
+                 fn == 20 || fn == 5 ? lhs < rhs || (fn == 5 && psl[0] && lhs == rhs) :
+                 fn == 25 ? lhs == mask : fn == 3 ? lhs == 0 :
+                 fn == 26 ? rhs != 0 : psl[0];
     wire [3:0] flags = queue_op ? (misc == 5'h1d ? 4'b0001 :
                                    misc == 5'h1e ? 4'b0011 : {1'b0,zero,2'b0}) :
                        map_jizj ? {(lhs ^ sign_offset) < (rhs ^ sign_offset),
                                    lhs == rhs, 1'b0, lhs < rhs}
-                                : {nzv,psl[0]};
+                                : {nzv,carry};
 
     wire loop_taken = (opcode == 8'hf2 && alu_nzv[2] != alu_nzv[0]) ||
                       (opcode >= 8'he2 && opcode <= 8'he5 && branch_condition) ||
@@ -651,7 +687,7 @@ module cvax_powerup #(
                 rn_active <= 1;
                 override_rn <= (rn_active ? override_rn : rn) + 1'b1;
             end
-            if (take_irq) accepted_ipl <= irq_level;
+            if (take_irq) accepted_ipl <= pending_ipl;
             prior_sc <= rf[SC][5:0];
             if (write_reg) begin
                 if (dest == 38 && format == 2 && fn == 7) rf[dest] <= result & 32'hfffffffc;
@@ -662,6 +698,7 @@ module cvax_powerup #(
                 else if (dest >= 32 && dest <= SC && format == 3) rf[dest] <= result & mask;
                 else rf[dest] <= result;
             end
+            if (divide_step) rf[Q] <= {rf[Q][30:0],~partial[31]};
             if (format == 3 && fn == 13) rf[Q] <= {product_sum[0],rf[Q][31:1]};
             if (misc == 1 || (format == 3 && dst == 3 && b == 12)) va_base <= result;
             if (memory) vap <= start_va + 4;
@@ -677,14 +714,15 @@ module cvax_powerup #(
             if (misc == 16) state_bits <= 0;
             if (misc == 18) state_bits[1] <= 1;
             if (misc == 19) state_bits[2] <= 1;
+            // Initial Instruction Decode clears E-box STATE<3:0>.
+            if (decode && iid && !load_id) state_bits <= 0;
             if (mib[24]) begin
-                alu_nzv <= nzv;
-                alu_carry <= (fn == 20 && aval >= bval) || (fn == 24 && bval >= aval);
+                alu_nzv <= divide_step ? {partial[31],partial==0,1'b0} : nzv;
+                alu_carry <= divide_step ? ~partial[31] : (fn == 20 && aval >= bval) || (fn == 24 && bval >= aval);
             end
             if (mib[25]) rf[PSL][3:0] <= flags;
             if (write_ipr && ipr == 15) probe_mode <= aval[1:0];
             if (write_ipr && ipr == 9) cadr <= aval;
-            if (write_ipr && ipr == 8) iccs <= aval;
             if (write_ipr && ipr == 4'hd) mapen <= aval[0];
             if (misc == 6) begin
                 prefetch <= 0;

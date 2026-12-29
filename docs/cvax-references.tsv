@@ -47,3 +47,4 @@ ka4xx_spx.bin	131072	e599bc3748f08706e402cd637e9924c487038df60a815210a5ca5af56e3
 ka42a_patch.com	337	02cf34582f19a38fc2f42f043994e30831519854cd2a178676ad1e36c453f951	https://raw.githubusercontent.com/simh/simh/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/ka42a_patch.com
 ka42b_patch.com	337	c615d4620aaa2e2ef3f6dd2bdbc56625f50f00e29ea63ff179d24d8bf965f0cd	https://raw.githubusercontent.com/simh/simh/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/ka42b_patch.com
 ka655_patch.com	16786	61db6e1af5347d635e5e3c1f31f352301535934f8075ced26406aab72142710d	https://raw.githubusercontent.com/simh/simh/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/ka655_patch.com
+netbsd95.fs	2457600	74febe4a1de95ea3a46e988a4854f4152bc698aab8aa90a78e89967e131ca254	https://cdn.netbsd.org/pub/NetBSD/NetBSD-9.5/vax/installation/bootfs/boot.fs

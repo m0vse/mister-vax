@@ -26,7 +26,7 @@ module cvax_instruction_tb;
                              va == 'h1008 || va == 'h1010 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
     cvax_powerup dut(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
         .instruction(instruction),.mem_ready(mem_ready),.mem_rdata(call_test ? call_data : fault_test ? fault_data : reads ? right_data : left_data),
-        .irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
+        .clock_tick(1'b0),.irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
         .mem_valid(mem_valid),.mem_write(mem_write),.mem_size(mem_size),.va(va),.fetch_address(fetch_address),
         .request(request),.unsupported(unsupported),.retired(retired));
     task tick;
@@ -35,10 +35,10 @@ module cvax_instruction_tb;
             #2 clk=0;
         end
     endtask
-    task run(input [31:0] code, input integer bytes, input [31:0] r0,r1);
+    task run(input [47:0] code, input integer bytes, input [31:0] r0,r1);
         integer n;
         begin
-            stream={64'd0,code};
+            stream={48'd0,code};
             reset=1; ready=0; mem_ready=1; reads=0;
             tick();
             reset=0;
@@ -682,6 +682,30 @@ module cvax_instruction_tb;
         if (dut.rf[2] !== 'h1018 || reads != 0) $fatal(1,"MOVAQ %h",dut.rf[2]);
         run('h05b90fb8,4,0,0); // BISPSW #15 then BICPSW #5
         if (psl !== 'h041f000a) $fatal(1,"PSW masking %h",psl);
+        run('h525098,3,'h80,0);
+        if (dut.rf[2] !== 'hffffff80 || psl[3:0] !== 8) $fatal(1,"CVTBL %h %h",dut.rf[2],psl);
+        run('h525032,3,'h8001,0);
+        if (dut.rf[2] !== 'hffff8001 || psl[3:0] !== 8) $fatal(1,"CVTWL %h %h",dut.rf[2],psl);
+        run('h5250f7,3,'h7758,0);
+        if (dut.rf[2] !== 'hface7758 || psl[3:0] !== 0) $fatal(1,"CVTLW %h %h",dut.rf[2],psl);
+        run('h5250f6,3,'h80,0);
+        if (dut.rf[2] !== 'hface0080 || psl[3:0] !== 10) $fatal(1,"CVTLB overflow %h %h",dut.rf[2],psl);
+        run('h525150c7,4,10000,123456);
+        if (dut.rf[2] !== 12) $fatal(1,"DIVL3 %h",dut.rf[2]);
+        run('h5150c6,3,-7,32);
+        if (dut.rf[1] !== -4) $fatal(1,"DIVL2 %h",dut.rf[1]);
+        run('h5100d801b8,5,0,-1); // BISPSW #1, ADWC #0,R1
+        if (dut.rf[1] !== 0 || psl[3:0] !== 5) $fatal(1,"ADWC %h %h",dut.rf[1],psl);
+        run('h5100d901b8,5,0,0);
+        if (dut.rf[1] !== -1 || psl[3:0] !== 9) $fatal(1,"SBWC %h %h",dut.rf[1],psl);
+        run('h520351507a,5,-7,9);
+        if ({dut.rf[3],dut.rf[2]} !== -64'd60) $fatal(1,"EMUL %h %h",dut.rf[3],dut.rf[2]);
+        run('h535250037b,5,1,1);
+        if (dut.rf[2] !== 'h55555555 || dut.rf[3] !== 2) $fatal(1,"EDIV %h %h",dut.rf[2],dut.rf[3]);
+        run('h5050f78f79,5,'h10000,0);
+        if (dut.rf[0] !== 128 || dut.rf[1] !== 0) $fatal(1,"ASHQ %h %h",dut.rf[0],dut.rf[1]);
+        run('h52500179,4,'h80000000,0);
+        if (dut.rf[2] !== 0 || dut.rf[3] !== 1 || psl[3:0] !== 0) $fatal(1,"ASHQ left %h %h %h",dut.rf[2],dut.rf[3],psl);
         compare(5,5,4);
         compare(1,2,9);
         compare(-1,2,8);

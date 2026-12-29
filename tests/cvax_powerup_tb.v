@@ -1,5 +1,8 @@
 `timescale 1ns/1ps
-module cvax_powerup_tb;
+module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0);
+    localparam [55:0] BOOT_COMMAND = {8'h0d,"0AKD B"};
+    reg [23:0] serial_tail;
+    integer prompt_cycle;
     reg clk = 0, reset = 1, hold = 0, ready = 0;
     reg [7:0] rom [0:262143];
     wire [47:0] instruction;
@@ -22,17 +25,37 @@ module cvax_powerup_tb;
     wire dma_valid, dma_write, dma_byte, dma_ready;
     wire [23:0] dma_addr;
     wire [15:0] dma_wdata, dma_rdata;
-    reg keys;
-    integer sent;
+    reg keys, boot_disk, kernel_test;
+    wire kernel_done = !mapen && pc==32'h800ad098 && instruction==48'h69ef9e5152c0 && request && dut.fetch_ready &&
+                       dut.iid && !dut.load_id;
+    integer scheduled;
+    // Main keyboard 3, Return, then B DKA0 and Return.
+    localparam [71:0] KEY_CODES=72'hbd_ef_c2_e7_cd_d4_d9_bd_cb;
+    integer sent, clock_vectors, disk_bytes;
+    reg saw_block_zero;
     reg rx_valid=0;
     reg [7:0] rx_data=0;
     wire rx_accept,tx_valid;
     wire [1:0] tx_channel;
     wire [7:0] tx_data;
-    ka42a_io board(clk,reset,mem_valid,mem_write,va,mem_wdata,mem_size,
+    reg [7:0] storage_rom[0:131071];
+    wire read_request, clock_tick;
+    wire [31:0] sector;
+    wire [8:0] byte_offset;
+    reg [31:0] sectors;
+    reg [7:0] media[0:4194303];
+    string media_file;
+    wire [7:0] media_data = media[{sector[12:0],byte_offset}];
+    wire buffer_wait;
+    reg storage_present;
+    wire [15:0] storage_word;
+    wire [15:0] storage_data = {storage_rom[{storage_word,1'b1}],storage_rom[{storage_word,1'b0}]};
+    ka42a_io #(.SERIAL_CONSOLE(SERIAL_CONSOLE)) board(clk,reset,mem_valid,mem_write,va,mem_wdata,mem_size,
                    io_ready,io_data,halt_code,led,cursor_command,lines,dz_clear,io_reset,interrupt_mask,irq_ack,irq_level,irq_source,
                    dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata,
-                   rx_valid,2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data);
+                   rx_valid,SERIAL_CONSOLE ? 2'd3 : 2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data,
+                   storage_present,storage_word,storage_data,buffer_wait,
+                   sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
     // Byte-addressed test memory. Keep 16 MiB of DRAM and the 256 KiB
     // monochrome diagnostic aperture separate even at the wrap boundary.
@@ -157,8 +180,9 @@ module cvax_powerup_tb;
     task frame(input verify_menu);
         integer x,y;
         reg [7:0] bits, pixel_byte;
-        integer menu_sum, title_sum, prompt_sum;
+        integer menu_sum, title_sum, prompt_sum, loader_sum;
         begin
+            loader_sum=0;
             prompt_sum=0;
             menu_sum=0;
             title_sum=0;
@@ -173,11 +197,18 @@ module cvax_powerup_tb;
                 bits=ram['h1000000+(((y+8*int'(board.video_origin))&2047)*128)+x];
                 pixel_byte={bits[0],bits[1],bits[2],bits[3],bits[4],bits[5],bits[6],bits[7]};
                 $fwrite(fd,"%c",pixel_byte);
+                if (y>=70 && y<87 && x<89) loader_sum=loader_sum+((y-70)*89+x+1)*int'(pixel_byte);
                 if (y>=574 && y<594 && x<5) prompt_sum=prompt_sum+((y-574)*5+x+1)*int'(pixel_byte);
                 if (y>=24 && y<48) title_sum=title_sum+((y-24)*128+x+1)*int'(pixel_byte);
                 if (y>=335 && y<523) menu_sum=menu_sum+((y-335)*128+x+1)*int'(pixel_byte);
             end
             $fclose(fd);
+            if ($test$plusargs("loader_test")) begin
+                if (loader_sum!==25904389 || !saw_block_zero || disk_bytes<90000 ||
+                    clock_vectors<100 || sent!=18 || unsupported || (mem_valid && !mem_ready))
+                    $fatal(1,"DKA0 bytes=%0d ticks=%0d banner=%0d",disk_bytes,clock_vectors,loader_sum);
+                $display("PASS NetBSD/vax loader banner, %0d DKA0 bytes, %0d clock vectors",disk_bytes,clock_vectors);
+            end
             if (verify_menu) begin
                 if (title_sum !== 8149911 || menu_sum !== 1417470794 || led[7:0] != 'h75 ||
                     unsupported || (mem_valid && !mem_ready))
@@ -198,7 +229,27 @@ module cvax_powerup_tb;
         end
     endtask
     always @(posedge clk) begin
+        if (!reset && SERIAL_CONSOLE && tx_valid && tx_channel==3) begin
+            $write("%c",tx_data);
+            serial_tail={serial_tail[15:0],tx_data};
+            if (serial_tail==">>>" && prompt_cycle<0) begin
+                prompt_cycle=steps;
+                $display(" serial prompt at %0d",steps);
+            end
+        end
+        if (!reset && read_request && board.ack) begin
+            disk_bytes=disk_bytes+1;
+            if (sector==0 && byte_offset==511) saw_block_zero=1;
+            if (byte_offset==0) $display("DKA0 read LBA %0d PC=%h",sector,pc);
+        end
+        if (!reset && dut.vector_cycle && dut.accepted_ipl==22)
+            clock_vectors=clock_vectors+1;
         if (reset) begin
+            prompt_cycle = -1;
+            serial_tail = 0;
+            clock_vectors = 0;
+            disk_bytes = 0;
+            saw_block_zero = 0;
             seen_lock = 0;
             seen_unlock = 0;
             seen_fp_handler = 0;
@@ -255,8 +306,12 @@ module cvax_powerup_tb;
                     $display("Page walk PC=%h uPC=%h address=%h PTE=%h",pc,upc,va,mem_rdata);
                 page_reads = page_reads + 1;
             end
+            if (storage_present && board.ack && board.req && board.phase==2 && board.dka0.pos==0)
+                $display("DKA0 command %h PC=%h",board.initiator_data,pc);
             if (irq_ack) begin
                 case (irq_vector)
+                    'h3fc: if (!storage_present || irq_source != 0) $fatal(1,"unexpected SCSI interrupt");
+                    'h3f8: if (!storage_present || irq_source != 1) $fatal(1,"unexpected SCSI interrupt");
                     'h250: if (!extended || irq_source != 5) $fatal(1,"unexpected Ethernet interrupt");
                     'h244: if (!extended || irq_source != 3) $fatal(1,"unexpected vertical sync");
                     'h2c4: tx_irqs = tx_irqs+1;
@@ -271,6 +326,9 @@ module cvax_powerup_tb;
             if (upc == 11'h504) loops = loops + 1;
             if (upc == 11'h100 && pc == 32'h200400e0 && psl[3:0] == 4) saw_branch = 1;
             if (mem_valid && mem_ready) begin
+                if (storage_present && va[31:9]==23'h100600 && mem_write &&
+                    va[7:0]==8'h80 && mem_wdata[6] && |mem_wdata[5:0])
+                    $display("SCSI select mask %h on controller %b PC=%h",mem_wdata[7:0],va[8],pc);
                 if (mem_lock && !mem_write) seen_lock = 1;
                 if (mem_lock && mem_write && seen_lock) seen_unlock = 1;
                 if (!mem_write && va[31:5] == 27'h1004800) nar_seen[va[4:2]] = 1;
@@ -310,7 +368,7 @@ module cvax_powerup_tb;
                             instructions != 49 || loops != 10 || writes != 9 || iprs[11:0] !== 12'h899)
                             $fatal(1,"startup sequence");
                     end
-                    85: check_bus(0,2,'h20020000,'hf53);
+                    85: check_bus(0,2,'h20020000,SERIAL_CONSOLE ? 'hf73 : 'hf53);
                     86: check_bus(0,2,'h200415f7,12);
                     87+PAGE_TRANSFERS: check_bus(1,0,'h20080014,2);
                     88+PAGE_TRANSFERS,89+PAGE_TRANSFERS+94336: check_bus(0,2,'h200415e7,'haaaaaaaa);
@@ -343,8 +401,29 @@ module cvax_powerup_tb;
     end
 
     initial begin
+        storage_present=$test$plusargs("rzrz");
+        sectors=0;
+        if ($value$plusargs("disk=%s",media_file)) begin
+            if (!storage_present) $fatal(1,"disk requires --rzrz");
+            fd=$fopen(media_file,"rb");
+            if (fd==0) $fatal(1,"cannot open disk image");
+            count=$fread(media,fd);
+            if (count==0 || count%512!=0 || $fgetc(fd)!=-1)
+                $fatal(1,"expected a 512-byte sector image up to 4 MiB");
+            $fclose(fd);
+            sectors=count/512;
+        end
+        if (storage_present) begin
+            fd=$fopen("build/ka42a/ka420_rzrz.bin","rb");
+            if (fd==0) $fatal(1,"missing SCSI option ROM");
+            count=$fread(storage_rom,fd);
+            $fclose(fd);
+            if (count!=131072) $fatal(1,"short SCSI option ROM");
+        end
         sent=0;
-        keys=$test$plusargs("keys");
+        kernel_test=$test$plusargs("kernel_test");
+        boot_disk=$test$plusargs("boot_disk");
+        keys=boot_disk || $test$plusargs("keys");
         lan_test = $test$plusargs("lan_test");
         mmu_test = $test$plusargs("mmu_test");
         extended = $value$plusargs("steps=%d",max_steps);
@@ -424,15 +503,20 @@ module cvax_powerup_tb;
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<max_steps && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready);n=n+1) begin
-                if (keys && mode==0) begin
+            for (n=0;n<max_steps && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
+                if (SERIAL_CONSOLE && boot_disk && mode==0) begin
+                    rx_valid=prompt_cycle>=0 && sent<7 && steps>prompt_cycle+20000*(1+sent);
+                    if (rx_valid) begin
+                        rx_data=BOOT_COMMAND[sent*8+:8];
+                        #1;
+                        if (rx_accept) sent=sent+1;
+                    end
+                end else if (keys && mode==0) begin
                     if (n==205000000) $display("keyboard lines %h ready %b",lines,rx_accept);
-                    if (n>=205000000 + 200000*sent && sent<4) begin
-                        case (sent)
-                            0: rx_data=8'hcb; // LK201 main keyboard 3
-                            2: rx_data=8'hbd; // Return
-                            default: rx_data=8'hb3; // All keys up
-                        endcase
+                    scheduled = sent < 4 ? 205000000 + 200000*sent :
+                                           215000000 + 200000*(sent-4);
+                    if (n>=scheduled && sent<(boot_disk ? 18 : 4)) begin
+                        rx_data=sent[0] ? 8'hb3 : KEY_CODES[(sent/2)*8 +: 8];
                         rx_valid=1;
                         #1;
                         if (rx_accept) begin
@@ -459,7 +543,12 @@ module cvax_powerup_tb;
                          tx_irqs,rx_irqs,returns,vector_reads,nv_patterns,video_writes);
             if (extended && mode==0) begin
                 if ($test$plusargs("frame")) frame($test$plusargs("menu"));
-                if (lan_test) begin
+                if (kernel_test) begin
+                    if (!kernel_done || unsupported || !saw_block_zero || disk_bytes<3800000 ||
+                        clock_vectors<500 || sent!=18)
+                        $fatal(1,"NetBSD kernel PC=%h VA=%h disk bytes=%0d",pc,va,disk_bytes);
+                    $display("PASS NetBSD/vax kernel after EMUL, %0d DKA0 bytes",disk_bytes);
+                end else if (lan_test) begin
                     if (!lan_done || unsupported || !seen_unlock || !seen_fp_handler ||
                         nar_seen !== 8'hff || led[7:0] !== 8'h6e ||
                         board.lance.csr1 !== 16'h0200 || board.lance.csr2 !== 1)

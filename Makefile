@@ -437,8 +437,26 @@ cvax-seq-test:
 	vvp build/cvax/nar_tb
 	iverilog -g2012 -s ka42_lance_tb -o build/cvax/lance_tb devices/lance/ka42_lance.v tests/ka42_lance_tb.v
 	vvp build/cvax/lance_tb
+	iverilog -g2012 -s ka42_scsi_tb -o build/cvax/scsi_tb $(KA42A_RTL) tests/ka42_scsi_tb.v
+	vvp build/cvax/scsi_tb
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
+
+.PHONY: vaxstation-3100-m30-kernel-test
+vaxstation-3100-m30-kernel-test: CVAX_STEPS = 400000000
+vaxstation-3100-m30-kernel-test: CVAX_FRAME = 1
+vaxstation-3100-m30-kernel-test: CVAX_KERNEL = 1
+vaxstation-3100-m30-kernel-test: CVAX_DISK = build/ka42a/ka42.fs
+vaxstation-3100-m30-kernel-test: CVAX_LOG = build/cvax/kernel.log
+vaxstation-3100-m30-kernel-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-loader-test
+vaxstation-3100-m30-loader-test: CVAX_STEPS = 245000000
+vaxstation-3100-m30-loader-test: CVAX_FRAME = 1
+vaxstation-3100-m30-loader-test: CVAX_LOADER = 1
+vaxstation-3100-m30-loader-test: CVAX_DISK = build/ka42a/ka42.fs
+vaxstation-3100-m30-loader-test: CVAX_LOG = build/cvax/loader.log
+vaxstation-3100-m30-loader-test: ka42a-powerup
 
 .PHONY: vaxstation-3100-m30-console-test
 vaxstation-3100-m30-console-test: CVAX_STEPS = 215000000
@@ -458,11 +476,13 @@ vaxstation-3100-m30-menu-test: ka42a-powerup
 CVAX_LOG = build/cvax/$(if $(CVAX_LAN_TEST),lan,$(if $(CVAX_MMU_TEST),mmu,powerup)).log
 ka42a-powerup: ka42a-test cvax-seq-test
 	python3 -B tools/check_ka42a.py
+	$(if $(or $(CVAX_RZRZ),$(CVAX_DISK)),python3 -B tools/check_ka42a.py --rzrz)
+	$(if $(or $(CVAX_LOADER),$(CVAX_KERNEL)),python3 -B tools/check_ka42a.py --bootfs)
 	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
-	verilator --binary --timing -j 4 --top-module cvax_powerup_tb --Mdir "$$obj" \
+	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK)),+rzrz) $(if $(CVAX_DISK),+boot_disk "+disk=$(CVAX_DISK)") $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
 	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
 	tail -n 30 $(CVAX_LOG)
