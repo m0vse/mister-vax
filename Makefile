@@ -504,7 +504,10 @@ cvax-seq-test:
 	$(CXX) tests/ka42_media.cpp tests/ka42_file_test.cpp -o "$$obj/test"; \
 	dd if=/dev/zero of="$$obj/disk" bs=512 count=2 2>/dev/null; \
 	"$$obj/test" "$$obj/disk" write; "$$obj/test" "$$obj/disk" read; \
-	echo "PASS DKA0 complete sector persistence and partial sector abort"
+	"$$obj/test" "$$obj/disk" alias "$$obj/disk"; \
+	dd if=/dev/zero of="$$obj/second" bs=512 count=2 2>/dev/null; \
+	"$$obj/test" "$$obj/disk" dual "$$obj/second"; "$$obj/test" "$$obj/disk" read; \
+	echo "PASS DKA0 and DKA100 isolation, sector persistence and partial sector abort"
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
 
@@ -622,7 +625,7 @@ ka42a-powerup: ka42a-test cvax-seq-test
 	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
 	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_NO_CFPA),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK),$(CVAX_RO_DISK)),+boot_disk) $(if $(CVAX_RO_DISK),"+ro_disk=$(CVAX_RO_DISK)") $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK),$(CVAX_RO_DISK)),+boot_disk) $(if $(CVAX_RO_DISK),"+ro_disk=$(CVAX_RO_DISK)") $(if $(CVAX_DKA100),"+dka100=$(CVAX_DKA100)") $(if $(CVAX_BOOT_DKA100),+boot_dka100) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
 	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
 	tail -n 30 $(CVAX_LOG)

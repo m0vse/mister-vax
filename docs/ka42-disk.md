@@ -286,7 +286,7 @@ and the guest can set its registers. Only battery RAM persists on disk.
 A changed guest date is not a permanent offset from the host clock.
 The DEC mode follows the [DEC clock convention](https://ftpmirror.your.org/pub/misc/bitsavers/www.computer.museum.uq.edu.au/pdf/EK-KA820-TM-003%20KA820-KA825%20Processor%20Technical%20Manual.pdf#page=118)
 and [SIMH watch model](https://github.com/simh/simh/blob/master/VAX/vax_watch.c).
-VMS and Ultrix have not been boot-tested on this core.
+The VAX/VMS 5.5-2 installer has been tested in simulation and on MiSTer. Ultrix remains untested.
 
 The V1.3 ROM can stop at `>>>` after power-up diagnostic failures even
 with `SET HALT 2`. **Boot at first prompt** optionally sends `B` followed
@@ -330,13 +330,51 @@ SCSI disk. It does not emulate an optical drive. Use it alone, without
 can finish successfully when the guest stops at an unimplemented
 instruction. A successful make invocation alone cannot establish a boot.
 
-The VAX/VMS 5.5-2 distribution image tested with this command reached
-the version banner with translation enabled. The bootstrap exercised
-CMPC5, the guest emulation vector, the reserved instruction path and
-INSQUE. At 285,321,612 steps it stopped at PC `80E02EA7`, opcode
-`58` (ADAWI), with `unsupported=1` and `bus_wait=0`. This is a CPU
-bring-up result only. Installation, login and OpenVMS VAX 7.3 remain
-unverified. Keep installation images and guest disks outside Git.
+The VAX/VMS 5.5-2 test now reaches Stand-alone BACKUP. See
+[the SCSI notes](cvax.md#scsi-selection-and-vaxvms) for the automated
+read-only test. Keep installation images and guest disks outside Git.
+
+## Two disks for VAX/VMS 5.5-2
+
+The [VMS launcher](../mister/ka42/VAXstation-VMS.mgl) uses its own
+NVRAM file and leaves networking disconnected. Copy the launcher to
+`Scripts`, the matching RBF to `_Computer/VAXstationVMS.rbf`, and use the
+same private `games/VAXstation/VAXstation.rom` as for NetBSD. Under
+`games/VAXstation/VMS552` prepare these three files.
+
+| Slot | File | Role |
+|---|---|---|
+| 0 | Install.img | DKA0, the raw installation image with writes disabled |
+| 1 | KA42.nvr | Separate 512-byte watch image made by `tools/ka42_nvram.py` |
+| 2 | System.img | DKA100, a new writable disk with 512-byte sectors |
+
+The second disk uses the same sector buffer as the first. The cache
+tag includes both the target and the block number. The controller
+holds the target for the whole host transfer. Each disk has its own
+write switch, and host read-only protection takes precedence. Mount
+disks before booting. Changing a disk resets the guest.
+
+At the console boot the source with `B DKA0`. Check that both disks
+appear in Stand-alone BACKUP. **The following restore overwrites DKA100.**
+Use it only for a new destination. The volume used in this test has
+`VMS2055.B` in its root directory.
+
+```text
+BACKUP/IMAGE DKA0:[000000]VMS2055.B/SAVE_SET DKA100:
+```
+
+On MiSTer, Stand-alone BACKUP reported `%BACKUP-I-PROCDONE` for a
+622,932,480-byte destination. Wait for this message and the prompt
+to continue before resetting. Use the core reset or reload the same
+launcher, wait for `>>>` and enter `B DKA100`. Keep the source mounted for the remaining save sets.
+A restored base system still needs the VMS installation procedure.
+
+For the simulated SCSI bus, pass `CVAX_RO_DISK` for the source and
+`CVAX_DKA100` for a separate, writable raw disk. Set
+`CVAX_BOOT_DKA100=1` to send `B DKA100` instead of `B DKA0`. These
+options select the disks and boot command only. The simulation does
+not supply installer responses. The existing NetBSD setup with a
+writable DKA0 and small read-only DKA100 is unchanged.
 
 ## MiSTer timing
 

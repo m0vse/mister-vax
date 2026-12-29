@@ -21,12 +21,12 @@ module emu(
     wire [10:0] ps2;
     wire [1:0] buttons;
     wire readonly,buff_wr;
-    wire [1:0] mount,rd,wr,ack;
+    wire [2:0] mount,rd,wr,ack;
     wire [64:0] rtc;
     wire [63:0] size;
-    wire [31:0] lba[2];
-    wire [5:0] count[2];
-    wire [7:0] din[2];
+    wire [31:0] lba[3];
+    wire [5:0] count[3];
+    wire [7:0] din[3];
     wire [7:0] dout,loader_data;
     wire [13:0] addr;
     wire download,loader_wr,loader_wait,loaded,fault;
@@ -34,19 +34,30 @@ module emu(
     wire [31:0] pc;
     assign count[0]=0;
     assign count[1]=0;
+    assign count[2]=0;
     assign lba[1]=0;
+    wire target,disk_rd,disk_wr;
+    wire disk_ack=target ? ack[2] : ack[0];
+    assign lba[2]=lba[0];
+    assign din[2]=din[0];
+    assign rd[0]=!target && disk_rd;
+    assign wr[0]=!target && disk_wr;
+    assign rd[2]=target && disk_rd;
+    assign wr[2]=target && disk_wr;
     localparam CONF_STR={
         "VAXstation;;",
         "S0,IMGDSK,Mount DKA0;",
         "S1,NVR,Mount watch NVRAM;",
+        "S2,IMGDSK,Mount DKA100;",
         "O[6:5],Watch year,Calendar,DEC 1982,Since 1970,Guest;",
         "O[7],Boot at first prompt,Off,On;",
         "F1,ROM,Load KA42-A firmware;",
         "O[1],DKA0 writes,Disabled,Enabled;",
+        "O[8],DKA100 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
         "R[0],Reset;"
     };
-    hps_io #(.CONF_STR(CONF_STR),.VDNUM(2),.WIDE(0),.BLKSZ(2)) hps_io(
+    hps_io #(.CONF_STR(CONF_STR),.VDNUM(3),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),
         .ioctl_wait(download && loader_wait),.ioctl_download(download),.ioctl_wr(loader_wr),
         .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask(16'b0),
@@ -56,13 +67,19 @@ module emu(
     reg [3:0] startup=15;
     always @(posedge clk or negedge locked)
         if(!locked) startup<=15;
-        else startup<={startup[2:0],RESET || status[0] || buttons[1] || mount[0]};
+        else startup<={startup[2:0],RESET || status[0] || buttons[1] || mount[0] || mount[2]};
     wire reset=|startup;
     reg [31:0] sectors=0;
     reg ro=1;
     always @(posedge clk) if(mount[0]) begin
         sectors<=|size[63:41] || |size[8:0] ? 0 : size[40:9];
         ro<=readonly;
+    end
+    reg [31:0] second_size=0;
+    reg second_ro=1;
+    always @(posedge clk) if(mount[2]) begin
+        second_size<=|size[63:41] || |size[8:0] ? 0 : size[40:9];
+        second_ro<=readonly;
     end
     wire rx_valid,key_valid,take,tx_valid;
     wire [7:0] rx_data,key_data,tx_data;
@@ -105,7 +122,8 @@ module emu(
         .download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
         .sectors(sectors),.protected_disk(ro || !status[1]),
-        .lba(lba[0]),.rd(rd[0]),.wr(wr[0]),.ack(ack[0]),.buff_wr(buff_wr && ack[0]),.addr(addr[8:0]),
+        .secondary_sectors(second_size),.secondary_protect(second_ro || !status[8]),.target(target),
+        .lba(lba[0]),.rd(disk_rd),.wr(disk_wr),.ack(disk_ack),.buff_wr(buff_wr && disk_ack),.addr(addr[8:0]),
         .dout(dout),.din(din[0]),.rx_valid(rx_valid || key_valid),.rx_data(rx_valid ? rx_data : key_data),
         .take(take),.tx_valid(tx_valid),.tx_data(tx_data),.tx_busy(tx_busy),.fault(fault),.pc(pc),
         .busy(DDRAM_BUSY),.valid(DDRAM_DOUT_READY),.ddr_data(DDRAM_DOUT),.ddr_rd(DDRAM_RD),

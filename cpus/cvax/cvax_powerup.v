@@ -686,7 +686,10 @@ module cvax_powerup #(
             denied <= 0;
             fault_write <= !fetch_fault && write_intent;
             fault_fetch <= 0;
-            if (fetch_fault && iid) begin
+            // LOAD.ID can fetch a trailing displacement after the I-box
+            // has returned to IID. Restart the whole instruction on a
+            // page fault, retaining its PC and register undo log.
+            if (fetch_fault && iid && !load_id) begin
                 backup_pc <= pc;
                 rlog_depth <= 0;
             end

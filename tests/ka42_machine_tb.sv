@@ -115,7 +115,7 @@ module ka42_machine_tb;
         .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
         .loader_wr(loader_wr),.loader_addr(loader_addr),
         .loader_data(firmware[loader_addr[18:0]]),.loader_wait(loader_wait),
-        .loaded(loaded),.sectors(sectors),.protected_disk(1'b0),
+        .loaded(loaded),.sectors(sectors),.protected_disk(1'b0),.secondary_protect(1'b1),.secondary_sectors(32'd0),.target(),
         .ack(ack),.buff_wr(ack && !writing),.addr(addr),.dout(dout),.din(din),
         .rd(rd),.wr(wr),.lba(lba),.take(take),
         .rx_valid(rx_valid),.rx_data(sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),

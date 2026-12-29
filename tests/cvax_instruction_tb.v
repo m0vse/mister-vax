@@ -436,17 +436,20 @@ module cvax_instruction_tb;
     // Poison the bytes beyond the first frame in the instruction window.
     // MOVB (R6),R2 with the destination specifier on an invalid page.
     // The data read shares a microword with the specifier fetch.
-    task specifier_fault;
+    // BBCC #14,2(R4),target puts the branch displacement on the
+    // invalid page while LOAD.ID is active and IID is already high.
+    task specifier_fault(input bit displacement);
         integer n;
         begin
             fetch_test=1; fault_test=1; invalid_page=1; read_only=0;
-            fetch_start='h21fe;
-            stream=24'h526690;
+            fetch_start=displacement ? 'h21fc : 'h21fe;
+            stream=displacement ? 40'h0002a40ee5 : 40'h526690;
             reset=1; ready=0; mem_ready=1;
             tick();
             reset=0;
             for(n=0;n<40 && !request;n=n+1) tick();
-            dut.rf[15]='h800001fe;
+            dut.rf[15]=displacement ? 'h800001fc : 'h800001fe;
+            dut.rf[4]='h80000168;
             dut.rf[6]='h8000016b;
             dut.rf[30]='hff001a00;
             dut.rf[43]='h001f0000;
@@ -455,7 +458,7 @@ module cvax_instruction_tb;
             ready=1;
             #1;
             for(n=0;n<80 && !unsupported && upc!='h124;n=n+1) tick();
-            if (upc!=='h124 || dut.va_base!=='h80000200 || dut.backup_pc!=='h800001fe || dut.fault_write)
+            if (upc!=='h124 || dut.va_base!=='h80000200 || dut.backup_pc!==(displacement ? 'h800001fc : 'h800001fe) || dut.fault_write)
                 $fatal(1,"specifier fault VA=%h backup=%h uPC=%h",dut.va_base,dut.backup_pc,upc);
             fetch_test=0; fault_test=0;
         end
@@ -1091,7 +1094,8 @@ module cvax_instruction_tb;
         split_fetch(4,1);
         split_fetch(1,0); split_fetch(2,0); split_fetch(3,0); split_fetch(4,0); split_fetch(5,0);
         restart_movc();
-        specifier_fault();
+        specifier_fault(0);
+        specifier_fault(1);
         memory_fault(1,0,0,8'h00);
         memory_fault(0,0,1,8'h60);
         memory_fault(0,0,1,8'h61);

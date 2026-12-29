@@ -132,6 +132,15 @@ module ncr5380 (
                 default: ;
             endcase
         end else if (active && req && tcr[2:0]!=phase) begin
+            // During DATA OUT the DMA engine has already fetched the
+            // next byte when the target changes to STATUS. Account for
+            // it in the host registers only. No ACK reaches the disk.
+            // Exact-length transfers stop at count zero above.
+            if (!direction && tcr[2:0]==0 && phase==3) begin
+                dma_count<=dma_count+1'b1;
+                dma_address<=dma_address+1'b1;
+                dma_end<=&dma_count;
+            end
             active<=0;
             irq<=1;
         end else if (select) begin

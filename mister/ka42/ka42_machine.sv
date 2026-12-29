@@ -13,7 +13,9 @@ module ka42_machine(
     input wire [7:0] loader_data,
     output wire loader_wait,loaded,
     input wire [31:0] sectors,
-    input wire protected_disk,
+    input wire protected_disk,secondary_protect,
+    input wire [31:0] secondary_sectors,
+    output wire target,
     output wire [31:0] lba,
     output wire rd,wr,
     input wire ack,buff_wr,
@@ -63,7 +65,7 @@ module ka42_machine(
     wire [15:0] option_word;
     wire rx_accept,tx;
     wire [1:0] line;
-    wire read_request,write_strobe;
+    wire read_request,write_strobe,secondary;
     wire [7:0] disk_data,disk_write;
     wire [31:0] sector;
     wire [8:0] offset;
@@ -166,11 +168,12 @@ module ka42_machine(
         .storage_word(option_word),.storage_data(result[15:0]),.buffer_wait(buffer_wait),
         .sectors(sectors),.read_request(read_request),.sector(sector),.byte_offset(offset),
         .media_data(disk_data),.media_ready(1'b1),.clock_tick(clock_tick),
-        .write_protect(protected_disk),.secondary_sectors(32'd0),.write_strobe(write_strobe),
+        .write_protect(protected_disk),.secondary_protect(secondary_protect),
+        .secondary_sectors(secondary_sectors),.secondary(secondary),.write_strobe(write_strobe),
         .cache_enabled(cache_enabled),.write_data(disk_write),.link_up(link_up),.in_valid(in_valid),.in_ready(in_ready),
         .in_last(in_last),.in_data(in_data),.out_valid(out_valid),.out_ready(out_ready),
         .out_last(out_last),.out_data(out_data));
-    ka42_media disk(.clk(clk),.reset(machine_reset),.advance(advance),.read_request(read_request),
+    ka42_media disk(.secondary(secondary),.target(target),.clk(clk),.reset(machine_reset),.advance(advance),.read_request(read_request),
         .write_strobe(write_strobe),.sector(sector),.offset(offset),.byte_in(disk_write),
         .byte_out(disk_data),.stall(stall),.lba(lba),.rd(rd),.wr(wr),.ack(ack),
         .buff_wr(buff_wr),.addr(addr),.dout(dout),.din(din));

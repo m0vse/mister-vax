@@ -42,7 +42,7 @@ module ka42a_io #(
     input wire [7:0] media_data,
     input wire media_ready,
     output wire clock_tick,
-    input wire write_protect,
+    input wire write_protect, secondary_protect,
     input wire [31:0] secondary_sectors,
     output wire secondary, write_request, write_strobe,
     output wire [7:0] write_data,
@@ -104,13 +104,18 @@ module ka42a_io #(
     assign read_request = read0 || read1;
     assign sector = secondary ? sector1 : sector0;
     assign byte_offset = secondary ? offset1 : offset0;
+    wire wr0,wr1,strobe0,strobe1;
+    wire [7:0] output0,output1;
+    assign write_request = secondary ? wr1 : wr0;
+    assign write_strobe = secondary ? strobe1 : strobe0;
+    assign write_data = secondary ? output1 : output0;
     scsi_disk dka0(clk,bus_reset,selected[0] && !secondary,attention,ack,initiator_data,
                    busy0,req0,phase0,data0,sectors,read0,sector0,offset0,media_data,
-                   media_ready,write_protect,write_request,write_strobe,write_data);
+                   media_ready,write_protect,wr0,strobe0,output0);
     /* verilator lint_off PINNOCONNECT */
     scsi_disk dka100(clk,bus_reset,selected[1] && !busy0,attention,ack,initiator_data,
                      secondary,req1,phase1,data1,secondary_sectors,read1,sector1,offset1,
-                     media_data,media_ready,1'b1,,,);
+                     media_data,media_ready,secondary_protect,wr1,strobe1,output1);
     /* verilator lint_on PINNOCONNECT */
     wire buffer_ready, disk_wait, cache_wait, cache_ready;
     wire [31:0] cache_data;

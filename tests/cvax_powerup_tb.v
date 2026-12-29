@@ -72,21 +72,30 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     import "DPI-C" function int unsigned ka42_open(input string path);
     import "DPI-C" function byte unsigned ka42_read(input int unsigned lba, offset);
     import "DPI-C" function void ka42_write(input int unsigned lba, offset, input byte unsigned data);
+    import "DPI-C" function int unsigned ka42_open_secondary(input string path);
+    import "DPI-C" function byte unsigned ka42_read_secondary(input int unsigned lba, offset);
+    import "DPI-C" function void ka42_write_secondary(input int unsigned lba, offset, input byte unsigned data);
+    reg [31:0] second_sectors;
+    wire writable_second = second_sectors!=0;
     wire secondary, write_request, write_strobe;
     wire [7:0] write_data;
     reg [31:0] hdd_sectors;
     reg readonly_disk;
     wire file_disk = hdd_sectors!=0;
     wire writable = file_disk && !readonly_disk;
-    wire boot_secondary = writable && sectors!=0;
+    reg boot_dka100;
+    wire boot_secondary = boot_dka100 || (writable && sectors!=0);
     wire [31:0] command_len = (boot_secondary || single_test) ? 9 : 7;
-    wire [7:0] media_data = file_disk && !secondary ?
+    wire [7:0] media_data = secondary && writable_second ?
+        (read_request ? ka42_read_secondary(sector,{23'd0,byte_offset}) : 8'd0) :
+        file_disk && !secondary ?
         (read_request ? ka42_read(sector,{23'd0,byte_offset}) : 8'd0) :
         media[{sector[12:0],byte_offset}];
     always @(posedge clk) if (write_strobe) begin
-        if (!writable || secondary || !write_request) $fatal(1,"write protected");
-        ka42_write(sector,{23'd0,byte_offset},write_data);
-        if (&byte_offset) $display("DKA0 wrote LBA %0d PC=%h",sector,pc);
+        if (!write_request || (secondary ? !writable_second : !writable)) $fatal(1,"write protected");
+        if (secondary) ka42_write_secondary(sector,{23'd0,byte_offset},write_data);
+        else ka42_write(sector,{23'd0,byte_offset},write_data);
+        if (&byte_offset) $display("DKA%0d wrote LBA %0d PC=%h",secondary ? 100 : 0,sector,pc);
     end
     wire buffer_wait, mem_parity;
     wire [63:0] ram_line;
@@ -99,7 +108,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                    rx_valid,SERIAL_CONSOLE ? 2'd3 : 2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data,
                    storage_present,storage_word,storage_data,buffer_wait,
                    file_disk ? hdd_sectors : sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick,
-                   !writable,writable ? sectors : 0,secondary,write_request,write_strobe,write_data,
+                   !writable,!writable_second,writable_second ? second_sectors : writable ? sectors : 0,secondary,write_request,write_strobe,write_data,
                    1'b0,1'b0,1'b0,1'b0,8'd0,,,,,,1'b0,
                    1'b0,56'd0,1'b0,1'b0,8'd0,8'd0,,,,mem_parity,ram_line);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
@@ -514,15 +523,21 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         storage_present=$test$plusargs("rzrz");
         sectors=0;
         hdd_sectors=0;
+        second_sectors=0;
         readonly_disk=$value$plusargs("ro_disk=%s",media_file);
         if (readonly_disk) begin
             if ($test$plusargs("hdd=") || $test$plusargs("disk="))
-                $fatal(1,"read-only DKA0 must be the only disk");
+                $fatal(1,"read-only DKA0 conflicts with hdd or disk");
             hdd_sectors=ka42_open_readonly(media_file);
             if (hdd_sectors==0) $fatal(1,"expected a readable raw disk image");
         end else if ($value$plusargs("hdd=%s",media_file)) begin
             hdd_sectors=ka42_open(media_file);
             if (hdd_sectors==0) $fatal(1,"expected an unlocked writable raw hard disk image");
+        end
+        if ($value$plusargs("dka100=%s",media_file)) begin
+            if (!readonly_disk || !storage_present) $fatal(1,"DKA100 requires a read-only DKA0");
+            second_sectors=ka42_open_secondary(media_file);
+            if (second_sectors==0) $fatal(1,"expected a separate unlocked writable DKA100 image");
         end
         if ($value$plusargs("disk=%s",media_file)) begin
             if (!storage_present) $fatal(1,"disk requires --rzrz");
@@ -541,7 +556,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             $fclose(fd);
             if (count!=131072) $fatal(1,"short SCSI option ROM");
         end
-        if (boot_secondary && !SERIAL_CONSOLE) $fatal(1,"two disks require serial boot");
+        boot_dka100=$test$plusargs("boot_dka100");
+        if (boot_dka100 && second_sectors==0) $fatal(1,"boot_dka100 requires dka100");
+        if ((boot_dka100 || (writable && sectors!=0)) && !SERIAL_CONSOLE) $fatal(1,"two disks require serial boot");
         sent=0;
         installer_test=$test$plusargs("installer_test");
         write_test=$test$plusargs("write_test");

@@ -13,20 +13,23 @@ module ka42_scsi_tb;
     wire [7:0] write_data;
     reg [7:0] disk[0:8191];
     integer writes=0;
+    reg second_ro=1;
+    reg [7:0] disk1[0:511];
     always @(posedge clk) if (write_strobe) begin
-        if (secondary || protected_disk || !write_request || !media_ready || sector>=16)
+        if ((secondary ? second_ro : protected_disk) || !write_request || !media_ready || sector>=16)
             $fatal(1,"invalid write");
-        disk[{sector[3:0],byte_offset}]<=write_data;
+        if (secondary) disk1[byte_offset]<=write_data;
+        else disk[{sector[3:0],byte_offset}]<=write_data;
         writes<=writes+1;
     end
-    wire [7:0] media_data = writes!=0 ? disk[{sector[3:0],byte_offset}] : sector[7:0] ^ byte_offset[7:0];
+    wire [7:0] media_data = secondary ? disk1[byte_offset] : writes!=0 ? disk[{sector[3:0],byte_offset}] : sector[7:0] ^ byte_offset[7:0];
     ka42a_io board(.rtc_load(1'b0),.rtc_time(56'd0),.epoch_1970(1'b0),.nv_load(1'b0),.nv_index(8'd0),.nv_byte(8'd0),.nv_write(),.nv_slot(),.nv_value(),.mem_parity(),.ram_line(64'd0),
         .elapsed_us(1'b0),.link_up(1'b0),.in_valid(1'b0),.in_last(1'b0),.out_ready(1'b0),.in_data(8'd0),.clk(clk),.reset(reset),.valid(valid),.write(write),
         .address(address),.wdata(wdata),.size(size),.ready(ready),.rdata(rdata),
         .irq_ack(1'b0),.dma_ready(1'b0),.dma_rdata(16'b0),
         .rx_valid(1'b0),.rx_channel(2'b0),.rx_data(8'b0),
         .storage_present(1'b1),.storage_data(16'h1234),.buffer_wait(buffer_wait),
-        .write_protect(protected_disk),.secondary_sectors(secondary_sectors),
+        .write_protect(protected_disk),.secondary_protect(second_ro),.secondary_sectors(secondary_sectors),
         .secondary(secondary),.write_request(write_request),.write_strobe(write_strobe),
         .write_data(write_data),.sectors(32'd16),.read_request(read_request),.sector(sector),
         .byte_offset(byte_offset),.media_data(media_data),.media_ready(media_ready));
@@ -117,6 +120,26 @@ module ka42_scsi_tb;
             finish_command(0);
         end
     endtask
+    // A target may end DATA IN before the requested DMA count. The
+    // residual count and phase mismatch interrupt are visible to VMS.
+    task mode_sense(input [7:0] page, input bit dbd, input [7:0] allocation,
+                    input integer bytes, input [31:0] header);
+        begin
+            put(B,{8'b0,page,dbd ? 8'h08 : 8'h00,8'h1a});
+            put(B+4,{24'b0,allocation});
+            command('h41,6);
+            transfer(1,'h4000,allocation);
+            repeat(bytes+2) tick();
+            check(S+20,bytes==allocation ? 'h90 : 'h10,'h90);
+            check(S+64,(bytes-allocation)&'h1ffff,'h1ffff);
+            check(S+32,'h4000+bytes,'h1ffff);
+            check(S+28,0,'hff); put(S+8,0);
+            check(B+'h4000,header,'1);
+            if ((bytes>12 || dbd) && (page[5:0]==1 || page[5:0]==63))
+                check(B+(dbd ? 'h4004 : 'h400c),page[7:6]==1 ? 'h0a01 : 'h08260a01,'1);
+            finish_command(0);
+        end
+    endtask
     integer i;
     initial begin
         tick();reset=0;
@@ -147,6 +170,21 @@ module ka42_scsi_tb;
         put('h200c01e0,1);
         check('h200c00e0,1,'1);
         inquiry();
+        mode_sense('h3f,0,12,12,'h08000057);
+        mode_sense('h3f,0,150,88,'h08000057);
+        check(B+'h4018,'h0e02,'1);
+        check(B+'h4028,'h01001603,'1);
+        check(B+'h4030,'h20000000,'1);
+        check(B+'h4034,'h01000002,'1);
+        check(B+'h4040,'h1604,'hffff);
+        check(B+'h4054,'h100e,'1);
+        mode_sense('h7f,0,150,88,'h08000057);
+        check(B+'h4028,'h1603,'1);
+        check(B+'h4044,0,'1);
+        mode_sense(4,1,32,28,'h0000001b);
+        check(B+'h4004,'h1604,'hffff);
+        check(B+'h4008,'h0800,'hff00);
+        mode_sense(1,1,16,16,'h0000000f);
         put(B,'h03000008); // READ(6) block 3, length 1
         put(B+4,1);
         put(S,'h40); put(S+8,1);
@@ -199,6 +237,14 @@ module ka42_scsi_tb;
         command('h81,6); transfer(0,'h400,512); repeat(1024) tick();
         done(); finish_command(0);
         if (writes!=1536 || disk[8188]!==127) $fatal(1,"WRITE(6)");
+        // VMS reserves two bytes of DMA headroom. One extra byte is
+        // fetched into the controller, but the target receives 512.
+        command('h81,6); transfer(0,'h400,514); repeat(1030) tick();
+        check(S+20,'h10,'h90);
+        check(S+64,'h1ffff,'h1ffff);
+        check(S+32,'h601,'h1ffff);
+        check(S+28,0,'hff); put(S+8,0); finish_command(0);
+        if (writes!=2048 || disk[8188]!==127) $fatal(1,"DATA OUT prefetch");
         // A zero length is a no-op in WRITE(10), but 256 blocks in
         // WRITE(6), which cannot fit on this 16-block target.
         put(B,'h2a); put(B+4,0); put(B+8,0);
@@ -219,7 +265,21 @@ module ka42_scsi_tb;
         put(S+4,0);
         secondary_sectors=16;
         command('h82,6); finish_command(2); // installation media
-        if (writes!=1536) $fatal(1,"write to DKA100");
+        if (writes!=2048) $fatal(1,"write to DKA100");
+        // Swap roles for Stand-alone BACKUP. Protect the install source.
+        protected_disk=1; second_ro=0;
+        command('h81,6); finish_command(2);
+        put(B+'h400,'habcddcba);
+        command('h82,6); transfer(0,'h400,512); repeat(1024) tick();
+        done(); finish_command(0);
+        if (writes!=2560) $fatal(1,"missing DKA100 write");
+        put(B,'h0f000008);
+        command('h82,6); transfer(1,'hc00,512); repeat(512) tick();
+        done(); finish_command(0);
+        check(B+'hc00,'habcddcba,'1);
+        command('h81,6); transfer(1,'hc00,512); repeat(512) tick();
+        done(); finish_command(0);
+        check(B+'hc00,'hfe123400,'1);
         put(S,'h81); put(S+4,7); tick(); check(S+16,'h40,'h40);
         put(S+4,0); check(S+16,'h78,'h7c);
         $display("PASS KA42 SCSI selection, DMA command, stalled reads and writes, two targets and protection");

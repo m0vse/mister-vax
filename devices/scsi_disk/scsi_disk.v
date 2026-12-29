@@ -29,6 +29,20 @@ module scsi_disk (
     wire [15:0] blocks = cdb[0][7:5]==0 ?
         (cdb[4]==0 ? 16'd256 : {8'b0,cdb[4]}) : {cdb[7],cdb[8]};
     wire [3:0] final_pos = cdb[0][7:5]==0 ? 5 : 9;
+    // MODE SENSE(6). Page offsets are relative to the full page list,
+    // independent of the optional 8-byte block descriptor.
+    wire [5:0] page = cdb[2][5:0];
+    wire changeable = cdb[2][7:6]==1;
+    wire omit_descriptor = cdb[1][3];
+    wire [7:0] header_length = omit_descriptor ? 8'd4 : 8'd12;
+    wire [7:0] mode_length = header_length +
+        (page==63 ? 8'd76 : page==1 ? 8'd12 : page==2 ? 8'd16 :
+         page==3 || page==4 ? 8'd24 : 8'd0);
+    wire [7:0] page_offset = cursor[7:0] - header_length +
+        (page==2 ? 8'd12 : page==3 ? 8'd28 : page==4 ? 8'd52 : 8'd0);
+    // Virtual geometry, 8 heads and 32 sectors per track. READ CAPACITY
+    // reports the precise last block even for a partial final cylinder.
+    wire [23:0] cylinders = sectors[31:8] + {23'b0,|sectors[7:0]};
     assign sector = lba + {16'b0,cursor[24:9]};
     assign byte_offset = cursor[8:0];
     assign read_request = busy && phase==DATA_IN && streaming;
@@ -71,16 +85,50 @@ module scsi_disk (
                     6: data=2;
                     default: data=0;
                 endcase
-                8'h1a: case (cursor) // MODE SENSE(6)
-                    0: data=11;
-                    2: data={write_protect,7'd0};
-                    3: data=8;
-                    5: data=sectors[23:16];
-                    6: data=sectors[15:8];
-                    7: data=sectors[7:0];
-                    10: data=2;
-                    default: data=0;
-                endcase
+                8'h1a: begin
+                    case (cursor)
+                        0: data=mode_length-1'b1;
+                        2: data={write_protect,7'd0};
+                        3: data=omit_descriptor ? 0 : 8;
+                        default: if (cursor<12 && !omit_descriptor) begin
+                            case (cursor[3:0])
+                                5: data=sectors[23:16];
+                                6: data=sectors[15:8];
+                                7: data=sectors[7:0];
+                                10: data=2;
+                                default: data=0;
+                            endcase
+                        end else begin
+                            case (page_offset)
+                                0: data=1;  // read/write error recovery
+                                1: data=10;
+                                12: data=2; // disconnect/reconnect
+                                13: data=14;
+                                28: data=3; // format device
+                                29: data=22;
+                                52: data=4; // rigid disk geometry
+                                53: data=22;
+                                // No parameters are changeable.
+                                default: if (!changeable) case (page_offset)
+                                    2: data=8'h26; // TB, PER, DTE
+                                    3: data=8;
+                                    31: data=1; // tracks per zone
+                                    39: data=32;
+                                    40: data=2; // 512 bytes per sector
+                                    43: data=1; // interleave
+                                    48: data=32; // hard sectored
+                                    54: data=cylinders[23:16];
+                                    55: data=cylinders[15:8];
+                                    56: data=cylinders[7:0];
+                                    57: data=8;
+                                    72: data=14; // 3600 RPM
+                                    73: data=16;
+                                    default: data=0;
+                                endcase
+                            endcase
+                        end
+                    endcase
+                end
                 default: data=0;
             endcase
         end
@@ -139,7 +187,11 @@ module scsi_disk (
                             8'h00,8'h1b,8'h1e,8'h35: phase<=STATUS;
                             8'h03: reply(18);
                             8'h12: reply(36);
-                            8'h1a: reply(12);
+                            8'h1a: begin
+                                if (cdb[2][7:6]==3) fail(5,8'h39);
+                                else if (page>4 && page!=63) fail(5,8'h24);
+                                else reply(mode_length);
+                            end
                             8'h25: begin remaining<=8; phase<=DATA_IN; end
                             8'h08,8'h28,8'h0a,8'h2a: begin
                                 if (blocks==0) phase<=STATUS;

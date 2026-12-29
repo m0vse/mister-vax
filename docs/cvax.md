@@ -2,6 +2,23 @@
 
 Start with the VAXstation 3100 Model 30 (KA42-A) and its built-in 1024 × 864 monochrome display. The first hardware milestones are the ROM banner, power-up tests and the T 60 circle and crosshatch pattern. DECwindows additionally needs a working OS, storage, input devices and display driver.
 
+## Planned color graphics options
+
+After the serial boot and built-in monochrome display work, investigate
+the [Model 30/40 graphics options](https://gunkies.org/wiki/VAXstation_3100_Model_30/40)
+as separate optional devices in the Model 30 profile.
+
+| Option | Module | Plan |
+|---|---|---|
+| GPX | VS40X-PA | 8-plane color graphics coprocessor |
+| SPX | WS01X-GA | 8-plane color graphics coprocessor |
+
+Neither card is implemented. For each card, verify the KA42-A option
+ROM, address map, interrupt behavior, drawing commands, palette and
+display timings against hardware documentation and drivers. Test with
+unmodified firmware diagnostics and a guest display driver. Keep the
+serial console usable with either card or with no graphics option.
+
 ## CPU and microcode
 
 [Bob Supnik's archive](https://simh.trailing-edge.com/dsarchive.html) has the [chip specification](https://simh.trailing-edge.com/semi/docs/cvaxspec.txt), [design specification](https://simh.trailing-edge.com/semi/docs/cvaxdesign.txt), [microcode documentation](https://simh.trailing-edge.com/semi/docs/cvaxudoc.txt), [sources](https://simh.trailing-edge.com/semi/cvax_ucode.html) and [tools](https://simh.trailing-edge.com/semi/ucode_tools.html). The design specification describes a 1,600 × 41-bit control store (8,200 bytes packed). The 45-bit assembly width in defin.mic is intermediate.
@@ -363,8 +380,8 @@ The RTL models the RZ/RZ ROM in option slot zero, two NCR5380 register
 banks and a shared 128 KiB DMA buffer. Initiator DMA mode can be set
 when either a target or the controller itself asserts BSY. The RZ/RZ
 power-up checks exercise both the free bus and locally driven BSY on
-each controller. Controller A supports a [writable disk](ka42-disk.md) at ID 0
-and an optional read-only installer at ID 1. The default installer test
+each controller. Controller A supports [two disks](ka42-disk.md) at IDs 0 and 1
+with independent write protection. The default installer test
 uses only a read-only disk at ID 0. The bench supplies sectors through the disk byte interface.
 
 ### SCSI selection and VAX/VMS
@@ -380,6 +397,19 @@ VAX/VMS 5.5-2 repeatedly requested INQUIRY despite successful DMA and
 GOOD status. With CCS selected, the same read-only image proceeded to
 TEST UNIT READY, MODE SENSE and READ(6) using the native VMS driver.
 The vendor and product strings are unchanged.
+
+MODE SENSE(6) reports the error recovery, disconnect/reconnect,
+format and rigid disk geometry pages. The virtual geometry is 8 heads
+and 32 sectors per track. READ CAPACITY gives the exact last sector.
+On a DATA OUT to STATUS transition, a prefetched byte advances the
+host DMA registers without writing another byte to the target.
+Stand-alone BACKUP programs 514 bytes for a single 512-byte WRITE(6)
+and checks for a residual count of one.
+
+The installer also exercises a BBCC whose branch displacement is on
+a missing page. The CPU must preserve the original opcode address
+during LOAD.ID so VMS can restart the instruction after paging in the
+displacement. The instruction bench checks this without VMS media.
 
 To reproduce the first interactive prompt with a private raw VAX/VMS
 5.5-2 installation disk, provide the KA42-A and RZ/RZ firmware as for
