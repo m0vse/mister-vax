@@ -298,6 +298,13 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         end
     endtask
     always @(posedge clk) begin
+        // DMA can transfer the first command byte while the CPU is stalled.
+        if (!reset && storage_present && board.ack && board.req && board.phase==2) begin
+            if (board.busy0 && board.dka0.pos==0)
+                $display("DKA0 command %h PC=%h",board.initiator_data,pc);
+            if (board.secondary && board.dka100.pos==0)
+                $display("DKA100 command %h PC=%h",board.initiator_data,pc);
+        end
         if (!reset && SERIAL_CONSOLE && tx_valid && tx_channel==3) begin
             $write("%c",tx_data);
             $fwrite(serial_file,"%c",tx_data);
@@ -411,8 +418,6 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     $display("Page walk PC=%h uPC=%h address=%h PTE=%h",pc,upc,va,mem_rdata);
                 page_reads = page_reads + 1;
             end
-            if (storage_present && board.ack && board.req && board.phase==2 && board.dka0.pos==0)
-                $display("DKA0 command %h PC=%h",board.initiator_data,pc);
             if (irq_ack) begin
                 case (irq_vector)
                     'h3fc: if (!storage_present || irq_source != 0) $fatal(1,"unexpected SCSI interrupt");
