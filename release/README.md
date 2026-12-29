@@ -27,16 +27,8 @@ Back up any local edits to those files. It creates media directories under
 `games/VAX750/` and leaves settings, disks and Linux startup files alone.
 The [optional LAN setup](../mister/README.md) requires additional configuration.
 
-Select VAX750 in Computer. With Local and Halt selected, try `E/G 0` at
-`>>>`. Supply your own TU58 cartridges and disk images. To reproduce
-the tested boot with an installed system disk, use the following from
-MiSTer Linux after shutting down any running guest. Change the filenames
-to match your media under `games/VAX750/`.
-
-```sh
-sh /media/fat/Scripts/ka750-ssh.sh start --device C --action boot --key local --speed max --ram 8 --fp750 installed Cartridges/console/CON03.TAP Disks/SYSTEM.dsk - -
-sh /media/fat/Scripts/ka750-ssh.sh console
-```
+Follow the [installation and quick-start guide](../docs/quick-start.md) for
+cartridge and disk downloads, first boot, VMS installation and SSH commands.
 
 To roll back, shut down the guest, disable the drop-in INI, move the new
 RBF outside `_Computer` and restore the previous core and matching helpers.

@@ -7,6 +7,8 @@ This repository builds DEC VAX machines from processor, board and device models.
 | [VAX-11/750](#vax-11750) | [vax-11-750](profiles/vax-11-750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
 | [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | Microcode assembly, physical control store, POWERUP and early KA42-A firmware in simulation. No RBF or graphical console yet |
 
+[VAX-11/750 installation and quick start](docs/quick-start.md) · [Download boot media](docs/quick-start.md#download-the-media)
+
 ## Choose a model
 
 For a physical system, start with [VAX-11/750 setup](#getting-started). For development, run these checks from the repository root with Python 3, Icarus Verilog and Verilator. They use synthetic inputs and need no DEC media.
@@ -77,10 +79,7 @@ Earlier hardware runs completed plain `DI` with 2 MiB and the FP750 installed on
 
 ### Getting started
 
-1. Save [downloader_vax.ini](https://github.com/m0vse/mister-vax/releases/latest/download/downloader_vax.ini) beside `downloader.ini` on the SD card and run MiSTer Downloader or Update All. For manual installation see the [release guide](release/). Developers can [build from source](mister/README.md#build-and-test).
-2. Put your own cartridges and disks under `/media/fat/games/VAX750/`. The release includes no operating system or diagnostic media. Back up writable disks before testing.
-3. Start with the key at **Local** and the action switch at **Halt**. At `>>>`, type `E/G 0` to examine register R0. Follow the [console check](mister/README.md#console-check) to run a short program.
-4. To boot an installed system, attach a suitable console cartridge and a bootable system disk as DUA0, then enter `B DUA0`. The [SSH launcher](mister/README.md#remote-launch) can select media and panel settings remotely.
+**[Installation and quick start](docs/quick-start.md)** covers the MiSTer core, TU58 and OS downloads, F12 mounts, VMS installation and diagnostics. Developers can [build from source](mister/README.md#build-and-test).
 
 ### Testing the KA750
 
