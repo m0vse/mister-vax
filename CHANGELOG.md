@@ -4,6 +4,10 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 [Browse all 613 commits in the history snapshot](docs/COMMIT_HISTORY.md) through [`95465a0`](https://github.com/m0vse/mister-vax/commit/95465a070c3a1b02b6de25ef21c4341f2ad747c5). The index separates main, the TU58 tag and local branch history.
 
+## 29 December 2026
+
+- [MiSTer tapes 7 and 8](docs/boot-evidence/df160ed/) on KA750 df160ed recorded EVKAA pass messages 1 and 19. EVKAB, EVKAC, EVKAD and EVKAE all completed with zero errors. This clears the previous 49 EVKAC overflow trap errors on hardware.
+
 ## 28 December 2026
 
 ### KA750 instruction exercisers

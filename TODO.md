@@ -12,7 +12,6 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 
 - [ ] Investigate Max-speed VUPS on MiSTer. `b7aac94` scored 3.4 and `03087e2` repeatedly scored 3.2. The [DCL benchmark](https://emu-vm.com/download/vups-com-benchmark/) rounds each sample in 0.2 VUP steps. Record raw CPUTIM deltas for equal loop counts with identical RAM, FP750 and VMS settings. Isolate MS750 ECC in simulation before attributing the change to it. The initial board stress loop took 46,491 clocks at Max both ways. Compare cache misses and partial writes under a DCL workload. Verify any optimisation preserves correction, error reporting, diagnostic modes and double-error write inhibition.
 
-- [ ] Repeat [EVKAC](docs/boot-evidence/ec58422/EVKAC.txt) on MiSTer with df160ed or newer. Compare all 98 tests with the [clean RTL replay](docs/boot-evidence/df160ed/EVKAC-simulation.txt), including conversions with IV and T set.
 - [ ] Run EVKAM under the online VMS diagnostic supervisor. Check the CALLS target 7FFEDEF0 before attributing the standalone NXM to RAM.
 
 - [ ] **M9313 remaining functions.** Check parity injection, the optional PROM and interrupt arbitration with simultaneous UNIBUS requests against the print set.
