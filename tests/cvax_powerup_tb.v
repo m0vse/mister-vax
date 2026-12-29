@@ -68,16 +68,19 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     reg [31:0] sectors;
     reg [7:0] media[0:4194303];
     string media_file, serial_path;
+    import "DPI-C" function int unsigned ka42_open_readonly(input string path);
     import "DPI-C" function int unsigned ka42_open(input string path);
     import "DPI-C" function byte unsigned ka42_read(input int unsigned lba, offset);
     import "DPI-C" function void ka42_write(input int unsigned lba, offset, input byte unsigned data);
     wire secondary, write_request, write_strobe;
     wire [7:0] write_data;
     reg [31:0] hdd_sectors;
-    wire writable = hdd_sectors!=0;
+    reg readonly_disk;
+    wire file_disk = hdd_sectors!=0;
+    wire writable = file_disk && !readonly_disk;
     wire boot_secondary = writable && sectors!=0;
     wire [31:0] command_len = (boot_secondary || single_test) ? 9 : 7;
-    wire [7:0] media_data = writable && !secondary ?
+    wire [7:0] media_data = file_disk && !secondary ?
         (read_request ? ka42_read(sector,{23'd0,byte_offset}) : 8'd0) :
         media[{sector[12:0],byte_offset}];
     always @(posedge clk) if (write_strobe) begin
@@ -95,7 +98,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                    dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata,
                    rx_valid,SERIAL_CONSOLE ? 2'd3 : 2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data,
                    storage_present,storage_word,storage_data,buffer_wait,
-                   writable ? hdd_sectors : sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick,
+                   file_disk ? hdd_sectors : sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick,
                    !writable,writable ? sectors : 0,secondary,write_request,write_strobe,write_data,
                    1'b0,1'b0,1'b0,1'b0,8'd0,,,,,,1'b0,
                    1'b0,56'd0,1'b0,1'b0,8'd0,8'd0,,,,mem_parity,ram_line);
@@ -506,7 +509,13 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         storage_present=$test$plusargs("rzrz");
         sectors=0;
         hdd_sectors=0;
-        if ($value$plusargs("hdd=%s",media_file)) begin
+        readonly_disk=$value$plusargs("ro_disk=%s",media_file);
+        if (readonly_disk) begin
+            if ($test$plusargs("hdd=") || $test$plusargs("disk="))
+                $fatal(1,"read-only DKA0 must be the only disk");
+            hdd_sectors=ka42_open_readonly(media_file);
+            if (hdd_sectors==0) $fatal(1,"expected a readable raw disk image");
+        end else if ($value$plusargs("hdd=%s",media_file)) begin
             hdd_sectors=ka42_open(media_file);
             if (hdd_sectors==0) $fatal(1,"expected an unlocked writable raw hard disk image");
         end

@@ -117,7 +117,19 @@ module cvax_ibox_tb;
         issue(48'h04bb,11'h096,2);
         if (wsn !== 35 || access_type !== 0) $fatal(1,"string destination");
         issue(0,11'h524,0);
+        // DIVP's sixth operand is the quotient address in W1.
+        issue(48'h0127,11'h080,2);
+        issue(48'h60,11'h086,1);
+        issue(48'h02,11'h080,1);
+        issue(48'h61,11'h086,1);
+        issue(48'h03,11'h080,1);
+        issue(48'h44,11'h082,1);
+        if (wsn !== 33 || access_type !== 0 || data_length !== 0) $fatal(1,"sixth operand");
+        issue(48'h62,11'h0c6,1);
+        if (wsn !== 33) $fatal(1,"indexed quotient");
+        issue(0,11'h474,0);
         issue(48'hffff,11'h282,2);
+        issue(48'h616070fd,11'h282,2); // MOVH
         // Absent CFPA must not consume the source specifier.
         issue(48'h505250,11'h282,1);
         issue(48'h8f70,11'h282,1);

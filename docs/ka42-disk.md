@@ -311,6 +311,33 @@ make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer \
     KA42_NVR=build/ka42a/DKA0.nvr CVAX_HDD=build/ka42a/run.img
 ```
 
+## Read-only installer probes
+
+For a larger raw image with 512-byte sectors, use a verified private
+copy and the serial console. The following example selects DKA0 and
+captures the guest output in a separate file.
+
+```sh
+make ka42a-powerup CVAX_SERIAL=1 CVAX_RO_DISK=build/ka42a/installer.iso \
+    CVAX_STEPS=410000000 CVAX_LOG=build/cvax/installer-probe.log \
+    CVAX_SERIAL_PATH=build/cvax/installer-console.txt
+```
+
+This mode opens the image read-only and presents a write-protected
+SCSI disk. It does not emulate an optical drive. Use it alone, without
+`CVAX_DISK` or `CVAX_HDD`. Check the console and the last PC, opcode,
+`unsupported` and `bus_wait` fields in the log. The exploratory target
+can finish successfully when the guest stops at an unimplemented
+instruction. A successful make invocation alone cannot establish a boot.
+
+The VAX/VMS 5.5-2 distribution image tested with this command reached
+the version banner with translation enabled. The bootstrap exercised
+CMPC5, the guest emulation vector, the reserved instruction path and
+INSQUE. At 285,321,612 steps it stopped at PC `80E02EA7`, opcode
+`58` (ADAWI), with `unsupported=1` and `bus_wait=0`. This is a CPU
+bring-up result only. Installation, login and OpenVMS VAX 7.3 remain
+unverified. Keep installation images and guest disks outside Git.
+
 ## MiSTer timing
 
 The machine uses 16 MiB of DDR-backed RAM and a 64 KiB bridge cache.

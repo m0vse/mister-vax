@@ -1,4 +1,4 @@
-// Interlocked queue operations with a stalled single-master RAM bus.
+// Absolute and interlocked queue operations with a stalled single-master RAM bus.
 `timescale 1ns/1ps
 module cvax_queue_tb;
     reg clk=0, reset=1, ready=0, mem_ready=1;
@@ -25,8 +25,12 @@ module cvax_queue_tb;
                  input [31:0] dest);
         integer n, acquisitions, releases;
         reg [31:0] saved;
+        reg interlocked, removing;
         begin
-            code=op[1] ? {16'h5261,op} : {16'h6160,op};
+            interlocked=op>=8'h5c;
+            removing=interlocked ? op[1] : op[0];
+            if (removing) code={8'h52,interlocked ? 8'h61 : 8'h60,op};
+            else code={16'h6160,op};
             reset=1; ready=0; mem_ready=1;
             acquisitions=0; releases=0;
             tick();
@@ -53,18 +57,24 @@ module cvax_queue_tb;
                         mem_ready=1;
                         if (writing) releases=releases+1;
                         else acquisitions=acquisitions+1;
-                    end else if (va == 'h1000) $fatal(1,"unlocked header");
+                    end else if (interlocked && va == 'h1000) $fatal(1,"unlocked header");
                     if (writing) ram[va[5:2]]=wdata;
                 end
                 tick();
             end
             if (pc !== 'h20040003 || upc !== 'h7fe || psl[3:0] !== cc || locked ||
-                acquisitions != releases || acquisitions != (cc[0] ? 1 : 2) ||
-                (op[1] && cpu.rf[2] !== dest))
+                acquisitions != releases || acquisitions != (interlocked ? (cc[0] ? 1 : 2) : 0) ||
+                (removing && cpu.rf[2] !== dest))
                 $fatal(1,"op=%h uPC=%h PC=%h CC=%h locks=%d R2=%h",op,upc,pc,psl[3:0],acquisitions,cpu.rf[2]);
         end
     endtask
     initial begin
+        ram[0]='h1000; ram[1]='h1000;
+        execute('h0e,'h1010,4,0);
+        if (ram[0]!=='h1010 || ram[1]!=='h1010 || ram[4]!=='h1000 || ram[5]!=='h1000)
+            $fatal(1,"INSQUE absolute links");
+        execute('h0f,'h1010,4,'h1010);
+        if (ram[0]!=='h1000 || ram[1]!=='h1000) $fatal(1,"REMQUE absolute links");
         ram[0]=0; ram[1]=0;
         execute('h5c,'h1010,4,0);
         if (ram[0] !== 16 || ram[1] !== 16 || ram[4] !== -16 || ram[5] !== -16)
@@ -81,7 +91,7 @@ module cvax_queue_tb;
         execute('h5c,'h1010,1,0);
         execute('h5f,0,3,'hface0000);
         if (ram[0] !== 1 || ram[1] !== 0) $fatal(1,"busy header modified");
-        $display("PASS CVAX interlocked queues, stalls, empty and busy headers");
+        $display("PASS CVAX absolute and interlocked queues, stalls, empty and busy headers");
         $finish;
     end
 endmodule

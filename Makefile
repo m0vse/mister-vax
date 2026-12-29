@@ -587,14 +587,14 @@ vaxstation-3100-m30-menu-test: ka42a-powerup
 CVAX_LOG = build/cvax/$(if $(CVAX_LAN_TEST),lan,$(if $(CVAX_MMU_TEST),mmu,powerup)).log
 ka42a-powerup: ka42a-test cvax-seq-test
 	python3 -B tools/check_ka42a.py
-	$(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),python3 -B tools/check_ka42a.py --rzrz)
+	$(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),python3 -B tools/check_ka42a.py --rzrz)
 	$(if $(or $(CVAX_LOADER),$(CVAX_KERNEL),$(CVAX_SERIAL_TEST)),python3 -B tools/check_ka42a.py --bootfs)
 	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
 	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_NO_CFPA),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
-	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK)),+boot_disk) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK),$(CVAX_RO_DISK)),+boot_disk) $(if $(CVAX_RO_DISK),"+ro_disk=$(CVAX_RO_DISK)") $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
 	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
 	tail -n 30 $(CVAX_LOG)

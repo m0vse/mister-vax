@@ -213,9 +213,15 @@ that the microcode restarts through FPD and copies the longword once.
 
 The direct CPU tests also cover TBCHK hit and miss without a fill, CALLS and
 CALLG frames, RET, and a failed worst-case stack probe followed by a successful
-probe for the exact frame size. The CMPP3 test verifies DEC's EMULATE.A path
-through SCB offset C8 and the stack frame delivered to software. It does not
-run the handler's decimal arithmetic.
+probe for the exact frame size. CMPC3 and CMPC5 execute the CVAX
+string comparison microcode. Tests check fill bytes, signed and unsigned
+comparisons, remaining lengths and addresses.
+
+The emulation tests check the stack frame delivered through SCB offset C8
+for the packed decimal, conversion, CRC, EDITPC, MATCHC, MOVTC and MOVTUC
+instructions listed in DEC's EMULAT microcode. Six-operand instructions
+use W0, W2, W4, SC, W3 and W1 in that order. The guest supplies the
+handler that performs the operation. The CPU tests stop at handler entry.
 
 The four interlocked queue instructions now use the DEC queue microcode.
 The bus asserts `mem_lock` from the header read through acceptance of the

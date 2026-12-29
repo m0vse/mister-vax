@@ -87,6 +87,41 @@ module cvax_instruction_tb;
                 $fatal(1,"CMPL %h %h reads=%d CC=%h",x,y,reads,psl[3:0]);
         end
     endtask
+    task compare_string(input [47:0] code, input [7:0] x,y, input [3:0] cc);
+        integer n, bytes;
+        begin
+            bytes=code[7:0]==8'h29 ? 4 : 6;
+            stream={48'd0,code};
+            stream[bytes*8+:8]=8'h03;
+            reset=1; ready=0; mem_ready=1; reads=0;
+            tick(); reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[4]='h1000; dut.rf[5]='h2000;
+            ready=1;
+            #1;
+            for(n=0;n<200 && !unsupported;n=n+1) begin
+                if (mem_valid) begin
+                    if (mem_write || mem_size!==0) $fatal(1,"CMPC byte read %h",va);
+                    case (va)
+                        'h1000: left_data=x;
+                        'h2000: left_data=y;
+                        default: $fatal(1,"CMPC address %h",va);
+                    endcase
+                    mem_ready=0; tick(); mem_ready=1;
+                end
+                tick();
+            end
+            if (cc==4 && (dut.rf[0]!==0 || dut.rf[2]!==0 ||
+                dut.rf[1]!=='h1000+code[15:8] ||
+                dut.rf[3]!=='h2000+(bytes==4 ? code[15:8] : code[39:32])))
+                $fatal(1,"CMPC equal string pointers");
+            if (cc!=4 && (dut.rf[0]!==code[15:8] || dut.rf[1]!=='h1000 ||
+                dut.rf[2]!==(bytes==4 ? code[15:8] : code[39:32]) || dut.rf[3]!=='h2000))
+                $fatal(1,"CMPC mismatch pointers");
+            if (pc!=='h20040000+bytes || upc!=='h7fe || !unsupported || psl[3:0]!==cc)
+                $fatal(1,"CMPC %h PC %h uPC %h CC %h R0-R3 %h %h %h %h",code,pc,upc,psl[3:0],dut.rf[0],dut.rf[1],dut.rf[2],dut.rf[3]);
+        end
+    endtask
     task multiply(input signed [31:0] x,y);
         reg signed [63:0] product;
         begin
@@ -628,8 +663,9 @@ module cvax_instruction_tb;
             parity_test=0; call_test=0;
         end
     endtask
-    task emulate_decimal;
+    task emulate_string(input [7:0] op, input integer operands);
         integer n, writes;
+        reg [31:0] expected;
         begin
             call_test=1; writes=0;
             reset=1; ready=0; mem_ready=1;
@@ -640,7 +676,24 @@ module cvax_instruction_tb;
             dut.rf[1]='h5678;
             dut.rf[14]='h4000;
             dut.rf[26]='h1000;
-            stream=96'h61600235; // CMPP3 #2,(R0),(R1)
+            dut.rf[2]='h9876;
+            // Use distinct literals and deferred registers. Decode their
+            // expected values independently of the microcode register map.
+            case (op)
+                'h0b: stream=96'h6105036000;
+                'h38: stream=96'h6261600200;
+                'hf9: stream=96'h61030200;
+                'h36: stream=96'h52600200;
+                'h24,'h26: stream=96'h620761600200;
+                'hf8: stream=96'h62070560030200;
+                default: case (operands)
+                    3: stream=96'h61600200;
+                    4: stream=96'h6105600200;
+                    6: stream=96'h62076105600200;
+                    default: $fatal(1,"invalid operand count");
+                endcase
+            endcase
+            stream[7:0]=op;
             stream[71:64]=8'h03;
             ready=1;
             #1;
@@ -653,10 +706,20 @@ module cvax_instruction_tb;
                 tick();
             end
             if (pc !== 'h20040008 || writes != 10 || dut.rf[14] !== 'h3fd0 ||
-                stack[20] !== 'h35 || stack[21] !== 'h20040000 || stack[22] !== 2 ||
-                stack[23] !== 'h1234 || stack[24] !== 'h5678 ||
-                stack[30] !== 'h20040004 || stack[31] !== 'h041f0000)
-                $fatal(1,"CMPP3 PC=%h uPC=%h writes=%d",pc,upc,writes);
+                stack[20] !== {24'b0,op} || stack[21] !== 'h20040000 ||
+                stack[30] !== 'h20040001+operands || stack[31] !== 'h041f0000)
+                $fatal(1,"emulation opcode=%h PC=%h uPC=%h writes=%d",op,pc,upc,writes);
+            for (n=0;n<operands;n=n+1) begin
+                case (stream[8+8*n+:8])
+                    'h60: expected='h1234;
+                    'h61: expected='h5678;
+                    'h62: expected='h9876;
+                    'h52: expected=~32'd2;
+                    default: expected=stream[8+8*n+:8];
+                endcase
+                if (stack[22+n]!==expected)
+                    $fatal(1,"emulation %h operand %d got %h expected %h",op,n,stack[22+n],expected);
+            end
             call_test=0;
         end
     endtask
@@ -947,7 +1010,27 @@ module cvax_instruction_tb;
         procedure_call(1,0);
         procedure_call(0,1);
         machine_check();
-        emulate_decimal();
+        emulate_string('h08,4);
+        emulate_string('h09,4);
+        emulate_string('h0b,4);
+        emulate_string('h20,4);
+        emulate_string('h22,4);
+        emulate_string('h24,5);
+        emulate_string('h26,5);
+        emulate_string('h2e,6);
+        emulate_string('h2f,6);
+        emulate_string('h36,3);
+        emulate_string('h38,4);
+        emulate_string('hf8,6);
+        emulate_string('hf9,3);
+        emulate_string('h34,3);
+        emulate_string('h35,3);
+        emulate_string('h39,4);
+        emulate_string('h37,4);
+        emulate_string('h21,6);
+        emulate_string('h23,6);
+        emulate_string('h25,6);
+        emulate_string('h27,6);
         tbchk(1);
         tbchk(0);
         leave_mapping();
@@ -1060,6 +1143,14 @@ module cvax_instruction_tb;
         run(48'h00025008184f,8,32'h4080,0);
         if (dut.rf[0]!==32'h4100 || psl[2:1]!==0) $fatal(1,"ACBF branch %h",dut.rf[0]);
         $display("PASS F/D/G conversion, compare and arithmetic via FPA.DATA");
+        compare_string(48'h65640129,1,1,4);
+        compare_string(48'h65640129,1,2,9);
+        compare_string(48'h65010364012d,2,2,4);
+        compare_string(48'h65010364002d,0,3,4);
+        compare_string(48'h65000364012d,1,0,9);
+        compare_string(48'h65010364012d,'hff,1,8);
+        compare_string(48'h65000364002d,0,0,4);
+        $display("PASS CVAX CMPC3 and CMPC5 data, fill, flags and pointers");
         compare(5,5,4);
         compare(1,2,9);
         compare(-1,2,8);

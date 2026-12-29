@@ -18,10 +18,10 @@ module cvax_ibox #(parameter bit CFPA=0) (
     output reg [31:0] mid
 );
 
-    localparam IID=0, SECOND=1, THIRD=2, FOURTH=3, FIFTH=4, EXEC=5, INDEX_BASE=6, FP_FIRST=7;
+    localparam IID=0, SECOND=1, THIRD=2, FOURTH=3, FIFTH=4, SIXTH=5, EXEC=6, INDEX_BASE=7, FP_FIRST=8;
     localparam [1:0] A=0, V=1, R=2, M=3; // address, variable, read, modify
     localparam [1:0] B=0, W=1, L=2, Q=3;
-    reg [2:0] phase, next_phase, after_index;
+    reg [3:0] phase, next_phase, after_index;
     assign iid = phase == IID;
     assign need_bytes = phase != EXEC;
     wire [7:0] op = iid ? window[7:0] : opcode;
@@ -54,7 +54,8 @@ module cvax_ibox #(parameter bit CFPA=0) (
     wire fp_wide = fp_g || op[5];
     wire [1:0] fp_len = fp_wide ? Q : L;
     wire [3:0] operand = (iid || phase==FP_FIRST) ? first : phase == SECOND ? second :
-                         phase == THIRD ? third : phase == FOURTH ? fourth : fifth;
+                         phase == THIRD ? third : phase == FOURTH ? fourth :
+                         phase == FIFTH ? fifth : {A,B};
     wire [1:0] len = op[6] ? L : op[5] ? W : B;
     always @* begin
         count = 0;
@@ -166,6 +167,10 @@ module cvax_ibox #(parameter bit CFPA=0) (
                 count = 3; entry = 11'h4c8; split = 1;
                 first = {R,B}; second = {R,W}; third = {A,B};
             end
+            8'h0e,8'h0f: begin // INSQUE, REMQUE
+                count = 2; entry = op[0] ? 11'h4ac : 11'h4a8; split = 1;
+                first = {A,B}; second = op[0] ? {V,L} : {A,B};
+            end
             8'h5c,8'h5d: begin // INSQHI, INSQTI
                 count = 2; entry = 11'h4cc; split = 1;
                 first = {A,B}; second = {A,Q};
@@ -174,20 +179,58 @@ module cvax_ibox #(parameter bit CFPA=0) (
                 count = 2; entry = 11'h4f8; split = 1;
                 first = {A,Q}; second = {V,L};
             end
-            8'h35: begin // CMPP3 uses the architectural emulation vector.
+            // DEC EMULAT: the guest handler receives the parsed operands
+            // via the emulated-instruction SCB vector. Operand six is .ab.
+            8'h38: begin // EDITPC
+                count = 4; entry = 11'h474; split = 1;
+                first = {R,W}; second = {A,B}; third = {A,B}; fourth = {A,B};
+            end
+            8'h0b: begin // CRC
+                count = 4; entry = 11'h474; split = 1;
+                first = {A,B}; second = {R,L}; third = {R,W}; fourth = {A,B};
+            end
+            8'hf9: begin // CVTLP
+                count = 3; entry = 11'h474; split = 1;
+                first = {R,L}; second = {R,W}; third = {A,B};
+            end
+            8'h36: begin // CVTPL
+                count = 3; entry = 11'h478; split = 1;
+                first = {R,W}; second = {A,B}; third = {V,L};
+            end
+            8'h24,8'h26: begin // CVTPT, CVTTP
+                count = 5; entry = 11'h474; split = 1;
+                first = {R,W}; second = {A,B}; third = {A,B}; fourth = {R,W}; fifth = {A,B};
+            end
+            8'h2e,8'h2f: begin // MOVTC, MOVTUC
+                count = 6; entry = 11'h474; split = 1;
+                first = {R,W}; second = {A,B}; third = {R,B}; fourth = {A,B}; fifth = {R,W};
+            end
+            8'hf8: begin // ASHP
+                count = 6; entry = 11'h474; split = 1;
+                first = {R,B}; second = {R,W}; third = {A,B}; fourth = {R,B}; fifth = {R,W};
+            end
+            8'h21,8'h23,8'h25,8'h27: begin // ADDP6, SUBP6, MULP, DIVP
+                count = 6; entry = 11'h474; split = 1;
+                first = {R,W}; second = {A,B}; third = {R,W}; fourth = {A,B}; fifth = {R,W};
+            end
+            8'h08,8'h09,8'h20,8'h22,8'h37,8'h39: begin // CVTPS, CVTSP, ADDP4, SUBP4, CMPP4, MATCHC
+                count = 4; entry = 11'h474; split = 1;
+                first = {R,W}; second = {A,B}; third = {R,W}; fourth = {A,B};
+            end
+            8'h34,8'h35: begin // MOVP, CMPP3
                 count = 3; entry = 11'h474; split = 1;
                 first = {R,W}; second = {A,B}; third = {A,B};
             end
-            8'h28: begin // MOVC3
-                count = 3; entry = 11'h524; split = 1;
+            8'h28,8'h29: begin // MOVC3, CMPC3
+                count = 3; entry = op[0] ? 11'h4f0 : 11'h524; split = 1;
                 first = {R,W}; second = {A,B}; third = {A,B};
             end
             8'h2a,8'h2b: begin // SCANC, SPANC
                 count = 4; entry = 11'h47c; split = 1;
                 first = {R,W}; second = {A,B}; third = {A,B}; fourth = {R,B};
             end
-            8'h2c: begin // MOVC5
-                count = 5; entry = 11'h524; split = 1;
+            8'h2c,8'h2d: begin // MOVC5, CMPC5
+                count = 5; entry = op[0] ? 11'h4f0 : 11'h524; split = 1;
                 first = {R,W}; second = {A,B}; third = {R,B}; fourth = {R,W}; fifth = {A,B};
             end
             8'h3c: begin // MOVZWL
@@ -415,7 +458,8 @@ module cvax_ibox #(parameter bit CFPA=0) (
         endcase
     end
 
-    wire [2:0] following = phase==FP_FIRST ? (count==1 ? EXEC : SECOND) : phase + 3'd1 == count ? EXEC : phase + 3'd1;
+    wire [3:0] following = phase==FP_FIRST ? (count==1 ? EXEC : SECOND) :
+                           phase+4'd1 == {1'b0,count} ? EXEC : phase+4'd1;
     wire indexed = phase == INDEX_BASE;
     wire [2:0] spec_bytes = iid ? 2 : 1;
     reg invalid;
@@ -444,8 +488,10 @@ module cvax_ibox #(parameter bit CFPA=0) (
             end else if (iid && ((fp_short && (!CFPA || entry==11'h282)) || fp_extended)) begin
                 imab = 11'h282;
                 consumed = fp_extended ? 2 : 1;
-            end else if (iid && window[15:0] == 16'hffff) begin
-                // Reserved two-byte instruction used by the KA42-A self-test.
+            end else if (iid && (window[15:0] == 16'hffff ||
+                                 (op==8'hfd && spec>=8'h60 && spec<=8'h76))) begin
+                // H-floating instructions fault before operand evaluation
+                // even when the F/D/G accelerator is present.
                 imab = 11'h282;
                 consumed = 2;
             end else if (iid && branch) begin
@@ -552,6 +598,7 @@ module cvax_ibox #(parameter bit CFPA=0) (
                             THIRD:  wsn <= 36;
                             FOURTH: wsn <= 39;
                             FIFTH:  wsn <= 35;
+                            SIXTH:  wsn <= 33;
                             default: wsn <= 32;
                         endcase
                     end
