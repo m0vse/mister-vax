@@ -176,14 +176,22 @@ reserved-instruction test checks the fault PC. The translation buffer stores
 the protection field so REI mode changes take effect on hits. Directed checks
 exercise read and write permissions for all 16 protection codes in all four
 modes, plus PROBER, PROBEW and region-length errors. Split operands use RTL
-preflight checks in place of the full MM.CPB sequence. Nested faults and
-instruction-fetch faults still stop the simulation.
+preflight checks in place of the full MM.CPB sequence. A kernel stack failure
+during exception entry invokes IE.KSNV through SCB offset 08 and switches to the
+interrupt stack. A second stack failure and instruction-fetch faults still
+stop the simulation.
 
 The direct CPU tests also cover TBCHK hit and miss without a fill, CALLS and
 CALLG frames, RET, and a failed worst-case stack probe followed by a successful
 probe for the exact frame size. The CMPP3 test verifies DEC's EMULATE.A path
 through SCB offset C8 and the stack frame delivered to software. It does not
 run the handler's decimal arithmetic.
+
+The extended run reaches `INSQHI (SP),(R10)` at 8000140D (opcode 5C) after
+174,578,563 retired microinstructions and 52,431,718 VAX instructions issued.
+The decoder parks at 7FE. The bus currently lacks the interlocked read and
+write-unlock operations needed by the queue microcode. This is an exploratory
+stop, separate from the checked MMU milestone above.
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, external serial traffic and pixel output

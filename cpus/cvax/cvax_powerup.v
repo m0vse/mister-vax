@@ -165,7 +165,10 @@ module cvax_powerup #(
     // fault must take priority over a new TB miss on that retry.
     wire protection_fault = mapped && data_hit && !(b[3] ? writable : readable);
     wire fault = (denied || protection_fault) && mapped;
-    wire recoverable = !in_exception;
+    // A fault stacking the original PC/PSL on the kernel stack
+    // invokes IE.KSNV. Stop on a second failure or an invalid ISP.
+    reg stack_abort;
+    wire recoverable = !in_exception || (!psl[26] && !stack_abort);
     // MM.CPB probes the second page 16 bytes beyond the first address.
     // Write checks use aligned longwords on both pages.
     wire [31:0] checked_va = split && b[3] ? {start_va[31:2],2'b00} : start_va;
@@ -208,7 +211,7 @@ module cvax_powerup #(
             5'h13: utest = prior_sc[5:3];
             5'h15: utest = psl[26:24];
             5'h16: utest = state_bits;
-            5'h17: utest = {1'b0,in_exception,1'b0};
+            5'h17: utest = {stack_abort,in_exception,1'b0};
             5'h18: utest = {fault_write,outside_region(status_va) ? 2'b11 : status_va[31:30]};
             5'h19: utest = (upc == 11'h137 || upc == 11'h13f ||
                             (upc >= 11'h118 && upc <= 11'h11e)) ? mm_status :
@@ -288,7 +291,7 @@ module cvax_powerup #(
         bad_data = 0;
         case (format)
             0: case (mib[37:28])
-                10'h001,10'h002,10'h010,10'h020,10'h080,10'h100,10'h220,10'h244,10'h254: bad_data = 0;
+                10'h001,10'h002,10'h008,10'h010,10'h020,10'h080,10'h100,10'h220,10'h244,10'h254: bad_data = 0;
                 default: bad_data = 1;
             endcase
             1: begin
@@ -464,6 +467,7 @@ module cvax_powerup #(
     always @(posedge clk) begin
         if (reset) begin
             in_exception <= 0;
+            stack_abort <= 0;
             rlog_depth <= 0;
             denied <= 0;
             mm_status <= 0;
@@ -511,7 +515,11 @@ module cvax_powerup #(
                 rlog_depth <= rlog_depth - 1'b1;
             end
             if (upc == 11'h3c8 || upc == 11'h34c || upc == 11'h5dc) in_exception <= 1;
-            if (clear_state54) in_exception <= 0;
+            if (upc == 11'h106) stack_abort <= 1;
+            if (clear_state54) begin
+                in_exception <= 0;
+                stack_abort <= 0;
+            end
         end
     end
 

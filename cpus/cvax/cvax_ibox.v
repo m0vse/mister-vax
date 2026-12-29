@@ -145,6 +145,10 @@ module cvax_ibox (
                 count = 2; entry = 11'h59c; split = 1;
                 first = {A,W}; second = {V,L};
             end
+            8'h7e: begin // MOVAQ
+                count = 2; entry = 11'h59c; split = 1;
+                first = {A,Q}; second = {V,L};
+            end
             8'hde: begin // MOVAL
                 count = 2; entry = 11'h59c; split = 1;
                 first = {A,L}; second = {V,L};

@@ -23,7 +23,7 @@ module cvax_instruction_tb;
     reg [31:0] readonly_pte;
     wire [31:0] fault_data = va == 'h1a00 ? 'ha4000010 :
                              va == 'h1a04 ? (invalid_page ? 'h20000011 : read_only ? readonly_pte : 'h80000011) :
-                             va == 'h1010 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
+                             va == 'h1008 || va == 'h1010 || va == 'h1020 || va == 'h1024 || va[31:4] == 'h104 ? 'h80000008 : 0;
     cvax_powerup dut(.clk(clk),.reset(reset),.hold(1'b0),.ready(ready),
         .instruction(instruction),.mem_ready(mem_ready),.mem_rdata(call_test ? call_data : fault_test ? fault_data : reads ? right_data : left_data),
         .irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
@@ -534,6 +534,43 @@ module cvax_instruction_tb;
             fault_test=0;
         end
     endtask
+    // An inaccessible kernel stack while taking a reserved instruction
+    // fault must switch to the interrupt stack through SCB+8.
+    task invalid_kernel_stack;
+        integer n, pushes;
+        reg saw_abort;
+        begin
+            fault_test=1; invalid_page=0; read_only=0; pushes=0; saw_abort=0;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000000;
+            dut.rf[14]='h80000280;
+            dut.rf[20]='h80000180;
+            dut.rf[26]='h1000;
+            dut.rf[30]='hff001a00;
+            dut.rf[43]='h001f0000;
+            dut.slr='h400;
+            dut.mapen=1;
+            stream=96'hffff;
+            ready=1;
+            #1;
+            for(n=0;n<150 && !unsupported;n=n+1) begin
+                if (mem_valid && !mem_write && va == 'h1008) saw_abort=1;
+                if (mem_valid && mem_write) begin
+                    if (!saw_abort || va !== 'h217c-4*pushes ||
+                        dut.mem_wdata !== (pushes == 0 ? 'h001f0000 : 'h80000000))
+                        $fatal(1,"abort frame %h %h",va,dut.mem_wdata);
+                    pushes=pushes+1;
+                end
+                tick();
+            end
+            if (pc !== 'h80000008 || upc !== 'h7fe || pushes != 2 || !psl[26])
+                $fatal(1,"KSNV PC=%h uPC=%h pushes=%d PSL=%h",pc,upc,pushes,psl);
+            fault_test=0;
+        end
+    endtask
     task exception_frame(input reserved, input [1:0] mode);
         integer n, pushes;
         begin
@@ -617,6 +654,7 @@ module cvax_instruction_tb;
         tbchk(1);
         tbchk(0);
         leave_mapping();
+        invalid_kernel_stack();
         exception_frame(0,0);
         exception_frame(0,1);
         exception_frame(0,2);
@@ -640,6 +678,8 @@ module cvax_instruction_tb;
         first_write(1);
         translated_fetch(0);
         translated_fetch(1);
+        run('h5261407e,4,3,'h1000); // MOVAQ (R1)[R0],R2
+        if (dut.rf[2] !== 'h1018 || reads != 0) $fatal(1,"MOVAQ %h",dut.rf[2]);
         run('h05b90fb8,4,0,0); // BISPSW #15 then BICPSW #5
         if (psl !== 'h041f000a) $fatal(1,"PSW masking %h",psl);
         compare(5,5,4);
