@@ -61,7 +61,7 @@ module emu(
     wire [7:0] rx_data,key_data,tx_data;
     keyboard keys(.clk(clk),.reset(reset),.osd(OSD_STATUS),.key(ps2),
         .valid(key_valid),.data(key_data),.take(take && !rx_valid));
-    ka750_receiver #(.BIT_CLOCKS(87)) receiver(.clk(clk),.reset(reset),
+    ka42_uart_rx receiver(.clk(clk),.reset(reset),
         .rx(UART_RXD),.valid(rx_valid),.data(rx_data),.take(take && rx_valid));
     reg [9:0] shift;
     reg [3:0] left;

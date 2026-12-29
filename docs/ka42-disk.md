@@ -169,7 +169,9 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    Press Return when NetBSD asks for a shell. Use `B DKA0` to try
    multi-user startup instead. The core uses
    DZ line 3 with a keyboard and a simple text monitor. For escape sequences
-   use an external serial terminal at 115200 8N1. This build has no graphical
+   use an external serial terminal at 115200 8N1. The HPS receive queue
+   holds 128 bytes. Pace longer pastes. On earlier builds through 780cc0f,
+   allow about 100 ms between characters for automated firmware commands. This build has no graphical
    workstation display. The serial monitor uses 1024 × 768. The
    [original display](https://www.manualslib.com/manual/1427108/Dec-Vaxstation-3100.html?page=176)
    and the firmware framebuffer captures use 1024 × 864.
@@ -181,6 +183,11 @@ access and sector transfers, so guest time can run slower than wall time.
 The firmware still reports diagnostic errors during startup.
 
 ## Isolated Ethernet
+
+For the experimental integrated Main build, see the [VAX Ethernet
+adapter](../mister/main/README.md). It handles core changes and network
+selection inside Main. The following standalone instructions apply to
+stock Main only. Choose one approach at a time.
 
 NetBSD discovers le0 at 200E0000. The MiSTer core starts disconnected.
 Build the Linux helper on a machine with an ARM hard-float cross compiler.
