@@ -316,6 +316,32 @@ module cvax_instruction_tb;
     endtask
     // MOVAL displacement(PC),R0 spans two noncontiguous frames.
     // Poison the bytes beyond the first frame in the instruction window.
+    // MOVB (R6),R2 with the destination specifier on an invalid page.
+    // The data read shares a microword with the specifier fetch.
+    task specifier_fault;
+        integer n;
+        begin
+            fetch_test=1; fault_test=1; invalid_page=1; read_only=0;
+            fetch_start='h21fe;
+            stream=24'h526690;
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h800001fe;
+            dut.rf[6]='h8000016b;
+            dut.rf[30]='hff001a00;
+            dut.rf[43]='h001f0000;
+            dut.slr='h7e00;
+            dut.mapen=1;
+            ready=1;
+            #1;
+            for(n=0;n<80 && !unsupported && upc!='h124;n=n+1) tick();
+            if (upc!=='h124 || dut.va_base!=='h80000200 || dut.backup_pc!=='h800001fe || dut.fault_write)
+                $fatal(1,"specifier fault VA=%h backup=%h uPC=%h",dut.va_base,dut.backup_pc,upc);
+            fetch_test=0; fault_test=0;
+        end
+    endtask
     task split_fetch(input integer bytes, input immediate);
         integer n;
         begin
@@ -740,6 +766,7 @@ module cvax_instruction_tb;
         split_fetch(4,1);
         split_fetch(1,0); split_fetch(2,0); split_fetch(3,0); split_fetch(4,0); split_fetch(5,0);
         restart_movc();
+        specifier_fault();
         memory_fault(1,0,0,8'h00);
         memory_fault(0,0,1,8'h60);
         memory_fault(0,0,1,8'h61);
@@ -810,6 +837,12 @@ module cvax_instruction_tb;
         if (dut.rf[0] !== 128 || dut.rf[1] !== 0) $fatal(1,"ASHQ %h %h",dut.rf[0],dut.rf[1]);
         run('h52500179,4,'h80000000,0);
         if (dut.rf[2] !== 0 || dut.rf[3] !== 1 || psl[3:0] !== 0) $fatal(1,"ASHQ left %h %h %h",dut.rf[2],dut.rf[3],psl);
+        // CMPZV #4,#4,R0,#0. The literal must not undo an
+        // imaginary autoincrement of R0 before extracting bits 7:4.
+        run(48'h0000500404ed,5,'h7f6fe911,0);
+        if (psl[3:0] !== 0 || dut.rf[0] !== 'h7f6fe911) $fatal(1,"CMPZV literal");
+        run(48'h0000500404ed,5,'h7f6fe901,0);
+        if (psl[3:0] !== 4 || dut.rf[0] !== 'h7f6fe901) $fatal(1,"CMPZV zero");
         compare(5,5,4);
         compare(1,2,9);
         compare(-1,2,8);

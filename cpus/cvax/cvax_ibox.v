@@ -8,7 +8,8 @@ module cvax_ibox (
     output reg [10:0] imab,
     output reg [2:0] consumed,
     output reg [7:0] opcode,
-    output reg [5:0] literal, wsn,
+    output reg [7:0] specifier,
+    output reg [5:0] wsn,
     output reg [3:0] rn,
     output reg register_dest, previous_reg,
     output reg [3:0] old_rn,
@@ -454,7 +455,7 @@ module cvax_ibox (
             data_length <= L;
             wsn <= 32;
             mid <= 0;
-            literal <= 0;
+            specifier <= 0;
             rn <= 0;
             old_rn <= 0;
             previous_reg <= 0;
@@ -473,7 +474,7 @@ module cvax_ibox (
                     mid <= word_disp ? {{16{window[23]}},window[23:8]} :
                                        {{24{window[15]}},window[15:8]};
                 else if (need_bytes && count != 0) begin
-                    literal <= spec[5:0];
+                    specifier <= spec;
                     // The index and its base form one operand. FIELDX
                     // needs the register preceding the entire pair.
                     if (!indexed) begin

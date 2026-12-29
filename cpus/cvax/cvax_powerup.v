@@ -57,7 +57,8 @@ module cvax_powerup #(
     wire [3:0] old_rn;
     reg [3:0] override_rn;
     reg rn_active, restore_pending;
-    wire [5:0] spec_literal, wsn;
+    wire [7:0] specifier;
+    wire [5:0] wsn;
     wire [1:0] access_type, operand_dl;
     wire [1:0] dl = dl_override ? micro_dl : operand_dl;
     wire [2:0] consumed;
@@ -191,7 +192,10 @@ module cvax_powerup #(
     // The failed reference is retried after the PTE read. A protection
     // fault must take priority over a new TB miss on that retry.
     wire protection_fault = mapped && data_hit && !(write_intent ? writable : readable);
-    wire fault = (denied || protection_fault) && mapped;
+    // A DEC.NEXT data read can be waiting for the next specifier.
+    // A denied instruction fetch belongs to that page, even when
+    // the retry also has a valid mapped data operand.
+    wire fault = ((denied && !fault_fetch) || protection_fault) && mapped;
     // A fault stacking the original PC/PSL on the kernel stack
     // invokes IE.KSNV. Stop on a second failure or an invalid ISP.
     reg stack_abort;
@@ -234,7 +238,7 @@ module cvax_powerup #(
         .ready(page_ready), .load_id(load_id), .window(window), .need_bytes(need_bytes), .iid(iid),
         .bad(bad_decode), .imab(imab), .consumed(consumed), .opcode(opcode), .rn(rn), .register_dest(register_dest),
         .previous_reg(previous_reg), .old_rn(old_rn),
-        .literal(spec_literal), .wsn(wsn), .access_type(access_type), .data_length(operand_dl), .mid(mid)
+        .specifier(specifier), .wsn(wsn), .access_type(access_type), .data_length(operand_dl), .mid(mid)
     );
     reg [5:0] prior_sc;
     reg [2:0] utest;
@@ -418,7 +422,7 @@ module cvax_powerup #(
                     result = {24'b0,opcode};
                     write_reg = 1;
                 end else if (ipr == 4 && dst == 1) begin
-                    result = rn_active ? {28'b0,override_rn} : register_dest ? {24'b0,4'h5,rn} : {26'b0,spec_literal};
+                    result = rn_active ? {28'b0,override_rn} : {24'b0,specifier};
                     write_reg = 1;
                 end else if (ipr == 6 && dst == 1) begin
                     result = {28'b0,hsir};
@@ -784,7 +788,11 @@ module cvax_powerup #(
             if (decode && iid && !load_id) state_bits <= 0;
             if (mib[24]) begin
                 alu_nzv <= divide_step ? {partial[31],partial==0,1'b0} : nzv;
-                alu_carry <= divide_step ? ~partial[31] : (fn == 20 && aval >= bval) || (fn == 24 && bval >= aval);
+                // FIELD.RMODE uses the no-borrow carry from subtracting
+                // K[2F] to recognize auto-modifying specifiers 70..9E.
+                alu_carry <= format[2] && mib[37:35]==0 ? aval >= literal :
+                             format[2] && mib[37:35]==1 ? literal >= aval :
+                             divide_step ? ~partial[31] : (fn == 20 && aval >= bval) || (fn == 24 && bval >= aval);
             end
             if (mib[25]) rf[PSL][3:0] <= flags;
             if (write_ipr && ipr == 15) probe_mode <= aval[1:0];

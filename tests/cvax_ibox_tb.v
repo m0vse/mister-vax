@@ -7,7 +7,8 @@ module cvax_ibox_tb;
     wire [10:0] imab;
     wire [2:0] consumed;
     wire [7:0] opcode;
-    wire [5:0] literal, wsn;
+    wire [7:0] specifier;
+    wire [5:0] wsn;
     wire [3:0] rn, old_rn;
     wire previous_reg;
     wire [1:0] access_type, data_length;
@@ -33,7 +34,7 @@ module cvax_ibox_tb;
         reset=0;
         // MFPR with a different literal and destination from the ROM.
         issue(48'h2adb,11'h080,2);
-        if (opcode !== 8'hdb || literal !== 42 || wsn !== 32 || access_type !== 2)
+        if (opcode !== 8'hdb || specifier !== 42 || wsn !== 32 || access_type !== 2)
             $fatal(1,"literal operand");
         ready=0;
         tick();
