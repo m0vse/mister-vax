@@ -1,6 +1,9 @@
 `timescale 1ns/1ps
 module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOARD = 0, parameter bit CFPA = 1);
     localparam [71:0] BOOT_SINGLE = {8'h0d,"0AKD 2/B"};
+    reg halt_test, reboot_test, autoboot_test, saw_halt, warm_block, warm_root, warm_ffs;
+    string setup_command;
+    integer setup_sent;
     reg single_test, login_test, saw_ffs, saw_shell;
     wire login_done=saw_ffs && saw_root && saw_user && serial_tail[47:0]=="login:";
     longint shell_cycle, command_cycle;
@@ -10,7 +13,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     // Require a distinct output line so terminal echo cannot satisfy the test.
     wire marker = sent>10 && serial_tail[111:0]=={16'h0d0a,"KA42-persist"};
     wire single_done = saw_ffs && saw_shell && saw_root && saw_user &&
-                       (!(write_test || readback_test) || marker);
+                       (!(write_test || readback_test) || marker) &&
+                       (!(halt_test || reboot_test) || (saw_halt &&
+                        (autoboot_test ? warm_ffs : serial_tail[23:0]==">>>")));
     localparam [71:0] BOOT_SECOND = {8'h0d,"001AKD B"};
     localparam [55:0] BOOT_COMMAND = {8'h0d,"0AKD B"};
     reg [159:0] serial_tail;
@@ -278,6 +283,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (serial_tail[135:0]=="scsibus1: waiting") saw_si1=1;
             if (serial_tail[95:0]==((single_test || login_test) ? "root on sd0a" : "root on md0a")) saw_root=1;
             if ((single_test || login_test) && serial_tail[159:0]=="ile system type: ffs") saw_ffs=1;
+            if (warm_block && serial_tail[95:0]=="root on sd0a") warm_root=1;
+            if (warm_root && serial_tail[159:0]=="ile system type: ffs") warm_ffs=1;
             if (single_test && serial_tail[95:0]=="for /bin/sh:" && shell_cycle<0)
                 shell_cycle=steps;
             if (single_test && shell_cycle>=0 && sent==10 && serial_tail[15:0]=="# ") saw_shell=1;
@@ -298,7 +305,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (!reset && write_strobe && &byte_offset) written_sectors=written_sectors+1;
         if (!reset && read_request && board.ack) begin
             disk_bytes=disk_bytes+1;
-            if (sector==0 && byte_offset==511) saw_block_zero=1;
+            if (sector==0 && byte_offset==511) begin
+                saw_block_zero=1;
+                if (saw_halt) warm_block=1;
+            end
             if (byte_offset==0) $display("DKA%0d read LBA %0d PC=%h",secondary ? 100 : 0,sector,pc);
         end
         if (!reset && dut.vector_cycle && dut.accepted_ipl==22)
@@ -494,10 +504,17 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         installer_test=$test$plusargs("installer_test");
         write_test=$test$plusargs("write_test");
         readback_test=$test$plusargs("readback_test");
-        shell_command=write_test ?
+        halt_test=$test$plusargs("halt_test");
+        autoboot_test=$test$plusargs("autoboot_test");
+        reboot_test=$test$plusargs("reboot_test") || autoboot_test;
+        setup_command="SET BOOT DKA0\r";
+        setup_sent=0;
+        warm_block=0; warm_root=0; warm_ffs=0;
+        saw_halt=0;
+        shell_command=halt_test ? "halt -q\r" : reboot_test ? "reboot -q\r" : write_test ?
             "mount -u -w / && echo KA42-persist > /ka42.test && sync && mount -u -r / && cat /ka42.test\r" :
             "cat /ka42.test\r";
-        single_test=$test$plusargs("single_test") || write_test || readback_test;
+        single_test=$test$plusargs("single_test") || write_test || readback_test || halt_test || reboot_test;
         login_test=$test$plusargs("login_test");
         if (login_test && (single_test || !SERIAL_CONSOLE || !writable || boot_secondary || installer_test))
             $fatal(1,"login_test requires serial and only a hard disk");
@@ -596,7 +613,21 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     fp_count=fp_count+1;
                     if (dut.fp_acb) fp_loops=fp_loops+1;
                 end
-                if (SERIAL_CONSOLE && boot_disk && mode==0) begin
+                if (saw_shell && upc==11'h337 && retired) begin
+                    saw_halt=1;
+                    $display("HALT at PC=%h PSL=%h",pc,psl);
+                end
+                if (autoboot_test && setup_sent<setup_command.len()) begin
+                    rx_valid=prompt_cycle>=0 && steps>prompt_cycle+20000*(1+longint'(setup_sent));
+                    if (rx_valid) begin
+                        rx_data=setup_command[setup_sent];
+                        #1;
+                        if (rx_accept) begin
+                            setup_sent=setup_sent+1;
+                            if (setup_sent==setup_command.len()) prompt_cycle=-1;
+                        end
+                    end
+                end else if (SERIAL_CONSOLE && boot_disk && mode==0) begin
                     rx_valid=prompt_cycle>=0 && sent<command_len && steps>prompt_cycle+20000*(1+longint'(sent));
                     if (installer_test && sent==command_len && language_cycle>=0 && steps>language_cycle+3000000)
                         rx_valid=1;
@@ -652,11 +683,13 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     $display("PASS NetBSD/vax multi-user login from DKA0");
                 end else if (single_test) begin
                     if (!single_done || !saw_block_zero || unsupported ||
-                        sent!=10+((write_test || readback_test) ? shell_command.len() : 0) ||
+                        sent!=10+((write_test || readback_test || halt_test || reboot_test) ? shell_command.len() : 0) ||
                         (write_test && written_sectors==0))
                         $fatal(1,"hard disk boot PC=%h VA=%h sd0a=%b FFS=%b user=%b shell=%b",
                                pc,va,saw_root,saw_ffs,saw_user,saw_shell);
                     $display("PASS NetBSD/vax sd0a, FFS and single-user shell");
+                    if (autoboot_test) $display("PASS automatic reboot from DKA0 and second FFS mount");
+                    else if (halt_test || reboot_test) $display("PASS HALT returned to the KA42-A console");
                     if (write_test) $display("PASS FFS write, sync, read-only remount and readback, %d sectors written",written_sectors);
                     if (readback_test) $display("PASS KA42-persist survived a cold restart");
                 end else if (serial_test) begin

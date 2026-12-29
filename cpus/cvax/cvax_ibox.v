@@ -128,6 +128,7 @@ module cvax_ibox #(parameter bit CFPA=0) (
                 first = {R,op == 8'h33 ? W : L};
                 second = {V,op == 8'hf7 ? W : B};
             end
+            8'h00: entry = 11'h180; // HALT checks mode in microcode
             8'h01: begin // NOP
                 count = 0; entry = 11'h182;
             end

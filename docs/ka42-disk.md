@@ -150,6 +150,56 @@ complete sector. The RTL supports WRITE(6), WRITE(10), write protection
 and SYNCHRONIZE CACHE. The MiSTer bridge waits for host acknowledgement
 of each sector. Host acknowledgement does not guarantee physical media flush.
 
+## Halt and warm boot
+
+From a root shell, use `halt` and wait for the filesystem to unmount.
+The CPU dispatches opcode 00 to the DEC HALT microcode. Kernel mode
+saves the next PC, PSL, mapping status and stack, then enters the
+KA42-A ROM at 20040000 with translation off. Other modes take a
+reserved instruction fault at the original PC.
+
+On the stock NetBSD/vax 9.5 GENERIC installation, **both halt and
+reboot return to the console**. The [NetBSD KA410 routines](https://github.com/NetBSD/src/blob/netbsd-9/sys/arch/vax/vax/ka410.c#L138-L149)
+both write 0x0c to 200B0038 before HALT. This selects console mailbox
+action 3 because the watch chip connects to data bits 9 through 2.
+The ROM prints `?06 HLT INST` and the saved PC. Type `B DKA0` at
+`>>>` to boot again without reloading the core. In the tested kernel,
+the saved PCs are 80011DC7 for halt and 80011DD9 for reboot.
+
+These tests use separate writable copies of the supplied disk. They
+boot single-user, accept the default shell and issue `halt -q` or
+`reboot -q`. Each requires a new firmware prompt after HALT.
+
+```sh
+make vaxstation-3100-m30-halt-test CVAX_HDD=build/ka42a/run.img
+make vaxstation-3100-m30-reboot-test CVAX_HDD=build/ka42a/run.img
+```
+
+### Optional automatic reboot
+
+A guest kernel can request action 2 by writing 0x08 instead of 0x0c
+in `ka410_reboot` in `sys/arch/vax/vax/ka410.c`. Leave `ka410_halt`
+unchanged. This is a guest modification. The FPGA uses the original
+firmware to interpret either request, with no kernel-specific checks.
+
+Set the default device at the console before booting that kernel.
+Repeat this after a cold load because watch RAM is not saved to disk.
+
+```text
+>>> SET BOOT DKA0
+>>> B DKA0
+```
+
+With this guest, `reboot` selects `83 BOOT SYS` and boots DKA0
+without operator input. To test it, supply an installed image containing
+the modified kernel. The test sets the default device, starts single-user
+and issues `reboot -q`. After HALT it requires a new SCSI sector-zero
+read, a second `root on sd0a` and a second FFS mount.
+
+```sh
+make vaxstation-3100-m30-autoboot-test CVAX_HDD=build/ka42a/reboot.img
+```
+
 ## Build and try the MiSTer core
 
 Use a clone of [MiSTer Template](https://github.com/MiSTer-devel/Template_MiSTer)

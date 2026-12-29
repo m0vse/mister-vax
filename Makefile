@@ -501,6 +501,20 @@ vaxstation-3100-m30-persistence-test:
 	        CVAX_SERIAL_PATH="build/cvax/$$phase.txt"; \
 	done
 
+# Run shutdown commands on independent writable copies. The optional
+# autoboot case requires a guest that requests boot rather than halt.
+KA42_RESTART_TESTS = vaxstation-3100-m30-halt-test vaxstation-3100-m30-reboot-test vaxstation-3100-m30-autoboot-test
+.PHONY: $(KA42_RESTART_TESTS)
+$(KA42_RESTART_TESTS):
+	@set -e; test -f "$(CVAX_HDD)" || { echo "Set CVAX_HDD to the installed disk"; exit 1; }; \
+	dir=$$(mktemp -d /tmp/ka42-restart.XXXXXXXX); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	cp "$(CVAX_HDD)" "$$dir/test.img"; \
+	phase="$(patsubst %-test,%,$(patsubst vaxstation-3100-m30-%,%,$@))"; \
+	"$(MAKE)" vaxstation-3100-m30-single-test CVAX_HDD="$$dir/test.img" \
+	    CVAX_PHASE="$${phase}_test" CVAX_STEPS=2500000000 \
+	    CVAX_LOG="build/cvax/$$phase.log" CVAX_SERIAL_PATH="build/cvax/$$phase.txt"
+
 .PHONY: vaxstation-3100-m30-single-test
 vaxstation-3100-m30-single-test: CVAX_STEPS = 1200000000
 vaxstation-3100-m30-single-test: CVAX_SINGLE = 1

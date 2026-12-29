@@ -32,6 +32,7 @@ module cvax_ibox_tb;
     initial begin
         tick();
         reset=0;
+        issue(0,11'h180,1); // HALT
         // MFPR with a different literal and destination from the ROM.
         issue(48'h2adb,11'h080,2);
         if (opcode !== 8'hdb || specifier !== 42 || wsn !== 32 || access_type !== 2)

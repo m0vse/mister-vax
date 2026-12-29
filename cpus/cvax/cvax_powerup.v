@@ -373,6 +373,8 @@ module cvax_powerup #(
         bad_data = 0;
         case (format)
             0: case (mib[37:28])
+                // HALT.KERNEL is a simulator marker. Hardware continues to CONSOLE.HALT.
+                10'h200: bad_data = 0;
                 10'h001,10'h002,10'h008,10'h010,10'h020,10'h080,10'h100,10'h220,10'h244,10'h254: bad_data = 0;
                 default: bad_data = 1;
             endcase
