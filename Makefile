@@ -397,6 +397,13 @@ vax-11-750: test
 vaxstation-3100-m30: ka42a
 vaxstation-3100-m30-powerup: ka42a-powerup
 
+.PHONY: cvax-cpu-test vaxstation-3100-m30-mmu-test vaxstation-3100-m30-lan-test
+vaxstation-3100-m30-lan-test: CVAX_LAN_TEST = 1
+vaxstation-3100-m30-lan-test: ka42a-powerup
+cvax-cpu-test: cvax-seq-test ka42a-test
+vaxstation-3100-m30-mmu-test: CVAX_MMU_TEST = 1
+vaxstation-3100-m30-mmu-test: ka42a-powerup
+
 ka42a:
 	python3 -B tools/microcode.py --model vaxstation-3100-m30
 
@@ -409,6 +416,10 @@ ka42a-allocate:
 ka42a-test: ka42a-verify
 	iverilog -g2012 -s cvax_store_tb -o build/cvax/store_tb cpus/cvax/cvax_store.v tests/cvax_store_tb.v
 	vvp build/cvax/store_tb
+	iverilog -g2012 -s cvax_instruction_tb -o build/cvax/instruction_tb $(KA42A_RTL) tests/cvax_instruction_tb.v
+	vvp build/cvax/instruction_tb
+	iverilog -g2012 -s cvax_queue_tb -o build/cvax/queue_tb $(KA42A_RTL) tests/cvax_queue_tb.v
+	vvp build/cvax/queue_tb
 
 .PHONY: ka42a-synth
 ka42a-synth: ka42a-verify
@@ -416,17 +427,125 @@ ka42a-synth: ka42a-verify
 
 KA42A_RTL = $(shell python3 -B tools/machine.py vaxstation-3100-m30)
 .PHONY: cvax-seq-test ka42a-powerup
+.PHONY: ka42a-mister-test
+ka42a-mister-test:
+	@set -e; stage=$$(sh mister/ka42/prepare.sh "$(MISTER_TEMPLATE)"); \
+	obj=$$(mktemp -d /tmp/ka42-test.XXXXXXXX); \
+	trap 'rm -rf "$$obj"' EXIT; \
+	cp tests/ka42_media.cpp "$$obj/"; cd "$$stage"; \
+	verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING \
+	    --top-module ka42_machine_tb rtl/*.v ka42_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
+	"$$obj/Vka42_machine_tb" $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")
+
 cvax-seq-test:
 	mkdir -p build/cvax
 	iverilog -g2012 -s cvax_useq_tb -o build/cvax/useq_tb cpus/cvax/cvax_useq.v tests/cvax_useq_tb.v
 	vvp build/cvax/useq_tb
 	iverilog -g2012 -s cvax_ibox_tb -o build/cvax/ibox_tb cpus/cvax/cvax_ibox.v tests/cvax_ibox_tb.v
 	vvp build/cvax/ibox_tb
+	iverilog -g2012 -s ka42_watch_tb -o build/cvax/watch_tb devices/watch/ka42_watch.v tests/ka42_watch_tb.v
+	vvp build/cvax/watch_tb
+	iverilog -g2012 -s lk201_tb -o build/cvax/lk201_tb devices/lk201/lk201.v tests/lk201_tb.v
+	vvp build/cvax/lk201_tb
+	iverilog -g2012 -s ka42_nar_tb -o build/cvax/nar_tb devices/nar/ka42_nar.v tests/ka42_nar_tb.v
+	vvp build/cvax/nar_tb
+	iverilog -g2012 -s ka42_lance_tb -o build/cvax/lance_tb devices/lance/ka42_lance.v tests/ka42_lance_tb.v
+	vvp build/cvax/lance_tb
+	iverilog -g2012 -s ka42_scsi_tb -o build/cvax/scsi_tb $(KA42A_RTL) tests/ka42_scsi_tb.v
+	vvp build/cvax/scsi_tb
+	iverilog -g2012 -s ka42_media_tb -o build/cvax/media_tb mister/ka42/ka42_media.sv tests/ka42_media_tb.sv
+	vvp build/cvax/media_tb
+	python3 -B mister/font.py build/cvax/glyph.hex
+	iverilog -g2012 -s ka42_terminal_tb -o build/cvax/terminal_tb models/ka750/ka750_receiver.v mister/ka42/ka42_terminal.sv tests/ka42_terminal_tb.sv
+	cd build/cvax && vvp terminal_tb
+	@set -e; obj=$$(mktemp -d /tmp/ka42-file.XXXXXXXX); \
+	trap 'rm -rf "$$obj"' EXIT; \
+	$(CXX) tests/ka42_media.cpp tests/ka42_file_test.cpp -o "$$obj/test"; \
+	dd if=/dev/zero of="$$obj/disk" bs=512 count=2 2>/dev/null; \
+	"$$obj/test" "$$obj/disk" write; "$$obj/test" "$$obj/disk" read; \
+	echo "PASS DKA0 complete sector persistence and partial sector abort"
 	verilator --lint-only -Wall --top-module cvax_powerup $(KA42A_RTL)
 	verilator --lint-only -Wall --top-module ka42a_io $(KA42A_RTL)
 
+.PHONY: vaxstation-3100-m30-persistence-test
+vaxstation-3100-m30-persistence-test:
+	@set -e; dir=$$(mktemp -d /tmp/ka42-disk.XXXXXXXX); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	test -f "$(CVAX_HDD)" && cp "$(CVAX_HDD)" "$$dir/test.img" || exit 1; \
+	for phase in write_test readback_test; do \
+	    "$(MAKE)" vaxstation-3100-m30-single-test CVAX_HDD="$$dir/test.img" \
+	        CVAX_PHASE="$$phase" CVAX_LOG="build/cvax/$$phase.log" \
+	        CVAX_SERIAL_PATH="build/cvax/$$phase.txt"; \
+	done
+
+.PHONY: vaxstation-3100-m30-single-test
+vaxstation-3100-m30-single-test: CVAX_STEPS = 1200000000
+vaxstation-3100-m30-single-test: CVAX_SINGLE = 1
+vaxstation-3100-m30-single-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-single-test: CVAX_LOG = build/cvax/single.log
+vaxstation-3100-m30-single-test: CVAX_SERIAL_PATH = build/cvax/single.txt
+vaxstation-3100-m30-single-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-installer-test
+vaxstation-3100-m30-installer-test: CVAX_STEPS = 900000000
+vaxstation-3100-m30-installer-test: CVAX_INSTALLER = 1
+vaxstation-3100-m30-installer-test: CVAX_LOG = build/cvax/installer.log
+vaxstation-3100-m30-installer-test: CVAX_SERIAL_PATH = build/cvax/installer-console.txt
+vaxstation-3100-m30-installer-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-installer-test: CVAX_SERIAL_TEST = 1
+vaxstation-3100-m30-installer-test: CVAX_DISK = build/ka42a/ka42.fs
+vaxstation-3100-m30-installer-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-serial-test
+vaxstation-3100-m30-serial-test: CVAX_STEPS = 480000000
+vaxstation-3100-m30-serial-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-serial-test: CVAX_SERIAL_TEST = 1
+vaxstation-3100-m30-serial-test: CVAX_DISK = build/ka42a/ka42.fs
+vaxstation-3100-m30-serial-test: CVAX_LOG = build/cvax/serial.log
+vaxstation-3100-m30-serial-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-kernel-test
+vaxstation-3100-m30-kernel-test: CVAX_STEPS = 400000000
+vaxstation-3100-m30-kernel-test: CVAX_FRAME = 1
+vaxstation-3100-m30-kernel-test: CVAX_KERNEL = 1
+vaxstation-3100-m30-kernel-test: CVAX_DISK = build/ka42a/ka42.fs
+vaxstation-3100-m30-kernel-test: CVAX_LOG = build/cvax/kernel.log
+vaxstation-3100-m30-kernel-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-loader-test
+vaxstation-3100-m30-loader-test: CVAX_STEPS = 245000000
+vaxstation-3100-m30-loader-test: CVAX_FRAME = 1
+vaxstation-3100-m30-loader-test: CVAX_LOADER = 1
+vaxstation-3100-m30-loader-test: CVAX_DISK = build/ka42a/ka42.fs
+vaxstation-3100-m30-loader-test: CVAX_LOG = build/cvax/loader.log
+vaxstation-3100-m30-loader-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-console-test
+vaxstation-3100-m30-console-test: CVAX_STEPS = 215000000
+vaxstation-3100-m30-console-test: CVAX_FRAME = 1
+vaxstation-3100-m30-console-test: CVAX_MENU = 1
+vaxstation-3100-m30-console-test: CVAX_KEYS = 1
+vaxstation-3100-m30-console-test: CVAX_LOG = build/cvax/console.log
+vaxstation-3100-m30-console-test: ka42a-powerup
+
+.PHONY: vaxstation-3100-m30-menu-test
+vaxstation-3100-m30-menu-test: CVAX_STEPS = 205000000
+vaxstation-3100-m30-menu-test: CVAX_FRAME = 1
+vaxstation-3100-m30-menu-test: CVAX_MENU = 1
+vaxstation-3100-m30-menu-test: CVAX_LOG = build/cvax/menu.log
+vaxstation-3100-m30-menu-test: ka42a-powerup
+
+CVAX_LOG = build/cvax/$(if $(CVAX_LAN_TEST),lan,$(if $(CVAX_MMU_TEST),mmu,powerup)).log
 ka42a-powerup: ka42a-test cvax-seq-test
 	python3 -B tools/check_ka42a.py
-	iverilog -g2012 -s cvax_powerup_tb -o build/cvax/powerup_tb $(KA42A_RTL) tests/cvax_powerup_tb.v
-	vvp build/cvax/powerup_tb > build/cvax/powerup.log || { cat build/cvax/powerup.log; exit 1; }
-	cat build/cvax/powerup.log
+	$(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),python3 -B tools/check_ka42a.py --rzrz)
+	$(if $(or $(CVAX_LOADER),$(CVAX_KERNEL),$(CVAX_SERIAL_TEST)),python3 -B tools/check_ka42a.py --bootfs)
+	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
+	trap 'rm -rf "$$obj"' EXIT; \
+	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
+	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
+	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
+	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK)),+boot_disk) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
+	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \
+	    > $(CVAX_LOG) || { tail -30 $(CVAX_LOG); exit 1; }
+	tail -n 30 $(CVAX_LOG)

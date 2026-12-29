@@ -1,0 +1,111 @@
+// Serial-console KA42-A. A single machine edge commits CPU, memory,
+// device DMA and bus handshakes together, regardless of host latency.
+module ka42_machine(
+    input wire clk,reset,
+    input wire download,loader_wr,
+    input wire [26:0] loader_addr,
+    input wire [7:0] loader_data,
+    output wire loader_wait,loaded,
+    input wire [31:0] sectors,
+    input wire protected_disk,
+    output wire [31:0] lba,
+    output wire rd,wr,
+    input wire ack,buff_wr,
+    input wire [8:0] addr,
+    input wire [7:0] dout,
+    output wire [7:0] din,
+    input wire rx_valid,
+    input wire [7:0] rx_data,
+    output wire take,
+    output wire tx_valid,
+    output wire [7:0] tx_data,
+    input wire tx_busy,
+    output wire fault,
+    output wire [31:0] pc,
+    input wire busy,valid,
+    input wire [63:0] ddr_data,
+    output wire ddr_rd,ddr_we,
+    output wire [28:0] ddr_addr,
+    output wire [63:0] ddr_out,
+    output wire [7:0] be
+);
+    wire machine_reset=reset || !loaded || download;
+    wire complete,stall,advance;
+    wire machine_clk;
+    wire enable=machine_reset || advance;
+`ifdef VERILATOR
+    reg run;
+    always @(negedge clk) run<=enable;
+    assign machine_clk=clk && run;
+`else
+    altclkctrl #(.clock_type("GLOBAL CLOCK"),.ena_register_mode("falling edge"),
+        .intended_device_family("Cyclone V")) machine_gate(
+        .inclk({3'b000,clk}),.clkselect(2'b00),.ena(enable),.outclk(machine_clk));
+`endif
+    wire unsupported,mem_valid,mem_write,mem_lock,io_ready,buffer_wait;
+    wire [31:0] va,wdata,fetch,io_data,result;
+    wire [1:0] size;
+    wire [47:0] instruction;
+    wire clock_tick,irq_ack;
+    wire [4:0] level;
+    wire [2:0] src;
+    reg [9:0] vectors[0:7];
+    initial $readmemh("vectors.hex",vectors);
+    wire dma_valid,dma_write,dma_byte;
+    wire [23:0] dma_addr;
+    wire [15:0] dma_wdata;
+    wire [15:0] option_word;
+    wire rx_accept,tx;
+    wire [1:0] line;
+    wire read_request,write_strobe;
+    wire [7:0] disk_data,disk_write;
+    wire [31:0] sector;
+    wire [8:0] offset;
+    wire ram=va[31:24]==0;
+    wire video=va[31:18]==14'hc00;
+    wire rom=!mem_write && va[31:18]==14'h801;
+    wire option_rom=!mem_write && va[31:18]==14'h804;
+    wire external=ram || video || rom;
+    wire cpu_access=mem_valid && (external || option_rom);
+    wire dma_ready=!mem_lock && !cpu_access;
+    wire dma=dma_valid && dma_ready;
+    wire [24:0] location=dma ? {1'b0,dma_addr} :
+        option_rom ? {8'h8a,option_word,1'b0} :
+        rom ? {7'h44,va[17:0]} : {video,va[23:0]};
+    wire [24:0] code=fetch[31:18]==14'h801 ? {7'h44,fetch[17:0]} : {1'b0,fetch[23:0]};
+    wire mem_ready=external || io_ready;
+    assign fault=!machine_reset && complete && (unsupported || (mem_valid && !mem_ready && !buffer_wait));
+    assign advance=!machine_reset && complete && !stall && !tx_busy && !fault;
+    assign take=advance && rx_accept;
+    assign tx_valid=advance && tx && line==3;
+
+    ka42_ddr bridge(.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
+        .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
+        .fetch_address(code),.instruction(instruction),.access(cpu_access || dma),
+        .writing(dma ? dma_write : mem_write),.address(location),
+        .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : option_rom ? 2'd1 : size),
+        .rdata(result),.complete(complete),.advance(advance),.busy(busy),.valid(valid),
+        .dout(ddr_data),.rd(ddr_rd),.we(ddr_we),.addr(ddr_addr),.din(ddr_out),.be(be));
+    cvax_powerup #(.IMAGE("cvax2.hex")) cpu(.clk(machine_clk),.reset(machine_reset),
+        .hold(1'b0),.instruction(instruction),.ready(1'b1),.mem_ready(mem_ready),
+        .clock_tick(clock_tick),.irq_level(level),.irq_vector(vectors[src]),.irq_ack(irq_ack),
+        .mem_rdata(external ? result : io_data),.mem_valid(mem_valid),.mem_write(mem_write),
+        .mem_lock(mem_lock),.va(va),.fetch_address(fetch),.mem_wdata(wdata),.mem_size(size),
+        .pc(pc),.unsupported(unsupported));
+    ka42a_io #(.SERIAL_CONSOLE(1)) board(.clk(machine_clk),.reset(machine_reset),
+        .valid(mem_valid),.write(mem_write),.address(va),.wdata(wdata),.size(size),
+        .ready(io_ready),.rdata(io_data),.irq_ack(irq_ack),.irq_level(level),.irq_source(src),
+        .dma_valid(dma_valid),.dma_write(dma_write),.dma_byte(dma_byte),.dma_addr(dma_addr),
+        .dma_wdata(dma_wdata),.dma_ready(dma_ready),.dma_rdata(result[15:0]),
+        .rx_valid(rx_valid),.rx_channel(2'd3),.rx_data(rx_data),.rx_accept(rx_accept),
+        .tx_valid(tx),.tx_channel(line),.tx_data(tx_data),.storage_present(1'b1),
+        .storage_word(option_word),.storage_data(result[15:0]),.buffer_wait(buffer_wait),
+        .sectors(sectors),.read_request(read_request),.sector(sector),.byte_offset(offset),
+        .media_data(disk_data),.media_ready(1'b1),.clock_tick(clock_tick),
+        .write_protect(protected_disk),.secondary_sectors(32'd0),.write_strobe(write_strobe),
+        .write_data(disk_write));
+    ka42_media disk(.clk(clk),.reset(machine_reset),.advance(advance),.read_request(read_request),
+        .write_strobe(write_strobe),.sector(sector),.offset(offset),.byte_in(disk_write),
+        .byte_out(disk_data),.stall(stall),.lba(lba),.rd(rd),.wr(wr),.ack(ack),
+        .buff_wr(buff_wr),.addr(addr),.dout(dout),.din(din));
+endmodule

@@ -1,0 +1,191 @@
+`timescale 1ns/1ps
+// CPU-side SCSI register writes, no console ROM or disk image required.
+module ka42_scsi_tb;
+    reg clk=0,reset=1,valid=0,write=0;
+    reg [31:0] address,wdata;
+    reg [1:0] size;
+    wire ready,buffer_wait,read_request;
+    wire [31:0] rdata,sector;
+    wire [8:0] byte_offset;
+    reg media_ready=0, protected_disk=0;
+    reg [31:0] secondary_sectors=0;
+    wire secondary, write_request, write_strobe;
+    wire [7:0] write_data;
+    reg [7:0] disk[0:8191];
+    integer writes=0;
+    always @(posedge clk) if (write_strobe) begin
+        if (secondary || protected_disk || !write_request || !media_ready || sector>=16)
+            $fatal(1,"invalid write");
+        disk[{sector[3:0],byte_offset}]<=write_data;
+        writes<=writes+1;
+    end
+    wire [7:0] media_data = writes!=0 ? disk[{sector[3:0],byte_offset}] : sector[7:0] ^ byte_offset[7:0];
+    ka42a_io board(.clk(clk),.reset(reset),.valid(valid),.write(write),
+        .address(address),.wdata(wdata),.size(size),.ready(ready),.rdata(rdata),
+        .irq_ack(1'b0),.dma_ready(1'b0),.dma_rdata(16'b0),
+        .rx_valid(1'b0),.rx_channel(2'b0),.rx_data(8'b0),
+        .storage_present(1'b1),.storage_data(16'h1234),.buffer_wait(buffer_wait),
+        .write_protect(protected_disk),.secondary_sectors(secondary_sectors),
+        .secondary(secondary),.write_request(write_request),.write_strobe(write_strobe),
+        .write_data(write_data),.sectors(32'd16),.read_request(read_request),.sector(sector),
+        .byte_offset(byte_offset),.media_data(media_data),.media_ready(media_ready));
+    localparam S=32'h200c0080, B=32'h202d0000;
+    task tick;
+        begin #2 clk=1; #2 clk=0; end
+    endtask
+    task put(input [31:0] addr, value);
+        begin
+            valid=1; write=1; address=addr; wdata=value; size=2;
+            #1;
+            if (!ready) $fatal(1,"unmapped write %h",addr);
+            tick(); valid=0; write=0;
+        end
+    endtask
+    task check(input [31:0] addr, value,mask);
+        begin
+            valid=1; write=0; address=addr; size=2;
+            #1;
+            if (buffer_wait) tick();
+            if (!ready || (rdata & mask) !== value)
+                $fatal(1,"read %h got %h expected %h with mask %h",addr,rdata,value,mask);
+            tick(); valid=0;
+        end
+    endtask
+    task transfer(input [2:0] phase,input [16:0] base,input integer len);
+        begin
+            put(S+12,phase);
+            put(S+8,'h02);
+            put(S+4,!phase[0]);
+            put(S+68,phase[0]);
+            put(S+32,base);
+            put(S+64,-len);
+            put(S+(phase[0] ? 28 : 20),0);
+        end
+    endtask
+    task done;
+        begin
+            check(S+20,'h90,'h90);
+            check(S+64,0,'h1ffff);
+            check(S+28,0,'hff);
+            put(S+8,0);
+        end
+    endtask
+    task command(input [7:0] id, input integer len);
+        begin
+            put(S,id); put(S+4,5); tick(); check(S+16,'h40,'h40);
+            put(S+4,0); transfer(2,0,len);
+            repeat(2*len) tick();
+            done();
+        end
+    endtask
+    task finish_command(input [7:0] status);
+        begin
+            put(S+4,0);
+            check(S+16,'h6c,'h7c);
+            check(S,status,'hff);
+            put(S+4,'h10); put(S+4,0);
+            check(S+16,'h7c,'h7c);
+            put(S+4,'h10); put(S+4,0);
+            check(S+16,0,'h60);
+        end
+    endtask
+    integer i;
+    initial begin
+        tick();reset=0;
+        // Probe of the unused ST506 slot must not reach SCSI A.
+        put('h200c0004,0);
+        check('h200c0004,'hffffffff,'1);
+        valid=1; write=1; address='h200a000d; size=0; wdata=0;
+        #1;
+        if (!ready || board.tx_valid) $fatal(1,"DZ break control");
+        tick(); write=0;
+        #1;
+        if (!ready || rdata!==0) $fatal(1,"DZ modem status");
+        tick(); valid=0;
+        check('h20100000,'hffff1234,'1);
+        check('h20140000,'hffffffff,'1);
+        put(B+3,'h67452301);
+        check(B+3,'h67452301,'1);
+        put('h200c00e0,0);
+        check('h200d4003,'h67452301,'1);
+        put('h200c01e0,1);
+        check('h200c00e0,1,'1);
+        put(B,'h03000008); // READ(6) block 3, length 1
+        put(B+4,1);
+        put(S,'h40); put(S+8,1);
+        check(S+4,'h40,'h60);
+        put(S,'h41); put(S+4,5); put(S+8,0);
+        check(S+16,'h40,'h40);
+        put(S+4,0);
+        check(S+16,'h68,'h7c);
+        transfer(2,0,6);
+        repeat(12) tick();
+        done();
+        if (!read_request || sector!==3) $fatal(1,"disk command");
+        transfer(1,'h100,512);
+        repeat(4) tick();
+        check(S+64,'h1fe00,'h1ffff);
+        media_ready=1;
+        for(i=0;i<512;i=i+1) begin
+            if (byte_offset!==i[8:0] || sector!==3) $fatal(1,"read position");
+            tick();
+        end
+        done();
+        check(B+'h100,'h00010203,'1);
+        check(B+'h2fc,'hfcfdfeff,'1);
+        finish_command(0);
+        // WRITE(10), LBA 14, two blocks ending exactly at capacity.
+        put(B,'h2a); put(B+4,'h0e00); put(B+8,2);
+        for(i=0;i<256;i=i+1) put(B+'h400+4*i,32'hfe123400+i);
+        command('h81,10);
+        transfer(0,'h400,1024);
+        repeat(1022) tick();
+        media_ready=0;
+        repeat(5) tick();
+        if (sector!==14 || byte_offset!==511 || writes!=511) $fatal(1,"stalled write");
+        media_ready=1;
+        repeat(1026) tick();
+        done(); finish_command(0);
+        if (writes!=1024) $fatal(1,"write count");
+        put(B,'h28);
+        command('h41,10);
+        transfer(1,'h800,1024);
+        repeat(1024) tick();
+        done(); finish_command(0);
+        for(i=0;i<256;i=i+1) check(B+'h800+4*i,32'hfe123400+i,'1);
+        put(B,'h0f00000a); put(B+4,2);
+        command('h81,6); finish_command(2); // past end
+        put(B+4,1); protected_disk=1;
+        command('h81,6); finish_command(2);
+        protected_disk=0;
+        put(B,'h0f00000a);
+        command('h81,6); transfer(0,'h400,512); repeat(1024) tick();
+        done(); finish_command(0);
+        if (writes!=1536 || disk[8188]!==127) $fatal(1,"WRITE(6)");
+        // A zero length is a no-op in WRITE(10), but 256 blocks in
+        // WRITE(6), which cannot fit on this 16-block target.
+        put(B,'h2a); put(B+4,0); put(B+8,0);
+        command('h81,10); finish_command(0);
+        put(B,'h0a); command('h81,6); finish_command(2);
+        put(B,'h35); command('h81,10); finish_command(0);
+        put(B,'h1a); put(B+4,12); protected_disk=1;
+        command('h81,6); transfer(1,'hc00,12); repeat(12) tick();
+        done(); finish_command(0);
+        check(B+'hc00,'h0880000b,'1);
+        protected_disk=0;
+        command('h81,6); transfer(1,'hc00,12); repeat(12) tick();
+        done(); finish_command(0);
+        check(B+'hc00,'h0800000b,'1);
+        put(B,'h0f00000a); put(B+4,1);
+        // NetBSD selects with ID 7. A selection for ID 1 is ignored.
+        put(S,'h82); put(S+4,5); tick(); check(S+16,0,'h40);
+        put(S+4,0);
+        secondary_sectors=16;
+        command('h82,6); finish_command(2); // installation media
+        if (writes!=1536) $fatal(1,"write to DKA100");
+        put(S,'h81); put(S+4,7); tick(); check(S+16,'h40,'h40);
+        put(S+4,0); check(S+16,'h78,'h7c);
+        $display("PASS KA42 SCSI selection, DMA command, stalled reads and writes, two targets and protection");
+        $finish;
+    end
+endmodule
