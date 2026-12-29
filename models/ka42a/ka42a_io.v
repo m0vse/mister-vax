@@ -3,6 +3,7 @@
 module ka42a_io #(
     parameter integer CLOCKS_PER_US = 10,
     parameter [47:0] MAC = 48'h020000004201,
+    parameter bit KEYBOARD = 0,
     parameter bit SERIAL_CONSOLE = 0,
     parameter NVR_IMAGE = ""
 ) (
@@ -78,6 +79,8 @@ module ka42a_io #(
     ka42_disk_buffer disk_buffer(clk,reset || io_reset,valid && storage_present,write,
                                  address,wdata,size,buffer_ready,disk_wait,buffer_data,
                                  disk_valid,disk_offset,target_data,disk_ready,disk_receive,disk_out);
+    // The dual-SCSI option leaves the two ST506 ports unpopulated.
+    wire empty_hdc = storage_present && address[31:3] == 29'h4018000 && size != 3;
     wire scsi_sel = storage_present && address[31:9] == 23'h100600 &&
                     address[7] && address[6:2] <= 20 && address[1:0]==0 && size != 3;
     wire [16:0] scsi_a, scsi_b;
@@ -135,8 +138,14 @@ module ka42a_io #(
         if (reset) pending <= 0;
         else pending <= (pending | edges) & ~clear_bits;
     end
+    wire kb_valid, kb_accept, dz_accept;
+    wire [7:0] kb_data;
+    wire keyboard_line = KEYBOARD && rx_channel==0;
+    lk201 keyboard(clk,reset,tx_valid && tx_channel==0,tx_data,
+                   rx_valid,rx_data,kb_accept,kb_valid,kb_data,dz_accept && keyboard_line);
+    assign rx_accept = keyboard_line ? kb_accept : dz_accept;
     ka42_dz dz(clk,reset,valid,write,address,wdata[15:0],size,dz_ready,dz_clear,dz_data,lines,tx_ready,rx_ready,
-               rx_valid,rx_channel,rx_data,rx_accept,tx_valid,tx_channel,tx_data);
+               keyboard_line ? kb_valid : rx_valid,rx_channel,keyboard_line ? kb_data : rx_data,dz_accept,tx_valid,tx_channel,tx_data);
     ka42_cursor cursor(clk,reset,valid,write,address,wdata[15:0],size,cursor_ready,cursor_command);
     reg video_select;
     reg [7:0] video_origin;
@@ -153,10 +162,10 @@ module ka42a_io #(
     wire [31:0] socket_read = socket >> {address[1:0],3'b0};
     wire option_sel = !write && address[31:20] == 12'h201 && size != 3;
     wire [31:0] size_mask = size == 0 ? 32'hff : size == 1 ? 32'hffff : 32'hffffffff;
-    wire config_sel = address == 32'h20020000 && !write && (size == 2 || size == 0);
+    wire config_sel = address == 32'h20020000 && !write && size != 3;
     wire reset_sel = address == 32'h20020000 && size == 0 && write;
-    assign ready = buffer_ready || scsi_sel || lance_ready || nar_sel || video_sel || origin_sel || group_read || request_sel || option_sel || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || cache_ready;
-    assign rdata = cache_ready ? cache_data : buffer_ready ? buffer_data : scsi_sel ? {15'b0,address[8] ? scsi_b : scsi_a} :
+    assign ready = empty_hdc || buffer_ready || scsi_sel || lance_ready || nar_sel || video_sel || origin_sel || group_read || request_sel || option_sel || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || cache_ready;
+    assign rdata = empty_hdc ? size_mask : cache_ready ? cache_data : buffer_ready ? buffer_data : scsi_sel ? {15'b0,address[8] ? scsi_b : scsi_a} :
                    lance_ready ? {16'b0,lance_data} :
                    nar_sel ? {24'b0,nar_data} : video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
                    group_read ? {pending,7'b0,video_select,video_origin,interrupt_mask} :

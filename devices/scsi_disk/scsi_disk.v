@@ -39,7 +39,9 @@ module scsi_disk (
             if (streaming) data=media_data;
             else case (cdb[0])
                 8'h12: begin // INQUIRY
+                    // No logical unit is present at addresses 1 through 7.
                     case (cursor)
+                        0: data=cdb[1][7:5]==0 ? 8'h00 : 8'h7f;
                         2: data=1;
                         4: data=31;
                         default: if (cursor>=8 && cursor<36)
@@ -123,7 +125,7 @@ module scsi_disk (
                         pos<=pos+1'b1;
                     end else begin
                         phase<=STATUS;
-                        if (cdb[1][7:5]!=0) fail(5,8'h25);
+                        if (cdb[1][7:5]!=0 && cdb[0]!=8'h12 && cdb[0]!=8'h03) fail(5,8'h25);
                         else case (cdb[0])
                             8'h00,8'h1b,8'h1e: phase<=STATUS;
                             8'h03: reply(18);

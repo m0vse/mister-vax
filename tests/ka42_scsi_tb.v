@@ -60,13 +60,24 @@ module ka42_scsi_tb;
     integer i;
     initial begin
         tick();reset=0;
+        // Probe of the unused ST506 slot must not reach SCSI A.
+        put('h200c0004,0);
+        check('h200c0004,'hffffffff,'1);
+        valid=1; write=1; address='h200a000d; size=0; wdata=0;
+        #1;
+        if (!ready || board.tx_valid) $fatal(1,"DZ break control");
+        tick(); write=0;
+        #1;
+        if (!ready || rdata!==0) $fatal(1,"DZ modem status");
+        tick(); valid=0;
         check('h20100000,'hffff1234,'1);
         check('h20140000,'hffffffff,'1);
         put(B+3,'h67452301);
         check(B+3,'h67452301,'1);
         put('h200c00e0,0);
         check('h200d4003,'h67452301,'1);
-        put('h200c00e0,1);
+        put('h200c01e0,1);
+        check('h200c00e0,1,'1);
         put(B,'h03000008); // READ(6) block 3, length 1
         put(B+4,1);
         put(S,'h40); put(S+8,1);
@@ -96,6 +107,11 @@ module ka42_scsi_tb;
         check(S+16,'h7c,'h7c);
         put(S+4,'h10); put(S+4,0);
         check(S+16,0,'h60);
+        // NetBSD selects with ID 7. A selection for ID 1 is ignored.
+        put(S,'h82); put(S+4,5); tick(); check(S+16,0,'h40);
+        put(S+4,0);
+        put(S,'h81); put(S+4,7); tick(); check(S+16,'h40,'h40);
+        put(S+4,0); check(S+16,'h78,'h7c);
         $display("PASS KA42 SCSI selection, DMA command, stalled READ(6), status and message");
         $finish;
     end

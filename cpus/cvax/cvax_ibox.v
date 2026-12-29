@@ -2,7 +2,7 @@
 // DEC.NEXT consumes opcode + first specifier, then successive specifiers,
 // then dispatches execution without consuming another byte.
 module cvax_ibox (
-    input wire clk, reset, advance, ready, load_id,
+    input wire clk, reset, advance, ready, load_id, fpd,
     input wire [47:0] window,
     output wire need_bytes, bad, iid,
     output reg [10:0] imab,
@@ -93,6 +93,8 @@ module cvax_ibox (
             8'h01: begin // NOP
                 count = 0; entry = 11'h182;
             end
+            8'h06: entry = 11'h18c; // LDPCTX
+            8'h07: entry = 11'h18e; // SVPCTX
             8'h02: begin // REI
                 count = 0; entry = 11'h184;
             end
@@ -132,6 +134,10 @@ module cvax_ibox (
             8'h28: begin // MOVC3
                 count = 3; entry = 11'h524; split = 1;
                 first = {R,W}; second = {A,B}; third = {A,B};
+            end
+            8'h2a,8'h2b: begin // SCANC, SPANC
+                count = 4; entry = 11'h47c; split = 1;
+                first = {R,W}; second = {A,B}; third = {A,B}; fourth = {R,B};
             end
             8'h2c: begin // MOVC5
                 count = 5; entry = 11'h524; split = 1;
@@ -205,6 +211,10 @@ module cvax_ibox (
             8'h3f: begin // PUSHAW
                 count = 1; entry = 11'h444;
                 first = {A,W};
+            end
+            8'h7f: begin // PUSHAQ
+                count = 1; entry = 11'h444;
+                first = {A,Q};
             end
             8'hdf: begin // PUSHAL
                 count = 1; entry = 11'h444;
@@ -374,7 +384,11 @@ module cvax_ibox (
         end else if (phase == EXEC) begin
             imab = entry | (split && register_dest ? 11'd2 : 11'd0);
         end else if (ready) begin
-            if (iid && (fp_short || fp_extended)) begin
+            if (iid && fpd) begin
+                // Restart from registers, without fetching the specifiers again.
+                imab = 11'h380;
+                consumed = 1;
+            end else if (iid && (fp_short || fp_extended)) begin
                 imab = 11'h282;
                 consumed = fp_extended ? 2 : 1;
             end else if (iid && window[15:0] == 16'hffff) begin
@@ -460,8 +474,12 @@ module cvax_ibox (
                                        {{24{window[15]}},window[15:8]};
                 else if (need_bytes && count != 0) begin
                     literal <= spec[5:0];
-                    old_rn <= rn;
-                    previous_reg <= register_dest;
+                    // The index and its base form one operand. FIELDX
+                    // needs the register preceding the entire pair.
+                    if (!indexed) begin
+                        old_rn <= rn;
+                        previous_reg <= register_dest;
+                    end
                     rn <= spec[3:0];
                     register_dest <= mode == 5;
                     if (spec == 8'h9f || mode >= 14) mid <= extra;

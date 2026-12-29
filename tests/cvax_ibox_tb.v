@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 // Synthetic instruction windows exercise the decoder without guest images.
 module cvax_ibox_tb;
-    reg clk = 0, reset = 1, advance = 1, ready = 1, load_id = 0;
+    reg clk = 0, reset = 1, advance = 1, ready = 1, load_id = 0, fpd = 0;
     reg [47:0] window;
     wire need_bytes, bad, iid, register_dest;
     wire [10:0] imab;
@@ -91,6 +91,20 @@ module cvax_ibox_tb;
         if (mid !== 'h106 || wsn !== 34 || access_type !== 3 || data_length !== 2)
             $fatal(1,"BISL2 indexed destination");
         issue(0,11'h414,0);
+        // EXTZV R3,R1,R4,28(R7)[R0] keeps R4 as its field base.
+        issue(48'h53ef,11'h084,2);
+        issue(48'h51,11'h084,1);
+        issue(48'h54,11'h084,1);
+        issue(48'h40,11'h082,1);
+        issue(48'h1ca7,11'h0d4,2);
+        if (!previous_reg || old_rn !== 4 || register_dest || rn !== 7)
+            $fatal(1,"EXTZV register base with indexed destination");
+        issue(0,11'h508,0);
+        issue(48'h572a,11'h084,2);
+        issue(48'h68,11'h086,1);
+        issue(48'h65,11'h086,1);
+        issue(48'h54,11'h084,1);
+        issue(0,11'h47e,0);
         // Five MOVC5 operands require distinct W registers.
         issue(48'h002c,11'h080,2);
         issue(48'h61,11'h086,1);

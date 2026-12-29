@@ -235,6 +235,7 @@ python3 -B tools/check_ka42a.py --rzrz --fetch
 python3 -B tools/check_ka42a.py --bootfs --fetch
 make vaxstation-3100-m30-loader-test
 make vaxstation-3100-m30-kernel-test
+make vaxstation-3100-m30-serial-test
 ```
 
 The helper checks locally recorded SHA-256 digests before using either input.
@@ -257,8 +258,20 @@ with translation still off after 374,948,608 cycles. Both runs save
 This [INSTALL configuration](https://github.com/NetBSD/src/blob/netbsd-9/sys/arch/vax/conf/INSTALL)
 has an 8×16 font. In a longer replay the [monochrome driver](https://github.com/NetBSD/src/blob/netbsd-9/sys/arch/vax/vsa/smg.c#L595-L606)
 failed to find its required 8×15 font, then faulted displaying the error.
-Use `make ka42a-powerup CVAX_DISK=build/ka42a/ka42.fs CVAX_SERIAL=1 CVAX_STEPS=500000000`
-to explore the line 3 console.
+The serial test straps the console to DZ line 3 and sends `B DKA0` at
+the firmware prompt. It checks both kernel SCSI probes and saves the
+transcript to `build/cvax/serial-console.txt`. In a longer simulation
+resumed from saved state, the kernel identified sd0, mounted the
+installer RAM disk on md0a, and entered user mode in /sbin/init.
+
+For a monochrome kernel with the required font, use the GENERIC image.
+It needs a separate root filesystem. The optional LK201 model supplies
+identification and command responses on DZ line 0.
+
+```sh
+python3 -B tools/check_ka42a.py --generic --fetch
+make ka42a-powerup CVAX_DISK=build/ka42a/generic.fs CVAX_STEPS=750000000 CVAX_KEYBOARD=1 CVAX_FRAME=1
+```
 
 CPU coverage is limited to the operand forms and operations exercised here.
 Full prefetch, translation, caches, general exception handling, CFPA, physical serial ports and live video output

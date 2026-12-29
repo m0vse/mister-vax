@@ -14,7 +14,7 @@ module ka42_disk_buffer (
     output wire [7:0] dma_out
 );
     reg large_buffer, pending;
-    wire control = address == 32'h200c00e0;
+    wire control = address == 32'h200c00e0 || address == 32'h200c01e0;
     wire small_window = address[31:15] == 17'h401a;
     wire big_window = address >= 32'h202d0000 && address < 32'h202f0000;
     wire access = valid && size != 3 && (small_window || big_window);

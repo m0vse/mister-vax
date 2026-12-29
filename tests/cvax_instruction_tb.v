@@ -8,7 +8,13 @@ module cvax_instruction_tb;
     wire [10:0] upc;
     wire request, unsupported, mem_valid, mem_write, retired;
     wire [1:0] mem_size;
-    wire [47:0] instruction = stream >> (pc[3:0]*8);
+    reg fetch_test=0;
+    reg [31:0] fetch_start;
+    wire [47:0] instruction = fetch_test ?
+        (fetch_address >= 'h6000 ? stream >> ((fetch_address-'h6000+'h2200-fetch_start)*8) :
+         fetch_address < 'h2200 ? (stream >> ((fetch_address-fetch_start)*8)) |
+             (48'hffffffffffff << (('h2200-fetch_address)*8)) : 48'b0) :
+        stream >> (pc[3:0]*8);
     reg [31:0] left_data, right_data;
     integer reads;
     reg call_test=0;
@@ -304,6 +310,32 @@ module cvax_instruction_tb;
                 $fatal(1,"split compare PC=%h uPC=%h bytes=%d fetches=%d",pc,upc,bytes_read,fetches);
         end
     endtask
+    // MOVAL displacement(PC),R0 spans two noncontiguous frames.
+    // Poison the bytes beyond the first frame in the instruction window.
+    task split_fetch(input integer bytes, input immediate);
+        integer n;
+        begin
+            fetch_test=1; fault_test=1; invalid_page=0; read_only=1;
+            readonly_pte='ha4000030;
+            fetch_start='h2200-bytes;
+            stream={40'd0,8'h50,32'h12345678,immediate ? 16'h8fd0 : 16'hefde};
+            reset=1; ready=0; mem_ready=1;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000200-bytes;
+            dut.rf[30]='hff001a00;
+            dut.rf[43]='h001f0000;
+            dut.slr='h7e00;
+            dut.mapen=1;
+            ready=1;
+            #1;
+            for(n=0;n<80 && !unsupported;n=n+1) tick();
+            if (dut.rf[0] !== (immediate ? 'h12345678 : 'h9234587e-bytes) || pc !== 'h80000207-bytes || upc !== 'h7fe)
+                $fatal(1,"split fetch %d PC=%h R0=%h uPC=%h",bytes,pc,dut.rf[0],upc);
+            fetch_test=0; fault_test=0;
+        end
+    endtask
     task memory_fault(input tnv, store, length_fault, input [7:0] spec);
         integer n, pushes;
         begin
@@ -312,7 +344,8 @@ module cvax_instruction_tb;
             tick();
             reset=0;
             for(n=0;n<40 && !request;n=n+1) tick();
-            dut.rf[15]='h80000000;
+            // A zero specifier faults on the opcode fetch itself.
+            dut.rf[15]=spec == 0 ? 'h80000234 : 'h80000000;
             dut.rf[14]='h80000180;
             dut.rf[26]='h1000;
             dut.rf[30]='hff001a00;
@@ -320,6 +353,7 @@ module cvax_instruction_tb;
             dut.slr=length_fault ? 'h200 : 'h7e00;
             dut.mapen=1;
             dut.rf[0]=spec == 8'h70 ? 'h80000238 : 'h80000234;
+            dut.rf[5]='h80000234;
             // MOVL R1,(R0) or TSTL (R0)
             stream=store ? {72'd0,24'h6051d0} :
                           {80'd0,spec,8'hd5};
@@ -330,7 +364,7 @@ module cvax_instruction_tb;
                     if (va !== 'h217c-4*pushes || mem_size !== 2) $fatal(1,"fault stack address");
                     case (pushes)
                         0: if (dut.mem_wdata !== 'h001f0000) $fatal(1,"saved PSL");
-                        1: if (dut.mem_wdata !== 'h80000000) $fatal(1,"saved PC");
+                        1: if (dut.mem_wdata !== (spec == 0 ? 'h80000234 : 'h80000000)) $fatal(1,"saved PC");
                         2: if (dut.mem_wdata !== 'h80000234) $fatal(1,"fault address");
                         3: if (dut.mem_wdata !== {29'b0,store,1'b0,length_fault}) $fatal(1,"fault type");
                     endcase
@@ -340,6 +374,7 @@ module cvax_instruction_tb;
                 tick();
             end
             if (dut.rf[0] !== (spec == 8'h70 ? 'h80000238 : 'h80000234)) $fatal(1,"RLOG %h",dut.rf[0]);
+            if (dut.rf[5] !== 'h80000234) $fatal(1,"RLOG R5 %h",dut.rf[5]);
             if (pc !== 'h80000008 || upc !== 'h7fe || pushes != 4)
                 $fatal(1,"memory fault PC=%h uPC=%h pushes=%d",pc,upc,pushes);
             fault_test=0;
@@ -645,6 +680,10 @@ module cvax_instruction_tb;
         // (inaccessible to executive) depending on the requested mode.
         page_probe(0,0,0,0,32'h10000011);
         page_probe(0,0,1,1,32'h10000011);
+        // LOAD.ID for MOVL immediate can span a page in EXEC phase.
+        split_fetch(4,1);
+        split_fetch(1,0); split_fetch(2,0); split_fetch(3,0); split_fetch(4,0); split_fetch(5,0);
+        memory_fault(1,0,0,8'h00);
         memory_fault(0,0,1,8'h60);
         memory_fault(0,1,1,8'h60);
         stack_probe_retry();
@@ -663,6 +702,7 @@ module cvax_instruction_tb;
         memory_fault(0,0,0,8'h60);
         memory_fault(0,0,0,8'h70);
         memory_fault(0,0,0,8'h80);
+        memory_fault(0,0,0,8'h85);
         readonly_pte='h98000011;
         memory_fault(0,1,0,8'h60);
         readonly_pte='h18000011;
@@ -694,6 +734,12 @@ module cvax_instruction_tb;
         if (dut.rf[2] !== 12) $fatal(1,"DIVL3 %h",dut.rf[2]);
         run('h5150c6,3,-7,32);
         if (dut.rf[1] !== -4) $fatal(1,"DIVL2 %h",dut.rf[1]);
+        run('h1550da,3,'h0104,0); // MTPR R0,SISR with two requests pending
+        if (dut.rf[31] !== 'h104 || dut.hsir !== 8)
+            $fatal(1,"SISR %h HSIR %h",dut.rf[31],dut.hsir);
+        run('h140dda,3,0,0); // MTPR #13,SIRR
+        if (dut.rf[31] !== 'h2000 || dut.hsir !== 13)
+            $fatal(1,"SIRR %h HSIR %h",dut.rf[31],dut.hsir);
         run('h5100d801b8,5,0,-1); // BISPSW #1, ADWC #0,R1
         if (dut.rf[1] !== 0 || psl[3:0] !== 5) $fatal(1,"ADWC %h %h",dut.rf[1],psl);
         run('h5100d901b8,5,0,0);

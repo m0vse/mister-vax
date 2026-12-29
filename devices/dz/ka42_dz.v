@@ -25,6 +25,10 @@ module ka42_dz (
     wire [1:0] tx_line = tx_control[0] ? 0 : tx_control[1] ? 1 : tx_control[2] ? 2 : 3;
     wire [15:0] status = control | {tx_ready,5'b0,tx_ready ? tx_line : 2'b0,rx_ready,7'b0};
     wire tdr = address == 32'h200a000c && write && size <= 1;
+    // TDR high byte controls break independently of character transmission.
+    // No external line modem is attached, so MSR reads return zero.
+    wire tdr_hi = address == 32'h200a000d && size == 0;
+    wire msr = !write && ((address == 32'h200a000c && size <= 1) || tdr_hi);
     wire csr = address == 32'h200a0000;
     wire high = size == 0 && address[0];
     wire lpr = address == 32'h200a0004 || (high && address == 32'h200a0005);
@@ -43,9 +47,9 @@ module ka42_dz (
     wire [15:0] merged = size != 0 ? wdata :
                          high ? {wdata[7:0],current[7:0]} : {current[15:8],wdata[7:0]};
     wire [15:0] read_data = (csr || csr_hi) ? status : lpr ? silo : tx_control;
-    assign ready = tdr || ((csr || tcr) && size != 3) || csr_hi || tcr_hi || (lpr && (size == 1 || (!write && size == 0)));
+    assign ready = msr || tdr_hi || tdr || ((csr || tcr) && size != 3) || csr_hi || tcr_hi || (lpr && (size == 1 || (!write && size == 0)));
     assign clear = valid && ready && csr && write && wdata[4];
-    assign rdata = size != 0 ? {16'b0,read_data} : {24'b0,high ? read_data[15:8] : read_data[7:0]};
+    assign rdata = msr ? 0 : size != 0 ? {16'b0,read_data} : {24'b0,high ? read_data[15:8] : read_data[7:0]};
     // Host-side byte interface. A producer holds its byte until accepted.
     assign rx_accept = !reset && !clear && control[5] && !control[3] &&
                        lines[{rx_channel,4'hc}] && !silo[15] && !(valid && lpr && !write);
