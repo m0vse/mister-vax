@@ -8,7 +8,7 @@ module ka42_autoboot #(parameter integer GAP=2000000)(
 );
     localparam WAITING=0, LETTER=1, RETURN_KEY=2, DONE=3;
     reg [1:0] state;
-    reg [15:0] history;
+    reg [23:0] history;
     localparam WIDTH=$clog2(GAP+1);
     reg [WIDTH-1:0] delay_count;
     assign valid=enable && !manual && delay_count==0 && (state==LETTER || state==RETURN_KEY);
@@ -18,10 +18,11 @@ module ka42_autoboot #(parameter integer GAP=2000000)(
             state<=WAITING; history<=0; delay_count<=0;
         end else if (manual || !enable) state<=DONE;
         else if (state==WAITING && tx_valid) begin
-            history<={history[7:0],tx_data};
-            // Disarm if the ROM already started a boot or reported HALT.
-            if ({history,tx_data}=="83 " || {history,tx_data}=="?06") state<=DONE;
-            else if ({history,tx_data}==">>>") begin
+            history<={history[15:0],tx_data};
+            // The boot-device question expects a name, not a command.
+            if ({history,tx_data}=="?>>>" || {history[15:0],tx_data}=="83 " ||
+                {history[15:0],tx_data}=="?06") state<=DONE;
+            else if ({history[15:0],tx_data}==">>>") begin
                 state<=LETTER; delay_count<=WIDTH'(GAP);
             end
         end else if (delay_count!=0) delay_count<=delay_count-1'b1;

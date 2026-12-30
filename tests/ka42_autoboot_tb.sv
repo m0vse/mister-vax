@@ -30,6 +30,8 @@ module ka42_autoboot_tb;
         if (valid) $fatal(1,"booted twice");
         restart(); manual=1; tick(); manual=0; send(">>>");
         if (valid) $fatal(1,"key did not cancel");
+        restart(); send("  ?"); send(">>>");
+        if (valid) $fatal(1,"boot command at device selection");
         restart(); send("83 "); send(">>>");
         if (valid) $fatal(1,"ROM already booted");
         restart(); send("?06"); send(">>>");

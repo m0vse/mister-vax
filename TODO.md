@@ -14,12 +14,11 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Trace why V1.3 `SHOW DEVICE` lists only A even though
   [TEST 6](docs/ka42-disk.md#scsi-b-and-test-6) passes and `B DKB0`
   reads the image. Test guest discovery, writes and bootable media on B.
-- [ ] Check MONO (F) with the matching peripherals attached.
-  [DZ (C)](docs/ka42-disk.md#dz-serial-diagnostic) skips the active serial
-  console line by design.
+- [ ] Verify the millisecond scale inferred for the [MONO diagnostic
+  counter](docs/ka42-disk.md#mono-and-test-f) against a KA42-A board.
 - [ ] Test the DZ Field Service exerciser with external loopbacks on the
   communications and printer ports.
-- [ ] Verify the built-in 1024 × 864 monochrome display with the ROM test
+- [ ] Connect the F12 Monochrome choice to 1024 × 864 output and verify the ROM test
   patterns, then test keyboard and mouse input with DECwindows.
 - [ ] Investigate [GPX and SPX colour options](docs/cvax.md#planned-color-graphics-options).
 

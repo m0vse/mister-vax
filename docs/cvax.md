@@ -209,7 +209,7 @@ of the old MAPEN and PSL mode bits to check the saved console state.
 | Monochrome cursor | MOVW writes C008 to the command latch at 200F0000 |
 | I/O initialization | Issue ICCS and two CADR writes, clear 20084000 and the interrupt mask, then assert I/O reset |
 | BICW2 at 2004014F | Read and modify NVRAM at 200B003C, 200B0038 and 200B00A4. Store FF in slots 18 and 19 (decimal) |
-| Timer and configuration | Clear 2008001E and poll through 51 µs. Read 0F53 from 20020000 for the diskless 16 MiB monochrome configuration |
+| Timer and configuration | Clear 2008001E and poll through 51 ms. Read 0F53 from 20020000 for the diskless 16 MiB monochrome configuration |
 | Alignment tests | Check nine word and longword placements across the first eight bytes of each of 737 pages starting at 00FA3E00 |
 | Memory fill at 200403F5 | Write AAAAAAAA to 94,336 consecutive longwords through 00FFFFFC |
 | CMPL (R2),(R2) at 20040408 | Perform two independent reads. Check the full sequence of forward and reverse pattern tests |
@@ -227,10 +227,11 @@ with cache control at 20084000. The DZ shares a 64-word receive silo across four
 lines. Maintenance loopback preserves character order and line numbers.
 When the silo fills, the receiver holds the next character and marks it
 with overrun if another arrives before space opens. The host interface
-uses backpressure. Transmitter timing is still simplified. The cursor has a command latch. The model raises a periodic
+uses backpressure. Transmitter timing is still simplified. The [DC503 cursor test](ka42-disk.md#mono-and-test-f) samples both planes and regions at frame boundaries. The model raises a periodic
 video interrupt and provides 256 KiB of video RAM in the testbench. I/O reset is observed as a strobe with no peripheral reset sequencing.
-The testbench provides ROM and byte-addressable main memory. The board timer
-counts one microsecond every ten clocks by default and loads immediately on write.
+The testbench provides ROM and byte-addressable main memory. The diagnostic counter at 2008001E
+loads immediately on write and advances once per millisecond. The 100 Hz
+clock interrupt has its own divider.
 The parity enable at 20080014 and the force bit at 20084000 support
 diagnostic injection. The model remembers bad lanes in one physical
 longword at a time. It does not store per-byte parity for all DRAM.
@@ -381,7 +382,7 @@ checks minimum-length padding, bad FCS rejection and transfer of a complete
 broadcast frame including FCS into guest memory. Descriptor chaining and
 full AM7990 error reporting remain open.
 
-The menu test runs 250 million cycles with initially empty NVRAM. The ROM
+The menu test runs 480 million cycles with initially empty NVRAM. The ROM
 draws the language menu at LED 77 after listing its diagnostic codes.
 The menu and console prompt move one text row per diagnostic message.
 The bench reads the visible 1024 by 864 region from the 2048-line circular
@@ -390,7 +391,7 @@ the title and menu, excluding the blinking cursor, and writes a one-bit BMP.
 Add `CVAX_FRAME=1` to an exploratory run to save the same view at the stop.
 The DZ accepts external bytes through a valid/accept handshake. The console
 test sends LK201 3 and Return with an all-keys-up event after each key,
-starting at cycle 250 million. At 260 million cycles it checks the pixels of
+starting at cycle 480 million. At 490 million cycles it checks the pixels of
 the `>>>` prompt and writes the resulting screen to the same BMP file.
 
 ## SCSI boot from reset

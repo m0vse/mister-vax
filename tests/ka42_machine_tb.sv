@@ -30,6 +30,14 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
     wire [7:0] dout=ack && !writing ? ka42_read(lba,{23'b0,addr}) : 0;
     bit scb_test,scb_dma,scb_irq,scb_report;
     bit [143:0] scb_text;
+    bit mono_report,mono_irq,mono_status;
+    integer cursor_loads=0;
+    always @(posedge clk) begin
+        if (banner=="F...E...D...") mono_report<=1;
+        if (dut.advance && dut.irq_ack && dut.src==3 && dut.level==20) mono_irq<=1;
+        if (dut.advance && dut.mem_valid && dut.mem_write && dut.va==32'h200f003c)
+            cursor_loads<=cursor_loads+1;
+    end
     wire b_rd,b_wr;
     wire [31:0] b_lba;
     bit b_ack;
@@ -49,16 +57,27 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         if (dut.advance && dut.board.b_dma && dut.board.b_ready) scb_dma<=1;
         if (dut.advance && dut.board.scsi_irq[0]) scb_irq<=1;
         if (dut.tx_valid) scb_text<={scb_text[135:0],dut.tx_data};
+        if (scb_text=="MONO     0000.0001") mono_status<=1;
         if (scb_text=="SCSI-B   0101.0001") scb_report<=1;
     end
     wire [71:0] command=scb_test ? {32'd0,8'h0d,"05 T"} : {8'h0d,"0AKD 2/B"};
     bit auto_test;
-    wire rx_valid=!auto_test && ((sent<(scb_test ? 5 : 9) && prompt>=0 && steps>prompt+20000*(1+sent)) ||
+    // With no disk on A and blank NVRAM the ROM may ask for a boot
+    // device before it accepts console commands. Cancel that prompt.
+    integer boot_question=-1;
+    bit cancelled;
+    wire cancel_boot=boot_question>=0 && !cancelled && steps>boot_question+20000;
+    wire rx_valid=!auto_test && (cancel_boot || (sent<(scb_test ? 5 : 9) && prompt>=0 && steps>prompt+20000*(1+sent)) ||
                   (sent==9 && shell>=0 && steps>shell+3000000));
     bit saw_root,saw_shell,saw_dz,saw_selftests,saw_timer,saw_scsi,saw_lan;
     always @(posedge clk) begin
-        if (rx_valid && take) sent<=sent+1;
-        if (banner[23:0]==">>>" && prompt<0) prompt<=steps;
+        if (rx_valid && take) begin
+            if (cancel_boot) cancelled<=1;
+            else sent<=sent+1;
+        end
+        if (banner[31:0]=="?>>>") begin
+            if (boot_question<0) boot_question<=steps;
+        end else if (banner[23:0]==">>>" && prompt<0) prompt<=steps;
         if (banner[31:0]=="C...") saw_dz<=1;
         if (banner=="B...A...9...") saw_selftests<=1;
         if (banner[63:0]=="9...8...") saw_timer<=1;
@@ -146,7 +165,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         .panel_leds(panel_leds),.loaded(loaded),.sectors(sectors),.protected_disk(1'b0),.secondary_protect(1'b1),.secondary_sectors(32'd0),.target(),
         .ack(ack),.buff_wr(b_ack || (ack && !writing)),.addr(b_ack ? b_addr : addr),.dout(dout),.din(din),
         .rd(rd),.wr(wr),.lba(lba),.take(take),
-        .rx_valid(rx_valid),.rx_data(sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
+        .rx_valid(rx_valid),.rx_data(cancel_boot ? 8'h03 : sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
         .busy(busy),.valid(valid),.ddr_data(ddr_data),.ddr_rd(ddr_rd),
         .ddr_we(ddr_we),.ddr_addr(ddr_addr),.ddr_out(ddr_out),.be(be));
     always @(posedge clk) begin
@@ -336,14 +355,27 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps, %d system clocks",pc,steps,cycles);
         $display("Startup %0d clocks, CPU %0d clocks, instruction waits %0d, data waits %0d",
                  first_step,cycles-first_step,fetch_wait,data_wait);
+        if ($test$plusargs("mono_test") || scb_test) begin
+            while (!mono_report && steps<240000000 && cycles<64'd750000000) tick();
+            // V1.3 loads an initial sprite and 128 walking-bit patterns.
+            if (!mono_report || !mono_irq || cursor_loads!=129*32)
+                $fatal(1,"TEST F report %b IRQ %b cursor loads %0d PC %h",mono_report,mono_irq,cursor_loads,pc);
+            $display("PASS KA42-A MONO TEST F, %0d cursor writes",cursor_loads);
+            if (!scb_test && !$test$plusargs("interval_test")) begin
+                $finish;
+            end
+        end
         if (scb_test) begin
-            while (!(sent==5 && banner[23:0]==">>>") && steps<400000000 && cycles<64'd1900000000) tick();
-            if (!saw_scsi || !scb_dma || !scb_irq || !scb_report || sent!=5 || banner[23:0]!==">>>") $fatal(1,"TEST 6 DMA %b IRQ %b report %b",scb_dma,scb_irq,scb_report);
+            while (!(sent==5 && banner[23:0]==">>>") && steps<550000000 && cycles<64'd1900000000) tick();
+            if (!mono_status || !saw_timer || !saw_scsi || !scb_dma || !scb_irq ||
+                !scb_report || sent!=5 || banner[23:0]!==">>>")
+                $fatal(1,"TEST F status %b TEST 8 %b TEST 6 DMA %b IRQ %b report %b",
+                       mono_status,saw_timer,scb_dma,scb_irq,scb_report);
             $display("PASS DKB0 TEST 6");
             $finish;
         end
         if ($test$plusargs("interval_test")) begin
-            while (!saw_timer && steps<300000000 && cycles<64'd1600000000) tick();
+            while (!saw_timer && steps<450000000 && cycles<64'd1600000000) tick();
             if (!saw_timer) $fatal(1,"KA42 interval timer self-test failed");
             $display("PASS KA42-A interval timer TEST 8");
             $finish;

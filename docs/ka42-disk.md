@@ -238,6 +238,13 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    Wait for an orderly guest shutdown before changing
    disks, resetting or powering off.
 
+### F12 console selection
+
+**F12 → Console** offers **Serial Console** (default), **Monochrome**,
+**GPX Colour** and **SPX Colour**. The graphics choices currently show
+“Unavailable - using serial”. They leave the serial terminal and UART
+connected. Changing this preference does not reset the running guest.
+
 ### Rear diagnostic LEDs
 
 The serial monitor shows the eight cabinet LEDs in the upper right
@@ -261,6 +268,45 @@ during power-up. With DKA0 mounted, the board simulation prints
 were untested and 01 means no controller error. Ethernet loopback
 exercises the emulated device locally, even with networking disconnected.
 It does not check the connection to a host TAP.
+
+### MONO and TEST F
+
+The original KA42-A V1.3 console reported `MONO 0000.0020`. Table E-2 of
+the maintenance guide identifies the second end-of-frame check. The ROM
+clears the counter at 2008001E, polls interrupt request bit 3 and times
+out at 20 counts. A 20 µs window missed the next 16.667 ms frame.
+The model uses milliseconds for this counter, inferred from this timeout
+and the firmware's 51-count initialisation delay. The 100 Hz interval
+interrupt and watch chip keep their own timing.
+
+The test then checks interrupt delivery and writes patterns to the
+DC503 cursor at 200F0000. The [DEC technical manual for the earlier
+VAXstation 2000](https://bitsavers.trailing-edge.com/pdf/dec/vax/2000/EK-VTTAA-TM.001_VAXstation_2000_and_MicroVAX_2000_Technical_Manual_Jul1987.pdf#page=175)
+describes the comparator in sections 3.6.12 and 3.6.13. A command write
+clears its latch. Visible output from either cursor plane or either
+region pulls configuration bit 4 low until the next command write.
+The model samples this at frame boundaries. Pixel timing, crosshairs
+and live 1024 × 864 video output remain open.
+
+Run the register checks with `make cvax-seq-test`. With the private ROM
+prepared as in the [build guide](cvax.md), the board test checks the
+firmware output, interrupt acknowledgement and cursor data writes.
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_MONO_TEST=1
+```
+
+In the board simulation the ROM wrote 4,128 cursor words, acknowledged
+the frame interrupt and reported `MONO 0000.0001` in TEST 50. The local
+console regression verified the language menu and LK201 input. The serial
+regression reached the NetBSD installer and detected both SCSI buses.
+
+On MiSTer, V1.3 printed `F...E...D...C...B...A...9...8...7...6...`.
+Only [DZ line 3](#dz-serial-diagnostic) reported a skip on the serial
+console. With saved NVRAM and **Boot at first prompt** off, the ROM
+automatically booted VAX/VMS 5.5-2 on DKA100. The 20 MHz build used
+27,416 of 41,910 ALMs (65%) with +0.211 ns minimum reported slack.
+RBF SHA-256 was `c6c40c58a0d521c15409e6826d8ff9c9f53122c4ef758c84844559bf4962c129`.
 
 ### SCSI-B and TEST 6
 
@@ -289,7 +335,8 @@ At the console use `T 6`, then `T 50`. With just target 0 on B, expect
 `SCSI-B   0101.0001`. With no disk on B the controller remains present
 and the ROM can report `0000.4001`. To exercise B alone in the board
 simulation, run the following command. The regression checks DMA,
-interrupt assertion and the original ROM's TEST 50 result.
+interrupt assertion, TEST 8 and the original ROM's TEST 50 results for
+MONO and SCSI-B.
 
 ```sh
 make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_SCSI_B_TEST=1
@@ -401,7 +448,9 @@ The V1.3 ROM can stop at `>>>` after power-up diagnostic failures even
 with `SET HALT 2`. **Boot at first prompt** optionally sends `B` followed
 by Return once. The ROM chooses the saved device. This leaves diagnostic
 messages visible and does not retry a failed boot. Keyboard or UART input
-cancels the command. Turn it off to work in the console. A guest HALT
+cancels the command. At the boot-device question (`?>>>`), the helper
+leaves the choice to the operator. Enter a device such as `DKA100`
+without the `B` command. Turn it off to work in the console. A guest HALT
 does not rearm it. Check the selected device with `SHOW BOOT`.
 
 Settings save automatically after one second without a battery RAM

@@ -25,7 +25,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     longint language_cycle;
     wire installer_done = saw_root && saw_user && saw_english && saw_main;
     wire serial_done = saw_install && saw_ka420 && saw_si0 && saw_si1 && (!installer_test || installer_done);
-    longint prompt_cycle;
+    longint prompt_cycle, question_cycle;
     reg clk = 0, reset = 1, hold = 0, ready = 0;
     reg [7:0] rom [0:262143];
     wire [47:0] instruction;
@@ -184,7 +184,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     wire mmu_done = saw_chmk && saw_handler && pc == 32'h80000786 &&
                     request && dut.fetch_ready && dut.iid && !dut.load_id;
     integer page_reads;
-    localparam WORDS = 94336, SWEEPS = 90 + PAGE_TRANSFERS + WORDS;
+    localparam WORDS = 94336, SWEEPS = 34 + PAGE_TRANSFERS + WORDS;
     // Firmware walks the same region in both directions. In particular
     // CMPL (R2),(R2) must issue two reads, even for identical addresses.
     task check_sweep(input integer index);
@@ -340,7 +340,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (saw_english && serial_tail[63:0]=={8'h1b,"[14;18H"} && language_cycle<0)
                 language_cycle=steps;
             if (sent==command_len+1 && serial_tail[95:0]=="Utility menu") saw_main=1;
-            if (serial_tail[23:0]==">>>" && prompt_cycle<0) begin
+            if (serial_tail[31:0]=="?>>>") question_cycle=steps;
+            else if (serial_tail[23:0]==">>>" && prompt_cycle<0) begin
                 prompt_cycle=steps;
                 $display(" serial prompt at %0d",steps);
             end
@@ -360,7 +361,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (!reset && dut.vector_cycle && dut.accepted_ipl==22)
             clock_vectors=clock_vectors+1;
         if (reset) begin
-            prompt_cycle = -1;
+            prompt_cycle = -1; question_cycle = -1;
             language_cycle = -1;
             command_cycle=-1; written_sectors=0;
             saw_ffs=0; saw_shell=0; shell_cycle=-1; saw_root=0; saw_user=0; saw_english=0; saw_main=0;
@@ -436,7 +437,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     'h3fc: if (!storage_present || irq_source != 0) $fatal(1,"unexpected SCSI interrupt");
                     'h3f8: if (!storage_present || irq_source != 1) $fatal(1,"unexpected SCSI interrupt");
                     'h250: if (!extended || irq_source != 5) $fatal(1,"unexpected Ethernet interrupt");
-                    'h244: if (!extended || irq_source != 3) $fatal(1,"unexpected vertical sync");
+                    'h244: if (irq_source != 3 || irq_level != 20) $fatal(1,"unexpected vertical sync");
                     'h2c4: tx_irqs = tx_irqs+1;
                     'h2c0: rx_irqs = rx_irqs+1;
                     default: $fatal(1,"unexpected interrupt %h",irq_vector);
@@ -491,18 +492,19 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                             instructions != 49 || loops != 10 || writes != 9 || iprs[11:0] !== 12'h899)
                             $fatal(1,"startup sequence");
                     end
-                    85: check_bus(0,2,'h20020000,SERIAL_CONSOLE ? 'hf73 : 'hf53);
-                    86: check_bus(0,2,'h200415f7,12);
-                    87+PAGE_TRANSFERS: check_bus(1,0,'h20080014,2);
-                    88+PAGE_TRANSFERS,89+PAGE_TRANSFERS+94336: check_bus(0,2,'h200415e7,'haaaaaaaa);
-                    default: if (transfers < 85) begin
+                    28: begin
                         check_bus(0,1,'h2008001e,mem_rdata);
                         if (^mem_rdata === 1'bx || mem_rdata < last_timer || mem_rdata > last_timer+1)
                             $fatal(1,"timer discontinuity");
                         last_timer = mem_rdata;
-                    end else if (transfers < 87+PAGE_TRANSFERS) check_page(transfers-87);
+                    end
+                    29: check_bus(0,2,'h20020000,SERIAL_CONSOLE ? 'hf73 : 'hf53);
+                    30: check_bus(0,2,'h200415f7,12);
+                    31+PAGE_TRANSFERS: check_bus(1,0,'h20080014,2);
+                    32+PAGE_TRANSFERS,33+PAGE_TRANSFERS+94336: check_bus(0,2,'h200415e7,'haaaaaaaa);
+                    default: if (transfers < 31+PAGE_TRANSFERS) check_page(transfers-31);
                     else if (transfers < SWEEPS)
-                        check_bus(1,2,FIRST_PAGE+4*(transfers-89-PAGE_TRANSFERS),'haaaaaaaa);
+                        check_bus(1,2,FIRST_PAGE+4*(transfers-33-PAGE_TRANSFERS),'haaaaaaaa);
                     else if (transfers < SWEEPS+12*WORDS) check_sweep(transfers-SWEEPS);
                     else if (transfers == SWEEPS+12*WORDS) begin
                         check_bus(1,0,'h20080010,'h1f);
@@ -511,7 +513,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                         $display("PASS 737 pages and 94336 longwords, including both deferred reads");
                     end
                 endcase
-                transfers = transfers + 1;
+                // Count the variable-length polling sequence as one transaction.
+                if (transfers!=28 || last_timer==51) transfers = transfers + 1;
             end
             steps = steps + 1;
             if (ipr_write) begin
@@ -561,6 +564,8 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (count!=131072) $fatal(1,"short SCSI option ROM");
         end
         boot_dka100=$test$plusargs("boot_dka100");
+        // Let file_disk, writable and boot_secondary settle after media setup.
+        #1;
         if (boot_dka100 && second_sectors==0) $fatal(1,"boot_dka100 requires dka100");
         if ((boot_dka100 || (writable && sectors!=0)) && !SERIAL_CONSOLE) $fatal(1,"two disks require serial boot");
         sent=0;
@@ -596,10 +601,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         mmu_test = $test$plusargs("mmu_test");
         extended = $value$plusargs("steps=%d",max_steps);
         if (mmu_test || lan_test) begin
-            max_steps = 240000000;
+            max_steps = 470000000;
             extended = 1;
         end
-        if (!extended) max_steps = 20000000;
+        if (!extended) max_steps = 150000000;
         fd = $fopen("build/ka42a/ka42a_orig.bin","rb");
         if (fd == 0) $fatal(1,"missing KA42-A ROM");
         count = $fread(rom,fd);
@@ -681,7 +686,13 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     saw_halt=1;
                     $display("HALT at PC=%h PSL=%h",pc,psl);
                 end
-                if (autoboot_test && setup_sent<setup_command.len()) begin
+                if (SERIAL_CONSOLE && boot_disk && question_cycle>=0) begin
+                    // Cancel the device question before sending console commands.
+                    rx_valid=steps>question_cycle+20000;
+                    rx_data=8'h03;
+                    #1;
+                    if (rx_valid && rx_accept) question_cycle=-1;
+                end else if (autoboot_test && setup_sent<setup_command.len()) begin
                     rx_valid=prompt_cycle>=0 && steps>prompt_cycle+20000*(1+longint'(setup_sent));
                     if (rx_valid) begin
                         rx_data=setup_command[setup_sent];
@@ -709,9 +720,9 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                         if (rx_accept) sent=sent+1;
                     end
                 end else if (keys && mode==0) begin
-                    if (n==250000000) $display("keyboard lines %h ready %b",lines,rx_accept);
-                    scheduled = sent < 4 ? 250000000 + 200000*sent :
-                                           260000000 + 200000*(longint'(sent)-4);
+                    if (n==480000000) $display("keyboard lines %h ready %b",lines,rx_accept);
+                    scheduled = sent < 4 ? 480000000 + 200000*sent :
+                                           490000000 + 200000*(longint'(sent)-4);
                     if (n>=scheduled && sent<(boot_disk ? 18 : 4)) begin
                         rx_data=sent[0] ? 8'hb3 : KEY_CODES[(sent/2)*8 +: 8];
                         rx_valid=1;

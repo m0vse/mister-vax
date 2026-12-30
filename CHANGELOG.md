@@ -6,6 +6,14 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- [MONO TEST F](docs/ka42-disk.md#mono-and-test-f) passed at power-up on
+  MiSTer. The ROM then booted VMS from DKA100 automatically. Modelled
+  the diagnostic counter, DC503 cursor patterns, regions and test latch.
+  The optional boot helper now leaves the boot-device question alone.
+- Added [F12 console selection](docs/ka42-disk.md#f12-console-selection).
+  Serial Console is the default. The three graphics choices display an
+  availability notice and keep the serial connection active.
+
 - Connected SCSI-B to the shared DMA buffer and added a separate DKB0
   image slot with writes disabled by default. [TEST 6](docs/ka42-disk.md#scsi-b-and-test-6)
   passed at power-up and on six manual runs on MiSTer. Added tests for

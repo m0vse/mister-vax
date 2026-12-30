@@ -79,6 +79,9 @@ module ka42a_io #(
         if (reset || clock_tick) interval_us <= 0;
         else if (tick_us) interval_us <= interval_us+1'b1;
     end
+    // The diagnostic counter measures milliseconds, independently of
+    // the 100 Hz clock interrupt. Restart the prescaler on a timer load.
+    reg [9:0] timer_us;
     reg [15:0] timer;
     wire timer_byte = !write && size == 0 && address[31:1] == 31'h1004000f;
     wire timer_sel = timer_byte || (address == 32'h2008001e && (size == 1 || size == 2)) ||
@@ -87,9 +90,15 @@ module ka42a_io #(
     always @(posedge clk) begin
         if (reset || tick_us) divider <= 0;
         else divider <= divider + 1'b1;
-        if (reset) timer <= 0;
-        else if (valid && write && timer_sel) timer <= timer_hi ? wdata[15:0] : wdata[31:16];
-        else if (tick_us) timer <= timer + 1'b1;
+        if (reset || (valid && write && timer_sel)) begin
+            timer_us <= 0;
+            timer <= reset ? 0 : timer_hi ? wdata[15:0] : wdata[31:16];
+        end else if (tick_us) begin
+            if (timer_us==999) begin
+                timer_us <= 0;
+                timer <= timer + 1'b1;
+            end else timer_us <= timer_us + 1'b1;
+        end
     end
     wire [1:0] selected;
     wire attention, ack, bus_reset, busy, req, disk_valid, disk_ready;
@@ -250,7 +259,8 @@ module ka42a_io #(
     assign rx_accept = keyboard_line ? kb_accept : dz_accept;
     ka42_dz dz(clk,reset,valid,write,address,wdata[15:0],size,dz_ready,dz_clear,dz_data,lines,tx_ready,rx_ready,
                keyboard_line ? kb_valid : rx_valid,rx_channel,keyboard_line ? kb_data : rx_data,dz_accept,tx_valid,tx_channel,tx_data);
-    ka42_cursor cursor(clk,reset,valid,write,address,wdata[15:0],size,cursor_ready,cursor_command);
+    wire cursor_test_n;
+    ka42_cursor cursor(clk,reset,valid,write,address,wdata[15:0],size,cursor_ready,cursor_command,vsync,cursor_test_n);
     reg video_select;
     reg [7:0] video_origin;
     wire video_sel = address == 32'h2008000e && size == 0;
@@ -273,7 +283,7 @@ module ka42a_io #(
                    lance_ready ? {16'b0,lance_data} :
                    nar_sel ? {24'b0,nar_data} : video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
                    group_read ? {pending,7'b0,video_select,video_origin,interrupt_mask} :
-                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? ((size == 0 ? 32'h53 : 32'h0f53) | (SERIAL_CONSOLE ? 32'h20 : 0)) : watch_ready ? watch_data :
+                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? {20'd0,size==0 ? 4'h0 : 4'hf,2'b01,SERIAL_CONSOLE,cursor_test_n,4'h3} : watch_ready ? watch_data :
                    timer_byte ? {24'b0,address[0] ? timer[15:8] : timer[7:0]} :
                    timer_sel ? (timer_hi ? {16'b0,timer} : {timer,16'b0}) :
                    local_ready ? local_data : dz_ready ? dz_data :

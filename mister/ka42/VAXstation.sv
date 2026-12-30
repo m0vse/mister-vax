@@ -58,13 +58,18 @@ module emu(
         "O[1],DKA0 writes,Disabled,Enabled;",
         "O[8],DKA100 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
+        "O[12:11],Console,Serial Console,Monochrome,GPX Colour,SPX Colour;",
+        "h0-,Unavailable - using serial;",
         "O[9],Diagnostic LEDs,On,Off;",
         "R[0],Reset;"
     };
+    // Keep serial I/O active while the selected graphics hardware is
+    // unavailable. Changing this preference must never reset a live guest.
+    wire graphics_requested = |status[12:11];
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),
         .ioctl_wait(download && loader_wait),.ioctl_download(download),.ioctl_wr(loader_wr),
-        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask(16'b0),
+        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({15'b0,graphics_requested}),
         .RTC(rtc),.img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
         .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));

@@ -26,9 +26,14 @@ The [KA42-A board](models/ka42a) boots NetBSD/vax 9.5 from DKA0 and
 Boot NetBSD with `B DKA0` or VMS with `B DKA100` for these disk assignments.
 [SCSI-B](docs/ka42-disk.md#scsi-b-and-test-6) accepts a separate DKB0 disk
 in slot 3. TEST 6 passes on MiSTer with DKB0 mounted. NetBSD also supports
-isolated Ethernet.
-The firmware can draw in monochrome video RAM in simulation. A usable
-workstation display and DECwindows input are still planned.
+isolated Ethernet. [MONO TEST F](docs/ka42-disk.md#mono-and-test-f)
+passes on MiSTer and the V1.3 firmware automatically boots DKA100 with
+the saved boot settings.
+
+[F12 → Console](docs/ka42-disk.md#f12-console-selection) defaults to
+Serial Console. Monochrome, GPX Colour and SPX Colour still use serial
+while graphics output is under development. The firmware can draw in
+monochrome video RAM in simulation.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions
 in a 1,600 × 41-bit store. Tests cover the original V1.3 firmware, memory
