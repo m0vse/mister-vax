@@ -389,9 +389,16 @@ and supplied `DKA0:` for both kits. The image included the DECwindows
 save sets. BACKUP restored the library, optional utilities and complete
 DECwindows files and ran the verification passes. We selected standalone
 operation and declined DECwindows as the default windowing system.
-The installer reached the SYSTEM, SYSTEST and FIELD password setup.
-This confirms a hard-disk boot into installation. A normal login after
-installation remains to be tested.
+After account setup, AUTOGEN completed SETPARAMS and passed the
+reboot consistency check. During REBOOT the last console message
+announced volume dismounts. The KA42 mailbox reported a CPU stop
+at PC `00000409`. The cause is still under investigation.
+
+A cold boot with `B DKA100` on a verified copy of that disk reported
+a successful VAX/VMS V5.5-2 installation. STARTUP enabled interactive
+logins and completed. Return on the serial console produced `Username:`.
+This checks the login prompt only. The test system had no active VMS
+license. Automatic restart after shutdown remains unverified.
 
 For the simulated SCSI bus, pass `CVAX_RO_DISK` for the source and
 `CVAX_DKA100` for a separate, writable raw disk. Set
