@@ -8,12 +8,12 @@ module cvax_opcode_tb;
     cvax_ibox #(.CFPA(1)) dut(.clk(clk),.reset(reset),.advance(1'b1),
         .ready(1'b1),.load_id(1'b0),.fpd(1'b0),.window(window),
         .bad(bad),.iid(iid),.imab(imab));
-    integer op,n,mode,native=0,assist=0,fault=0,gaps=0,checks=0;
+    integer op,n,mode,native=0,assist=0,gaps=0,checks=0;
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
     endtask
     task probe(input bit ext);
-        reg expected_assist,wide_fp_gap;
+        reg expected_assist;
         begin
             // DEC EMULAT.MIC uses the guest emulation vector for these.
             case(op)
@@ -21,19 +21,15 @@ module cvax_opcode_tb;
                 'h2e,'h2f,'h34,'h35,'h36,'h37,'h38,'h39,'hf8,'hf9: expected_assist=!ext;
                 default: expected_assist=0;
             endcase
-            wide_fp_gap=ext ? (op=='h54 || op=='h55) : (op=='h74 || op=='h75);
             reset=1; tick(); reset=0;
             window=ext ? {32'h62626262,op[7:0],8'hfd} : {40'h6262626262,op[7:0]};
             #1;
-            if ((imab==11'h282)!==wide_fp_gap ||
+            if (imab==11'h282 ||
                 (dut.entry==11'h474 || dut.entry==11'h478)!==expected_assist)
                 $fatal(1,"unexpected dispatch ext=%b op=%h entry=%h",ext,op[7:0],dut.entry);
             if (bad!==0 || imab===11'h7fe) begin
                 $display("gap ext=%b op=%h",ext,op[7:0]);
                 gaps++;
-            end else if (imab==11'h282) begin
-                $display("fault ext=%b op=%h",ext,op[7:0]);
-                fault++;
             end else begin
                 if (!ext && op>=8 && !(op>='h10 && op<='h15) &&
                     !(op>='h18 && op<='h1f) && op!='h30 && op!='h31 && op!='hfc) begin
@@ -74,8 +70,8 @@ module cvax_opcode_tb;
             if (bad!==0 || imab!==11'h282 || dut.consumed!==2)
                 $fatal(1,"FF %h should fault at prefix",op[7:0]);
         end
-        $display("CVAX decode: %0d direct, %0d assist, %0d unimplemented wide FP, %0d missing, %0d memory probes",native,assist,fault,gaps,checks);
-        if (native!=247 || assist!=21 || fault!=4 || gaps || checks!=2431)
+        $display("CVAX decode: %0d direct, %0d assist, %0d missing, %0d memory probes",native,assist,gaps,checks);
+        if (native!=251 || assist!=21 || gaps || checks!=2453)
             $fatal(1,"CVAX decode coverage changed");
         $finish;
     end

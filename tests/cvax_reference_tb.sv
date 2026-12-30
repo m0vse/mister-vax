@@ -5,7 +5,7 @@ module cvax_reference_tb;
     reg clk=0,reset=1,ready=0;
     reg [31:0] code,r2,expected2,expected3,next_pc;
     reg [63:0] initial_mem,expected_mem,mem;
-    reg carry;
+    reg [3:0] initial_cc;
     reg [3:0] cc;
     wire [31:0] pc,psl,va,wdata;
     wire [1:0] size;
@@ -41,7 +41,7 @@ module cvax_reference_tb;
             cpu.rf[35]=~initial_mem[31:0];
             cpu.rf[2]=r2;
             cpu.rf[3]=initial_mem[31:0];
-            cpu.rf[43][3:0]={3'b0,carry};
+            cpu.rf[43][3:0]=initial_cc;
             ready=1; #1;
             for (n=0;n<300 && !unsupported && ready;n=n+1) begin
                 // DEC.NEXT can commit the result on the next opcode fetch.
@@ -59,7 +59,7 @@ module cvax_reference_tb;
                 tick();
             end
 
-            if (reads!==expected_lanes || writes!==expected_lanes)
+            if (reads!==expected_lanes || writes!==((code[4:0]==17 || code[4:0]==19) ? 0 : expected_lanes))
                 $fatal(1,"vector %0d read %h wrote %h expected %h",total,reads,writes,expected_lanes);
             if (unsupported!==0 || n==300 || {pc,cpu.rf[2],cpu.rf[3],mem,psl[3:0]} !==
                 {next_pc,expected2,expected3,expected_mem,cc}) begin
@@ -75,13 +75,13 @@ module cvax_reference_tb;
         if (!fd) $fatal(1,"missing KA750 vectors");
         while (!$feof(fd)) begin
             fields=$fscanf(fd,"VAXVECTOR %h %h %h %h %h %h %h %h %h\n",
-                code,r2,initial_mem,carry,expected2,expected3,expected_mem,cc,next_pc);
-            if (fields!=9 || ^{code,r2,initial_mem,carry,expected2,expected3,expected_mem,cc,next_pc}===1'bx) $fatal(1,"bad vector %d",total);
+                code,r2,initial_mem,initial_cc,expected2,expected3,expected_mem,cc,next_pc);
+            if (fields!=9 || ^{code,r2,initial_mem,initial_cc,expected2,expected3,expected_mem,cc,next_pc}===1'bx) $fatal(1,"bad vector %d",total);
             total=total+1;
             replay();
         end
         $fclose(fd);
-        if (failures || total<276 || $countones(seen)<29) $fatal(1,"%0d failures in %0d vectors",failures,total);
+        if (failures || total<526 || $countones(seen)<43) $fatal(1,"%0d failures in %0d vectors",failures,total);
         $display("PASS CVAX/KA750 architectural comparison: %0d vectors across %0d opcodes",total,$countones(seen));
         $finish;
     end

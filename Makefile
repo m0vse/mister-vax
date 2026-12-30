@@ -409,6 +409,14 @@ vaxstation-3100-m30-lan-test: CVAX_LAN_TEST = 1
 vaxstation-3100-m30-lan-test: ka42a-powerup
 cvax-cpu-test: cvax-seq-test ka42a-test cvax-reference-test
 
+SIMH_VAX ?= vax
+.PHONY: cvax-simh-test
+cvax-simh-test: ka42a-verify
+	mkdir -p build/cvax
+	python3 tools/cvax_fp_vectors.py "$(SIMH_VAX)" >build/cvax/simh.vec
+	iverilog -g2012 -s cvax_instruction_tb -o build/cvax/simh_tb $(KA42A_RTL) tests/cvax_instruction_tb.v
+	vvp build/cvax/simh_tb +simh_vectors
+
 .PHONY: cvax-reference-test
 cvax-reference-test: ka42a-verify build/synthetic.rows
 	mkdir -p build/cvax
@@ -419,6 +427,18 @@ cvax-reference-test: ka42a-verify build/synthetic.rows
 	grep '^VAXVECTOR ' build/cvax/reference.log >build/cvax/reference.vec
 	iverilog -g2012 -s cvax_reference_tb -o build/cvax/reference_tb $(KA42A_RTL) tests/cvax_reference_tb.sv
 	vvp build/cvax/reference_tb
+	iverilog -g2012 -s fp_add_tb -o build/cvax/ref_add devices/fp750/ka750_fp*.v tests/fp_add_tb.sv
+	iverilog -g2012 -s fp_muldiv_tb -o build/cvax/ref_muldiv devices/fp750/ka750_fp*.v tests/fp_muldiv_tb.sv
+	vvp build/cvax/ref_add +vax_vectors >build/cvax/pairs.log
+	vvp build/cvax/ref_muldiv +vax_vectors >>build/cvax/pairs.log
+	grep '^FPPAIR ' build/cvax/pairs.log >build/cvax/pairs.vec
+	iverilog -g2012 -s cvax_cfpa_tb -o build/cvax/ref_cfpa cpus/cvax/cvax_cfpa.v tests/cvax_cfpa_tb.v
+	vvp build/cvax/ref_cfpa +fp_pairs
+	iverilog -g2012 -s decimal_tb -Pdecimal_tb.IMAGE='"build/cvax/reference.hex"' -o build/cvax/ref_decimal $(KA750_RTL) tests/decimal_tb.sv
+	vvp build/cvax/ref_decimal +vax_vectors >build/cvax/decimal.log || { tail build/cvax/decimal.log; exit 1; }
+	grep '^FPVECTOR ' build/cvax/decimal.log >build/cvax/decimal.vec
+	iverilog -g2012 -s cvax_fp_reference_tb -o build/cvax/ref_fp $(KA42A_RTL) tests/cvax_fp_reference_tb.sv
+	vvp build/cvax/ref_fp
 
 vaxstation-3100-m30-mmu-test: CVAX_MMU_TEST = 1
 vaxstation-3100-m30-mmu-test: ka42a-powerup

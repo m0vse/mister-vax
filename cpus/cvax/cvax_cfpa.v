@@ -5,14 +5,15 @@ module cvax_cfpa (
     input wire clk,reset,start,consume,
     input wire [8:0] op,
     input wire [63:0] a,b,limit,
-    input wire fu,carry,
+    input wire fu,carry,poly_init,
+    output reg [31:0] emod_high,
     output wire done,
     output reg [63:0] value,
     output reg [3:0] cc,
     output reg [2:0] error
 );
     localparam IDLE=0, NORMAL=1, ROUND=2, DIVIDE=3, RESULT=4, PACK=5, ACB=6, SPLIT=7,
-               POLY_ALIGN=8, POLY_SUM=9;
+               POLY_ALIGN=8, POLY_SUM=9, EXT_NORMAL=10;
     reg [3:0] state;
     assign done=state==RESULT;
     wire g=op[8] && op[7:0]!=8'h99;
@@ -20,7 +21,7 @@ module cvax_cfpa (
     wire [4:0] code=op[8] && (op[7:0]==8'h99 || op[7:0]==8'h33) ? 5'h16 : op[4:0];
     wire from_int=code>=12 && code<=14;
     wire acb=code==15;
-    wire emod=op==9'h054;
+    wire emod=code==20;
     wire two=emod || acb || code<8 || code==17;
     wire to_int=code>=8 && code<=11;
     wire out_g=op[8] && op[7:0]!=8'h33;
@@ -48,27 +49,34 @@ module cvax_cfpa (
     wire [59:0] aligned=minor >> distance;
     wire sticky=distance>=60 ? |minor : |(minor << (6'd60-distance[5:0]));
     wire [59:0] small_aligned={aligned[59:1],aligned[0] | sticky};
-    // EMODF appends the extension byte to the first fraction.
-    wire [55:0] multiplier = emod && xa!=0 ? {ma[55:32],limit[7:0],24'b0} : ma;
-    wire [59:0] product=60'((112'(multiplier)*mb)>>52);
+    // The high half of the product retains the EMOD extension and
+    // POLY guard bits. G uses the upper eleven bits of the extension word.
+    wire [63:0] multiplier = !emod || xa==0 ? {ma,8'b0} :
+                             g ? {ma[55:3],limit[15:5]} :
+                             d ? {ma,limit[7:0]} : {ma[55:32],limit[7:0],32'b0};
+    wire [63:0] product=64'((120'(multiplier)*mb)>>56);
     reg lost_integer, sign_bit;
     wire split_overflow=lost_integer || (value[31] && (!sign_bit || |value[30:0]));
     reg [59:0] frac;
     reg signed [12:0] exponent;
-    // Horner step for POLYF. Multiply and mask before normalizing.
-    // Keep the guard byte through addition, then round once per term.
-    wire [31:0] coefficient=limit[14:7]==0 ? 0 : {1'b1,limit[6:0],limit[31:16],8'b0};
-    wire signed [12:0] coeff_exp=$signed({5'b0,limit[14:7]})-13'sd129;
-    wire coeff_larger=frac==0 || (coefficient!=0 && (coeff_exp>exponent ||
-                       (coeff_exp==exponent && coefficient>frac[58:27])));
+    wire [10:0] xl=g ? limit[14:4] : {3'b0,limit[14:7]};
+    // Horner step. Mask the product before normalizing, and the sum
+    // before left normalization. Keep guard bits across cancellation.
+    reg [63:0] work;
+    wire [63:0] coefficient=xl==0 ? 0 : {unpack_frac({limit[63:16],limit[6:0]},g,d),8'b0};
+    wire signed [12:0] coeff_exp=$signed({2'b0,xl})-bias;
+    wire coeff_larger=work==0 || (coefficient!=0 && (coeff_exp>exponent ||
+                       (coeff_exp==exponent && coefficient>work)));
     wire [12:0] poly_distance=coeff_larger ? coeff_exp-exponent : exponent-coeff_exp;
-    wire [31:0] poly_minor=coeff_larger ? frac[58:27] : coefficient;
-    wire [31:0] poly_major=coeff_larger ? coefficient : frac[58:27];
-    wire [31:0] poly_aligned=poly_minor >> poly_distance;
-    wire poly_sticky=poly_distance>=32 ? |poly_minor :
-                     |(poly_minor << (6'd32-{1'b0,poly_distance[4:0]}));
-    reg [32:0] term_large,term_small;
-    reg subtract_term;
+    wire [63:0] poly_minor=coeff_larger ? work : coefficient;
+    wire [63:0] poly_major=coeff_larger ? coefficient : work;
+    // For subtraction shift the negative term arithmetically, retaining
+    // a contribution of -1 even for distances beyond the guard field.
+    wire signed [64:0] poly_signed=sign_bit!=limit[15] ?
+        -$signed({1'b0,poly_minor}) : $signed({1'b0,poly_minor});
+    reg [64:0] term_large,term_small;
+    wire [64:0] sum=term_large+term_small;
+    wire [63:0] poly_mask=d || g ? 64'hfffffffffffffffe : 64'hfffffffe00000000;
     wire [31:0] int_src=code==12 ? {{24{a[7]}},a[7:0]} :
                         code==13 ? {{16{a[15]}},a[15:0]} : a[31:0];
     wire [31:0] magnitude=int_src[31] ? -int_src : int_src;
@@ -93,7 +101,6 @@ module cvax_cfpa (
         {out_d ? {rounded[15:0],rounded[31:16]} : 32'b0,rounded[47:32],sign_bit,biased[7:0],rounded[54:48]};
     // ACB compares the rounded index with the limit. The microcode tests
     // the temporary V bit, clears it and retains the incoming carry.
-    wire [10:0] xl=g ? limit[14:4] : {3'b0,limit[14:7]};
     wire [62:0] lm=xl==0 ? 0 : {limit[14:0],limit[31:16],(d || g) ? {limit[47:32],limit[63:48]} : 32'b0};
     wire [62:0] vm={value[14:0],value[31:16],value[47:32],value[63:48]};
     wire less=value[15]!=limit[15] ? value[15] : value[15] ? vm>lm : vm<lm;
@@ -102,15 +109,15 @@ module cvax_cfpa (
         else case (state)
             IDLE: if (start) begin
                 state<=RESULT;
-                error<=0; value<=0; cc<=4'b0100;
+                error<=0; value<=0; emod_high<=0; cc<=4'b0100;
                 if ((acb && xl==0 && limit[15]) || (!from_int && sa && xa==0) || (two && sb && xb==0)) error<=2;
-                else if (op==9'h055) begin
-                    if (limit[32]) begin
+                else if (code==21) begin
+                    if (poly_init) begin
                         if (limit[15:0]>31) error<=2;
-                    end else if (limit[15] && limit[14:7]==0) error<=2;
+                    end else if (limit[15] && xl==0) error<=2;
                     else begin
-                        frac<=product[59] ? {1'b0,product[59:28],27'b0} : {1'b0,product[58:28],28'b0};
-                        exponent<=ea+eb+(product[59] ? 13'sd1 : 13'sd0);
+                        work<=product & poly_mask;
+                        exponent<=ea+eb+13'sd1;
                         sign_bit<=sa^sb; state<=POLY_ALIGN;
                     end
                 end else if (from_int) begin
@@ -125,12 +132,11 @@ module cvax_cfpa (
                     frac<=neg_a==sb ? big+small_aligned : big-small_aligned;
                     exponent<=smaller ? eb : ea; sign_bit<=smaller ? sb : neg_a; state<=NORMAL;
                 end else if (emod) begin
-                    // Truncate to 32 significant bits before splitting.
-                    frac<={product[59:28],28'b0};
+                    work<=d || g ? product : {product[63:32],32'b0};
                     exponent<=ea+eb+13'sd2;
                     sign_bit<=sa^sb; lost_integer<=0; state<=SPLIT;
                 end else if (code<6) begin
-                    frac<=product; exponent<=ea+eb; sign_bit<=sa^sb; state<=NORMAL;
+                    frac<=product[63:4]; exponent<=ea+eb; sign_bit<=sa^sb; state<=NORMAL;
                 end else if (code<8) begin
                     if (xa==0) error<=3;
                     else begin
@@ -142,26 +148,38 @@ module cvax_cfpa (
                 end
             end
             POLY_ALIGN: begin
-                term_large<={1'b0,poly_major};
-                term_small<={1'b0,poly_aligned}+{32'b0,poly_sticky && sign_bit!=limit[15]};
-                subtract_term<=sign_bit!=limit[15];
-                if (coeff_larger) begin exponent<=coeff_exp; sign_bit<=limit[15]; end
-                state<=POLY_SUM;
+                if (!work[63] && |work) begin
+                    work<=work<<1; exponent<=exponent-1'b1;
+                end else begin
+                    term_large<={1'b0,poly_major};
+                    term_small<=poly_signed >>> poly_distance;
+                    if (coeff_larger) begin exponent<=coeff_exp; sign_bit<=limit[15]; end
+                    state<=POLY_SUM;
+                end
             end
             POLY_SUM: begin
-                frac<={subtract_term ? term_large-term_small : term_large+term_small,27'b0};
-                state<=NORMAL;
+                work<=(sum[64] ? sum[64:1] : sum[63:0]) & poly_mask;
+                if (sum[64]) exponent<=exponent+1'b1;
+                state<=EXT_NORMAL;
             end
             SPLIT: begin
-                if (exponent>0 && (|frac || |value[31:0])) begin
+                if (exponent>0 && (|work || |value[31:0])) begin
                     lost_integer<=lost_integer || value[31];
-                    value[31:0]<={value[30:0],frac[59]};
-                    frac<=frac<<1; exponent<=exponent-1'b1;
+                    value[31:0]<={value[30:0],work[63]};
+                    work<=work<<1; exponent<=exponent-1'b1;
                 end else begin
                     value[31:0]<=sign_bit ? -value[31:0] : value[31:0];
                     cc[1]<=split_overflow;
-                    frac<=frac>>1; exponent<=exponent-1'b1;
-                    state<=NORMAL;
+                    exponent<=exponent-1'b1;
+                    state<=EXT_NORMAL;
+                end
+            end
+            EXT_NORMAL: begin
+                if (work==0) state<=RESULT;
+                else if (!work[63]) begin work<=work<<1; exponent<=exponent-1'b1; end
+                else begin
+                    frac<={1'b0,work[63:5]};
+                    state<=emod && !d && !g ? PACK : ROUND;
                 end
             end
             DIVIDE: begin
@@ -170,11 +188,10 @@ module cvax_cfpa (
                 if (bits_left==1) state<=NORMAL;
             end
             NORMAL: begin
-                if (frac==0 && emod) state<=RESULT;
-                else if (frac==0) begin cc<={3'b010,code==16 && carry}; state<=acb ? ACB : RESULT; end
+                if (frac==0) begin cc<={3'b010,code==16 && carry}; state<=acb ? ACB : RESULT; end
                 else if (frac[59]) begin frac<=frac>>1; exponent<=exponent+1'b1; end
                 else if (!frac[58]) begin frac<=frac<<1; exponent<=exponent-1'b1; end
-                else state<=emod ? PACK : ROUND;
+                else state<=ROUND;
             end
             ROUND: begin
                 frac<=frac+(out_d ? 60'd4 : out_g ? 60'd32 : (60'd1<<34));
@@ -188,6 +205,7 @@ module cvax_cfpa (
                     else if (biased<=0) begin if (fu) error<=5; end
                     else if (emod) begin
                         value[63:32]<=encoded[31:0];
+                        emod_high<=encoded[63:32];
                         cc[3:2]<={sign_bit,1'b0};
                     end else begin value<=encoded; cc<={sign_bit,2'b00,code==16 && carry}; end
                 end

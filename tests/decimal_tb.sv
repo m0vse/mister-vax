@@ -2964,6 +2964,11 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                (mem[1]?ram[40]:cpu.scratch[32])!==fraction || (dbl && (mem[1]?ram[41]:cpu.scratch[33])!==0) ||
                cpu.nzvc!=={fraction[15],fraction==0,overflow,1'b0})
                 $fatal(1,"EMOD dbl %b at %h PC %h integer %h fraction %h:%h NZVC %h",dbl,address,pc,cpu.scratch[30],cpu.scratch[32],cpu.scratch[33],cpu.nzvc);
+            if ($test$plusargs("vax_vectors"))
+                $display("FPVECTOR %h %h %h %h %h %h %h %h %h %h",
+                         {ram[2][15:0],ram[1]},a,b,extension,
+                         mem[0]?ram[32]:cpu.scratch[30],mem[1]?ram[40]:cpu.scratch[32],
+                         dbl ? (mem[1]?ram[41]:cpu.scratch[33]) : 32'b0,32'b0,cpu.nzvc,pc-2);
         end
     endtask
     task automatic poly_case(input bit dbl,input [7:0] degree,input [31:0] value,expected,
@@ -2988,6 +2993,10 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
                (dbl && (cpu.scratch[28]!==0 || cpu.scratch[29]!==0)) || cpu.scratch[25]!==expected_lo || cpu.scratch[26]!==0 || cpu.scratch[27]!==128+((degree+1)*(dbl?8:4)) ||
                cpu.nzvc!=={expected[15],expected==0,2'b00})
                 $fatal(1,"POLY dbl %b deg %d at %h PC %h R0-3 %h %h %h %h NZVC %h",dbl,degree,address,pc,cpu.scratch[24],cpu.scratch[25],cpu.scratch[26],cpu.scratch[27],cpu.nzvc);
+            if ($test$plusargs("vax_vectors") && degree<=31)
+                $display("FPVECTOR %h %h %h %h %h %h %h %h %h %h",
+                         {16'b0,ram[1]},value,value_lo,8'b0,cpu.scratch[24],cpu.scratch[25],
+                         cpu.scratch[26],cpu.scratch[27],cpu.nzvc,pc-2);
         end
     endtask
     task mulf_cases;
@@ -3414,7 +3423,50 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
             $display("PASS 112 F/D memory source conversions, moves, negates and tests");
         end
     endtask
-    initial if(FP_ARITH) begin
+    task composite_cases;
+        integer n;
+        begin
+            poly_case(0,0,'h4100,'h4080);
+            poly_case(0,1,'h4100,'h4180);
+            poly_case(0,2,'h4100,'h4230);
+            poly_case(1,0,'h4100,'h4080);
+            poly_case(1,1,'h4100,'h4180);
+            poly_case(1,2,'h4100,'h4230);
+            poly_case(0,1,'hc100,0);
+            poly_case(1,1,'hc100,0);
+            poly_case(0,2,0,'h4140);
+            poly_case(1,2,0,'h4140);
+            poly_case(0,1,'hc140,'hc080);
+            poly_case(1,1,'hc140,'hc080);
+            poly_case(0,32,'h4100,0);
+            poly_case(1,32,'h4100,0);
+            poly_case(1,1,'h4080,'h4140,'h4000,'h2000);
+            emod_case(0,'h40c0,'h4080,1,'h4000);
+            emod_case(1,'h40c0,'h4080,1,'h4000);
+            emod_case(0,'hc0c0,'h4080,-1,'hc000);
+            emod_case(1,'h40c0,'h4100,3,0);
+            emod_case(0,'h4080,0,0,0);
+            emod_case(1,0,'h4080,0,0);
+            emod_case(0,'h4080,'h4080,1,'h3480,0,8'h80);
+            emod_case(1,'h4080,'h4080,1,'h2480,0,8'h80);
+            emod_case(0,'h5000,'h4080,'h80000000,0,0,0,1);
+            emod_case(1,'h5000,'h4080,'h80000000,0,0,0,1);
+            for(n=1;n<=3;n=n+1) begin
+                emod_case(0,'h40c0,'h4080,1,'h4000,n);
+                emod_case(1,'h40c0,'h4080,1,'h4000,n);
+            end
+            $display("PASS POLYF and POLYD degrees, signs, low fraction, reserved operand and EMODF and EMODD split results");
+        end
+    endtask
+    initial if ($test$plusargs("vax_vectors")) begin
+        composite_cases();
+        // Exercise each extension bit retained by the 32/64-bit product.
+        for (n=1;n<=7;n=n+1) begin
+            emod_case(0,'h4080,'h4080,1,'h3100+(n<<7),n[1:0],1<<n);
+            emod_case(1,'h4080,'h4080,1,'h2100+(n<<7),n[1:0],1<<n);
+        end
+        $finish;
+    end else if(FP_ARITH) begin
         fp_memory_cases();
         for(integer code='h68;code<='h6b;code++) begin
             delayed_destination(code,0); delayed_destination(code,1);
@@ -3493,36 +3545,7 @@ module decimal_tb #(parameter FP_ARITH=0, parameter IMAGE="build/init.hex");
         $display("PASS FP750 CPU F/D add, subtract, multiply and divide FPAWAIT, bus orders and fault suppression");
         $finish;
     end else begin
-        poly_case(0,0,'h4100,'h4080);
-        poly_case(0,1,'h4100,'h4180);
-        poly_case(0,2,'h4100,'h4230);
-        poly_case(1,0,'h4100,'h4080);
-        poly_case(1,1,'h4100,'h4180);
-        poly_case(1,2,'h4100,'h4230);
-        poly_case(0,1,'hc100,0);
-        poly_case(1,1,'hc100,0);
-        poly_case(0,2,0,'h4140);
-        poly_case(1,2,0,'h4140);
-        poly_case(0,1,'hc140,'hc080);
-        poly_case(1,1,'hc140,'hc080);
-        poly_case(0,32,'h4100,0);
-        poly_case(1,32,'h4100,0);
-        poly_case(1,1,'h4080,'h4140,'h4000,'h2000);
-        emod_case(0,'h40c0,'h4080,1,'h4000);
-        emod_case(1,'h40c0,'h4080,1,'h4000);
-        emod_case(0,'hc0c0,'h4080,-1,'hc000);
-        emod_case(1,'h40c0,'h4100,3,0);
-        emod_case(0,'h4080,0,0,0);
-        emod_case(1,0,'h4080,0,0);
-        emod_case(0,'h4080,'h4080,1,'h3480,0,8'h80);
-        emod_case(1,'h4080,'h4080,1,'h2480,0,8'h80);
-        emod_case(0,'h5000,'h4080,'h80000000,0,0,0,1);
-        emod_case(1,'h5000,'h4080,'h80000000,0,0,0,1);
-        for(n=1;n<=3;n=n+1) begin
-            emod_case(0,'h40c0,'h4080,1,'h4000,n);
-            emod_case(1,'h40c0,'h4080,1,'h4000,n);
-        end
-        $display("PASS POLYF and POLYD degrees, signs, low fraction, reserved operand and EMODF and EMODD split results");
+        composite_cases();
         shift_packed(0,0,16'h3c12,16'h3c12,0);
         shift_packed(1,0,16'h2c01,16'h0c12,0);
         shift_packed(2,0,16'h1d00,16'h0d10,8);

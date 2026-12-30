@@ -295,27 +295,34 @@ module cvax_powerup #(
     // specifier evaluation. Stall at the first FPA.DATA microinstruction.
     wire fp_data=CFPA && format==1 && fn==24;
     wire fp_acb=opcode==8'h4f || opcode==8'h6f;
-    wire fp_poly=opcode==8'h55 && !extended_fp;
-    wire poly_entry=fp_poly && upc==11'h4e8;
-    reg [31:0] poly_arg, coefficient;
-    wire fp_emod=opcode==8'h54 && !extended_fp;
-    // EMODF entry moves the first destination address over W4.
-    reg [31:0] emod_operand;
-    always @(posedge clk) if (retired && (upc==11'h4f4 || upc==11'h4f6)) emod_operand <= rf[36];
-    wire fp_high=(fp_emod && upc==11'h50c) || upc==11'h3b2 || upc==11'h61a || upc==11'h61b;
+    wire fp_poly=opcode==8'h55 || opcode==8'h75;
+    wire fp_emod=opcode==8'h54 || opcode==8'h74;
+    wire poly_entry=fp_poly && (upc==11'h4e8 || upc==11'h4ec);
+    reg [63:0] poly_arg, coefficient;
+    // Save W5:W4 before EMOD replaces W4 with the integer destination.
+    reg [63:0] emod_operand;
+    always @(posedge clk) if (retired && fp_emod && wsn==39)
+        emod_operand <= {rf[37],rf[36]};
+    // The CFPA holds the result across subsequent FPA.DATA reads.
+    wire emod_fraction=fp_emod && (upc==11'h50c || upc==11'h50e);
+    wire emod_last=fp_emod && upc==11'h502;
+    wire fp_high=emod_fraction || (fp_poly && (upc==11'h393 || upc==11'h4e8 &&
+                 (extended_fp || opcode[5]))) || upc==11'h3b2 || upc==11'h61a || upc==11'h61b;
+    wire [31:0] emod_high;
     wire fp_done;
     wire [2:0] fp_error;
     wire [3:0] fp_cc;
     wire [63:0] fp_value;
-    wire fp_first=fp_data && !fp_high;
+    wire fp_first=fp_data && !fp_high && !emod_last;
     wire fp_trap=fp_first && fp_done && |fp_error && !hold;
     wire fp_wait=fp_first && (!fp_done || fp_trap);
     cvax_cfpa accelerator(.clk(clk),.reset(reset || fault_trap),
         .start(fp_first && !hold),.consume(fp_trap || (fp_first && retired)),
-        .op({extended_fp,opcode}),
-        .limit(fp_poly ? {31'b0,poly_entry,poly_entry ? rf[34] : coefficient} : fp_emod ? {56'b0,rf[34][7:0]} : {rf[33],rf[32]}),
+        .op({extended_fp,opcode}),.poly_init(poly_entry),.emod_high(emod_high),
+        .limit(fp_poly && !poly_entry ? coefficient :
+               fp_emod || poly_entry ? {48'b0,rf[34][15:0]} : {rf[33],rf[32]}),
         .a(fp_acb ? {rf[35],rf[34]} : {rf[33],rf[32]}),
-        .b(fp_poly ? {32'b0,poly_arg} : fp_emod ? {32'b0,emod_operand} : fp_acb ? {rf[37],rf[36]} : {rf[35],rf[34]}),
+        .b(fp_poly ? poly_arg : fp_emod ? emod_operand : fp_acb ? {rf[37],rf[36]} : {rf[35],rf[34]}),
         .fu(psl[6]),.carry(psl[0]),.done(fp_done),.value(fp_value),.cc(fp_cc),.error(fp_error));
     // Suppress writeback on the failing read. Dispatch the DEC bus
     // error microtrap on the following cycle without repeating the bus cycle.
@@ -390,10 +397,11 @@ module cvax_powerup #(
                                            {mem_rdata[7:0],read_prefix};
     always @(posedge clk) begin
         if (retired && poly_entry) begin
-            poly_arg <= rf[32];
+            poly_arg <= {rf[33],rf[32]};
             coefficient <= 0;
         end
-        if (retired && fp_poly && memory && !mem_write) coefficient <= operand_data;
+        if (retired && fp_poly && upc==11'h394) coefficient[31:0] <= operand_data;
+        if (retired && fp_poly && upc==11'h392) coefficient[63:32] <= operand_data;
     end
     assign mem_valid = !bus_error && memory && !fault && !preflight && !miss && !reset && !hold && !invalid_op && !wait_spec;
     // Hold ownership across internal microcycles and bus wait states.
@@ -430,7 +438,7 @@ module cvax_powerup #(
                 // MXPS0/MXPS1. Route writes to the owning hardware block.
                 if (fp_data) begin
                     write_reg=dst!=0;
-                    result=fp_high ? fp_value[63:32] : fp_value[31:0];
+                    result=emod_last ? emod_high : fp_high ? fp_value[63:32] : fp_value[31:0];
                 end else if (spte || ppte) begin
                     // A PPTE retry must find the SPTE installed by the double miss.
                     bad_data = (ppte && !ppte_hit && misc == 5'h15);
@@ -561,10 +569,11 @@ module cvax_powerup #(
             end
             default: bad_data = 1;
         endcase
-        // POLYF broadcasts zero and coefficients to the CFPA without
+        // POLY broadcasts zero and coefficients to the CFPA without
         // overwriting the table pointer held in W4. W0 accumulates.
         if (fp_poly && upc==11'h481) dest=32;
-        if (fp_poly && upc==11'h394) write_reg=0;
+        if (fp_poly && upc==11'h483) dest=33;
+        if (fp_poly && (upc==11'h394 || upc==11'h392)) write_reg=0;
         bad_misc = misc == 5'h14; // SET.REEXECUTE needs instruction recovery
     end
     // A final DEC.NEXT may share a cycle with a store or flag update.

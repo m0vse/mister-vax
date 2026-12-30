@@ -115,9 +115,8 @@ a suitable loader and verification of their hardware dependencies.
 The [decoder sweep](../tests/cvax_opcode_tb.sv) starts with the same 248
 single-byte opcodes as the KA750 sweep and adds 24 FD-prefixed G-floating
 encodings. It follows operand dispatch with register-deferred operands and
-probes 2,431 first-operand memory modes. The expected classification is
-247 direct dispatches, 21 guest emulation assists and four known gaps
-(EMODD, EMODG, POLYD and POLYG currently take reserved-instruction faults).
+probes 2,453 first-operand memory modes. The expected classification is
+251 direct dispatches and 21 guest emulation assists.
 The sweep also checks that remaining FD encodings, including MOVO,
 and all FF encodings dispatch to the reserved-instruction fault before
 operand evaluation.
@@ -135,11 +134,34 @@ For execution checks, `make cvax-reference-test` runs the KA750
 control-store image. Only cases that pass the bench's independent result
 and flag checks are exported to `build/cvax/reference.vec`. The
 [CVAX bench](../tests/cvax_reference_tb.sv) executes the same bytes with
-the same source registers, incoming carry and data. It compares the next
+the same source registers, incoming NZVC and data. It compares the next
 PC, R2, R3, memory and NZVC, and checks the bytes read and written.
-Its 276 cases cover 29 opcodes across ADD, SUB, MUL, DIV, BIS, BIC, XOR,
-INC, DEC, ADWC and SBWC. Compare architectural state at instruction
-boundaries because bus cycles and microcode differ between processors.
+Its 526 cases cover 43 opcodes across ADD, SUB, MUL, DIV, BIS, BIC, XOR,
+INC, DEC, ADWC, SBWC, CMP, BIT and conditional branches.
+
+The same target replays 43 checked KA750 EMODF/D and POLYF/D cases
+in the [CVAX floating-point instruction bench](../tests/cvax_fp_reference_tb.sv).
+It compares the next PC, NZVC, split destinations and polynomial result
+registers, including the coefficient pointer. The two processors use
+different bus cycles and microcode, so these comparisons occur at
+instruction boundaries.
+
+A separate arithmetic comparison uses the FP750 add/subtract and
+multiply/divide benches. Their exact integer models check the FP750
+before the CVAX accelerator replays the same 8,632 F/D input pairs
+and checks the rounded results or exception codes with FU enabled.
+G format has no equivalent in these KA750 tests. The CVAX bench
+includes independent D/G vectors checked against SIMH.
+
+For a larger D/G comparison, use the SIMH MicroVAX executable with its
+G-floating support. After preparing the CVAX store, run
+`make cvax-simh-test SIMH_VAX=/path/to/vax`. The
+[generator](../tools/cvax_fp_vectors.py) single-steps 640 deterministic
+EMODD/G and degree-one POLYD/G cases in SIMH without a guest disk.
+CVAX executes the corresponding instructions with stalled transfers,
+rotating the EMOD destinations between registers and memory. The bench
+checks both result words, the integer destination, NZVC and the final PC.
+The default tests do not require this extra simulator.
 
 For CPU-specific bus and exception checks, both suites include the same
 [ADAWI](../tests/vax_adawi.svh) and [INDEX](../tests/vax_index.svh)
@@ -295,12 +317,15 @@ uses a separate decode step so a long displacement still fits the fetch
 window. The arithmetic unit rounds nearest with ties away from zero.
 It handles reserved operands, floating overflow, division by zero and
 PSL.FU-controlled underflow through the microcode fault entries.
-EMODF extends the first operand by a byte and splits the truncated
-32-bit product into integer and fraction results. POLYF uses the DEC
-coefficient loop with a guarded multiply-add and per-term rounding.
-The order of masking and normalization follows the
-[SIMH arithmetic reference](https://github.com/simh/simh/blob/master/VAX/vax_fpa.c#L1467-L1502).
-D and G forms of EMOD and POLY remain unsupported.
+EMODF and EMODD extend the first operand by a byte. EMODG uses the
+upper eleven bits of its extension word. The accelerator retains a
+32-bit product for F and a 64-bit product for D/G, then splits the
+integer and fractional destinations. POLYF/D/G use the DEC coefficient
+loop with a guarded multiply-add and per-term rounding. The order of
+masking and normalization follows the
+[SIMH arithmetic reference](https://github.com/simh/simh/blob/master/VAX/vax_fpa.c#L1492-L1595).
+The instruction bench checks stalled D/G transfers, both words of the
+fraction, reserved operands and degrees above 31.
 
 `make cvax-seq-test` includes ROM-independent arithmetic vectors.
 `make cvax-cpu-test` also checks register pairs, short literals, branch

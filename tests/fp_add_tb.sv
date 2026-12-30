@@ -19,6 +19,7 @@ module fp_add_tb;
     task check(input bit sa,sb,input [7:0] ea,eb,input [54:0] fa,fb);
         reg [55:0] a,b;
         reg [63:0] x,y,expected;
+        reg [31:0] low_result;
         reg signed [312:0] ax,bx,total;
         reg [312:0] magnitude;
         reg [56:0] rounded;
@@ -63,9 +64,14 @@ module fp_add_tb;
             if(valid!==1 || reserved!==0 || overflow!==ov || underflow!==uf || result!==expected[31:0])
                 $fatal(1,"D=%b sub=%b A=%h B=%h got %h status %b expected %h %b",
                        precision_d,subtract,x,y,result,{valid,reserved,overflow,underflow},expected,{ov,uf});
+            low_result=result;
             high_half=1; #1;
             if(precision_d && result!==expected[63:32])
                 $fatal(1,"D sub=%b A=%h B=%h got high %h expected %h",subtract,x,y,result,expected);
+            if ($test$plusargs("vax_vectors"))
+                $display("FPPAIR %h %h %h %h %h",8'h41+2*subtract+32*precision_d,
+                         x,y,{precision_d ? result : 32'b0,low_result},
+                         overflow ? 4 : underflow ? 5 : 0);
             count=count+1;
         end
     endtask

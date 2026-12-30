@@ -20,6 +20,7 @@ module fp_muldiv_tb;
     task automatic check(input bit sa,sb,input [7:0] ea,eb,input [54:0] fa,fb);
         reg [55:0] a,b;
         reg [63:0] x,y,expected;
+        reg [31:0] low_result;
         reg [112:0] numerator,denominator,magnitude;
         integer exponent,cycles,width;
         bit ov,uf,ro,dz;
@@ -66,9 +67,14 @@ module fp_muldiv_tb;
                result!==expected[31:0])
                 $fatal(1,"D=%b div=%b A=%h B=%h got %h status %b expected %h %b",
                     precision_d,divide,x,y,result,{valid,reserved,divzero,overflow,underflow},expected,{ro,dz,ov,uf});
+            low_result=result;
             high_half=1; #1;
             if(precision_d && result!==expected[63:32])
                 $fatal(1,"D div=%b A=%h B=%h got high %h expected %h",divide,x,y,result,expected);
+            if ($test$plusargs("vax_vectors"))
+                $display("FPPAIR %h %h %h %h %h",8'h45+2*divide+32*precision_d,
+                         x,y,{precision_d ? result : 32'b0,low_result},
+                         reserved ? 2 : divzero ? 3 : overflow ? 4 : underflow ? 5 : 0);
             count=count+1;
         end
     endtask

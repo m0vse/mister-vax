@@ -92,14 +92,15 @@ module cvax_ibox #(parameter bit CFPA=0) (
                 17: begin second={R,fp_len}; entry=fp_wide ? 11'h4dc : 11'h4d8; end
                 18: entry=fp_wide ? 11'h464 : 11'h460;
                 19: begin split=0; count=1; entry=fp_wide ? 11'h518 : 11'h528; end
-                20: if (!fp_wide) begin // EMODF
+                20: begin // EMOD: extension is a word only for G
                     count=5; entry=11'h4f4;
-                    second={R,B}; third={R,L}; fourth={V,L}; fifth={V,L};
-                end else entry=11'h282;
-                21: if (!fp_wide) begin // POLYF
-                    count=3; entry=11'h4e8;
+                    second={R,fp_g ? W : B}; third={R,fp_len};
+                    fourth={V,L}; fifth={V,fp_len};
+                end
+                21: begin // POLY
+                    count=3; entry=fp_wide ? 11'h4ec : 11'h4e8;
                     second={R,W}; third={A,B};
-                end else entry=11'h282;
+                end
                 22: begin second={V,fp_wide ? L : Q}; entry=fp_wide ? 11'h460 : 11'h464; end
                 default: entry=11'h282;
             endcase
@@ -488,7 +489,7 @@ module cvax_ibox #(parameter bit CFPA=0) (
                 // Restart from registers, without fetching the specifiers again.
                 imab = 11'h380;
                 consumed = 1;
-            end else if (iid && CFPA && fp_extended && spec!=8'h54 && spec!=8'h55) begin
+            end else if (iid && CFPA && fp_extended) begin
                 // Consume the FD prefix separately so a long displacement
                 // still fits in the six-byte instruction window.
                 imab=11'h182;

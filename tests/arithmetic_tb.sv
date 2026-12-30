@@ -446,6 +446,9 @@ module arithmetic_tb #(parameter IMAGE="build/init.hex");
                cpu.scratch[26]!==a || cpu.scratch[27]!==b || ram[4]!==b || cpu.nzvc!==flags)
                 $fatal(1,"CMP %h mem %b %h %h NZVC %h expected %h PC %h",
                        op,memory_rhs,a,b,cpu.nzvc,flags,pc);
+            if ($test$plusargs("vax_vectors"))
+                $display("VAXVECTOR %h %h %h %h %h %h %h %h %h",ram[1],a,{32'd0,b},4'hf,
+                         cpu.scratch[26],cpu.scratch[27],{32'd0,ram[4]},cpu.nzvc,pc-2);
         end
     endtask
     // Exercise both branch paths through the control store as well
@@ -463,6 +466,9 @@ module arithmetic_tb #(parameter IMAGE="build/init.hex");
             end
             if(address!=='h310 || pc!==(taken ? 10 : 8) || cpu.nzvc!==flags)
                 $fatal(1,"branch %h PC %h flags %h",op,pc,cpu.nzvc);
+            if ($test$plusargs("vax_vectors"))
+                $display("VAXVECTOR %h %h %h %h %h %h %h %h %h",ram[1],32'b0,64'b0,flags,
+                         32'b0,32'b0,64'b0,cpu.nzvc,pc-2);
         end
     endtask
     task clear_test(input [15:0] value);

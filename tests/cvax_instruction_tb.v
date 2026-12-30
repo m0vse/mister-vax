@@ -126,6 +126,79 @@ module cvax_instruction_tb;
                 $fatal(1,"ADAWI dest %d PC %h uPC %h R2 %h flags %h",dest,pc,upc,dut.rf[2],psl[3:0]);
         end
     endtask
+    // Run the wide opcodes through the real DEC operand flows. Use R6:R7
+    // as the argument, R8:R9 as multiplier and R10 as coefficient pointer.
+    task wide_fp(input bit g,poly,mem_int,mem_frac, input [63:0] a,b,c,
+                 input [95:0] expected, input [3:0] flags);
+        integer n,loads,stores;
+        reg [63:0] fraction;
+        reg [7:0] op;
+        begin
+            reset=1; ready=0; mem_ready=1; call_test=1; tick(); reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            op=(g ? 8'h54 : 8'h74)+poly;
+            stream=poly ? {8'h57,8'h6a,8'h01,8'h56,op} :
+                {8'h57,mem_frac ? 8'h6c : 8'h53,mem_int ? 8'h6b : 8'h52,8'h58,8'h55,8'h56,op};
+            if (g) stream={stream[87:0],8'hfd};
+            for(n=0;n<6;n=n+1) dut.rf[n]='hfeed0000+n;
+            dut.rf[5]=c[31:0];
+            {dut.rf[7],dut.rf[6]}=poly ? b : a;
+            {dut.rf[9],dut.rf[8]}=b;
+            dut.rf[10]=64; dut.rf[11]=80; dut.rf[12]=84;
+            {stack[17],stack[16]}=a;
+            {stack[19],stack[18]}=c;
+            stack[20]=0; stack[21]=0; stack[22]=-1;
+            dut.rf[43][3:0]=15; ready=1; loads=0; stores=0; #1;
+            for(n=0;n<500 && !unsupported;n=n+1) begin
+                if (mem_valid) begin
+                    mem_ready=0; tick();
+                    if (retired || !mem_valid) $fatal(1,"wide FP stalled transfer");
+                    mem_ready=1; #1;
+                    if (mem_write) begin
+                        stack[va[6:2]]=dut.mem_wdata;
+                        stores++;
+                    end else loads++;
+                end
+                tick();
+            end
+            if (n==500 || upc!=='h7fe || pc!=='h20040000+(poly ? 4 : 6)+g)
+                $fatal(1,"wide FP op=%h pc=%h uPC=%h",op,pc,upc);
+            if (poly) begin
+                if ({dut.rf[1],dut.rf[0]}!==expected[63:0] ||
+                    {dut.rf[5],dut.rf[4],dut.rf[3],dut.rf[2]}!==128'h00000050_00000000 ||
+                    psl[3:0]!==flags || loads!=4 || stores)
+                    $fatal(1,"POLY op=%h R0..5 %h %h %h %h %h %h cc=%h loads=%d",op,dut.rf[0],dut.rf[1],dut.rf[2],dut.rf[3],dut.rf[4],dut.rf[5],psl[3:0],loads);
+            end else begin
+                fraction=mem_frac ? {stack[22],stack[21]} : {dut.rf[4],dut.rf[3]};
+                if (fraction!==expected[95:32] ||
+                    (mem_int ? stack[20] : dut.rf[2])!==expected[31:0] || psl[3:0]!==flags ||
+                    stores!=mem_int+2*mem_frac)
+                    $fatal(1,"EMOD op=%h int=%h fraction=%h cc=%h stores=%d",op,mem_int ? stack[20] : dut.rf[2],fraction,psl[3:0],stores);
+            end
+            call_test=0;
+        end
+    endtask
+    task simh_cases;
+        integer fd,fields,count;
+        reg g,poly;
+        reg [63:0] a,b,c;
+        reg [95:0] expected;
+        reg [3:0] flags;
+        begin
+            fd=$fopen("build/cvax/simh.vec","r");
+            if (!fd) $fatal(1,"missing SIMH vectors");
+            count=0;
+            while (!$feof(fd)) begin
+                fields=$fscanf(fd,"%h %h %h %h %h %h %h\n",g,poly,a,b,c,expected,flags);
+                if (fields!=7 || ^{g,poly,a,b,c,expected,flags}===1'bx) $fatal(1,"bad SIMH vector %0d",count);
+                wide_fp(g,poly,count[0],count[1],a,b,c,expected,flags);
+                count=count+1;
+            end
+            $fclose(fd);
+            if (count!=640) $fatal(1,"missing SIMH coverage %0d",count);
+            $display("PASS CVAX/SIMH EMODD/G and POLYD/G %0d instructions",count);
+        end
+    endtask
     task run(input [47:0] code, input integer bytes, input [31:0] r0,r1);
         integer n;
         begin
@@ -979,6 +1052,10 @@ module cvax_instruction_tb;
             dut.mapen=1;
             // DIVx2 R0,R1 or DIVF3 R0,R1,R2. BPT and XFC have no operands.
             stream=reason==2 ? {16'h5150,op} : {24'h525150,op};
+            // Reserved EMOD source or POLY degree 32, before any writeback.
+            if (op=='h74 || op=='h54) stream={40'h5352040050,op};
+            if (op=='h75 || op=='h55) stream={24'h662050,op};
+            if (op=='h54 || op=='h55) stream={stream[87:0],8'hfd};
             stream[71:64]=8'h57;
             ready=1;
             #1;
@@ -1145,6 +1222,10 @@ module cvax_instruction_tb;
         exception_frame(1,2);
         exception_frame(1,3);
         interrupted_fetch();
+        instruction_fault(0,'h8000,0,'h74);
+        instruction_fault(0,'h8000,0,'h54);
+        instruction_fault(0,'h4080,0,'h75);
+        instruction_fault(0,'h4010,0,'h55);
         instruction_fault('h4080,0,9);
         instruction_fault('h4080,'h8000,0);
         instruction_fault('h7f80,'h4000,8);
@@ -1208,6 +1289,15 @@ module cvax_instruction_tb;
         if (psl[3:0] !== 0 || dut.rf[0] !== 'h7f6fe911) $fatal(1,"CMPZV literal");
         run(48'h0000500404ed,5,'h7f6fe901,0);
         if (psl[3:0] !== 4 || dut.rf[0] !== 'h7f6fe901) $fatal(1,"CMPZV zero");
+        // Exercise both halves of each coefficient and result. G ignores
+        // the low five extension bits. Both extensions supply half an ULP.
+        wide_fp(0,1,0,0,64'h0002000000004080,'h4100,'h4140,64'h00010000000041a0,0);
+        wide_fp(1,1,0,0,64'h0002000000004010,'h4020,'h4028,64'h0001000000004034,0);
+        for (integer pair=0;pair<4;pair=pair+1) begin
+            wide_fp(0,0,pair[1],pair[0],'h40c0,64'h000100000000c0c0,'h80,96'h000900000000bf80_fffffffe,8);
+            wide_fp(1,0,pair[1],pair[0],'h4018,64'h000100000000c018,'h801f,96'h000900000000bff0_fffffffe,8);
+        end
+        if ($test$plusargs("simh_vectors")) simh_cases();
         // POLYF R0,#1,(R1) with coefficients 1, 3 and x=2.
         left_data='h4080; right_data='h4140;
         run(48'h61015055,4,'h4100,'h3000);
