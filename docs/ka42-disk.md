@@ -270,6 +270,12 @@ the separate [diskless GPX launcher](../mister/ka42/VAXstation-GPX.mgl).
 It selects the colour console at configuration time. Switching RBFs
 restarts the entire system.
 
+The [VMS GPX launcher](../mister/ka42/VAXstation-VMS-GPX.mgl) loads
+`VAXstationGPX.rom` and mounts the existing VMS system disk writable on
+DKA100. Check the disk and NVRAM filenames before use. It leaves Ethernet
+disconnected and DKA0 read-only. At the firmware prompt, use `B DKA100`
+if the saved settings do not boot the disk automatically.
+
 #### Monochrome
 
 The [diskless launcher](../mister/ka42/VAXstation-Monochrome.mgl)

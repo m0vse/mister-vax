@@ -15,7 +15,7 @@ have been applied.
 
 | Option | Module | Status |
 |---|---|---|
-| GPX | VS40X-PA | 8PLN V1.3 diagnostics pass in simulation, experimental MiSTer build |
+| GPX | VS40X-PA | 8PLN V1.3 console and TEST 4 on MiSTer |
 | SPX | WS01X-GA | Planned |
 
 The [Model 30/40 graphics options](https://gunkies.org/wiki/VAXstation_3100_Model_30/40)
@@ -81,10 +81,16 @@ make ka42a-mister-test KA42_GPX=1 MISTER_TEMPLATE="$MISTER_TEMPLATE"
 ```
 
 The GPX build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
-It used 33,509 of 41,910 ALMs (80%), 456 of 553 RAM blocks (82%) and
-43 of 112 DSP blocks. The minimum reported slack was +0.233 ns. The
+It used 33,115 of 41,910 ALMs (79%), 456 of 553 RAM blocks (82%) and
+43 of 112 DSP blocks. The minimum reported slack was +0.197 ns. The
 palette readback and display ports use six separate RAM blocks. Merging
 them into registers pushed the earlier build to 91% logic and routing failed.
+
+The diskless hardware test reached the language menu after Ctrl-C at
+the ESA0 boot device question. Selecting 3 and Return gave the console
+prompt. `T 4` ran the 8PLN self-test and `T 50` reported
+`8PLN     0000.0001  V1.3`. Clock, NVR and SCSI warnings with the
+battery file and disks absent are separate from this result.
 
 The short board test substitutes a small program in the simulated system
 ROM. It reads the word-spaced 8PLN socket, programs the palette, draws a

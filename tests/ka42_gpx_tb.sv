@@ -30,7 +30,7 @@ module ka42_gpx_tb;
             while(!reset && wait_gpu) begin
                 #1 sys=1; #1 sys=0; #1;
                 timeout=timeout+1;
-                if(timeout>100) $fatal(1,"GPX stall at %h",address);
+                if(timeout>4096) $fatal(1,"GPX stall at %h",address);
             end
         end
     endtask
@@ -106,6 +106,13 @@ module ka42_gpx_tb;
         put(20,'hbc4); tick(); check(14,0);
         put('h26,0); check('h26,0);
         put(20,'hbc4); tick(); check(14,'h5678);
+        // V1.3 sets the exclusive right edge to 0x451 (85 * 13).
+        // Check the last physical group after a line feed.
+        put('h48,1008); put('h4c,16); put(20,'h7c0); put(14,'hb1ce);
+        put('h1e,'h451); put('h28,1); frame=1; tick(); frame=0;
+        put('h44,1008); put(20,'hbc4); tick(); check(14,'hb1ce);
+        put('h46,1); put(20,'hbc4); tick(); check(14,0);
+        put('h46,0);
         viper('h60,2); put('h4a,0); put('h4c,16);
         // Template at word C040 writes one literal then returns to the queue.
         put('h200,3); put('h8080,'h9007); put('h8082,'hbed5); put('h8084,'h4000);

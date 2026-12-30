@@ -16,12 +16,15 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 - Connected the [experimental GPX build](docs/cvax.md#experimental-gpx-build)
   to the option ROM, DDR3 framebuffer, palette and cursor. Added a diskless
   launcher and tests for scanout during CPU and graphics traffic. The
-  separate GPX core met timing at 80% logic and 82% RAM blocks.
+  separate GPX core met timing at 79% logic and 82% RAM blocks.
+- Fixed GPX console scrolling when the firmware programs an exclusive
+  right edge of 1105 pixels. The physical display ends at column 1023.
 - Added a [GPX diagnostic model](docs/cvax.md#gpx-and-test-4) and a
   separate [DDR burst reader](docs/cvax.md#framebuffer-bandwidth) tested
   with synthetic stalls. In an uninterrupted simulation, KA42-A V1.3
   printed `4...` at power-up and on rerun. TEST 50 reported
-  `8PLN     0000.0001  V1.3`. Colour output on MiSTer remains in development.
+  `8PLN     0000.0001  V1.3`. The MiSTer console also passed TEST 4
+  and reported the same status on two consecutive TEST 50 runs.
 - Verified simultaneous SYSTEM logins on the monochrome DECwindows desktop
   and TTA3 on MiSTer.
 

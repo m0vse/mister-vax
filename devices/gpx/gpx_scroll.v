@@ -19,7 +19,10 @@ module gpx_scroll(
     wire positive=modes[4];
     wire [4:0] amount={1'b0,modes[3:0]}+{4'd0,positive};
     wire [11:0] last=bottom-1'b1;
-    wire [10:0] edge_x=right-1'b1;
+    // The ROM programs 0x451 columns when scrolling console text.
+    // Clip before converting to six-bit group numbers to avoid wrapping.
+    wire [10:0] limit=right[10] ? 11'd1024 : right;
+    wire [10:0] edge_x=limit-1'b1;
     wire [5:0] first_x=positive ? edge_x[9:4] : left[9:4];
     wire [5:0] last_x=positive ? left[9:4] : edge_x[9:4];
     wire [11:0] src_y=down ? row-distance[11:0] : row+distance[11:0];
@@ -30,7 +33,7 @@ module gpx_scroll(
         if (reset) active<=0;
         else if (start) begin
             base<=origin;
-            active<=left<right && top<bottom && (vertical || amount!=0 || distance[13]);
+            active<=left<limit && top<bottom && (vertical || amount!=0 || distance[13]);
             column<=first_x;
             row<=down ? last : top;
         end else if (active && step) begin
@@ -46,9 +49,9 @@ module gpx_scroll(
     generate for (i=0;i<16;i=i+1) begin : boundary
         wire [10:0] x={1'b0,column,4'(i)};
         wire [10:0] from=positive ? x-{6'd0,amount} : x+{6'd0,amount};
-        assign lanes[i]=x>=left && x<right;
+        assign lanes[i]=x>=left && x<limit;
         assign erase[i]=distance[13] || (vertical ? src_y<top || src_y>=bottom :
-                                                        from<left || from>=right);
+                                                        from<left || from>=limit);
     end
     for (i=0;i<8;i=i+1) begin : plane
         wire [15:0] a=pixels[16*i+:16],b=neighbour[16*i+:16];

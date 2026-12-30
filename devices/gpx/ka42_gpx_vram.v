@@ -26,7 +26,7 @@ module ka42_gpx_vram(
     always @(posedge clk) begin
         if (write) words[address]=data;
         if (scroll) begin
-            l=int'(left); r=int'(right); t=int'(top); b=int'(bottom);
+            l=int'(left); r=right[10] ? 1024 : int'(right); t=int'(top); b=int'(bottom);
             base=int'(origin);
             for (p=0;p<8;p=p+1) begin
                 mode=modes[p*6+:6];

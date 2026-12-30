@@ -28,7 +28,8 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Measure [scanout bandwidth](docs/cvax.md#framebuffer-bandwidth)
   and underflow under load. Check the real GPX timings and comparator outputs.
 - [x] Fit a separate GPX build and check timing.
-- [ ] Verify the GPX firmware console, colour DECwindows and TTA3 on MiSTer.
+- [x] Verify TEST 4 and repeated TEST 50 with full-width scrolling on MiSTer GPX.
+- [ ] Verify colour DECwindows and TTA3 on MiSTer GPX.
 - [ ] Investigate the [SPX option](docs/cvax.md#planned-color-graphics-options).
 
 ## Hardware verification

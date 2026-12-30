@@ -39,7 +39,7 @@ to a DECwindows desktop with a simultaneous serial login on TTA3.
 The F12 [memory setting](docs/ka42-disk.md#installed-memory) selects
 4, 8, 12, 16 (default), 20, 24 or 32 MiB after reset.
 [GPX](docs/cvax.md#planned-color-graphics-options) passes the 8PLN ROM’s
-TEST 4 in simulation. The [experimental GPX build](docs/cvax.md#experimental-gpx-build)
+TEST 4 on MiSTer. The [experimental GPX build](docs/cvax.md#experimental-gpx-build)
 uses a separate RBF and ROM. In the standard build, GPX Colour and SPX
 Colour still use serial.
 
