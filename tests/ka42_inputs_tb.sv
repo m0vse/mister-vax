@@ -12,7 +12,7 @@ module ka42_inputs_tb;
     wire [7:0] key_data,tx_data;
     wire [1:0] line;
     ka42_keys keys(clk,reset,osd,key,tx && line==0,tx_data,key_valid,key_data,rx_accept);
-    ka42a_io #(.KEYBOARD(1),.SERIAL_CONSOLE(1)) board(
+    ka42a_io #(.KEYBOARD(1),.SERIAL_CONSOLE(1)) board(.memory_code(3'd3),
         .clk(clk),.reset(reset),.valid(valid),.write(write),.address(address),
         .wdata(wdata),.size(2'd1),.ready(ready),.rdata(rdata),.mouse(mouse),
         .serial_valid(serial_valid),.serial_data(8'h7a),.serial_accept(serial_accept),

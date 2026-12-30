@@ -485,6 +485,10 @@ ka42a-mister-test:
 	    exit 0; \
 	fi; \
 	build_board_tb; \
+	if [ "$(KA42_MEMORY_TEST)" = 1 ]; then \
+	    for mb in 4 8 12 16 20 24 32; do "$$obj/Vka42_machine_tb" +ram_mb=$$mb; done; \
+	    exit 0; \
+	fi; \
 	if [ "$(KA42_DZ_TEST)" = 1 ]; then \
 	    "$$obj/Vka42_machine_tb" +dz_test; \
 	    build_board_tb "-GLOCAL_CONSOLE=1'b1"; \
@@ -497,6 +501,14 @@ ka42a-mister-test:
 
 cvax-seq-test:
 	mkdir -p build/cvax
+	iverilog -g2012 -s ka42_gpx_tb -o build/cvax/gpx_tb devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v tests/ka42_gpx_tb.sv
+	vvp build/cvax/gpx_tb
+	iverilog -g2012 -s gpx_pack_tb -o build/cvax/pack_tb devices/gpx/gpx_*.v tests/gpx_pack_tb.sv
+	vvp build/cvax/pack_tb
+	iverilog -g2012 -s ka42_gpx_fetch_tb -o build/cvax/gpx_fetch_tb mister/ka42/ka42_gpx_fetch.sv tests/ka42_gpx_fetch_tb.sv
+	vvp build/cvax/gpx_fetch_tb
+	verilator --lint-only -Wall --top-module ka42_gpx devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v
+	verilator --lint-only -Wall --top-module ka42_gpx_fetch mister/ka42/ka42_gpx_fetch.sv
 	iverilog -g2012 -s cvax_useq_tb -o build/cvax/useq_tb cpus/cvax/cvax_useq.v tests/cvax_useq_tb.v
 	vvp build/cvax/useq_tb
 	iverilog -g2012 -s cvax_ibox_tb -o build/cvax/ibox_tb cpus/cvax/cvax_ibox.v tests/cvax_ibox_tb.v
@@ -661,14 +673,24 @@ vaxstation-3100-m30-menu-test: CVAX_LOG = build/cvax/menu.log
 vaxstation-3100-m30-menu-test: ka42a-powerup
 
 CVAX_LOG = build/cvax/$(if $(CVAX_LAN_TEST),lan,$(if $(CVAX_MMU_TEST),mmu,powerup)).log
+.PHONY: vaxstation-3100-m30-gpx-test
+vaxstation-3100-m30-gpx-test: CVAX_GPX = 1
+vaxstation-3100-m30-gpx-test: CVAX_RZRZ = 1
+vaxstation-3100-m30-gpx-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-gpx-test: CVAX_SERIAL_PATH = build/cvax/gpx.txt
+vaxstation-3100-m30-gpx-test: CVAX_LOG = build/cvax/gpx.log
+vaxstation-3100-m30-gpx-test: CVAX_STEPS = 2000000000
+vaxstation-3100-m30-gpx-test: ka42a-powerup
+
 ka42a-powerup: ka42a-test cvax-seq-test
+	$(if $(CVAX_GPX),python3 -B tools/check_ka42a.py --gpx)
 	python3 -B tools/check_ka42a.py
 	$(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),python3 -B tools/check_ka42a.py --rzrz)
 	$(if $(or $(CVAX_LOADER),$(CVAX_KERNEL),$(CVAX_SERIAL_TEST)),python3 -B tools/check_ka42a.py --bootfs)
 	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
-	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_NO_CFPA),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
+	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_GPX),-GGPX=1) $(if $(CVAX_RAM_MB),-GRAM_MB=$(CVAX_RAM_MB)) $(if $(CVAX_NO_CFPA),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
 	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK),$(CVAX_RO_DISK)),+boot_disk) $(if $(CVAX_RO_DISK),"+ro_disk=$(CVAX_RO_DISK)") $(if $(CVAX_DKA100),"+dka100=$(CVAX_DKA100)") $(if $(CVAX_BOOT_DKA100),+boot_dka100) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \

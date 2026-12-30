@@ -1,11 +1,11 @@
 # VAX for MiSTer
 
-This repository builds DEC VAX machines from processor, board and device models. Each machine has a profile and its own hardware integration. **VAX-11/750 is the default MiSTer target.** The VAXstation has an [experimental serial-console MiSTer core](docs/ka42-disk.md) and boots NetBSD in RTL simulation.
+This repository builds DEC VAX machines from processor, board and device models. Each machine has a profile and its own hardware integration. **VAX-11/750 is the default MiSTer target.** The [experimental VAXstation core](docs/ka42-disk.md) supports serial and monochrome consoles on MiSTer.
 
 | Machine | Profile | Processor | What runs today |
 | --- | --- | --- | --- |
 | [VAX-11/750](#vax-11750) | [vax-11-750](profiles/vax-11-750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
-| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | NetBSD/vax 9.5 and VAX/VMS 5.5-2 from writable SCSI on MiSTer. Experimental, serial console |
+| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | NetBSD/vax 9.5 and VAX/VMS 5.5-2 from writable SCSI on MiSTer. Monochrome DECwindows and separate serial login |
 
 [VAX-11/750 installation and quick start](docs/quick-start.md) · [Download boot media](docs/quick-start.md#download-the-media)
 
@@ -34,8 +34,11 @@ the saved boot settings.
 Serial Console. [Monochrome](docs/ka42-disk.md#monochrome) selects
 the 1024 × 864 framebuffer, LK201 keyboard and VSXXX mouse at reset.
 [VMS 5.5-2](docs/ka42-disk.md#vms-on-the-workstation) boots from DKA100
-to the DECwindows login screen with an independent serial terminal on TTA3.
-GPX Colour and SPX Colour still use serial.
+to a DECwindows desktop with a simultaneous serial login on TTA3.
+The F12 [memory setting](docs/ka42-disk.md#installed-memory) selects
+4, 8, 12, 16 (default), 20, 24 or 32 MiB after reset.
+[GPX](docs/cvax.md#planned-color-graphics-options) passes the 8PLN ROM’s
+TEST 4 in simulation. GPX Colour and SPX Colour still use serial on MiSTer.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions
 in a 1,600 × 41-bit store. Tests cover the original V1.3 firmware, memory

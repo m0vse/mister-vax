@@ -5,7 +5,12 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     bit reset=1;
     reg [26:0] loader_addr;
     reg [7:0] firmware[0:393215];
-    reg [63:0] mem[0:2359295],ddr_data;
+    reg [63:0] mem[0:4456447],ddr_data;
+    bit expect_limit=0;
+    integer ram_mb=16;
+    wire [2:0] memory_code=3'(ram_mb/4-1);
+    wire upper=ddr_addr[28:21]==8'h32;
+    wire [22:0] host_index=upper ? 23'd2359296+{2'b0,ddr_addr[20:0]} : {1'b0,ddr_addr[21:0]};
     wire [7:0] panel_leds;
     bit saw_rom_leds;
     wire loaded,loader_wait,ddr_rd,ddr_we,fault;
@@ -187,7 +192,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         assign be=cpu_be;
         assign frame_toggle=0;
     end
-    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(.serial_valid(1'b0),.serial_data(8'd0),.monochrome(SCREEN),.mouse(25'd0),.frame_toggle(frame_toggle),
+    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(.memory_code(memory_code),.serial_valid(1'b0),.serial_data(8'd0),.monochrome(SCREEN),.mouse(25'd0),.frame_toggle(frame_toggle),
         .video_origin(origin),.cursor_command(cmd),.cursor_x(cx),.cursor_y(cy),.sprite(sprite),.keyboard_command(key_cmd),.autoboot(auto_test),.rtc(rtc),.watch_mode(2'd2),.nv_load(nv_load),
         .nv_index(nv_index),.nv_byte(nv_byte),
         .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
@@ -212,7 +217,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             else data_wait<=data_wait+1;
         end
         if (loaded && panel_leds==8'hf0) saw_rom_leds<=1;
-        if (fault) $fatal(1,"board PC %h uPC %h VA %h step %d",pc,dut.cpu.upc,dut.va,steps);
+        if (fault && !expect_limit) $fatal(1,"board PC %h uPC %h VA %h step %d",pc,dut.cpu.upc,dut.va,steps);
         if (dut.dma_hold) begin
             if (dut.mem_lock || dut.mem_valid || dut.cpu.retired)
                 $fatal(1,"CPU active during LANCE bus grant");
@@ -226,12 +231,14 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             else valid<=1;
         end
         if (ddr_rd || ddr_we) begin
-            if ({ddr_addr,3'b0} < 32'h30000000 || {ddr_addr,3'b0} >= 32'h31200000 || (ddr_addr[21:0]>=2277376 && ddr_addr[28:10]!=19'h188ff))
+            if (upper && (ram_mb<=16 || ddr_addr[20:19]>memory_code[1:0]))
+                $fatal(1,"upper memory range %h",ddr_addr);
+            if (!upper && ({ddr_addr,3'b0} < 32'h30000000 || {ddr_addr,3'b0} >= 32'h31200000 || (ddr_addr[21:0]>=2277376 && ddr_addr[28:10]!=19'h188ff)))
                 $fatal(1,"DDR range %h",ddr_addr);
-            if (!busy && ddr_rd) ddr_data<=mem[ddr_addr[21:0]];
+            if (!busy && ddr_rd) ddr_data<=mem[host_index];
             if (!busy && ddr_we)
                 for (integer j=0;j<8;j++)
-                    if (be[j]) mem[ddr_addr[21:0]][j*8+:8]<=ddr_out[j*8+:8];
+                    if (be[j]) mem[host_index][j*8+:8]<=ddr_out[j*8+:8];
         end
     end
     // KA42-A V1.3 writes the DZ summary at 2004070D, followed by
@@ -390,6 +397,27 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         fd=$fopen("../ka42a/VAXstation.rom","rb");
         if (fd==0 || $fread(firmware,fd)!=393216) $fatal(1,"firmware size");
         $fclose(fd);
+        if ($value$plusargs("ram_mb=%d",ram_mb)) begin
+            // Distinct data at the end of each bank, at address zero and
+            // in mono VRAM. Execute instructions from the highest bank.
+            store_long('h20084000,'h10);
+            store_long('h30000000,'h01020304);
+            store_long(0,'h11223344);
+            for (integer k=0;k<ram_mb/4;k++)
+                store_long((k+1)*4194304-4,32'h55aa0000+k);
+            for (integer k=0;k<ram_mb/4;k++) begin
+                put_byte('hd0); put_byte('h9f); put_long((k+1)*4194304-4); put_byte(8'('h50+k));
+            end
+            put_byte('hd0); put_byte('h9f); put_long(0); put_byte('h58);
+            put_byte('hd0); put_byte('h9f); put_long('h30000000); put_byte('h59);
+            put_byte('hd0); put_byte('h9f); put_long('h20020000); put_byte('h5a);
+            store_long(ram_mb*1048576-32,'h015b2ad0); // MOVL #42,R11 and NOP
+            // JMP to the first unpopulated address. At 32 MiB this
+            // would fetch from address zero if the bridge wrapped.
+            store_long(ram_mb*1048576-28,'h00009f17);
+            store_long(ram_mb*1048576-24,ram_mb*16);
+            put_byte('h17); put_byte('h9f); put_long(ram_mb*1048576-32);
+        end
         if ($test$plusargs("primary_test")) begin
             if ($test$plusargs("secondary_test")) store_long('h20084000,'h10);
             primary_rom();
@@ -418,6 +446,20 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         download=0;tick();
         if (!loaded) $fatal(1,"loader");
         if (panel_leds!==8'hff) $fatal(1,"panel reset");
+        if ($test$plusargs("ram_mb=")) begin
+            while (dut.cpu.rf[11]!=42 && cycles<15000000 && !fault) tick();
+            if (fault || dut.cpu.rf[11]!=42 || dut.cpu.rf[8]!='h11223344 ||
+                dut.cpu.rf[9]!='h01020304 || dut.cpu.rf[10][2:0]!=memory_code)
+                $fatal(1,"RAM straps, aliases or instruction path at PC=%h",pc);
+            for (integer k=0;k<ram_mb/4;k++)
+                if (dut.cpu.rf[k]!==32'h55aa0000+k) $fatal(1,"bank %0d aliased",k);
+            expect_limit=1;
+            for (integer wait_count=0;wait_count<400 && !fault;wait_count++) tick();
+            if (!fault || !dut.bad_fetch || dut.fetch!=ram_mb*1048576)
+                $fatal(1,"RAM boundary %d MiB fetch=%h",ram_mb,dut.fetch);
+            $display("PASS MiSTer %0d MiB RAM, independent banks, VRAM, high fetch and limit",ram_mb);
+            $finish;
+        end
         if ($test$plusargs("primary_test")) begin
             while (steps<5000 && i_hits<8 && cycles<10000000) tick();
             if (dut.cadr!==8'hfc || i_hits<8 || d_hits!=3 ||

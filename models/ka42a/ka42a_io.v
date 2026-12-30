@@ -6,6 +6,7 @@ module ka42a_io #(
     parameter [47:0] MAC = 48'h020000004201,
     parameter bit KEYBOARD = 0,
     parameter bit SERIAL_CONSOLE = 0,
+    parameter bit GPX = 0,
     parameter NVR_IMAGE = ""
 ) (
     input wire clk, reset, valid, write,
@@ -76,7 +77,8 @@ module ka42a_io #(
     output wire [511:0] sprite,
     input wire serial_valid,
     input wire [7:0] serial_data,
-    output wire serial_accept
+    output wire serial_accept,
+    input wire [2:0] memory_code
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -147,11 +149,11 @@ module ka42a_io #(
     // Diagnostic parity injection. Track the most recent poisoned RAM
     // word and its byte lanes, independent of data and cache hits.
     wire force_parity, check_parity;
-    reg [23:2] poisoned_word;
+    reg [24:2] poisoned_word;
     reg [3:0] poisoned_bytes;
     wire [3:0] lanes = (size==0 ? 4'b1 : size==1 ? 4'b11 : 4'hf) << address[1:0];
-    wire [3:0] bad_lanes = address[23:2]==poisoned_word ? poisoned_bytes : 4'b0;
-    wire ram = address[31:24]==0;
+    wire [3:0] bad_lanes = address[24:2]==poisoned_word ? poisoned_bytes : 4'b0;
+    wire ram = address[31:25]==0 && address[24:22]<=memory_code;
     assign mem_parity = ram && check_parity && |(bad_lanes & lanes);
     always @(posedge clk) begin
         if (reset) begin
@@ -159,13 +161,13 @@ module ka42a_io #(
             poisoned_bytes <= 0;
         end else if (valid && write && ram) begin
             if (force_parity) begin
-                poisoned_word <= address[23:2];
+                poisoned_word <= address[24:2];
                 poisoned_bytes <= bad_lanes | lanes;
-            end else if (address[23:2]==poisoned_word)
+            end else if (address[24:2]==poisoned_word)
                 poisoned_bytes <= poisoned_bytes & ~lanes;
         end
     end
-    ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data,cache_enabled,force_parity,
+    ka42_cache cache(clk,reset,valid && (ram || |address[31:25]),write,address,wdata,size,cache_ready,cache_wait,cache_data,cache_enabled,force_parity,
                      ram_line,dma_valid && dma_write && dma_ready,!dma_byte && dma_addr[2:0]==7,dma_addr[14:3],read_line);
     wire [31:0] buffer_data;
     // Both NCR5380s share the disk RAM. Alternate after completed bytes.
@@ -244,14 +246,25 @@ module ka42a_io #(
     reg [14:0] frame_us;
     wire vsync = raster_active ? frames[2]!=frames[1] : tick_us && frame_us == 16666;
     wire request_sel = address == 32'h2008000f && size == 0;
+    wire graphics_ready, graphics_irq, fifo_irq;
+    wire [31:0] graphics_data;
+    generate if (GPX) begin : colour
+        ka42_gpx gpx(clk,reset || io_reset,valid,write,address,wdata,size,vsync,
+                      graphics_ready,graphics_data,graphics_irq,fifo_irq);
+    end else begin : builtin_display
+        assign graphics_ready = 0;
+        assign graphics_data = 0;
+        assign graphics_irq = 0;
+        assign fifo_irq = 0;
+    end endgenerate
     reg [7:0] pending;
     wire [7:0] enabled = pending & interrupt_mask;
-    assign irq_source = enabled[7] ? 7 : enabled[6] ? 6 : enabled[5] ? 5 : enabled[3] ? 3 : enabled[1] ? 1 : 0;
+    assign irq_source = enabled[7] ? 7 : enabled[6] ? 6 : enabled[5] ? 5 : enabled[3] ? 3 : enabled[2] ? 2 : enabled[1] ? 1 : 0;
     assign irq_level = |enabled ? 5'h14 : 0;
     wire [7:0] clear_bits = (irq_ack ? (8'd1 << irq_source) : 0) |
                             (dz_clear ? 8'hc0 : 0) |
                             (valid && request_sel && write ? wdata[7:0] : 0);
-    wire [7:0] edges = {rx_ready && !prev_rx,tx_ready && !prev_ready,lance_irq && !prev_lance,1'b0,vsync,1'b0,scsi_irq & ~prev_scsi};
+    wire [7:0] edges = {rx_ready && !prev_rx,tx_ready && !prev_ready,lance_irq && !prev_lance,1'b0,vsync || graphics_irq,fifo_irq,scsi_irq & ~prev_scsi};
     always @(posedge clk) begin
         if (reset || vsync) frame_us <= 0;
         else if (tick_us) frame_us <= frame_us + 1'b1;
@@ -291,23 +304,27 @@ module ka42a_io #(
     wire origin_sel = address == 32'h2008000d && size == 0;
     wire group_read = address == 32'h2008000c && !write && size == 2;
     wire mask_sel = address == 32'h2008000c && size == 0;
-    // Diskless monochrome board, 16 MiB, cache and cursor test present.
+    // Memory straps encode the highest fitted 4 MiB bank.
     // Slot zero has two byte-wide ROMs on the lower half of the bus.
-    // The remaining slots, and the high two byte lanes, are pulled up.
+    // The optional 8PLN in slot one uses the low byte of the same
+    // option bus. The host supplies the selected socket's data.
     assign storage_word = address[17:2];
     wire [31:0] socket = storage_present && address[19:18] == 0 ?
-                         {16'hffff,storage_data} : 32'hffffffff;
+                         {16'hffff,storage_data} :
+                         GPX && address[19:18] == 1 ?
+                         {24'hffffff,storage_data[7:0]} : 32'hffffffff;
     wire [31:0] socket_read = socket >> {address[1:0],3'b0};
     wire option_sel = !write && address[31:20] == 12'h201 && size != 3;
     wire [31:0] size_mask = size == 0 ? 32'hff : size == 1 ? 32'hffff : 32'hffffffff;
     wire config_sel = address == 32'h20020000 && !write && size != 3;
     wire reset_sel = address == 32'h20020000 && size == 0 && write;
-    assign ready = empty_hdc || buffer_ready || scsi_sel || lance_ready || nar_sel || video_sel || origin_sel || group_read || request_sel || option_sel || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || cache_ready;
-    assign rdata = empty_hdc ? size_mask : cache_ready ? cache_data : buffer_ready ? buffer_data : scsi_sel ? {15'b0,address[8] ? scsi_b : scsi_a} :
+    assign ready = graphics_ready || empty_hdc || buffer_ready || scsi_sel || lance_ready || nar_sel || video_sel || origin_sel || group_read || request_sel || option_sel || config_sel || watch_ready || timer_sel || local_ready || dz_ready || cursor_ready || mask_sel || reset_sel || cache_ready;
+    assign rdata = graphics_ready ? graphics_data :
+                   empty_hdc ? size_mask : cache_ready ? cache_data : buffer_ready ? buffer_data : scsi_sel ? {15'b0,address[8] ? scsi_b : scsi_a} :
                    lance_ready ? {16'b0,lance_data} :
                    nar_sel ? {24'b0,nar_data} : video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
                    group_read ? {pending,7'b0,video_select,video_origin,interrupt_mask} :
-                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? {20'd0,size==0 ? 4'h0 : 4'hf,2'b01,SERIAL_CONSOLE && !keyboard_line,cursor_test_n,4'h3} : watch_ready ? watch_data :
+                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? {20'd0,size==0 ? 4'h0 : 4'hf,2'b01,SERIAL_CONSOLE && !keyboard_line,cursor_test_n,GPX,memory_code} : watch_ready ? watch_data :
                    timer_byte ? {24'b0,address[0] ? timer[15:8] : timer[7:0]} :
                    timer_sel ? (timer_hi ? {16'b0,timer} : {timer,16'b0}) :
                    local_ready ? local_data : dz_ready ? dz_data :

@@ -237,6 +237,28 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    Wait for an orderly guest shutdown before changing
    disks, resetting or powering off.
 
+### Installed memory
+
+Select **Memory** in F12 and reset after an orderly guest shutdown. The default
+is 16 MiB. The menu selects total installed RAM. Guest OS requirements may
+rule out some of the smaller sizes.
+
+| First expansion above the onboard 4 MiB | Alone | With MS42-AB | With MS42-BA |
+|---|---:|---:|---:|
+| None | 4 | 8 | 16 |
+| MS42-KA | 12 | 16 | 24 |
+| MS42-CA | 20 | 24 | 32 |
+
+All totals are in MiB. The [DEC Systems and Options Catalog, July 1992, p. 5.31](https://archive.org/details/bitsavers_deccatalogtionsCatalog199207_624945016)
+specifies which MS42 boards stack. Neither combination provides 28 MiB.
+Configurations with equal capacity have the same firmware setting.
+
+The upper 16 MiB starts at host address 32000000 hex. This keeps the
+existing video, ROM and network mailbox addresses intact. LANCE DMA
+remains 24-bit. Run `make ka42a-mister-test KA42_MEMORY_TEST=1` to
+exercise each size in simulation, including execution in the highest
+bank. Set `CVAX_RAM_MB=32` for a 32 MiB firmware simulation.
+
 ### F12 console selection
 
 **F12 → Console** offers **Serial Console** (default), **Monochrome**,
@@ -338,7 +360,8 @@ at 1024 × 864 after the cold boot. A temporary Linux input device
 sent relative motion to the right and up through MiSTer. The cursor
 moved from (513, 433) to (567, 397). TTA3 returned its own VMS login
 prompt during startup. No graphics session credentials are needed for
-this pointer test.
+this pointer test. A subsequent check with the DECwindows desktop open
+confirmed a second, simultaneous SYSTEM login on TTA3 with `SHOW USERS`.
 
 ### Rear diagnostic LEDs
 
@@ -771,7 +794,7 @@ writable DKA0 and small read-only DKA100 is unchanged.
 
 ## MiSTer timing
 
-The machine uses 16 MiB of DDR-backed RAM and a 64 KiB bridge cache.
+The machine uses DDR-backed RAM and a 64 KiB bridge cache.
 A microstep can finish in one system clock when no memory transfer is
 required and the requested instruction bytes are available. The CPU
 runs uncapped. The 20 MHz system clock also drives a microsecond counter
@@ -836,7 +859,7 @@ arm-linux-gnueabihf-gcc -DKA42_TAP -O2 -static -s mister/ka750-tap.c -o build/ka
 
 The KA42 mailbox occupies 311FE000–311FFFFF, above the console and option
 ROMs. The VAX-11/750 helper uses a different signature and address. Its
-mailbox location falls inside the VAXstation's 16 MiB of RAM. Always use
+mailbox location falls inside the VAXstation's default 16 MiB of RAM. Always use
 the matching helper. The `--cpu` option samples PC, progress, fault and
 disk activity without creating a network interface.
 

@@ -10,7 +10,7 @@ module ka42_mono_tb;
     wire [2:0] source;
     localparam TIMER=32'h2008001e, MASK=32'h2008000c, PENDING=32'h2008000f;
     localparam CUR=32'h200f0000, CFG=32'h20020000;
-    ka42a_io #(.EXTERNAL_TIME(1)) board(.serial_valid(1'b0),.serial_data(8'd0),
+    ka42a_io #(.EXTERNAL_TIME(1)) board(.memory_code(3'd3),.serial_valid(1'b0),.serial_data(8'd0),
         .mouse(25'b0),.raster_active(1'b0),.frame_toggle(1'b0),
         .clk(clk),.reset(reset),.valid(valid),.write(write),.address(address),
         .wdata(wdata),.size(size),.ready(ready),.rdata(rdata),

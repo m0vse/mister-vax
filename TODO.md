@@ -22,7 +22,13 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   T 61 fills the 1024 × 864 display on MiSTer.
 - [ ] Verify physical mouse tracking, all three buttons and keyboard
   repeat in a DECwindows desktop session with TTA3 logged in concurrently.
-- [ ] Investigate [GPX and SPX colour options](docs/cvax.md#planned-color-graphics-options).
+- [ ] Verify the [F12 RAM sizes](docs/ka42-disk.md#installed-memory) on
+  MiSTer, including DMA below 16 MiB with a 32 MiB guest.
+- [ ] Replace simulation GPX memory and frame operations with a DDR-backed
+  engine. Measure [scanout bandwidth](docs/cvax.md#framebuffer-bandwidth)
+  and underflow under load. Check the real GPX timings and comparator outputs.
+- [ ] Fit a separate GPX build and verify colour DECwindows and the TTA3 terminal.
+- [ ] Investigate the [SPX option](docs/cvax.md#planned-color-graphics-options).
 
 ## Hardware verification
 

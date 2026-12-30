@@ -5,6 +5,7 @@
 module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     input wire clk,reset,net_enabled,autoboot,
     input wire [64:0] rtc,
+    input wire [2:0] memory_code,
     input wire [1:0] watch_mode,
     input wire nv_load,
     input wire [7:0] nv_index,nv_byte,
@@ -87,7 +88,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     wire [7:0] disk_data,disk_write;
     wire [31:0] sector;
     wire [8:0] offset;
-    wire ram=va[31:24]==0;
+    wire ram=va[31:25]==0 && va[24:22]<=memory_code;
     wire video=va[31:18]==14'hc00;
     wire rom=!mem_write && va[31:18]==14'h801;
     wire option_rom=!mem_write && va[31:18]==14'h804;
@@ -105,17 +106,22 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         else if (dma) dma_words<=dma_words+1'b1;
     end
     wire dma_hold=dma_words>=6'd3;
-    wire [24:0] location=dma ? {1'b0,dma_addr} :
-        option_rom ? {8'h8a,option_word,1'b0} :
-        rom ? {7'h44,va[17:0]} : {video,va[23:0]};
-    wire [24:0] code=fetch[31:18]==14'h801 ? {7'h44,fetch[17:0]} : {1'b0,fetch[23:0]};
+    wire [25:0] location=dma ? {2'b0,dma_addr} :
+        option_rom ? {9'h10a,option_word,1'b0} :
+        rom ? {8'h84,va[17:0]} : {video,va[24:0]};
+    // Reject an instruction request outside installed memory before
+    // truncating the address to the DDR bridge width.
+    wire fetch_rom=fetch[31:18]==14'h801;
+    wire fetch_ram=fetch[31:25]==0 && fetch[24:22]<=memory_code;
+    wire bad_fetch=fetch_needed && !fetch_rom && !fetch_ram;
+    wire [25:0] code=fetch_rom ? {8'h84,fetch[17:0]} : {1'b0,fetch[24:0]};
     wire [63:0] ram_line,read_line;
     wire [7:0] cadr;
     wire ipr_write;
     wire [3:0] ipr;
     wire [31:0] ipr_data;
     wire instruction_lookup,instruction_fill,primary_hit,primary_miss;
-    wire [21:0] instruction_tag;
+    wire [22:0] instruction_tag;
     wire [63:0] instruction_line,primary_data;
     wire [31:0] primary_result;
     wire [1:0] parity_fault;
@@ -128,18 +134,18 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     // themselves depend on the board select, which uses the data hit.
     cvax_cache primary(.clk(clk),.reset(machine_reset),.cadr(cadr),
         .flush(advance && ipr_write && ipr==9 && !ipr_data[0]),
-        .lookup(i_cycle ? !instruction_tag[21] : ram_access || dma_ready),
+        .lookup(i_cycle ? !instruction_tag[22] : ram_access || dma_ready),
         .commit(i_cycle ? instruction_fill || primary_hit : advance && (dma_ready ? dma : mem_ready)),
         .instruction(i_cycle),.locked(!i_cycle && mem_lock),
         .write(!i_cycle && (dma_ready ? dma_write : mem_write)),.dma(!i_cycle && dma_ready),
-        .address(i_cycle ? {4'd0,instruction_tag,3'd0} : dma_ready ? {5'd0,dma_addr} : va[28:0]),
+        .address(i_cycle ? {3'd0,instruction_tag,3'd0} : dma_ready ? {5'd0,dma_addr} : va[28:0]),
         .size(i_cycle ? 2'd2 : dma_ready ? {1'b0,!dma_byte} : size),.wdata(wdata),
         .line_in(i_cycle ? instruction_line : read_line),
         .bus_error(!i_cycle && ram_access && !mem_write && mem_parity),.hit(primary_hit),
         .line_out(primary_data),.rdata(primary_result),.last_miss(primary_miss),
         .parity_fault(parity_fault));
     assign mem_ready=(external && !buffer_wait) || io_ready;
-    assign fault=!machine_reset && complete && (unsupported || (mem_valid && !mem_ready && !buffer_wait));
+    assign fault=!machine_reset && complete && (bad_fetch || unsupported || (mem_valid && !mem_ready && !buffer_wait));
     wire elapsed_us;
     // Keep the watch running while the CPU is held in reset. The gated
     // clock is enabled during reset as well as accepted microsteps.
@@ -191,12 +197,12 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .net_data(net_data),.net_done(net_done),.busy(busy),.valid(valid),
         .rd(ddr_rd),.wr(ddr_we),.addr(ddr_addr),.data(ddr_out),.be(be));
 
-    ka42_ddr bridge(.cache_enabled(cache_enabled),.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
+    ka42_ddr bridge(.memory_code(memory_code),.cache_enabled(cache_enabled),.clk(clk),.reset(reset),.download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
         .instruction_lookup(instruction_lookup),.instruction_fill(instruction_fill),
         .instruction_tag(instruction_tag),.instruction_line(instruction_line),
         .primary_hit(primary_hit),.primary_data(primary_data),
-        .flush_fetch(flush_fetch),.fetch_needed(fetch_needed),.fetch_address(code),.instruction(instruction),.access((cpu_access && !(ram && (data_hit || buffer_wait || io_ready))) || dma),
+        .flush_fetch(flush_fetch),.fetch_needed(fetch_needed && !bad_fetch),.fetch_address(code),.instruction(instruction),.access((cpu_access && !(ram && (data_hit || buffer_wait || io_ready))) || dma),
         .writing(dma ? dma_write : mem_write),.address(location),
         .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : option_rom ? 2'd1 : size),
         .rdata(result),.ram_line(ram_line),.complete(complete),.advance(advance),.busy(cpu_busy),.valid(cpu_valid),
@@ -217,7 +223,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     wire [8:0] b_offset;
     wire [7:0] b_write_data,b_media_data;
     assign stall=stall_a || stall_b;
-    ka42a_io #(.SERIAL_CONSOLE(1),.KEYBOARD(1),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
+    ka42a_io #(.SERIAL_CONSOLE(1),.KEYBOARD(1),.EXTERNAL_TIME(1)) board(.memory_code(memory_code),.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
         .rtc_load(rtc_load),.rtc_time(rtc_time),.epoch_1970(epoch_1970),
         .nv_load(nv_load),.nv_index(nv_index),.nv_byte(nv_byte),.nv_write(nv_write),
         .ram_line(ram_line),.read_line(read_line),.mem_parity(mem_parity),.nv_slot(nv_slot),.nv_value(nv_value),

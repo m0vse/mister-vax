@@ -1,6 +1,9 @@
 # CVAX and the VAXstation 3100
 
-Start with the VAXstation 3100 Model 30 (KA42-A) and its built-in 1024 × 864 monochrome display. The first hardware milestones are the ROM banner, power-up tests and the T 60 circle and crosshatch pattern. DECwindows additionally needs a working OS, storage, input devices and display driver.
+The VAXstation 3100 Model 30 (KA42-A) runs VMS 5.5-2 with a
+[monochrome DECwindows desktop](ka42-disk.md#vms-on-the-workstation)
+and an independent serial login. The F12 menu selects the
+[installed memory](ka42-disk.md#installed-memory) at reset.
 
 The [Monochrome console](ka42-disk.md#monochrome) reads video RAM
 through the existing DDR controller. The keyboard and mouse use the
@@ -10,20 +13,83 @@ have been applied.
 
 ## Planned color graphics options
 
-After the serial boot and built-in monochrome display work, investigate
-the [Model 30/40 graphics options](https://gunkies.org/wiki/VAXstation_3100_Model_30/40)
-as separate optional devices in the Model 30 profile.
-
-| Option | Module | Plan |
+| Option | Module | Status |
 |---|---|---|
-| GPX | VS40X-PA | 8-plane color graphics coprocessor |
-| SPX | WS01X-GA | 8-plane color graphics coprocessor |
+| GPX | VS40X-PA | 8PLN V1.3 diagnostic simulation |
+| SPX | WS01X-GA | Planned |
 
-Neither card is implemented. For each card, verify the KA42-A option
-ROM, address map, interrupt behavior, drawing commands, palette and
-display timings against hardware documentation and drivers. Test with
-unmodified firmware diagnostics and a guest display driver. Keep the
-serial console usable with either card or with no graphics option.
+The [Model 30/40 graphics options](https://gunkies.org/wiki/VAXstation_3100_Model_30/40)
+belong in separate device directories. The current FPGA image retains serial
+and monochrome. GPX is disabled in that image. A separate RBF can include
+the colour engine and share the DZ terminal, keyboard and mouse without
+fitting both colour engines. Switching RBFs restarts the whole machine.
+
+### GPX and TEST 4
+
+The simulation places the 64 KiB 8PLN image in slot one at 20140000 hex,
+one byte per longword. RZ/RZ stays in slot zero. The GPX device at 3C000000
+models the subset of Dragon and Viper operations exercised by the console,
+including plane masks, packed and indexed transfers, blits, scrolls, FIFO
+display lists, compression, the Bt458 palette and overlay ports, and DC503
+cursor feedback. The FIFO interrupt uses source 2, vector 248 hex. Source 3
+continues to serve vertical sync.
+
+Run `make cvax-seq-test` for the ROM-free register and stream tests. For
+the firmware test, prepare the CVAX store as for `ka42a-powerup`, then run
+
+```sh
+python3 -B tools/check_ka42a.py --fetch
+python3 -B tools/check_ka42a.py --fetch --rzrz
+python3 -B tools/check_ka42a.py --fetch --gpx
+make vaxstation-3100-m30-gpx-test
+```
+
+The local images are checked against [the reference hashes](cvax-references.tsv).
+The test requires `4...` during power-up and again after entering `T 4`
+on the serial console. It then checks `T 50` for `8PLN     0000.0001`. Inspect `build/cvax/gpx.txt`
+and `build/cvax/gpx.log`. Other power-up warnings are independent of this
+check. No host-side pass code is supplied to the VAX.
+
+An uninterrupted 16 MiB simulation with unmodified KA42-A and 8PLN V1.3
+firmware passed both runs and returned to the prompt. The device handled
+5,423,927 reads and 1,377,698 writes. The fast serial simulation also
+reported E, D, C, 8, 7 and 6 warnings. The result covers the graphics
+option only.
+
+The simulation uses 2 MiB of planar video memory for 1024 × 2048 indexed
+pixels. It applies scrolls at frame boundaries and samples the colour output
+for diagnostic feedback. The green sync pedestal, right edge hold, off-screen
+reads and partial-word flush are inferred from the diagnostic. Subpixel
+timing, arbitrary raster operations and the DECwindows colour driver remain
+unverified. Useful register references include the SIMH
+[KA4xx graphics board](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax4xx_va.c)
+and [graphics processor](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax_gpx.c).
+
+### Framebuffer bandwidth
+
+At [1024 × 864 and 60 Hz](https://www.vaxarchive.org/hardware/vs3100/index.html),
+8-bit indexed GPX scanout consumes 53.08 MB/s before arbitration. A visible
+line occupies 128 beats of the 64-bit DDR port. At 20 MHz those beats take
+6.4 microseconds at peak throughput, within an approximately 18.2 microsecond
+line period. The current bridge uses individual beats. Use bursts and two
+line buffers, expand the palette after the fetch, and measure underflow
+during CPU, disk, network and graphics traffic before choosing a clock.
+The theoretical interface ceiling is 160 MB/s. Sustained throughput remains unmeasured.
+
+The standalone [line reader](../mister/ka42/ka42_gpx_fetch.sv) issues eight
+16-beat reads. Its [simulation](../tests/ka42_gpx_fetch_tb.sv) checks each
+of the 1024 palette indices while filling the other bank. Each burst allows
+eight clocks for competing traffic, two busy clocks and one command clock.
+The following figures assume contiguous return data once the response begins.
+
+| Additional wait per burst | Clocks per line | Time at 20 MHz | Within 364 clocks |
+|---:|---:|---:|---|
+| 8 | 280 | 14.0 µs | Yes |
+| 16 | 344 | 17.2 µs | Yes |
+| 20 | 376 | 18.8 µs | No |
+
+These are synthetic delays. Integration still needs arbitration, buffer
+handoff between clock domains and underrun detection on the board.
 
 ## CPU and microcode
 
@@ -101,6 +167,7 @@ POWERUP is at 000, SPEC.SH.LIT at 080, and IE.IID.STALL at 7FE.
 | `make vaxstation-3100-m30-kernel-test` | Same SCSI images | Run from reset through the kernel's EMUL at 800AD093 |
 | `make vaxstation-3100-m30-serial-test` | Same SCSI images | Boot over DZ line 3 through NetBSD SCSI controller discovery |
 | `make vaxstation-3100-m30-installer-test` | Same SCSI images | Mount md0a, enter user mode and select English in sysinst |
+| `make vaxstation-3100-m30-gpx-test` | Control store, KA42-A, RZ/RZ and 8PLN ROMs | Check GPX at power-up, standalone TEST 4 and TEST 50 |
 
 The [VAXstation console test list](https://www.vaxarchive.org/hardware/vs3100/index.html)
 identifies TEST B as memory, TEST A as memory management, TEST 9 as floating point

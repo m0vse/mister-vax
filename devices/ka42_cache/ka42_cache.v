@@ -29,16 +29,16 @@ module ka42_cache (
     wire ctrl = address==32'h20084000 && size!=3;
     wire window = valid && address[31:17]==15'h0800 && !address[15] &&
                   address[1:0]==0 && size==2;
-    wire ram = valid && enabled && address[31:24]==0;
+    wire ram = valid && enabled && address[31:25]==0;
     wire [11:0] index_word = address[14:3];
-    wire [8:0] page = address[23:15];
+    wire [9:0] page = address[24:15];
     wire aligned = size==0 || (size==1 && !address[0]) || (size==2 && address[1:0]==0);
     // A crossing store touches the upper word of one line and the
     // lower word of the next. Each bank has one tag write port.
     wire cross_line = (size==2 && address[2] && |address[1:0]) ||
                       (size==1 && address[2:0]==7);
     wire lookup = ram && !write && aligned;
-    wire hit = lookup && pending && tag[10] && tag[8:0]==page;
+    wire hit = lookup && pending && tag[10] && tag[9:0]==page;
     assign read_line=hit ? {data_high,data_low} : ram_line;
     wire [3:0] byte_parity = {^value[31:24],^value[23:16],^value[15:8],^value[7:0]};
     wire [31:0] extracted = value >> {address[1:0],3'b0};
@@ -49,7 +49,7 @@ module ka42_cache (
                    address[16] ? {byte_parity ^ 4'ha,8'd0,tag,8'd0} : value;
     wire tag_write = (window && write) || (lookup && pending && !hit) || (ram && write);
     wire [11:0] tag_data = window ? (address[16] ? wdata[19:8] : {1'b0,diagnostic,10'b0}) :
-                           lookup ? {3'b010,page} : 12'd0;
+                           lookup ? {2'b01,page} : 12'd0;
     wire [11:0] lo_index = tag_write ? index_word+{11'd0,ram && write && cross_line} :
                             dma_index+{11'd0,dma_cross};
     wire [11:0] hi_index = tag_write ? index_word : dma_index;

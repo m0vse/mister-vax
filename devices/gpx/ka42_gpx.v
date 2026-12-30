@@ -1,0 +1,412 @@
+// VS40X-PA 8PLN register block. Offsets below are bytes on the KA42 bus.
+// The host supplies a frame pulse. VRAM and the drawing engine are separate
+// from the 128 KiB of banked FIFO RAM.
+module ka42_gpx(
+    input wire clk, reset, valid, write,
+    input wire [31:0] address, wdata,
+    input wire [1:0] size,
+    input wire frame,
+    output wire ready,
+    output wire [31:0] rdata,
+    output wire irq, fifo_irq
+);
+    wire [15:0] a = address[15:0];
+    wire selected = address[31:16]==16'h3c00 && size!=3;
+    assign ready = selected;
+    wire access = valid && selected;
+    wire wr = access && write;
+    wire [15:0] data = wdata[15:0];
+    wire [15:0] mask = size==0 ? (a[0] ? 16'hff00 : 16'h00ff) : 16'hffff;
+    wire [15:0] aligned = size==0 && a[0] ? {data[7:0],8'b0} : data;
+    wire [15:0] value;
+
+    // The colour board maps the same DC503 registers at word spacing.
+    wire cursor_test_n,cursor_ready;
+    wire [15:0] cursor_cmd,cursor_x,cursor_y;
+    wire [511:0] sprite;
+    ka42_cursor cursor(.clk(clk),.reset(reset),.valid(access && a[15:5]==11'h20),
+        .write(write),.address({26'h803c00,a[4:1],2'b0}),.data(data),.size(size),
+        .ready(cursor_ready),.command(cursor_cmd),.eof(frame),.test_n(cursor_test_n),
+        .cursor_x(cursor_x),.cursor_y(cursor_y),.image(sprite));
+
+    // Bt458 palette, control and overlay address/data ports.
+    reg [7:0] dac_addr;
+    reg [1:0] channel;
+    reg [7:0] rgb[0:791];
+    reg [7:0] control[0:7];
+    wire [1:0] port_id = a[2:1];
+    wire [8:0] entry_id = port_id==3 ? {6'd32,dac_addr[2:0]} : {1'b0,dac_addr};
+    wire [9:0] component_id = {entry_id,1'b0}+{1'b0,entry_id}+{8'd0,channel};
+    wire [7:0] dac_data = port_id==0 ? dac_addr : port_id==2 ?
+                          control[dac_addr[2:0]] : rgb[component_id];
+    always @(posedge clk) begin
+        if (reset) begin
+            dac_addr<=0;
+            channel<=0;
+        end else if (access && a[15:8]==3 && !a[0]) begin
+            case (port_id)
+                0: if (write) begin dac_addr<=data[7:0]; channel<=0; end
+                2: begin
+                    if (write) control[dac_addr[2:0]]<=data[7:0];
+                    dac_addr<={5'd0,dac_addr[2:0]+3'd1};
+                end
+                default: begin
+                    if (write) rgb[component_id]<=data[7:0];
+                    if (channel==2) begin
+                        channel<=0;
+                        dac_addr<=port_id==3 ? {5'd0,dac_addr[2:0]+3'd1} : dac_addr+1'b1;
+                    end else channel<=channel+1'b1;
+                end
+            endcase
+        end
+    end
+
+    // FIFO compression controller. Four banks of 16K words.
+    reg [15:0] fifo[0:65535];
+    reg [15:0] csr, fcsr, threshold, put, get;
+    reg [7:0] intcsr;
+    reg prev_fifo;
+    wire fifo_level=(intcsr[7] && intcsr[6]) || (intcsr[1] && intcsr[0]);
+    assign fifo_irq=fifo_level && !prev_fifo;
+    always @(posedge clk) prev_fifo<=!reset && fifo_level;
+    wire [15:0] fifo_addr = {csr[1:0],a[14:1]};
+    // The last 16K words are outside the circular queue.
+    wire [15:0] used = put-get+(put<get ? 16'hc000 : 16'd0);
+    reg [15:0] fcc_data;
+    wire [3:0] fcc_index = a[4:1];
+    reg loading;
+    wire adp_request;
+    wire pack_take,pack_push,pack_empty;
+    wire [15:0] pack_data;
+    wire btp=csr[10:9]==2;
+    // Display lists can branch into template RAM, pull an argument
+    // from the queue and resume at the next template word.
+    reg [12:0] template_pc;
+    reg [13:0] remaining;
+    reg literal, argument, indirect_jump;
+    wire ptb=csr[10:9]==3;
+    reg upper_byte;
+    wire decompress=ptb && csr[12:11]==3;
+    wire [3:0] decoded;
+    wire pop,pixel_valid;
+    wire sink=loading && adp_request && !access;
+    gpx_unpack unpacker(clk,reset,decompress,used!=0,sink,fifo[get],pop,pixel_valid,decoded);
+    wire pump=ptb && (decompress ? pixel_valid : used!=0) && sink;
+    wire advance=decompress ? pop : pump && (!csr[8] || upper_byte);
+    always @(posedge clk)
+        if (reset || !ptb) upper_byte<=0;
+        else if (pump) upper_byte<=csr[8] && !upper_byte;
+    wire [15:0] host_word=fifo[get];
+    wire [15:0] unpacked_word=decompress ? {12'd0,decoded} : csr[8] ? {8'b0,upper_byte ? host_word[15:8] : host_word[7:0]} : host_word;
+    wire list=csr[10:9]==1;
+    wire from_fifo=argument || template_pc<64;
+    wire [15:0] token=fifo[from_fifo ? get : {3'b110,template_pc}];
+    wire consume=list && (!from_fifo || used!=0) && !access;
+    wire payload=literal || remaining!=0;
+    wire control_word=token[15] && !payload && !indirect_jump;
+    wire jump_address=indirect_jump || (!payload && token[15:13]==2);
+    wire stream=!payload && !indirect_jump && token[15:13]==3;
+    wire list_write=consume && !jump_address && !stream &&
+                    (!control_word || (!token[14] && !token[11]));
+    always @(posedge clk) begin
+        if (reset || !list) begin
+            template_pc<=0; remaining<=0; literal<=0; argument<=0; indirect_jump<=0;
+        end else if (consume) begin
+            literal<=control_word && token[12] && !token[11];
+            argument<=control_word && token[13] && !token[11];
+            indirect_jump<=control_word && token[11];
+            if (jump_address) template_pc<=token[12:0];
+            else if (stream) begin
+                remaining<=14'h2000-{1'b0,token[12:0]};
+                template_pc<=0;
+            end else if (!from_fifo) template_pc<=template_pc+1'b1;
+            if (remaining!=0) remaining<=remaining-1'b1;
+        end
+    end
+    wire [15:0] fifo_next=fifo[fifo_addr+1'b1];
+    assign rdata = {size==2 && a[15] ? fifo_next : 16'b0,value & mask} >> {a[0],3'b0};
+    always @* case (fcc_index)
+        0: fcc_data=16'h8000 | csr | (cursor_test_n ? 0 : 16'h0040) | (adp_request ? 16'h2000 : 0);
+        1: fcc_data={8'b0,intcsr};
+        2: fcc_data=fcsr | ((((list || ptb) && used<=threshold) || (btp && used>=threshold)) ? 16'h4000 : 0) | (used==0 ? 16'h0080 : 0) |
+                    (put<get ? 16'h0004 : 0) | (used==16'hbfff ? 16'h8000 : 0);
+        3: fcc_data=used;
+        4: fcc_data=threshold;
+        6: fcc_data=put;
+        7: fcc_data=get;
+        default: fcc_data=0;
+    endcase
+    always @(posedge clk) begin
+        if (reset) begin
+            csr<=0; fcsr<=0; threshold<=0; put<=0; get<=0; intcsr<=0;
+        end else if (advance || (consume && from_fifo)) begin
+            if (used<=threshold+1'b1) intcsr[7]<=1;
+            get<=get==16'hbfff ? 0 : get+1'b1;
+        end else if (pack_push) begin
+            fifo[put]<=pack_data;
+            put<=put==16'hbfff ? 0 : put+1'b1;
+            if (used>=threshold) intcsr[7]<=1;
+        end else if (wr && a[15]) begin
+            if (size==2) fifo[fifo_addr+1'b1]<=wdata[31:16];
+            if (mask[7]) fifo[fifo_addr][7:0]<=aligned[7:0];
+            if (mask[15]) fifo[fifo_addr][15:8]<=aligned[15:8];
+        end else if (wr && a[15:8]==2) begin
+            case (fcc_index)
+                0: begin
+                    csr<=data & 16'h5f83;
+                    if (data[14]) intcsr[7]<=1;
+                    else if (data[10:9]==0) intcsr[7]<=0;
+                end
+                1: intcsr<=(intcsr & ~data[7:0] & 8'h81) | (data[7:0] & 8'h42);
+                2: fcsr<=data;
+                4: threshold<=data;
+                6: begin
+                    put<=data;
+                    if (size==2) begin
+                        get<=wdata[31:16];
+                        intcsr[7]<=data-wdata[31:16]==threshold;
+                    end
+                end
+                7: get<=data;
+                default: ;
+            endcase
+        end
+    end
+
+    // Dragon address processor. Register zero is the indirect address port.
+    reg [15:0] adp[0:63];
+    reg [5:0] index;
+    wire indirect = a[7:1]==0;
+    wire [5:0] regno = pump ? 7 : list_write ? (remaining!=0 ? 6'd7 : index) : indirect ? index : a[6:1];
+    wire full_word = index==7 || index==12;
+    wire set_index = list_write ? control_word : indirect && !full_word && data[15];
+    wire [15:0] operand = pump ? unpacked_word : list_write ? token : indirect && !full_word ? data & 16'h3fff : data;
+    wire adp_access = access && a[15:7]==0;
+    wire adp_write = pump || (list_write || (adp_access && write)) && !set_index;
+    wire command = adp_write && (regno==8 || regno==10);
+    reg [15:0] events;
+    reg [15:0] id_bus;
+    reg id_full;
+    // Each Viper operates on a 16-pixel word in one plane. Keep the
+    // simulation memory separate from the future MiSTer DDR interface.
+    reg [15:0] planes[0:7][0:23];
+    reg [7:0] update_mask;
+    reg [15:0] op;
+    reg [10:0] x,y;
+    reg [11:0] nx,ny;
+    reg drawing, reading;
+    wire load_word=loading && adp_write && regno==7;
+    reg [15:0] packed_bits;
+    // Down-scroll advances the display origin while preserving the
+    // scroll window. The backing store moves the window to compensate.
+    reg [10:0] origin;
+    reg scroll_pending;
+    wire scroll=frame && scroll_pending;
+    wire [10:0] next_origin=origin+(adp[20][12] ? adp[20][10:0] : 11'd0);
+    wire [16:0] dest={y+origin,x[9:4]};
+    wire [47:0] scroll_mode;
+    wire [127:0] fill;
+    genvar v;
+    generate for (v=0;v<8;v=v+1) begin : scroll_registers
+        assign scroll_mode[v*6+:6]=planes[v][2][5:0];
+        assign fill[v*16+:16]=planes[v][11];
+    end endgenerate
+    always @(posedge clk) begin
+        if (reset) begin origin<=0; scroll_pending<=0; end
+        else begin
+            if (scroll) begin origin<=next_origin; scroll_pending<=0; end
+            if (adp_write && regno==20) scroll_pending<=1;
+        end
+    end
+    wire [127:0] pixels, source_pixels;
+    wire [10:0] sx = adp[34][10:0]+x-adp[36][10:0];
+    wire [10:0] sy = adp[35][10:0]+y-adp[37][10:0];
+    reg [127:0] result;
+    reg [7:0] pixel;
+    wire [11:0] span=loading && !op[6] ? 12'd1 : reading ? 12'd16 : 12'd16-{8'd0,x[3:0]};
+    wire [15:0] lanes=(16'hffff << (reading ? 0 : x[3:0])) &
+                      (nx>=span ? 16'hffff : 16'hffff >> (span-nx));
+    integer plane;
+    reg [15:0] src,old,logic_result,enable,broadcast;
+    reg [6:0] fn;
+    reg [2:0] sender;
+    reg [1:0] route;
+    wire [4:0] source_csr=op[2] ? 20 : 16;
+    always @* begin
+        sender=0;
+        for (plane=0;plane<8;plane=plane+1)
+            if (update_mask[plane] && planes[plane][source_csr][4])
+                sender=plane[2:0];
+        broadcast=source_pixels[sender*16+:16];
+        result=pixels;
+        packed_bits=0;
+        pixel=0;
+        for (plane=0;plane<8;plane=plane+1) begin
+            old=pixels[plane*16+:16];
+            if (update_mask[plane]) packed_bits=packed_bits |
+                16'({source_pixels[plane*16+:16],old} >> x[3:0]);
+            pixel[plane]=old[x[3:0]];
+            fn=planes[plane][{3'b001,op[5:4]}][6:0];
+            route=op[11] ? planes[plane][source_csr][1:0] : 0;
+            src=(route==1 ? broadcast : planes[plane][10]) ^ {16{!fn[6]}};
+            logic_result=({16{fn[0]}} & ~old & ~src) |
+                         ({16{fn[1]}} & ~old &  src) |
+                         ({16{fn[2]}} &  old & ~src) |
+                         ({16{fn[3]}} &  old &  src);
+            enable=lanes & ((route==2 ? broadcast : planes[plane][8]) ^ {16{fn[4]}}) &
+                           ((route[1] ? broadcast : planes[plane][9]) ^ {16{fn[5]}});
+            if (loading && !op[6] && update_mask[plane])
+                result[plane*16+int'(x[3:0])]=operand[plane];
+            else if (loading && update_mask[plane])
+                result[plane*16+:16]=(old & ~lanes) | (operand & lanes);
+            else if (update_mask[plane] && op[10] && adp[9][7])
+                result[plane*16+:16]=(old & ~enable) |
+                    (enable & ((logic_result & planes[plane][15]) |
+                               (~logic_result & planes[plane][14])));
+        end
+    end
+    // The colour-board feedback latch samples at the start of region 2.
+    // Coordinates include the DC503 raster offsets and DAC pipeline delay.
+    reg [10:0] sample_x,sample_y;
+    reg [3:0] feedback;
+    wire [10:0] cx=sample_x+11'd216-cursor_x[10:0];
+    wire [10:0] cy=sample_y+11'd38-cursor_y[10:0];
+    wire [7:0] sprite_bit={cy[3:0],cx[3:0]};
+    wire cursor_visible=cx<16 && cy<16 && !cursor_cmd[12];
+    wire [1:0] overlay={cursor_cmd[3] || (cursor_cmd[2] && cursor_visible && sprite[{1'b1,sprite_bit}]),
+                        cursor_cmd[1] || (cursor_cmd[0] && cursor_visible && sprite[{1'b0,sprite_bit}])};
+    wire [127:0] sample_pixels;
+    // Hold the last visible pixel until blanking, without wrapping into column zero.
+    wire [9:0] sample_column=sample_x[10] ? 10'd1023 : sample_x[9:0];
+    wire [7:0] colour;
+    generate for (v=0;v<8;v=v+1) begin : sample_planes
+        assign colour[v]=sample_pixels[v*16+int'(sample_column[3:0])];
+    end endgenerate
+    wire [9:0] dac_index=(!control[6][6] || overlay!=0) ? 10'd768+10'd3*10'(overlay) : 10'd3*10'(colour);
+    wire [8:0] red={1'b0,rgb[dac_index]};
+    // Approximate the sync-on-green pedestal in DAC units.
+    wire [8:0] green=9'd108+{1'b0,rgb[dac_index+1'b1]};
+    wire [8:0] blue={1'b0,rgb[dac_index+10'd2]};
+    always @(posedge clk) begin
+        if (reset) begin sample_x<=0; sample_y<=0; feedback<=0; end
+        else begin
+            if (wr && a==16'h416) sample_x<=data[10:0]-11'd233;
+            if (wr && a==16'h41a) sample_y<=data[10:0]-11'd38;
+            if (frame && cursor_cmd[10])
+                feedback<={sample_x>1024 || sample_y>=864,red>blue,blue>green,green>red};
+        end
+    end
+    ka42_gpx_vram store(clk,drawing || load_word,dest,reading ? dest+1'b1 : {sy+origin,sx[9:4]},result,pixels,source_pixels,
+        scroll,origin,adp[14][10:0],adp[15][10:0],adp[16][11:0],adp[17][11:0],
+        adp[20][13:0],scroll_mode,fill,
+        {sample_y+origin,sample_column[9:4]},sample_pixels);
+    wire busy=drawing || reading || loading || !pack_empty;
+    gpx_pack pack(clk,reset,btp,csr[12:11]==3,csr[8],reading && id_full && adp_request,
+                  nx==0,id_bus,pack_take,pack_push,pack_data,pack_empty);
+    wire [15:0] status = events | 16'h0084 | (busy ? 16'h0 : 16'h18) |
+                         (id_full ? 16'h0020 : 16'h0040);
+    wire [15:0] adp_data = regno==3 ? status : regno==7 ? id_bus : adp[regno];
+    assign adp_request = |(status & adp[1]);
+    reg prev_irq;
+    wire interrupting = |(status & adp[2]);
+    assign irq = interrupting && !prev_irq;
+    integer i;
+    always @(posedge clk) begin
+        if (reset) begin
+            for (i=0;i<64;i=i+1) adp[i]<=0;
+            drawing<=0; reading<=0; loading<=0; op<=0; update_mask<=0;
+            x<=0; y<=0; nx<=0; ny<=0;
+            index<=0; events<=0; prev_irq<=0; id_full<=0; id_bus<=0;
+        end else begin
+            prev_irq<=interrupting;
+            if (list_write && remaining==0)
+                index<=set_index ? token[5:0] : index+1'b1;
+            else if (adp_access && indirect)
+                index<=write && set_index ? data[5:0] : index+1'b1;
+            if (adp_access && regno==7 && !write) id_full<=0;
+            if (adp_write) begin
+                case (regno)
+                    3: events<=events & operand;
+                    7: begin id_bus<=operand; id_full<=!loading; end
+                    8,10: adp[8]<=operand;
+                    default: adp[regno]<=operand;
+                endcase
+            end
+            if (drawing || load_word) begin
+                if (nx>span) begin
+                    x<=x+span[10:0]; nx<=nx-span;
+                end else if (ny>1) begin
+                    x<=adp[36][10:0]; nx<=adp[38][11:0];
+                    y<=y+1'b1; ny<=ny-1'b1;
+                end else begin drawing<=0; loading<=0; end
+            end
+            if (reading && !id_full) begin
+                id_bus<=op[6] ? packed_bits & lanes : x[10] ? 0 : {8'd0,pixel}; id_full<=1;
+                if (nx>(op[6] ? span : 12'd1)) begin
+                    x<=x+(op[6] ? span[10:0] : 11'd1);
+                    nx<=nx-(op[6] ? span : 12'd1);
+                end
+                else if (ny>1) begin
+                    x<=adp[34][10:0]; nx<=adp[32][11:0];
+                    y<=y+1'b1; ny<=ny-1'b1;
+                end else nx<=0;
+            end
+            if (pack_take) begin
+                id_full<=0;
+                if (nx==0) reading<=0;
+            end
+            if (reading && adp_access && !write && regno==7 && nx==0) reading<=0;
+            if (command) begin
+                op<=operand; id_full<=0;
+                case (operand[10:8])
+                    0: begin drawing<=0; reading<=0; loading<=0; end
+                    1: begin
+                        if (operand[7:0]==8'h60) update_mask<=id_bus[7:0];
+                        for (i=0;i<8;i=i+1) if (update_mask[i] && operand[7]) begin
+                            if (operand[5]) case (operand[3:2])
+                                0: planes[i][10]<={16{id_bus[i]}};
+                                1: planes[i][15]<={16{id_bus[i]}};
+                                2: planes[i][11]<={16{id_bus[i]}};
+                                3: planes[i][14]<={16{id_bus[i]}};
+                            endcase
+                            else if (operand[4:0]<24) begin
+                                planes[i][operand[4:0]]<=id_bus;
+                                if (operand[4:0]==8) planes[i][9]<=id_bus;
+                            end
+                        end
+                    end
+                    3: begin
+                        reading<=1;
+                        x<=adp[34][10:0]; y<=adp[35][10:0];
+                        nx<=adp[32][11:0]; ny<=adp[33][11:0];
+                    end
+                    6,7: begin
+                        drawing<=operand[10:8]==6;
+                        loading<=operand[10:8]==7;
+                        x<=adp[36][10:0]; y<=adp[37][10:0];
+                        nx<=adp[38][11:0]; ny<=adp[41][11:0];
+                    end
+                    default: ;
+                endcase
+            end
+            if (frame) begin
+                events[13]<=1;
+                events[1]<=1;
+                adp[25]<=adp[23]; adp[26]<=adp[24];
+                adp[23]<=adp[21]; adp[24]<=adp[22];
+            end
+        end
+    end
+    // Word-aligned source copies only. The unused command fields
+    // include the second source and scaling controls.
+    wire _unused=&{1'b0,cursor_ready,cursor_cmd[15:13],cursor_cmd[11],
+                   cursor_cmd[9:4],cursor_x[15:11],cursor_y[15:11],
+                   op[15:12],op[9:7],op[3],op[1:0],sx[10],sx[3:0]};
+    assign value = a[15] ? fifo[fifo_addr] :
+                   a>=16'h500 ? {12'h008,feedback} :
+                   a>=16'h400 ? 0 :
+                   a>=16'h300 ? {8'b0,dac_data} :
+                   a>=16'h200 ? fcc_data :
+                   a<16'h80 ? adp_data : 0;
+
+endmodule

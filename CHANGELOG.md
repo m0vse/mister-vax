@@ -6,6 +6,19 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Added [F12 memory selection](docs/ka42-disk.md#installed-memory) for
+  4, 8, 12, 16, 20, 24 and 32 MiB. The default remains 16 MiB.
+  Board simulation checked bank isolation, the monochrome framebuffer,
+  execution in the highest bank and rejection of the first uninstalled
+  address for each size. KA42-A V1.3 passed TEST B with 32 MiB in simulation.
+- Added a [GPX diagnostic model](docs/cvax.md#gpx-and-test-4) and a
+  separate [DDR burst reader](docs/cvax.md#framebuffer-bandwidth) tested
+  with synthetic stalls. In an uninterrupted simulation, KA42-A V1.3
+  printed `4...` at power-up and on rerun. TEST 50 reported
+  `8PLN     0000.0001  V1.3`. Colour output on MiSTer remains in development.
+- Verified simultaneous SYSTEM logins on the monochrome DECwindows desktop
+  and TTA3 on MiSTer.
+
 - Booted [VMS 5.5-2 from DKA100](docs/ka42-disk.md#vms-on-the-workstation)
   on MiSTer with the new Monochrome launcher. Verified a SYSTEM session
   on TTA3, enabled DECwindows and checked cursor movement at the graphical

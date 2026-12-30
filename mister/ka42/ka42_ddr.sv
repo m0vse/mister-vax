@@ -2,6 +2,7 @@
 // single beats. A crossing word is completed before releasing the CPU.
 module ka42_ddr(
     input wire clk,reset,cache_enabled,
+    input wire [2:0] memory_code,
     input wire download,loader_wr,
     input wire [26:0] loader_addr,
     input wire [7:0] loader_data,
@@ -9,14 +10,14 @@ module ka42_ddr(
     output reg loaded,
     input wire fetch_needed,flush_fetch,
     output wire instruction_lookup,instruction_fill,
-    output wire [21:0] instruction_tag,
+    output wire [22:0] instruction_tag,
     output wire [63:0] instruction_line,
     input wire primary_hit,
     input wire [63:0] primary_data,
-    input wire [24:0] fetch_address,
+    input wire [25:0] fetch_address,
     output wire [47:0] instruction,
     input wire access,writing,
-    input wire [24:0] address,
+    input wire [25:0] address,
     input wire [31:0] wdata,
     input wire [1:0] size,
     output wire [31:0] rdata,
@@ -33,15 +34,15 @@ module ka42_ddr(
     localparam [3:0] START=0, ZERO=1, FETCH=2, ISSUE=3, WAIT_READ=4,
                      DONE=5, LOAD=6;
     reg [3:0] state;
-    reg [21:0] location, tag0,tag1;
+    reg [22:0] location, tag0,tag1;
     reg [63:0] word0,word1,first,second;
     reg hit0,hit1,fetching,high,store;
     reg [7:0] lanes;
     reg [63:0] payload;
     reg [18:0] supplied;
     reg old_download,invalid_image;
-    wire [21:0] base=fetch_address[24:3];
-    wire [21:0] next_word=base+1'b1;
+    wire [22:0] base=fetch_address[25:3];
+    wire [22:0] next_word=base+1'b1;
     wire first_hit=base[0] ? hit1 && tag1==base : hit0 && tag0==base;
     wire next_hit=base[0] ? hit0 && tag0==next_word : hit1 && tag1==next_word;
     wire [127:0] line=base[0] ? {word0,word1} : {word1,word0};
@@ -62,13 +63,16 @@ module ka42_ddr(
     reg [1:0] rom_wait;
     wire fetch_slot=state==FETCH && rom_wait==0;
     assign complete=state==DONE || (fetch_slot && resident && !access);
-    assign addr={7'h18,location}; // 64-bit words at byte address 0x30000000
+    // Logical bit 25 selects the original video/ROM window. Swap it
+    // with RAM bit 24 so the upper 16 MiB starts at host 0x32000000,
+    // leaving the 0x311fe000 network mailbox and scanout unchanged.
+    assign addr={6'h0c,location[21],location[22],location[20:0]};
     assign din=state==ZERO ? 0 : payload;
     assign be=state==ZERO || rd ? 8'hff : lanes;
     // Look up the upcoming physical beat while the bridge prepares it.
     // Both instruction and data reads use the same 64 KiB store. All CPU
     // and DMA writes reach DDR and invalidate the corresponding entry.
-    wire [21:0] lookup=state==FETCH ? (resident ? address[24:3] : first_hit ? next_word : base) :
+    wire [22:0] lookup=state==FETCH ? (resident ? address[25:3] : first_hit ? next_word : base) :
                        (state==ISSUE || state==WAIT_READ) && !fetching && !high && |mask[15:8] ?
                        location+1'b1 : location;
     wire hit;
@@ -115,7 +119,7 @@ module ka42_ddr(
     end
     always @(posedge clk) begin
         if (reset || download || state==START) rom_wait<=0;
-        else if (instruction_lookup && instruction_tag[21]) rom_wait<=3;
+        else if (instruction_lookup && instruction_tag[22]) rom_wait<=3;
         else if (rom_wait!=0) rom_wait<=rom_wait-1'b1;
         old_download<=download;
         if (download && !old_download) begin
@@ -129,7 +133,7 @@ module ka42_ddr(
                     if (loader_addr!={8'd0,supplied} || loader_addr>=27'h60000)
                         invalid_image<=1;
                     else begin
-                        location<=22'h220000+{6'd0,loader_addr[18:3]};
+                        location<=23'h420000+{7'd0,loader_addr[18:3]};
                         lanes<=8'd1<<loader_addr[2:0];
                         payload<={8{loader_data}};
                         supplied<=loader_addr[18:0]+1'b1;
@@ -143,7 +147,8 @@ module ka42_ddr(
             LOAD: if (!busy) state<=START;
             ZERO: if (!busy) begin
                 location<=location+1'b1;
-                if (location==22'h207fff) state<=FETCH;
+                if (location=={1'b0,memory_code,19'h7ffff}) location<=23'h400000;
+                if (location==23'h407fff) state<=FETCH;
             end
             FETCH: if (rom_wait==0) begin
                 if (!resident && primary_hit) begin
@@ -157,7 +162,7 @@ module ka42_ddr(
                 end else if (access) begin
                     store<=writing;
                     fetching<=0;
-                    location<=address[24:3];
+                    location<=address[25:3];
                     high<=0;
                     payload<=aligned[63:0];
                     lanes<=mask[7:0];

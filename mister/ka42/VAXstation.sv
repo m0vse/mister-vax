@@ -61,6 +61,7 @@ module emu(
         "O[1],DKA0 writes,Disabled,Enabled;",
         "O[8],DKA100 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
+        "O[15:13],Memory,16 MiB,4 MiB,8 MiB,12 MiB,20 MiB,24 MiB,32 MiB;",
         "O[12:11],Console,Serial Console,Monochrome,GPX Colour,SPX Colour;",
         "h0-,Unavailable - using serial;",
         "h1-,Apply on next reset;",
@@ -70,6 +71,14 @@ module emu(
     };
     // Console straps are sampled at reset. Never reset a running guest
     // when the operator browses the options. Colour cards are absent.
+    // Four MiB onboard plus a 4, 8, 12 or 16 MiB module. An 8 or 16 MiB
+    // module accepts a further 4 or 12 MiB module. Code zero in the
+    // MiSTer settings preserves the original 16 MiB guest configuration.
+    wire [2:0] select_memory=status[15:13]==1 ? 0 : status[15:13]==2 ? 1 :
+                             status[15:13]==3 ? 2 : status[15:13]==4 ? 4 :
+                             status[15:13]==5 ? 5 : status[15:13]==6 ? 7 : 3;
+    reg [2:0] memory_code=3;
+    always @(posedge clk) if(reset || download || !loaded) memory_code<=select_memory;
     wire select_mono=status[12:11]==1;
     wire underrun;
     reg [1:0] error_sync;
@@ -77,7 +86,7 @@ module emu(
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),.ps2_mouse(mouse),
         .ioctl_wait(download && loader_wait),.ioctl_download(download),.ioctl_wr(loader_wr),
-        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({13'b0,error_sync[1],select_mono!=mono,status[12]}),
+        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({13'b0,error_sync[1],select_mono!=mono || memory_code!=select_memory,status[12]}),
         .RTC(rtc),.img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
         .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));
@@ -158,7 +167,7 @@ module emu(
     wire [28:0] cpu_addr;
     wire [23:0] text_rgb,mono_rgb;
     wire text_h,text_v,text_de,mono_h,mono_v,mono_de;
-    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) machine(.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
+    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) machine(.memory_code(memory_code),.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
         .rtc(rtc),.watch_mode(status[6:5]),.nv_load(nv_load),.nv_index(nv_index),
         .nv_byte(nv_byte),.nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),
         .download(download),.loader_wr(loader_wr),

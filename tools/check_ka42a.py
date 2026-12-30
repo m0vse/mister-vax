@@ -40,7 +40,7 @@ def check_image(name, args, parser):
         with urlopen(row['url'], timeout=30) as response:
             data = response.read(int(row['bytes']) + 1)
     else:
-        parser.error(f'Missing {path}. Run python3 -B tools/check_ka42a.py --fetch' + (' --rzrz' if args.rzrz else ' --generic' if args.generic else ' --bootfs' if args.bootfs else ''))
+        parser.error(f'Missing {path}. Run python3 -B tools/check_ka42a.py --fetch' + (' --rzrz' if args.rzrz else ' --gpx' if args.gpx else ' --generic' if args.generic else ' --bootfs' if args.bootfs else ''))
     if len(data) != int(row['bytes']) or hashlib.sha256(data).hexdigest() != row['sha256']:
         parser.error(f'Incorrect image for {path}')
     if not path.exists():
@@ -56,8 +56,12 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--bootfs', action='store_true', help='Prepare the NetBSD/vax SCSI boot disk')
     group.add_argument('--rzrz', action='store_true', help='Check the dual SCSI option ROM')
+    group.add_argument('--gpx', action='store_true', help='Check the GPX 8PLN option ROM')
     group.add_argument('--generic', action='store_true', help='Use GENERIC with the monochrome console font')
     args = parser.parse_args()
+    if args.gpx:
+        check_image('ka4xx_8pln.bin', args, parser)
+        return
     if not (args.bootfs or args.generic):
         name = 'ka420_rzrz.bin' if args.rzrz else profile('vaxstation-3100-m30')['firmware']
         check_image(name, args, parser)

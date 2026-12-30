@@ -1,10 +1,10 @@
 `timescale 1ns/1ps
 module ka42_ram_cache_tb;
     reg flush_fetch=0;
-    reg [24:0] fetch_address=0;
+    reg [25:0] fetch_address=0;
     wire [47:0] instruction;
     reg access=1, clk=0, reset=0, cache_enabled=1, advance=0, writing=0;
-    reg [24:0] address;
+    reg [25:0] address;
     wire [31:0] rdata;
     wire [28:0] addr;
     wire rd,we,complete;
@@ -13,7 +13,7 @@ module ka42_ram_cache_tb;
     reg [63:0] ram[0:8193],dout;
     reg valid=0;
     integer reads=0,writes=0;
-    ka42_ddr dut(.clk(clk),.reset(reset),.cache_enabled(cache_enabled),
+    ka42_ddr dut(.memory_code(3'd7),.clk(clk),.reset(reset),.cache_enabled(cache_enabled),
         .download(1'b0),.loader_wr(1'b0),.loader_addr(27'd0),.loader_data(8'd0),
         .primary_hit(1'b0),.primary_data(64'd0),
         .flush_fetch(flush_fetch),.fetch_needed(1'b1),.fetch_address(fetch_address),
@@ -33,7 +33,7 @@ module ka42_ram_cache_tb;
     task tick;
         begin #1 clk=1; #1 clk=0; end
     endtask
-    task request(input [24:0] a, input wr, input [31:0] expected, input integer beats);
+    task request(input [25:0] a, input wr, input [31:0] expected, input integer beats);
         integer prior_reads,i;
         begin
             prior_reads=reads;
@@ -85,7 +85,7 @@ module ka42_ram_cache_tb;
         end
         advance=0;
         ram[0]=64'h0706050403020100; ram[1]=64'h0f0e0d0c0b0a0908;
-        fetch_address=25'h1100004; #1;
+        fetch_address=26'h2100004; #1;
         rom_refill();
         // Stalling a redirect cannot discard the instruction under it.
         flush_fetch=1; tick();
