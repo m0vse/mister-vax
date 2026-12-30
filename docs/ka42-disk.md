@@ -304,7 +304,13 @@ regression reached the NetBSD installer and detected both SCSI buses.
 On MiSTer, V1.3 printed `F...E...D...C...B...A...9...8...7...6...`.
 Only [DZ line 3](#dz-serial-diagnostic) reported a skip on the serial
 console. With saved NVRAM and **Boot at first prompt** off, the ROM
-automatically booted VAX/VMS 5.5-2 on DKA100. The 20 MHz build used
+automatically booted VAX/VMS 5.5-2 on DKA100. A temporary launcher with
+no disks or NVRAM also passed TEST F at power-up. After cancelling the
+boot-device question with Ctrl-C, five standalone `T F` runs each returned
+`F...` and `T 50` showed `MONO 0000.0001` after each run. Restoring the
+original launcher booted DKA100 to the VMS login prompt again.
+
+The 20 MHz build used
 27,416 of 41,910 ALMs (65%) with +0.211 ns minimum reported slack.
 RBF SHA-256 was `c6c40c58a0d521c15409e6826d8ff9c9f53122c4ef758c84844559bf4962c129`.
 

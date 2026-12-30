@@ -7,7 +7,8 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 ## VAXstation 3100 Model 30 · Unreleased
 
 - [MONO TEST F](docs/ka42-disk.md#mono-and-test-f) passed at power-up on
-  MiSTer. The ROM then booted VMS from DKA100 automatically. Modelled
+  MiSTer and on five standalone runs with TEST 50 verification. The ROM
+  booted VMS from DKA100 automatically with saved NVRAM. Modelled
   the diagnostic counter, DC503 cursor patterns, regions and test latch.
   The optional boot helper now leaves the boot-device question alone.
 - Added [F12 console selection](docs/ka42-disk.md#f12-console-selection).
