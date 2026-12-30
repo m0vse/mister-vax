@@ -55,6 +55,7 @@ module emu(
         "O[1],DKA0 writes,Disabled,Enabled;",
         "O[8],DKA100 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
+        "O[9],Diagnostic LEDs,On,Off;",
         "R[0],Reset;"
     };
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(3),.WIDE(0),.BLKSZ(2)) hps_io(
@@ -116,7 +117,8 @@ module emu(
         .index(nv_index),.data(nv_byte),.changed(nv_changed),.slot(nv_slot),
         .value(nv_value),.saving(nv_saving));
     assign LED_USER=fault_indicator || |rd || |wr || nv_saving;
-    ka42_machine machine(.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
+    wire [7:0] panel_leds;
+    ka42_machine machine(.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
         .rtc(rtc),.watch_mode(status[6:5]),.nv_load(nv_load),.nv_index(nv_index),
         .nv_byte(nv_byte),.nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),
         .download(download),.loader_wr(loader_wr),
@@ -129,12 +131,13 @@ module emu(
         .busy(DDRAM_BUSY),.valid(DDRAM_DOUT_READY),.ddr_data(DDRAM_DOUT),.ddr_rd(DDRAM_RD),
         .ddr_we(DDRAM_WE),.ddr_addr(DDRAM_ADDR),.ddr_out(DDRAM_DIN),.be(DDRAM_BE));
     reg [2:0] vr;
-    reg [1:0] sync,state;
+    reg [10:0] sync,state;
     always @(posedge video) begin
         vr<={vr[1:0],RESET || !locked};
-        sync<={loaded,fault_indicator};
+        sync<={status[9],panel_leds,loaded,fault_indicator};
         state<=sync;
     end
     ka42_terminal terminal(.clk(video),.reset(|vr),.tx(UART_TXD),.loaded(state[1]),.fault(state[0]),
+        .hide_leds(state[10]),.leds(state[9:2]),
         .rgb({VGA_R,VGA_G,VGA_B}),.hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE));
 endmodule

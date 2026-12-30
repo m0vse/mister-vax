@@ -238,6 +238,19 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    Wait for an orderly guest shutdown before changing
    disks, resetting or powering off.
 
+### Rear diagnostic LEDs
+
+The serial monitor shows the eight cabinet LEDs in the upper right
+border by default. Use **F12 → Diagnostic LEDs → Off** to hide them.
+Read them from left to right as four state bits and four substate bits.
+A bright lamp means 1 in the [VAXstation LED table](https://www.vaxarchive.org/hardware/vs3100/3100leds.html).
+The latch at `20080010` is active low. Reset lights all eight lamps,
+then the first firmware write of `0F` displays `1111 0000`.
+These codes describe firmware progress. Once the boot loader takes
+control, use the console to diagnose guest startup.
+
+### Power-up tests
+
 The V1.3 firmware checks SCSI-A (7), SCSI-B (6) and Ethernet (1)
 during power-up. With DKA0 mounted, the board simulation prints
 `7...6...` and `1...`. The empty second bus can still report

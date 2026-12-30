@@ -12,6 +12,7 @@ module ka42_machine(
     input wire [26:0] loader_addr,
     input wire [7:0] loader_data,
     output wire loader_wait,loaded,
+    output wire [7:0] panel_leds,
     input wire [31:0] sectors,
     input wire protected_disk,secondary_protect,
     input wire [31:0] secondary_sectors,
@@ -155,12 +156,15 @@ module ka42_machine(
         .mem_rdata(external && !io_ready ? result : io_data),.mem_valid(mem_valid),.mem_write(mem_write),
         .mem_lock(mem_lock),.va(va),.fetch_address(fetch),.mem_wdata(wdata),.mem_size(size),
         .request(fetch_needed),.pc(pc),.unsupported(unsupported));
+    wire [31:0] led_latch;
+    // Rear panel drivers are active low. Reset lights all eight.
+    assign panel_leds=~led_latch[7:0];
     ka42a_io #(.SERIAL_CONSOLE(1),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
         .rtc_load(rtc_load),.rtc_time(rtc_time),.epoch_1970(epoch_1970),
         .nv_load(nv_load),.nv_index(nv_index),.nv_byte(nv_byte),.nv_write(nv_write),
         .ram_line(ram_line),.mem_parity(mem_parity),.nv_slot(nv_slot),.nv_value(nv_value),
         .valid(mem_valid),.write(mem_write),.address(va),.wdata(wdata),.size(size),
-        .ready(io_ready),.rdata(io_data),.irq_ack(irq_ack),.irq_level(level),.irq_source(src),
+        .ready(io_ready),.rdata(io_data),.led(led_latch),.irq_ack(irq_ack),.irq_level(level),.irq_source(src),
         .dma_valid(dma_valid),.dma_write(dma_write),.dma_byte(dma_byte),.dma_addr(dma_addr),
         .dma_wdata(dma_wdata),.dma_ready(dma_ready),.dma_rdata(result[15:0]),
         .rx_valid(rx_valid || boot_valid),.rx_channel(2'd3),.rx_data(boot_valid ? boot_data : rx_data),.rx_accept(rx_accept),

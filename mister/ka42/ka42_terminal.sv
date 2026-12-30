@@ -1,5 +1,6 @@
 // 1024x768 serial monitor at 60 MHz. 80 columns, 30 visible rows.
 module ka42_terminal(input wire clk,reset,tx,loaded,fault,
+    input wire hide_leds,input wire [7:0] leds,
     output reg [23:0] rgb,output reg hs,vs,de);
     wire valid;
     wire [7:0] data;
@@ -46,6 +47,12 @@ module ka42_terminal(input wire clk,reset,tx,loaded,fault,
     reg [2:0] dot,delayed_dot,gy;
     reg [4:0] dots;
     reg [1:0] h,v,visible,inside_text,cursor;
+    // Two groups in the top border. From left to right, state 7..4
+    // and substate 3..0. Pipeline the indicators with the text raster.
+    wire state_group=x>=832 && x<896;
+    wire sub_group=x>=912 && x<976;
+    wire [2:0] lamp_index=state_group ? {1'b1,~x[5:4]} : {1'b0,2'd0-x[5:4]};
+    reg [1:0] panel,lit;
     wire [4:0] line_no=top+scanline;
     wire ink=cursor[1] || (delayed_dot<5 && dots[4-delayed_dot]);
     always @(posedge clk) begin
@@ -73,9 +80,13 @@ module ka42_terminal(input wire clk,reset,tx,loaded,fault,
         inside_text<={inside_text[0],x>=32 && x<992 && y>=24 && y<744};
         h<={h[0],x>=1048 && x<1152};
         v<={v[0],y>=771 && y<777};
+        panel<={panel[0],!hide_leds && (state_group || sub_group) &&
+            x[3:0]>=3 && x[3:0]<13 && y>=7 && y<17};
+        lit<={lit[0],leds[lamp_index]};
         visible<={visible[0],x<1024 && y<768};
         hs<=h[1]; vs<=v[1]; de<=visible[1];
-        rgb<=!visible[1] ? 0 : !inside_text[1] ?
+        rgb<=!visible[1] ? 0 : panel[1] ? (lit[1] ? 24'hff552b : 24'h311a19) :
+            !inside_text[1] ?
             (fault ? 24'h981610 : loaded ? 24'h124034 : 24'h624410) :
             ink ? 24'hb2ffce : 24'h04100e;
     end

@@ -6,6 +6,8 @@ module ka42_machine_tb;
     reg [26:0] loader_addr;
     reg [7:0] firmware[0:393215];
     reg [63:0] mem[0:2359295],ddr_data;
+    wire [7:0] panel_leds;
+    bit saw_rom_leds;
     wire loaded,loader_wait,ddr_rd,ddr_we,fault;
     wire [28:0] ddr_addr;
     wire [63:0] ddr_out;
@@ -115,7 +117,7 @@ module ka42_machine_tb;
         .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
         .loader_wr(loader_wr),.loader_addr(loader_addr),
         .loader_data(firmware[loader_addr[18:0]]),.loader_wait(loader_wait),
-        .loaded(loaded),.sectors(sectors),.protected_disk(1'b0),.secondary_protect(1'b1),.secondary_sectors(32'd0),.target(),
+        .panel_leds(panel_leds),.loaded(loaded),.sectors(sectors),.protected_disk(1'b0),.secondary_protect(1'b1),.secondary_sectors(32'd0),.target(),
         .ack(ack),.buff_wr(ack && !writing),.addr(addr),.dout(dout),.din(din),
         .rd(rd),.wr(wr),.lba(lba),.take(take),
         .rx_valid(rx_valid),.rx_data(sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
@@ -131,6 +133,7 @@ module ka42_machine_tb;
                 fetch_wait<=fetch_wait+1;
             else data_wait<=data_wait+1;
         end
+        if (loaded && panel_leds==8'hf0) saw_rom_leds<=1;
         if (fault) $fatal(1,"board PC %h uPC %h VA %h step %d",pc,dut.cpu.upc,dut.va,steps);
         if (dut.dma_hold) begin
             if (dut.mem_lock || dut.mem_valid || dut.cpu.retired)
@@ -187,11 +190,13 @@ module ka42_machine_tb;
         while(loader_wait) tick();
         download=0;tick();
         if (!loaded) $fatal(1,"loader");
+        if (panel_leds!==8'hff) $fatal(1,"panel reset");
         while (steps<65000000 && cycles<320000000 && banner!="KA42-A  V1.3") tick();
         if (banner!=="KA42-A  V1.3")
             $fatal(1,"timeout PC %h uPC %h cycles %d",pc,dut.cpu.upc,cycles);
         if (mem[2358275]!==64'h4b413432304e0101 || mem[2358276][31:0]==0)
             $fatal(1,"missing KA42 Ethernet mailbox or heartbeat");
+        if (!saw_rom_leds) $fatal(1,"missing ROM start LED pattern");
         if (!dut.board.lines[60]) $fatal(1,"DZ setup");
         $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps, %d system clocks",pc,steps,cycles);
         $display("Startup %0d clocks, CPU %0d clocks, instruction waits %0d, data waits %0d",
