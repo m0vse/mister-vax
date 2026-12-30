@@ -130,6 +130,7 @@ module cvax_ibox_tb;
         issue(0,11'h474,0);
         issue(48'hffff,11'h282,2);
         issue(48'h616070fd,11'h282,2); // MOVH
+        issue(48'h9f7dfd,11'h282,2); // MOVO, absolute address left untouched
         // Absent CFPA must not consume the source specifier.
         issue(48'h505250,11'h282,1);
         issue(48'h8f70,11'h282,1);

@@ -118,8 +118,11 @@ encodings. It follows operand dispatch with register-deferred operands and
 probes 2,431 first-operand memory modes. The expected classification is
 247 direct dispatches, 21 guest emulation assists and four known gaps
 (EMODD, EMODG, POLYD and POLYG currently take reserved-instruction faults).
-The test checks dispatch only. It excludes other extended instructions
-and does not establish instruction accuracy.
+The sweep also checks that the remaining FD encodings, including MOVO,
+dispatch to the reserved-instruction fault before operand evaluation.
+The [instruction bench](../tests/cvax_instruction_tb.v) checks the saved
+PC and SCB vector for MOVO. VMS reaches this opcode during startup.
+Dispatch coverage alone does not establish instruction accuracy.
 
 For execution checks, `make cvax-reference-test` runs the KA750
 [arithmetic bench](../tests/arithmetic_tb.sv) with its own generated

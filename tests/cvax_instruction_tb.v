@@ -889,7 +889,7 @@ module cvax_instruction_tb;
             dut.mapen=1;
             // Reserved instruction faults save the original PC. CHMK pushes
             // its argument and saves the address of the next instruction.
-            stream=reserved ? 96'hffff : {88'hfffe8f,6'h2f,mode};
+            stream=reserved ? (mode==1 ? 96'h9f7dfd : 96'hffff) : {88'hfffe8f,6'h2f,mode};
             stream[71:64]=8'h57;
             ready=1;
             #1;
@@ -1134,6 +1134,7 @@ module cvax_instruction_tb;
         exception_frame(0,2);
         exception_frame(0,3);
         exception_frame(1,0);
+        exception_frame(1,1);
         interrupted_fetch();
         instruction_fault('h4080,0,9);
         instruction_fault('h4080,'h8000,0);

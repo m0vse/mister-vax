@@ -62,6 +62,12 @@ module cvax_opcode_tb;
             if(op!='h57 && (op<'h59 || op>'h5b) && op!='h77) probe(0);
         for(op=0;op<256;op++)
             if(op=='h33 || op=='h99 || (op>='h40 && op<='h55)) probe(1);
+            else begin
+                reset=1; tick(); reset=0;
+                window={32'h9f9f9f9f,op[7:0],8'hfd}; #1;
+                if (bad!==0 || imab!==11'h282 || dut.consumed!==2)
+                    $fatal(1,"FD %h should fault at prefix",op[7:0]);
+            end
         $display("CVAX decode: %0d direct, %0d assist, %0d unimplemented wide FP, %0d missing, %0d memory probes",native,assist,fault,gaps,checks);
         if (native!=247 || assist!=21 || fault!=4 || gaps || checks!=2431)
             $fatal(1,"CVAX decode coverage changed");
