@@ -6,6 +6,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Booted [VMS 5.5-2 from DKA100](docs/ka42-disk.md#vms-on-the-workstation)
+  on MiSTer with the new Monochrome launcher. Verified a SYSTEM session
+  on TTA3, enabled DECwindows and checked cursor movement at the graphical
+  login screen after a cold boot.
+
 - Added [1024 × 864 Monochrome](docs/ka42-disk.md#monochrome) with
   two-plane cursor, LK201 keyboard and VSXXX mouse. DZ line 3 remains
   available as a separate serial terminal. The firmware now recognises

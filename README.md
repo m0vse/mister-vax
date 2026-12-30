@@ -33,6 +33,8 @@ the saved boot settings.
 [F12 → Console](docs/ka42-disk.md#f12-console-selection) defaults to
 Serial Console. [Monochrome](docs/ka42-disk.md#monochrome) selects
 the 1024 × 864 framebuffer, LK201 keyboard and VSXXX mouse at reset.
+[VMS 5.5-2](docs/ka42-disk.md#vms-on-the-workstation) boots from DKA100
+to the DECwindows login screen with an independent serial terminal on TTA3.
 GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions

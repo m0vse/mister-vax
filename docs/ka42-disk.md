@@ -275,7 +275,7 @@ and signed motion split into steps of at most 63 counts per axis.
 See the [SIMH VSXXX reference](https://github.com/simh/simh/blob/master/VAX/vax_vs.c)
 and [LK201 reference](https://github.com/simh/simh/blob/master/VAX/vax_lk.c).
 The current adapter models packet contents and DZ backpressure. Serial
-bit timing, keyboard repeat rates and DECwindows operation need testing.
+bit timing and keyboard repeat rates need testing.
 
 The 20 MHz build uses 28,658 of 41,910 ALMs (68%) and 328 of 553 RAM
 blocks. Minimum reported slack was +0.219 ns. MiSTer captured 1024 × 864
@@ -298,6 +298,47 @@ printed staging directory.
 ```sh
 make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_SCREEN_TEST=1
 ```
+
+#### VMS on the workstation
+
+The [VMS Monochrome launcher](../mister/ka42/VAXstation-VMS-Monochrome.mgl)
+selects the local display at startup and leaves the UART available for
+an independent terminal. Install the combined build as
+`_Computer/VAXstationMono.rbf`. Match the image and watch filenames in
+the launcher to your existing VMS setup. Keep DKA100 writable. With
+the default device set to DKA100, VMS 5.5-2 booted to multi-user mode
+on MiSTer. Otherwise use `B DKA100` at the firmware command prompt.
+
+Connect to the UART at 115200 8N1 after startup and press Return to
+start a separate VMS login. On VMS 5.5-2, `SHOW TERMINAL` identified
+this session as `_TTA3:` on DZ line 3. The workstation console is `OPA0:`.
+The UART does not mirror the local display.
+
+On a system installed for serial use, check `F$GETSYI("WINDOW_SYSTEM")`.
+Our installation returned 0. With the DECwindows files installed and
+the licence loaded, we used SYSTEM on TTA3 to enable the workstation.
+
+1. Set `WINDOW_SYSTEM=1` in `SYS$SYSTEM:MODPARAMS.DAT`, preserving the
+   other settings. In SYSGEN use `USE ACTIVE`, `SET WINDOW_SYSTEM 1`,
+   `WRITE ACTIVE` and `EXIT` to enable device discovery immediately.
+2. Run `@SYS$MANAGER:DECW$DEVICE`. Check that `SHOW DEVICE GCA0`
+   reports the monochrome adapter online. Run
+   `@SYS$MANAGER:DECW$CHECK_PARAMS` to identify missing resources.
+3. Run `@SYS$UPDATE:AUTOGEN GETDATA GENPARAMS NOFEEDBACK`. Review
+   `SYS$SYSTEM:AGEN$PARAMS.REPORT` and `SYS$SYSTEM:SETPARAMS.DAT`.
+   AUTOGEN supplied all 11 missing minimums on the 16 MiB system.
+   Apply with `@SYS$UPDATE:AUTOGEN SETPARAMS SETPARAMS NOFEEDBACK`.
+4. Remove any active `DEFINE DECW$IGNORE_WORKSTATION TRUE` from
+   `SYS$MANAGER:SYSTARTUP_V5.COM` and retain other site changes.
+   Shut down cleanly and boot DKA100 again. These settings belong
+   to the VMS system disk and persist across launcher changes.
+
+On MiSTer, DECwindows displayed the Digital **Start Session** dialog
+at 1024 × 864 after the cold boot. A temporary Linux input device
+sent relative motion to the right and up through MiSTer. The cursor
+moved from (513, 433) to (567, 397). TTA3 returned its own VMS login
+prompt during startup. No graphics session credentials are needed for
+this pointer test.
 
 ### Rear diagnostic LEDs
 

@@ -20,9 +20,8 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   communications and printer ports.
 - [ ] Investigate the T 60 communications-port loopback requirement.
   T 61 fills the 1024 × 864 display on MiSTer.
-- [ ] Test DECwindows on Monochrome with a physical mouse, including
-  cursor tracking, buttons and keyboard repeat. Verify a separate login
-  on DZ line 3 alongside the workstation console.
+- [ ] Verify physical mouse tracking, all three buttons and keyboard
+  repeat in a DECwindows desktop session with TTA3 logged in concurrently.
 - [ ] Investigate [GPX and SPX colour options](docs/cvax.md#planned-color-graphics-options).
 
 ## Hardware verification
