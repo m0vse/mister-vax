@@ -379,8 +379,19 @@ BACKUP/IMAGE DKA0:[000000]VMS2055.B/SAVE_SET DKA100:
 On MiSTer, Stand-alone BACKUP reported `%BACKUP-I-PROCDONE` for a
 622,932,480-byte destination. Wait for this message and the prompt
 to continue before resetting. Use the core reset or reload the same
-launcher, wait for `>>>` and enter `B DKA100`. Keep the source mounted for the remaining save sets.
-A restored base system still needs the VMS installation procedure.
+launcher, wait for `>>>` and enter `B DKA100`. Keep the source mounted
+for the remaining save sets.
+
+On the physical MiSTer, the V5.5-2 installation procedure identified
+the machine as VAXserver 3100 with system device `_DKA100:` and
+1,166,133 free blocks. We accepted the default label `VAXVMSV2055`
+and supplied `DKA0:` for both kits. The image included the DECwindows
+save sets. BACKUP restored the library, optional utilities and complete
+DECwindows files and ran the verification passes. We selected standalone
+operation and declined DECwindows as the default windowing system.
+The installer reached the SYSTEM, SYSTEST and FIELD password setup.
+This confirms a hard-disk boot into installation. A normal login after
+installation remains to be tested.
 
 For the simulated SCSI bus, pass `CVAX_RO_DISK` for the source and
 `CVAX_DKA100` for a separate, writable raw disk. Set
