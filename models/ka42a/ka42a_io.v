@@ -68,7 +68,15 @@ module ka42a_io #(
     output wire b_read, b_strobe,
     output wire [31:0] b_sector,
     output wire [8:0] b_offset,
-    output wire [7:0] b_write_data
+    output wire [7:0] b_write_data,
+    input wire [24:0] mouse,
+    input wire raster_active,frame_toggle,
+    output reg [7:0] video_origin,
+    output wire [15:0] cursor_x,cursor_y,
+    output wire [511:0] sprite,
+    input wire serial_valid,
+    input wire [7:0] serial_data,
+    output wire serial_accept
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -229,9 +237,12 @@ module ka42a_io #(
     ka42_regs regs(clk,reset,valid,write,address,wdata,size,local_ready,local_data,halt_code,led,check_parity);
     wire tx_ready, rx_ready;
     reg prev_ready, prev_rx, prev_lance;
-    // Periodic vertical sync until the pixel clock is connected.
+    // Use real vertical blank in workstation mode. Serial-only models
+    // and CPU tests retain their independent 60 Hz timebase.
+    reg [2:0] frames;
+    always @(posedge clk) frames<=reset ? 3'b0 : {frames[1:0],frame_toggle};
     reg [14:0] frame_us;
-    wire vsync = tick_us && frame_us == 16666;
+    wire vsync = raster_active ? frames[2]!=frames[1] : tick_us && frame_us == 16666;
     wire request_sel = address == 32'h2008000f && size == 0;
     reg [7:0] pending;
     wire [7:0] enabled = pending & interrupt_mask;
@@ -254,15 +265,28 @@ module ka42a_io #(
     wire kb_valid, kb_accept, dz_accept;
     wire [7:0] kb_data;
     wire keyboard_line = KEYBOARD && rx_channel==0;
+    wire mouse_valid;
+    wire [7:0] mouse_data;
+    wire use_mouse=keyboard_line && mouse_valid && lines[28] && (!kb_valid || !lines[12]);
+    // With the workstation console enabled, the printer port remains
+    // a separate terminal. Respect each line's receiver enable and
+    // acknowledge only the source that wins the shared DZ silo slot.
+    wire use_serial=keyboard_line && serial_valid && lines[60] && !use_mouse &&
+                    (!kb_valid || !lines[12]);
+    assign serial_accept=use_serial && dz_accept;
+    vsxxx pointer(clk,reset || !keyboard_line,mouse,tx_valid && tx_channel==1,tx_data,
+                  mouse_valid,mouse_data,dz_accept && use_mouse);
     lk201 keyboard(clk,reset,tx_valid && tx_channel==0,tx_data,
-                   rx_valid,rx_data,kb_accept,kb_valid,kb_data,dz_accept && keyboard_line);
+                   rx_valid,rx_data,kb_accept,kb_valid,kb_data,dz_accept && keyboard_line && !use_mouse && !use_serial);
     assign rx_accept = keyboard_line ? kb_accept : dz_accept;
     ka42_dz dz(clk,reset,valid,write,address,wdata[15:0],size,dz_ready,dz_clear,dz_data,lines,tx_ready,rx_ready,
-               keyboard_line ? kb_valid : rx_valid,rx_channel,keyboard_line ? kb_data : rx_data,dz_accept,tx_valid,tx_channel,tx_data);
+               keyboard_line ? kb_valid || use_mouse || use_serial : rx_valid,
+               use_serial ? 2'd3 : use_mouse ? 2'd1 : rx_channel,
+               use_serial ? serial_data : use_mouse ? mouse_data : keyboard_line ? kb_data : rx_data,dz_accept,tx_valid,tx_channel,tx_data);
     wire cursor_test_n;
-    ka42_cursor cursor(clk,reset,valid,write,address,wdata[15:0],size,cursor_ready,cursor_command,vsync,cursor_test_n);
+    ka42_cursor cursor(clk,reset,valid,write,address,wdata[15:0],size,cursor_ready,cursor_command,vsync,cursor_test_n,cursor_x,cursor_y,sprite);
     reg video_select;
-    reg [7:0] video_origin;
+
     wire video_sel = address == 32'h2008000e && size == 0;
     wire origin_sel = address == 32'h2008000d && size == 0;
     wire group_read = address == 32'h2008000c && !write && size == 2;
@@ -283,7 +307,7 @@ module ka42a_io #(
                    lance_ready ? {16'b0,lance_data} :
                    nar_sel ? {24'b0,nar_data} : video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
                    group_read ? {pending,7'b0,video_select,video_origin,interrupt_mask} :
-                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? {20'd0,size==0 ? 4'h0 : 4'hf,2'b01,SERIAL_CONSOLE,cursor_test_n,4'h3} : watch_ready ? watch_data :
+                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? {20'd0,size==0 ? 4'h0 : 4'hf,2'b01,SERIAL_CONSOLE && !keyboard_line,cursor_test_n,4'h3} : watch_ready ? watch_data :
                    timer_byte ? {24'b0,address[0] ? timer[15:8] : timer[7:0]} :
                    timer_sel ? (timer_hi ? {16'b0,timer} : {timer,16'b0}) :
                    local_ready ? local_data : dz_ready ? dz_data :

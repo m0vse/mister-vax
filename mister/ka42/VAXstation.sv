@@ -9,8 +9,10 @@ module emu(
         SDRAM_DQMH,SDRAM_nWE,SDRAM_nCAS,SDRAM_nRAS,SDRAM_nCS}='Z;
     assign {VGA_SL,VGA_F1,VGA_SCALER,VGA_DISABLE,HDMI_FREEZE,HDMI_BLACKOUT,HDMI_BOB_DEINT}='0;
     assign {AUDIO_S,AUDIO_L,AUDIO_R,AUDIO_MIX,BUTTONS,LED_POWER,LED_DISK}='0;
-    assign VIDEO_ARX=4;
-    assign VIDEO_ARY=3;
+    reg mono=0;
+    reg [1:0] display_mode=0;
+    assign VIDEO_ARX=display_mode[1] ? 12'd32 : 12'd4;
+    assign VIDEO_ARY=display_mode[1] ? 12'd27 : 12'd3;
     wire clk,locked,video;
     pll pll(.refclk(CLK_50M),.rst(1'b0),.outclk_0(clk),.outclk_1(video),.locked(locked));
     assign CLK_VIDEO=video;
@@ -19,6 +21,7 @@ module emu(
     assign DDRAM_BURSTCNT=1;
     wire [127:0] status;
     wire [10:0] ps2;
+    wire [24:0] mouse;
     wire [1:0] buttons;
     wire readonly,buff_wr;
     wire [3:0] mount,rd,wr,ack;
@@ -60,16 +63,21 @@ module emu(
         "O[2],LANCE Ethernet,Disconnected,TAP;",
         "O[12:11],Console,Serial Console,Monochrome,GPX Colour,SPX Colour;",
         "h0-,Unavailable - using serial;",
+        "h1-,Apply on next reset;",
+        "h2-,Video underrun;",
         "O[9],Diagnostic LEDs,On,Off;",
         "R[0],Reset;"
     };
-    // Keep serial I/O active while the selected graphics hardware is
-    // unavailable. Changing this preference must never reset a live guest.
-    wire graphics_requested = |status[12:11];
+    // Console straps are sampled at reset. Never reset a running guest
+    // when the operator browses the options. Colour cards are absent.
+    wire select_mono=status[12:11]==1;
+    wire underrun;
+    reg [1:0] error_sync;
+    always @(posedge clk) error_sync<={error_sync[0],underrun};
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
-        .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),
+        .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),.ps2_mouse(mouse),
         .ioctl_wait(download && loader_wait),.ioctl_download(download),.ioctl_wr(loader_wr),
-        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({15'b0,graphics_requested}),
+        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({13'b0,error_sync[1],select_mono!=mono,status[12]}),
         .RTC(rtc),.img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
         .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));
@@ -78,6 +86,7 @@ module emu(
         if(!locked) startup<=15;
         else startup<={startup[2:0],RESET || status[0] || buttons[1] || mount[0] || mount[2] || mount[3]};
     wire reset=|startup;
+    always @(posedge clk) if(reset || download || !loaded) mono<=select_mono;
     reg [31:0] sectors=0;
     reg ro=1;
     always @(posedge clk) if(mount[0]) begin
@@ -98,12 +107,16 @@ module emu(
     end
     wire rx_valid,key_valid,take,tx_valid;
     wire [7:0] rx_data,key_data,tx_data;
-    keyboard keys(.clk(clk),.reset(reset),.osd(OSD_STATUS),.key(ps2),
+    wire lk_valid,keyboard_command,serial_take;
+    wire [7:0] lk_data;
+    ka42_keys lk(.clk(clk),.reset(reset || !mono || !loaded),.osd(OSD_STATUS),.key(ps2),
+        .command_valid(keyboard_command),.command(tx_data),.valid(lk_valid),.data(lk_data),.take(take && mono));
+    keyboard keys(.clk(clk),.reset(reset || mono),.osd(OSD_STATUS),.key(ps2),
         .valid(key_valid),.data(key_data),.take(take && !rx_valid));
     // Keep the UART at 115200 on the 20 MHz system clock.
     localparam integer UART_TICKS=174;
     ka42_uart_rx #(.BIT_CLOCKS(UART_TICKS)) receiver(.clk(clk),.reset(reset),
-        .rx(UART_RXD),.valid(rx_valid),.data(rx_data),.take(take && rx_valid));
+        .rx(UART_RXD),.valid(rx_valid),.data(rx_data),.take(mono ? serial_take : take && rx_valid));
     reg [9:0] shift;
     reg [3:0] left;
     reg [7:0] timer;
@@ -138,6 +151,13 @@ module emu(
 `else
     localparam bit LOCAL_CONSOLE=0;
 `endif
+    wire [7:0] origin,be;
+    wire [15:0] command,cx,cy;
+    wire [511:0] sprite;
+    wire cpu_busy,cpu_valid,cpu_rd,cpu_wr,frame_toggle;
+    wire [28:0] cpu_addr;
+    wire [23:0] text_rgb,mono_rgb;
+    wire text_h,text_v,text_de,mono_h,mono_v,mono_de;
     ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) machine(.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
         .rtc(rtc),.watch_mode(status[6:5]),.nv_load(nv_load),.nv_index(nv_index),
         .nv_byte(nv_byte),.nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),
@@ -148,18 +168,32 @@ module emu(
         .b_sectors(b_size),.b_protect(b_ro || !status[10]),.b_ack(ack[3]),
         .b_lba(lba[3]),.b_rd(rd[3]),.b_wr(wr[3]),.b_din(din[3]),
         .lba(lba[0]),.rd(disk_rd),.wr(disk_wr),.ack(disk_ack),.buff_wr(buff_wr),.addr(addr[8:0]),
-        .dout(dout),.din(din[0]),.rx_valid(rx_valid || key_valid),.rx_data(rx_valid ? rx_data : key_data),
+        .dout(dout),.din(din[0]),.rx_valid(mono ? lk_valid : rx_valid || key_valid),
+        .rx_data(mono ? lk_data : rx_valid ? rx_data : key_data),.monochrome(mono),
+        .serial_valid(rx_valid),.serial_data(rx_data),.serial_take(serial_take),
+        .keyboard_command(keyboard_command),.mouse(mouse),.video_origin(origin),.frame_toggle(frame_toggle),
+        .cursor_command(command),.cursor_x(cx),.cursor_y(cy),.sprite(sprite),
         .take(take),.tx_valid(tx_valid),.tx_data(tx_data),.tx_busy(tx_busy),.fault(fault),.pc(pc),
-        .busy(DDRAM_BUSY),.valid(DDRAM_DOUT_READY),.ddr_data(DDRAM_DOUT),.ddr_rd(DDRAM_RD),
-        .ddr_we(DDRAM_WE),.ddr_addr(DDRAM_ADDR),.ddr_out(DDRAM_DIN),.be(DDRAM_BE));
+        .busy(cpu_busy),.valid(cpu_valid),.ddr_data(DDRAM_DOUT),.ddr_rd(cpu_rd),
+        .ddr_we(cpu_wr),.ddr_addr(cpu_addr),.ddr_out(DDRAM_DIN),.be(be));
+    ka42_mono screen(.clk(clk),.pixel(video),.reset(reset),.enable(mono && loaded && !download),
+        .origin(origin),.command(command),.cx(cx),.cy(cy),.sprite(sprite),
+        .cpu_rd(cpu_rd),.cpu_wr(cpu_wr),.cpu_addr(cpu_addr),.cpu_be(be),
+        .cpu_busy(cpu_busy),.cpu_valid(cpu_valid),.busy(DDRAM_BUSY),
+        .valid(DDRAM_DOUT_READY),.data(DDRAM_DOUT),.rd(DDRAM_RD),.wr(DDRAM_WE),
+        .addr(DDRAM_ADDR),.be(DDRAM_BE),.hs(mono_h),.vs(mono_v),.de(mono_de),
+        .rgb(mono_rgb),.frame_toggle(frame_toggle),.underrun(underrun));
     reg [2:0] vr;
     reg [10:0] sync,state;
     always @(posedge video) begin
+        display_mode<={display_mode[0],mono};
         vr<={vr[1:0],RESET || !locked};
         sync<={status[9],panel_leds,loaded,fault_indicator};
         state<=sync;
     end
     ka42_terminal terminal(.clk(video),.reset(|vr),.tx(UART_TXD),.loaded(state[1]),.fault(state[0]),
         .hide_leds(state[10]),.leds(state[9:2]),
-        .rgb({VGA_R,VGA_G,VGA_B}),.hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE));
+        .rgb(text_rgb),.hs(text_h),.vs(text_v),.de(text_de));
+    assign {VGA_R,VGA_G,VGA_B,VGA_HS,VGA_VS,VGA_DE}=display_mode[1] ?
+        {mono_rgb,mono_h,mono_v,mono_de} : {text_rgb,text_h,text_v,text_de};
 endmodule

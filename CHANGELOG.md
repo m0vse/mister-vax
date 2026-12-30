@@ -6,14 +6,18 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Added [1024 × 864 Monochrome](docs/ka42-disk.md#monochrome) with
+  two-plane cursor, LK201 keyboard and VSXXX mouse. DZ line 3 remains
+  available as a separate serial terminal. The firmware now recognises
+  both input devices in the local-console simulation and on MiSTer.
+
 - [MONO TEST F](docs/ka42-disk.md#mono-and-test-f) passed at power-up on
   MiSTer and on five standalone runs with TEST 50 verification. The ROM
   booted VMS from DKA100 automatically with saved NVRAM. Modelled
   the diagnostic counter, DC503 cursor patterns, regions and test latch.
   The optional boot helper now leaves the boot-device question alone.
 - Added [F12 console selection](docs/ka42-disk.md#f12-console-selection).
-  Serial Console is the default. The three graphics choices display an
-  availability notice and keep the serial connection active.
+  Serial Console is the default. GPX and SPX keep the serial connection active.
 
 - Connected SCSI-B to the shared DMA buffer and added a separate DKB0
   image slot with writes disabled by default. [TEST 6](docs/ka42-disk.md#scsi-b-and-test-6)

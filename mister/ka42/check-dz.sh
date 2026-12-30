@@ -33,4 +33,16 @@ for line in 0 1 2 3; do
     if [ "$line" -eq 3 ]; then want=$expected; fi
     [ "$((hi))" -eq 0 ] && [ "$((lo))" -eq "$want" ] || rc=1
 done
+if [ "$1" = local ]; then
+    for device in LK201 VSXXX; do
+        case $device in
+            LK201) addr=$((0x30ffdf16)); want=1 ;;
+            VSXXX) addr=$((0x30ffdf1a)); want=$((0x12a0)) ;;
+        esac
+        lo=$(devmem "$addr" 16)
+        hi=$(devmem "$((addr+2))" 16)
+        printf '%s %04X%04X\n' "$device" "$((hi))" "$((lo))"
+        [ "$((hi))" -eq 0 ] && [ "$((lo))" -eq "$want" ] || rc=1
+    done
+fi
 exit "$rc"

@@ -2,6 +2,12 @@
 
 Start with the VAXstation 3100 Model 30 (KA42-A) and its built-in 1024 × 864 monochrome display. The first hardware milestones are the ROM banner, power-up tests and the T 60 circle and crosshatch pattern. DECwindows additionally needs a working OS, storage, input devices and display driver.
 
+The [Monochrome console](ka42-disk.md#monochrome) reads video RAM
+through the existing DDR controller. The keyboard and mouse use the
+local DZ ports while the physical UART remains on line 3. The board
+regression samples pixel output after the cursor and display origin
+have been applied.
+
 ## Planned color graphics options
 
 After the serial boot and built-in monochrome display work, investigate

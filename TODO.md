@@ -18,8 +18,11 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   counter](docs/ka42-disk.md#mono-and-test-f) against a KA42-A board.
 - [ ] Test the DZ Field Service exerciser with external loopbacks on the
   communications and printer ports.
-- [ ] Connect the F12 Monochrome choice to 1024 × 864 output and verify the ROM test
-  patterns, then test keyboard and mouse input with DECwindows.
+- [ ] Investigate the T 60 communications-port loopback requirement.
+  T 61 fills the 1024 × 864 display on MiSTer.
+- [ ] Test DECwindows on Monochrome with a physical mouse, including
+  cursor tracking, buttons and keyboard repeat. Verify a separate login
+  on DZ line 3 alongside the workstation console.
 - [ ] Investigate [GPX and SPX colour options](docs/cvax.md#planned-color-graphics-options).
 
 ## Hardware verification

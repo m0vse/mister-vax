@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 // Exercise the same machine wrapper as MiSTer with a stalled DDR port.
-module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
+module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     bit clk,download,loader_wr,valid;
     bit reset=1;
     reg [26:0] loader_addr;
@@ -155,7 +155,40 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         end
         if (banner=="esystem time") clock_warning<=1;
     end
-    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(.autoboot(auto_test),.rtc(rtc),.watch_mode(2'd2),.nv_load(nv_load),
+    bit pixel;
+    bit [10:0] key;
+    wire [7:0] origin,lk_data,cpu_be;
+    wire [15:0] cx,cy,cmd;
+    wire [511:0] sprite;
+    wire [23:0] rgb;
+    wire [28:0] cpu_addr;
+    wire hs,vs,de,frame_toggle,underrun,lk_valid,key_cmd;
+    wire cpu_rd,cpu_wr,cpu_busy,cpu_valid;
+    if (SCREEN) begin : display
+        ka42_keys keyboard(.clk(clk),.reset(!loaded),.osd(1'b0),.key(key),
+            .command_valid(key_cmd),.command(dut.tx_data),.valid(lk_valid),.data(lk_data),.take(take));
+        ka42_mono scan(.clk(clk),.pixel(pixel),.reset(reset),.enable(loaded && !download),
+            .origin(origin),.command(cmd),.cx(cx),.cy(cy),.sprite(sprite),.cpu_rd(cpu_rd),
+            .cpu_wr(cpu_wr),.cpu_addr(cpu_addr),.cpu_be(cpu_be),.cpu_busy(cpu_busy),.cpu_valid(cpu_valid),
+            .busy(busy),.valid(valid),.data(ddr_data),.rd(ddr_rd),.wr(ddr_we),.addr(ddr_addr),
+            .be(be),.hs(hs),.vs(vs),.de(de),.rgb(rgb),.frame_toggle(frame_toggle),.underrun(underrun));
+        always @(posedge clk) begin
+            if (underrun && loaded && !download) $fatal(1,"scanout underrun at %h step %d",pc,steps);
+            if (lk_valid && take) $display("LK201 %h",lk_data);
+            if (dut.advance && dut.board.tx_valid && dut.board.tx_channel==1)
+                $display("mouse command %h",dut.tx_data);
+        end
+    end else begin : serial
+        assign cpu_busy=busy;
+        assign cpu_valid=valid;
+        assign ddr_rd=cpu_rd;
+        assign ddr_we=cpu_wr;
+        assign ddr_addr=cpu_addr;
+        assign be=cpu_be;
+        assign frame_toggle=0;
+    end
+    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(.serial_valid(1'b0),.serial_data(8'd0),.monochrome(SCREEN),.mouse(25'd0),.frame_toggle(frame_toggle),
+        .video_origin(origin),.cursor_command(cmd),.cursor_x(cx),.cursor_y(cy),.sprite(sprite),.keyboard_command(key_cmd),.autoboot(auto_test),.rtc(rtc),.watch_mode(2'd2),.nv_load(nv_load),
         .nv_index(nv_index),.nv_byte(nv_byte),
         .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
         .loader_wr(loader_wr),.loader_addr(loader_addr),
@@ -165,9 +198,9 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         .panel_leds(panel_leds),.loaded(loaded),.sectors(sectors),.protected_disk(1'b0),.secondary_protect(1'b1),.secondary_sectors(32'd0),.target(),
         .ack(ack),.buff_wr(b_ack || (ack && !writing)),.addr(b_ack ? b_addr : addr),.dout(dout),.din(din),
         .rd(rd),.wr(wr),.lba(lba),.take(take),
-        .rx_valid(rx_valid),.rx_data(cancel_boot ? 8'h03 : sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
-        .busy(busy),.valid(valid),.ddr_data(ddr_data),.ddr_rd(ddr_rd),
-        .ddr_we(ddr_we),.ddr_addr(ddr_addr),.ddr_out(ddr_out),.be(be));
+        .rx_valid(SCREEN ? lk_valid : rx_valid),.rx_data(SCREEN ? lk_data : cancel_boot ? 8'h03 : sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
+        .busy(cpu_busy),.valid(cpu_valid),.ddr_data(ddr_data),.ddr_rd(cpu_rd),
+        .ddr_we(cpu_wr),.ddr_addr(cpu_addr),.ddr_out(ddr_out),.be(cpu_be));
     always @(posedge clk) begin
         cycles<=cycles+1;
         if (dut.advance) begin
@@ -232,12 +265,71 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
                     if (status!==32'h4001 || loop_count[i]!=0) $fatal(1,"serial console line");
                 end else if (status!==32'h1 || loop_count[i]!=277) $fatal(1,"DZ line %d",i);
             end
+            // The ROM publishes the pointer before probing the devices.
+            if (LOCAL_CONSOLE) begin
+                while ((read_long(table_addr+16)==0 || read_long(table_addr+20)==0) &&
+                       steps<60000000 && cycles<180000000) tick();
+            end
+            $display("LK201 %h VSXXX %h",read_long(table_addr+16),read_long(table_addr+20));
+            if (LOCAL_CONSOLE && (read_long(table_addr+16)!=1 || read_long(table_addr+20)!='h12a0))
+                $fatal(1,"workstation peripheral self-test");
             $display("PASS KA42-A TEST C local console %b",LOCAL_CONSOLE);
         end
     endtask
     task tick;
-        begin #1 clk=1; #1 clk=0; #1; end
+        begin
+            if (SCREEN) begin
+                #1; pixel=1; clk=1; #1; pixel=0; #1; pixel=1;
+                #1; pixel=0; clk=0; #1; pixel=1; #1; pixel=0;
+            end else begin #1 clk=1; #1 clk=0; #1; end
+        end
     endtask
+    task grab_screen(input string filename,input bit boot_screen,output bit prompt_seen);
+        integer f,points,timeout,col,y,row,menu[-6:18],prompts[-6:18],title;
+        reg [7:0] bits;
+        begin
+            f=$fopen(filename,"wb");
+            $fwrite(f,"P4\n1024 864\n");
+            points=0; timeout=0; title=0; prompt_seen=0;
+            for(row=-6;row<=18;row++) begin menu[row]=0;prompts[row]=0;end
+            while (!vs && timeout<1100000) begin tick();timeout++; end
+            while (vs && timeout<1100000) begin tick();timeout++; end
+            while (points<1024*864 && timeout<2400000) begin
+                for (integer j=0;j<3;j++) begin
+                    #1; pixel=1; if(j==0) clk=1;
+                    #1; pixel=0; if(j==1) clk=0;
+                    timeout++;
+                    if (de) begin
+                        bits={bits[6:0],!rgb[0]};
+                        if(points%8==7) begin
+                            $fwrite(f,"%c",bits);
+                            col=(points/8)%128; y=points/1024;
+                            if(y>=24 && y<48) title+=((y-24)*128+col+1)*(255-int'(bits));
+                            for(row=-6;row<=18;row++) begin
+                                integer yy;
+                                yy=y-22*(row-9);
+                                if(yy>=335 && yy<523) menu[row]+=((yy-335)*128+col+1)*(255-int'(bits));
+                                if(yy>=574 && yy<594 && col<5) prompts[row]+=((yy-574)*5+col+1)*(255-int'(bits));
+                            end
+                        end
+                        points++;
+                    end
+                end
+            end
+            $fclose(f);
+            for(row=-6;row<=18;row++)
+                if(menu[row]==1417470794 && prompts[row]==41824) prompt_seen=1;
+            $display("screen title %d, points %d, prompt %b, LED %h, PC %h",title,points,prompt_seen,panel_leds,pc);
+            if((boot_screen && title!=8149911) || points!=1024*864) $fatal(1,"screen title or resolution");
+        end
+    endtask
+    task press(input [8:0] scan);
+        begin
+            key={~key[10],1'b1,scan}; repeat(400000) tick();
+            key={~key[10],1'b0,scan}; repeat(400000) tick();
+        end
+    endtask
+    bit seen;
     // A tiny ROM exercises the whole primary path without changing the
     // guest disk. Read MSER from ROM so a fetch cannot hide a data miss.
     integer cursor=0;
@@ -340,6 +432,27 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
                     dut.cpu.rf[2],dut.cpu.rf[4],dut.cpu.rf[6],dut.cpu.rf[8]);
             $display("PASS MiSTer CVAX primary I/D hits, MSER, byte write-through and CADR flush");
             $finish;
+        end
+        if (SCREEN) begin
+            repeat(91) begin
+                repeat(10000000) tick();
+                $display("screen step %d at %h LED %h",steps,pc,panel_leds);
+                $fflush();
+            end
+            grab_screen("boot.pbm",1,seen);
+            // The diskless ROM asks for a boot device when the
+            // keyboard and mouse both pass. Cancel with Ctrl-C.
+            key={~key[10],1'b1,9'h14}; repeat(400000) tick();
+            press(9'h21);
+            key={~key[10],1'b0,9'h14}; repeat(16000000) tick();
+            grab_screen("menu.pbm",0,seen);
+            press(9'h26); press(9'h5a);
+            repeat(16000000) tick();
+            grab_screen("console.pbm",0,seen);
+            if(!seen) $fatal(1,"missing LK201 language selection or console prompt");
+            $display("PASS KA42 workstation display and LK201");
+            $finish;
+            disable board_run;
         end
         if ($test$plusargs("dz_test")) begin
             check_dz();

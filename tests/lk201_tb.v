@@ -23,6 +23,8 @@ module lk201_tb;
     integer i;
     initial begin
         tick(); reset=0;
+        send(0);
+        if(valid) $fatal(1,"DZ line probe");
         send('hfd);
         check_reply(1); repeat(3) check_reply(0);
         send('h13); send('h8f);

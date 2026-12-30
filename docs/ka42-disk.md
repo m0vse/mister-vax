@@ -231,8 +231,7 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
    DZ line 3 with a keyboard and a simple text monitor. For escape sequences
    use an external serial terminal at 115200 8N1. The HPS receive queue
    holds 128 bytes. Pace longer pastes. On earlier builds through 780cc0f,
-   allow about 100 ms between characters for automated firmware commands. This build has no graphical
-   workstation display. The serial monitor uses 1024 × 768. The
+   allow about 100 ms between characters for automated firmware commands. The serial monitor uses 1024 × 768. The
    [original display](https://www.manualslib.com/manual/1427108/Dec-Vaxstation-3100.html?page=176)
    and the firmware framebuffer captures use 1024 × 864.
    Wait for an orderly guest shutdown before changing
@@ -241,9 +240,64 @@ wrapper test. Use a fresh copy for each test. Quartus uses the staged project. T
 ### F12 console selection
 
 **F12 → Console** offers **Serial Console** (default), **Monochrome**,
-**GPX Colour** and **SPX Colour**. The graphics choices currently show
-“Unavailable - using serial”. They leave the serial terminal and UART
-connected. Changing this preference does not reset the running guest.
+**GPX Colour** and **SPX Colour**. Changes take effect on the next reset.
+Shut down the guest before resetting. GPX and SPX show “Unavailable -
+using serial” and select serial at reset.
+
+#### Monochrome
+
+The [diskless launcher](../mister/ka42/VAXstation-Monochrome.mgl)
+selects the local console and loads only the combined firmware. With
+blank NVRAM, cancel the `[ESA0:] ?>>>` boot-device question with
+**Ctrl-C** if it appears. At the language menu choose **3** and **Return**
+for English. The MiSTer keyboard
+sends LK201 codes on DZ line 0. A three-button mouse uses DZ line 1.
+Use the attached keyboard for firmware commands. The optional boot
+helper is disabled in Monochrome. The physical UART stays connected to
+DZ line 3 at 115200 8N1. The guest can use this as an independent
+terminal if it enables the line. The ROM prompt remains on the display.
+To make the UART the system console again, select Serial Console and
+reset after an orderly shutdown.
+
+The display reads the board's 256 KiB video RAM a row ahead through
+the shared DDR port. Each row is 128 bytes, least significant pixel
+first. The origin selects an eight-row boundary in a 2,048-row ring.
+Two line buffers alternate between the 20 MHz memory controller and
+60 MHz pixel clock. Reduced blanking gives 1024 × 864 active pixels at
+about 60 Hz with 1,120 × 893 total clocks. This uses MiSTer timings.
+The frame interrupt follows vertical blank. A missed row is blanked
+and F12 reports **Video underrun** until reset. Cabinet LEDs remain on
+the serial monitor.
+
+The [VSXXX mouse](../devices/vsxxx/vsxxx.v) implements self-test (T),
+incremental (R), prompt (D) and poll (P). Reports carry three buttons
+and signed motion split into steps of at most 63 counts per axis.
+See the [SIMH VSXXX reference](https://github.com/simh/simh/blob/master/VAX/vax_vs.c)
+and [LK201 reference](https://github.com/simh/simh/blob/master/VAX/vax_lk.c).
+The current adapter models packet contents and DZ backpressure. Serial
+bit timing, keyboard repeat rates and DECwindows operation need testing.
+
+The 20 MHz build uses 28,658 of 41,910 ALMs (68%) and 328 of 553 RAM
+blocks. Minimum reported slack was +0.219 ns. MiSTer captured 1024 × 864
+pixels, and the V1.3 table on the board showed all four DZ lines passing,
+keyboard 00000001 and mouse 000012A0. RBF SHA-256 was
+`56ca67ce4e36fbe374abfd99d45fe45de2fdfdec1ff3d7779e3491d920a87b9d`.
+
+On the diskless MiSTer launcher, temporary Linux keyboard events entered
+Ctrl-C, 3 and Return. TEST 50 reported both MONO and DZ as 0000.0001.
+TEST 61 filled the full screen with E characters. TEST 60 returned
+`?23 ILL CMD`. Section 3.7 of the [maintenance guide](https://bitsavers.trailing-edge.com/pdf/dec/vax/3100/EK-285AA-MG-001_Vaxstation_3100_Maintenance_Guide_198902.pdf)
+requires a communications-port loopback for the circle and crosshatch.
+The model currently has only the DZ internal loopback. The effect of
+adding the external loopback remains unverified.
+
+With private firmware available, run the complete board regression
+to capture the raster output as `boot.pbm`, `menu.pbm` and `console.pbm` in the
+printed staging directory.
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_SCREEN_TEST=1
+```
 
 ### Rear diagnostic LEDs
 
@@ -285,8 +339,8 @@ VAXstation 2000](https://bitsavers.trailing-edge.com/pdf/dec/vax/2000/EK-VTTAA-T
 describes the comparator in sections 3.6.12 and 3.6.13. A command write
 clears its latch. Visible output from either cursor plane or either
 region pulls configuration bit 4 low until the next command write.
-The model samples this at frame boundaries. Pixel timing, crosshairs
-and live 1024 × 864 video output remain open.
+The model samples this at frame boundaries. The display uses both
+16 × 16 sprite planes. Crosshairs and exact DEC blanking timings remain open.
 
 Run the register checks with `make cvax-seq-test`. With the private ROM
 prepared as in the [build guide](cvax.md), the board test checks the
@@ -393,24 +447,14 @@ loops back 277 bytes on each tested line and none on a skipped line.
 make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_DZ_TEST=1
 ```
 
-For a diskless diagnostic build, select the local console before synthesis.
-The build connects the LK201 model on line 0 and leaves line 3 available
-for internal loopback. There is no interactive local display or keyboard
-input in this build. Keep the normal serial RBF for guest use.
-
-```sh
-stage=$(sh mister/ka42/prepare.sh /path/to/Template_MiSTer)
-printf '\nset_global_assignment -name VERILOG_MACRO "KA42_LOCAL_CONSOLE=1"\n' >> "$stage/VAXstation.qsf"
-(cd "$stage" && quartus_sh --flow compile VAXstation)
-```
-
-Load the diagnostic RBF and VAXstation.rom without disks or a battery
-file. Wait for power-up to finish, since host DDR can retain old results
+Use the [diskless Monochrome launcher](#monochrome) with no disk or
+battery file. Wait for power-up to finish, since host DDR can retain old results
 across reloads. With V1.3 and 16 MiB, the DZ summary is at guest address
 00FFE3C0 and the six entries start at 00FFDF06. Run
 [`sh check-dz.sh local`](../mister/ka42/check-dz.sh) on MiSTer to read
-them. The script checks the summary and four controller lines. This is
-the firmware self-test. The Field Service exerciser with external
+them. In local mode the script checks the four controller lines and
+the LK201 (00000001) and VSXXX (000012A0) results described in tables
+E-7 and E-8. The Field Service exerciser with external
 loopback plugs is a separate test.
 
 ## Persistent settings and unattended boot

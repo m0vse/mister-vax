@@ -478,6 +478,12 @@ ka42a-mister-test:
 	    verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING "$$@" \
 	        --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
 	}; \
+	if [ "$(KA42_SCREEN_TEST)" = 1 ]; then \
+	    build_board_tb "-GSCREEN=1'b1"; \
+	    "$$obj/Vka42_machine_tb"; \
+	    echo "Screen captures in $$stage (boot.pbm, menu.pbm and console.pbm)"; \
+	    exit 0; \
+	fi; \
 	build_board_tb; \
 	if [ "$(KA42_DZ_TEST)" = 1 ]; then \
 	    "$$obj/Vka42_machine_tb" +dz_test; \
@@ -517,6 +523,10 @@ cvax-seq-test:
 	vvp build/cvax/lance_tb
 	iverilog -g2012 -s ka42_mono_tb -o build/cvax/mono_tb $(KA42A_RTL) tests/ka42_mono_tb.sv
 	vvp build/cvax/mono_tb
+	iverilog -g2012 -s ka42_inputs_tb -o build/cvax/inputs_tb $(KA42A_RTL) mister/ka42/ka42_keys.sv tests/ka42_inputs_tb.sv
+	vvp build/cvax/inputs_tb
+	iverilog -g2012 -s ka42_scanout_tb -o build/cvax/scanout_tb mister/ka42/ka42_mono.sv tests/ka42_scanout_tb.sv
+	vvp build/cvax/scanout_tb
 	iverilog -g2012 -s ka42_scsi_tb -o build/cvax/scsi_tb $(KA42A_RTL) tests/ka42_scsi_tb.v
 	vvp build/cvax/scsi_tb
 	iverilog -g2012 -s ka42_media_tb -o build/cvax/media_tb mister/ka42/ka42_media.sv tests/ka42_media_tb.sv

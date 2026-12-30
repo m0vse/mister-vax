@@ -1,7 +1,7 @@
 // KA42-A. A single machine edge commits CPU, memory,
 // device DMA and bus handshakes together, regardless of host latency.
-// Local-console diagnostics use the LK201 on line 0. The MiSTer terminal
-// and host keyboard provide serial bytes, not LK201 scan codes.
+// Monochrome uses LK201 events on line 0 and a VSXXX mouse on line 1.
+// The serial console uses the terminal and external UART on line 3.
 module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     input wire clk,reset,net_enabled,autoboot,
     input wire [64:0] rtc,
@@ -43,8 +43,18 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     output wire ddr_rd,ddr_we,
     output wire [28:0] ddr_addr,
     output wire [63:0] ddr_out,
-    output wire [7:0] be
+    output wire [7:0] be,
+    input wire monochrome,frame_toggle,
+    input wire [24:0] mouse,
+    output wire [7:0] video_origin,
+    output wire [15:0] cursor_x,cursor_y,cursor_command,
+    output wire [511:0] sprite,
+    output wire keyboard_command,
+    input wire serial_valid,
+    input wire [7:0] serial_data,
+    output wire serial_take
 );
+    wire workstation=LOCAL_CONSOLE || monochrome;
     wire machine_reset=reset || !loaded || download;
     wire complete,stall,advance;
     wire machine_clk;
@@ -145,10 +155,13 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     assign advance= !machine_reset && complete && !stall && !tx_busy && !fault;
     wire boot_valid;
     wire [7:0] boot_data;
-    ka42_autoboot console_boot(.clk(clk),.reset(machine_reset),.enable(autoboot),
+    ka42_autoboot console_boot(.clk(clk),.reset(machine_reset),.enable(autoboot && !workstation),
         .manual(rx_valid),.tx_valid(tx_valid),.tx_data(tx_data),
         .take(advance && rx_accept),.valid(boot_valid),.data(boot_data));
-    assign take=!LOCAL_CONSOLE && advance && rx_accept && !boot_valid;
+    wire serial_accept;
+    assign serial_take=advance && serial_accept;
+    assign keyboard_command=advance && tx && line==0;
+    assign take=advance && rx_accept && !boot_valid;
     assign tx_valid=advance && tx && line==3;
 
     // The KA750 mailbox address overlaps installed KA42 RAM. Place the
@@ -204,7 +217,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     wire [8:0] b_offset;
     wire [7:0] b_write_data,b_media_data;
     assign stall=stall_a || stall_b;
-    ka42a_io #(.SERIAL_CONSOLE(!LOCAL_CONSOLE),.KEYBOARD(LOCAL_CONSOLE),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
+    ka42a_io #(.SERIAL_CONSOLE(1),.KEYBOARD(1),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
         .rtc_load(rtc_load),.rtc_time(rtc_time),.epoch_1970(epoch_1970),
         .nv_load(nv_load),.nv_index(nv_index),.nv_byte(nv_byte),.nv_write(nv_write),
         .ram_line(ram_line),.read_line(read_line),.mem_parity(mem_parity),.nv_slot(nv_slot),.nv_value(nv_value),
@@ -212,7 +225,10 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .ready(io_ready),.rdata(io_data),.led(led_latch),.irq_ack(irq_ack),.irq_level(level),.irq_source(src),
         .dma_valid(dma_valid),.dma_write(dma_write),.dma_byte(dma_byte),.dma_addr(dma_addr),
         .dma_wdata(dma_wdata),.dma_ready(dma_ready),.dma_rdata(result[15:0]),
-        .rx_valid(!LOCAL_CONSOLE && (rx_valid || boot_valid)),.rx_channel(LOCAL_CONSOLE ? 2'd0 : 2'd3),.rx_data(boot_valid ? boot_data : rx_data),.rx_accept(rx_accept),
+        .serial_valid(serial_valid),.serial_data(serial_data),.serial_accept(serial_accept),
+        .mouse(mouse),.raster_active(monochrome),.frame_toggle(frame_toggle),
+        .video_origin(video_origin),.cursor_x(cursor_x),.cursor_y(cursor_y),.cursor_command(cursor_command),.sprite(sprite),
+        .rx_valid(rx_valid || boot_valid),.rx_channel(workstation ? 2'd0 : 2'd3),.rx_data(boot_valid ? boot_data : rx_data),.rx_accept(rx_accept),
         .tx_valid(tx),.tx_channel(line),.tx_data(tx_data),.storage_present(1'b1),
         .storage_word(option_word),.storage_data(result[15:0]),.buffer_wait(buffer_wait),
         .sectors(sectors),.read_request(read_request),.sector(sector),.byte_offset(offset),

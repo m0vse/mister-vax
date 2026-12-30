@@ -10,7 +10,10 @@ module lk201 (
     output wire [7:0] rx_data,
     input wire rx_accept
 );
+    // The DZ line probe writes a NUL before the keyboard reset. It is
+    // neither a key division nor the start of a parameter sequence.
     reg parameter_byte;
+    wire start_command=command_valid && !parameter_byte && command!=0;
     reg [7:0] replies [0:31];
     reg [4:0] head, tail;
     reg [2:0] count;
@@ -22,7 +25,7 @@ module lk201 (
     always @* begin
         count = 0;
         first = 8'hba; // mode acknowledgement
-        if (command_valid && !parameter_byte) begin
+        if (start_command) begin
             case (command)
                 8'hfd: begin count = 4; first = 1; end // self-test
                 8'hab: begin count = 2; first = 1; end // ID
@@ -39,7 +42,7 @@ module lk201 (
             tail <= 0;
         end else begin
             if (pending && rx_accept) head <= head + 1'b1;
-            if (command_valid) parameter_byte <= !command[7];
+            if (start_command || (parameter_byte && command_valid)) parameter_byte <= !command[7];
             if (count != 0 && {2'b0,count} <= (head-tail-5'd1)) begin
                 replies[tail] <= first;
                 if (count >= 2) replies[tail+5'd1] <= 0;

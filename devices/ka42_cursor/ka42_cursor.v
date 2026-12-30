@@ -8,7 +8,9 @@ module ka42_cursor (
     output wire ready,
     output reg [15:0] command,
     input wire eof,
-    output reg test_n
+    output reg test_n,
+    output wire [15:0] cursor_x,cursor_y,
+    output wire [511:0] image
 );
     wire [3:0] index_reg = address[5:2];
     assign ready = write && address[31:6] == 26'h803c00 && address[1:0]==0 &&
@@ -17,6 +19,12 @@ module ka42_cursor (
     reg [4:0] ptr;
     reg [15:0] sprite[0:31];
     reg [31:0] loaded;
+    assign cursor_x=x;
+    assign cursor_y=y;
+    genvar j;
+    generate for (j=0;j<32;j=j+1) begin : planes
+        assign image[16*j+:16]=loaded[j] ? sprite[j] : 16'd0;
+    end endgenerate
     // Reduce the two planes one row per clock. Off-screen bits cannot
     // assert the test pin. X and Y include the raster offsets 216 and 33.
     reg [4:0] row;

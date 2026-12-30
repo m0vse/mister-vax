@@ -36,7 +36,8 @@ module ka42_scsi_tb;
         disk_b[b_offset]<=b_write_data;
         b_writes<=b_writes+1;
     end
-    ka42a_io board(.b_sectors(b_sectors),.b_protect(b_ro),.b_media_data(disk_b[b_offset]),
+    ka42a_io board(.serial_valid(1'b0),.serial_data(8'd0),
+        .mouse(25'b0),.raster_active(1'b0),.frame_toggle(1'b0),.b_sectors(b_sectors),.b_protect(b_ro),.b_media_data(disk_b[b_offset]),
         .b_write_data(b_write_data),.b_strobe(b_strobe),.b_sector(b_sector),.b_offset(b_offset),
         .rtc_load(1'b0),.rtc_time(56'd0),.epoch_1970(1'b0),.nv_load(1'b0),.nv_index(8'd0),.nv_byte(8'd0),.nv_write(),.nv_slot(),.nv_value(),.mem_parity(),.ram_line(64'd0),
         .elapsed_us(1'b0),.link_up(1'b0),.in_valid(1'b0),.in_last(1'b0),.out_ready(1'b0),.in_data(8'd0),.clk(clk),.reset(reset),.valid(valid),.write(write),

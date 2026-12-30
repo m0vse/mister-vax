@@ -22,7 +22,7 @@ make cvax-seq-test    # CVAX sequencer, instruction dispatch and KA42-A lint
 
 The [KA42-A board](models/ka42a) boots NetBSD/vax 9.5 from DKA0 and
 [VAX/VMS 5.5-2 from DKA100](docs/ka42-disk.md) to multi-user operation on
-[MiSTer](docs/ka42-disk.md#mister-timing). Use the serial console.
+[MiSTer](docs/ka42-disk.md#mister-timing). These boots use the serial console.
 Boot NetBSD with `B DKA0` or VMS with `B DKA100` for these disk assignments.
 [SCSI-B](docs/ka42-disk.md#scsi-b-and-test-6) accepts a separate DKB0 disk
 in slot 3. TEST 6 passes on MiSTer with DKB0 mounted. NetBSD also supports
@@ -31,9 +31,9 @@ passes on MiSTer and the V1.3 firmware automatically boots DKA100 with
 the saved boot settings.
 
 [F12 → Console](docs/ka42-disk.md#f12-console-selection) defaults to
-Serial Console. Monochrome, GPX Colour and SPX Colour still use serial
-while graphics output is under development. The firmware can draw in
-monochrome video RAM in simulation.
+Serial Console. [Monochrome](docs/ka42-disk.md#monochrome) selects
+the 1024 × 864 framebuffer, LK201 keyboard and VSXXX mouse at reset.
+GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions
 in a 1,600 × 41-bit store. Tests cover the original V1.3 firmware, memory
