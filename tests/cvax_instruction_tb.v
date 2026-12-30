@@ -1140,7 +1140,28 @@ module cvax_instruction_tb;
         end
     endtask
 
+    // GPX console checks the column against its limit, then tests the
+    // row. TST must clear the borrow from CMP before a BLSSU.
+    task automatic check_tst(input [7:0] op, input [31:0] value, input [3:0] cc);
+        integer n;
+        begin
+            reset=1; ready=0; mem_ready=1; reads=0;
+            tick(); reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[0]=value;
+            stream={48'd0,16'h5750,op,24'h0100d1};
+            ready=1; #1;
+            for(n=0;n<100 && !unsupported;n=n+1) tick();
+            if(!unsupported || psl[3:0]!==cc)
+                $fatal(1,"CMP then %h on %h: NZVC %b expected %b",op,value,psl[3:0],cc);
+        end
+    endtask
+
     initial begin
+        check_tst(8'hd5,1,0);
+        check_tst(8'hb5,32'h12340000,4);
+        check_tst(8'h95,32'h00000080,8);
+        $display("PASS CVAX TSTB, TSTW and TSTL clear carry after CMPL");
         for(integer i=0;i<3;i++) instruction_fault('h12345678,0,2,8'h86+(i<<5));
         instruction_fault(0,0,0,8'h03);
         instruction_fault(0,0,0,8'hfc);

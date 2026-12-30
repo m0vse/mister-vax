@@ -647,7 +647,10 @@ module cvax_powerup #(
                  fn == 20 || fn == 5 ? lhs < rhs || (fn == 5 && psl[0] && lhs == rhs) :
                  fn == 25 ? lhs == mask : fn == 3 ? lhs == 0 :
                  fn == 26 ? rhs != 0 : psl[0];
-    wire [3:0] flags = opcode==8'h0a && format==3 && fn==10 ? {negative,zero,2'b0} :
+    // The shared pass-A operation preserves carry for MOV, but the
+    // integer TST instructions clear both overflow and carry.
+    wire integer_test=opcode==8'h95 || opcode==8'hb5 || opcode==8'hd5;
+    wire [3:0] flags = (integer_test || opcode==8'h0a) && format==3 && fn==10 ? {negative,zero,2'b0} :
                        fp_poly && upc==11'h056 ? {negative,zero,2'b0} :
                        queue_op ? (misc == 5'h1d ? 4'b0001 :
                                    misc == 5'h1e ? 4'b0011 : {1'b0,zero,2'b0}) :
