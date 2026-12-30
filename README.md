@@ -25,8 +25,9 @@ The [KA42-A board](models/ka42a) boots NetBSD/vax 9.5 from DKA0 and
 [MiSTer](docs/ka42-disk.md#mister-timing). These boots use the serial console.
 Boot NetBSD with `B DKA0` or VMS with `B DKA100` for these disk assignments.
 [SCSI-B](docs/ka42-disk.md#scsi-b-and-test-6) accepts a separate DKB0 disk
-in slot 3. TEST 6 passes on MiSTer with DKB0 mounted. NetBSD also supports
-isolated Ethernet. [MONO TEST F](docs/ka42-disk.md#mono-and-test-f)
+in slot 3. TEST 6 passes on MiSTer with DKB0 mounted. The [integrated Main adapter](docs/ka42-disk.md#lan-ethernet-through-main)
+offers wired LAN access without a separate service. NetBSD has been
+tested on isolated Ethernet. [MONO TEST F](docs/ka42-disk.md#mono-and-test-f)
 passes on MiSTer and the V1.3 firmware automatically boots DKA100 with
 the saved boot settings.
 

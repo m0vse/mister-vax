@@ -843,12 +843,34 @@ each direction between le0 and a Linux network namespace with no
 physical interfaces. The integrated Main adapter was built separately
 and was not part of this hardware test.
 
+## LAN Ethernet through Main
+
+The [VAX Ethernet adapter](../mister/main/README.md) runs inside the
+`MiSTer-vax` build of Main. The RBF supplies the LANCE controller and DDR
+mailbox. Main owns the Linux interface. No separate service is required.
+Do not run a TAP helper at the same time.
+
+1. Leave **F12 → LANCE Ethernet** disconnected while preparing the guest.
+   The test NetBSD disk has a passwordless root account. Keep that image
+   isolated until credentials and guest services have been secured.
+2. Choose **F12 → Network port → macvlan** for a wired LAN on `eth0`.
+   Main creates `vaxnet0` using the station ROM address `02:00:00:00:42:01`.
+   The switch port must allow a second MAC. Check the address is unique
+   on this LAN. The other choices are `tap0` and direct `eth0` or `eth1`.
+3. Set **LANCE Ethernet → Yes**. Configure the guest network stack and
+   test from a separate LAN machine. NetBSD uses `le0`. A VMS installation
+   needs its own configured network software. Disconnect in F12 to release
+   the port.
+
+If the only choices are **Disconnected / TAP** and **Network port** is
+missing, check which Main executable is running. The RBF alone provides
+the hardware switch. A stock Main update can remove the integrated adapter.
+Host tests cover port selection, frames, MAC filtering requests and cleanup
+using simulated interfaces. Live KA42 LAN traffic remains to be verified.
+
 ## Isolated Ethernet
 
-For the experimental integrated Main build, see the [VAX Ethernet
-adapter](../mister/main/README.md). It handles core changes and network
-selection inside Main. The following standalone instructions apply to
-stock Main only. Choose one approach at a time.
+The following standalone instructions apply to stock Main only.
 
 NetBSD discovers le0 at 200E0000. The MiSTer core starts disconnected.
 Build the Linux helper on a machine with an ARM hard-float cross compiler.
