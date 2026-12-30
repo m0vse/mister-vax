@@ -434,6 +434,41 @@ in 0.2-VUP increments with the VAX settings. DEC lists the VS3100-30
 at 2.8 VUPs in the [Capacity Reference Guide](https://vtda.org/docs/computing/DEC/MKEX-1018-08-1195_DEC_Cap_Ref_1195.pdf#page=6).
 Use this as a workload comparison. It does not establish cycle accuracy.
 
+### Primary cache comparison on MiSTer
+
+The 20 MHz board ran VAX/VMS 5.5-2 from the same DKA100 image with
+the same NVRAM, SYSTEM account and serial console. The baseline was
+`0f779ac`. The new build added the [1 KiB CVAX cache](cvax.md#model-30-caches).
+The existing secondary cache and DDR buffer were present in both builds.
+
+| Measurement | Baseline | Primary cache |
+|---|---:|---:|
+| Original @VUPS, three invocations | 3.0, 3.0, 3.0 | 3.6, 3.6, 3.6 |
+| [VUPS+](../bench/VUPS_PLUS.COM), two invocations | 3.02, 3.02 | 3.56, 3.56 |
+| VUPS+ CPU seconds per 4,500 iterations | 38.12, 38.10 | 32.39, 32.38 |
+
+The two VUPS+ runs completed 9,000 iterations in 64.77 CPU seconds,
+down from 76.22 seconds. This gives 17.7% more throughput on this DCL
+workload. The traditional benchmark rounds more coarsely. VMS time
+advanced 104.91 seconds over 105 seconds measured with the host clock
+at one-second resolution. SHOW ERROR reported no device errors.
+
+Before boot, a RAM diagnostic set CADR to D0 for data-only caching.
+MSER bit 7 indicated a miss then a hit, a byte store updated 11223344
+to 11225544, and rewriting CADR caused another miss with the new data
+intact. CADR read back as DC. The MiSTer build used 26,606 of 41,910
+ALMs (63%) and the minimum reported timing slack was +0.252 ns.
+RBF SHA-256 was `ee9c0b7f41a06700649cc264cfa35df8f60bd41acc9ab5a6197d825d7c566bdb`.
+
+The KA42-A V1.3 power-up and standalone TEST 8 reported IT 0000.0002
+on this board run. The preceding physical baseline had passed TEST 8.
+Both builds produced this warning in the board simulation. The firmware
+counts interval interrupts during a fixed instruction loop and accepts
+two through nine. In the cached board simulation, CADR was 0C (disabled)
+during the check. The loop at 20043927 took 259,735 host clocks, about
+13 ms at 20 MHz, and R2 was 1 at 20043937. At 100 Hz the count can be
+one or two depending on phase. Exact loop and bus timing remain open.
+
 ### Simulated disks
 
 For the simulated SCSI bus, pass `CVAX_RO_DISK` for the source and

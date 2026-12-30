@@ -2,7 +2,7 @@
 // per microword. The instruction source supplies six bytes at PC, with
 // the opcode in the low byte. Unsupported work stops before writeback.
 module cvax_powerup #(
-    parameter bit CFPA=1,
+    parameter bit CFPA=1, PRIMARY=0,
     parameter IMAGE = "build/cvax/cvax2.hex",
     parameter bit CLOCK_CATCHUP=0
 ) (
@@ -30,6 +30,9 @@ module cvax_powerup #(
     output wire clear_buffers, clear_mmgt_td, clear_state54, map_jizj,
     output wire ipr_write,
     output wire [3:0] ipr,
+    input wire primary_miss,
+    input wire [1:0] primary_fault,
+    output reg [7:0] cadr,
     output wire [31:0] ipr_data
 );
     localparam [5:0] SP=14, PC=15, ISP=20, SAVEPSL=21, SAVEPC=22,
@@ -41,7 +44,7 @@ module cvax_powerup #(
     reg [3:0] state_bits;
     reg [1:0] micro_dl;
     reg dl_override;
-    reg [31:0] cadr, p0lr, slr;
+    reg [31:0] p0lr, slr;
     reg clock_enable;
     localparam CLOCK_BITS = CLOCK_CATCHUP ? 12 : 1;
     reg [CLOCK_BITS-1:0] clock_pending;
@@ -326,7 +329,12 @@ module cvax_powerup #(
         .fu(psl[6]),.carry(psl[0]),.done(fp_done),.value(fp_value),.cc(fp_cc),.error(fp_error));
     // Suppress writeback on the failing read. Dispatch the DEC bus
     // error microtrap on the following cycle without repeating the bus cycle.
-    wire parity_error = mem_valid && mem_ready && !mem_write && mem_parity;
+    wire cache_error = PRIMARY && |primary_fault;
+    wire parity_error = mem_valid && mem_ready && !mem_write && (mem_parity || cache_error);
+    always @(posedge clk) begin
+        if (reset || (parity_error && cache_error)) cadr <= 8'h0c;
+        else if (ipr_write && ipr==9) cadr <= ipr_data[7:0] | 8'h0c;
+    end
     always @(posedge clk) begin
         if (reset) begin
             bus_error <= 0;
@@ -334,10 +342,11 @@ module cvax_powerup #(
         end else if (!hold) begin
             bus_error <= parity_error;
             if (parity_error) begin
-                mser <= 8'h60;
+                mser <= cache_error ? {6'b000100,primary_fault} : 8'h60;
                 error_opcode <= opcode;
             end
             else if (ipr_write && ipr==1) mser <= 0;
+            else if (cache_error && mem_valid && mem_ready) mser[1:0]<=mser[1:0] | primary_fault;
         end
     end
     wire stall = parity_error || bus_error || fp_wait || fault_trap || preflight || more_bytes || miss || hold || unsupported || (mem_valid && !mem_ready) || wait_spec;
@@ -492,7 +501,7 @@ module cvax_powerup #(
                     result = rlog_depth == 0 ? 32'h80 : {25'b0,rlog[6:0]};
                     write_reg = 1;
                 end else if (ipr == 1 && dst == 1) begin
-                    result = {24'b0,mser};
+                    result = {24'b0,PRIMARY ? primary_miss : mser[7],mser[6:0]};
                     write_reg = 1;
                 end else if (ipr == 4'hb && dst == 1) begin
                     result = {24'b0,1'b1,3'b0,alu_nzv,alu_carry};
@@ -515,7 +524,7 @@ module cvax_powerup #(
                     result = {28'b0,hsir};
                     write_reg = 1;
                 end else if (ipr == 9 && dst == 1) begin
-                    result = cadr;
+                    result = {24'b0,cadr};
                     write_reg = 1;
                 end else if (ipr == 8 && dst == 1) begin
                     result = {25'b0,clock_enable,6'b0};
@@ -909,7 +918,6 @@ module cvax_powerup #(
             end
             if (mib[25]) rf[PSL][3:0] <= fp_data ? fp_cc : flags;
             if (write_ipr && ipr == 15) probe_mode <= aval[1:0];
-            if (write_ipr && ipr == 9) cadr <= aval;
             if (write_ipr && ipr == 4'hd) mapen <= aval[0];
             if (misc == 6) begin
                 prefetch <= 0;

@@ -159,6 +159,57 @@ module ka42_machine_tb;
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
     endtask
+    // A tiny ROM exercises the whole primary path without changing the
+    // guest disk. Read MSER from ROM so a fetch cannot hide a data miss.
+    integer cursor=0;
+    task put_byte(input [7:0] v);
+        begin firmware[cursor]=v; cursor=cursor+1; end
+    endtask
+    task put_long(input [31:0] v);
+        for(integer j=0;j<4;j++) put_byte(v[8*j+:8]);
+    endtask
+    task store_long(input [31:0] address,value);
+        begin
+            put_byte('hd0); put_byte('h8f); put_long(value);
+            put_byte('h9f); put_long(address);
+        end
+    endtask
+    task read_sample(input [7:0] dest);
+        begin
+            put_byte('hd0); put_byte('h9f); put_long('h2000); put_byte(dest);
+            put_byte('hdb); put_byte(39); put_byte(dest+1'b1);
+        end
+    endtask
+    task primary_rom;
+        begin
+            // Enable both sets and streams. The initial store must miss.
+            put_byte('hd0); put_byte('h8f); put_long('hf0); put_byte('h50);
+            put_byte('hda); put_byte('h50); put_byte(37);
+            store_long('h2004,'haabbccdd);
+            store_long('h2000,'h11223344);
+            read_sample('h51);
+            read_sample('h53);
+            put_byte('h90); put_byte('h8f); put_byte('h55); // MOVB
+            put_byte('h9f); put_long('h2001);
+            read_sample('h55);
+            put_byte('hda); put_byte('h50); put_byte(37); // rewrite flushes
+            read_sample('h57);
+            // A second CADR flush leaves the backup cache warm. Read the
+            // other half of the line from the refilled primary cache.
+            put_byte('hda); put_byte('h50); put_byte(37);
+            read_sample('h59);
+            put_byte('hd0); put_byte('h9f); put_long('h2004); put_byte('h5b);
+            // Loop over three fetch beats, larger than the fetch window.
+            for(integer k=0;k<5;k++) store_long('h1000+4*k,'h01010101);
+            store_long('h1014,'he8110101); // NOP, NOP, BRB -24
+            put_byte('h17); put_byte('h9f); put_long('h1000);
+        end
+    endtask
+    integer i_hits=0,d_hits=0;
+    always @(posedge clk) begin
+        if (dut.instruction_lookup && dut.primary_hit) i_hits<=i_hits+1;
+        if (dut.advance && dut.data_hit) d_hits<=d_hits+1;
+    end
     initial begin : board_run
         if ($value$plusargs("hdd=%s",path)) begin
             sectors=ka42_open(path);
@@ -167,6 +218,10 @@ module ka42_machine_tb;
         fd=$fopen("../ka42a/VAXstation.rom","rb");
         if (fd==0 || $fread(firmware,fd)!=393216) $fatal(1,"firmware size");
         $fclose(fd);
+        if ($test$plusargs("primary_test")) begin
+            if ($test$plusargs("secondary_test")) store_long('h20084000,'h10);
+            primary_rom();
+        end
         repeat(4) tick();
         auto_test=$value$plusargs("nvr=%s",path);
         if (auto_test) begin
@@ -191,6 +246,21 @@ module ka42_machine_tb;
         download=0;tick();
         if (!loaded) $fatal(1,"loader");
         if (panel_leds!==8'hff) $fatal(1,"panel reset");
+        if ($test$plusargs("primary_test")) begin
+            while (steps<5000 && i_hits<8 && cycles<10000000) tick();
+            if (dut.cadr!==8'hfc || i_hits<8 || d_hits!=3 ||
+                dut.cpu.rf[1]!==32'h11223344 || dut.cpu.rf[3]!==32'h11223344 ||
+                dut.cpu.rf[5]!==32'h11225544 || dut.cpu.rf[7]!==32'h11225544 ||
+                dut.cpu.rf[2]!==128 || dut.cpu.rf[4]!==0 ||
+                dut.cpu.rf[6]!==0 || dut.cpu.rf[8]!==128 ||
+                dut.cpu.rf[9]!==32'h11225544 || dut.cpu.rf[10]!==128 ||
+                dut.cpu.rf[11]!==32'haabbccdd || dut.cache_enabled!==$test$plusargs("secondary_test") ||
+                mem['h400]!==64'haabbccdd11225544)
+                $fatal(1,"primary PC %h I %d D %d MSER %h %h %h %h",pc,i_hits,d_hits,
+                    dut.cpu.rf[2],dut.cpu.rf[4],dut.cpu.rf[6],dut.cpu.rf[8]);
+            $display("PASS MiSTer CVAX primary I/D hits, MSER, byte write-through and CADR flush");
+            $finish;
+        end
         while (steps<65000000 && cycles<320000000 && banner!="KA42-A  V1.3") tick();
         if (banner!=="KA42-A  V1.3")
             $fatal(1,"timeout PC %h uPC %h cycles %d",pc,dut.cpu.upc,cycles);

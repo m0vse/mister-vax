@@ -813,7 +813,7 @@ module cvax_instruction_tb;
             end
             if (pc !== 'h20040008 || writes!=7 || dut.rf[14]!=='h3fe4 ||
                 stack[25]!==16 || stack[26]!=='h80 || stack[27]!=='h2349 ||
-                stack[28]!=='h91000060 || stack[30]!=='h20040000 ||
+                stack[28]!=='h91000c60 || stack[30]!=='h20040000 ||
                 stack[31]!=='h041f0000 || dut.mser!==8'h60)
                 $fatal(1,"read parity machine check PC=%h uPC=%h",pc,upc);
             parity_test=0; call_test=0;
@@ -1265,6 +1265,10 @@ module cvax_instruction_tb;
         if (dut.rf[2] !== 12) $fatal(1,"DIVL3 %h",dut.rf[2]);
         run('h5150c6,3,-7,32);
         if (dut.rf[1] !== -4) $fatal(1,"DIVL2 %h",dut.rf[1]);
+        run(48'h5125db2550da,6,'hffffff70,0); // MTPR R0,CADR then MFPR CADR,R1
+        if (dut.rf[1] !== 'h7c) $fatal(1,"CADR mask %h",dut.rf[1]);
+        run('h5125db,3,0,0);
+        if (dut.rf[1] !== 'h0c) $fatal(1,"CADR reset %h",dut.rf[1]);
         run('h1550da,3,'h0104,0); // MTPR R0,SISR with two requests pending
         if (dut.rf[31] !== 'h104 || dut.hsir !== 8)
             $fatal(1,"SISR %h HSIR %h",dut.rf[31],dut.hsir);

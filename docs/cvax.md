@@ -464,6 +464,22 @@ data, status and command completion without private images.
 
 ### Model 30 caches
 
+The [CVAX primary cache](../cpus/cvax/cvax_cache.v) on the MiSTer
+machine path has 1 KiB of unified instruction and data storage. It uses
+two ways of 64 quadwords indexed by physical address bits 8–3. CADR
+controls the ways and streams independently. Normal writes to CADR
+flush both ways, even when the value is unchanged. Bits 3–2 read as 11.
+MSER bit 7 reports a miss following the
+[CVAX CPU Engineering Specification](https://simh.trailing-edge.com/semi/docs/cvaxspec.txt)
+§2.8.3. The earlier design specification describes the opposite polarity.
+
+Instruction hits refill the two-word fetch window. Data hits bypass the
+board cache and DDR bridge. A data miss can fill from either an aligned
+secondary-cache hit or a DDR beat. A pseudorandom generator selects the
+replacement way. CPU stores write through and update resident byte lanes
+without allocating. DMA writes invalidate matching entries. Interlocked
+reads and transfers spanning two lines bypass the primary cache.
+
 DEC specifies **32 KiB of board-level backup cache** for the 90 ns KA42-AA
 in the VAXstation 3100 Model 30 Desktop-VMS Basic System Guide and the
 [owner’s manual, page 176](https://www.manualslib.com/manual/1427108/Dec-Vaxstation-3100.html?page=176).
@@ -473,13 +489,21 @@ of a line on an aligned CPU data read. The ROM can disable it, write RAM
 and inspect the retained data. DMA stores invalidate affected entries.
 
 The separate 64 KiB direct-mapped buffer in the MiSTer DDR bridge accelerates
-access to
-physical RAM beats, including instruction fetches. CPU and DMA stores
+access to physical RAM beats, including instruction fetches. CPU and DMA stores
 invalidate that buffer even in bypass mode. ROM, video and device accesses
-bypass both. The direct-memory bench omits the DDR bridge.
+bypass these caches. The direct-memory bench omits the primary cache
+and DDR bridge.
 
-CVAX stores the CADR register, but the 1 KiB on-chip cache is still missing.
-Cache hit and miss timing and full hardware parity checking remain open.
+`make cvax-seq-test` checks both ways, byte lanes, DMA invalidation,
+stream selection and parity injection. `make ka42a-mister-test` runs a
+small ROM program before the firmware test. It checks MSER after hits
+and misses, verifies write-through against DDR, rewrites CADR and
+executes a RAM loop larger than the fetch window.
+
+The cache checks tag and byte parity and routes demand-read parity
+faults to the machine-check handler. Exact bus timing, the diagnostic
+MOVQ write-allocation sequence and full prefetch and DMA parity reporting
+remain open.
 
 ### NetBSD loader and kernel
 
@@ -520,7 +544,7 @@ make ka42a-powerup CVAX_DISK=build/ka42a/generic.fs CVAX_STEPS=750000000 CVAX_KE
 ```
 
 CPU coverage is limited to the operand forms and operations exercised here.
-Full prefetch, translation, caches, full exception coverage and native workstation video output
+Full prefetch, translation, cache timing, full exception coverage and native workstation video output
 remain open. The SIMH results below are separate.
 
 The [research inventory](cvax-references.tsv) records SHA-256, size and source URL for the archived references and firmware.

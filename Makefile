@@ -476,6 +476,8 @@ ka42a-mister-test:
 	cp tests/ka42_media.cpp "$$obj/"; cd "$$stage"; \
 	verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING \
 	    --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
+	"$$obj/Vka42_machine_tb" +primary_test; \
+	"$$obj/Vka42_machine_tb" +primary_test +secondary_test; \
 	"$$obj/Vka42_machine_tb" $(if $(KA42_NVR),"+nvr=$(abspath $(KA42_NVR))") $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")
 
 cvax-seq-test:
@@ -508,6 +510,8 @@ cvax-seq-test:
 	vvp build/cvax/scsi_tb
 	iverilog -g2012 -s ka42_media_tb -o build/cvax/media_tb mister/ka42/ka42_media.sv tests/ka42_media_tb.sv
 	vvp build/cvax/media_tb
+	iverilog -g2012 -s cvax_cache_tb -o build/cvax/primary_tb cpus/cvax/cvax_cache.v tests/cvax_cache_tb.sv
+	vvp build/cvax/primary_tb
 	iverilog -g2012 -s ka42_cache_tb -o build/cvax/cache_diag_tb devices/ka42_cache/ka42_cache.v tests/ka42_cache_tb.v
 	vvp build/cvax/cache_diag_tb
 	iverilog -g2012 -s ka42_ram_cache_tb -o build/cvax/ram_cache_tb mister/ka42/ka42_ram_cache.sv mister/ka42/ka42_ddr.sv tests/ka42_ram_cache_tb.sv

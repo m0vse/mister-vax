@@ -6,6 +6,7 @@ module ka42_cache_tb;
     wire ready,waiting,enabled,force_parity;
     wire [31:0] rdata;
     reg [63:0] ram_line=64'h01234567_89abcdef;
+    wire [63:0] read_line;
     ka42_cache dut(.*,.dma_cross(1'b0),.dma_index(12'd0));
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end

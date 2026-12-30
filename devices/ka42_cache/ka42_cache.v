@@ -9,7 +9,8 @@ module ka42_cache (
     output reg enabled, force_parity,
     input wire [63:0] ram_line,
     input wire dma_store, dma_cross,
-    input wire [11:0] dma_index
+    input wire [11:0] dma_index,
+    output wire [63:0] read_line
 );
     reg [31:0] lo[0:4095], hi[0:4095];
     reg [11:0] tag_lo[0:4095], tag_hi[0:4095];
@@ -38,6 +39,7 @@ module ka42_cache (
                       (size==1 && address[2:0]==7);
     wire lookup = ram && !write && aligned;
     wire hit = lookup && pending && tag[10] && tag[8:0]==page;
+    assign read_line=hit ? {data_high,data_low} : ram_line;
     wire [3:0] byte_parity = {^value[31:24],^value[23:16],^value[15:8],^value[7:0]};
     wire [31:0] extracted = value >> {address[1:0],3'b0};
     assign waiting = ((window && !write) || lookup) && !pending;

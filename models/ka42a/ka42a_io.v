@@ -60,7 +60,8 @@ module ka42a_io #(
     output wire nv_write,
     output wire [7:0] nv_slot, nv_value,
     output wire mem_parity,
-    input wire [63:0] ram_line
+    input wire [63:0] ram_line,
+    output wire [63:0] read_line
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -142,7 +143,7 @@ module ka42a_io #(
         end
     end
     ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data,cache_enabled,force_parity,
-                     ram_line,dma_valid && dma_write && dma_ready,!dma_byte && dma_addr[2:0]==7,dma_addr[14:3]);
+                     ram_line,dma_valid && dma_write && dma_ready,!dma_byte && dma_addr[2:0]==7,dma_addr[14:3],read_line);
     wire [31:0] buffer_data;
     ka42_disk_buffer disk_buffer(clk,reset || io_reset,valid && storage_present,write,
                                  address,wdata,size,buffer_ready,disk_wait,buffer_data,

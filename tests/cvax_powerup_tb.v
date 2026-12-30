@@ -98,7 +98,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         if (&byte_offset) $display("DKA%0d wrote LBA %0d PC=%h",secondary ? 100 : 0,sector,pc);
     end
     wire buffer_wait, mem_parity;
-    wire [63:0] ram_line;
+    wire [63:0] ram_line,read_line;
+    wire [7:0] cadr;
+    wire primary_miss=0;
+    wire [1:0] primary_fault=0;
     reg storage_present;
     wire [15:0] storage_word;
     wire [15:0] storage_data = {storage_rom[{storage_word,1'b1}],storage_rom[{storage_word,1'b0}]};
@@ -110,7 +113,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                    file_disk ? hdd_sectors : sectors,read_request,sector,byte_offset,media_data,1'b1,clock_tick,
                    !writable,!writable_second,writable_second ? second_sectors : writable ? sectors : 0,secondary,write_request,write_strobe,write_data,
                    1'b0,1'b0,1'b0,1'b0,8'd0,,,,,,1'b0,
-                   1'b0,56'd0,1'b0,1'b0,8'd0,8'd0,,,,mem_parity,ram_line);
+                   1'b0,56'd0,1'b0,1'b0,8'd0,8'd0,,,,mem_parity,ram_line,read_line);
     wire rom_read = !mem_write && va[31:18] == 14'h801 && mem_size <= 2;
     // Byte-addressed test memory. Keep 16 MiB of DRAM and the 256 KiB
     // monochrome diagnostic aperture separate even at the wrap boundary.

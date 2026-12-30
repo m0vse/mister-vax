@@ -8,6 +8,11 @@ module ka42_ddr(
     output wire loader_wait,
     output reg loaded,
     input wire fetch_needed,
+    output wire instruction_lookup,instruction_fill,
+    output wire [21:0] instruction_tag,
+    output wire [63:0] instruction_line,
+    input wire primary_hit,
+    input wire [63:0] primary_data,
     input wire [24:0] fetch_address,
     output wire [47:0] instruction,
     input wire access,writing,
@@ -65,7 +70,13 @@ module ka42_ddr(
     wire [63:0] cached;
     wire local_read=state==ISSUE && !store && hit;
     wire [63:0] returned=local_read ? cached : dout;
+    // The two-word fetch window is downstream of the CVAX cache.
+    // On a primary hit refill it without issuing a host read.
+    assign instruction_lookup=state==FETCH && !resident;
+    assign instruction_tag=instruction_lookup ? (first_hit ? next_word : base) : location;
+    assign instruction_line=returned;
     wire fill=valid && (state==WAIT_READ || (rd && !busy));
+    assign instruction_fill=fetching && (local_read || fill);
     ka42_ram_cache ram_cache(.clk(clk),.enabled(cache_enabled),
         .lookup(lookup),.address(location),.fill(fill),.data(dout),
         .invalidate(we && !busy),.hit(hit),.cached(cached));
@@ -127,7 +138,10 @@ module ka42_ddr(
                 if (location==22'h207fff) state<=FETCH;
             end
             FETCH: begin
-                if (!resident) begin
+                if (!resident && primary_hit) begin
+                    if (instruction_tag[0]) begin tag1<=instruction_tag; hit1<=1; word1<=primary_data; end
+                    else begin tag0<=instruction_tag; hit0<=1; word0<=primary_data; end
+                end else if (!resident) begin
                     fetching<=1;
                     store<=0;
                     location<=first_hit ? next_word : base;
