@@ -10,15 +10,22 @@ module emu(
     assign {VGA_SL,VGA_F1,VGA_SCALER,VGA_DISABLE,HDMI_FREEZE,HDMI_BLACKOUT,HDMI_BOB_DEINT}='0;
     assign {AUDIO_S,AUDIO_L,AUDIO_R,AUDIO_MIX,BUTTONS,LED_POWER,LED_DISK}='0;
     reg mono=0;
+`ifdef KA42_GPX
+    assign VIDEO_ARX=12'd32;
+    assign VIDEO_ARY=12'd27;
+`else
     reg [1:0] display_mode=0;
     assign VIDEO_ARX=display_mode[1] ? 12'd32 : 12'd4;
     assign VIDEO_ARY=display_mode[1] ? 12'd27 : 12'd3;
+`endif
     wire clk,locked,video;
     pll pll(.refclk(CLK_50M),.rst(1'b0),.outclk_0(clk),.outclk_1(video),.locked(locked));
     assign CLK_VIDEO=video;
     assign CE_PIXEL=1;
     assign DDRAM_CLK=clk;
+`ifndef KA42_GPX
     assign DDRAM_BURSTCNT=1;
+`endif
     wire [127:0] status;
     wire [10:0] ps2;
     wire [24:0] mouse;
@@ -62,11 +69,17 @@ module emu(
         "O[8],DKA100 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
         "O[15:13],Memory,16 MiB,4 MiB,8 MiB,12 MiB,20 MiB,24 MiB,32 MiB;",
+`ifdef KA42_GPX
+        "-,GPX Colour;",
+`else
         "O[12:11],Console,Serial Console,Monochrome,GPX Colour,SPX Colour;",
         "h0-,Unavailable - using serial;",
+`endif
         "h1-,Apply on next reset;",
         "h2-,Video underrun;",
+`ifndef KA42_GPX
         "O[9],Diagnostic LEDs,On,Off;",
+`endif
         "R[0],Reset;"
     };
     // Console straps are sampled at reset. Never reset a running guest
@@ -79,7 +92,11 @@ module emu(
                              status[15:13]==5 ? 5 : status[15:13]==6 ? 7 : 3;
     reg [2:0] memory_code=3;
     always @(posedge clk) if(reset || download || !loaded) memory_code<=select_memory;
+`ifdef KA42_GPX
+    wire select_mono=1;
+`else
     wire select_mono=status[12:11]==1;
+`endif
     wire underrun;
     reg [1:0] error_sync;
     always @(posedge clk) error_sync<={error_sync[0],underrun};
@@ -167,7 +184,25 @@ module emu(
     wire [28:0] cpu_addr;
     wire [23:0] text_rgb,mono_rgb;
     wire text_h,text_v,text_de,mono_h,mono_v,mono_de;
-    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) machine(.memory_code(memory_code),.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
+    wire [63:0] cpu_out;
+`ifdef KA42_GPX
+    wire g_rd,g_wr,g_busy,g_valid;
+    wire [17:0] g_addr;
+    wire [63:0] g_dout;
+    wire [8:0] g_index;
+    wire [23:0] g_colour;
+    wire [10:0] g_origin;
+    wire [15:0] g_command,g_cx,g_cy;
+    wire [511:0] g_sprite;
+`endif
+    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) machine(
+`ifdef KA42_GPX
+        .g_pixel(video),.g_busy(g_busy),.g_valid(g_valid),.g_din(DDRAM_DOUT),
+        .g_index(g_index),.g_colour(g_colour),.g_rd(g_rd),.g_wr(g_wr),
+        .g_addr(g_addr),.g_dout(g_dout),.g_origin(g_origin),.g_command(g_command),
+        .g_cx(g_cx),.g_cy(g_cy),.g_sprite(g_sprite),
+`endif
+        .memory_code(memory_code),.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
         .rtc(rtc),.watch_mode(status[6:5]),.nv_load(nv_load),.nv_index(nv_index),
         .nv_byte(nv_byte),.nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),
         .download(download),.loader_wr(loader_wr),
@@ -184,7 +219,20 @@ module emu(
         .cursor_command(command),.cursor_x(cx),.cursor_y(cy),.sprite(sprite),
         .take(take),.tx_valid(tx_valid),.tx_data(tx_data),.tx_busy(tx_busy),.fault(fault),.pc(pc),
         .busy(cpu_busy),.valid(cpu_valid),.ddr_data(DDRAM_DOUT),.ddr_rd(cpu_rd),
-        .ddr_we(cpu_wr),.ddr_addr(cpu_addr),.ddr_out(DDRAM_DIN),.be(be));
+        .ddr_we(cpu_wr),.ddr_addr(cpu_addr),.ddr_out(cpu_out),.be(be));
+`ifdef KA42_GPX
+    ka42_gpx_video screen(.clk(clk),.pixel(video),.reset(reset),.enable(loaded && !download),
+        .origin(g_origin),.command(g_command),.cx(g_cx),.cy(g_cy),.sprite(g_sprite),
+        .cpu_rd(cpu_rd),.cpu_wr(cpu_wr),.cpu_addr(cpu_addr),.cpu_be(be),.cpu_out(cpu_out),
+        .cpu_busy(cpu_busy),.cpu_valid(cpu_valid),.busy(DDRAM_BUSY),.data(DDRAM_DOUT),
+        .g_busy(g_busy),.g_valid(g_valid),.g_index(g_index),.g_colour(g_colour),
+        .g_rd(g_rd),.g_wr(g_wr),.g_addr(g_addr),.g_dout(g_dout),
+        .valid(DDRAM_DOUT_READY),.rd(DDRAM_RD),.wr(DDRAM_WE),.dout(DDRAM_DIN),
+        .burstcount(DDRAM_BURSTCNT),.addr(DDRAM_ADDR),.be(DDRAM_BE),
+        .hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE),.rgb({VGA_R,VGA_G,VGA_B}),
+        .frame_toggle(frame_toggle),.underrun(underrun));
+`else
+    assign DDRAM_DIN=cpu_out;
     ka42_mono screen(.clk(clk),.pixel(video),.reset(reset),.enable(mono && loaded && !download),
         .origin(origin),.command(command),.cx(cx),.cy(cy),.sprite(sprite),
         .cpu_rd(cpu_rd),.cpu_wr(cpu_wr),.cpu_addr(cpu_addr),.cpu_be(be),
@@ -205,4 +253,5 @@ module emu(
         .rgb(text_rgb),.hs(text_h),.vs(text_v),.de(text_de));
     assign {VGA_R,VGA_G,VGA_B,VGA_HS,VGA_VS,VGA_DE}=display_mode[1] ?
         {mono_rgb,mono_h,mono_v,mono_de} : {text_rgb,text_h,text_v,text_de};
+`endif
 endmodule

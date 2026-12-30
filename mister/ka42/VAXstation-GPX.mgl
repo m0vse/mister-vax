@@ -1,0 +1,6 @@
+<mistergamedescription>
+  <rbf>_Computer/VAXstationGPX</rbf>
+  <option name="Boot at first prompt" value="Off"/>
+  <option name="LANCE Ethernet" value="Disconnected"/>
+  <file delay="2" type="f" index="1" path="/media/fat/games/VAXstation/VAXstationGPX.rom"/>
+</mistergamedescription>

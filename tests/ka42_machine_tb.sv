@@ -4,13 +4,31 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     bit clk,download,loader_wr,valid;
     bit reset=1;
     reg [26:0] loader_addr;
-    reg [7:0] firmware[0:393215];
-    reg [63:0] mem[0:4456447],ddr_data;
+`ifdef KA42_GPX
+    localparam ROM_LEN=458752;
+    wire video_mem=ddr_addr[28:18]==11'h18a;
+    wire [7:0] burstcount;
+    wire [63:0] cpu_out,g_dout;
+    wire [17:0] g_addr;
+    wire g_rd,g_wr,g_busy,g_valid;
+    wire [8:0] g_index;
+    wire [23:0] g_colour;
+    wire [10:0] g_origin;
+    wire [15:0] g_command,g_cx,g_cy;
+    wire [511:0] g_sprite;
+    bit [7:0] remaining;
+    bit [22:0] burst_ptr;
+`else
+    localparam ROM_LEN=393216;
+    wire video_mem=0;
+`endif
+    reg [7:0] firmware[0:ROM_LEN-1];
+    reg [63:0] mem[0:4718591],ddr_data;
     bit expect_limit=0;
     integer ram_mb=16;
     wire [2:0] memory_code=3'(ram_mb/4-1);
     wire upper=ddr_addr[28:21]==8'h32;
-    wire [22:0] host_index=upper ? 23'd2359296+{2'b0,ddr_addr[20:0]} : {1'b0,ddr_addr[21:0]};
+    wire [22:0] host_index=video_mem ? 23'd4456448+{5'b0,ddr_addr[17:0]} : upper ? 23'd2359296+{2'b0,ddr_addr[20:0]} : {1'b0,ddr_addr[21:0]};
     wire [7:0] panel_leds;
     bit saw_rom_leds;
     wire loaded,loader_wait,ddr_rd,ddr_we,fault;
@@ -172,8 +190,16 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     if (SCREEN) begin : display
         ka42_keys keyboard(.clk(clk),.reset(!loaded),.osd(1'b0),.key(key),
             .command_valid(key_cmd),.command(dut.tx_data),.valid(lk_valid),.data(lk_data),.take(take));
+`ifdef KA42_GPX
+        ka42_gpx_video scan(.clk(clk),.pixel(pixel),.reset(reset),.enable(loaded && !download),
+            .origin(g_origin),.command(g_command),.cx(g_cx),.cy(g_cy),.sprite(g_sprite),
+            .cpu_out(cpu_out),.g_dout(g_dout),.g_addr(g_addr),.g_rd(g_rd),.g_wr(g_wr),
+            .g_busy(g_busy),.g_valid(g_valid),.g_index(g_index),.g_colour(g_colour),
+            .burstcount(burstcount),.dout(ddr_out),.cpu_rd(cpu_rd),
+`else
         ka42_mono scan(.clk(clk),.pixel(pixel),.reset(reset),.enable(loaded && !download),
             .origin(origin),.command(cmd),.cx(cx),.cy(cy),.sprite(sprite),.cpu_rd(cpu_rd),
+`endif
             .cpu_wr(cpu_wr),.cpu_addr(cpu_addr),.cpu_be(cpu_be),.cpu_busy(cpu_busy),.cpu_valid(cpu_valid),
             .busy(busy),.valid(valid),.data(ddr_data),.rd(ddr_rd),.wr(ddr_we),.addr(ddr_addr),
             .be(be),.hs(hs),.vs(vs),.de(de),.rgb(rgb),.frame_toggle(frame_toggle),.underrun(underrun));
@@ -192,7 +218,16 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         assign be=cpu_be;
         assign frame_toggle=0;
     end
-    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(.memory_code(memory_code),.serial_valid(1'b0),.serial_data(8'd0),.monochrome(SCREEN),.mouse(25'd0),.frame_toggle(frame_toggle),
+    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(
+`ifdef KA42_GPX
+        .g_pixel(pixel),.g_busy(g_busy),.g_valid(g_valid),.g_din(ddr_data),
+        .g_index(g_index),.g_colour(g_colour),.g_rd(g_rd),.g_wr(g_wr),
+        .g_addr(g_addr),.g_dout(g_dout),.g_origin(g_origin),.g_command(g_command),
+        .g_cx(g_cx),.g_cy(g_cy),.g_sprite(g_sprite),.ddr_out(cpu_out),
+`else
+        .ddr_out(ddr_out),
+`endif
+        .memory_code(memory_code),.serial_valid(1'b0),.serial_data(8'd0),.monochrome(SCREEN),.mouse(25'd0),.frame_toggle(frame_toggle),
         .video_origin(origin),.cursor_command(cmd),.cursor_x(cx),.cursor_y(cy),.sprite(sprite),.keyboard_command(key_cmd),.autoboot(auto_test),.rtc(rtc),.watch_mode(2'd2),.nv_load(nv_load),
         .nv_index(nv_index),.nv_byte(nv_byte),
         .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
@@ -205,7 +240,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         .rd(rd),.wr(wr),.lba(lba),.take(take),
         .rx_valid(SCREEN ? lk_valid : rx_valid),.rx_data(SCREEN ? lk_data : cancel_boot ? 8'h03 : sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
         .busy(cpu_busy),.valid(cpu_valid),.ddr_data(ddr_data),.ddr_rd(cpu_rd),
-        .ddr_we(cpu_wr),.ddr_addr(cpu_addr),.ddr_out(ddr_out),.be(cpu_be));
+        .ddr_we(cpu_wr),.ddr_addr(cpu_addr),.be(cpu_be));
     always @(posedge clk) begin
         cycles<=cycles+1;
         if (dut.advance) begin
@@ -223,6 +258,22 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                 $fatal(1,"CPU active during LANCE bus grant");
             if (dut.dma && dut.advance) saw_burst<=1;
         end
+`ifdef KA42_GPX
+        valid<=0;
+        if(read_delay!=0) read_delay<=read_delay-1'b1;
+        else if(remaining!=0) begin
+            valid<=1;
+            ddr_data<=mem[burst_ptr];
+            burst_ptr<=burst_ptr+1'b1;
+            remaining<=remaining-1'b1;
+        end
+        if(!busy && ddr_rd) begin
+            if(remaining!=0 || burstcount==0) $fatal(1,"DDR overlap or zero length");
+            remaining<=burstcount;
+            burst_ptr<=host_index;
+            read_delay<=3;
+        end
+`else
         valid<=read_delay==1;
         if (read_delay!=0) read_delay<=read_delay-1'b1;
         if (ddr_rd && !busy) begin
@@ -230,12 +281,13 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             if (delay_read) read_delay<=6;
             else valid<=1;
         end
+        if (!busy && ddr_rd) ddr_data<=mem[host_index];
+`endif
         if (ddr_rd || ddr_we) begin
             if (upper && (ram_mb<=16 || ddr_addr[20:19]>memory_code[1:0]))
                 $fatal(1,"upper memory range %h",ddr_addr);
-            if (!upper && ({ddr_addr,3'b0} < 32'h30000000 || {ddr_addr,3'b0} >= 32'h31200000 || (ddr_addr[21:0]>=2277376 && ddr_addr[28:10]!=19'h188ff)))
+            if (!video_mem && !upper && ({ddr_addr,3'b0} < 32'h30000000 || {ddr_addr,3'b0} >= 32'h31200000 || (ddr_addr[21:0]>=2228224+ROM_LEN/8 && ddr_addr[28:10]!=19'h188ff)))
                 $fatal(1,"DDR range %h",ddr_addr);
-            if (!busy && ddr_rd) ddr_data<=mem[host_index];
             if (!busy && ddr_we)
                 for (integer j=0;j<8;j++)
                     if (be[j]) mem[host_index][j*8+:8]<=ddr_out[j*8+:8];
@@ -293,10 +345,19 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     endtask
     task grab_screen(input string filename,input bit boot_screen,output bit prompt_seen);
         integer f,points,timeout,col,y,row,menu[-6:18],prompts[-6:18],title;
+        reg [23:0] background;
+        integer diag_pixels,diag_sum,arrow_count,arrow_sum;
+        bit smoke;
         reg [7:0] bits;
         begin
             f=$fopen(filename,"wb");
+`ifdef KA42_GPX
+            $fwrite(f,"P6\n1024 864\n255\n");
+`else
             $fwrite(f,"P4\n1024 864\n");
+`endif
+            smoke=$test$plusargs("gpx_smoke");
+            diag_pixels=0; diag_sum=0; arrow_count=0; arrow_sum=0;
             points=0; timeout=0; title=0; prompt_seen=0;
             for(row=-6;row<=18;row++) begin menu[row]=0;prompts[row]=0;end
             while (!vs && timeout<1100000) begin tick();timeout++; end
@@ -307,6 +368,34 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                     #1; pixel=0; if(j==1) clk=0;
                     timeout++;
                     if (de) begin
+`ifdef KA42_GPX
+                        $fwrite(f,"%c%c%c",rgb[23:16],rgb[15:8],rgb[7:0]);
+                        if (smoke && points>=2064 && points<2080 &&
+                            rgb!==(((16'ha55a >> (points-2064)) & 1)!=0 ? 24'h2580e9 : 0))
+                            $fatal(1,"GPX pixel %d = %h",points,rgb);
+                        if (points==0) background=rgb;
+                        else if (rgb!=background) begin
+                            // The V1.3 banner and 4... result must survive the
+                            // planar fetch, palette lookup and video pipeline.
+                            if(points>=22*1024 && points<44*1024) title+=points-22*1024;
+                            if(points>=66*1024 && points<88*1024 &&
+                               points%1024>=528 && points%1024<576) begin
+                                diag_pixels++;
+                                diag_sum+=points-66*1024;
+                            end
+                            if(points%1024<36) begin
+                                arrow_count++;
+                                arrow_sum+=points%(22*1024);
+                            end
+                            if(smoke || boot_screen) prompt_seen=1;
+                        end
+                        // Exact illuminated-pixel count and weighted position
+                        // of the three chevrons in a 36 by 22 character strip.
+                        if(points%(22*1024)==22*1024-1) begin
+                            if(arrow_count==33 && arrow_sum==372282) prompt_seen=1;
+                            arrow_count=0; arrow_sum=0;
+                        end
+`else
                         bits={bits[6:0],!rgb[0]};
                         if(points%8==7) begin
                             $fwrite(f,"%c",bits);
@@ -319,15 +408,23 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                                 if(yy>=574 && yy<594 && col<5) prompts[row]+=((yy-574)*5+col+1)*(255-int'(bits));
                             end
                         end
+`endif
                         points++;
                     end
                 end
             end
             $fclose(f);
+`ifdef KA42_GPX
+            if(points!=1024*864 || (smoke && !prompt_seen)) $fatal(1,"blank or incomplete GPX frame");
+            if(boot_screen && (title!=2499904 || diag_pixels!=35 || diag_sum!=507420))
+                $fatal(1,"GPX banner %d TEST 4 pixels %d checksum %d",title,diag_pixels,diag_sum);
+            $display("GPX frame %s, LED %h, PC %h",filename,panel_leds,pc);
+`else
             for(row=-6;row<=18;row++)
                 if(menu[row]==1417470794 && prompts[row]==41824) prompt_seen=1;
             $display("screen title %d, points %d, prompt %b, LED %h, PC %h",title,points,prompt_seen,panel_leds,pc);
             if((boot_screen && title!=8149911) || points!=1024*864) $fatal(1,"screen title or resolution");
+`endif
         end
     endtask
     task press(input [8:0] scan);
@@ -358,6 +455,31 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             put_byte('hdb); put_byte(39); put_byte(dest+1'b1);
         end
     endtask
+`ifdef KA42_GPX
+    task gpx_word(input [15:0] offset16,value);
+        put_byte('hb0); put_byte('h8f); put_byte(value[7:0]); put_byte(value[15:8]);
+        put_byte('h9f); put_long({16'h3c00,offset16});
+    endtask
+    // Run a short VAX program through the actual loader, CPU, option bus,
+    // drawing engine, DDR and DAC before the long firmware regression.
+    task gpx_rom;
+        // Read the first, fifth and final bytes from the word-spaced socket.
+        for(integer k=0;k<3;k++) begin
+            put_byte('h9a); put_byte('h9f);
+            put_long(k==2 ? 'h2017fffc : 'h20140000+16*k);
+            put_byte(8'('h50+k));
+        end
+        gpx_word('h300,0);
+        gpx_word('h302,0); gpx_word('h302,0); gpx_word('h302,0);
+        gpx_word('h302,'h25); gpx_word('h302,'h80); gpx_word('h302,'he9);
+        gpx_word('h0e,1); gpx_word('h14,'h160);
+        gpx_word('h48,16); gpx_word('h4a,2);
+        gpx_word('h4c,16); gpx_word('h52,1);
+        gpx_word('h14,'h7c0); gpx_word('h0e,'ha55a);
+        put_byte('hd0); put_byte(42); put_byte('h5b);
+        put_byte('h11); put_byte('hfe);
+    endtask
+`endif
     task primary_rom;
         begin
             // Enable both sets and streams. The initial store must miss.
@@ -394,9 +516,16 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             sectors=ka42_open(path);
             if (sectors==0) $fatal(1,"expected writable raw disk image");
         end
+`ifdef KA42_GPX
+        fd=$fopen("../ka42a/VAXstationGPX.rom","rb");
+`else
         fd=$fopen("../ka42a/VAXstation.rom","rb");
-        if (fd==0 || $fread(firmware,fd)!=393216) $fatal(1,"firmware size");
+`endif
+        if (fd==0 || $fread(firmware,fd)!=ROM_LEN) $fatal(1,"firmware size");
         $fclose(fd);
+`ifdef KA42_GPX
+        if ($test$plusargs("gpx_smoke")) gpx_rom();
+`endif
         if ($value$plusargs("ram_mb=%d",ram_mb)) begin
             // Distinct data at the end of each bank, at address zero and
             // in mono VRAM. Execute instructions from the highest bank.
@@ -437,7 +566,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         end
         reset=0;download=1;
         tick();
-        for (n=0;n<393216;n++) begin
+        for (n=0;n<ROM_LEN;n++) begin
             while(loader_wait) tick();
             loader_addr=n[26:0];
             loader_wr=1;tick();loader_wr=0;
@@ -446,6 +575,17 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         download=0;tick();
         if (!loaded) $fatal(1,"loader");
         if (panel_leds!==8'hff) $fatal(1,"panel reset");
+`ifdef KA42_GPX
+        if ($test$plusargs("gpx_smoke")) begin
+            while(dut.cpu.rf[11]!=42 && cycles<10000000) tick();
+            if(dut.cpu.rf[11]!=42 || dut.cpu.rf[0]!=1 || dut.cpu.rf[1]!='h55 ||
+               dut.cpu.rf[2]!={24'b0,firmware[ROM_LEN-1]}) $fatal(1,"GPX option socket");
+            grab_screen("gpx.ppm",0,seen);
+            $display("PASS GPX option ROM and CPU-drawn colour pixels");
+            $finish;
+            disable board_run;
+        end
+`endif
         if ($test$plusargs("ram_mb=")) begin
             while (dut.cpu.rf[11]!=42 && cycles<15000000 && !fault) tick();
             if (fault || dut.cpu.rf[11]!=42 || dut.cpu.rf[8]!='h11223344 ||
@@ -476,21 +616,29 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             $finish;
         end
         if (SCREEN) begin
+`ifdef KA42_GPX
+            // GPX self-test duration depends on stalls and memory size.
+            // Wait for the ROM to finish the countdown before sending keys.
+            while(panel_leds!=8'h88 && cycles<64'd6000000000) tick();
+            if(panel_leds!=8'h88) $fatal(1,"GPX power-up timeout PC %h",pc);
+            repeat(80000000) tick();
+`else
             repeat(91) begin
                 repeat(10000000) tick();
                 $display("screen step %d at %h LED %h",steps,pc,panel_leds);
                 $fflush();
             end
-            grab_screen("boot.pbm",1,seen);
+`endif
+            grab_screen(ROM_LEN==393216 ? "boot.pbm" : "boot.ppm",1,seen);
             // The diskless ROM asks for a boot device when the
             // keyboard and mouse both pass. Cancel with Ctrl-C.
             key={~key[10],1'b1,9'h14}; repeat(400000) tick();
             press(9'h21);
             key={~key[10],1'b0,9'h14}; repeat(16000000) tick();
-            grab_screen("menu.pbm",0,seen);
+            grab_screen(ROM_LEN==393216 ? "menu.pbm" : "menu.ppm",0,seen);
             press(9'h26); press(9'h5a);
             repeat(16000000) tick();
-            grab_screen("console.pbm",0,seen);
+            grab_screen(ROM_LEN==393216 ? "console.pbm" : "console.ppm",0,seen);
             if(!seen) $fatal(1,"missing LK201 language selection or console prompt");
             $display("PASS KA42 workstation display and LK201");
             $finish;

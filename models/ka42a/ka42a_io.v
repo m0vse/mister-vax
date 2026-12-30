@@ -78,6 +78,18 @@ module ka42a_io #(
     input wire serial_valid,
     input wire [7:0] serial_data,
     output wire serial_accept,
+`ifdef KA42_GPX
+    input wire g_sys,g_commit,g_pixel,g_busy,g_valid,
+    input wire [63:0] g_din,
+    input wire [8:0] g_index,
+    output wire [23:0] g_colour,
+    output wire g_wait,g_rd,g_wr,
+    output wire [17:0] g_addr,
+    output wire [63:0] g_dout,
+    output wire [10:0] g_origin,
+    output wire [15:0] g_command,g_cx,g_cy,
+    output wire [511:0] g_sprite,
+`endif
     input wire [2:0] memory_code
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
@@ -249,7 +261,12 @@ module ka42a_io #(
     wire graphics_ready, graphics_irq, fifo_irq;
     wire [31:0] graphics_data;
     generate if (GPX) begin : colour
-        ka42_gpx gpx(clk,reset || io_reset,valid,write,address,wdata,size,vsync,
+        ka42_gpx gpx(
+`ifdef KA42_GPX
+                      g_sys,g_commit,g_pixel,g_busy,g_valid,g_din,g_index,g_colour,
+                      g_wait,g_rd,g_wr,g_addr,g_dout,g_origin,g_command,g_cx,g_cy,g_sprite,
+`endif
+                      clk,reset || io_reset,valid,write,address,wdata,size,vsync,
                       graphics_ready,graphics_data,graphics_irq,fifo_irq);
     end else begin : builtin_display
         assign graphics_ready = 0;

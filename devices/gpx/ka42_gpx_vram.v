@@ -30,7 +30,7 @@ module ka42_gpx_vram(
             base=int'(origin);
             for (p=0;p<8;p=p+1) begin
                 mode=modes[p*6+:6];
-                dx=mode[4] ? int'(mode[3:0])+1 : -int'(mode[3:0]);
+                dx=mode[4] ? int'(mode[3:0])+1 : 0-int'(mode[3:0]);
                 dy=int'(distance[11:0]);
                 if (!distance[12]) dy=-dy;
                 if (mode[5] && (dx!=0 || dy!=0 || distance[13]))

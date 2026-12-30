@@ -2,6 +2,18 @@
 // The host supplies a frame pulse. VRAM and the drawing engine are separate
 // from the 128 KiB of banked FIFO RAM.
 module ka42_gpx(
+`ifdef KA42_GPX
+    input wire g_sys,g_commit,g_pixel,g_busy,g_valid,
+    input wire [63:0] g_din,
+    input wire [8:0] g_index,
+    output wire [23:0] g_colour,
+    output wire g_wait,g_rd,g_wr,
+    output wire [17:0] g_addr,
+    output wire [63:0] g_dout,
+    output wire [10:0] g_origin,
+    output wire [15:0] g_command,g_cx,g_cy,
+    output wire [511:0] g_sprite,
+`endif
     input wire clk, reset, valid, write,
     input wire [31:0] address, wdata,
     input wire [1:0] size,
@@ -32,13 +44,21 @@ module ka42_gpx(
     // Bt458 palette, control and overlay address/data ports.
     reg [7:0] dac_addr;
     reg [1:0] channel;
+`ifndef KA42_GPX
     reg [7:0] rgb[0:791];
+`endif
     reg [7:0] control[0:7];
     wire [1:0] port_id = a[2:1];
     wire [8:0] entry_id = port_id==3 ? {6'd32,dac_addr[2:0]} : {1'b0,dac_addr};
+`ifdef KA42_GPX
+    wire [7:0] cpu_rgb;
+    wire [7:0] dac_data = port_id==0 ? dac_addr : port_id==2 ?
+                          control[dac_addr[2:0]] : cpu_rgb;
+`else
     wire [9:0] component_id = {entry_id,1'b0}+{1'b0,entry_id}+{8'd0,channel};
     wire [7:0] dac_data = port_id==0 ? dac_addr : port_id==2 ?
                           control[dac_addr[2:0]] : rgb[component_id];
+`endif
     always @(posedge clk) begin
         if (reset) begin
             dac_addr<=0;
@@ -51,7 +71,9 @@ module ka42_gpx(
                     dac_addr<={5'd0,dac_addr[2:0]+3'd1};
                 end
                 default: begin
+`ifndef KA42_GPX
                     if (write) rgb[component_id]<=data[7:0];
+`endif
                     if (channel==2) begin
                         channel<=0;
                         dac_addr<=port_id==3 ? {5'd0,dac_addr[2:0]+3'd1} : dac_addr+1'b1;
@@ -62,7 +84,9 @@ module ka42_gpx(
     end
 
     // FIFO compression controller. Four banks of 16K words.
+`ifndef KA42_GPX
     reg [15:0] fifo[0:65535];
+`endif
     reg [15:0] csr, fcsr, threshold, put, get;
     reg [7:0] intcsr;
     reg prev_fifo;
@@ -90,17 +114,18 @@ module ka42_gpx(
     wire [3:0] decoded;
     wire pop,pixel_valid;
     wire sink=loading && adp_request && !access;
-    gpx_unpack unpacker(clk,reset,decompress,used!=0,sink,fifo[get],pop,pixel_valid,decoded);
+    wire [15:0] host_word,token,fifo_next,fifo_low;
+    gpx_unpack unpacker(clk,reset,decompress,used!=0,sink,host_word,pop,pixel_valid,decoded);
     wire pump=ptb && (decompress ? pixel_valid : used!=0) && sink;
     wire advance=decompress ? pop : pump && (!csr[8] || upper_byte);
     always @(posedge clk)
         if (reset || !ptb) upper_byte<=0;
         else if (pump) upper_byte<=csr[8] && !upper_byte;
-    wire [15:0] host_word=fifo[get];
+
     wire [15:0] unpacked_word=decompress ? {12'd0,decoded} : csr[8] ? {8'b0,upper_byte ? host_word[15:8] : host_word[7:0]} : host_word;
     wire list=csr[10:9]==1;
     wire from_fifo=argument || template_pc<64;
-    wire [15:0] token=fifo[from_fifo ? get : {3'b110,template_pc}];
+    wire [15:0] list_address=from_fifo ? get : {3'b110,template_pc};
     wire consume=list && (!from_fifo || used!=0) && !access;
     wire payload=literal || remaining!=0;
     wire control_word=token[15] && !payload && !indirect_jump;
@@ -123,7 +148,39 @@ module ka42_gpx(
             if (remaining!=0) remaining<=remaining-1'b1;
         end
     end
-    wire [15:0] fifo_next=fifo[fifo_addr+1'b1];
+`ifdef KA42_GPX
+    // A common synchronous read port serves the CPU, display list and PTB.
+    // Longword stores use both halves of one aligned RAM word.
+    wire fifo_cpu=access && a[15];
+    wire [15:0] faddr=fifo_cpu ? fifo_addr : list ? list_address : get;
+    wire [15:0] fwaddr=pack_push ? put : fifo_addr;
+    wire [31:0] fwdata=pack_push ? {2{pack_data}} :
+                         size==2 ? wdata : {2{aligned}};
+    wire [3:0] fbytes=pack_push ? (put[0] ? 4'hc : 4'h3) :
+                       size==2 ? 4'hf : {2'd0,mask[15],mask[7]} << {fifo_addr[0],1'b0};
+    wire fw=g_commit && !reset && (pack_push || (fifo_cpu && write));
+    reg [31:0] fq;
+    genvar lane;
+    generate for (lane=0;lane<4;lane=lane+1) begin : queue
+        reg [7:0] bytes[0:32767];
+        always @(posedge g_sys) begin
+            if (fw && fbytes[lane]) bytes[fwaddr[15:1]]<=fwdata[lane*8+:8];
+            fq[lane*8+:8]<=bytes[faddr[15:1]];
+        end
+    end endgenerate
+    assign fifo_next=fq[31:16];
+    assign fifo_low=faddr[0] ? fifo_next : fq[15:0];
+    assign token=fifo_low;
+    assign host_word=fifo_low;
+    reg prefetched;
+    always @(posedge g_sys) prefetched<=!reset && !g_commit;
+    wire fifo_wait=!prefetched && ((fifo_cpu && !write) || consume || (ptb && used!=0));
+`else
+    assign host_word=fifo[get];
+    assign token=fifo[list_address];
+    assign fifo_next=fifo[fifo_addr+1'b1];
+    assign fifo_low=fifo[fifo_addr];
+`endif
     assign rdata = {size==2 && a[15] ? fifo_next : 16'b0,value & mask} >> {a[0],3'b0};
     always @* case (fcc_index)
         0: fcc_data=16'h8000 | csr | (cursor_test_n ? 0 : 16'h0040) | (adp_request ? 16'h2000 : 0);
@@ -143,13 +200,17 @@ module ka42_gpx(
             if (used<=threshold+1'b1) intcsr[7]<=1;
             get<=get==16'hbfff ? 0 : get+1'b1;
         end else if (pack_push) begin
+`ifndef KA42_GPX
             fifo[put]<=pack_data;
+`endif
             put<=put==16'hbfff ? 0 : put+1'b1;
             if (used>=threshold) intcsr[7]<=1;
         end else if (wr && a[15]) begin
+`ifndef KA42_GPX
             if (size==2) fifo[fifo_addr+1'b1]<=wdata[31:16];
             if (mask[7]) fifo[fifo_addr][7:0]<=aligned[7:0];
             if (mask[15]) fifo[fifo_addr][15:8]<=aligned[15:8];
+`endif
         end else if (wr && a[15:8]==2) begin
             case (fcc_index)
                 0: begin
@@ -187,8 +248,8 @@ module ka42_gpx(
     reg [15:0] events;
     reg [15:0] id_bus;
     reg id_full;
-    // Each Viper operates on a 16-pixel word in one plane. Keep the
-    // simulation memory separate from the future MiSTer DDR interface.
+    // Each Viper operates on a 16-pixel word in one plane. The DDR
+    // and simulation stores expose the same eight-plane group.
     reg [15:0] planes[0:7][0:23];
     reg [7:0] update_mask;
     reg [15:0] op;
@@ -215,6 +276,7 @@ module ka42_gpx(
         if (reset) begin origin<=0; scroll_pending<=0; end
         else begin
             if (scroll) begin origin<=next_origin; scroll_pending<=0; end
+            if (adp_write && regno==19) origin<=operand[10:0];
             if (adp_write && regno==20) scroll_pending<=1;
         end
     end
@@ -282,11 +344,29 @@ module ka42_gpx(
     generate for (v=0;v<8;v=v+1) begin : sample_planes
         assign colour[v]=sample_pixels[v*16+int'(sample_column[3:0])];
     end endgenerate
+`ifdef KA42_GPX
+    wire sample=frame && cursor_cmd[10];
+    wire [8:0] sense_index=(!control[6][6] || overlay!=0) ? {7'd64,overlay} : {1'b0,colour};
+    wire dac_cycle=access && a[15:8]==3 && port_id[0];
+    wire [8:0] look=sample ? sense_index : entry_id;
+    wire [23:0] sense;
+    genvar c;
+    generate for (c=0;c<3;c=c+1) begin : palette
+        wire update=g_commit && dac_cycle && write && !a[0] && channel==c;
+        gpx_palette readback(g_sys,update,entry_id,data[7:0],g_sys,look,sense[8*c+:8]);
+        gpx_palette display(g_sys,update,entry_id,data[7:0],g_pixel,g_index,g_colour[23-8*c-:8]);
+    end endgenerate
+    assign cpu_rgb=sense[channel*8+:8];
+    wire [8:0] red={1'b0,sense[7:0]};
+    wire [8:0] green=9'd108+{1'b0,sense[15:8]};
+    wire [8:0] blue={1'b0,sense[23:16]};
+`else
     wire [9:0] dac_index=(!control[6][6] || overlay!=0) ? 10'd768+10'd3*10'(overlay) : 10'd3*10'(colour);
     wire [8:0] red={1'b0,rgb[dac_index]};
     // Approximate the sync-on-green pedestal in DAC units.
     wire [8:0] green=9'd108+{1'b0,rgb[dac_index+1'b1]};
     wire [8:0] blue={1'b0,rgb[dac_index+10'd2]};
+`endif
     always @(posedge clk) begin
         if (reset) begin sample_x<=0; sample_y<=0; feedback<=0; end
         else begin
@@ -296,16 +376,45 @@ module ka42_gpx(
                 feedback<={sample_x>1024 || sample_y>=864,red>blue,blue>green,green>red};
         end
     end
+`ifdef KA42_GPX
+    assign g_command=cursor_cmd;
+    assign g_sprite=sprite;
+    assign g_cx=cursor_x;
+    assign g_cy=cursor_y;
+    assign g_origin=origin;
+    wire store_wait,scrolling;
+    wire [16:0] scroll_dest,scroll_src;
+    wire [127:0] moved;
+    gpx_scroll mover(g_sys,reset,scroll && g_commit,!store_wait,origin,
+        adp[14][10:0],adp[15][10:0],adp[16][11:0],adp[17][11:0],
+        adp[20][13:0],scroll_mode,fill,pixels,source_pixels,
+        scrolling,scroll_dest,scroll_src,moved);
+    wire fetching=reading && !id_full;
+    wire need_src=(drawing && op[11]) || (fetching && op[6] && |x[3:0]);
+    wire storing=drawing || load_word;
+    gpx_ddr_store store(g_sys,reset,scrolling || g_commit,
+        scrolling || storing || fetching,scrolling || need_src,
+        scrolling || storing,sample,scrolling ? scroll_dest : dest,
+        scrolling ? scroll_src : reading ? dest+1'b1 : {sy+origin,sx[9:4]},
+        {sample_y+origin,sample_column[9:4]},scrolling ? moved : result,
+        pixels,source_pixels,sample_pixels,store_wait,g_rd,g_wr,g_addr,g_dout,g_busy,g_valid,g_din);
+    reg sensed;
+    always @(posedge g_sys) sensed<=!reset && sample && !store_wait && !g_commit;
+    assign g_wait=fifo_wait || scrolling || store_wait || (sample && !sensed) ||
+                  (dac_cycle && !write && !prefetched);
+`else
     ka42_gpx_vram store(clk,drawing || load_word,dest,reading ? dest+1'b1 : {sy+origin,sx[9:4]},result,pixels,source_pixels,
         scroll,origin,adp[14][10:0],adp[15][10:0],adp[16][11:0],adp[17][11:0],
         adp[20][13:0],scroll_mode,fill,
         {sample_y+origin,sample_column[9:4]},sample_pixels);
+`endif
     wire busy=drawing || reading || loading || !pack_empty;
     gpx_pack pack(clk,reset,btp,csr[12:11]==3,csr[8],reading && id_full && adp_request,
                   nx==0,id_bus,pack_take,pack_push,pack_data,pack_empty);
     wire [15:0] status = events | 16'h0084 | (busy ? 16'h0 : 16'h18) |
                          (id_full ? 16'h0020 : 16'h0040);
-    wire [15:0] adp_data = regno==3 ? status : regno==7 ? id_bus : adp[regno];
+    wire [15:0] adp_data = regno==3 ? status : regno==7 ? id_bus :
+                           regno==19 ? {5'd0,origin} : adp[regno];
     assign adp_request = |(status & adp[1]);
     reg prev_irq;
     wire interrupting = |(status & adp[2]);
@@ -402,7 +511,7 @@ module ka42_gpx(
     wire _unused=&{1'b0,cursor_ready,cursor_cmd[15:13],cursor_cmd[11],
                    cursor_cmd[9:4],cursor_x[15:11],cursor_y[15:11],
                    op[15:12],op[9:7],op[3],op[1:0],sx[10],sx[3:0]};
-    assign value = a[15] ? fifo[fifo_addr] :
+    assign value = a[15] ? fifo_low :
                    a>=16'h500 ? {12'h008,feedback} :
                    a>=16'h400 ? 0 :
                    a>=16'h300 ? {8'b0,dac_data} :
@@ -410,3 +519,22 @@ module ka42_gpx(
                    a<16'h80 ? adp_data : 0;
 
 endmodule
+
+`ifdef KA42_GPX
+// Each read clock needs its own copy. Keeping the memory in a separate
+// module prevents Quartus 17 from merging it into a register bank.
+/* verilator lint_off DECLFILENAME */
+module gpx_palette(
+    input wire clk,wr,
+    input wire [8:0] waddr,
+    input wire [7:0] data,
+    input wire pixel,
+    input wire [8:0] raddr,
+    output reg [7:0] q
+);
+    (* ramstyle = "M10K, no_rw_check" *) reg [7:0] entries[0:511];
+    always @(posedge clk) if (wr) entries[waddr]<=data;
+    always @(posedge pixel) q<=entries[raddr];
+endmodule
+/* verilator lint_on DECLFILENAME */
+`endif

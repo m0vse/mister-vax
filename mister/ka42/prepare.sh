@@ -33,4 +33,10 @@ PY
         echo "set_global_assignment -name SYSTEMVERILOG_FILE $file"
     done
 } >files.qip)
+if [ "${KA42_GPX:-0}" = 1 ]; then
+    python3 -B tools/check_ka42a.py --gpx >&2
+    cat build/ka42a/VAXstation.rom build/ka42a/ka4xx_8pln.bin >build/ka42a/VAXstationGPX.rom
+    echo >>"$out/VAXstation.qsf"
+    echo 'set_global_assignment -name VERILOG_MACRO "KA42_GPX=1"' >>"$out/VAXstation.qsf"
+fi
 echo "$out"

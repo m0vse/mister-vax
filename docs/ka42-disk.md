@@ -264,7 +264,11 @@ bank. Set `CVAX_RAM_MB=32` for a 32 MiB firmware simulation.
 **F12 → Console** offers **Serial Console** (default), **Monochrome**,
 **GPX Colour** and **SPX Colour**. Changes take effect on the next reset.
 Shut down the guest before resetting. GPX and SPX show “Unavailable -
-using serial” and select serial at reset.
+using serial” and select serial at reset in the standard RBF.
+For the [experimental GPX build](cvax.md#experimental-gpx-build), use
+the separate [diskless GPX launcher](../mister/ka42/VAXstation-GPX.mgl).
+It selects the colour console at configuration time. Switching RBFs
+restarts the entire system.
 
 #### Monochrome
 

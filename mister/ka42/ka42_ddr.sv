@@ -39,6 +39,11 @@ module ka42_ddr(
     reg hit0,hit1,fetching,high,store;
     reg [7:0] lanes;
     reg [63:0] payload;
+`ifdef KA42_GPX
+    localparam [18:0] ROM_BYTES=19'h70000;
+`else
+    localparam [18:0] ROM_BYTES=19'h60000;
+`endif
     reg [18:0] supplied;
     reg old_download,invalid_image;
     wire [22:0] base=fetch_address[25:3];
@@ -125,12 +130,12 @@ module ka42_ddr(
         if (download && !old_download) begin
             loaded<=0; supplied<=0; invalid_image<=0;
         end
-        if (!download && old_download) loaded<=supplied==19'h60000 && !invalid_image;
+        if (!download && old_download) loaded<=supplied==ROM_BYTES && !invalid_image;
         case(state)
             START: begin
                 hit0<=0; hit1<=0;
                 if (download && loader_wr) begin
-                    if (loader_addr!={8'd0,supplied} || loader_addr>=27'h60000)
+                    if (loader_addr!={8'd0,supplied} || loader_addr>={8'b0,ROM_BYTES})
                         invalid_image<=1;
                     else begin
                         location<=23'h420000+{7'd0,loader_addr[18:3]};

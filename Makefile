@@ -470,7 +470,7 @@ KA42A_RTL = $(shell python3 -B tools/machine.py vaxstation-3100-m30)
 .PHONY: cvax-seq-test ka42a-powerup
 .PHONY: ka42a-mister-test
 ka42a-mister-test:
-	@set -e; stage=$$(sh mister/ka42/prepare.sh "$(MISTER_TEMPLATE)"); \
+	@set -e; stage=$$(KA42_GPX="$(KA42_GPX)" sh mister/ka42/prepare.sh "$(MISTER_TEMPLATE)"); \
 	obj=$$(mktemp -d /tmp/ka42-test.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/"; cd "$$stage"; \
@@ -478,10 +478,11 @@ ka42a-mister-test:
 	    verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING "$$@" \
 	        --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
 	}; \
-	if [ "$(KA42_SCREEN_TEST)" = 1 ]; then \
-	    build_board_tb "-GSCREEN=1'b1"; \
-	    "$$obj/Vka42_machine_tb"; \
-	    echo "Screen captures in $$stage (boot.pbm, menu.pbm and console.pbm)"; \
+	if [ "$(KA42_SCREEN_TEST)" = 1 ] || [ "$(KA42_GPX)" = 1 ]; then \
+	    build_board_tb "-GSCREEN=1'b1" $(if $(filter 1,$(KA42_GPX)),-DKA42_GPX); \
+	    if [ "$(KA42_GPX)" = 1 ]; then "$$obj/Vka42_machine_tb" +gpx_smoke; fi; \
+	    if [ "$(KA42_SCREEN_TEST)" = 1 ]; then "$$obj/Vka42_machine_tb"; fi; \
+	    echo "Screen captures in $$stage"; \
 	    exit 0; \
 	fi; \
 	build_board_tb; \
@@ -503,6 +504,10 @@ cvax-seq-test:
 	mkdir -p build/cvax
 	iverilog -g2012 -s ka42_gpx_tb -o build/cvax/gpx_tb devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v tests/ka42_gpx_tb.sv
 	vvp build/cvax/gpx_tb
+	iverilog -g2012 -DKA42_GPX -s ka42_gpx_tb -o build/cvax/gpx_ddr_tb devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v tests/ka42_gpx_tb.sv
+	vvp build/cvax/gpx_ddr_tb
+	iverilog -g2012 -s ka42_gpx_video_tb -o build/cvax/gpx_video_tb mister/ka42/ka42_gpx_*.sv tests/ka42_gpx_video_tb.sv
+	vvp build/cvax/gpx_video_tb
 	iverilog -g2012 -s gpx_pack_tb -o build/cvax/pack_tb devices/gpx/gpx_*.v tests/gpx_pack_tb.sv
 	vvp build/cvax/pack_tb
 	iverilog -g2012 -s ka42_gpx_fetch_tb -o build/cvax/gpx_fetch_tb mister/ka42/ka42_gpx_fetch.sv tests/ka42_gpx_fetch_tb.sv

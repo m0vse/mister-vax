@@ -5,10 +5,47 @@ module ka42_gpx_tb;
     reg [1:0] size=1;
     wire ready,irq,fifo_irq;
     wire [31:0] q;
+`ifdef KA42_GPX
+    reg sys=0,commit=0,ack=0;
+    reg [63:0] din,ram[0:262143];
+    reg [17:0] second;
+    reg pending=0;
+    wire wait_gpu,rd,wr;
+    wire [17:0] addr;
+    wire [63:0] dout;
+    wire [23:0] rgb;
+    ka42_gpx dut(sys,commit,sys,1'b0,ack,din,9'd255,rgb,wait_gpu,rd,wr,
+                 addr,dout,,,,,,clk,reset,valid,write,address,data,size,frame,ready,q,irq,fifo_irq);
+    always @(posedge sys) begin
+        ack<=rd || pending;
+        pending<=rd;
+        if(rd) begin din<=ram[addr]; second<=addr+1'b1; end
+        if(pending) din<=ram[second];
+        if(wr) ram[addr]<=dout;
+    end
+    task settle;
+        integer timeout;
+        begin
+            #1; timeout=0;
+            while(!reset && wait_gpu) begin
+                #1 sys=1; #1 sys=0; #1;
+                timeout=timeout+1;
+                if(timeout>100) $fatal(1,"GPX stall at %h",address);
+            end
+        end
+    endtask
+    task tick;
+        begin
+            settle(); commit=!reset; #1 sys=1; clk=1;
+            #1 sys=0; clk=0; commit=0; #1;
+        end
+    endtask
+`else
     ka42_gpx dut(clk,reset,valid,write,address,data,size,frame,ready,q,irq,fifo_irq);
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
     endtask
+`endif
     task put(input [15:0] a,d);
         begin
             address={16'h3c00,a}; data=d; valid=1; write=1;
@@ -18,6 +55,9 @@ module ka42_gpx_tb;
     task check(input [15:0] a,d);
         begin
             address={16'h3c00,a}; valid=1; #1;
+`ifdef KA42_GPX
+            settle();
+`endif
             if (!ready || q!=={16'd0,d}) $fatal(1,"GPX %h expected %h got %h",a,d,q);
             tick(); valid=0;
         end
@@ -28,6 +68,10 @@ module ka42_gpx_tb;
     initial begin
         tick(); reset=0;
         put('h300,255); put('h302,12); put('h302,34); put('h302,56);
+`ifdef KA42_GPX
+        tick();
+        if(rgb!==24'h0c2238) $fatal(1,"palette %h",rgb);
+`endif
         check('h300,0); put('h300,255);
         check('h302,12); check('h302,34); check('h302,56);
         put('h8000,'habcd); put('h200,1); put('h8000,'h0123);
@@ -47,6 +91,22 @@ module ka42_gpx_tb;
         put(18,'h80); put('h44,0); put('h48,64); put('h4c,16);
         put(20,'hec0); tick();
         viper('h60,2); put('h44,64); put(20,'hbc4); tick(); check(14,'ha55a);
+        // Move a pair of groups up one row, including the erase strip.
+        // Plane 0 scrolls. The other planes retain their old contents.
+        viper('h60,1); viper('h82,'h20); viper('h8b,0);
+        put('h48,0); put('h4a,1); put('h4c,32); put('h52,1);
+        put(20,'h7c0); put(14,'h1234); put(14,'h5678);
+        put('h1c,0); put('h1e,32); put('h20,0); put('h22,2);
+        put('h28,1); frame=1; tick(); frame=0;
+        put('h44,0); put('h46,0); put(20,'hbc4); tick(); check(14,'h1234);
+        put('h44,16); put(20,'hbc4); tick(); check(14,'h5678);
+        put('h46,1); put(20,'hbc4); tick(); check(14,0);
+        // Change the Y offset as the ROM does when entering console mode.
+        put('h26,1); check('h26,1); put('h46,0);
+        put(20,'hbc4); tick(); check(14,0);
+        put('h26,0); check('h26,0);
+        put(20,'hbc4); tick(); check(14,'h5678);
+        viper('h60,2); put('h4a,0); put('h4c,16);
         // Template at word C040 writes one literal then returns to the queue.
         put('h200,3); put('h8080,'h9007); put('h8082,'hbed5); put('h8084,'h4000);
         put('h200,0); put('h8000,'h4040);

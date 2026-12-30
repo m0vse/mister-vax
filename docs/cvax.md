@@ -15,14 +15,13 @@ have been applied.
 
 | Option | Module | Status |
 |---|---|---|
-| GPX | VS40X-PA | 8PLN V1.3 diagnostic simulation |
+| GPX | VS40X-PA | 8PLN V1.3 diagnostics pass in simulation, experimental MiSTer build |
 | SPX | WS01X-GA | Planned |
 
 The [Model 30/40 graphics options](https://gunkies.org/wiki/VAXstation_3100_Model_30/40)
 belong in separate device directories. The current FPGA image retains serial
-and monochrome. GPX is disabled in that image. A separate RBF can include
-the colour engine and share the DZ terminal, keyboard and mouse without
-fitting both colour engines. Switching RBFs restarts the whole machine.
+and monochrome. GPX is disabled in that image. The GPX RBF fixes the console to colour and
+keeps the DZ terminal, keyboard and mouse. Switching RBFs restarts the whole machine.
 
 ### GPX and TEST 4
 
@@ -56,6 +55,11 @@ firmware passed both runs and returned to the prompt. The device handled
 reported E, D, C, 8, 7 and 6 warnings. The result covers the graphics
 option only.
 
+With a local keyboard the GPX firmware prints its language menu in white
+on black. The DDR-backed device simulation reached `>>>` after selecting
+English. This required the CVAX integer TST instructions to clear carry
+after a compare, otherwise the ROM reset the row before each character.
+
 The simulation uses 2 MiB of planar video memory for 1024 × 2048 indexed
 pixels. It applies scrolls at frame boundaries and samples the colour output
 for diagnostic feedback. The green sync pedestal, right edge hold, off-screen
@@ -65,15 +69,48 @@ unverified. Useful register references include the SIMH
 [KA4xx graphics board](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax4xx_va.c)
 and [graphics processor](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax_gpx.c).
 
+### Experimental GPX build
+
+After preparing the microcode and all three ROMs above, use the same
+MiSTer template checkout as the base build. Run from the repository root.
+
+```sh
+stage=$(KA42_GPX=1 sh mister/ka42/prepare.sh "$MISTER_TEMPLATE")
+(cd "$stage" && quartus_sh --flow compile VAXstation)
+make ka42a-mister-test KA42_GPX=1 MISTER_TEMPLATE="$MISTER_TEMPLATE"
+```
+
+The GPX build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
+It used 33,509 of 41,910 ALMs (80%), 456 of 553 RAM blocks (82%) and
+43 of 112 DSP blocks. The minimum reported slack was +0.233 ns. The
+palette readback and display ports use six separate RAM blocks. Merging
+them into registers pushed the earlier build to 91% logic and routing failed.
+
+The short board test substitutes a small program in the simulated system
+ROM. It reads the word-spaced 8PLN socket, programs the palette, draws a
+pattern and verifies the RGB pixels. Add `KA42_SCREEN_TEST=1` for the
+much longer unmodified firmware run and PPM captures.
+
+The GPX image needs the 448 KiB `build/ka42a/VAXstationGPX.rom`. The
+standard image continues to use its 384 KiB ROM. Keep both ROMs local.
+The [diskless launcher](../mister/ka42/VAXstation-GPX.mgl) expects
+`_Computer/VAXstationGPX.rbf` and `games/VAXstation/VAXstationGPX.rom`.
+It leaves the disks and battery file unmounted and Ethernet disconnected.
+The console uses the LK201 and VSXXX ports. DZ line 3 remains available
+as a serial terminal. Opening this launcher resets the computer.
+
 ### Framebuffer bandwidth
 
 At [1024 × 864 and 60 Hz](https://www.vaxarchive.org/hardware/vs3100/index.html),
 8-bit indexed GPX scanout consumes 53.08 MB/s before arbitration. A visible
 line occupies 128 beats of the 64-bit DDR port. At 20 MHz those beats take
 6.4 microseconds at peak throughput, within an approximately 18.2 microsecond
-line period. The current bridge uses individual beats. Use bursts and two
-line buffers, expand the palette after the fetch, and measure underflow
-during CPU, disk, network and graphics traffic before choosing a clock.
+line period. The [GPX arbiter](../mister/ka42/ka42_gpx_video.sv) shares
+DDR between the CPU, the drawing engine and the two scanline buffers.
+It drains outstanding reads before handing the bus to another client.
+The framebuffer occupies host bytes 0x31400000 through 0x315fffff.
+The FIFO uses 128 KiB of on-chip memory. The pixel clock reads the
+palette after cursor composition. F12 reports a missed line deadline.
 The theoretical interface ceiling is 160 MB/s. Sustained throughput remains unmeasured.
 
 The standalone [line reader](../mister/ka42/ka42_gpx_fetch.sv) issues eight
@@ -88,8 +125,10 @@ The following figures assume contiguous return data once the response begins.
 | 16 | 344 | 17.2 µs | Yes |
 | 20 | 376 | 18.8 µs | No |
 
-These are synthetic delays. Integration still needs arbitration, buffer
-handoff between clock domains and underrun detection on the board.
+These are synthetic delays. The [shared-port test](../tests/ka42_gpx_video_tb.sv)
+also checks four complete rows and the cursor with simultaneous CPU reads
+and GPX traffic. Check sustained bandwidth on the board under disk and
+graphics load before drawing conclusions from these figures.
 
 ## CPU and microcode
 

@@ -17,6 +17,7 @@ module ka42_gpx_fetch (
     output wire [7:0] colour
 );
     reg active,pending,target;
+    initial begin active=0; pending=0; done=0; end
     reg [28:7] base;
     reg [6:0] beat;
     reg [63:0] low;
