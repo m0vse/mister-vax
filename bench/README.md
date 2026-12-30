@@ -49,3 +49,30 @@ path from the bank 0 control ROM through the scratchpad R address
 and read mux, shifter, adder, WBUS selection and zero comparison to
 the next control ROM address. The 27.455 ns data path is internal
 to the processor. Moving more main memory off chip would not remove it.
+
+## VUPS+ for VAX/VMS
+
+Transfer [VUPS_PLUS.COM](VUPS_PLUS.COM) as text with one DCL command
+per record and run `@VUPS_PLUS` from its directory. The filename works
+on ODS-2 volumes and leaves any existing `VUPS.COM` in place. The
+procedure uses standard DCL and works independently of CPU model.
+It has been tested on VAX/VMS 5.5-2 on the CVAX core. The calibration
+is for VAX processors.
+Run on an otherwise idle machine and keep the VMS version, account,
+terminal settings and background services the same.
+
+This fixed-work procedure uses the VAX calibration from the
+[traditional VUPS benchmark](https://emu-vm.com/download/vups-com-benchmark/).
+It runs three samples of 1,500 increments and conditional branches.
+Each sample reports process CPU time in seconds and a VUPS estimate.
+The combined score divides the total work by the sum of the three CPU
+times, rounding only the final ratio to the nearest 0.01 VUPS.
+
+```text
+estimated VUPS = (525 × iterations) / (205 × CPU time in hundredths of a second)
+```
+
+The extra digits help compare small changes on the same machine.
+DCL version, loop construction and clock accounting all influence the
+result. This measures one interpreter workload and cannot establish
+overall VAX performance or cycle accuracy.
