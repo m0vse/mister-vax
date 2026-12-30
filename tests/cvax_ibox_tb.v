@@ -136,7 +136,10 @@ module cvax_ibox_tb;
         issue(48'h8f70,11'h282,1);
         issue(48'h8050fd,11'h282,2);
         issue(48'h8099fd,11'h282,2);
-        window=48'hff;
+        issue(48'h0474feff,11'h282,2); // BUGW, message not consumed
+        issue(48'h12345678fdff,11'h282,2); // BUGL
+        issue(48'h00ff,11'h282,2); // other reserved FF encoding
+        window=48'h57;
         #1;
         if (bad !== 1) $fatal(1,"unsupported opcode");
         $display("PASS CVAX instruction dispatch, wait, literal, absolute, immediate and indexed operands");

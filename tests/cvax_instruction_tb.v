@@ -889,7 +889,14 @@ module cvax_instruction_tb;
             dut.mapen=1;
             // Reserved instruction faults save the original PC. CHMK pushes
             // its argument and saves the address of the next instruction.
-            stream=reserved ? (mode==1 ? 96'h9f7dfd : 96'hffff) : {88'hfffe8f,6'h2f,mode};
+            if (reserved) begin
+                case (mode)
+                    1: stream=96'h9f7dfd;       // MOVO
+                    2: stream=96'h0474feff;     // VMS shutdown BUGW
+                    3: stream=96'h12345678fdff; // BUGL
+                    default: stream=96'hffff;
+                endcase
+            end else stream={88'hfffe8f,6'h2f,mode};
             stream[71:64]=8'h57;
             ready=1;
             #1;
@@ -907,7 +914,7 @@ module cvax_instruction_tb;
                 tick();
             end
             if (pc !== 'h80000008 || upc !== 'h7fe || pushes != (reserved ? 2 : 3))
-                $fatal(1,"CHMK PC=%h uPC=%h pushes=%d",pc,upc,pushes);
+                $fatal(1,"exception frame PC=%h uPC=%h pushes=%d",pc,upc,pushes);
             fault_test=0;
         end
     endtask
@@ -1135,6 +1142,8 @@ module cvax_instruction_tb;
         exception_frame(0,3);
         exception_frame(1,0);
         exception_frame(1,1);
+        exception_frame(1,2);
+        exception_frame(1,3);
         interrupted_fetch();
         instruction_fault('h4080,0,9);
         instruction_fault('h4080,'h8000,0);

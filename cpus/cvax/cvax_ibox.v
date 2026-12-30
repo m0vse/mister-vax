@@ -497,10 +497,10 @@ module cvax_ibox #(parameter bit CFPA=0) (
             end else if (iid && ((fp_short && (!CFPA || entry==11'h282)) || fp_extended)) begin
                 imab = 11'h282;
                 consumed = fp_extended ? 2 : 1;
-            end else if (iid && (window[15:0] == 16'hffff || op==8'hfd)) begin
-                // All other FD opcodes, including octaword and H-floating,
-                // fault at the prefix before evaluating any operands.
-                // CVAX spec section 1, INTEXC.MIC RSRV.INST.FLT.
+            end else if (iid && (op==8'hff || op==8'hfd)) begin
+                // Reserved FF encodings (including BUGW and BUGL) and
+                // remaining FD opcodes fault at the prefix. Leave the
+                // message or operands for the OS. INTEXC.MIC RSRV.INST.FLT.
                 imab = 11'h282;
                 consumed = 2;
             end else if (iid && branch) begin

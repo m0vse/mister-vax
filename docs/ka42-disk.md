@@ -392,13 +392,40 @@ operation and declined DECwindows as the default windowing system.
 After account setup, AUTOGEN completed SETPARAMS and passed the
 reboot consistency check. During REBOOT the last console message
 announced volume dismounts. The KA42 mailbox reported a CPU stop
-at PC `00000409`. The cause is still under investigation.
+at virtual PC `00000409`. The same stop occurred on ordinary shutdown.
+The VMS shutdown image OPCCRASH executed BUGW. The corrected decoder
+dispatches the [reserved-instruction fault](cvax.md#comparing-cvax-with-ka750)
+so the VMS handler can complete the reboot.
 
 A cold boot with `B DKA100` on a verified copy of that disk reported
 a successful VAX/VMS V5.5-2 installation. STARTUP enabled interactive
 logins and completed. Return on the serial console produced `Username:`.
-This checks the login prompt only. The test system had no active VMS
-license. Automatic restart after shutdown remains unverified.
+The test system had no active VMS license.
+
+For an automatic restart after shutdown, enter `SET BOOT DKA100` at
+the KA42 console and confirm the target with `SHOW BOOT`. The default
+battery image selects DKA0, which may still hold the installer. Keep
+the battery image separate from the NetBSD configuration.
+
+On MiSTer with the fix, a shutdown with reboot requested from a
+maintenance boot reached `83 BOOT SYS`, selected DKA100 automatically,
+ran normal STARTUP and returned to `Username:`. The maintenance session
+reported errors including an inability to open SHUTDOWN.TMP. This test
+covers the CPU fault and automatic restart. A shutdown from a fully
+started multi-user session on the corrected core remains to be checked.
+
+### VUPS benchmark
+
+On a normally started VMS 5.5-2 system before the BUGW fix, three runs
+of [VUPS.COM](https://emu-vm.com/download/vups-com-benchmark/) on MiSTer
+each reported 3.0 VUPs with a minimum and maximum of 3.0. Run `@VUPS`
+from the directory containing the procedure. The file is not bundled.
+The benchmark uses process CPU time for a DCL loop and rounds samples
+in 0.2-VUP increments with the VAX settings. DEC lists the VS3100-30
+at 2.8 VUPs in the [Capacity Reference Guide](https://vtda.org/docs/computing/DEC/MKEX-1018-08-1195_DEC_Cap_Ref_1195.pdf#page=6).
+Use this as a workload comparison. It does not establish cycle accuracy.
+
+### Simulated disks
 
 For the simulated SCSI bus, pass `CVAX_RO_DISK` for the source and
 `CVAX_DKA100` for a separate, writable raw disk. Set

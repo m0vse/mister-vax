@@ -118,10 +118,16 @@ encodings. It follows operand dispatch with register-deferred operands and
 probes 2,431 first-operand memory modes. The expected classification is
 247 direct dispatches, 21 guest emulation assists and four known gaps
 (EMODD, EMODG, POLYD and POLYG currently take reserved-instruction faults).
-The sweep also checks that the remaining FD encodings, including MOVO,
-dispatch to the reserved-instruction fault before operand evaluation.
+The sweep also checks that remaining FD encodings, including MOVO,
+and all FF encodings dispatch to the reserved-instruction fault before
+operand evaluation.
 The [instruction bench](../tests/cvax_instruction_tb.v) checks the saved
-PC and SCB vector for MOVO. VMS reaches this opcode during startup.
+PC and SCB vector for MOVO, BUGW and BUGL. VMS reaches MOVO during
+startup. During shutdown, OPCCRASH uses BUGW with message 0474.
+The [VAX Architecture Reference Manual](https://bitsavers.trailing-edge.com/pdf/dec/_Books/_Digital_Press/Leonard_VAX_Architecture_Reference_Manual_1987.pdf#page=111)
+specifies that BUGW and BUGL fault so the operating system can interpret
+the message. The decoder consumes only the two opcode bytes and dispatches
+to RSRV.INST.FLT at microaddress 282. The saved PC points at the FF prefix.
 Dispatch coverage alone does not establish instruction accuracy.
 
 For execution checks, `make cvax-reference-test` runs the KA750
