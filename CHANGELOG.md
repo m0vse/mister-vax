@@ -6,6 +6,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Verified [TEST C](docs/ka42-disk.md#dz-serial-diagnostic) on MiSTer with
+  the local console selected. V1.3 reported success on all four DZ lines.
+  Added a regression for both console settings and a read-only checker
+  for the firmware status table. The normal build retains the serial console.
+
 - Booted NetBSD/vax 9.5 on DKA0 and VAX/VMS 5.5-2 on DKA100 on MiSTer.
   Verified VMS multi-user shutdown and reboot. The serial console build
   includes persistent watch RAM and a diagnostic LED display.

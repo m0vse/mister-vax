@@ -118,7 +118,13 @@ module emu(
         .value(nv_value),.saving(nv_saving));
     assign LED_USER=fault_indicator || |rd || |wr || nv_saving;
     wire [7:0] panel_leds;
-    ka42_machine machine(.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
+    // Build-only console strap for diskless power-up diagnostics.
+`ifdef KA42_LOCAL_CONSOLE
+    localparam bit LOCAL_CONSOLE=1;
+`else
+    localparam bit LOCAL_CONSOLE=0;
+`endif
+    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) machine(.panel_leds(panel_leds),.net_enabled(status[2]),.autoboot(status[7]),.clk(clk),.reset(reset || nv_loading),
         .rtc(rtc),.watch_mode(status[6:5]),.nv_load(nv_load),.nv_index(nv_index),
         .nv_byte(nv_byte),.nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),
         .download(download),.loader_wr(loader_wr),

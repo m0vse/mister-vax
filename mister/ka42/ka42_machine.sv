@@ -1,6 +1,8 @@
-// Serial-console KA42-A. A single machine edge commits CPU, memory,
+// KA42-A. A single machine edge commits CPU, memory,
 // device DMA and bus handshakes together, regardless of host latency.
-module ka42_machine(
+// Local-console diagnostics use the LK201 on line 0. The MiSTer terminal
+// and host keyboard provide serial bytes, not LK201 scan codes.
+module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     input wire clk,reset,net_enabled,autoboot,
     input wire [64:0] rtc,
     input wire [1:0] watch_mode,
@@ -141,7 +143,7 @@ module ka42_machine(
     ka42_autoboot console_boot(.clk(clk),.reset(machine_reset),.enable(autoboot),
         .manual(rx_valid),.tx_valid(tx_valid),.tx_data(tx_data),
         .take(advance && rx_accept),.valid(boot_valid),.data(boot_data));
-    assign take=advance && rx_accept && !boot_valid;
+    assign take=!LOCAL_CONSOLE && advance && rx_accept && !boot_valid;
     assign tx_valid=advance && tx && line==3;
 
     // The KA750 mailbox address overlaps installed KA42 RAM. Place the
@@ -192,7 +194,7 @@ module ka42_machine(
     wire [31:0] led_latch;
     // Rear panel drivers are active low. Reset lights all eight.
     assign panel_leds=~led_latch[7:0];
-    ka42a_io #(.SERIAL_CONSOLE(1),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
+    ka42a_io #(.SERIAL_CONSOLE(!LOCAL_CONSOLE),.KEYBOARD(LOCAL_CONSOLE),.EXTERNAL_TIME(1)) board(.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
         .rtc_load(rtc_load),.rtc_time(rtc_time),.epoch_1970(epoch_1970),
         .nv_load(nv_load),.nv_index(nv_index),.nv_byte(nv_byte),.nv_write(nv_write),
         .ram_line(ram_line),.read_line(read_line),.mem_parity(mem_parity),.nv_slot(nv_slot),.nv_value(nv_value),
@@ -200,7 +202,7 @@ module ka42_machine(
         .ready(io_ready),.rdata(io_data),.led(led_latch),.irq_ack(irq_ack),.irq_level(level),.irq_source(src),
         .dma_valid(dma_valid),.dma_write(dma_write),.dma_byte(dma_byte),.dma_addr(dma_addr),
         .dma_wdata(dma_wdata),.dma_ready(dma_ready),.dma_rdata(result[15:0]),
-        .rx_valid(rx_valid || boot_valid),.rx_channel(2'd3),.rx_data(boot_valid ? boot_data : rx_data),.rx_accept(rx_accept),
+        .rx_valid(!LOCAL_CONSOLE && (rx_valid || boot_valid)),.rx_channel(LOCAL_CONSOLE ? 2'd0 : 2'd3),.rx_data(boot_valid ? boot_data : rx_data),.rx_accept(rx_accept),
         .tx_valid(tx),.tx_channel(line),.tx_data(tx_data),.storage_present(1'b1),
         .storage_word(option_word),.storage_data(result[15:0]),.buffer_wait(buffer_wait),
         .sectors(sectors),.read_request(read_request),.sector(sector),.byte_offset(offset),

@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 // Exercise the same machine wrapper as MiSTer with a stalled DDR port.
-module ka42_machine_tb;
+module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
     bit clk,download,loader_wr,valid;
     bit reset=1;
     reg [26:0] loader_addr;
@@ -113,7 +113,7 @@ module ka42_machine_tb;
         end
         if (banner=="esystem time") clock_warning<=1;
     end
-    ka42_machine dut(.autoboot(auto_test),.rtc(rtc),.watch_mode(2'd2),.nv_load(nv_load),
+    ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(.autoboot(auto_test),.rtc(rtc),.watch_mode(2'd2),.nv_load(nv_load),
         .nv_index(nv_index),.nv_byte(nv_byte),
         .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
         .loader_wr(loader_wr),.loader_addr(loader_addr),
@@ -157,6 +157,40 @@ module ka42_machine_tb;
                     if (be[j]) mem[ddr_addr[21:0]][j*8+:8]<=ddr_out[j*8+:8];
         end
     end
+    // KA42-A V1.3 writes the DZ summary at 2004070D, followed by
+    // the pointer to its six status words and the number of entries.
+    integer loop_count[0:3]='{default:0};
+    always @(posedge clk) if (dut.advance && dut.board.dz.loop_rx)
+        loop_count[dut.line]<=loop_count[dut.line]+1;
+
+    function automatic [31:0] read_long(input [31:0] address);
+        for (integer j=0;j<4;j++)
+            read_long[j*8+:8]=mem[(address+j)>>3][((address+j)&7)*8+:8];
+    endfunction
+
+    wire dz_pointer_write=dut.advance && dut.mem_valid && dut.mem_write && pc==32'h20040717;
+    task check_dz;
+        reg [31:0] summary,table_addr,status;
+        begin
+            while (steps<100000000 && cycles<400000000 && !dz_pointer_write) tick();
+            if (!dz_pointer_write) $fatal(1,"TEST C timeout PC %h",pc);
+            summary=dut.va-4;
+            table_addr=dut.wdata;
+            if (summary>32'h00fffffc || table_addr>32'h00fffff0)
+                $fatal(1,"DZ addresses %h %h",summary,table_addr);
+            $display("DZ summary at %h = %h, line table at %h",summary,read_long(summary),table_addr);
+            if (read_long(summary)!==(LOCAL_CONSOLE ? 32'h1 : 32'h4001))
+                $fatal(1,"unexpected DZ summary");
+            for (integer i=0;i<4;i++) begin
+                status=read_long(table_addr+4*i);
+                $display("DZ line %0d status %h loopback bytes %0d",i,status,loop_count[i]);
+                if (i==3 && !LOCAL_CONSOLE) begin
+                    if (status!==32'h4001 || loop_count[i]!=0) $fatal(1,"serial console line");
+                end else if (status!==32'h1 || loop_count[i]!=277) $fatal(1,"DZ line %d",i);
+            end
+            $display("PASS KA42-A TEST C local console %b",LOCAL_CONSOLE);
+        end
+    endtask
     task tick;
         begin #1 clk=1; #1 clk=0; #1; end
     endtask
@@ -260,6 +294,10 @@ module ka42_machine_tb;
                 $fatal(1,"primary PC %h I %d D %d MSER %h %h %h %h",pc,i_hits,d_hits,
                     dut.cpu.rf[2],dut.cpu.rf[4],dut.cpu.rf[6],dut.cpu.rf[8]);
             $display("PASS MiSTer CVAX primary I/D hits, MSER, byte write-through and CADR flush");
+            $finish;
+        end
+        if ($test$plusargs("dz_test")) begin
+            check_dz();
             $finish;
         end
         while (steps<65000000 && cycles<320000000 && banner!="KA42-A  V1.3") tick();

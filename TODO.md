@@ -9,8 +9,11 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   as regression checks. Measure cache hits and misses separately.
 - [ ] Measure long-term VMS clock drift against a host reference under
   idle and busy conditions. The short benchmark check covers 105 seconds.
-- [ ] Check the remaining V1.3 diagnostic reports with the matching peripherals
-  attached. TEST 50 still flags MONO (F), DZ (C) and SCSI-B (6).
+- [ ] Check MONO (F) and SCSI-B (6) with the matching peripherals attached.
+  [DZ (C)](docs/ka42-disk.md#dz-serial-diagnostic) skips the active serial
+  console line by design.
+- [ ] Test the DZ Field Service exerciser with external loopbacks on the
+  communications and printer ports.
 - [ ] Verify the built-in 1024 × 864 monochrome display with the ROM test
   patterns, then test keyboard and mouse input with DECwindows.
 - [ ] Investigate [GPX and SPX colour options](docs/cvax.md#planned-color-graphics-options).

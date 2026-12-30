@@ -474,8 +474,17 @@ ka42a-mister-test:
 	obj=$$(mktemp -d /tmp/ka42-test.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/"; cd "$$stage"; \
-	verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING \
-	    --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
+	build_board_tb() { \
+	    verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING "$$@" \
+	        --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
+	}; \
+	build_board_tb; \
+	if [ "$(KA42_DZ_TEST)" = 1 ]; then \
+	    "$$obj/Vka42_machine_tb" +dz_test; \
+	    build_board_tb "-GLOCAL_CONSOLE=1'b1"; \
+	    "$$obj/Vka42_machine_tb" +dz_test; \
+	    exit 0; \
+	fi; \
 	"$$obj/Vka42_machine_tb" +primary_test; \
 	"$$obj/Vka42_machine_tb" +primary_test +secondary_test; \
 	"$$obj/Vka42_machine_tb" $(if $(KA42_INTERVAL_TEST),+interval_test) $(if $(KA42_NVR),"+nvr=$(abspath $(KA42_NVR))") $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")

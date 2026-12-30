@@ -37,6 +37,10 @@ The original V1.3 interval timer diagnostic passed at power-up and in
 explains how instruction fetch timing affects diagnostics and reports
 [VUPS+](bench/VUPS_PLUS.COM) results for the different builds.
 
+The serial console uses DZ line 3. The V1.3 ROM skips that line during
+[TEST C](docs/ka42-disk.md#dz-serial-diagnostic), so `? C 0080 0000.4001`
+is expected. All four lines passed on MiSTer with the diskless local-console build.
+
 The [MiSTer launcher](mister/ka42/VAXstation.mgl) supports [unattended DKA0 startup](docs/ka42-disk.md#persistent-settings-and-unattended-boot), persistent watch RAM and selectable clock conventions for different guests.
 
 Follow the [CVAX build and firmware guide](docs/cvax.md) to prepare the VMS development disk, SIMH executable, microcode inputs and KA42-A ROM. Then run the integration test locally.

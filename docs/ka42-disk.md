@@ -260,9 +260,58 @@ were untested and 01 means no controller error. Ethernet loopback
 exercises the emulated device locally, even with networking disconnected.
 It does not check the connection to a host TAP.
 
-The DZ serial test (C) checks maintenance loopback, including a full
-receive silo and overrun. It skips the active serial console line.
-The monochrome display test (F) can still fail.
+### DZ serial diagnostic
+
+With the serial console selected, the usual V1.3 result is `C...` at
+power-up followed by `? C 0080 0000.4001`. Run `T 50` at the console to
+see the four line results. DEC's [maintenance guide](https://bitsavers.trailing-edge.com/pdf/dec/vax/3100/EK-285AA-MG-001_Vaxstation_3100_Maintenance_Guide_198902.pdf)
+describes the console switch in section 1.1.1 and the DZ results in
+tables E-5 and E-6. Bit 14 means untested and bit 0 indicates success.
+
+The V1.3 code at 20041FFD checks bit 5 of the configuration register at
+20020000. If the printer port is the console, the ROM returns 4001 for
+line 3 at 20042018. The warning is expected even with picocom closed.
+A keyboard or mouse self-test has a separate entry after the four lines.
+
+| Console | DZ summary | Keyboard line 0 | Mouse line 1 | Communications line 2 | Printer line 3 |
+| --- | --- | --- | --- | --- | --- |
+| Serial | 00004001 | 00000001 | 00000001 | 00000001 | 00004001 |
+| Local | 00000001 | 00000001 | 00000001 | 00000001 | 00000001 |
+
+The diskless local-console build passed TEST C on MiSTer at power-up.
+The read-only check returned 00000001 for the summary and each line.
+Quartus reported +0.196 ns minimum timing slack. No DZ register logic or
+ROM bytes changed. The switch setting allows the firmware to test line 3.
+After restoring the serial build on MiSTer, a manual `T C` printed `C...`.
+Both the DDR check and `T 50` showed the serial row above.
+
+Use this regression to run both power-up configurations with the original
+ROM. It reads the firmware status table and checks that the controller
+loops back 277 bytes on each tested line and none on a skipped line.
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_DZ_TEST=1
+```
+
+For a diskless diagnostic build, select the local console before synthesis.
+The build connects the LK201 model on line 0 and leaves line 3 available
+for internal loopback. There is no interactive local display or keyboard
+input in this build. Keep the normal serial RBF for guest use.
+
+```sh
+stage=$(sh mister/ka42/prepare.sh /path/to/Template_MiSTer)
+printf '\nset_global_assignment -name VERILOG_MACRO "KA42_LOCAL_CONSOLE=1"\n' >> "$stage/VAXstation.qsf"
+(cd "$stage" && quartus_sh --flow compile VAXstation)
+```
+
+Load the diagnostic RBF and VAXstation.rom without disks or a battery
+file. Wait for power-up to finish, since host DDR can retain old results
+across reloads. With V1.3 and 16 MiB, the DZ summary is at guest address
+00FFE3C0 and the six entries start at 00FFDF06. Run
+[`sh check-dz.sh local`](../mister/ka42/check-dz.sh) on MiSTer to read
+them. The script checks the summary and four controller lines. This is
+the firmware self-test. The Field Service exerciser with external
+loopback plugs is a separate test.
 
 ## Persistent settings and unattended boot
 
