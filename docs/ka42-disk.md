@@ -407,12 +407,21 @@ the KA42 console and confirm the target with `SHOW BOOT`. The default
 battery image selects DKA0, which may still hold the installer. Keep
 the battery image separate from the NetBSD configuration.
 
-On MiSTer with the fix, a shutdown with reboot requested from a
-maintenance boot reached `83 BOOT SYS`, selected DKA100 automatically,
-ran normal STARTUP and returned to `Username:`. The maintenance session
-reported errors including an inability to open SHUTDOWN.TMP. This test
-covers the CPU fault and automatic restart. A shutdown from a fully
-started multi-user session on the corrected core remains to be checked.
+A full multi-user shutdown and automatic reboot passed on MiSTer with
+core `368fb7d`. VMS showed one interactive SYSTEM user and zero device
+errors on the mounted DKA100 system disk. From that session we ran
+
+```text
+@SYS$SYSTEM:SHUTDOWN 0 REBOOT YES YES LATER YES NONE
+```
+
+The console reported volume dismounts and audit server shutdown. The
+firmware printed `83 BOOT SYS` and `-DKA100` without operator input or
+a core reload. Normal VMS V5.5-2 startup restored the interactive limit
+to 64 and Return produced `Username:`. The earlier maintenance boot's
+SHUTDOWN.TMP error did not recur. The inactive queue manager and missing
+license records still produced messages. The test ended at the login
+prompt without entering credentials.
 
 ### VUPS benchmark
 
