@@ -469,6 +469,61 @@ during the check. The loop at 20043927 took 259,735 host clocks, about
 13 ms at 20 MHz, and R2 was 1 at 20043937. At 100 Hz the count can be
 one or two depending on phase. Exact loop and bus timing remain open.
 
+### Interval timer and instruction fetch
+
+The V1.3 diagnostic calls a delay routine 31 times. Each call pushes 742
+and executes `SOBGEQ (SP)` back to 20046514. The old fetch window kept
+serving that instruction after a taken branch. CADR disabled caching here,
+so this shortcut avoided almost all the repeated external ROM reads.
+
+DEC's [CVAX design specification](https://simh.trailing-edge.com/semi/docs/cvaxdesign.txt)
+describes flushing the prefetch queue on a taken branch. The
+[chip specification](https://simh.trailing-edge.com/semi/docs/cvaxspec.txt)
+gives a minimum external read of four CLKA periods in section 4.2.2.
+
+The MiSTer controller now discards both prefetched words when the CPU
+commits a redirect, including a taken loop branch. A stall does not
+discard them. This applies to RAM too and leaves the caches intact.
+ROM instruction refills take at least four 20 MHz clocks per eight-byte
+beat (200 ns, including DDR waits). This approximates the external read
+timing at the board clock. It does not model every CVAX bus cycle.
+Neither the 100 Hz interrupt rate nor the ROM changed.
+
+In an isolated RTL run of the firmware loop, 12 starting phases gave
+ten counts of two and two counts of three. The loop took about 444,100
+clocks (22.2 ms), up from 259,735 (13.0 ms). The board regression checks
+for `9...8...` in the original power-up output. Run it with the private
+firmware inputs prepared as described in the [build guide](cvax.md).
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_INTERVAL_TEST=1
+```
+
+On MiSTer, KA42-A V1.3 passed TEST 8 at power-up and on all 13 manual
+`T 8` runs. `T 50` reported `IT 0000.0001`. The remaining reports were
+MONO (F), DZ (C) and SCSI-B (6). The 20 MHz build used 26,686 of 41,910
+ALMs (64%) with +0.168 ns minimum reported timing slack. The VMS disk
+and watch RAM were reused in place. The full board simulation also
+passed TEST 8 and reached the VMS interactive login limit of 64.
+
+After `B DKA100`, VAX/VMS 5.5-2 reached multi-user login on MiSTer.
+The same SYSTEM account ran the same DCL workload on both cached builds.
+
+| MiSTer measurement | Previous fetch window | Redirect flush and ROM wait |
+| --- | --- | --- |
+| Three `@VUPS` runs | 3.6, 3.6, 3.6 | 3.6, 3.6, 3.6 |
+| Two `@VUPS_PLUS` runs | 3.56, 3.56 | 3.56, 3.56 |
+| CPU seconds per 4,500 iterations | 32.39, 32.38 | 32.33, 32.34 |
+| CPU seconds per 9,000 iterations | 64.77 | 64.67 |
+
+The 0.15% difference in CPU time gives no evidence that the old fetch
+window inflated this benchmark. VMS runs the loop from RAM, where a
+refill can still hit the primary cache. The firmware delay loop runs
+from uncached ROM. Neither score establishes cycle accuracy.
+VMS time advanced 104.91 seconds over 105 host seconds measured at
+one-second resolution. This short check cannot establish long-term
+clock drift. `SHOW ERROR` reported no device errors.
+
 ### Simulated disks
 
 For the simulated SCSI bus, pass `CVAX_RO_DISK` for the source and

@@ -7,7 +7,7 @@ module ka42_ddr(
     input wire [7:0] loader_data,
     output wire loader_wait,
     output reg loaded,
-    input wire fetch_needed,
+    input wire fetch_needed,flush_fetch,
     output wire instruction_lookup,instruction_fill,
     output wire [21:0] instruction_tag,
     output wire [63:0] instruction_line,
@@ -56,7 +56,12 @@ module ka42_ddr(
     // no DDR transaction, commit on this edge. Keep FETCH selected if
     // the UART or disk holds the machine, so no transfer is repeated.
     wire resident=!fetch_needed || (first_hit && (next_hit || fetch_address[2:0]<=2));
-    assign complete=state==DONE || (state==FETCH && resident && !access);
+    // ROM is uncached I/O. A single external read takes at least four
+    // CLKA periods (180 ns on the Model 30). Allow four 50 ns host
+    // clocks per ROM refill, including time already spent waiting for DDR.
+    reg [1:0] rom_wait;
+    wire fetch_slot=state==FETCH && rom_wait==0;
+    assign complete=state==DONE || (fetch_slot && resident && !access);
     assign addr={7'h18,location}; // 64-bit words at byte address 0x30000000
     assign din=state==ZERO ? 0 : payload;
     assign be=state==ZERO || rd ? 8'hff : lanes;
@@ -72,7 +77,7 @@ module ka42_ddr(
     wire [63:0] returned=local_read ? cached : dout;
     // The two-word fetch window is downstream of the CVAX cache.
     // On a primary hit refill it without issuing a host read.
-    assign instruction_lookup=state==FETCH && !resident;
+    assign instruction_lookup=fetch_slot && !resident;
     assign instruction_tag=instruction_lookup ? (first_hit ? next_word : base) : location;
     assign instruction_line=returned;
     wire fill=valid && (state==WAIT_READ || (rd && !busy));
@@ -109,6 +114,9 @@ module ka42_ddr(
         state=START; loaded=0; old_download=0; supplied=0; invalid_image=0;
     end
     always @(posedge clk) begin
+        if (reset || download || state==START) rom_wait<=0;
+        else if (instruction_lookup && instruction_tag[21]) rom_wait<=3;
+        else if (rom_wait!=0) rom_wait<=rom_wait-1'b1;
         old_download<=download;
         if (download && !old_download) begin
             loaded<=0; supplied<=0; invalid_image<=0;
@@ -137,7 +145,7 @@ module ka42_ddr(
                 location<=location+1'b1;
                 if (location==22'h207fff) state<=FETCH;
             end
-            FETCH: begin
+            FETCH: if (rom_wait==0) begin
                 if (!resident && primary_hit) begin
                     if (instruction_tag[0]) begin tag1<=instruction_tag; hit1<=1; word1<=primary_data; end
                     else begin tag0<=instruction_tag; hit0<=1; word0<=primary_data; end
@@ -164,6 +172,12 @@ module ka42_ddr(
             DONE: if (advance) state<=FETCH;
             default: state<=START;
         endcase
+        // A branch can retire in FETCH or together with a store in DONE.
+        // Discard the fetch window only, leaving both cache levels intact.
+        if (advance && flush_fetch) begin
+            hit0<=0;
+            hit1<=0;
+        end
         // Drain an outstanding DDR read before starting another boot.
         if ((reset || download) && state!=START && state!=LOAD &&
             !(state==WAIT_READ && !valid) &&

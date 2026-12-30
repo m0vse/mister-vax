@@ -51,7 +51,7 @@ module ka42_machine(
         .intended_device_family("Cyclone V")) machine_gate(
         .inclk({3'b000,clk}),.clkselect(2'b00),.ena(enable),.outclk(machine_clk));
 `endif
-    wire fetch_needed,unsupported,mem_valid,mem_write,mem_lock,io_ready,buffer_wait;
+    wire fetch_needed,flush_fetch,unsupported,mem_valid,mem_write,mem_lock,io_ready,buffer_wait;
     wire [31:0] va,wdata,fetch,io_data,result;
     wire [1:0] size;
     wire [47:0] instruction;
@@ -176,7 +176,7 @@ module ka42_machine(
         .instruction_lookup(instruction_lookup),.instruction_fill(instruction_fill),
         .instruction_tag(instruction_tag),.instruction_line(instruction_line),
         .primary_hit(primary_hit),.primary_data(primary_data),
-        .fetch_needed(fetch_needed),.fetch_address(code),.instruction(instruction),.access((cpu_access && !(ram && (data_hit || buffer_wait || io_ready))) || dma),
+        .flush_fetch(flush_fetch),.fetch_needed(fetch_needed),.fetch_address(code),.instruction(instruction),.access((cpu_access && !(ram && (data_hit || buffer_wait || io_ready))) || dma),
         .writing(dma ? dma_write : mem_write),.address(location),
         .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : option_rom ? 2'd1 : size),
         .rdata(result),.ram_line(ram_line),.complete(complete),.advance(advance),.busy(cpu_busy),.valid(cpu_valid),
@@ -188,7 +188,7 @@ module ka42_machine(
         .clock_tick(clock_tick),.irq_level(level),.irq_vector(vectors[src]),.irq_ack(irq_ack),
         .mem_rdata(data_hit ? primary_result : external && !io_ready ? result : io_data),.mem_valid(mem_valid),.mem_write(mem_write),
         .mem_lock(mem_lock),.va(va),.fetch_address(fetch),.mem_wdata(wdata),.mem_size(size),
-        .request(fetch_needed),.pc(pc),.unsupported(unsupported));
+        .flush_fetch(flush_fetch),.request(fetch_needed),.pc(pc),.unsupported(unsupported));
     wire [31:0] led_latch;
     // Rear panel drivers are active low. Reset lights all eight.
     assign panel_leds=~led_latch[7:0];

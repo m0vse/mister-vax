@@ -1,8 +1,23 @@
-# KA750 changelog
+# VAX for MiSTer changelog
 
 Completed changes and verification milestones. See [TODO](TODO.md) for open work.
 
 [Browse all 613 commits in the history snapshot](docs/COMMIT_HISTORY.md) through [`95465a0`](https://github.com/m0vse/mister-vax/commit/95465a070c3a1b02b6de25ef21c4341f2ad747c5). The index separates main, the TU58 tag and local branch history.
+
+## VAXstation 3100 Model 30 · Unreleased
+
+- Booted NetBSD/vax 9.5 on DKA0 and VAX/VMS 5.5-2 on DKA100 on MiSTer.
+  Verified VMS multi-user shutdown and reboot. The serial console build
+  includes persistent watch RAM and a diagnostic LED display.
+- Added the 1 KiB CVAX primary cache and measured the effect on VMS with
+  [VUPS+](bench/VUPS_PLUS.COM). Added KA750 comparisons for EMODF,
+  EMODD, POLYF and POLYD.
+- Discard stale prefetched instructions on committed control transfers
+  and model a minimum ROM fetch time. Added a [V1.3 TEST 8 regression](docs/ka42-disk.md#interval-timer-and-instruction-fetch).
+  The board simulation and MiSTer passed power-up TEST 8. All 13 manual
+  reruns passed on MiSTer and TEST 50 reported `IT 0000.0001`.
+  After booting VMS from DKA100 the scores held at 3.6 VUPS and
+  3.56 VUPS+. CPU time for 9,000 iterations went from 64.77 to 64.67 seconds.
 
 ## [v0.1.1](https://github.com/m0vse/mister-vax/releases/tag/v0.1.1) · 29 December 2026
 

@@ -5,7 +5,7 @@ This repository builds DEC VAX machines from processor, board and device models.
 | Machine | Profile | Processor | What runs today |
 | --- | --- | --- | --- |
 | [VAX-11/750](#vax-11750) | [vax-11-750](profiles/vax-11-750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
-| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | NetBSD/vax 9.5 multi-user login from writable SCSI on MiSTer, with serial console and isolated Ethernet. Experimental |
+| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | NetBSD/vax 9.5 and VAX/VMS 5.5-2 from writable SCSI on MiSTer. Experimental, serial console |
 
 [VAX-11/750 installation and quick start](docs/quick-start.md) · [Download boot media](docs/quick-start.md#download-the-media)
 
@@ -20,7 +20,22 @@ make cvax-seq-test    # CVAX sequencer, instruction dispatch and KA42-A lint
 
 ## VAXstation 3100 Model 30
 
-The [KA42-A board](models/ka42a) uses CVAX microcode assembled with DEC MICRO2. The allocator places 1,590 instructions in a 1,600 × 41-bit control store. The RTL runs the power-up sequence and starts executing the original V1.3 console ROM. Early checks include the halt-code register, diagnostic LEDs, serial line setup, the monochrome cursor command, NVRAM and the board timer. The firmware exercises memory patterns across 737 pages, serial interrupts and video RAM. An extended simulation executes relocated code from RAM and runs the virtual memory diagnostics, including page-table walks and writes across page boundaries. Cold boot tests exercise interlocked queues, CFPA arithmetic and Ethernet loopback. A separate configuration checks the absent-CFPA exception. The original ROM draws its language menu in monochrome video RAM and accepts LK201 scan codes to reach the `>>>` prompt. With the RZ/RZ option installed, the console accepts `B DKA0` and loads NetBSD/vax from SCSI. The installed GENERIC kernel mounts its FFS root on sd0a and reaches the single-user shell with `B/2 DKA0`. Both the serial-console RTL test and [MiSTer hardware](docs/ka42-disk.md#mister-timing) reach multi-user `login:` with `B DKA0`.
+The [KA42-A board](models/ka42a) boots NetBSD/vax 9.5 from DKA0 and
+[VAX/VMS 5.5-2 from DKA100](docs/ka42-disk.md) to multi-user operation on
+[MiSTer](docs/ka42-disk.md#mister-timing). Use the serial console.
+Boot NetBSD with `B DKA0` or VMS with `B DKA100` for these disk assignments.
+NetBSD also supports isolated Ethernet.
+The firmware can draw in monochrome video RAM in simulation. A usable
+workstation display and DECwindows input are still planned.
+
+DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions
+in a 1,600 × 41-bit store. Tests cover the original V1.3 firmware, memory
+management, floating point, interrupts and the 1 KiB primary cache.
+The original V1.3 interval timer diagnostic passed at power-up and in
+13 consecutive console runs on MiSTer. The corrected build still scores
+3.56 VUPS+ under VMS. The [TEST 8 investigation](docs/ka42-disk.md#interval-timer-and-instruction-fetch)
+explains how instruction fetch timing affects diagnostics and reports
+[VUPS+](bench/VUPS_PLUS.COM) results for the different builds.
 
 The [MiSTer launcher](mister/ka42/VAXstation.mgl) supports [unattended DKA0 startup](docs/ka42-disk.md#persistent-settings-and-unattended-boot), persistent watch RAM and selectable clock conventions for different guests.
 

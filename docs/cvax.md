@@ -346,6 +346,8 @@ The interval timer test at 20043907 enables 100 Hz interrupts and runs
 direct-memory bench those loops took 139,106 cycles (about 13.9 ms).
 The observed count was one, so the ROM reported `8?.. 0000.0002`.
 The count depends on the phase of the clock and the duration of the loop.
+This bench bypasses the MiSTer memory controller. For the board result
+and regression command see [TEST 8 on KA42-A](ka42-disk.md#interval-timer-and-instruction-fetch).
 
 The LAN regression explicitly sets CFPA=0. F, D and G opcodes then
 dispatch to 282 before operand evaluation (CVAX design specification,

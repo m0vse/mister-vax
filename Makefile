@@ -478,7 +478,7 @@ ka42a-mister-test:
 	    --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
 	"$$obj/Vka42_machine_tb" +primary_test; \
 	"$$obj/Vka42_machine_tb" +primary_test +secondary_test; \
-	"$$obj/Vka42_machine_tb" $(if $(KA42_NVR),"+nvr=$(abspath $(KA42_NVR))") $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")
+	"$$obj/Vka42_machine_tb" $(if $(KA42_INTERVAL_TEST),+interval_test) $(if $(KA42_NVR),"+nvr=$(abspath $(KA42_NVR))") $(if $(CVAX_HDD),"+hdd=$(if $(filter /%,$(CVAX_HDD)),,../../)$(CVAX_HDD)")
 
 cvax-seq-test:
 	mkdir -p build/cvax

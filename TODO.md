@@ -1,6 +1,19 @@
-# KA750 project tasks
+# VAX for MiSTer project tasks
 
 See the [changelog](CHANGELOG.md) for completed work and test results.
+
+## VAXstation 3100 Model 30
+
+- [ ] Compare CVAX branch, ROM and RAM refill timings with hardware. Use
+  [TEST 8 and VUPS+](docs/ka42-disk.md#interval-timer-and-instruction-fetch)
+  as regression checks. Measure cache hits and misses separately.
+- [ ] Measure long-term VMS clock drift against a host reference under
+  idle and busy conditions. The short benchmark check covers 105 seconds.
+- [ ] Check the remaining V1.3 diagnostic reports with the matching peripherals
+  attached. TEST 50 still flags MONO (F), DZ (C) and SCSI-B (6).
+- [ ] Verify the built-in 1024 × 864 monochrome display with the ROM test
+  patterns, then test keyboard and mouse input with DECwindows.
+- [ ] Investigate [GPX and SPX colour options](docs/cvax.md#planned-color-graphics-options).
 
 ## Hardware verification
 

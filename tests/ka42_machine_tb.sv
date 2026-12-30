@@ -32,12 +32,13 @@ module ka42_machine_tb;
     bit auto_test;
     wire rx_valid=!auto_test && ((sent<9 && prompt>=0 && steps>prompt+20000*(1+sent)) ||
                   (sent==9 && shell>=0 && steps>shell+3000000));
-    bit saw_root,saw_shell,saw_dz,saw_selftests,saw_scsi,saw_lan;
+    bit saw_root,saw_shell,saw_dz,saw_selftests,saw_timer,saw_scsi,saw_lan;
     always @(posedge clk) begin
         if (rx_valid && take) sent<=sent+1;
         if (banner[23:0]==">>>" && prompt<0) prompt<=steps;
         if (banner[31:0]=="C...") saw_dz<=1;
         if (banner=="B...A...9...") saw_selftests<=1;
+        if (banner[63:0]=="9...8...") saw_timer<=1;
         if (banner[63:0]=="7...6...") saw_scsi<=1;
         if (banner[63:0]=="2_..1...") saw_lan<=1;
         if (banner=="root on sd0a") saw_root<=1;
@@ -271,9 +272,16 @@ module ka42_machine_tb;
         $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps, %d system clocks",pc,steps,cycles);
         $display("Startup %0d clocks, CPU %0d clocks, instruction waits %0d, data waits %0d",
                  first_step,cycles-first_step,fetch_wait,data_wait);
+        if ($test$plusargs("interval_test")) begin
+            while (!saw_timer && steps<300000000 && cycles<64'd1600000000) tick();
+            if (!saw_timer) $fatal(1,"KA42 interval timer self-test failed");
+            $display("PASS KA42-A interval timer TEST 8");
+            $finish;
+        end
         if (auto_test) begin
             while (banner!="em type: ffs" && steps<1100000000) tick();
             if (!saw_dz) $fatal(1,"KA42 DZ self-test failed");
+            if (!saw_timer) $fatal(1,"KA42 interval timer self-test failed");
             if (!saw_selftests) $fatal(1,"KA42 memory, MMU or floating point self-test failed");
             if (!saw_scsi || !saw_lan || !saw_burst)
                 $fatal(1,"KA42 SCSI %b Ethernet %b burst %b",saw_scsi,saw_lan,saw_burst);

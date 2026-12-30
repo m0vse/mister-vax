@@ -19,7 +19,7 @@ module cvax_powerup #(
     output wire [31:0] mem_wdata,
     output wire [1:0] mem_size,
     input wire ready,
-    output wire request, zap_tb,
+    output wire request, flush_fetch, zap_tb,
     output reg [31:0] p1lr,
     output wire [31:0] pc, psl, sp, savepc, savepsl,
     output reg [31:0] viba,
@@ -660,6 +660,10 @@ module cvax_powerup #(
                       (opcode == 8'hf4 && !psl[3]) ||
                       (opcode == 8'hf5 && !psl[2] && psl[3] == psl[1]) ||
                       ((opcode == 8'hf3 || opcode == 8'hf1 || opcode == 8'h9d || opcode == 8'h3d) && (alu_nzv[1] || alu_nzv[2] != alu_nzv[0]));
+    // LOAD.V&PC and taken conditional branches discard queued bytes.
+    // The external fetch window must follow the same retirement edge.
+    wire redirect = misc==5'h16 || take_branch || (misc==5'h19 && loop_taken);
+    assign flush_fetch = retired && redirect;
 
     assign bad_fetch = queued_fetch && consumed > queue_count;
     always @(posedge clk) begin
@@ -934,8 +938,7 @@ module cvax_powerup #(
                 if (b == 12) slr <= aval;
             end
             if (misc == 5 || misc == 7) prefetch <= 1;
-            if (misc == 5'h16 || take_branch ||
-                (misc == 5'h19 && loop_taken)) begin
+            if (redirect) begin
                 queue_count <= 0;
                 viba <= result;
                 rf[PC] <= result;
