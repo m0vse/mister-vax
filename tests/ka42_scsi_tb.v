@@ -23,7 +23,22 @@ module ka42_scsi_tb;
         writes<=writes+1;
     end
     wire [7:0] media_data = secondary ? disk1[byte_offset] : writes!=0 ? disk[{sector[3:0],byte_offset}] : sector[7:0] ^ byte_offset[7:0];
-    ka42a_io board(.rtc_load(1'b0),.rtc_time(56'd0),.epoch_1970(1'b0),.nv_load(1'b0),.nv_index(8'd0),.nv_byte(8'd0),.nv_write(),.nv_slot(),.nv_value(),.mem_parity(),.ram_line(64'd0),
+    reg [31:0] b_sectors=0;
+    reg b_ro=1;
+    wire b_strobe;
+    wire [31:0] b_sector;
+    wire [8:0] b_offset;
+    wire [7:0] b_write_data;
+    reg [7:0] disk_b[0:511];
+    integer b_writes=0;
+    always @(posedge clk) if (b_strobe) begin
+        if (b_ro || b_sector!==15 || b_offset!==b_writes[8:0]) $fatal(1,"bad DKB0 write");
+        disk_b[b_offset]<=b_write_data;
+        b_writes<=b_writes+1;
+    end
+    ka42a_io board(.b_sectors(b_sectors),.b_protect(b_ro),.b_media_data(disk_b[b_offset]),
+        .b_write_data(b_write_data),.b_strobe(b_strobe),.b_sector(b_sector),.b_offset(b_offset),
+        .rtc_load(1'b0),.rtc_time(56'd0),.epoch_1970(1'b0),.nv_load(1'b0),.nv_index(8'd0),.nv_byte(8'd0),.nv_write(),.nv_slot(),.nv_value(),.mem_parity(),.ram_line(64'd0),
         .elapsed_us(1'b0),.link_up(1'b0),.in_valid(1'b0),.in_last(1'b0),.out_ready(1'b0),.in_data(8'd0),.clk(clk),.reset(reset),.valid(valid),.write(write),
         .address(address),.wdata(wdata),.size(size),.ready(ready),.rdata(rdata),
         .irq_ack(1'b0),.dma_ready(1'b0),.dma_rdata(16'b0),
@@ -33,7 +48,8 @@ module ka42_scsi_tb;
         .secondary(secondary),.write_request(write_request),.write_strobe(write_strobe),
         .write_data(write_data),.sectors(32'd16),.read_request(read_request),.sector(sector),
         .byte_offset(byte_offset),.media_data(media_data),.media_ready(media_ready));
-    localparam S=32'h200c0080, B=32'h202d0000;
+    localparam A=32'h200c0080, SB=32'h200c0180, B=32'h202d0000;
+    reg [31:0] S=A;
     task tick;
         begin #2 clk=1; #2 clk=0; end
     endtask
@@ -282,6 +298,36 @@ module ka42_scsi_tb;
         check(B+'hc00,'hfe123400,'1);
         put(S,'h81); put(S+4,7); tick(); check(S+16,'h40,'h40);
         put(S+4,0); check(S+16,'h78,'h7c);
+        // Reset A, verify empty B, then attach DKB0 and check protection.
+        put(S+4,'h80); put(S+4,0);
+        S=SB;
+        put(S,'h81); put(S+4,5); tick(); check(S+16,0,'h40); put(S+4,0);
+        b_sectors=16;
+        put(B,'h0f00000a); put(B+4,1);
+        command('h81,6); finish_command(2);
+        if (b_writes!=0) $fatal(1,"protected DKB0 changed");
+        b_ro=0;
+        for(i=0;i<128;i=i+1) put(B+'h800+4*i,32'ha5123400+i);
+        command('h81,6);
+        // Stall both targets and arm B for DATA OUT and A for DATA IN.
+        S=A; put(B,'h0f000008); command('h81,6);
+        media_ready=0;
+        transfer(1,'h1000,512);
+        S=SB; transfer(0,'h800,512);
+        media_ready=1;
+        repeat(1600) tick();
+        done(); finish_command(0);
+        if (b_writes!=512 || writes!=2560) $fatal(1,"target isolation");
+        S=A; done(); finish_command(0);
+        for(i=0;i<128;i=i+1) begin
+            check(B+'h1000+4*i,32'hfe123400+i,'1);
+            if ({disk_b[4*i+3],disk_b[4*i+2],disk_b[4*i+1],disk_b[4*i]}!==32'ha5123400+i)
+                $fatal(1,"DKB0 byte ordering");
+        end
+        S=SB; command('h81,6); transfer(1,'h1400,512); repeat(512) tick();
+        done(); finish_command(0);
+        for(i=0;i<128;i=i+1) check(B+'h1400+4*i,32'ha5123400+i,'1);
+        $display("PASS KA42 simultaneous SCSI-A/B DMA, DKB0 protection and readback");
         $display("PASS KA42 SCSI selection, DMA command, stalled reads and writes, two targets and protection");
         $finish;
     end

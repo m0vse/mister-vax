@@ -6,6 +6,10 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Connected SCSI-B to the shared DMA buffer and added a separate DKB0
+  image slot with writes disabled by default. [TEST 6](docs/ka42-disk.md#scsi-b-and-test-6)
+  passed at power-up and on six manual runs on MiSTer. Added tests for
+  simultaneous transfers on A and B, write protection and readback.
 - Verified [TEST C](docs/ka42-disk.md#dz-serial-diagnostic) on MiSTer with
   the local console selected. V1.3 reported success on all four DZ lines.
   Added a regression for both console settings and a read-only checker

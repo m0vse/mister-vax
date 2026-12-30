@@ -9,7 +9,12 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   as regression checks. Measure cache hits and misses separately.
 - [ ] Measure long-term VMS clock drift against a host reference under
   idle and busy conditions. The short benchmark check covers 105 seconds.
-- [ ] Check MONO (F) and SCSI-B (6) with the matching peripherals attached.
+  Investigate the startup process reporting an elapsed time dated
+  17-NOV-1858 after the power outage on both serial builds.
+- [ ] Trace why V1.3 `SHOW DEVICE` lists only A even though
+  [TEST 6](docs/ka42-disk.md#scsi-b-and-test-6) passes and `B DKB0`
+  reads the image. Test guest discovery, writes and bootable media on B.
+- [ ] Check MONO (F) with the matching peripherals attached.
   [DZ (C)](docs/ka42-disk.md#dz-serial-diagnostic) skips the active serial
   console line by design.
 - [ ] Test the DZ Field Service exerciser with external loopbacks on the

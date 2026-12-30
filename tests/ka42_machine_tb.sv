@@ -28,9 +28,32 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
     wire [7:0] din;
     wire [8:0] addr=count[8:0];
     wire [7:0] dout=ack && !writing ? ka42_read(lba,{23'b0,addr}) : 0;
-    wire [71:0] command={8'h0d,"0AKD 2/B"};
+    bit scb_test,scb_dma,scb_irq,scb_report;
+    bit [143:0] scb_text;
+    wire b_rd,b_wr;
+    wire [31:0] b_lba;
+    bit b_ack;
+    bit [8:0] b_addr;
+    // Blank read-only DKB0. A request for disk data uses the same HPS
+    // byte bus as DKA0, which is absent in this configuration.
+    always @(posedge clk) if (scb_test) begin
+        if (b_wr || rd || wr) $fatal(1,"unexpected disk transaction");
+        if (b_rd && !b_ack) begin
+            if (b_lba>=32768) $fatal(1,"DKB0 range");
+            b_ack<=1;
+            b_addr<=0;
+        end else if (b_ack) begin
+            b_addr<=b_addr+1'b1;
+            if (&b_addr) b_ack<=0;
+        end
+        if (dut.advance && dut.board.b_dma && dut.board.b_ready) scb_dma<=1;
+        if (dut.advance && dut.board.scsi_irq[0]) scb_irq<=1;
+        if (dut.tx_valid) scb_text<={scb_text[135:0],dut.tx_data};
+        if (scb_text=="SCSI-B   0101.0001") scb_report<=1;
+    end
+    wire [71:0] command=scb_test ? {32'd0,8'h0d,"05 T"} : {8'h0d,"0AKD 2/B"};
     bit auto_test;
-    wire rx_valid=!auto_test && ((sent<9 && prompt>=0 && steps>prompt+20000*(1+sent)) ||
+    wire rx_valid=!auto_test && ((sent<(scb_test ? 5 : 9) && prompt>=0 && steps>prompt+20000*(1+sent)) ||
                   (sent==9 && shell>=0 && steps>shell+3000000));
     bit saw_root,saw_shell,saw_dz,saw_selftests,saw_timer,saw_scsi,saw_lan;
     always @(posedge clk) begin
@@ -118,8 +141,10 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         .nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),.net_enabled(1'b0),.clk(clk),.reset(reset || nv_loading),.download(download),
         .loader_wr(loader_wr),.loader_addr(loader_addr),
         .loader_data(firmware[loader_addr[18:0]]),.loader_wait(loader_wait),
+        .b_sectors(scb_test ? 32'd32768 : 32'd0),.b_protect(1'b1),.b_ack(b_ack),
+        .b_rd(b_rd),.b_wr(b_wr),.b_lba(b_lba),
         .panel_leds(panel_leds),.loaded(loaded),.sectors(sectors),.protected_disk(1'b0),.secondary_protect(1'b1),.secondary_sectors(32'd0),.target(),
-        .ack(ack),.buff_wr(ack && !writing),.addr(addr),.dout(dout),.din(din),
+        .ack(ack),.buff_wr(b_ack || (ack && !writing)),.addr(b_ack ? b_addr : addr),.dout(dout),.din(din),
         .rd(rd),.wr(wr),.lba(lba),.take(take),
         .rx_valid(rx_valid),.rx_data(sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
         .busy(busy),.valid(valid),.ddr_data(ddr_data),.ddr_rd(ddr_rd),
@@ -246,6 +271,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         if (dut.advance && dut.data_hit) d_hits<=d_hits+1;
     end
     initial begin : board_run
+        scb_test=$test$plusargs("scb_test");
         if ($value$plusargs("hdd=%s",path)) begin
             sectors=ka42_open(path);
             if (sectors==0) $fatal(1,"expected writable raw disk image");
@@ -310,6 +336,12 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0);
         $display("PASS MiSTer ROM loader, stalled DDR, KA42-A firmware at %h after %d steps, %d system clocks",pc,steps,cycles);
         $display("Startup %0d clocks, CPU %0d clocks, instruction waits %0d, data waits %0d",
                  first_step,cycles-first_step,fetch_wait,data_wait);
+        if (scb_test) begin
+            while (!(sent==5 && banner[23:0]==">>>") && steps<400000000 && cycles<64'd1900000000) tick();
+            if (!saw_scsi || !scb_dma || !scb_irq || !scb_report || sent!=5 || banner[23:0]!==">>>") $fatal(1,"TEST 6 DMA %b IRQ %b report %b",scb_dma,scb_irq,scb_report);
+            $display("PASS DKB0 TEST 6");
+            $finish;
+        end
         if ($test$plusargs("interval_test")) begin
             while (!saw_timer && steps<300000000 && cycles<64'd1600000000) tick();
             if (!saw_timer) $fatal(1,"KA42 interval timer self-test failed");

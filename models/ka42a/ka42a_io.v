@@ -61,7 +61,14 @@ module ka42a_io #(
     output wire [7:0] nv_slot, nv_value,
     output wire mem_parity,
     input wire [63:0] ram_line,
-    output wire [63:0] read_line
+    output wire [63:0] read_line,
+    input wire [31:0] b_sectors,
+    input wire b_protect,
+    input wire [7:0] b_media_data,
+    output wire b_read, b_strobe,
+    output wire [31:0] b_sector,
+    output wire [8:0] b_offset,
+    output wire [7:0] b_write_data
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -91,8 +98,7 @@ module ka42a_io #(
     wire [7:0] disk_out;
     wire [2:0] phase;
     wire [7:0] initiator_data, target_data;
-    // Targets have independent sense state. DKA100 is removable
-    // installation media and always write protected.
+    // Each target has independent capacity, protection and sense state.
     wire busy0, req0, req1, read0, read1;
     wire [2:0] phase0, phase1;
     wire [7:0] data0, data1;
@@ -145,9 +151,33 @@ module ka42a_io #(
     ka42_cache cache(clk,reset,valid,write,address,wdata,size,cache_ready,cache_wait,cache_data,cache_enabled,force_parity,
                      ram_line,dma_valid && dma_write && dma_ready,!dma_byte && dma_addr[2:0]==7,dma_addr[14:3],read_line);
     wire [31:0] buffer_data;
+    // Both NCR5380s share the disk RAM. Alternate after completed bytes.
+    // Hold the grant over a synchronous RAM read until its data returns.
+    wire b_dma, b_receive, b_ready;
+    wire [16:0] b_address;
+    wire [7:0] b_data;
+    reg prefer_b, hold_grant, owner_b;
+    wire grant_b = hold_grant ? owner_b : b_dma && (!disk_valid || prefer_b);
+    wire granted = grant_b ? b_dma : disk_valid;
+    wire buffer_ack;
+    assign disk_ready = !grant_b && buffer_ack;
+    assign b_ready = grant_b && buffer_ack;
+    always @(posedge clk) begin
+        if (reset || io_reset) begin
+            prefer_b <= 0;
+            hold_grant <= 0;
+            owner_b <= 0;
+        end else begin
+            hold_grant <= granted && !buffer_ack;
+            owner_b <= grant_b;
+            if (granted && buffer_ack) prefer_b <= !grant_b;
+        end
+    end
     ka42_disk_buffer disk_buffer(clk,reset || io_reset,valid && storage_present,write,
                                  address,wdata,size,buffer_ready,disk_wait,buffer_data,
-                                 disk_valid,disk_offset,target_data,disk_ready,disk_receive,disk_out);
+                                 granted,grant_b ? b_address : disk_offset,
+                                 grant_b ? b_data : target_data,buffer_ack,
+                                 grant_b ? b_receive : disk_receive,disk_out);
     // The dual-SCSI option leaves the two ST506 ports unpopulated.
     wire empty_hdc = storage_present && address[31:3] == 29'h4018000 && size != 3;
     wire scsi_sel = storage_present && address[31:9] == 23'h100600 &&
@@ -159,15 +189,18 @@ module ka42a_io #(
                 address[6:2],size,wdata[16:0],scsi_a,scsi_irq[1],
                 busy,req,phase,target_data,selected,attention,ack,bus_reset,initiator_data,
                 disk_valid,disk_offset,disk_ready,disk_receive,disk_out);
-    // Bus B is unpopulated. Leave its initiator outputs open.
-    /* verilator lint_off PINCONNECTEMPTY */
-    ncr5380 scb(.clk(clk),.reset(reset || io_reset),.select(valid && scsi_sel && address[8]),
-                .write(write),.index(address[6:2]),.size(size),.wdata(wdata[16:0]),
-                .rdata(scsi_b),.irq(scsi_irq[0]),.busy(1'b0),.req(1'b0),.phase(3'b0),
-                .target_data(8'b0),.selected(),.attention(),.ack(),.bus_reset(),
-                .initiator_data(),.dma_valid(),.dma_offset(),.dma_ready(1'b0),
-                .dma_receive(),.dma_data(8'b0));
-    /* verilator lint_on PINCONNECTEMPTY */
+    wire b_busy, b_req, b_atn, b_ack, b_reset;
+    wire [1:0] b_selected;
+    wire [2:0] b_phase;
+    wire [7:0] b_initiator;
+    ncr5380 scb(clk,reset || io_reset,valid && scsi_sel && address[8],write,
+                address[6:2],size,wdata[16:0],scsi_b,scsi_irq[0],
+                b_busy,b_req,b_phase,b_data,b_selected,b_atn,b_ack,b_reset,b_initiator,
+                b_dma,b_address,b_ready,b_receive,disk_out);
+    wire unused_b_write_request;
+    scsi_disk dkb0(clk,b_reset,b_selected==2'b01,b_atn,b_ack,b_initiator,
+                   b_busy,b_req,b_phase,b_data,b_sectors,b_read,b_sector,b_offset,
+                   b_media_data,media_ready,b_protect,unused_b_write_request,b_strobe,b_write_data);
     wire lance_ready, lance_irq;
     wire [15:0] lance_data;
     ka42_lance lance(clk,reset || io_reset,valid,write,address,wdata[15:0],size,lance_ready,lance_data,

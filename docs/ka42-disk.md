@@ -246,8 +246,10 @@ Read them from left to right as four state bits and four substate bits.
 A bright lamp means 1 in the [VAXstation LED table](https://www.vaxarchive.org/hardware/vs3100/3100leds.html).
 The latch at `20080010` is active low. Reset lights all eight lamps,
 then the first firmware write of `0F` displays `1111 0000`.
-These codes describe firmware progress. Once the boot loader takes
-control, use the console to diagnose guest startup.
+At 20046B44 the V1.3 boot path clears the upper nibble of its saved
+code and writes the complement to the latch. The low nibble can retain
+a previous diagnostic number. Once the boot loader takes control, use
+the console to diagnose guest startup.
 
 ### Power-up tests
 
@@ -259,6 +261,51 @@ during power-up. With DKA0 mounted, the board simulation prints
 were untested and 01 means no controller error. Ethernet loopback
 exercises the emulated device locally, even with networking disconnected.
 It does not check the connection to a host TAP.
+
+### SCSI-B and TEST 6
+
+The RZ/RZ option has two NCR5380 controllers. DKA0 and DKA100 are
+targets 0 and 1 on A. Use **Mount DKB0** for target 0 on B. The controllers
+have independent interrupt sources and DMA counters. They share the KA42
+disk buffer and arbitrate after each completed byte. The MiSTer wrapper
+keeps separate sector buffers so a transfer on B cannot replace an
+incomplete sector on A.
+
+Choose a raw image with 512-byte sectors. For a diagnostic disk,
+`dd if=/dev/zero of=DKB0.img bs=1048576 count=16` creates a blank
+16 MiB image in the current directory. Use a new filename. Leave
+**DKB0 writes** disabled for the self-test. Mounting a disk resets
+the core, so shut down the guest before changing disks.
+
+To attach it at startup, add the following to the MGL before the firmware
+file entry and put DKB0.img in the indicated directory.
+
+```xml
+<option name="DKB0 writes" value="Disabled"/>
+<file delay="2" type="s" index="3" path="/media/fat/games/VAXstation/DKB0.img"/>
+```
+
+At the console use `T 6`, then `T 50`. With just target 0 on B, expect
+`SCSI-B   0101.0001`. With no disk on B the controller remains present
+and the ROM can report `0000.4001`. To exercise B alone in the board
+simulation, run the following command. The regression checks DMA,
+interrupt assertion and the original ROM's TEST 50 result.
+
+```sh
+make ka42a-mister-test MISTER_TEMPLATE=/path/to/Template_MiSTer KA42_SCSI_B_TEST=1
+```
+
+On MiSTer the 20 MHz build used 27,400 of 41,910 ALMs (65%) and had
++0.260 ns minimum reported timing slack. With DKA0, DKA100 and a blank
+write-protected 16 MiB DKB0, TEST 6 passed at power-up and on six manual
+runs. TEST 50 reported `SCSI-A 0303.0001` and `SCSI-B 0101.0001`.
+The V1.3 `SHOW DEVICE` listing stopped after the A initiator.
+`B DKB0` accessed the image and returned `?43 FILESTRUCT, DKB0`.
+The blank disk has no bootable filesystem. Write protection, writes
+and readback on B were exercised in RTL simulation. The hardware test
+left DKB0 write-protected and verified its checksum against 16 MiB of
+zeros. With all three images attached, `B DKA100` reached the VAX/VMS
+5.5-2 multi-user login prompt.
 
 ### DZ serial diagnostic
 
