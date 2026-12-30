@@ -19,7 +19,7 @@ module cvax_powerup #(
     output wire [31:0] mem_wdata,
     output wire [1:0] mem_size,
     input wire ready,
-    output wire request, flush_fetch, zap_tb,
+    output wire request, physical_request, flush_fetch, zap_tb,
     output reg [31:0] p1lr,
     output wire [31:0] pc, psl, sp, savepc, savepsl,
     output reg [31:0] viba,
@@ -152,7 +152,11 @@ module cvax_powerup #(
                            {2'b0,fetch_prior ? prior_pfn : fetch_prev ? prev_pfn : fetch_va[31] ? sys_pfn : proc_pfn,fetch_va[8:0]};
     wire [3:0] fetch_prot = fetch_prior ? prior_prot : fetch_prev ? prev_prot : fetch_va[31] ? sys_prot : proc_prot;
     wire fetch_access = queued_fetch || !mapen || permitted(fetch_prot,psl[25:24],0);
-    wire page_ready = ready && (!mapen || (fetch_hit && fetch_access));
+    // A decode request also starts a translation walk. Until it hits,
+    // fetch_address may contain the PFN of the previous data access.
+    wire translated_fetch = !mapen || (fetch_hit && fetch_access);
+    assign physical_request = request && translated_fetch;
+    wire page_ready = ready && translated_fetch;
     wire [9:0] fetch_end = {1'b0,pc[8:0]} + {7'd0,consumed};
     wire gather = page_ready && mapen && !queued_fetch && prefix_count == 0 &&
                   (fetch_end > 512 || (iid && !load_id && pc[8:0] == 511 &&

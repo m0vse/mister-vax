@@ -160,7 +160,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     wire [10:0] upc;
     wire [40:0] mib;
     wire [3:0] ipr;
-    wire request, flush_fetch, unsupported, retired, mapen, prefetch, clear_buffers,
+    wire request, physical_request, flush_fetch, unsupported, retired, mapen, prefetch, clear_buffers,
          clear_mmgt_td, clear_state54, map_jizj, ipr_write;
     cvax_powerup #(.CFPA(CFPA)) dut(.*);
     integer fd, count, mode, writes, transfers, loops, line_count;

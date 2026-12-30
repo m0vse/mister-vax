@@ -202,10 +202,13 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     wire in_valid,in_ready,in_last,out_valid,out_ready,out_last;
     // The mailbox runs continuously. Byte transfers occur only on edges
     // that also clock the board and its DMA controller.
+    wire [10:0] debug_upc;
     deuna_mailbox #(.SIGNATURE(64'h4b413432304e0101)) packets(
         .clk(clk),.reset(machine_reset),.enabled(net_enabled),
         .micro_commit(advance),.dispatching(1'b0),
-        .cpu_sample({8'h42,machine_reset,fault,22'd0,pc}),.io_sample({32'd0,lba}),
+        .cpu_sample({8'h42,machine_reset,fault,unsupported,bad_fetch,mem_valid,
+                     mem_write,mem_ready,complete,advance,g_wait,stall_a,stall_b,buffer_wait,debug_upc,pc}),
+        .io_sample({va,lba}),
         .link_up(link_up),.out_valid(out_valid && advance),.out_data(out_data),
         .out_last(out_last),.out_ready(out_ready),.in_ready(in_ready && advance),
         .in_valid(in_valid),.in_last(in_last),.in_data(in_data),
@@ -235,7 +238,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .clock_tick(clock_tick),.irq_level(level),.irq_vector(vectors[src]),.irq_ack(irq_ack),
         .mem_rdata(data_hit ? primary_result : external && !io_ready ? result : io_data),.mem_valid(mem_valid),.mem_write(mem_write),
         .mem_lock(mem_lock),.va(va),.fetch_address(fetch),.mem_wdata(wdata),.mem_size(size),
-        .flush_fetch(flush_fetch),.request(fetch_needed),.pc(pc),.unsupported(unsupported));
+        .flush_fetch(flush_fetch),.physical_request(fetch_needed),.upc(debug_upc),.pc(pc),.unsupported(unsupported));
     wire [31:0] led_latch;
     // Rear panel drivers are active low. Reset lights all eight.
     assign panel_leds=~led_latch[7:0];

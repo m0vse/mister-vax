@@ -92,6 +92,22 @@ prompt. `T 4` ran the 8PLN self-test and `T 50` reported
 `8PLN     0000.0001  V1.3`. Clock, NVR and SCSI warnings with the
 battery file and disks absent are separate from this result.
 
+The VMS 5.5-2 installer reads the watch chip during GPX console setup.
+On a system translation miss, the CPU can request the next operand
+specifier while its current page frame still points to the watch chip.
+Only `physical_request` authorizes a DDR instruction read or an address
+range check. The internal `request` also drives page walks. The
+`watch_fetch` test in `make cvax-seq-test` exercises the eviction with
+`MOVL (R2)+,R3` and checks the refill and autoincrement.
+
+For board diagnosis the KA42 mailbox at `0x311fe000` samples the CPU
+even with Ethernet disconnected. In 64-bit slot 5 the low word is PC.
+The high word contains the KA42 tag (bits 31–24), reset and fault
+(23–22), unsupported operation, invalid fetch, memory valid, write,
+ready, complete, advance, GPX wait, SCSI A and B stalls, buffer wait
+(21–11), and micro-PC (10–0). Slot 6 holds the current bus address
+above the last SCSI A LBA. The mailbox can skip intermediate instructions.
+
 The short board test substitutes a small program in the simulated system
 ROM. It reads the word-spaced 8PLN socket, programs the palette, draws a
 pattern and verifies the RGB pixels. Add `KA42_SCREEN_TEST=1` for the

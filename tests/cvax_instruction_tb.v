@@ -6,7 +6,7 @@ module cvax_instruction_tb;
     reg [95:0] stream;
     wire [31:0] pc, psl, va, fetch_address;
     wire [10:0] upc;
-    wire mem_lock, request, unsupported, mem_valid, mem_write, retired;
+    wire mem_lock, request, physical_request, unsupported, mem_valid, mem_write, retired;
     wire [1:0] mem_size;
     reg fetch_test=0;
     reg [31:0] fetch_start;
@@ -39,11 +39,49 @@ module cvax_instruction_tb;
         .instruction(instruction),.mem_ready(mem_ready),.mem_parity(parity_test && va=='h2345),.mem_rdata(call_test ? call_data : fault_test ? fault_data : reads ? right_data : left_data),
         .clock_tick(1'b0),.irq_level(5'd0),.irq_vector(10'd0),.pc(pc),.psl(psl),.upc(upc),
         .mem_lock(mem_lock),.mem_valid(mem_valid),.mem_write(mem_write),.mem_size(mem_size),.va(va),.fetch_address(fetch_address),
-        .request(request),.unsupported(unsupported),.retired(retired));
+        .request(request),.physical_request(physical_request),.unsupported(unsupported),.retired(retired));
     task tick;
         begin
             #2 clk=1;
             #2 clk=0;
+        end
+    endtask
+    // GPX console setup reads the watch chip with MOVL (R2)+,R3.
+    // A stack access has pushed the code page into the older system
+    // translation slot. Reading the watch PTE evicts it mid-instruction.
+    task automatic watch_fetch;
+        integer n;
+        reg saw_miss, saw_refill;
+        begin
+            reset=1; ready=0; mem_ready=1; reads=0;
+            tick(); reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[15]='h80000200;
+            dut.rf[2]='h80000448;
+            dut.rf[30]='hff001a00;
+            dut.slr='h7e00;
+            dut.mapen=1;
+            dut.queue_count=0;
+            dut.prev_valid=1; dut.prev_tag='h400001;
+            dut.prev_pfn=16; dut.prev_prot=6;
+            dut.sys_valid=1; dut.sys_tag='h400003;
+            dut.sys_pfn=17; dut.sys_prot=6;
+            stream='h575382d0;
+            ready=1; saw_miss=0; saw_refill=0;
+            for(n=0;n<45 && !unsupported;n=n+1) begin
+                #1;
+                left_data=va=='h1a08 ? 'h90100580 : va=='h1a04 ? 'hb0000010 : 'h48;
+                #1;
+                if (physical_request && fetch_address[31:9]!=16)
+                    $fatal(1,"untranslated instruction fetch %h",fetch_address);
+                if (request && !dut.fetch_hit) saw_miss=1;
+                if (saw_miss && physical_request && fetch_address=='h2002)
+                    saw_refill=1;
+                tick();
+            end
+            if (!saw_refill || pc!='h80000203 || dut.rf[2]!='h8000044c || dut.rf[3]!=='h48)
+                $fatal(1,"watch refill PC=%h R2=%h R3=%h",pc,dut.rf[2],dut.rf[3]);
+            $display("PASS GPX console watch read with instruction translation eviction");
         end
     endtask
     task automatic check_index(input signed [31:0] sub, low, high, scale, base,
@@ -1371,6 +1409,7 @@ module cvax_instruction_tb;
         compare_string(48'h65000364002d,0,0,4);
         $display("PASS CVAX CMPC3 and CMPC5 data, fill, flags and pointers");
         compare(5,5,4);
+        watch_fetch();
         compare(1,2,9);
         compare(-1,2,8);
         compare('h7fffffff,'h80000000,1);
