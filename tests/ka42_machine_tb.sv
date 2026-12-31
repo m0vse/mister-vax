@@ -524,6 +524,10 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             $fatal(1,"SPX pixel %d = %h",points_spx,rgb);
         points_spx++;
     end
+    task store_fifo3(input [31:0] target,value);
+        store_long('h39b000a0,target);
+        store_long('h39b000a0,value);
+    endtask
     task spx_rom;
         for(integer k=0;k<2;k++) begin
             put_byte('h3c); put_byte('h9f); // MOVZWL
@@ -564,6 +568,24 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         store_long('h39b00004,'h050000a0); store_long('h39b00004,'h80000000);
         repeat(12) put_byte(1);
         put_byte('hd0); put_byte('h9f); put_long('h39b00060); put_byte('h5a);
+        // TBC command in FIFO 3 followed by three packed glyph rows.
+        store_long('h39b00004,'he90000);
+        store_fifo3('h10021e0,'h3c200100);
+        store_fifo3('h10023e8,4);
+        store_fifo3('h10023d0,0); store_fifo3('h10023d8,'h30000);
+        store_fifo3('h10023d4,0); store_fifo3('h10023dc,'h20000);
+        store_fifo3('h11001fc,'h23a2);
+        store_fifo3('h1200004,'h40000000);
+        store_long('h39b000a0,'hffffffff);
+        store_long('h39b000a0,'hff00ff00);
+        store_long('h39b000a0,'h00ff00ff);
+        store_fifo3('h12000b4,'h11223344);
+        // Poll the free count until the trailing semaphore has retired.
+        put_byte('hd1); put_byte('h8f); put_long(16384);
+        put_byte('h9f); put_long('h39b000ac);
+        put_byte('h12); put_byte('hf3);
+        put_byte('hd0); put_byte('h9f); put_long('h38200108); put_byte('h5c);
+        put_byte('hd0); put_byte('h9f); put_long('h39b000b4); put_byte('h5d);
         put_byte('hd0); put_byte(42); put_byte('h5b);
         put_byte('h11); put_byte('hfe);
     endtask
@@ -699,6 +721,8 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                dut.cpu.rf[2]!==32'h01010101 || dut.cpu.rf[3]!==32'hdeadbeef)
                 $fatal(1,"SPX socket or DDR at PC %h: %h %h %h %h",pc,
                     dut.cpu.rf[0],dut.cpu.rf[1],dut.cpu.rf[2],dut.cpu.rf[3]);
+            if(dut.cpu.rf[12]!==32'h00ff00ff || dut.cpu.rf[13]!==32'h11223344)
+                $fatal(1,"SPX queued transfer %h semaphore %h",dut.cpu.rf[12],dut.cpu.rf[13]);
             if(dut.cpu.rf[10]!==32'h789abcde)
                 $fatal(1,"SPX packed DDR transfer %h",dut.cpu.rf[10]);
             if(dut.cpu.rf[4]!==32'h25 || dut.cpu.rf[5]!==32'h80 || dut.cpu.rf[6]!==32'he9 ||

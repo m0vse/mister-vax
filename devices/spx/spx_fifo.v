@@ -50,7 +50,12 @@ module spx_fifo(
     reg primed;
     always @(posedge clk) primed<=!reset && eligible && upload && !primed;
     assign transfer=eligible && (!upload || primed);
-    wire [13:0] index=eligible ? stream_head : !access && phase!=0 ? head+{13'b0,phase>=3} : direct ? {addr[15:2]} : {bank,get[bank][13:2]};
+    // A producer writing the tail or polling free space does not
+    // use the RAM read port. Let the two-word prefetch finish even
+    // when the host polls more often than every six machine clocks.
+    wire interrupt_fetch=access && (direct || (port_id==0 && !write) ||
+                                    (write && port_id>=1 && port_id<=3));
+    wire [13:0] index=eligible ? stream_head : !interrupt_fetch && phase!=0 ? head+{13'b0,phase>=3} : direct ? {addr[15:2]} : {bank,get[bank][13:2]};
 `ifdef KA42_SPX_DDR
     reg [31:0] word_q;
     always @(posedge clk) word_q<=ram[index];
@@ -58,7 +63,7 @@ module spx_fifo(
     wire [31:0] word_q=ram[index];
 `endif
     assign pixels=word_q;
-    // Read two successive words. Restart a partial fetch on a host
+    // Read two successive words. Restart a partial fetch on a conflicting
     // access so a synchronous RAM result cannot be mistaken for data.
     assign issue=phase==5;
     wire consume=issue && accepted && !access;
@@ -67,7 +72,7 @@ module spx_fifo(
         else begin
             if(command && data[23]) input_fifo<=data[22:21];
             if(command && data[26]) output_fifo<=data[25:24];
-            if(access || diagnostic || armed || stream) phase<=0;
+            if(interrupt_fetch || diagnostic || armed || stream) phase<=0;
             else case(phase)
                 0: if(|available) begin
                     selected<=available[0] ? 0 : available[1] ? 1 : available[2] ? 2 : 3;

@@ -49,7 +49,7 @@ On MiSTer, DKA100 automatically boots to the colour DECwindows login window.
 OpenVMS 7.3 also boots to GPX with 32 MiB. A desktop login, a FileView
 move and the Views menu worked alongside TTA3 and wired DHCP. The strip
 of text seen below FileView on an older build did not recur in this check.
-The [SPX option](docs/cvax.md#spx-accelerator) has an experimental 1280 × 1024 DDR display path. Its firmware diagnostic is still incomplete.
+The [SPX option](docs/cvax.md#spx-accelerator) displays the 1280 × 1024 firmware console on MiSTer. It remains experimental and has outstanding firmware diagnostic errors.
 In the standard build, GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions

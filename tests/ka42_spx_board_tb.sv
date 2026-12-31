@@ -27,6 +27,12 @@ module ka42_spx_board_tb;
             tick(); valid=0; write=0;
         end
     endtask
+    task fifo3(input [31:0] target,value);
+        begin
+            bus(1,'h39b000a0,target,2);
+            bus(1,'h39b000a0,value,2);
+        end
+    endtask
     task select_dac(input [11:0] regno);
         begin
             bus(1,DAC,regno & 255,0);
@@ -100,6 +106,27 @@ module ka42_spx_board_tb;
         repeat(12) tick();
         bus(0,'h39b00060,'h1234abcd,2); bus(0,'h39b00060,'hcdef9876,2);
         bus(1,'h39b00004,'h42,2); bus(1,'h39b0000c,'h1f,2);
+        // SYSBOOT interleaves command pairs and packed glyph rows on
+        // FIFO 3. All ones in the payload must never become an address.
+        bus(1,'h39b00004,'he90000,2);
+        fifo3('h10021e0,'h3c000900);
+        fifo3('h10023e8,8);
+        fifo3('h10023d0,0); fifo3('h10023d8,'h30000);
+        fifo3('h10023d4,0); fifo3('h10023dc,'h20000);
+        fifo3('h11001fc,'h23a2);
+        fifo3('h1200004,'h40000000);
+        repeat(60) tick();
+        bus(1,'h39b000a0,'hffffffff,2);
+        repeat(9) tick();
+        fifo3('hff00ff00,'h00ff00ff);
+        fifo3('h12000b4,'h76543210);
+        repeat(28) tick();
+        bus(0,'h39b000ac,16384,2);
+        bus(0,'h39b000b4,'h76543210,2);
+        bus(0,FB+'h900,'hffffffff,2);
+        bus(0,FB+'h908,'hff00ff00,2);
+        bus(0,FB+'h910,'h00ff00ff,2);
+        bus(1,'h39b00004,'h20000,2); bus(1,'h39b0000c,'h1f,2);
         select_dac('h200); bus(0,DAC+'h8000,'h4a,0);
         bus(1,'h39b00014,'hffffffff,2); bus(0,'h39b00014,'h00ffff1f,2);
         bus(1,'h39b00014,0,2);

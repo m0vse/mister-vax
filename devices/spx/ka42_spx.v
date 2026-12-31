@@ -98,8 +98,14 @@ module ka42_spx(
     // SPGFX selects a native fill entry for small rectangles.
     wire fill_cmd=wdata==32'h2019 || wdata==32'h91 || wdata==32'h23ae;
     wire copy_cmd=wdata==32'h201a || wdata==32'ha9 || wdata==32'h23cb;
+    // The SPGFX console entries take the last pixel in each axis.
+    // Keep their row length across the following command fetches.
+    wire inclusive=wdata==32'h23ae || wdata==32'h23cb;
+    reg [15:0] row_length;
     wire [15:0] width_px=decx ? xstart-xend : xend-xstart;
     wire [15:0] height_px=decy ? ystart-yend : yend-ystart;
+    wire [15:0] columns=width_px+{15'd0,inclusive};
+    wire [15:0] lines=height_px+{15'd0,inclusive};
     // Reverse copies are programmed with the exclusive right/bottom
     // endpoint. Step inside the rectangle before the first access.
     wire [21:0] dst0=dst-(decy ? {6'd0,dstride} : 22'd0)-{21'd0,decx};
@@ -182,7 +188,7 @@ module ka42_spx(
             clipping<=0; xmin<=0; ymin<=0; xmax<=0; ymax<=0; px<=0; py<=0;
             state<=IDLE; decx<=0; decy<=0; expand<=0; copy<=0;
             xstart<=0; xend<=0; ystart<=0; yend<=0;
-            dst<=0; src<=0; dstride<=0; sstride<=0; fg<=0; bg<=0;
+            row_length<=0; dst<=0; src<=0; dstride<=0; sstride<=0; fg<=0; bg<=0;
             sample<=0; left<=0; rows<=0;
             drow<=0; srow<=0; dptr<=0; sptr<=0;
         end else if (ready && write && engine) begin
@@ -216,11 +222,11 @@ module ka42_spx(
                     left<=major;
                     error_term<={1'b0,minor,1'b0}-{2'b0,major}-{17'b0,xend>=xstart};
                 end else if ((fill_cmd || copy_cmd) &&
-                             width_px!=0 && height_px!=0) begin
+                             columns!=0 && lines!=0) begin
                     state<=copy_cmd ? FETCH : output_state;
                     copy<=copy_cmd;
                     px<=xstart-{15'd0,decx}; py<=ystart-{15'd0,decy};
-                    left<=width_px; rows<=height_px;
+                    row_length<=columns; left<=columns; rows<=lines;
                     dptr<=dst0; sptr<=src0; drow<=dst0; srow<=src0;
                     if(trapezoid && fill_cmd) begin
                         prepare_row<=1;
@@ -266,7 +272,7 @@ module ka42_spx(
                     prepare_row<=trapezoid && !copy;
                     px<=xstart-{15'd0,decx};
                     py<=decy ? py-1'b1 : py+1'b1;
-                    rows<=rows-1'b1; left<=width_px;
+                    rows<=rows-1'b1; left<=row_length;
                     drow<=next_dst; srow<=next_src;
                     dptr<=next_dst; sptr<=next_src;
                 end else begin

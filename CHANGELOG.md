@@ -6,6 +6,9 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Verified the SPX keyboard and firmware console on MiSTer. Fixed
+  the FIFO 3 stall in the simulated OpenVMS 7.3 installer and added
+  a queued glyph transfer test through the MiSTer DDR interface.
 - Verified GPX colour DECwindows on MiSTer with 32 MiB, OpenVMS 7.3,
   TCP/IP Services V5.3 DHCP and simultaneous serial login. Session
   Manager and FileView moved cleanly and both menus responded.

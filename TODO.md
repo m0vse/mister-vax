@@ -41,7 +41,9 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Implement Bt459 video signature accumulation for the SPGFX pixel tests.
 - [ ] Pass SPGFX V1.3 TEST 4 and verify TEST 50 in the KA42 simulation.
 - [x] Connect SPX to the MiSTer DDR bridge and video output in simulation.
-- [ ] Verify SPX console output, VMS startup and desktop interaction on MiSTer.
+- [x] Verify the 1280 × 1024 SPX console and keyboard on MiSTer.
+- [ ] Resolve the SPX power-up errors in TEST 8 and TEST 4.
+- [ ] Verify SPX VMS startup and desktop interaction on MiSTer.
 
 ## Hardware verification
 

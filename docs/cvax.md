@@ -41,7 +41,13 @@ connects the processor to a 4 MiB aperture in simulation or DDR3.
 The 2048 addressable display rows occupy the first 2.5 MiB.
 The CPU window starts at 38000000 hex. Four 16 KiB transfer queues
 share storage with direct access windows spaced 32 KiB apart. The
-ROM exercises indirect register payloads and semaphore delivery. The Bt459 ports implement indirect
+ROM exercises indirect register payloads and semaphore delivery. When SYSBOOT writes a console glyph through FIFO 3, the queued transfer
+command switches the parser from address/value pairs to packed pixels.
+The console entries use inclusive endpoints. The reader resumes command
+fetches after the last row, even if the host keeps polling the free count.
+The board test checks a trailing semaphore and reads back the final row.
+
+The Bt459 ports implement indirect
 addressing, palette triplets, the pixel mask and a 64 × 64 cursor.
 The bus test checks pixel colours at the corners and after cursor overlay.
 The nominal 66 Hz refresh follows the [SPX/VRT19 specification](https://decnotes.datacellar.net/showtopic.php?conf=1700&topic=1073753883&userno=1672).
@@ -53,6 +59,9 @@ the timing enable bit. The model stores the Bt459 blink, crosshair and
 signature registers, but does not yet draw blink or crosshair effects
 or accumulate video signatures. The MiSTer build stores 4 MiB of display memory at DDR byte
 address 0x31400000. Each visible row uses five bursts of 32 beats.
+Between bursts a pending CPU or accelerator request gets a turn while
+the row has consumed fewer than 88 clocks of overhead. At a 20 MHz bus
+clock the row budget is 288 clocks, including 160 payload beats.
 The output uses a 100 MHz pixel clock and 1440 × 1052 total pixels
 for a 1280 × 1024 active image at approximately 66 Hz.
 

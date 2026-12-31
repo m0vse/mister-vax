@@ -63,7 +63,14 @@ module ka42_spx_video(
     reg locked=0,pending=0,fetch=0;
     reg [7:0] beat;
     reg [18:0] line_addr;
-    wire [1:0] client=locked ? owner : fetch ? VIDEO : s_rd || s_wr ? SPX : CPU;
+    // At 20 MHz each line has 288 clocks for 160 payload beats.
+    // Give one waiting client a turn between bursts until 88 clocks
+    // of overhead have been spent. Leave 40 clocks of headroom.
+    reg boundary=0;
+    reg [6:0] overhead=0;
+    wire interleave=boundary && overhead<88 && (s_rd || s_wr || cpu_rd || cpu_wr);
+    wire [1:0] client=locked ? owner : fetch && !interleave ? VIDEO :
+                      s_rd || s_wr ? SPX : CPU;
     wire scan=client==VIDEO;
     wire gpu=client==SPX;
     assign cpu_busy=busy || client!=CPU || pending;
@@ -77,6 +84,9 @@ module ka42_spx_video(
     assign dout=gpu ? s_dout : cpu_out;
     assign burstcount=scan ? 32 : 1;
     always @(posedge clk) begin
+        boundary<=0;
+        if(!fetch) overhead<=0;
+        else if((!scan || !valid) && overhead<88) overhead<=overhead+1'b1;
         req_sync<={req_sync[0],request};
         if(!fetch && req_sync[1]!=done) begin
             fetch<=1;
@@ -93,10 +103,11 @@ module ka42_spx_video(
                 if(&beat[4:0]) begin
                     pending<=0;
                     line_addr<=line_addr+19'd32;
+                    locked<=0;
+                    boundary<=beat!=159;
                     if(beat==159) begin
                         fetch<=0;
                         done<=~done;
-                        locked<=0;
                     end
                 end
             end

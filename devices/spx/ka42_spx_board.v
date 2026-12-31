@@ -61,6 +61,15 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     reg [21:0] src_base,dst_base,stream_ptr;
     reg [15:0] first_x,last_x;
     reg [14:0] remaining;
+    reg [15:0] first_y,last_y,rows_left,stride;
+    reg [21:0] line_base;
+    // A FIFO command may itself start a packed transfer. Consume
+    // the TBC command before switching the parser to raw pixels.
+    wire queued=issue && accepted;
+    wire queued_scan=queued && !target[21];
+    wire queued_control=queued && target[21:0]==22'h200004;
+    wire [31:0] param_data=queued ? value_q : wdata;
+    wire [11:0] param_addr=queued ? target[11:0] : address[11:0];
     wire [16:0] span={1'b0,last_x}-{1'b0,first_x}+1'b1;
     wire [31:0] pixels,framebuffer;
     wire transfer,request;
@@ -69,29 +78,43 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
             stream<=0; armed<=0; upload<=0;
             first_x<=0; last_x<=0; src_base<=0; dst_base<=0;
             remaining<=0; stream_ptr<=0;
+            first_y<=0; last_y<=0; rows_left<=0; stride<=0; line_base<=0;
         end else if(transfer) begin
-            stream_ptr<=stream_ptr+4;
-            remaining<=remaining-1'b1;
-            if(remaining==1) stream<=0;
-        end else if(valid && write && size==2) begin
-            if(address[31:12]==20'h39702 || address[31:12]==20'h39302)
-                case(address[11:0])
-                    12'h1d0: first_x<=wdata[31:16];
-                    12'h1d8: last_x<=wdata[31:16];
-                    12'h1e0: dst_base<=wdata[21:0];
-                    12'h1e4: src_base<=wdata[21:0];
-                    12'h1fc: armed<=wdata=='h23a2 || wdata=='h239c ||
-                                    wdata=='h201e || wdata=='h201f;
+            if(remaining!=1) begin
+                stream_ptr<=stream_ptr+4;
+                remaining<=remaining-1'b1;
+            end else if(rows_left!=0) begin
+                rows_left<=rows_left-1'b1;
+                remaining<=span[16:2];
+                line_base<=line_base+{6'd0,stride};
+                stream_ptr<=line_base+{6'd0,stride};
+            end else stream<=0;
+        end else if(queued || (valid && write && size==2)) begin
+            if(queued_scan || (!queued && (address[31:12]==20'h39702 || address[31:12]==20'h39302)))
+                case(param_addr)
+                    12'h1d0,12'h3d0: first_x<=param_data[31:16];
+                    12'h1d4,12'h3d4: first_y<=param_data[31:16];
+                    12'h1d8,12'h3d8: last_x<=param_data[31:16];
+                    12'h1dc,12'h3dc: last_y<=param_data[31:16];
+                    12'h1e0,12'h3e0: dst_base<=param_data[21:0];
+                    12'h1e4,12'h3e4: src_base<=param_data[21:0];
+                    12'h1e8,12'h3e8: stride<=param_data[15:0];
+                    // A queued setup must leave the parser running
+                    // until it consumes the following TBC command.
+                    12'h1fc: armed<=!queued && (param_data=='h23a2 || param_data=='h239c ||
+                                               param_data=='h201e || param_data=='h201f);
                     default: ;
                 endcase
-            if(address==32'h39b00004 && |wdata[31:30] && armed) begin
+            if((queued_control || (!queued && address==32'h39b00004 && armed)) && |param_data[31:30]) begin
                 stream<=span[16:2]!=0 && span[1:0]==0;
-                upload<=wdata[30];
-                stream_ptr<=wdata[30] ? dst_base : src_base;
+                upload<=param_data[30];
+                stream_ptr<=param_data[30] ? dst_base : src_base;
+                line_base<=param_data[30] ? dst_base : src_base;
+                rows_left<=queued && last_y>=first_y ? last_y-first_y : 0;
                 remaining<=span[16:2];
                 armed<=0;
             end
-            if(address==32'h39b0000c && wdata[4]) begin armed<=0; stream<=0; end
+            if(!queued && address==32'h39b0000c && wdata[4]) begin armed<=0; stream<=0; end
         end
     end
     spx_fifo queues(clk,reset,packet || (valid && !fifo_wait && size==2 && (direct || queue_reg)),write,direct,

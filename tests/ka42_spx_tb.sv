@@ -137,6 +137,12 @@ module ka42_spx_tb;
         if(pixels[100]!==0 || pixels[101]!==0 || pixels[1382]!==0 ||
            pixels[1383]!==0 || pixels[2664]!==0)
             $fatal(1,"SPX reverse line");
+        put('h268,0); put('h1ec,'h848f4208); put('h260,'h2a); put('h1e8,'h05000500);
+        rect(20,1,20,2); put('h1fc,'h23ae); finish_op(501);
+        put('h1ec,'h848b4248); put('h1e4,1300); put('h270,3);
+        rect(22,1,22,2); put('h1fc,'h23cb); finish_op(503);
+        if(pixels[1302]!==8'h2a || pixels[2582]!==8'h2a)
+            $fatal(1,"SPX console endpoints");
         $display("PASS SPX fill, reverse overlapping copy, font expansion and stalls");
         $finish;
     end
