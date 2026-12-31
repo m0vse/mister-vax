@@ -154,13 +154,25 @@ module ka42_spx_board_tb;
         select_dac(1);
         for(integer i=1;i<=6;i++) bus(0,DAC+'hc000,i,0);
         rgb_at(0,0,'h010203);
+        // The VMS graphics driver disables delivery and verifies that
+        // acknowledging all interrupt sources leaves no pending bits.
+        bus(1,'h39b00014,0,2);
+        bus(1,'h39b00018,'h00ffff1f,2);
+        repeat(12) tick();
+        bus(0,'h39b00018,0,2);
+        // SPGFX enables idle sources and masks them in its handler.
+        bus(1,'h39b00014,'hffff1f,2); bus(0,'h39b00018,3,2);
+        bus(1,'h39b00014,'hffff1c,2); bus(1,'h39b00018,3,2);
+        bus(0,'h39b00018,0,2);
+        bus(1,'h39b00014,'h888810,2);
         // Two pixels at the lower right. CPU VRAM cycles hold the accelerator.
         bus(1,REG+'h1d0,1278<<16,2); bus(1,REG+'h1d4,1023<<16,2);
         bus(1,REG+'h1d8,1280<<16,2); bus(1,REG+'h1dc,1024<<16,2);
         bus(1,REG+'h1e0,1280*1024-2,2); bus(1,REG+'h260,2,2);
         bus(1,REG+'h1fc,'h2019,2);
         repeat(3) bus(0,FB,'h09080701,2);
-        bus(0,'h39b00018,1,2); tick(); bus(0,'h39b00018,3,2);
+        bus(0,'h39b00018,0,2); tick(); bus(0,'h39b00018,2,2);
+        bus(1,'h39b00018,2,2); bus(0,'h39b00018,0,2);
         rgb_at(1279,1023,'h040506); rgb_at(1280,1023,0);
         // Position one cursor pixel at the origin.
         select_dac('h183);

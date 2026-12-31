@@ -132,6 +132,14 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     spx_timing #(.CLOCKS_PER_US(CLOCKS_PER_US)) raster(clk,reset,
         valid && timing && size!=3,write,{address[6:2],2'b0},
         wdata << {address[1:0],3'b0},lanes << {address[1:0],3'b0},timing_q,frame,finish,refresh_line);
+    // TBC interrupt status is write-one-to-clear. Keep the transfer
+    // event latched until acknowledged, independent of the enable mask.
+    reg transfer_done;
+    always @(posedge clk)
+        if(reset || (transfer && remaining==1 && rows_left==0) ||
+           (valid && write && address==32'h39b00014 && wdata[0] && !stream))
+            transfer_done<=1;
+        else if(valid && write && address==32'h39b00018 && wdata[0]) transfer_done<=0;
     reg [1:0] vblank;
     wire [1:0] clear_blank=valid && write && address==32'h39b00018 ? wdata[4:3] : 2'b0;
     always @(posedge clk)
@@ -181,7 +189,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
         'h00: ctl_data=csr | {20'd0,stream,stream && upload,10'd0};
         'h10: ctl_data=format_cp;
         'h14: ctl_data=int_mask;
-        'h18: ctl_data=acc_data | {27'd0,vblank,3'b001};
+        'h18: ctl_data=acc_data | {27'd0,vblank,2'b0,transfer_done};
         'h20: ctl_data=format_gf;
         default: ctl_data=0;
     endcase

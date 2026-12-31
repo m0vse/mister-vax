@@ -40,8 +40,13 @@ module ka42_spx(
     wire fetch_reg=0;
 `endif
     assign ready=valid && (status || config_reg || (engine && !busy && !fetch_reg));
-    // The driver acknowledges status after starting a command, then
-    // waits for bit 1. Model completion as a level while idle.
+    // Clearing an idle completion must keep it clear. Acknowledge
+    // during drawing only clears the previous command's event.
+    reg completed;
+    always @(posedge clk)
+        if(reset || busy || (valid && write && address==32'h39b00014 && data[1]))
+            completed<=1;
+        else if(valid && write && status && data[1]) completed<=0;
     // Direct register and masked write apertures. A masked byte
     // write selects those lanes and records the inverse byte enables.
     wire masked=address[9:8]==3;
@@ -88,7 +93,7 @@ module ka42_spx(
                 control_store[index[6:0]]<={latch,wdata};
         end
     end
-    always @* rdata=status && !busy ? 32'd2 :
+    always @* rdata=status && completed && !busy ? 32'd2 :
                     engine && address[11:0]==12'h12c && index>=10'h39c ?
                         {6'b0,index,selected[47:32]} :
                     engine && address[11:0]==12'h3f8 && index>=10'h39c ?
@@ -169,7 +174,7 @@ module ka42_spx(
     // can bypass the destination read, including overlapping blits.
     wire [7:0] combined;
     assign mem_data=copy && mask_dest ? combined & dest_plane : combined;
-    wire logic_op=(line_mode || mask_mode==4 || trapezoid) && rop!=3;
+    wire logic_op=(line_mode || mask_mode==4 || mask_mode==7 || trapezoid) && rop!=3;
     wire [1:0] output_state=logic_op && rop!=0 && rop!=15 ? READ_DST : STORE;
     genvar b;
     generate for(b=0;b<8;b=b+1) begin: combine
