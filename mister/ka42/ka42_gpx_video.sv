@@ -1,5 +1,5 @@
 // Shared DDR port. Finish stalled commands and drain all responses before
-// switching clients. A scanline owns eight consecutive 16-beat bursts.
+// switching clients. A scanline needs eight 16-beat bursts.
 module ka42_gpx_video (
     input wire clk,pixel,reset,enable,
     input wire [10:0] origin,
@@ -35,7 +35,18 @@ module ka42_gpx_video (
     reg [1:0] owner=CPU;
     reg locked=0;
     reg [1:0] left=0;
-    wire [1:0] client=locked ? owner : fetching ? VIDEO : g_rd || g_wr ? GPU : CPU;
+    // Offer one pending transaction between bursts. The pulse expires
+    // even on a stall. The lock holds the chosen client until completion.
+    wire burst_done;
+    // Bound time given away per row under heavy DDR backpressure.
+    // Finish any transaction already started, even across the limit.
+    // Count non-payload cycles, including video memory latency itself.
+    reg [6:0] overhead=0;
+    reg [3:0] delay_count=0;
+    wire room=overhead<7'd96 && delay_count<12;
+    wire interleave=burst_done && room && (cpu_rd || cpu_wr || g_rd || g_wr);
+    wire [1:0] client=locked ? owner : fetching && !interleave ? VIDEO :
+                      g_rd || g_wr ? GPU : CPU;
     wire scan=client==VIDEO;
     wire gpu=client==GPU;
     assign cpu_busy=busy || client!=CPU || left!=0;
@@ -49,6 +60,12 @@ module ka42_gpx_video (
     assign burstcount=scan ? fetch_count : gpu && g_rd ? 2 : 1;
     assign dout=gpu ? g_dout : cpu_out;
     always @(posedge clk) begin
+        // After a slow burst keep the port for the rest of the line.
+        if(!fetching) delay_count<=0;
+        else if(room && burst_done) delay_count<=0;
+        else if(room && scan && !valid) delay_count<=delay_count+1'b1;
+        if(!fetching) overhead<=0;
+        else if((!scan || !valid) && room) overhead<=overhead+1'b1;
         request_sync<={request_sync[0],request};
         if(done) serviced<=~serviced;
         if(left!=0) begin
@@ -64,7 +81,7 @@ module ka42_gpx_video (
         .start(request_sync[1]!=serviced && !done),.bank(requested[0]),
         .line_base({11'h18a,requested}),.request(fetching),.grant(scan),
         .busy(busy),.valid(valid && scan),.rd(fetch_rd),.addr(fetch_addr),
-        .burstcount(fetch_count),.data(data),.done(done),.pixel(pixel),
+        .burstcount(fetch_count),.data(data),.done(done),.burst_done(burst_done),.pixel(pixel),
         .display_bank(y[0]^base[0]),.column(x[9:0]),.colour(colour));
 
     reg [15:0] a,b;

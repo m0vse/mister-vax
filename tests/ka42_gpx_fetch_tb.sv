@@ -4,7 +4,7 @@ module ka42_gpx_fetch_tb;
     reg grant=0,busy=0,valid=0;
     reg [63:0] data;
     reg [9:0] column;
-    wire request,rd,done;
+    wire request,rd,done,burst_done;
     wire [7:0] burstcount,colour;
     wire [28:0] addr;
     wire [28:7] line_base={21'h12345,bank};

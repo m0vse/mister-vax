@@ -32,9 +32,12 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [x] Boot VMS 5.5-2 from DKA100 and verify the TTA3 login prompt with GPX.
 - [x] Boot DKA100 to the colour DECwindows Start Session window in GPX simulation.
 - [x] Verify the complete colour login window on MiSTer after booting DKA100.
-- [ ] Check GPX desktop login, keyboard, pointer and window redraws alongside TTA3.
+- [x] Log in to GPX DECwindows and verify pointer motion alongside TTA3.
+- [ ] Diagnose the FileView move that leaves duplicate pixels and prevents selection.
 - [x] Test [SPX](docs/cvax.md#spx-accelerator) fills, copies and glyph expansion in isolation.
-- [ ] Connect the SPX framebuffer, Bt459 and option ROM to the KA42 simulation.
+- [x] Connect the SPX framebuffer, Bt459 and option ROM to the KA42 simulation.
+- [ ] Pass SPGFX V1.3 TEST 4 and verify TEST 50 in the KA42 simulation.
+- [ ] Connect SPX to the MiSTer DDR bridge and video output.
 
 ## Hardware verification
 

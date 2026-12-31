@@ -7,6 +7,10 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
     input wire clk, reset, enabled,
     input wire micro_commit, dispatching,
     input wire [63:0] cpu_sample,io_sample,
+`ifdef KA42_GPX
+    output wire [2:0] g_page,
+    input wire [47:0] g_sample,
+`endif
     output wire link_up,
     input wire out_valid, out_last, in_ready,
     input wire [7:0] out_data,
@@ -20,8 +24,17 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
 );
     localparam CLEAR_TX=0,CLEAR_RX=1,SIGN=2,WAITING=3,HEART=4,CHECK_TX=5,
                COLLECT=6,STORE=7,PUBLISH=8,CHECK_RX=9,FETCH=10,FORWARD=11,ACK=12,ALIVE=13,SAMPLE=14,IO_SAMPLE=15;
+`ifdef KA42_GPX
+    localparam GPX_SAMPLE=16;
+    reg [4:0] state;
+    reg [63:0] graphics_snapshot;
+`else
     reg [3:0] state;
+`endif
     reg [31:0] lease,heartbeat,sequence_no;
+`ifdef KA42_GPX
+    assign g_page=sequence_no[2:0];
+`endif
     reg [15:0] delay_count;
     reg [10:0] cursor,length;
     reg [63:0] buffer;
@@ -38,6 +51,9 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
             if(dispatching) dispatches<=dispatches+1'b1;
         end
         if(state==WAITING && delay_count==0) begin
+`ifdef KA42_GPX
+            graphics_snapshot<={sequence_no[15:0],g_sample};
+`endif
             snapshot<=cpu_sample; io_snapshot<=io_sample;
             progress<={dispatches,commits};
         end
@@ -56,6 +72,10 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
             ALIVE: begin net_wr=1; net_index=4; net_data={progress,sequence_no}; end
             SAMPLE: begin net_wr=1; net_index=5; net_data=snapshot; end
             IO_SAMPLE: begin net_wr=1; net_index=6; net_data=io_snapshot; end
+`ifdef KA42_GPX
+            // One page per poll above the maximum RX payload (512..767).
+            GPX_SAMPLE: begin net_wr=1; net_index={7'd96,g_page}; net_data=graphics_snapshot; end
+`endif
             HEART: net_index=2;
             CHECK_TX: net_index=0;
             STORE: begin
@@ -82,7 +102,12 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
                     else delay_count<=delay_count-1'b1;
                 end
                 SAMPLE: state<=IO_SAMPLE;
+`ifdef KA42_GPX
+                IO_SAMPLE: state<=GPX_SAMPLE;
+                GPX_SAMPLE: state<=ALIVE;
+`else
                 IO_SAMPLE: state<=ALIVE;
+`endif
                 ALIVE: begin state<=HEART; sequence_no<=sequence_no+1'b1; end
                 HEART: begin
                     delay_count<=16'(GAP);

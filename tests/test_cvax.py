@@ -2,12 +2,30 @@
 from pathlib import Path
 import random
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
 
 from cpus.cvax import calloc
-from tools import ka42_nvram
+from tools import ka42_gpx_status, ka42_nvram
+
+
+class GPXStatus(unittest.TestCase):
+    def test_rotating_pages(self):
+        ram = bytearray(8192)
+        struct.pack_into('<Q', ram, 24, ka42_gpx_status.SIGNATURE)
+        with self.assertRaises(ValueError):
+            ka42_gpx_status.snapshot(ram)
+        for i in range(-6, 2):
+            struct.pack_into('<Q', ram, ka42_gpx_status.PAGES + 8 * (i % 8),
+                             ((i & 65535) << 48) | 42)
+        struct.pack_into('<H', ram, 32, 1)
+        seq, data = ka42_gpx_status.snapshot(ram)
+        self.assertEqual((seq, data[0]), (1, 42))
+        struct.pack_into('<H', ram, 32, 9)
+        with self.assertRaises(ValueError):
+            ka42_gpx_status.snapshot(ram)
 
 
 class WatchImage(unittest.TestCase):

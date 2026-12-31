@@ -16,7 +16,7 @@ have been applied.
 | Option | Module | Status |
 |---|---|---|
 | GPX | VS40X-PA | 8PLN V1.3 console and TEST 4 on MiSTer |
-| SPX | WS01X-GA | Standalone drawing engine in simulation |
+| SPX | WS01X-GA | KA42 bus simulation, SPGFX TEST 4 in progress |
 
 The [Model 30/40 graphics options](https://gunkies.org/wiki/VAXstation_3100_Model_30/40)
 belong in separate device directories. The current FPGA image retains serial
@@ -25,7 +25,7 @@ keeps the DZ terminal, keyboard and mouse. Switching RBFs restarts the whole mac
 
 ### SPX accelerator
 
-The [standalone SPX module](../devices/spx/ka42_spx.v) implements the
+The [SPX accelerator](../devices/spx/ka42_spx.v) implements the
 rectangle commands used by the [NetBSD SPX driver](https://github.com/NetBSD/src/blob/trunk/sys/arch/vax/vsa/spx.c).
 It accepts longword writes in the 39302000 hex register page and reports
 completion in bit 1 at 39B00018 hex. The test in `make cvax-seq-test`
@@ -35,8 +35,43 @@ background colours. It inserts memory stalls on both reads and writes.
 
 The memory interface transfers one pixel at a time. Only full-plane
 operations are modeled. Completion timing and reverse endpoints are
-inferred from the driver. The KA42 bus, SPX option ROM, DDR interface,
-Bt459 palette and cursor, and video output are still to be connected.
+inferred from the driver. The [board model](../devices/spx/ka42_spx_board.v)
+connects the processor to a simulation-only 1280 × 2048 byte store.
+The CPU window starts at 38000000 hex. Four transfer queues share their
+storage with direct access windows. The Bt459 ports implement indirect
+addressing, palette triplets, the pixel mask and a 64 × 64 cursor.
+The bus test checks pixel colours at the corners and after cursor overlay.
+The nominal 66 Hz refresh follows the [SPX/VRT19 specification](https://decnotes.datacellar.net/showtopic.php?conf=1700&topic=1073753883&userno=1672).
+The simulation reports programmed vertical blanking and sync, line parity,
+and separate start and end events. It models the horizontal comparator
+samples using clock ratios inferred from the SPGFX V1.3 sweeps. These
+timings remain provisional. The nominal raster runs independently of
+the timing enable bit. The model stores the Bt459 blink, crosshair and
+signature registers, but does not yet draw blink or crosshair effects
+or accumulate video signatures. The MiSTer DDR bridge and video output
+are still outstanding.
+
+SPGFX V1.3 occupies slot one with two bytes per longword. The
+[SIMH board model](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax4xx_ve.c)
+is a register reference. Prepare the KA42-A, RZ/RZ and CVAX inputs
+as for GPX. The following development test runs the original firmware
+and reports failure until the power-up test, standalone TEST 4 and
+TEST 50 all succeed.
+
+```sh
+python3 -B tools/check_ka42a.py --fetch --spx
+make vaxstation-3100-m30-spx-test
+```
+
+In a 4 MiB serial run with the SPGFX V1.3 ROM, the timing, RAMDAC
+register and interrupt checks progressed to `0002.0712`. The test wrote
+one to scan processor register `39302200` and read zero. Interrupt
+behaviour at `39302180` and the active-low indication in `39BC0000`
+are inferred from the ROM. Full scan processor register readback and
+operation remain incomplete.
+
+Inspect `build/cvax/spx.txt` and `build/cvax/spx.log`. No option ROM
+is included in the source tree.
 
 ### GPX and TEST 4
 
@@ -79,8 +114,7 @@ The simulation uses 2 MiB of planar video memory for 1024 × 2048 indexed
 pixels. It applies scrolls at frame boundaries and samples the colour output
 for diagnostic feedback. The green sync pedestal, right edge hold, off-screen
 reads and partial-word flush are inferred from the diagnostic. Subpixel
-timing, arbitrary raster operations and a logged-in colour desktop remain
-unverified. Useful register references include the SIMH
+timing and arbitrary raster operations remain unverified. Useful register references include the SIMH
 [KA4xx graphics board](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax4xx_va.c)
 and [graphics processor](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax_gpx.c).
 
@@ -95,9 +129,9 @@ stage=$(KA42_GPX=1 sh mister/ka42/prepare.sh "$MISTER_TEMPLATE")
 make ka42a-mister-test KA42_GPX=1 MISTER_TEMPLATE="$MISTER_TEMPLATE"
 ```
 
-The GPX build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
-It used 33,160 of 41,910 ALMs (79%), 456 of 553 RAM blocks (82%) and
-43 of 112 DSP blocks. The minimum reported slack was +0.200 ns. The
+The GPX diagnostic build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
+It used 33,581 of 41,910 ALMs (80%), 456 of 553 RAM blocks (82%) and
+43 of 112 DSP blocks. The minimum reported slack was +0.250 ns. The
 palette readback and display ports use six separate RAM blocks. Merging
 them into registers pushed the earlier build to 91% logic and routing failed.
 
@@ -153,8 +187,35 @@ a volatile simulation overlay. The same boot passed on the DE10-Nano with the
 GPX build from `5696bcc`. After an orderly shutdown and core reload,
 KA42-A V1.3 booted the existing writable DKA100 disk using its saved
 NVRAM settings with Ethernet disconnected. MiSTer captured the complete
-1024 × 864 Start Session window, blue logo and pointer. This test ended
-before entering credentials. Desktop interaction remains unverified.
+1024 × 864 Start Session window, blue logo and pointer. A subsequent
+login reached Session Manager and FileView. Moving FileView left two
+copies on screen. Pointer motion and the independent TTA3 session still
+worked, but window selection stopped. VMS reported the server waiting
+on a local event flag and an empty GAA0 request queue. Disabling the
+MiSTer display preset during the fault did not restore selection. The
+diagnostic build subsequently booted DKA100 to Start Session and
+reported an empty GPX FIFO with matching put and get pointers.
+
+With the preset disabled from boot, moving FileView reproduced the
+fault. The queue drained to PUT = GET = 0080 after a 16 × 16 packed
+transfer to (224, 2016). The interrupt register read 80 hex. The
+controller previously never latched pixel completion. The new test
+checks that this event survives late interrupt enable and that a packed
+read waits for its final word. A missing flag alone does not identify
+which event the server was waiting for.
+
+The GPX scanout now offers one pending CPU or GPU transaction between
+16-beat DDR bursts. It keeps priority after a slow burst or when a line
+accumulates 96 cycles without video data. The 100-line regression in
+`make cvax-seq-test` checks the pixels with continuous CPU and GPU
+traffic at read latencies of 5 and 22 cycles. In a separate synthetic
+workload with a CPU read every 31–47 idle clocks, completed reads rose
+from 431 to 725 and the longest wait for scanout fell from 185 to 23
+clocks. This measures memory arbitration, not guest CPU performance.
+
+Two VUPS+ runs with this desktop open measured 2.63 and 2.62 on TTA3.
+The serial-only 3.56 figure comes from an earlier build. These measurements
+do not isolate the effect of the server, display reads or the guest clock.
 
 For board diagnosis the KA42 mailbox at `0x311fe000` samples the CPU
 even with Ethernet disconnected. In 64-bit slot 5 the low word is PC.
@@ -163,6 +224,13 @@ The high word contains the KA42 tag (bits 31–24), reset and fault
 ready, complete, advance, GPX wait, SCSI A and B stalls, buffer wait
 (21–11), and micro-PC (10–0). Slot 6 holds the current bus address
 above the last SCSI A LBA. The mailbox can skip intermediate instructions.
+
+GPX diagnostic builds also publish a rotating set of eight register
+samples in slots 768–775, beyond the Ethernet payloads. Run
+`python3 ka42_gpx_status.py` on MiSTer using the
+[read-only tool](../tools/ka42_gpx_status.py). Each poll samples
+one page, so compare successive readings when diagnosing a stall.
+Reading the snapshots leaves the hardware registers and UART untouched.
 
 The short board test substitutes a small program in the simulated system
 ROM. It reads the word-spaced 8PLN socket, programs the palette, draws a

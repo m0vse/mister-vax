@@ -1,7 +1,7 @@
 // KA42 SPX accelerator subset. Register addresses and command sequences
 // follow the SPX (not SPXg) paths in NetBSD sys/arch/vax/vsa/spx.c.
 // The host issues aligned longwords. The memory port uses byte offsets
-// in a 2 MiB indexed framebuffer. A read returns data with mem_ready.
+// in a 1280 x 2048 indexed framebuffer. A read returns data with mem_ready.
 module ka42_spx(
     input wire clk, reset,
     input wire valid, write,
@@ -9,7 +9,7 @@ module ka42_spx(
     output wire ready,
     output reg [31:0] rdata,
     output wire mem_valid, mem_write,
-    output wire [20:0] mem_addr,
+    output wire [21:0] mem_addr,
     output wire [7:0] mem_data,
     input wire mem_ready,
     input wire [7:0] mem_q
@@ -17,12 +17,12 @@ module ka42_spx(
     localparam IDLE=2'd0, FETCH=2'd1, STORE=2'd2;
     reg [1:0] state;
     reg [15:0] xstart,ystart,xend,yend;
-    reg [20:0] dst,src;
+    reg [21:0] dst,src;
     reg [15:0] dstride,sstride;
     reg [7:0] fg,bg,sample;
     reg decx,decy,expand;
     reg [15:0] left,rows;
-    reg [20:0] drow,srow,dptr,sptr;
+    reg [21:0] drow,srow,dptr,sptr;
     reg copy;
     wire busy=state!=IDLE;
     wire status=address==32'h39b00018;
@@ -37,10 +37,10 @@ module ka42_spx(
     wire [15:0] height_px=decy ? ystart-yend : yend-ystart;
     // Reverse copies are programmed with the exclusive right/bottom
     // endpoint. Step inside the rectangle before the first access.
-    wire [20:0] dst0=dst-(decy ? {5'd0,dstride} : 21'd0)-{20'd0,decx};
-    wire [20:0] src0=src-(decy ? {5'd0,sstride} : 21'd0)-{20'd0,decx};
-    wire [20:0] next_dst=drow+(decy ? -{5'd0,dstride} : {5'd0,dstride});
-    wire [20:0] next_src=srow+(decy ? -{5'd0,sstride} : {5'd0,sstride});
+    wire [21:0] dst0=dst-(decy ? {6'd0,dstride} : 22'd0)-{21'd0,decx};
+    wire [21:0] src0=src-(decy ? {6'd0,sstride} : 22'd0)-{21'd0,decx};
+    wire [21:0] next_dst=drow+(decy ? -{6'd0,dstride} : {6'd0,dstride});
+    wire [21:0] next_src=srow+(decy ? -{6'd0,sstride} : {6'd0,sstride});
     assign mem_valid=busy;
     assign mem_write=state==STORE;
     assign mem_addr=mem_write ? dptr : sptr;
@@ -59,8 +59,8 @@ module ka42_spx(
                 12'h1d4: ystart<=wdata[31:16];
                 12'h1d8: xend<=wdata[31:16];
                 12'h1dc: yend<=wdata[31:16];
-                12'h1e0: dst<=wdata[20:0];
-                12'h1e4: src<=wdata[20:0];
+                12'h1e0: dst<=wdata[21:0];
+                12'h1e4: src<=wdata[21:0];
                 12'h1e8: {sstride,dstride}<=wdata;
                 12'h1ec: {decy,decx}<=wdata[1:0];
                 12'h260: fg<=wdata[7:0];

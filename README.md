@@ -42,7 +42,8 @@ The F12 [memory setting](docs/ka42-disk.md#installed-memory) selects
 TEST 4 on MiSTer. The [experimental GPX build](docs/cvax.md#experimental-gpx-build)
 uses a separate RBF and ROM. VMS 5.5-2 boots to a serial login with GPX.
 On MiSTer, DKA100 automatically boots to the colour DECwindows login window.
-The [SPX drawing engine](docs/cvax.md#spx-accelerator) is simulation-only.
+Desktop login works, but moving a window can leave the display unresponsive.
+The [SPX option](docs/cvax.md#spx-accelerator) is in KA42 simulation only.
 In the standard build, GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions
@@ -50,7 +51,7 @@ in a 1,600 × 41-bit store. Tests cover the original V1.3 firmware, memory
 management, floating point, interrupts and the 1 KiB primary cache.
 The original V1.3 interval timer diagnostic passed at power-up and in
 13 consecutive console runs on MiSTer. The corrected build still scores
-3.56 VUPS+ under VMS. The [TEST 8 investigation](docs/ka42-disk.md#interval-timer-and-instruction-fetch)
+3.56 VUPS+ under VMS in serial mode. GPX measured 2.62–2.63 with DECwindows open. The [TEST 8 investigation](docs/ka42-disk.md#interval-timer-and-instruction-fetch)
 explains how instruction fetch timing affects diagnostics and reports
 [VUPS+](bench/VUPS_PLUS.COM) results for the different builds.
 

@@ -11,13 +11,13 @@ module ka42_gpx_fetch (
     output wire [28:0] addr,
     output wire [7:0] burstcount,
     input wire [63:0] data,
-    output reg done,
+    output reg done,burst_done,
     input wire pixel,display_bank,
     input wire [9:0] column,
     output wire [7:0] colour
 );
     reg active,pending,target;
-    initial begin active=0; pending=0; done=0; end
+    initial begin burst_done=0; active=0; pending=0; done=0; end
     reg [28:7] base;
     reg [6:0] beat;
     reg [63:0] low;
@@ -29,7 +29,7 @@ module ka42_gpx_fetch (
     assign burstcount=16;
     wire accepted=rd && !busy;
     always @(posedge clk) begin
-        done<=0;
+        done<=0; burst_done<=0;
         if (reset) begin
             active<=0; pending<=0; beat<=0;
         end else if (!active) begin
@@ -42,7 +42,7 @@ module ka42_gpx_fetch (
                 if (!beat[0]) low<=data;
                 else lines[{target,beat[6:1]}]<={data,low};
                 beat<=beat+1'b1;
-                if (&beat[3:0]) pending<=0;
+                if (&beat[3:0]) begin pending<=0; burst_done<=1; end
                 if (&beat) begin done<=1; active<=0; end
             end
         end

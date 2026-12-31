@@ -4,9 +4,9 @@ module ka42_spx_tb;
     reg [31:0] address=0,data=0;
     wire ready,request,store;
     wire [31:0] q;
-    wire [20:0] ptr;
+    wire [21:0] ptr;
     wire [7:0] value;
-    reg [7:0] pixels[0:2097151];
+    reg [7:0] pixels[0:2621439];
     integer cycles=0,writes=0;
     wire ack=cycles%3!=1;
     ka42_spx dut(clk,reset,valid,write,address,data,ready,q,

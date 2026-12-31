@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOARD = 0, parameter bit CFPA = 1, parameter bit GPX = 0, parameter integer RAM_MB = 16);
+module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOARD = 0, parameter bit CFPA = 1, parameter bit GPX = 0, parameter bit SPX = 0, parameter integer RAM_MB = 16);
     localparam [71:0] BOOT_SINGLE = {8'h0d,"0AKD 2/B"};
     reg halt_test, reboot_test, autoboot_test, saw_halt, warm_block, warm_root, warm_ffs;
     string setup_command;
@@ -106,12 +106,15 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     wire [1:0] primary_fault=0;
     reg storage_present;
     wire [15:0] storage_word;
-    integer gpx_reads=0, gpx_writes=0, gpx_prompts=0;
-    bit gpx_power_ok, gpx_repeat_ok, gpx_ok, gpx_trace;
+    localparam bit GRAPHICS=GPX || SPX;
+    integer graphics_reads=0, graphics_writes=0, graphics_prompts=0;
+    bit graphics_power_ok, graphics_repeat_ok, graphics_ok, graphics_trace;
     reg [7:0] gpx_rom[0:65535];
-    wire [15:0] storage_data = GPX && va[19:18]==1 ? {8'hff,gpx_rom[storage_word]} :
+    reg [7:0] spx_rom[0:131071];
+    wire [15:0] storage_data = SPX && va[19:18]==1 ? {spx_rom[{storage_word,1'b1}],spx_rom[{storage_word,1'b0}]} :
+                               GPX && va[19:18]==1 ? {8'hff,gpx_rom[storage_word]} :
                                {storage_rom[{storage_word,1'b1}],storage_rom[{storage_word,1'b0}]};
-    ka42a_io #(.GPX(GPX),.SERIAL_CONSOLE(SERIAL_CONSOLE),.KEYBOARD(KEYBOARD)) board(clk,reset,mem_valid,mem_write,va,mem_wdata,mem_size,
+    ka42a_io #(.GPX(GPX),.SPX(SPX),.SERIAL_CONSOLE(SERIAL_CONSOLE),.KEYBOARD(KEYBOARD)) board(clk,reset,mem_valid,mem_write,va,mem_wdata,mem_size,
                    io_ready,io_data,halt_code,led,cursor_command,lines,dz_clear,io_reset,interrupt_mask,irq_ack,irq_level,irq_source,
                    dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata,
                    rx_valid,SERIAL_CONSOLE ? 2'd3 : 2'd0,rx_data,rx_accept,tx_valid,tx_channel,tx_data,
@@ -330,20 +333,22 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             $fwrite(serial_file,"%c",tx_data);
             if (tx_data==10) $fflush(serial_file);
             serial_tail={serial_tail[151:0],tx_data};
-            if (GPX && prompt_cycle<0 && serial_tail[23:0]==">>>" && serial_tail[31:24]!="?") begin
-                gpx_prompts=gpx_prompts+1;
-                if (gpx_prompts==2) begin
+            if (GRAPHICS && prompt_cycle<0 && serial_tail[23:0]==">>>" && serial_tail[31:24]!="?") begin
+                graphics_prompts=graphics_prompts+1;
+                if (graphics_prompts==2) begin
                     setup_command="T 50\r";
                     setup_sent=0;
                 end
                 $fflush();
             end
-            if (GPX && serial_tail[31:0]=="4...") begin
-                if (gpx_prompts==0) gpx_power_ok=1;
-                if (gpx_prompts==1) gpx_repeat_ok=1;
+            if (GRAPHICS && serial_tail[31:0]=="4...") begin
+                if (graphics_prompts==0) graphics_power_ok=1;
+                if (graphics_prompts==1) graphics_repeat_ok=1;
             end
-            if (GPX && gpx_prompts==2 && serial_tail[143:0]=="8PLN     0000.0001")
-                gpx_ok=1;
+            if (graphics_prompts==2 &&
+                ((GPX && serial_tail[143:0]=="8PLN     0000.0001") ||
+                 (SPX && serial_tail[143:0]=="SPGFX    0000.0001")))
+                graphics_ok=1;
             if (serial_tail[159:0]=="NetBSD 9.5 (INSTALL)") saw_install=1;
             if (serial_tail[87:0]=="KA420, CVAX") saw_ka420=1;
             if (serial_tail[135:0]=="scsibus0: waiting") saw_si0=1;
@@ -458,7 +463,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     'h3fc: if (!storage_present || irq_source != 0) $fatal(1,"unexpected SCSI interrupt");
                     'h3f8: if (!storage_present || irq_source != 1) $fatal(1,"unexpected SCSI interrupt");
                     'h250: if (!extended || irq_source != 5) $fatal(1,"unexpected Ethernet interrupt");
-                    'h248: if (!GPX || irq_source != 2 || irq_level != 20) $fatal(1,"unexpected graphics FIFO interrupt");
+                    'h248: if (!GRAPHICS || irq_source != 2 || irq_level != 20) $fatal(1,"unexpected graphics interrupt");
                     'h244: if (irq_source != 3 || irq_level != 20) $fatal(1,"unexpected vertical sync");
                     'h2c4: tx_irqs = tx_irqs+1;
                     'h2c0: rx_irqs = rx_irqs+1;
@@ -480,14 +485,14 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                 if (!mem_write && va[31:5] == 27'h1004800) nar_seen[va[4:2]] = 1;
                 if (verbose && mem_write && va == 'h20080010)
                     $display("LED=%02h PC=%h after %0d instructions",mem_wdata[7:0],pc,instructions);
-                if (GPX && mem_write && va=='h20080010) $fflush();
-                if (GPX && va[31:16]=='h3c00) begin
-                    if (mem_write) gpx_writes=gpx_writes+1;
-                    else gpx_reads=gpx_reads+1;
-                    if (gpx_trace && (mem_write || va[15:0]!=6))
-                        $display("GPX %0d %h %b %h %h",steps,pc,mem_write,va,mem_write ? mem_wdata : mem_rdata);
+                if (GRAPHICS && mem_write && va=='h20080010) $fflush();
+                if ((GPX && va[31:16]=='h3c00) || (SPX && va[31:25]==7'h1c)) begin
+                    if (mem_write) graphics_writes=graphics_writes+1;
+                    else graphics_reads=graphics_reads+1;
+                    if (graphics_trace && (SPX || mem_write || va[15:0]!=6))
+                        $display("%s %0d %h %b %h %h",SPX ? "SPX" : "GPX",steps,pc,mem_write,va,mem_write ? mem_wdata : mem_rdata);
                 end
-                if (GPX && va=='h20140000) $display("8PLN ROM PC=%h data=%h",pc,mem_rdata);
+                if (GRAPHICS && va=='h20140000) $display("%s ROM PC=%h data=%h",SPX ? "SPGFX" : "8PLN ",pc,mem_rdata);
                 if (mem_write && video_ram) video_writes = video_writes+1;
                 if (!mem_write && va >= 'h20049800 && va <= 'h20049bfc &&
                     dut.opcode == 'h28) vector_reads = vector_reads+1;
@@ -528,7 +533,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                             $fatal(1,"timer discontinuity");
                         last_timer = mem_rdata;
                     end
-                    29: check_bus(0,2,'h20020000,{20'b0,4'hf,2'b01,SERIAL_CONSOLE,1'b1,GPX,MEMORY_CODE});
+                    29: check_bus(0,2,'h20020000,{20'b0,4'hf,2'b01,SERIAL_CONSOLE,1'b1,GRAPHICS,MEMORY_CODE});
                     30: check_bus(0,2,'h200415eb+(RAM_MB-4),RAM_MB-4);
                     31+PAGE_TRANSFERS: check_bus(1,0,'h20080014,2);
                     32+PAGE_TRANSFERS,33+PAGE_TRANSFERS+WORDS: check_bus(0,2,'h200415e7,'haaaaaaaa);
@@ -557,6 +562,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     end
 
     initial begin
+        if (GPX && SPX) $fatal(1,"slot one accepts only one graphics option");
         if (RAM_MB<4 || RAM_MB>32 || RAM_MB%4!=0 || RAM_MB==28)
             $fatal(1,"unsupported KA42-A RAM capacity %0d MiB",RAM_MB);
         if (GPX) begin
@@ -566,7 +572,14 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             $fclose(fd);
             if (count!=65536) $fatal(1,"short GPX option ROM");
         end
-        gpx_trace=$test$plusargs("gpx_trace");
+        if (SPX) begin
+            fd=$fopen("build/ka42a/ka4xx_spx.bin","rb");
+            if (fd==0) $fatal(1,"missing SPX option ROM");
+            count=$fread(spx_rom,fd);
+            $fclose(fd);
+            if (count!=131072) $fatal(1,"short SPX option ROM");
+        end
+        graphics_trace=$test$plusargs("gpx_trace") || $test$plusargs("spx_trace");
         storage_present=$test$plusargs("rzrz");
         sectors=0;
         hdd_sectors=0;
@@ -615,7 +628,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
         halt_test=$test$plusargs("halt_test");
         autoboot_test=$test$plusargs("autoboot_test");
         reboot_test=$test$plusargs("reboot_test") || autoboot_test;
-        if (GPX) setup_command="T 4\r";
+        if (GRAPHICS) setup_command="T 4\r";
         else setup_command="SET BOOT DKA0\r";
         setup_sent=0;
         warm_block=0; warm_root=0; warm_ffs=0;
@@ -717,7 +730,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (pc !== 32'h200400cb || viba !== pc) $fatal(1,"BRW target %h",pc);
             tick();
             if (instruction[39:0] !== 40'h00009f2bdb || request !== 1) $fatal(1,"MFPR fetch");
-            for (n=0;n<max_steps && !(GPX && gpx_prompts>=3) && !(login_test && login_done) && !(single_test && single_done) && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
+            for (n=0;n<max_steps && !(GRAPHICS && graphics_prompts>=3) && !(login_test && login_done) && !(single_test && single_done) && !(serial_test && serial_done) && !(kernel_test && kernel_done) && !(lan_test && lan_done) && !(mmu_test && mmu_done) && (mode==0 ? (extended || pc != 32'h20040e23 || !request || dut.load_id || !dut.iid) : transfers < 28) && !unsupported && !(mem_valid && !mem_ready && !buffer_wait);n=n+1) begin
                 if (lan_test && dut.fp_first && dut.fp_done && dut.retired) begin
                     if (dut.backup_pc==32'h2004e9cb) fp_end=1;
                     fp_count=fp_count+1;
@@ -727,13 +740,13 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                     saw_halt=1;
                     $display("HALT at PC=%h PSL=%h",pc,psl);
                 end
-                if (SERIAL_CONSOLE && (boot_disk || GPX) && question_cycle>=0) begin
+                if (SERIAL_CONSOLE && (boot_disk || GRAPHICS) && question_cycle>=0) begin
                     // Cancel the device question before sending console commands.
                     rx_valid=steps>question_cycle+20000;
                     rx_data=8'h03;
                     #1;
                     if (rx_valid && rx_accept) question_cycle=-1;
-                end else if ((autoboot_test || GPX) && setup_sent<setup_command.len()) begin
+                end else if ((autoboot_test || GRAPHICS) && setup_sent<setup_command.len()) begin
                     rx_valid=prompt_cycle>=0 && steps>prompt_cycle+20000*(1+longint'(setup_sent));
                     if (rx_valid) begin
                         rx_data=setup_command[setup_sent];
@@ -743,7 +756,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
                             if (setup_sent==setup_command.len()) prompt_cycle=-1;
                         end
                     end
-                end else if (GPX) begin
+                end else if (GRAPHICS) begin
                     rx_valid=0;
                 end else if (SERIAL_CONSOLE && boot_disk && mode==0) begin
                     rx_valid=prompt_cycle>=0 && sent<command_len && steps>prompt_cycle+20000*(1+longint'(sent));
@@ -795,10 +808,10 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
             if (extended && mode==0) begin
                 if ($test$plusargs("frame")) frame($test$plusargs("menu"));
                 if (SERIAL_CONSOLE) $fclose(serial_file);
-                if (GPX) begin
-                    if (!gpx_power_ok || !gpx_repeat_ok || !gpx_ok || gpx_prompts!=3 || unsupported || gpx_reads==0 || gpx_writes==0)
-                        $fatal(1,"8PLN TEST 4 PC=%h VA=%h reads=%0d writes=%0d prompts=%0d",pc,va,gpx_reads,gpx_writes,gpx_prompts);
-                    $display("PASS 8PLN TEST 4 and TEST 50, %0d reads and %0d writes",gpx_reads,gpx_writes);
+                if (GRAPHICS) begin
+                    if (!graphics_power_ok || !graphics_repeat_ok || !graphics_ok || graphics_prompts!=3 || unsupported || graphics_reads==0 || graphics_writes==0)
+                        $fatal(1,"%s TEST 4 PC=%h VA=%h reads=%0d writes=%0d prompts=%0d",SPX ? "SPGFX" : "8PLN ",pc,va,graphics_reads,graphics_writes,graphics_prompts);
+                    $display("PASS %s TEST 4 and TEST 50, %0d reads and %0d writes",SPX ? "SPGFX" : "8PLN ",graphics_reads,graphics_writes);
                 end else if (login_test) begin
                     if (!login_done || unsupported || !saw_block_zero || sent!=7)
                         $fatal(1,"multi-user boot PC=%h uPC=%h PSL=%h SP=%h VA=%h",pc,upc,psl,sp,dut.va_base);

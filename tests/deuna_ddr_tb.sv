@@ -10,6 +10,10 @@ module deuna_ddr_tb;
     integer cycles=0,delay_count=0,reads=0;
     wire [63:0] cpu_sample={32'h750834ad,cycles};
     wire [63:0] io_sample={32'hde118004,cycles};
+`ifdef KA42_GPX
+    wire [2:0] g_page;
+    wire [47:0] g_sample={13'h142,g_page,cycles};
+`endif
     wire micro_commit=1, dispatching=cycles[0];
     wire busy=cycles%7<3,valid=delay_count==1;
     wire rd,wr,cpu_busy,cpu_valid;
@@ -62,6 +66,13 @@ module deuna_ddr_tb;
         if(ram[6]!=={32'hde118004,ram[5][31:0]}) $fatal(1,"I/O snapshot");
         if(ram[5][63:32]!==32'h750834ad || ram[4][47:32]!==ram[5][15:0]-16'd1 ||
            ram[4][63:48]!==ram[5][16:1]) $fatal(1,"CPU snapshot %h %h",ram[4],ram[5]);
+`ifdef KA42_GPX
+        if (ram[769]!=={16'd1,13'h142,3'd1,ram[5][31:0]}) $fatal(1,"GPX snapshot");
+        while(ram[4][31:0]!=8) tick();
+        for(integer j=0;j<8;j++)
+            if(ram[768+j][63:32]!=={16'(j==0 ? 8 : j),13'h142,j[2:0]})
+                $fatal(1,"GPX page %0d",j);
+`endif
         enabled=1; ram[2]=1;
         while(!link_up) tick();
         ram[1]=1519; while(ram[1]!=0) tick();

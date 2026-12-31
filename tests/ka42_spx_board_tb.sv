@@ -1,0 +1,116 @@
+`timescale 1ns/1ps
+module ka42_spx_board_tb;
+    bit clk,valid,write;
+    bit reset=1;
+    bit [31:0] address,wdata;
+    bit [1:0] size;
+    bit [10:0] x,y;
+    wire [23:0] rgb;
+    wire [31:0] q;
+    wire ready;
+    localparam FB=32'h38000000,REG=32'h39302000,DAC=32'h39b10000;
+    ka42a_io #(.SPX(1)) board(.memory_code(3'd3),.serial_valid(1'b0),.serial_data(8'd0),
+        .mouse(25'b0),.raster_active(1'b0),.frame_toggle(1'b0),
+        .clk(clk),.reset(reset),.valid(valid),.write(write),.address(address),
+        .wdata(wdata),.size(size),.ready(ready),.rdata(q),
+        .elapsed_us(1'b0),.irq_ack(1'b0),.storage_present(1'b1),.storage_data(16'h0202),
+        .rtc_load(1'b0),.nv_load(1'b0),.rx_valid(1'b0),.link_up(1'b0),
+        .in_valid(1'b0),.out_ready(1'b0),.dma_ready(1'b0),
+        .spx_x(x),.spx_y(y),.spx_rgb(rgb));
+    task tick;
+        begin #1 clk=1; #1 clk=0; #1; end
+    endtask
+    task bus(input bit wr,input [31:0] a,d,input [1:0] width);
+        begin
+            address=a; wdata=wr ? d : 0; valid=1; write=wr; size=width; #1;
+            if(ready!==1 || (!wr && q!==d)) $fatal(1,"SPX %h expected %h got %h ready %b",a,d,q,ready);
+            tick(); valid=0; write=0;
+        end
+    endtask
+    task select_dac(input [11:0] regno);
+        begin
+            bus(1,DAC,regno & 255,0);
+            bus(1,DAC+'h4000,regno>>8,0);
+        end
+    endtask
+    task rgb_at(input integer col,row,input [23:0] expected);
+        begin
+            x=col; y=row; #1;
+            if(rgb!==expected) $fatal(1,"pixel %d,%d expected %h got %h",col,row,expected,rgb);
+        end
+    endtask
+    initial begin
+        tick(); reset=0; tick();
+        bus(0,'h20140000,'hffff0202,2);
+        bus(0,'h20140001,2,0);
+        bus(0,'h39bc0000,'hc0000202,2);
+        bus(0,'h39bc0002,0,0);
+        bus(0,'h39bc0002,'hc000,1);
+        bus(0,'h39bc0003,'hc0,0);
+        address='h3c000006; size=1; valid=1; #1;
+        if(ready) $fatal(1,"GPX selected with SPX");
+        valid=0;
+        bus(1,FB,'h04030201,2); bus(1,FB+1,7,0);
+        bus(1,FB+2,'h0908,1); bus(0,FB,'h09080701,2);
+        bus(1,'h39303174,'h00ff00ff,2); bus(0,FB,'h00080001,2);
+        bus(1,'h39303174,'hffffffff,2);
+        bus(1,FB+'h27fffc,'h55aa5aa5,2); bus(0,FB+'h27fffc,'h55aa5aa5,2);
+        for(integer i=0;i<4;i++) bus(1,'h39b2003c+i*4096,i+5,2);
+        for(integer i=0;i<4;i++) bus(0,'h39b2003c+i*4096,i+5,2);
+        // The firmware tests the four thresholds, then resets the queues.
+        for(integer i=0;i<4;i++) bus(1,'h39b00050+i*32,4<<i,2);
+        for(integer i=0;i<4;i++) bus(0,'h39b00050+i*32,4<<i,2);
+        bus(1,'h39b00050,'h2000,2); bus(0,'h39b00050,'h2000,2);
+        bus(1,'h39b00040,'h12345678,2);
+        bus(0,'h39b0004c,16380,2); bus(0,'h39b20000,'h12345678,2);
+        bus(0,'h39b00040,'h12345678,2); bus(0,'h39b0004c,16384,2);
+        bus(1,'h39b0000c,1,2); bus(0,'h39b00050,0,2); bus(0,'h39b00070,8,2);
+        select_dac('h200); bus(0,DAC+'h8000,'h4a,0);
+        bus(1,'h39b00014,'hffffffff,2); bus(0,'h39b00014,'h00ffff1f,2);
+        bus(1,'h39b00014,0,2);
+        bus(1,'h3930316c,'h0c0c0000,2);
+        bus(0,'h3930316c,'h0c0c0000,2);
+        bus(0,'h39302101,2,0);
+        bus(0,'h39302103,0,0);
+        select_dac('h206); bus(1,DAC+'h8000,'ha5,0);
+        select_dac('h206); bus(0,DAC+'h8000,'ha5,0);
+        select_dac('h20b); bus(1,DAC+'h8000,1,0);
+        select_dac('h20b); bus(0,DAC+'h8000,1,0);
+        select_dac('h20c);
+        for(integer k=1;k<=3;k++) bus(1,DAC+'h8000,k,0);
+        select_dac('h20c);
+        for(integer k=1;k<=3;k++) bus(0,DAC+'h8000,k,0);
+        select_dac('h100);
+        for(integer k=1;k<=6;k++) bus(1,DAC+'h8000,k,0);
+        select_dac('h100);
+        for(integer k=1;k<=6;k++) bus(0,DAC+'h8000,k,0);
+        select_dac(1);
+        for(integer i=1;i<=6;i++) bus(1,DAC+'hc000,i,0);
+        bus(0,DAC,3,0);
+        select_dac(1);
+        for(integer k=0;k<6;k++) bus(0,DAC+'hc000+4*k,k+1,2);
+        select_dac(1);
+        for(integer i=1;i<=6;i++) bus(0,DAC+'hc000,i,0);
+        rgb_at(0,0,'h010203);
+        // Two pixels at the lower right. CPU VRAM cycles hold the accelerator.
+        bus(1,REG+'h1d0,1278<<16,2); bus(1,REG+'h1d4,1023<<16,2);
+        bus(1,REG+'h1d8,1280<<16,2); bus(1,REG+'h1dc,1024<<16,2);
+        bus(1,REG+'h1e0,1280*1024-2,2); bus(1,REG+'h260,2,2);
+        bus(1,REG+'h1fc,'h2019,2);
+        repeat(3) bus(0,FB,'h09080701,2);
+        bus(0,'h39b00018,1,2); tick(); bus(0,'h39b00018,3,2);
+        rgb_at(1279,1023,'h040506); rgb_at(1280,1023,0);
+        // Position one cursor pixel at the origin.
+        select_dac('h183);
+        for(integer i=7;i<=9;i++) bus(1,DAC+'h8000,i,0);
+        select_dac('h400); bus(1,DAC+'h8000,'hc0,0);
+        select_dac('h300); bus(1,DAC+'h8000,'hc1,0);
+        bus(1,DAC+'h8000,104,0); bus(1,DAC+'h8000,1,0);
+        bus(1,DAC+'h8000,37,0); bus(1,DAC+'h8000,0,0);
+        rgb_at(0,0,'h070809);
+        select_dac('h300); bus(1,DAC+'h8000,1,0);
+        rgb_at(0,0,'h010203);
+        $display("PASS SPX slot, framebuffer, direct FIFO, accelerator, Bt459 palette and cursor");
+        $finish;
+    end
+endmodule

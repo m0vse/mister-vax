@@ -15,7 +15,7 @@ module ka42_gpx_tb;
     wire [63:0] dout;
     wire [23:0] rgb;
     ka42_gpx dut(sys,commit,sys,1'b0,ack,din,9'd255,rgb,wait_gpu,rd,wr,
-                 addr,dout,,,,,,clk,reset,valid,write,address,data,size,frame,ready,q,irq,fifo_irq);
+                 addr,dout,,,,,,3'd0,,clk,reset,valid,write,address,data,size,frame,ready,q,irq,fifo_irq);
     always @(posedge sys) begin
         ack<=rd || pending;
         pending<=rd;
@@ -174,6 +174,29 @@ module ka42_gpx_tb;
         put('h202,0); put('h200,0);
         put('h44,208); put('h46,16);
         put(20,'hbc4); tick(); check(14,'ha55a);
+        // FileView restore on GPX. The driver sends 256 byte pixels
+        // to an off-screen tile, two per queue word. The pixel event
+        // must be independent of the threshold and survive a late enable.
+        put('h202,'h81); put(2,'h40);
+        put('h48,'he0); put('h4a,'h7e0); put('h4c,16); put('h52,16);
+        for(integer n=0;n<128;n++) put('h8000+n*2,n);
+        put('h20e,0); put('h20c,128); put(20,'h7a4); put('h200,'h4700);
+        repeat(255) tick();
+        check('h202,'h80);
+        tick(); check('h206,0); check('h202,'h81);
+        put('h202,2);
+        if (!fifo_irq) $fatal(1,"missing pixel completion");
+        tick(); if (fifo_irq) $fatal(1,"repeated pixel completion");
+        put('h202,1); check('h202,'h80); put('h200,0); put(2,0);
+        // A packed read with an odd size needs an extra FIFO flush.
+        // Check that the final word is visible before the interrupt.
+        put(2,'h20); put('h40,3); put('h42,1);
+        put('h44,'he0); put('h46,'h7e0);
+        put('h202,'h82); put('h200,'h500); put(20,'hba4);
+        for(integer n=0;n<24 && !fifo_irq;n++) tick();
+        if(!fifo_irq) $fatal(1,"missing packed read completion");
+        check('h206,2); check('h202,'h83);
+        put('h202,'h81); put('h200,0); put(2,0);
         // Check the cursor comparator via the colour board's word lanes.
         put('h400,'h6002); frame=1; tick(); frame=0; check('h200,'h8040);
         put('h400,'h6000); check('h200,'h8000);

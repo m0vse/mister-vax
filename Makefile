@@ -504,13 +504,23 @@ cvax-seq-test:
 	mkdir -p build/cvax
 	iverilog -g2012 -s ka42_spx_tb -o build/cvax/spx_tb devices/spx/*.v tests/ka42_spx_tb.sv
 	vvp build/cvax/spx_tb
-	verilator --lint-only -Wall devices/spx/*.v
+	iverilog -g2012 -DKA42_SPX_VIDEO -s ka42_spx_board_tb -o build/cvax/spx_board_tb $(KA42A_RTL) tests/ka42_spx_board_tb.sv
+	vvp build/cvax/spx_board_tb
+	iverilog -g2012 -s spx_timing_tb -o build/cvax/spx_timing_tb devices/spx/spx_timing.v tests/spx_timing_tb.sv
+	vvp build/cvax/spx_timing_tb
+	iverilog -g2012 -DKA42_GPX -s deuna_ddr_tb -o build/cvax/gpx_mailbox mister/deuna*.sv tests/deuna_ddr_tb.sv
+	vvp build/cvax/gpx_mailbox
+	verilator --lint-only -Wall --top-module ka42_spx_board devices/spx/*.v
 	iverilog -g2012 -s ka42_gpx_tb -o build/cvax/gpx_tb devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v tests/ka42_gpx_tb.sv
 	vvp build/cvax/gpx_tb
 	iverilog -g2012 -DKA42_GPX -s ka42_gpx_tb -o build/cvax/gpx_ddr_tb devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v tests/ka42_gpx_tb.sv
 	vvp build/cvax/gpx_ddr_tb
 	iverilog -g2012 -s ka42_gpx_video_tb -o build/cvax/gpx_video_tb mister/ka42/ka42_gpx_*.sv tests/ka42_gpx_video_tb.sv
 	vvp build/cvax/gpx_video_tb
+	iverilog -g2012 -s ka42_gpx_video_tb -Pka42_gpx_video_tb.LATENCY=22 -o build/cvax/gpx_slow_tb mister/ka42/ka42_gpx_*.sv tests/ka42_gpx_video_tb.sv
+	vvp build/cvax/gpx_slow_tb
+	iverilog -g2012 -s ka42_gpx_video_tb -Pka42_gpx_video_tb.PERIODIC=1 -o build/cvax/gpx_cpu_tb mister/ka42/ka42_gpx_*.sv tests/ka42_gpx_video_tb.sv
+	vvp build/cvax/gpx_cpu_tb
 	iverilog -g2012 -s gpx_pack_tb -o build/cvax/pack_tb devices/gpx/gpx_*.v tests/gpx_pack_tb.sv
 	vvp build/cvax/pack_tb
 	iverilog -g2012 -s ka42_gpx_fetch_tb -o build/cvax/gpx_fetch_tb mister/ka42/ka42_gpx_fetch.sv tests/ka42_gpx_fetch_tb.sv
@@ -690,7 +700,17 @@ vaxstation-3100-m30-gpx-test: CVAX_LOG = build/cvax/gpx.log
 vaxstation-3100-m30-gpx-test: CVAX_STEPS = 2000000000
 vaxstation-3100-m30-gpx-test: ka42a-powerup
 
+.PHONY: vaxstation-3100-m30-spx-test
+vaxstation-3100-m30-spx-test: CVAX_SPX = 1
+vaxstation-3100-m30-spx-test: CVAX_RZRZ = 1
+vaxstation-3100-m30-spx-test: CVAX_SERIAL = 1
+vaxstation-3100-m30-spx-test: CVAX_SERIAL_PATH = build/cvax/spx.txt
+vaxstation-3100-m30-spx-test: CVAX_LOG = build/cvax/spx.log
+vaxstation-3100-m30-spx-test: CVAX_STEPS = 2000000000
+vaxstation-3100-m30-spx-test: ka42a-powerup
+
 ka42a-powerup: ka42a-test cvax-seq-test
+	$(if $(CVAX_SPX),python3 -B tools/check_ka42a.py --spx)
 	$(if $(CVAX_GPX),python3 -B tools/check_ka42a.py --gpx)
 	python3 -B tools/check_ka42a.py
 	$(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),python3 -B tools/check_ka42a.py --rzrz)
@@ -698,7 +718,7 @@ ka42a-powerup: ka42a-test cvax-seq-test
 	@set -e; obj=$$(mktemp -d /tmp/cvax-powerup.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/ka42_media.cpp"; \
-	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_GPX),-GGPX=1) $(if $(CVAX_RAM_MB),-GRAM_MB=$(CVAX_RAM_MB)) $(if $(CVAX_NO_CFPA),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
+	verilator --binary --timing -j 4 --top-module cvax_powerup_tb $(if $(CVAX_GPX),-GGPX=1) $(if $(CVAX_SPX),-GSPX=1) $(if $(CVAX_RAM_MB),-GRAM_MB=$(CVAX_RAM_MB)) $(if $(CVAX_NO_CFPA),-GCFPA=0) $(if $(CVAX_SERIAL),-GSERIAL_CONSOLE=1) $(if $(CVAX_KEYBOARD),-GKEYBOARD=1) --Mdir "$$obj" \
 	    tests/cvax_powerup_tb.v "$$obj/ka42_media.cpp" $(KA42A_RTL); \
 	"$$obj/Vcvax_powerup_tb" $(if $(or $(CVAX_RZRZ),$(CVAX_DISK),$(CVAX_HDD),$(CVAX_RO_DISK)),+rzrz) $(if $(or $(CVAX_HDD),$(CVAX_DISK),$(CVAX_RO_DISK)),+boot_disk) $(if $(CVAX_RO_DISK),"+ro_disk=$(CVAX_RO_DISK)") $(if $(CVAX_DKA100),"+dka100=$(CVAX_DKA100)") $(if $(CVAX_BOOT_DKA100),+boot_dka100) $(if $(CVAX_HDD),"+hdd=$(CVAX_HDD)") $(if $(CVAX_DISK),"+disk=$(CVAX_DISK)") $(if $(CVAX_SERIAL_PATH),"+serial_path=$(CVAX_SERIAL_PATH)") $(if $(CVAX_SERIAL_TEST),+serial_test) $(if $(CVAX_INSTALLER),+installer_test) $(if $(CVAX_LOGIN),+login_test) $(if $(CVAX_SINGLE),+single_test $(if $(CVAX_PHASE),+$(CVAX_PHASE))) $(if $(CVAX_KERNEL),+kernel_test) $(if $(CVAX_LOADER),+loader_test) $(if $(CVAX_FRAME),+frame) $(if $(CVAX_KEYS),+keys) $(if $(CVAX_MENU),+menu) \
 	    $(if $(CVAX_LAN_TEST),+lan_test,$(if $(CVAX_MMU_TEST),+mmu_test,$(if $(CVAX_STEPS),+steps=$(CVAX_STEPS)))) \

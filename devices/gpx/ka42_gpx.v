@@ -13,6 +13,8 @@ module ka42_gpx(
     output wire [10:0] g_origin,
     output wire [15:0] g_command,g_cx,g_cy,
     output wire [511:0] g_sprite,
+    input wire [2:0] g_page,
+    output wire [47:0] g_sample,
 `endif
     input wire clk, reset, valid, write,
     input wire [31:0] address, wdata,
@@ -90,6 +92,7 @@ module ka42_gpx(
     reg [15:0] csr, fcsr, threshold, put, get;
     reg [7:0] intcsr;
     reg prev_fifo;
+    wire pixel_done;
     wire fifo_level=(intcsr[7] && intcsr[6]) || (intcsr[1] && intcsr[0]);
     assign fifo_irq=fifo_level && !prev_fifo;
     always @(posedge clk) prev_fifo<=!reset && fifo_level;
@@ -237,6 +240,9 @@ module ka42_gpx(
                 default: ;
             endcase
         end
+        // Pixel completion is latched even when the threshold interrupt
+        // is masked. A new completion wins over simultaneous W1C.
+        if (!reset && pixel_done) intcsr[0]<=1;
     end
 
     // Dragon address processor. Register zero is the indirect address port.
@@ -447,6 +453,12 @@ module ka42_gpx(
         adp[20][13:0],scroll_mode,fill,
         {sample_y+origin,sample_column[9:4]},sample_pixels);
 `endif
+    // Wait for the last packed word to reach the host FIFO on reads.
+    reg draining;
+    always @(posedge clk)
+        if (reset || !btp || pack_empty && !pack_take) draining<=0;
+        else if (pack_take && nx==0) draining<=1;
+    assign pixel_done=(pump && nx<=span && ny<=1) || (btp && draining && pack_empty);
     wire busy=drawing || reading || loading || !pack_empty;
     gpx_pack pack(clk,reset,btp,csr[12:11]==3,csr[8],reading && id_full && adp_request,
                   nx==0,id_bus,pack_take,pack_push,pack_data,pack_empty);
@@ -552,8 +564,27 @@ module ka42_gpx(
             end
         end
     end
-    // Word-aligned source copies only. The unused command fields
-    // include the second source and scaling controls.
+`ifdef KA42_GPX
+    // Read-only snapshots never consume FIFO words or acknowledge IRQs.
+    reg [7:0] irq_writes;
+    always @(posedge clk)
+        if (reset) irq_writes<=0;
+        else if (wr && a[15:8]==2 && fcc_index==1)
+            irq_writes<={irq_writes[3:0],data[7:6],data[1:0]};
+    reg [47:0] debug_word;
+    always @* case (g_page)
+        0: debug_word={csr,put,get};
+        1: debug_word={threshold,intcsr,irq_writes,used};
+        2: debug_word={adp[1],adp[2],status};
+        3: debug_word={op,adp[9],adp[8]};
+        4: debug_word={adp[36],adp[37],adp[38]};
+        5: debug_word={adp[34],adp[35],adp[41]};
+        6: debug_word={5'd0,x,5'd0,y,3'd0,template_pc};
+        7: debug_word={remaining,loading,reading,drawing,id_full,consume,pump,
+                       pack_empty,pack_push,fifo_irq,irq,nx,ny};
+    endcase
+    assign g_sample=debug_word;
+`endif
     wire _unused=&{1'b0,cursor_ready,cursor_cmd[15:13],cursor_cmd[11],
                    cursor_cmd[9:4],cursor_x[15:11],cursor_y[15:11],
                    op[15:12],op[9:7],op[3],op[1:0],sx[10],sx[3:0]};

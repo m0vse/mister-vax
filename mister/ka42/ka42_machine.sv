@@ -70,6 +70,8 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
 `ifdef KA42_GPX
     localparam bit GPX=1;
     wire g_wait;
+    wire [2:0] g_page;
+    wire [47:0] g_sample;
 `else
     localparam bit GPX=0;
     wire g_wait=0;
@@ -205,6 +207,9 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     wire [10:0] debug_upc;
     deuna_mailbox #(.SIGNATURE(64'h4b413432304e0101)) packets(
         .clk(clk),.reset(machine_reset),.enabled(net_enabled),
+`ifdef KA42_GPX
+        .g_page(g_page),.g_sample(g_sample),
+`endif
         .micro_commit(advance),.dispatching(1'b0),
         .cpu_sample({8'h42,machine_reset,fault,unsupported,bad_fetch,mem_valid,
                      mem_write,mem_ready,complete,advance,g_wait,stall_a,stall_b,buffer_wait,debug_upc,pc}),
@@ -253,6 +258,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .g_din(g_din),.g_index(g_index),.g_colour(g_colour),.g_wait(g_wait),
         .g_rd(g_rd),.g_wr(g_wr),.g_addr(g_addr),.g_dout(g_dout),.g_origin(g_origin),
         .g_command(g_command),.g_cx(g_cx),.g_cy(g_cy),.g_sprite(g_sprite),
+        .g_page(g_page),.g_sample(g_sample),
 `endif
         .memory_code(memory_code),.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
         .rtc_load(rtc_load),.rtc_time(rtc_time),.epoch_1970(epoch_1970),

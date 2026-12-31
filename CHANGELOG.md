@@ -6,6 +6,14 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Latched GPX pixel completion for packed transfers. Added regression
+  tests for the FileView transfer and a partial final read word.
+- Allowed CPU and GPU traffic between GPX scanout bursts with priority
+  for video when DDR responses slow down.
+- Connected the SPGFX ROM, indexed framebuffer, Bt459 and transfer queues
+  to the KA42 simulation. Added bus and raster tests.
+- Added read-only GPX diagnostic samples for investigating a DECwindows
+  window move that leaves the desktop unresponsive while TTA3 still works.
 - Verified the GPX build on MiSTer. VMS 5.5-2 automatically booted
   from DKA100 to the colour DECwindows Start Session window at 1024 × 864.
 - Cleared stale GPX FIFO interrupts when VMS publishes a new list.

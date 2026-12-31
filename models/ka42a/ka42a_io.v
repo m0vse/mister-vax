@@ -7,7 +7,8 @@ module ka42a_io #(
     parameter bit KEYBOARD = 0,
     parameter bit SERIAL_CONSOLE = 0,
     parameter bit GPX = 0,
-    parameter NVR_IMAGE = ""
+    parameter NVR_IMAGE = "",
+    parameter bit SPX = 0
 ) (
     input wire clk, reset, valid, write,
     input wire [31:0] address, wdata,
@@ -89,6 +90,12 @@ module ka42a_io #(
     output wire [10:0] g_origin,
     output wire [15:0] g_command,g_cx,g_cy,
     output wire [511:0] g_sprite,
+    input wire [2:0] g_page,
+    output wire [47:0] g_sample,
+`endif
+`ifdef KA42_SPX_VIDEO
+    input wire [10:0] spx_x,spx_y,
+    output wire [23:0] spx_rgb,
 `endif
     input wire [2:0] memory_code
 );
@@ -157,7 +164,8 @@ module ka42a_io #(
     /* verilator lint_on PINNOCONNECT */
     wire buffer_ready, disk_wait, cache_wait, cache_ready;
     wire [31:0] cache_data;
-    assign buffer_wait = disk_wait || cache_wait;
+    wire spx_wait,spx_frame;
+    assign buffer_wait = disk_wait || cache_wait || spx_wait;
     // Diagnostic parity injection. Track the most recent poisoned RAM
     // word and its byte lanes, independent of data and cache hits.
     wire force_parity, check_parity;
@@ -256,19 +264,38 @@ module ka42a_io #(
     reg [2:0] frames;
     always @(posedge clk) frames<=reset ? 3'b0 : {frames[1:0],frame_toggle};
     reg [14:0] frame_us;
-    wire vsync = raster_active ? frames[2]!=frames[1] : tick_us && frame_us == 16666;
+    wire vsync = raster_active ? frames[2]!=frames[1] : SPX ? spx_frame : tick_us && frame_us == 16666;
     wire request_sel = address == 32'h2008000f && size == 0;
     wire graphics_ready, graphics_irq, fifo_irq;
     wire [31:0] graphics_data;
     generate if (GPX) begin : colour
+        assign spx_wait=0;
+        assign spx_frame=0;
         ka42_gpx gpx(
 `ifdef KA42_GPX
                       g_sys,g_commit,g_pixel,g_busy,g_valid,g_din,g_index,g_colour,
-                      g_wait,g_rd,g_wr,g_addr,g_dout,g_origin,g_command,g_cx,g_cy,g_sprite,
+                      g_wait,g_rd,g_wr,g_addr,g_dout,g_origin,g_command,g_cx,g_cy,g_sprite,g_page,g_sample,
 `endif
                       clk,reset || io_reset,valid,write,address,wdata,size,vsync,
                       graphics_ready,graphics_data,graphics_irq,fifo_irq);
+    end else if (SPX) begin : spx_display
+`ifndef KA42_SPX_VIDEO
+        wire [23:0] unused_rgb;
+`endif
+        ka42_spx_board #(.CLOCKS_PER_US(CLOCKS_PER_US)) spx(
+            .clk(clk),.reset(reset || io_reset),.valid(valid),.write(write),
+            .address(address),.wdata(wdata),.size(size),.ready(graphics_ready),
+            .rdata(graphics_data),.origin(video_origin),
+`ifdef KA42_SPX_VIDEO
+            .x(spx_x),.y(spx_y),.rgb(spx_rgb),
+`else
+            .x(11'd0),.y(11'd0),.rgb(unused_rgb),
+`endif
+            .frame(spx_frame),.wait_request(spx_wait),.irq(fifo_irq));
+        assign graphics_irq = 0;
     end else begin : builtin_display
+        assign spx_wait=0;
+        assign spx_frame=0;
         assign graphics_ready = 0;
         assign graphics_data = 0;
         assign graphics_irq = 0;
@@ -323,11 +350,12 @@ module ka42a_io #(
     wire mask_sel = address == 32'h2008000c && size == 0;
     // Memory straps encode the highest fitted 4 MiB bank.
     // Slot zero has two byte-wide ROMs on the lower half of the bus.
-    // The optional 8PLN in slot one uses the low byte of the same
+    // Slot one uses both bytes for SPGFX or just the low byte for 8PLN on the same
     // option bus. The host supplies the selected socket's data.
     assign storage_word = address[17:2];
     wire [31:0] socket = storage_present && address[19:18] == 0 ?
                          {16'hffff,storage_data} :
+                         SPX && address[19:18] == 1 ? {16'hffff,storage_data} :
                          GPX && address[19:18] == 1 ?
                          {24'hffffff,storage_data[7:0]} : 32'hffffffff;
     wire [31:0] socket_read = socket >> {address[1:0],3'b0};
@@ -341,7 +369,7 @@ module ka42a_io #(
                    lance_ready ? {16'b0,lance_data} :
                    nar_sel ? {24'b0,nar_data} : video_sel ? {31'b0,video_select} : origin_sel ? {24'b0,video_origin} :
                    group_read ? {pending,7'b0,video_select,video_origin,interrupt_mask} :
-                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? {20'd0,size==0 ? 4'h0 : 4'hf,2'b01,SERIAL_CONSOLE && !keyboard_line,cursor_test_n,GPX,memory_code} : watch_ready ? watch_data :
+                   request_sel ? {24'b0,pending} : option_sel ? (socket_read & size_mask) : config_sel ? {20'd0,size==0 ? 4'h0 : 4'hf,2'b01,SERIAL_CONSOLE && !keyboard_line,cursor_test_n,GPX || SPX,memory_code} : watch_ready ? watch_data :
                    timer_byte ? {24'b0,address[0] ? timer[15:8] : timer[7:0]} :
                    timer_sel ? (timer_hi ? {16'b0,timer} : {timer,16'b0}) :
                    local_ready ? local_data : dz_ready ? dz_data :
