@@ -211,6 +211,36 @@ module ka42_gpx_tb;
         if(!fifo_irq) $fatal(1,"missing packed read completion");
         check('h206,2); check('h202,'h83);
         put('h202,'h81); put('h200,0); put(2,0);
+        // Keep a glyph inside a half-open clip rectangle. Outside
+        // lanes must retain their previous pixels on both backends.
+        viper('h60,1);
+        put('h48,32); put('h4a,30); put('h4c,16); put('h52,4);
+        put(20,'h7c0); repeat(4) put(14,'h8001);
+        put('h36,35); put('h38,44); put('h3a,31); put('h3c,33);
+        put(20,'h7c0); repeat(4) put(14,'hffff);
+        if(dut.loading) $fatal(1,"clipped rows stalled transfer");
+        put('h40,16); put('h42,1); put('h44,32);
+        for(integer row=30;row<=33;row++) begin
+            put('h46,row); put(20,'hbc4); tick();
+            check(14,(row==31 || row==32) ? 'h8ff9 : 'h8001);
+        end
+        put('h36,0); put('h38,1024); put('h3a,0); put('h3c,2048);
+        // Copy a 16-pixel glyph in reverse. The source stays readable
+        // outside the destination clip, even with an indexed origin.
+        put('h48,64); put('h4a,31); put('h4c,16); put('h52,1);
+        put(20,'h7c0); put(14,'hffff);
+        put('h48,96); put(20,'h7c0); put(14,0);
+        put('h36,99); put('h38,108); put('h3a,31); put('h3c,32);
+        put('h2e,96); put('h30,31); put(18,'hc0);
+        put('h44,79); put('h46,31); put('h48,15); put('h4a,0);
+        put('h4c,'h3ff0); put('h52,'h3fff); put(20,'hec0); repeat(3) tick();
+        put(18,'h80); put('h44,96); put(20,'hbc4); tick(); check(14,'hff8);
+        // Coordinates above the top edge must not wrap to VRAM row 2047.
+        put('h36,0); put('h38,1024); put('h3a,0); put('h3c,2048);
+        put('h48,0); put('h4a,2047); put('h4c,16); put('h52,1);
+        put(20,'h7c0); put(14,'h1234);
+        put('h4a,'h3fff); put(20,'h7c0); put(14,'hffff);
+        put('h44,0); put('h46,2047); put(20,'hbc4); tick(); check(14,'h1234);
         // Check the cursor comparator via the colour board's word lanes.
         put('h400,'h6002); frame=1; tick(); frame=0; check('h200,'h8040);
         put('h400,'h6000); check('h200,'h8000);

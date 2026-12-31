@@ -275,7 +275,8 @@ module ka42_gpx(
     reg [15:0] planes[0:7][0:23];
     reg [7:0] update_mask;
     reg [15:0] op;
-    reg [10:0] x,y;
+    reg [13:0] xpos,ypos;
+    wire [10:0] x=xpos[10:0],y=ypos[10:0];
     reg [11:0] nx,ny;
     reg reading;
     wire load_word=loading && adp_write && regno==7;
@@ -305,10 +306,11 @@ module ka42_gpx(
     wire [127:0] pixels, source_pixels;
     // Snapshot the indexed origin for a whole operation, including rows
     // that straddle a frame pulse and a change of the index registers.
-    reg [10:0] x0,y0,src_x,src_y;
+    reg [13:0] x0;
+    reg [10:0] y0,src_x,src_y;
     reg [11:0] width;
-    wire [10:0] dx=adp[36][10:0]+(adp[9][6] ? adp[23][10:0] : 11'd0);
-    wire [10:0] dy=adp[37][10:0]+(adp[9][6] ? adp[24][10:0] : 11'd0);
+    wire [13:0] dx=adp[36][13:0]+(adp[9][6] ? adp[23][13:0] : 14'd0);
+    wire [13:0] dy=adp[37][13:0]+(adp[9][6] ? adp[24][13:0] : 14'd0);
     wire [10:0] ax=adp[34][10:0]+(adp[9][5] ? adp[23][10:0] : 11'd0);
     wire [10:0] ay=adp[35][10:0]+(adp[9][5] ? adp[24][10:0] : 11'd0);
     // Axis-aligned vectors can run in either direction. A vertical
@@ -321,7 +323,7 @@ module ka42_gpx(
     reg reverse_x,reverse_y;
     wire [10:0] tile_xmask=(11'd4 << adp[46][2:0])-1'b1;
     wire [10:0] tile_ymask=(11'd4 << adp[46][6:4])-1'b1;
-    wire [10:0] sx=op[12] ? adp[44][10:0]+(x & tile_xmask) : src_x+x-x0;
+    wire [10:0] sx=op[12] ? adp[44][10:0]+(x & tile_xmask) : src_x+x-x0[10:0];
     wire [10:0] sy=op[12] ? adp[45][10:0]+(y & tile_ymask) : src_y+y-y0+origin;
     reg [127:0] result;
     reg [7:0] pixel;
@@ -334,6 +336,18 @@ module ka42_gpx(
     wire [4:0] count=nx<span ? nx[4:0] : span[4:0];
     wire [3:0] first_lane=reading ? 0 : reverse_x ? x[3:0]-count[3:0]+1'b1 : x[3:0];
     wire [15:0] lanes=(16'hffff >> (5'd16-count)) << first_lane;
+    // DECwindows programs adjacent rectangles with a shared boundary.
+    // Compare signed logical coordinates before the display origin and
+    // VRAM wrap. Only the destination mask changes, never the stream.
+    wire signed [9:0] group_x=xpos[13:4];
+    wire signed [9:0] min_group=adp[27][13:4],max_group=adp[28][13:4];
+    wire [15:0] left_mask=group_x<min_group ? 0 :
+                          group_x==min_group ? 16'hffff << adp[27][3:0] : 16'hffff;
+    wire [15:0] right_mask=group_x>max_group ? 0 :
+                           group_x==max_group ? ~(16'hffff << adp[28][3:0]) : 16'hffff;
+    wire in_rows=$signed(ypos)>=$signed(adp[29][13:0]) &&
+                 $signed(ypos)<$signed(adp[30][13:0]);
+    wire [15:0] write_lanes=in_rows ? lanes & left_mask & right_mask : 16'd0;
     wire [3:0] shift=sx[3:0]-x[3:0];
     integer plane;
     reg [15:0] src,old,logic_result,enable,broadcast,local_word,source_word;
@@ -371,13 +385,13 @@ module ka42_gpx(
                          ({16{fn[1]}} & ~old &  src) |
                          ({16{fn[2]}} &  old & ~src) |
                          ({16{fn[3]}} &  old &  src);
-            enable=lanes & ((route==2 ? source_word : planes[plane][8]) ^ {16{fn[4]}}) &
+            enable=write_lanes & ((route==2 ? source_word : planes[plane][8]) ^ {16{fn[4]}}) &
                            ((route[1] ? source_word : planes[plane][9]) ^ {16{fn[5]}});
-            if (loading && !op[6] && update_mask[plane])
+            if (loading && !op[6] && update_mask[plane] && write_lanes[x[3:0]])
                 result[plane*16+int'(x[3:0])]=operand[plane];
-            else if (loading && update_mask[plane])
-                result[plane*16+:16]=(old & ~lanes) | (operand & lanes);
-            else if (update_mask[plane] && op[10] && adp[9][7])
+            else if (loading && op[6] && update_mask[plane])
+                result[plane*16+:16]=(old & ~write_lanes) | (operand & write_lanes);
+            else if (!loading && update_mask[plane] && op[10] && adp[9][7])
                 result[plane*16+:16]=(old & ~enable) |
                     (enable & ((logic_result & planes[plane][15]) |
                                (~logic_result & planes[plane][14])));
@@ -489,9 +503,10 @@ module ka42_gpx(
     always @(posedge clk) begin
         if (reset) begin
             for (i=0;i<64;i=i+1) adp[i]<=0;
+            adp[28]<=1024; adp[30]<=2048;
             reverse_x<=0; reverse_y<=0;
             drawing<=0; reading<=0; loading<=0; op<=0; update_mask<=0;
-            x<=0; y<=0; nx<=0; ny<=0;
+            xpos<=0; ypos<=0; nx<=0; ny<=0;
             index<=0; events<=0; prev_irq<=0; id_full<=0; id_bus<=0;
         end else begin
             prev_irq<=interrupting;
@@ -510,21 +525,21 @@ module ka42_gpx(
             end
             if (drawing || load_word) begin
                 if (nx>span) begin
-                    x<=reverse_x ? x-span[10:0] : x+span[10:0]; nx<=nx-span;
+                    xpos<=reverse_x ? xpos-{2'b0,span} : xpos+{2'b0,span}; nx<=nx-span;
                 end else if (ny>1) begin
-                    x<=x0; nx<=width;
-                    y<=reverse_y ? y-1'b1 : y+1'b1; ny<=ny-1'b1;
+                    xpos<=x0; nx<=width;
+                    ypos<=reverse_y ? ypos-1'b1 : ypos+1'b1; ny<=ny-1'b1;
                 end else begin drawing<=0; loading<=0; end
             end
             if (reading && !id_full) begin
                 id_bus<=op[6] ? packed_bits & lanes : x[10] ? 0 : {8'd0,pixel}; id_full<=1;
                 if (nx>(op[6] ? span : 12'd1)) begin
-                    x<=x+(op[6] ? span[10:0] : 11'd1);
+                    xpos<=xpos+(op[6] ? 14'd16 : 14'd1);
                     nx<=nx-(op[6] ? span : 12'd1);
                 end
                 else if (ny>1) begin
-                    x<=adp[34][10:0]; nx<=adp[32][11:0];
-                    y<=y+1'b1; ny<=ny-1'b1;
+                    xpos<=adp[34][13:0]; nx<=adp[32][11:0];
+                    ypos<=ypos+1'b1; ny<=ny-1'b1;
                 end else nx<=0;
             end
             if (pack_take) begin
@@ -553,13 +568,13 @@ module ka42_gpx(
                     end
                     3: begin
                         reading<=1;
-                        x<=adp[34][10:0]; y<=adp[35][10:0];
+                        xpos<=adp[34][13:0]; ypos<=adp[35][13:0];
                         nx<=adp[32][11:0]; ny<=adp[33][11:0];
                     end
                     6,7: begin
                         drawing<=operand[10:8]==6;
                         loading<=operand[10:8]==7;
-                        x<=dx; y<=dy; x0<=dx; y0<=dy;
+                        xpos<=dx; ypos<=dy; x0<=dx; y0<=dy[10:0];
                         src_x<=ax; src_y<=ay;
                         reverse_x<=vx[13]; reverse_y<=vy[13];
                         nx<=xcount; width<=xcount; ny<=ycount;

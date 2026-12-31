@@ -130,8 +130,8 @@ make ka42a-mister-test KA42_GPX=1 MISTER_TEMPLATE="$MISTER_TEMPLATE"
 ```
 
 The GPX diagnostic build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
-It used 33,677 of 41,910 ALMs (80%), 456 of 553 RAM blocks (82%) and
-43 of 112 DSP blocks. The minimum reported slack was +0.031 ns. The
+It used 34,118 of 41,910 ALMs (81%), 456 of 553 RAM blocks (82%) and
+43 of 112 DSP blocks. The minimum reported slack was +0.237 ns. The
 palette readback and display ports use six separate RAM blocks. Merging
 them into registers pushed the earlier build to 91% logic and routing failed.
 
@@ -227,6 +227,19 @@ in the upper word. Previously the high half was discarded. The GPX
 regression now repeats the 256-pixel transfer with the prior completion
 pending and verifies that the paired write raises an interrupt only
 when the new transfer finishes.
+
+On MiSTer, `4f44c0f` booted the same DKA100 disk with the display
+preset off. FileView moved in both directions, the exposed area
+repainted and the Views menu worked after each move. The controller
+returned to display lists (CSR 0200) with equal PUT and GET pointers.
+A strip of the bottom filename was visible below the old window.
+The model had ignored the ADP clipping registers. Destination writes
+now check each pixel against the signed bounds before wrapping the
+framebuffer address. The minimum coordinates are inclusive and the
+maximum coordinates are exclusive. Tests cover negative coordinates,
+partial groups and reverse copies with local and DDR storage. The ROM
+passed TEST 4 and TEST 50 in simulation. A new FileView test on MiSTer
+is needed to determine whether clipping explains the remaining strip.
 
 Two VUPS+ runs with this desktop open before interleaving measured 2.63 and 2.62 on TTA3.
 After interleaving, a TTA3 run with FileView stalled measured 3.32

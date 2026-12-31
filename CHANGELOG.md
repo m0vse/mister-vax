@@ -6,8 +6,12 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
-- Handled the paired control and interrupt register write used by the
-  VMS graphics driver to start a pixel transfer and request completion.
+- Fixed the GPX FileView freeze by handling both halves of the VMS
+  driver's control and interrupt register write. Verified two window
+  moves and menu selection on MiSTer.
+- Applied GPX destination clipping before framebuffer address wrapping.
+  Forward and reverse transfers passed simulation with both memory
+  backends. FileView still needs a hardware retest for text remnants.
 - Latched GPX pixel completion for packed transfers. Added regression
   tests for the FileView transfer and a partial final read word.
 - Allowed CPU and GPU traffic between GPX scanout bursts with priority
