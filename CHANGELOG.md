@@ -6,6 +6,15 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Verified the monochrome DECwindows Motif 1.2-6 login window and
+  DHCP on OpenVMS V7.3 with 32 MiB on MiSTer. Use private macvlan
+  mode for KA42 to avoid reflecting duplicate address probes.
+- Fixed KA42 LANCE DMA and primary cache snooping above 16 MiB.
+  A simulated controller reads the station address from the expected
+  bank at all seven supported memory sizes.
+- Check both secondary cache tags before refilling the CVAX primary
+  cache. A simulated store across two lines could previously return
+  stale bytes when the CPU read the untouched half of either line first.
 - Drain incoming LAN frames while the KA42 receiver is stopped so
   broadcasts cannot stall the MiSTer Ethernet mailbox during boot.
 - Fixed CVTGF operand decoding in the CVAX CPU. The VMS 7.3 startup

@@ -677,6 +677,14 @@ block address 010200. The LANCE fetches the initialization block and descriptor 
 a separate DMA port. The testbench gives the CPU priority on data accesses
 and blocks DMA while the CPU holds a queue interlock.
 
+The 32 MiB firmware test uses both DMA banks. A fixed lower or upper
+bank fails TEST 1 with `00C0 0000.1004`. The V1.3 console sets and
+clears PAR_CTL bit 24 using longwords at 20080014 hex. OpenVMS V7.3
+also accesses the high byte at 20080017 hex. The MiSTer RAM regression
+checks that byte access preserves parity control in the low byte and
+that the same 24-bit LANCE pointer can fetch two distinct station
+addresses. The 32 MiB ROM simulation now clears TEST 1.
+
 On MiSTer the LANCE retains the bus after three accepted DMA words.
 Two-word polls of unowned descriptors leave the CPU running. Long
 bursts yield at the 64-word counter wrap. The watch and interval timer

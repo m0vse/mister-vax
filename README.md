@@ -27,7 +27,9 @@ Boot NetBSD with `B DKA0` or VMS with `B DKA100` for these disk assignments.
 [SCSI-B](docs/ka42-disk.md#scsi-b-and-test-6) accepts a separate DKB0 disk
 in slot 3. TEST 6 passes on MiSTer with DKB0 mounted. The [integrated Main adapter](docs/ka42-disk.md#lan-ethernet-through-main)
 offers wired LAN access without a separate service. NetBSD has been
-tested on isolated Ethernet. [MONO TEST F](docs/ka42-disk.md#mono-and-test-f)
+tested on isolated Ethernet. OpenVMS V7.3 with 32 MiB reaches the
+monochrome DECwindows Motif 1.2-6 login window, and TCP/IP Services
+V5.3 acquired a wired LAN lease via DHCP. [MONO TEST F](docs/ka42-disk.md#mono-and-test-f)
 passes on MiSTer and the V1.3 firmware automatically boots DKA100 with
 the saved boot settings.
 
@@ -38,6 +40,8 @@ the 1024 × 864 framebuffer, LK201 keyboard and VSXXX mouse at reset.
 to a DECwindows desktop with a simultaneous serial login on TTA3.
 The F12 [memory setting](docs/ka42-disk.md#installed-memory) selects
 4, 8, 12, 16 (default), 20, 24 or 32 MiB after reset.
+After expanding RAM on VMS, check `SHOW MEMORY/PHYSICAL`. AUTOGEN
+may need to recalculate `PHYSICALPAGES` before VMS uses the extra memory.
 [GPX](docs/cvax.md#planned-color-graphics-options) passes the 8PLN ROM’s
 TEST 4 on MiSTer. The [experimental GPX build](docs/cvax.md#experimental-gpx-build)
 uses a separate RBF and ROM. VMS 5.5-2 boots to a serial login with GPX.

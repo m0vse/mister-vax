@@ -13,9 +13,16 @@ static uint32_t user_io_status_get(const char *name) { return !strcmp(name,"[2]"
 static char *user_io_get_core_name(int) { return core; }
 static void *shmem_map(uint32_t address, uint32_t size) { assert(size==8192); mapped=address; return ram; }
 static int shmem_unmap(void *p, uint32_t) { assert(p==ram); mapped=0; return 0; }
+static bool macvlan, fail_private;
+static int private_calls;
+static bool use_private_macvlan() {
+    assert(macvlan && !opened);
+    ++private_calls;
+    return !fail_private;
+}
 #include "vax_enet.cpp"
 static const char *expected="tap0";
-static bool macvlan, offloads_disabled, fail_create, fail_filter;
+static bool offloads_disabled, fail_create, fail_filter;
 static int filtered;
 static const uint8_t station[]={2,0,0,0,0x42,1};
 int ethernet_open(const char *name, int promiscuous) {
@@ -96,7 +103,9 @@ int main()
 	assert(!opened && !macvlan);
 	gate=1; fail_create=true; vax_enet_poll();
 	assert(!opened && !macvlan && !ram[HEART]);
-	fail_create=false; fail_filter=true; retry_ms=0; vax_enet_poll();
+	fail_create=false; fail_private=true; retry_ms=0; vax_enet_poll();
+	assert(private_calls==1 && !opened && !macvlan && !offloads_disabled && !ram[HEART]);
+	fail_private=false; fail_filter=true; retry_ms=0; vax_enet_poll();
 	assert(!opened && !macvlan && !offloads_disabled && !ram[HEART]);
 	fail_filter=false; retry_ms=0; sent=false; incoming=true; vax_enet_poll();
 	assert(opened && macvlan && ram[HEART] && ram[RX]==64);
@@ -111,7 +120,7 @@ int main()
 		gate=0; vax_enet_poll();
 		assert(!opened && !offloads_disabled && !ram[HEART]);
 	}
-	assert(filtered==4);
+	assert(filtered==4 && private_calls==3);
 	vax_enet_stop();
 	puts("PASS VAX Main menus, TAP, macvlan, physical ports, cleanup, DMA mailbox and FCS");
 }

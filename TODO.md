@@ -23,7 +23,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Verify physical mouse tracking, all three buttons and keyboard
   repeat in a DECwindows desktop session with TTA3 logged in concurrently.
 - [ ] Verify the [F12 RAM sizes](docs/ka42-disk.md#installed-memory) on
-  MiSTer, including DMA below 16 MiB with a 32 MiB guest.
+  MiSTer, including LANCE DMA in both banks with a 32 MiB guest.
 - [x] Add a DDR-backed GPX drawing engine, scroll unit and scanout.
 - [ ] Measure [scanout bandwidth](docs/cvax.md#framebuffer-bandwidth)
   and underflow under load. Check the real GPX timings and comparator outputs.

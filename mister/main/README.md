@@ -32,7 +32,9 @@ two Main processes or a separate Ethernet helper alongside the adapter.
 
 * For a [VAXstation wired LAN](../../docs/ka42-disk.md#lan-ethernet-through-main)
   choose Network port → macvlan, then LANCE Ethernet → Yes. Main creates
-  the guest interface on eth0. No companion process is needed.
+  the guest interface on eth0 in macvlan private mode. This still connects
+  to the wired LAN. It prevents local reflection of the OpenVMS duplicate
+  address probes. Exclude `vaxnet0` from Linux DHCP on the host.
 * On VAX750 select DEUNA network. An existing DEUNA-enabled release can use
   the additional menu without a new FPGA build.
 * Leave networking off until the guest is ready. Use tap0 on an isolated

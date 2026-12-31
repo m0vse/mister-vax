@@ -2,6 +2,7 @@
 // exchange complete Ethernet frames including the four-byte FCS.
 #include "vax_enet.h"
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #ifndef VAX_ENET_TEST
@@ -69,6 +70,15 @@ void close_port()
 	offload = nullptr;
 }
 
+#ifndef VAX_ENET_TEST
+bool use_private_macvlan()
+{
+	// Bridge mode returns a station's self-addressed frames to it.
+	// VMS interprets that reflection as a duplicate MAC and rejects SE0.
+	return system("ip link set dev vaxnet0 type macvlan mode private") == 0;
+}
+#endif
+
 void open_port(int desired)
 {
 	const char *port = "tap0";
@@ -77,6 +87,10 @@ void open_port(int desired)
 		if (desired==MACVLAN) {
 			if (!ethernet_macvlan_create(port, "vaxnet0", board->mac)) return;
 			child = true;
+			if (board == &ka42 && !use_private_macvlan()) {
+				close_port();
+				return;
+			}
 		}
 		offload = port;
 		ethernet_offload_off(port);

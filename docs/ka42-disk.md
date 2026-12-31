@@ -254,9 +254,13 @@ specifies which MS42 boards stack. Neither combination provides 28 MiB.
 Configurations with equal capacity have the same firmware setting.
 
 The upper 16 MiB starts at host address 32000000 hex. This keeps the
-existing video, ROM and network mailbox addresses intact. LANCE DMA
-remains 24-bit. Run `make ka42a-mister-test KA42_MEMORY_TEST=1` to
-exercise each size in simulation, including execution in the highest
+existing video, ROM and network mailbox addresses intact. The LANCE
+supplies 24 address bits. Bit 24 of PAR_CTL at 20080014 hex
+selects the 16 MiB bank for DMA and cache snoops. Firmware V1.3 switches
+banks at 20044D2C before issuing INIT. With this bit set, a LANCE pointer
+of FE9E00 hex selects physical 01FE9E00 hex. Run
+`make ka42a-mister-test KA42_MEMORY_TEST=1` to exercise each size in
+simulation, including a LANCE initialization and execution in the highest
 bank. Set `CVAX_RAM_MB=32` for a 32 MiB firmware simulation.
 
 ### F12 console selection
@@ -872,11 +876,23 @@ Do not run a TAP helper at the same time.
    needs its own configured network software. Disconnect in F12 to release
    the port.
 
+On MiSTer, check `ip -4 addr show dev vaxnet0`. The host must leave this
+interface unnumbered. If Linux runs a second DHCP client here, it can
+claim the guest MAC and address. With dhcpcd, exclude only `vaxnet0`
+using `denyinterfaces vaxnet0` in the host configuration. Keep the host
+connection on `eth0`.
+
 If the only choices are **Disconnected / TAP** and **Network port** is
 missing, check which Main executable is running. The RBF alone provides
 the hardware switch. A stock Main update can remove the integrated adapter.
 Host tests cover port selection, frames, MAC filtering requests and cleanup
-using simulated interfaces. Live KA42 LAN traffic remains to be verified.
+using simulated interfaces. On MiSTer, OpenVMS V7.3 with TCP/IP Services
+V5.3 acquired an SE0 DHCP lease and answered traffic on the wired LAN
+after changing `vaxnet0` from bridge to private mode. All three pings
+to the gateway succeeded. Bridge mode reflected both Ethernet loopback
+probes. VMS counted duplicate address test failures and returned
+`SYSTEM-F-BADATTRIB` before starting DHCP. Private mode prevents local
+macvlan reflection while retaining the physical uplink.
 
 ## Isolated Ethernet
 
