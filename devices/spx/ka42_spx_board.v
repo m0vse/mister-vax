@@ -180,7 +180,14 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     // The refresh probe looks for movement between successive reads.
     // Use the internal raster line as a provisional refresh counter.
     wire refresh=address==32'h393031a8;
-    wire cmdalt=address==32'h3930316c;
+    // The workstation driver changes the write mode with MOVB at
+    // 316E. Preserve the read mode and the other unselected bytes.
+    wire aligned=size==0 || (size==1 && !address[0]) ||
+                 (size==2 && address[1:0]==0);
+    wire cmdalt=aligned && address[31:2]==30'h0e4c0c5b;
+    wire [4:0] shift={address[1:0],3'b0};
+    wire [31:0] enables=lanes << shift;
+    wire [31:0] host_data=(wdata << shift) & enables;
     reg [31:0] alternate;
     reg [31:0] int_mask,format_cp,format_gf;
     wire [31:0] acc_data;
@@ -197,8 +204,8 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     reg previous;
     always @(posedge clk) previous<=!reset && interrupting;
     assign irq=interrupting && !previous;
-    wire rmask=address==32'h39303174;
-    wire wmask=address==32'h39303170;
+    wire rmask=aligned && address[31:2]==30'h0e4c0c5d;
+    wire wmask=aligned && address[31:2]==30'h0e4c0c5c;
     reg [31:0] rdmask,wrmask;
 `ifdef KA42_SPX_DDR
     wire [31:0] raw;
@@ -255,19 +262,20 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                         !scan_status && !acc_ready;
     assign ready=!palette_wait && !scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
     assign rdata=lanes & (refresh ? {21'd0,refresh_line} : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct || queue_reg ? fifo_q : fb ? fbdata : control ? ctl_data :
-                 cmdalt ? alternate :
+                 cmdalt ? alternate >> shift :
                  scan_status ? ((request ? 32'd0 : 32'h200) >> {address[1:0],3'b0}) : dac ? {24'd0,dac_data} :
-                 romcfg ? {1'b1,!scan_pending,30'h202} >> {address[1:0],3'b0} : rmask ? rdmask : wmask ? wrmask : acc_data);
+                 romcfg ? {1'b1,!scan_pending,30'h202} >> {address[1:0],3'b0} : rmask ? rdmask >> shift : wmask ? wrmask >> shift : acc_data);
     always @(posedge clk) begin
         if (reset) begin
             alternate<=0; rdmask<='1; wrmask<='1;
             int_mask<=0; format_cp<=0; format_gf<=0;
         end
         else begin
-            if (valid && write && size==2) begin
-                if (cmdalt) alternate<=wdata;
-                if (rmask) rdmask<=wdata;
-                if (control) case(address[7:0])
+            if (valid && write) begin
+                if (cmdalt) alternate<=(alternate & ~enables) | host_data;
+                if (rmask) rdmask<=(rdmask & ~enables) | host_data;
+                if (wmask) wrmask<=(wrmask & ~enables) | host_data;
+                if (control && size==2) case(address[7:0])
                     'h10: format_cp<=wdata;
                     // Four FIFO nibbles and the five low CP sources.
                     // Reserved bits read as zero on SPGFX V1.3.
@@ -275,7 +283,6 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                     'h20: format_gf<=wdata;
                     default: ;
                 endcase
-                if (wmask) wrmask<=wdata;
             end
 `ifndef KA42_SPX_DDR
             if (valid && fb && write && size!=3) begin
