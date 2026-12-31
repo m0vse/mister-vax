@@ -1,6 +1,9 @@
 // Bt459 indirect byte ports. RGB triplets advance the palette address
 // only on blue. Cursor RAM holds four two-bit pixels per byte.
 module spx_bt459(
+`ifdef KA42_SPX_DDR
+    input wire video,
+`endif
     input wire clk,reset,access,write,
     input wire [1:0] port_id,
     input wire [7:0] data,
@@ -29,12 +32,34 @@ module spx_bt459(
     wire colour=addr>=12'h181 && addr<=12'h183;
     wire [15:0] col={5'd0,x}+16'd360-cx;
     wire [15:0] row={5'd0,y}+16'd37-cy;
+`ifdef KA42_SPX_DDR
+    // Three pixel clocks after the scanline RAM. Latch the address
+    // before the dual-clock cursor and palette reads.
+    reg [9:0] cursor_address;
+    reg [1:0] shift0,shift1;
+    reg inside0,inside1;
+    reg [7:0] pen,cursor_byte;
+    reg [23:0] base,result;
+    wire [1:0] sprite_index=cursor_byte[{~shift1,1'b0}+:2] & control[7:6];
+    always @(posedge video) begin
+        cursor_address<={row[5:0],col[5:2]};
+        shift0<=col[1:0]; shift1<=shift0;
+        inside0<=row<64 && col<64; inside1<=inside0;
+        pen<=pixel & mask;
+        cursor_byte<=cursor[cursor_address];
+        base<={palette[pen][0],palette[pen][1],palette[pen][2]};
+        result<=inside1 && sprite_index!=0 ?
+            {overlay[sprite_index][0],overlay[sprite_index][1],overlay[sprite_index][2]} : base;
+    end
+    assign rgb=result;
+`else
     wire [7:0] packed_row=cursor[{row[5:0],col[5:2]}];
     wire [1:0] index=packed_row[{~col[1:0],1'b0}+:2] & control[7:6];
     wire sprite=row<64 && col<64 && index!=0;
     wire [7:0] pen=pixel & mask;
     assign rgb=sprite ? {overlay[index][0],overlay[index][1],overlay[index][2]} :
                         {palette[pen][0],palette[pen][1],palette[pen][2]};
+`endif
     always @* begin
         case (port_id)
             0: q=addr[7:0];

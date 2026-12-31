@@ -6,6 +6,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Verified GPX colour DECwindows on MiSTer with 32 MiB, OpenVMS 7.3,
+  TCP/IP Services V5.3 DHCP and simultaneous serial login. Session
+  Manager and FileView moved cleanly and both menus responded.
+- Added an experimental SPX build with a DDR framebuffer and a simulated
+  full-frame check of the 1280 × 1024 Bt459 output.
 - Verified the monochrome DECwindows Motif 1.2-6 login window and
   DHCP on OpenVMS V7.3 with 32 MiB on MiSTer. Use private macvlan
   mode for KA42 to avoid reflecting duplicate address probes.

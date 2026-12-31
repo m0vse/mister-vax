@@ -1,11 +1,11 @@
 # VAX for MiSTer
 
-This repository builds DEC VAX machines from processor, board and device models. Each machine has a profile and its own hardware integration. **VAX-11/750 is the default MiSTer target.** The [experimental VAXstation core](docs/ka42-disk.md) supports serial and monochrome consoles on MiSTer.
+This repository builds DEC VAX machines from processor, board and device models. Each machine has a profile and its own hardware integration. **VAX-11/750 is the default MiSTer target.** The [experimental VAXstation core](docs/ka42-disk.md) supports serial and monochrome consoles plus a separate GPX colour build on MiSTer.
 
 | Machine | Profile | Processor | What runs today |
 | --- | --- | --- | --- |
 | [VAX-11/750](#vax-11750) | [vax-11-750](profiles/vax-11-750.json) | [KA750](cpus/ka750) with optional FP750 | [MiSTer FPGA core](mister/README.md) with console, storage, Ethernet and verified VAX/VMS boot |
-| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | NetBSD/vax 9.5 and VAX/VMS 5.5-2 from writable SCSI on MiSTer. Monochrome DECwindows and separate serial login |
+| [VAXstation 3100 Model 30](#vaxstation-3100-model-30) | [vaxstation-3100-m30](profiles/vaxstation-3100-m30.json) | [CVAX](cpus/cvax) | NetBSD/vax 9.5 and VAX/VMS 5.5-2 from writable SCSI on MiSTer. OpenVMS 7.3 with monochrome or GPX DECwindows and separate serial login |
 
 [VAX-11/750 installation and quick start](docs/quick-start.md) · [Download boot media](docs/quick-start.md#download-the-media)
 
@@ -46,9 +46,10 @@ may need to recalculate `PHYSICALPAGES` before VMS uses the extra memory.
 TEST 4 on MiSTer. The [experimental GPX build](docs/cvax.md#experimental-gpx-build)
 uses a separate RBF and ROM. VMS 5.5-2 boots to a serial login with GPX.
 On MiSTer, DKA100 automatically boots to the colour DECwindows login window.
-Desktop login, repeated FileView moves and menu selection work. A strip
-of text can remain below FileView after moving it on the tested build.
-The [SPX option](docs/cvax.md#spx-accelerator) is in KA42 simulation only.
+OpenVMS 7.3 also boots to GPX with 32 MiB. A desktop login, a FileView
+move and the Views menu worked alongside TTA3 and wired DHCP. The strip
+of text seen below FileView on an older build did not recur in this check.
+The [SPX option](docs/cvax.md#spx-accelerator) has an experimental 1280 × 1024 DDR display path. Its firmware diagnostic is still incomplete.
 In the standard build, GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions

@@ -3,6 +3,19 @@
 // Monochrome uses LK201 events on line 0 and a VSXXX mouse on line 1.
 // The serial console uses the terminal and external UART on line 3.
 module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
+`ifdef KA42_SPX_DDR
+    input wire s_pixel,s_busy,s_valid,
+    input wire [63:0] s_din,
+    input wire [7:0] s_index,
+    output wire s_rd,s_wr,
+    output wire [18:0] s_addr,
+    output wire [63:0] s_dout,
+    output wire [7:0] s_be,
+`endif
+`ifdef KA42_SPX_DDR
+    input wire [10:0] spx_x,spx_y,
+    output wire [23:0] spx_rgb,
+`endif
 `ifdef KA42_GPX
     input wire g_pixel,g_busy,g_valid,
     input wire [63:0] g_din,
@@ -76,6 +89,13 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     localparam bit GPX=0;
     wire g_wait=0;
 `endif
+`ifdef KA42_SPX_DDR
+    localparam bit SPX=1;
+    wire s_wait;
+`else
+    localparam bit SPX=0;
+    wire s_wait=0;
+`endif
     wire workstation=LOCAL_CONSOLE || monochrome;
     wire machine_reset=reset || !loaded || download;
     wire complete,stall,advance;
@@ -112,7 +132,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     wire ram=va[31:25]==0 && va[24:22]<=memory_code;
     wire video=va[31:18]==14'hc00;
     wire rom=!mem_write && va[31:18]==14'h801;
-    wire colour_rom=GPX && !mem_write && va[31:18]==14'h805;
+    wire colour_rom=(GPX || SPX) && !mem_write && va[31:18]==14'h805;
     wire option_rom=colour_rom || (!mem_write && va[31:18]==14'h804);
     wire external=ram || video || rom;
     wire cpu_access=mem_valid && (external || option_rom);
@@ -129,7 +149,8 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     end
     wire dma_hold=dma_words>=6'd3;
     wire [25:0] location=dma ? {1'b0,dma_addr} :
-        colour_rom ? {10'h216,option_word} :
+        colour_rom && GPX ? {10'h216,option_word} :
+        colour_rom ? {9'h10b,option_word,1'b0} :
         option_rom ? {9'h10a,option_word,1'b0} :
         rom ? {8'h84,va[17:0]} : {video,va[24:0]};
     // Reject an instruction request outside installed memory before
@@ -233,7 +254,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .primary_hit(primary_hit),.primary_data(primary_data),
         .flush_fetch(flush_fetch),.fetch_needed(fetch_needed && !bad_fetch),.fetch_address(code),.instruction(instruction),.access((cpu_access && !(ram && (data_hit || buffer_wait || io_ready))) || dma),
         .writing(dma ? dma_write : mem_write),.address(location),
-        .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : colour_rom ? 2'd0 : option_rom ? 2'd1 : size),
+        .wdata(dma ? {16'd0,dma_wdata} : wdata),.size(dma ? {1'b0,!dma_byte} : colour_rom && GPX ? 2'd0 : option_rom ? 2'd1 : size),
         .rdata(result),.ram_line(ram_line),.complete(complete),.advance(advance),.busy(cpu_busy),.valid(cpu_valid),
         .dout(ddr_data),.rd(cpu_rd),.we(cpu_wr),.addr(cpu_addr),.din(cpu_data),.be(cpu_be));
     cvax_powerup #(.PRIMARY(1),.IMAGE("cvax2.hex"),.CLOCK_CATCHUP(1)) cpu(.clk(machine_clk),.reset(machine_reset),
@@ -251,14 +272,20 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     wire [31:0] b_sector;
     wire [8:0] b_offset;
     wire [7:0] b_write_data,b_media_data;
-    assign stall=g_wait || stall_a || stall_b;
-    ka42a_io #(.GPX(GPX),.SERIAL_CONSOLE(1),.KEYBOARD(1),.EXTERNAL_TIME(1)) board(
+    assign stall=s_wait || g_wait || stall_a || stall_b;
+    ka42a_io #(.SPX(SPX),.GPX(GPX),.SERIAL_CONSOLE(1),.KEYBOARD(1),.EXTERNAL_TIME(1)) board(
 `ifdef KA42_GPX
         .g_sys(clk),.g_commit(advance),.g_pixel(g_pixel),.g_busy(g_busy),.g_valid(g_valid),
         .g_din(g_din),.g_index(g_index),.g_colour(g_colour),.g_wait(g_wait),
         .g_rd(g_rd),.g_wr(g_wr),.g_addr(g_addr),.g_dout(g_dout),.g_origin(g_origin),
         .g_command(g_command),.g_cx(g_cx),.g_cy(g_cy),.g_sprite(g_sprite),
         .g_page(g_page),.g_sample(g_sample),
+`endif
+`ifdef KA42_SPX_DDR
+        .spx_x(spx_x),.spx_y(spx_y),.spx_rgb(spx_rgb),
+        .s_sys(clk),.s_commit(advance),.s_pixel(s_pixel),.s_busy(s_busy),.s_valid(s_valid),
+        .s_din(s_din),.s_index(s_index),.s_wait(s_wait),.s_rd(s_rd),.s_wr(s_wr),
+        .s_addr(s_addr),.s_dout(s_dout),.s_be(s_be),
 `endif
         .memory_code(memory_code),.elapsed_us(elapsed_us),.clk(machine_clk),.reset(machine_reset),
         .rtc_load(rtc_load),.rtc_time(rtc_time),.epoch_1970(epoch_1970),

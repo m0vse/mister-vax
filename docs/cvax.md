@@ -33,12 +33,15 @@ uses a 1280 × 1024 indexed display with a 1280-byte stride, exercises
 overlapping copies and expands off-screen font bytes to foreground and
 background colours. It inserts memory stalls on both reads and writes.
 
-The memory interface transfers one pixel at a time. Only full-plane
-operations are modeled. Completion timing and reverse endpoints are
+The memory interface transfers one pixel at a time. SPGFX probes exercise
+per-lane masks, clipping, selected-plane expansion and Boolean raster
+operations. The model does not implement every mask or transfer mode. Completion timing and reverse endpoints are
 inferred from the driver. The [board model](../devices/spx/ka42_spx_board.v)
-connects the processor to a simulation-only 1280 × 2048 byte store.
-The CPU window starts at 38000000 hex. Four transfer queues share their
-storage with direct access windows. The Bt459 ports implement indirect
+connects the processor to a 4 MiB aperture in simulation or DDR3.
+The 2048 addressable display rows occupy the first 2.5 MiB.
+The CPU window starts at 38000000 hex. Four 16 KiB transfer queues
+share storage with direct access windows spaced 32 KiB apart. The
+ROM exercises indirect register payloads and semaphore delivery. The Bt459 ports implement indirect
 addressing, palette triplets, the pixel mask and a 64 × 64 cursor.
 The bus test checks pixel colours at the corners and after cursor overlay.
 The nominal 66 Hz refresh follows the [SPX/VRT19 specification](https://decnotes.datacellar.net/showtopic.php?conf=1700&topic=1073753883&userno=1672).
@@ -48,8 +51,19 @@ samples using clock ratios inferred from the SPGFX V1.3 sweeps. These
 timings remain provisional. The nominal raster runs independently of
 the timing enable bit. The model stores the Bt459 blink, crosshair and
 signature registers, but does not yet draw blink or crosshair effects
-or accumulate video signatures. The MiSTer DDR bridge and video output
-are still outstanding.
+or accumulate video signatures. The MiSTer build stores 4 MiB of display memory at DDR byte
+address 0x31400000. Each visible row uses five bursts of 32 beats.
+The output uses a 100 MHz pixel clock and 1440 × 1052 total pixels
+for a 1280 × 1024 active image at approximately 66 Hz.
+
+Set `KA42_SPX=1` when running `mister/ka42/prepare.sh` with the MiSTer
+template. The [diskless launcher](../mister/ka42/VAXstation-SPX.mgl)
+expects `_Computer/VAXstationSPX.rbf` and the locally assembled
+`games/VAXstation/VAXstationSPX.rom`. Run
+`make ka42a-mister-test KA42_SPX=1` to exercise a short VAX program
+and check the full output frame under memory stalls. This test replaces
+the firmware entry point in simulation. Run the separate ROM test below
+to exercise DEC’s diagnostics.
 
 SPGFX V1.3 occupies slot one with two bytes per longword. The
 [SIMH board model](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax4xx_ve.c)
@@ -63,9 +77,10 @@ python3 -B tools/check_ka42a.py --fetch --spx
 make vaxstation-3100-m30-spx-test
 ```
 
-In a 4 MiB serial run with the SPGFX V1.3 ROM, the timing, RAMDAC
-register and interrupt checks progressed to `0002.0712`. The test wrote
-one to scan processor register `39302200` and read zero. Interrupt
+The 4 MiB serial simulation exercises direct and masked register
+accesses, the 80-longword scratch banks and the indexed 48-bit scan
+control store. The accelerator implements selected commands directly.
+It does not execute the uploaded scan microprogram. Interrupt
 behaviour at `39302180` and the active-low indication in `39BC0000`
 are inferred from the ROM. Full scan processor register readback and
 operation remain incomplete.

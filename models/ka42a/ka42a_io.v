@@ -93,6 +93,15 @@ module ka42a_io #(
     input wire [2:0] g_page,
     output wire [47:0] g_sample,
 `endif
+`ifdef KA42_SPX_DDR
+    input wire s_sys,s_commit,s_pixel,s_busy,s_valid,
+    input wire [63:0] s_din,
+    input wire [7:0] s_index,
+    output wire s_wait,s_rd,s_wr,
+    output wire [18:0] s_addr,
+    output wire [63:0] s_dout,
+    output wire [7:0] s_be,
+`endif
 `ifdef KA42_SPX_VIDEO
     input wire [10:0] spx_x,spx_y,
     output wire [23:0] spx_rgb,
@@ -288,6 +297,11 @@ module ka42a_io #(
         wire [23:0] unused_rgb;
 `endif
         ka42_spx_board #(.CLOCKS_PER_US(CLOCKS_PER_US)) spx(
+`ifdef KA42_SPX_DDR
+        .s_sys(s_sys),.s_commit(s_commit),.s_pixel(s_pixel),.s_busy(s_busy),.s_valid(s_valid),
+        .s_din(s_din),.s_index(s_index),.s_wait(s_wait),.s_rd(s_rd),.s_wr(s_wr),
+        .s_addr(s_addr),.s_dout(s_dout),.s_be(s_be),
+`endif
             .clk(clk),.reset(reset || io_reset),.valid(valid),.write(write),
             .address(address),.wdata(wdata),.size(size),.ready(graphics_ready),
             .rdata(graphics_data),.origin(video_origin),

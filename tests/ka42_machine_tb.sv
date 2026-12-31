@@ -4,7 +4,18 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     bit clk,download,loader_wr,valid;
     bit reset=1;
     reg [26:0] loader_addr;
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+    localparam ROM_LEN=524288;
+    wire video_mem=ddr_addr>=29'h6280000 && ddr_addr<29'h6300000;
+    wire [7:0] burstcount,s_be,s_index;
+    wire [63:0] cpu_out,s_dout;
+    wire [18:0] s_addr;
+    wire s_rd,s_wr,s_busy,s_valid;
+    wire [23:0] s_colour;
+    wire [10:0] sx,sy;
+    bit [7:0] remaining;
+    bit [22:0] burst_ptr;
+`elsif KA42_GPX
     localparam ROM_LEN=458752;
     wire video_mem=ddr_addr[28:18]==11'h18a;
     wire [7:0] burstcount;
@@ -23,12 +34,12 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     wire video_mem=0;
 `endif
     reg [7:0] firmware[0:ROM_LEN-1];
-    reg [63:0] mem[0:4718591],ddr_data;
+    reg [63:0] mem[0:4980735],ddr_data;
     bit expect_limit=0;
     integer ram_mb=16;
     wire [2:0] memory_code=3'(ram_mb/4-1);
     wire upper=ddr_addr[28:21]==8'h32;
-    wire [22:0] host_index=video_mem ? 23'd4456448+{5'b0,ddr_addr[17:0]} : upper ? 23'd2359296+{2'b0,ddr_addr[20:0]} : {1'b0,ddr_addr[21:0]};
+    wire [22:0] host_index=video_mem ? 23'd4456448+{4'b0,ddr_addr[18:0]} : upper ? 23'd2359296+{2'b0,ddr_addr[20:0]} : {1'b0,ddr_addr[21:0]};
     wire [7:0] panel_leds;
     bit saw_rom_leds;
     wire loaded,loader_wait,ddr_rd,ddr_we,fault;
@@ -190,7 +201,13 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     if (SCREEN) begin : display
         ka42_keys keyboard(.clk(clk),.reset(!loaded),.osd(1'b0),.key(key),
             .command_valid(key_cmd),.command(dut.tx_data),.valid(lk_valid),.data(lk_data),.take(take));
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+        ka42_spx_video scan(.clk(clk),.pixel(pixel),.reset(reset),.enable(loaded && !download),
+            .origin(origin),.sx(sx),.sy(sy),.colour(s_colour),.s_index(s_index),
+            .cpu_out(cpu_out),.s_dout(s_dout),.s_addr(s_addr),.s_rd(s_rd),.s_wr(s_wr),
+            .s_busy(s_busy),.s_valid(s_valid),.s_be(s_be),
+            .burstcount(burstcount),.dout(ddr_out),.cpu_rd(cpu_rd),
+`elsif KA42_GPX
         ka42_gpx_video scan(.clk(clk),.pixel(pixel),.reset(reset),.enable(loaded && !download),
             .origin(g_origin),.command(g_command),.cx(g_cx),.cy(g_cy),.sprite(g_sprite),
             .cpu_out(cpu_out),.g_dout(g_dout),.g_addr(g_addr),.g_rd(g_rd),.g_wr(g_wr),
@@ -219,7 +236,11 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         assign frame_toggle=0;
     end
     ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) dut(
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+        .s_pixel(pixel),.s_busy(s_busy),.s_valid(s_valid),.s_din(ddr_data),
+        .s_index(s_index),.spx_rgb(s_colour),.spx_x(sx),.spx_y(sy),
+        .s_addr(s_addr),.s_dout(s_dout),.s_be(s_be),.s_rd(s_rd),.s_wr(s_wr),.ddr_out(cpu_out),
+`elsif KA42_GPX
         .g_pixel(pixel),.g_busy(g_busy),.g_valid(g_valid),.g_din(ddr_data),
         .g_index(g_index),.g_colour(g_colour),.g_rd(g_rd),.g_wr(g_wr),
         .g_addr(g_addr),.g_dout(g_dout),.g_origin(g_origin),.g_command(g_command),
@@ -260,7 +281,13 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                 $fatal(1,"CPU active during LANCE bus grant");
             if (dut.dma && dut.advance) saw_burst<=1;
         end
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+`define KA42_BURST_TEST
+`elsif KA42_GPX
+`define KA42_BURST_TEST
+`endif
+`ifdef KA42_BURST_TEST
+`undef KA42_BURST_TEST
         valid<=0;
         if(read_delay!=0) read_delay<=read_delay-1'b1;
         else if(remaining!=0) begin
@@ -340,8 +367,15 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     task tick;
         begin
             if (SCREEN) begin
+`ifdef KA42_SPX_DDR
+                for (integer j=0;j<5;j++) begin
+                    #1; pixel=1; if(j==0) clk=1;
+                    #1; pixel=0; if(j==2) clk=0;
+                end
+`else
                 #1; pixel=1; clk=1; #1; pixel=0; #1; pixel=1;
                 #1; pixel=0; clk=0; #1; pixel=1; #1; pixel=0;
+`endif
             end else begin #1 clk=1; #1 clk=0; #1; end
         end
     endtask
@@ -482,6 +516,34 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         put_byte('h11); put_byte('hfe);
     endtask
 `endif
+`ifdef KA42_SPX_DDR
+    integer points_spx=0;
+    bit measure=0;
+    always @(negedge pixel) if (measure && de) begin
+        if(rgb!==((points_spx>=1287 && points_spx<=1290) ? 24'h2580e9 : 24'd0))
+            $fatal(1,"SPX pixel %d = %h",points_spx,rgb);
+        points_spx++;
+    end
+    task spx_rom;
+        for(integer k=0;k<2;k++) begin
+            put_byte('h3c); put_byte('h9f); // MOVZWL
+            put_long(k==0 ? 'h20140000 : 'h2017fffc);
+            put_byte(8'('h50+k));
+        end
+        store_long('h39b10000,0);
+        store_long('h39b14000,0);
+        for(integer k=0;k<3;k++) store_long('h39b1c000,0);
+        store_long('h39b1c000,'h25);
+        store_long('h39b1c000,'h80);
+        store_long('h39b1c000,'he9);
+        store_long('h38000507,'h01010101);
+        put_byte('hd0); put_byte('h9f); put_long('h38000507); put_byte('h52);
+        store_long('h39b20000,'hdeadbeef);
+        put_byte('hd0); put_byte('h9f); put_long('h39b20000); put_byte('h53);
+        put_byte('hd0); put_byte(42); put_byte('h5b);
+        put_byte('h11); put_byte('hfe);
+    endtask
+`endif
     task primary_rom;
         begin
             // Enable both sets and streams. The initial store must miss.
@@ -523,14 +585,18 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             sectors=ka42_open(path);
             if (sectors==0) $fatal(1,"expected writable raw disk image");
         end
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+        fd=$fopen("../ka42a/VAXstationSPX.rom","rb");
+`elsif KA42_GPX
         fd=$fopen("../ka42a/VAXstationGPX.rom","rb");
 `else
         fd=$fopen("../ka42a/VAXstation.rom","rb");
 `endif
         if (fd==0 || $fread(firmware,fd)!=ROM_LEN) $fatal(1,"firmware size");
         $fclose(fd);
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+        if ($test$plusargs("spx_smoke")) spx_rom();
+`elsif KA42_GPX
         if ($test$plusargs("gpx_smoke")) gpx_rom();
 `endif
         if ($value$plusargs("ram_mb=%d",ram_mb)) begin
@@ -601,7 +667,24 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         download=0;tick();
         if (!loaded) $fatal(1,"loader");
         if (panel_leds!==8'hff) $fatal(1,"panel reset");
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+        if ($test$plusargs("spx_smoke")) begin
+            while(dut.cpu.rf[11]!=42 && cycles<15000000) tick();
+            if(dut.cpu.rf[11]!=42 || dut.cpu.rf[0]!=={16'd0,firmware[393217],firmware[393216]} ||
+               dut.cpu.rf[1]!=={16'd0,firmware[ROM_LEN-1],firmware[ROM_LEN-2]} ||
+               dut.cpu.rf[2]!==32'h01010101 || dut.cpu.rf[3]!==32'hdeadbeef)
+                $fatal(1,"SPX socket or DDR at PC %h: %h %h %h %h",pc,
+                    dut.cpu.rf[0],dut.cpu.rf[1],dut.cpu.rf[2],dut.cpu.rf[3]);
+            while(frame_toggle && cycles<15500000) tick();
+            while(!frame_toggle && cycles<16000000) tick();
+            measure=1;
+            while(frame_toggle && cycles<17000000) tick();
+            if(points_spx!=1280*1024) $fatal(1,"SPX raster %d",points_spx);
+            $display("PASS SPX ROM, FIFO, unaligned DDR, Bt459 and 1280x1024 raster");
+            $finish;
+            disable board_run;
+        end
+`elsif KA42_GPX
         if ($test$plusargs("gpx_smoke")) begin
             while(dut.cpu.rf[11]!=42 && cycles<10000000) tick();
             if(dut.cpu.rf[11]!=42 || dut.cpu.rf[0]!=1 || dut.cpu.rf[1]!='h55 ||

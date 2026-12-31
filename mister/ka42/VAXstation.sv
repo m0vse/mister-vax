@@ -10,7 +10,10 @@ module emu(
     assign {VGA_SL,VGA_F1,VGA_SCALER,VGA_DISABLE,HDMI_FREEZE,HDMI_BLACKOUT,HDMI_BOB_DEINT}='0;
     assign {AUDIO_S,AUDIO_L,AUDIO_R,AUDIO_MIX,BUTTONS,LED_POWER,LED_DISK}='0;
     reg mono=0;
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+    assign VIDEO_ARX=12'd5;
+    assign VIDEO_ARY=12'd4;
+`elsif KA42_GPX
     assign VIDEO_ARX=12'd32;
     assign VIDEO_ARY=12'd27;
 `else
@@ -23,8 +26,10 @@ module emu(
     assign CLK_VIDEO=video;
     assign CE_PIXEL=1;
     assign DDRAM_CLK=clk;
+`ifndef KA42_SPX_DDR
 `ifndef KA42_GPX
     assign DDRAM_BURSTCNT=1;
+`endif
 `endif
     wire [127:0] status;
     wire [10:0] ps2;
@@ -69,7 +74,9 @@ module emu(
         "O[8],DKA100 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
         "O[15:13],Memory,16 MiB,4 MiB,8 MiB,12 MiB,20 MiB,24 MiB,32 MiB;",
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+        "-,SPX Colour;",
+`elsif KA42_GPX
         "-,GPX Colour;",
 `else
         "O[12:11],Console,Serial Console,Monochrome,GPX Colour,SPX Colour;",
@@ -77,8 +84,10 @@ module emu(
 `endif
         "h1-,Apply on next reset;",
         "h2-,Video underrun;",
+`ifndef KA42_SPX_DDR
 `ifndef KA42_GPX
         "O[9],Diagnostic LEDs,On,Off;",
+`endif
 `endif
         "R[0],Reset;"
     };
@@ -92,7 +101,9 @@ module emu(
                              status[15:13]==5 ? 5 : status[15:13]==6 ? 7 : 3;
     reg [2:0] memory_code=3;
     always @(posedge clk) if(reset || download || !loaded) memory_code<=select_memory;
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+    wire select_mono=1;
+`elsif KA42_GPX
     wire select_mono=1;
 `else
     wire select_mono=status[12:11]==1;
@@ -185,7 +196,14 @@ module emu(
     wire [23:0] text_rgb,mono_rgb;
     wire text_h,text_v,text_de,mono_h,mono_v,mono_de;
     wire [63:0] cpu_out;
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+    wire s_rd,s_wr,s_busy,s_valid;
+    wire [18:0] s_addr;
+    wire [63:0] s_dout;
+    wire [7:0] s_index,s_be;
+    wire [23:0] s_colour;
+    wire [10:0] sx,sy;
+`elsif KA42_GPX
     wire g_rd,g_wr,g_busy,g_valid;
     wire [17:0] g_addr;
     wire [63:0] g_dout;
@@ -196,7 +214,11 @@ module emu(
     wire [511:0] g_sprite;
 `endif
     ka42_machine #(.LOCAL_CONSOLE(LOCAL_CONSOLE)) machine(
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+        .s_pixel(video),.s_busy(s_busy),.s_valid(s_valid),.s_din(DDRAM_DOUT),
+        .s_index(s_index),.spx_rgb(s_colour),.spx_x(sx),.spx_y(sy),
+        .s_addr(s_addr),.s_dout(s_dout),.s_be(s_be),.s_rd(s_rd),.s_wr(s_wr),
+`elsif KA42_GPX
         .g_pixel(video),.g_busy(g_busy),.g_valid(g_valid),.g_din(DDRAM_DOUT),
         .g_index(g_index),.g_colour(g_colour),.g_rd(g_rd),.g_wr(g_wr),
         .g_addr(g_addr),.g_dout(g_dout),.g_origin(g_origin),.g_command(g_command),
@@ -220,7 +242,18 @@ module emu(
         .take(take),.tx_valid(tx_valid),.tx_data(tx_data),.tx_busy(tx_busy),.fault(fault),.pc(pc),
         .busy(cpu_busy),.valid(cpu_valid),.ddr_data(DDRAM_DOUT),.ddr_rd(cpu_rd),
         .ddr_we(cpu_wr),.ddr_addr(cpu_addr),.ddr_out(cpu_out),.be(be));
-`ifdef KA42_GPX
+`ifdef KA42_SPX_DDR
+    ka42_spx_video screen(.clk(clk),.pixel(video),.reset(reset),.enable(loaded && !download),
+        .origin(origin),.sx(sx),.sy(sy),.colour(s_colour),.s_index(s_index),
+        .cpu_rd(cpu_rd),.cpu_wr(cpu_wr),.cpu_addr(cpu_addr),.cpu_be(be),.cpu_out(cpu_out),
+        .cpu_busy(cpu_busy),.cpu_valid(cpu_valid),.busy(DDRAM_BUSY),.data(DDRAM_DOUT),
+        .s_busy(s_busy),.s_valid(s_valid),.s_be(s_be),
+        .s_rd(s_rd),.s_wr(s_wr),.s_addr(s_addr),.s_dout(s_dout),
+        .valid(DDRAM_DOUT_READY),.rd(DDRAM_RD),.wr(DDRAM_WE),.dout(DDRAM_DIN),
+        .burstcount(DDRAM_BURSTCNT),.addr(DDRAM_ADDR),.be(DDRAM_BE),
+        .hs(VGA_HS),.vs(VGA_VS),.de(VGA_DE),.rgb({VGA_R,VGA_G,VGA_B}),
+        .frame_toggle(frame_toggle),.underrun(underrun));
+`elsif KA42_GPX
     ka42_gpx_video screen(.clk(clk),.pixel(video),.reset(reset),.enable(loaded && !download),
         .origin(g_origin),.command(g_command),.cx(g_cx),.cy(g_cy),.sprite(g_sprite),
         .cpu_rd(cpu_rd),.cpu_wr(cpu_wr),.cpu_addr(cpu_addr),.cpu_be(be),.cpu_out(cpu_out),

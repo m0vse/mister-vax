@@ -5,13 +5,13 @@ module spx_timing #(parameter integer CLOCKS_PER_US=10, PIXEL_KHZ=141244)(
     input wire [6:0] offset,
     input wire [31:0] data,mask,
     output reg [31:0] q,
-    output wire frame,finish
+    output wire frame,finish,
+    output reg [10:0] line
 );
     localparam integer TOTAL=1066;
     localparam integer RATE=CLOCKS_PER_US*1000000;
     localparam integer STEP=66*TOTAL;
     reg [31:0] phase;
-    reg [10:0] line;
     reg [31:0] settings[0:7];
     reg [2:0] table_row;
     wire newline=phase>=RATE-STEP;

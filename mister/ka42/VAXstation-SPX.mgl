@@ -1,0 +1,7 @@
+<mistergamedescription>
+  <rbf>_Computer/VAXstationSPX</rbf>
+  <option name="Memory" value="4 MiB"/>
+  <option name="Boot at first prompt" value="Off"/>
+  <option name="LANCE Ethernet" value="Disconnected"/>
+  <file delay="2" type="f" index="1" path="/media/fat/games/VAXstation/VAXstationSPX.rom"/>
+</mistergamedescription>

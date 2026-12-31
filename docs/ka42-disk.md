@@ -273,6 +273,9 @@ For the [experimental GPX build](cvax.md#experimental-gpx-build), use
 the separate [diskless GPX launcher](../mister/ka42/VAXstation-GPX.mgl).
 It selects the colour console at configuration time. Switching RBFs
 restarts the entire system.
+The [experimental SPX launcher](../mister/ka42/VAXstation-SPX.mgl)
+selects a separate 1280 × 1024 build without disks. See the
+[SPX development notes](cvax.md#spx-accelerator) for limitations.
 
 The [VMS GPX launcher](../mister/ka42/VAXstation-VMS-GPX.mgl) loads
 `VAXstationGPX.rom` and mounts the existing VMS system disk writable on

@@ -33,7 +33,15 @@ PY
         echo "set_global_assignment -name SYSTEMVERILOG_FILE $file"
     done
 } >files.qip)
-if [ "${KA42_GPX:-0}" = 1 ]; then
+if [ "${KA42_SPX:-0}" = 1 ]; then
+    [ "${KA42_GPX:-0}" = 0 ] || { echo "Slot one accepts only one colour card" >&2; exit 1; }
+    python3 -B tools/check_ka42a.py --spx >&2
+    cat build/ka42a/VAXstation.rom build/ka42a/ka4xx_spx.bin >build/ka42a/VAXstationSPX.rom
+    sed 's/60.000000 MHz/100.000000 MHz/' mister/clocks.v >"$out/rtl/pll.v"
+    echo >>"$out/VAXstation.qsf"
+    echo 'set_global_assignment -name VERILOG_MACRO "KA42_SPX_DDR=1"' >>"$out/VAXstation.qsf"
+    echo 'set_global_assignment -name VERILOG_MACRO "KA42_SPX_VIDEO=1"' >>"$out/VAXstation.qsf"
+elif [ "${KA42_GPX:-0}" = 1 ]; then
     python3 -B tools/check_ka42a.py --gpx >&2
     cat build/ka42a/VAXstation.rom build/ka42a/ka4xx_8pln.bin >build/ka42a/VAXstationGPX.rom
     echo >>"$out/VAXstation.qsf"

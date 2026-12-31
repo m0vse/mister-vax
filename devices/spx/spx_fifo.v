@@ -2,9 +2,14 @@
 // queues but do not change the pointers or free byte counts.
 module spx_fifo(
     input wire clk,reset,access,write,direct,diagnostic,
-    input wire [13:0] addr,
+    input wire [15:0] addr,
     input wire [31:0] data,
-    output reg [31:0] q
+    output reg [31:0] q,
+    input wire command,
+    output wire [31:0] csr,
+    output wire issue,
+    output reg [31:0] target,value,
+    input wire accepted
 );
     reg [31:0] ram[0:16383];
     reg [13:0] put[0:3],get[0:3];
@@ -12,11 +17,60 @@ module spx_fifo(
     reg [31:0] sem_value[0:3];
     wire [1:0] bank={~addr[6],addr[5]};
     wire [2:0] port_id=addr[4:2];
-    wire [13:0] index=direct ? {addr[13:12],2'b0,addr[11:2]} : {bank,get[bank][13:2]};
+    reg [3:0] enabled,output_mode;
+    reg [1:0] input_fifo,output_fifo,selected;
+    reg [2:0] phase;
+    wire [3:0] available;
+    genvar j;
+    generate for(j=0;j<4;j=j+1) begin: channel
+        localparam integer SHIFT=j==3 ? 16 : j*5;
+        assign available[j]=enabled[j] && !output_mode[j] && free_bytes[j]<=16376;
+        always @(posedge clk)
+            if(reset) begin enabled[j]<=0; output_mode[j]<=0; end
+            else if(command) begin
+                if(data[SHIFT]) enabled[j]<=1;
+                else if(data[SHIFT+1]) enabled[j]<=0;
+                if(data[SHIFT+2]) output_mode[j]<=1;
+                else if(data[SHIFT+3]) output_mode[j]<=0;
+            end
+    end
+    endgenerate
+    assign csr={8'd0,output_mode,enabled,6'd0,output_fifo,6'd0,input_fifo};
+    wire [13:0] head={selected,get[selected][13:2]};
+    wire [13:0] index=!access && phase!=0 ? head+{13'b0,phase>=3} : direct ? {addr[15:2]} : {bank,get[bank][13:2]};
+`ifdef KA42_SPX_DDR
+    reg [31:0] word_q;
+    always @(posedge clk) word_q<=ram[index];
+`else
+    wire [31:0] word_q=ram[index];
+`endif
+    // Read two successive words. Restart a partial fetch on a host
+    // access so a synchronous RAM result cannot be mistaken for data.
+    assign issue=phase==5;
+    wire consume=issue && accepted && !access;
+    always @(posedge clk) begin
+        if(reset) begin phase<=0; input_fifo<=0; output_fifo<=0; end
+        else begin
+            if(command && data[23]) input_fifo<=data[22:21];
+            if(command && data[26]) output_fifo<=data[25:24];
+            if(access || diagnostic) phase<=0;
+            else case(phase)
+                0: if(|available) begin
+                    selected<=available[0] ? 0 : available[1] ? 1 : available[2] ? 2 : 3;
+                    phase<=1;
+                end
+                1: phase<=2;
+                2: begin target<=word_q; phase<=3; end
+                3: phase<=4;
+                4: begin value<=word_q; phase<=5; end
+                default: if(consume) phase<=0;
+            endcase
+        end
+    end
     always @* begin
-        if (direct) q=ram[index];
+        if (direct) q=word_q;
         else case (port_id)
-            0: q=free_bytes[bank]<16384 ? ram[index] : 0;
+            0: q=free_bytes[bank]<16384 ? word_q : 0;
             1: q={18'd0,put[bank]};
             2: q={18'd0,get[bank]};
             3: q={17'd0,free_bytes[bank]};
@@ -25,16 +79,30 @@ module spx_fifo(
             default: q=0;
         endcase
     end
+    wire push=access && write && !direct && port_id==0 && free_bytes[bank]>=4;
+    wire [13:0] dest=direct ? index : {bank,put[bank][13:2]};
+    wire indirect_ram=consume && target[21:17]==5'h11;
+    wire [13:0] indirect_dest={target[16:15],target[13:2]};
+    always @(posedge clk)
+        if (!reset && indirect_ram) ram[indirect_dest]<=value;
+        else if (!reset && ((push && !(diagnostic && (data[4] || data[{3'd0,bank}]))) ||
+                       (access && direct && write))) ram[dest]<=data;
     integer i;
     always @(posedge clk) begin
         for(i=0;i<4;i=i+1) begin
             if(reset || (diagnostic && (data[4] || data[i]))) begin
                 put[i]<=0; get[i]<=0; free_bytes[i]<=16384;
                 threshold[i]<=0; sem_value[i]<=0;
+            end else if(consume) begin
+                if(selected==i[1:0]) begin
+                    get[i]<=get[i]+14'd8;
+                    free_bytes[i]<=free_bytes[i]+15'd8;
+                end
+                if(target[21:8]==14'h2000 && target[7:0]==(8'h54+{1'b0,i[1:0],5'd0}))
+                    sem_value[i]<=value;
             end else if(access && !direct && bank==i[1:0]) begin
                 if(write) case(port_id)
                     0: if(free_bytes[i]>=4) begin
-                        ram[{bank,put[i][13:2]}]<=data;
                         put[i]<=put[i]+14'd4;
                         free_bytes[i]<=free_bytes[i]-15'd4;
                     end
@@ -51,7 +119,6 @@ module spx_fifo(
                 end
             end
         end
-        if (!reset && access && direct && write) ram[index]<=data;
     end
     wire _unused=&{1'b0,addr[1:0]};
 endmodule

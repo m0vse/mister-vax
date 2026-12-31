@@ -5,7 +5,7 @@ module spx_timing_tb;
     wire [31:0] q;
     bit [31:0] data=32'h80;
     wire frame,finish;
-    spx_timing #(.CLOCKS_PER_US(1)) dut(clk,reset,access,write,offset,data,32'hffffffff,q,frame,finish);
+    spx_timing #(.CLOCKS_PER_US(1)) dut(clk,reset,access,write,offset,data,32'hffffffff,q,frame,finish,);
     integer pulses=0,previous=0;
     bit saw_blank=0;
     task tick;

@@ -39,12 +39,14 @@ module ka42_ddr(
     reg hit0,hit1,fetching,high,store;
     reg [7:0] lanes;
     reg [63:0] payload;
-`ifdef KA42_GPX
-    localparam [18:0] ROM_BYTES=19'h70000;
+`ifdef KA42_SPX_DDR
+    localparam [19:0] ROM_BYTES=20'h80000;
+`elsif KA42_GPX
+    localparam [19:0] ROM_BYTES=20'h70000;
 `else
-    localparam [18:0] ROM_BYTES=19'h60000;
+    localparam [19:0] ROM_BYTES=20'h60000;
 `endif
-    reg [18:0] supplied;
+    reg [19:0] supplied;
     reg old_download,invalid_image;
     wire [22:0] base=fetch_address[25:3];
     wire [22:0] next_word=base+1'b1;
@@ -135,13 +137,13 @@ module ka42_ddr(
             START: begin
                 hit0<=0; hit1<=0;
                 if (download && loader_wr) begin
-                    if (loader_addr!={8'd0,supplied} || loader_addr>={8'b0,ROM_BYTES})
+                    if (loader_addr!={7'd0,supplied} || loader_addr>={7'b0,ROM_BYTES})
                         invalid_image<=1;
                     else begin
                         location<=23'h420000+{7'd0,loader_addr[18:3]};
                         lanes<=8'd1<<loader_addr[2:0];
                         payload<={8{loader_data}};
-                        supplied<=loader_addr[18:0]+1'b1;
+                        supplied<=loader_addr[19:0]+1'b1;
                         state<=LOAD;
                     end
                 end else if (!reset && loaded && !download) begin
@@ -153,7 +155,13 @@ module ka42_ddr(
             ZERO: if (!busy) begin
                 location<=location+1'b1;
                 if (location=={1'b0,memory_code,19'h7ffff}) location<=23'h400000;
+`ifdef KA42_SPX_DDR
+                // Clear the full 4 MiB SPX diagnostic aperture.
+                if (location==23'h407fff) location<=23'h480000;
+                if (location==23'h4fffff) state<=FETCH;
+`else
                 if (location==23'h407fff) state<=FETCH;
+`endif
             end
             FETCH: if (rom_wait==0) begin
                 if (!resident && primary_hit) begin

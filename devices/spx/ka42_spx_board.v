@@ -1,6 +1,15 @@
-// SPX simulation store. CPU, scan processor and display share eight-bit
+// SPX framebuffer and register bus. CPU, scan processor and display share eight-bit
 // pixels. The CPU has priority and stalls the accelerator on VRAM cycles.
 module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
+`ifdef KA42_SPX_DDR
+    input wire s_sys,s_commit,s_pixel,s_busy,s_valid,
+    input wire [63:0] s_din,
+    input wire [7:0] s_index,
+    output wire s_wait,s_rd,s_wr,
+    output wire [18:0] s_addr,
+    output wire [63:0] s_dout,
+    output wire [7:0] s_be,
+`endif
     input wire clk,reset,valid,write,
     input wire [31:0] address,wdata,
     input wire [1:0] size,
@@ -11,33 +20,53 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     output wire [23:0] rgb,
     output wire frame,wait_request,irq
 );
-    localparam [21:0] LIMIT=22'h280000;
-    reg [7:0] ram[0:2621439];
+`ifndef KA42_SPX_DDR
+    reg [7:0] ram[0:4194303];
+`endif
     wire [21:0] offset=address[21:0];
     wire [21:0] last=offset+(size==2 ? 22'd3 : size==1 ? 22'd1 : 0);
-    wire fb=address[31:22]==10'he0 && offset<LIMIT && last<LIMIT;
+    wire fb=address[31:22]==10'he0 && last>=offset;
     // The data ports repeat every longword within the 16 KiB window.
     // SPGFX reads consecutive RGB components using indexed longwords.
     wire dac=address[31:16]==16'h39b1 && address[1:0]==0 &&
              (address[15] || address[13:2]==0);
     wire romcfg=address[31:2]==30'h0e6f0000 && (size==0 ||
                 (size==1 && !address[0]) || (size==2 && address[1:0]==0));
-    // Four 4 KiB direct FIFO windows, accessed as aligned longwords.
-    wire direct=address[31:14]==18'he6c8 && size==2 && address[1:0]==0;
+    // Four 16 KiB FIFO windows spaced 32 KiB apart, accessed as aligned longwords.
+    wire direct=address[31:17]==15'h1cd9 && size==2 && address[1:0]==0;
     wire control=address[31:8]==24'h39b000 && address[1:0]==0;
     wire queue_reg=control && address[7:0]>=8'h40 && address[7:0]<8'hc0;
     wire [31:0] fifo_q;
-    spx_fifo queues(clk,reset,valid && size==2 && (direct || queue_reg),write,direct,
+`ifdef KA42_SPX_DDR
+    reg fifo_pending;
+    wire fifo_wait=valid && !write && size==2 &&
+                   (direct || (queue_reg && address[4:2]==0)) && !fifo_pending;
+    always @(posedge clk) fifo_pending<=!reset && fifo_wait;
+`else
+    wire fifo_wait=0;
+`endif
+    // Each indirect write queues the destination and payload in order.
+    wire packet=valid && write && size==2 && address[31:24]==8'h39 &&
+        (address[21:16]==0 || address[21:16]==6'h20 || address[21:17]==5'h11);
+    reg payload;
+    always @(posedge clk) payload<=!reset && packet && !payload;
+    wire [15:0] push_port=16'h0040+{9'd0,address[23:22],5'd0};
+    wire [31:0] csr,target,value_q;
+    wire issue,accepted;
+    spx_fifo queues(clk,reset,packet || (valid && !fifo_wait && size==2 && (direct || queue_reg)),write,direct,
                     valid && write && size==2 && address==32'h39b0000c,
-                    address[13:0],wdata,fifo_q);
+                    packet ? push_port : {address[16:15],address[13:0]},
+                    packet && !payload ? {7'd0,address[24:0]} : wdata,fifo_q,
+                    valid && write && address==32'h39b00004,csr,issue,target,value_q,accepted);
     wire [31:0] lanes=size==2 ? '1 : size==1 ? 32'hffff : 32'hff;
     wire timing=address[31:7]==25'h736002 && (size==0 ||
                 (size==1 && !address[0]) || (size==2 && address[1:0]==0));
     wire [31:0] timing_q;
     wire finish;
+    wire [10:0] refresh_line;
     spx_timing #(.CLOCKS_PER_US(CLOCKS_PER_US)) raster(clk,reset,
         valid && timing && size!=3,write,{address[6:2],2'b0},
-        wdata << {address[1:0],3'b0},lanes << {address[1:0],3'b0},timing_q,frame,finish);
+        wdata << {address[1:0],3'b0},lanes << {address[1:0],3'b0},timing_q,frame,finish,refresh_line);
     reg [1:0] vblank;
     wire [1:0] clear_blank=valid && write && address==32'h39b00018 ? wdata[4:3] : 2'b0;
     always @(posedge clk)
@@ -53,12 +82,38 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
             if(address==32'h39302180) scan_pending<=1;
             else if(address==32'h39b10000) scan_pending<=0;
         end
+    // SPGFX probes 80 longwords per bank. The A000 aperture
+    // returns the one's complement of the stored pattern.
+    wire scratch=address[31:20]==12'h393 &&
+        (address[15:9]==7'h30 || address[15:9]==7'h50) &&
+        address[8:2]<7'd80 && address[1:0]==0 && size==2;
+    wire [9:0] scratch_index={address[18:16],address[8:2]};
+    reg [31:0] scratch_ram[0:1023];
+    always @(posedge clk)
+        if(valid && write && scratch) scratch_ram[scratch_index]<=wdata;
+`ifdef KA42_SPX_DDR
+    reg [31:0] scratch_out;
+    reg scratch_pending;
+    wire scratch_wait=valid && scratch && !write && !scratch_pending;
+    always @(posedge clk) begin
+        scratch_out<=scratch_ram[scratch_index];
+        scratch_pending<=!reset && scratch_wait;
+    end
+`else
+    wire scratch_wait=0;
+    wire [31:0] scratch_out=scratch_ram[scratch_index];
+`endif
+    wire [31:0] scratch_q=scratch_out ^ {32{address[15]}};
+    // The refresh probe looks for movement between successive reads.
+    // Use the internal raster line as a provisional refresh counter.
+    wire refresh=address==32'h393031a8;
     wire cmdalt=address==32'h3930316c;
     reg [31:0] alternate;
     reg [31:0] int_mask,format_cp,format_gf;
     wire [31:0] acc_data;
     reg [31:0] ctl_data;
     always @* case(address[7:0])
+        'h00: ctl_data=csr;
         'h10: ctl_data=format_cp;
         'h14: ctl_data=int_mask;
         'h18: ctl_data=acc_data | {27'd0,vblank,3'b001};
@@ -72,26 +127,57 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire rmask=address==32'h39303174;
     wire wmask=address==32'h39303170;
     reg [31:0] rdmask,wrmask;
+`ifdef KA42_SPX_DDR
+    wire [31:0] raw;
+`else
     wire [31:0] raw={ram[offset+22'd3],ram[offset+22'd2],ram[offset+22'd1],ram[offset]};
-    wire [31:0] marked=wdata & (wrmask >> {address[1:0],3'b0});
-    wire [31:0] fbdata=raw & (rdmask >> {address[1:0],3'b0});
+`endif
+    // Plane masks repeat at each longword, including across a boundary.
+    wire [31:0] marked=!(|alternate[17:16]) ? wdata : wdata & 32'({wrmask,wrmask} >> {address[1:0],3'b0});
+    wire [31:0] fbdata=!(|alternate[25:24]) ? raw : raw & 32'({rdmask,rdmask} >> {address[1:0],3'b0});
     wire acc_ready,request,store;
     wire [21:0] ptr;
     wire [7:0] value;
     wire grant=!(valid && fb);
-    ka42_spx accelerator(clk,reset,valid && size==2,write,address,wdata,acc_ready,
-        acc_data,request,store,ptr,value,grant,ptr<LIMIT ? ram[ptr] : 8'd0);
+`ifdef KA42_SPX_DDR
+    wire cpu_fb=valid && fb && size!=3;
+    ka42_spx_memory memory(.clk(s_sys),.reset(reset),.commit(s_commit),
+        .request(cpu_fb || request),.store(cpu_fb ? write : store),
+        .offset(cpu_fb ? offset : ptr),.size(cpu_fb ? size : 2'b0),
+        .data(cpu_fb ? marked : {24'b0,value}),.result(raw),.stall(s_wait),
+        .busy(s_busy),.valid(s_valid),.din(s_din),.rd(s_rd),.wr(s_wr),
+        .addr(s_addr),.dout(s_dout),.be(s_be));
+    wire [7:0] sample=raw[7:0];
+    wire [7:0] pen=s_index;
+`else
+    wire [7:0] sample=ram[ptr];
     wire [10:0] line=y+{origin,3'b0};
     wire [21:0] scan={1'b0,line,10'b0}+{3'b0,line,8'b0}+{11'b0,x};
+    wire [7:0] pen=ram[scan];
+`endif
+    wire dispatch=issue && !valid && !target[21];
+    assign accepted=!valid && (target[21:20]==2 || (dispatch && acc_ready));
+    ka42_spx accelerator(clk,reset,valid || dispatch,write || dispatch,
+        dispatch ? {20'h39302,target[11:0]} : address,
+        dispatch ? value_q : wdata,dispatch ? 2'd2 : size,acc_ready,
+        acc_data,request,store,ptr,value,grant,sample);
     wire [7:0] dac_data;
     wire [23:0] colour;
-    spx_bt459 ramdac(clk,reset,valid && dac && size!=3,write,address[15:14],
-                      wdata[7:0],dac_data,x,y,ram[scan],colour);
+    spx_bt459 ramdac(
+`ifdef KA42_SPX_DDR
+                      s_pixel,
+`endif
+                      clk,reset,valid && dac && size!=3,write,address[15:14],
+                      wdata[7:0],dac_data,x,y,pen,colour);
+`ifdef KA42_SPX_DDR
+    assign rgb=colour;
+`else
     assign rgb=x<1280 && y<1024 ? colour : 24'd0;
-    assign wait_request=valid && size==2 && address[31:12]==20'h39302 &&
-                        address[1:0]==0 && !scan_status && !acc_ready;
-    assign ready=size!=3 && (fb || direct || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
-    assign rdata=lanes & (timing ? timing_q >> {address[1:0],3'b0} : direct || queue_reg ? fifo_q : fb ? fbdata : control ? ctl_data :
+`endif
+    assign wait_request=(packet && !payload) || scratch_wait || fifo_wait || valid && size!=3 && address[31:20]==12'h393 && address[15:12]==4'h2 &&
+                        !scan_status && !acc_ready;
+    assign ready=!scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
+    assign rdata=lanes & (refresh ? {21'd0,refresh_line} : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct || queue_reg ? fifo_q : fb ? fbdata : control ? ctl_data :
                  cmdalt ? alternate :
                  scan_status ? ((request ? 32'd0 : 32'h200) >> {address[1:0],3'b0}) : dac ? {24'd0,dac_data} :
                  romcfg ? {1'b1,!scan_pending,30'h202} >> {address[1:0],3'b0} : rmask ? rdmask : wmask ? wrmask : acc_data);
@@ -114,6 +200,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                 endcase
                 if (wmask) wrmask<=wdata;
             end
+`ifndef KA42_SPX_DDR
             if (valid && fb && write && size!=3) begin
                 ram[offset]<=marked[7:0];
                 if (size>=1) ram[offset+22'd1]<=marked[15:8];
@@ -122,7 +209,9 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                     ram[offset+22'd3]<=marked[31:24];
                 end
             end
-            if (request && grant && store && ptr<LIMIT) ram[ptr]<=value;
+            if (request && grant && store) ram[ptr]<=value;
+`endif
         end
     end
+    wire _unused_target=&{1'b0,target[31:22],target[19:12]};
 endmodule

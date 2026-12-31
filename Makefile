@@ -470,7 +470,7 @@ KA42A_RTL = $(shell python3 -B tools/machine.py vaxstation-3100-m30)
 .PHONY: cvax-seq-test ka42a-powerup
 .PHONY: ka42a-mister-test
 ka42a-mister-test:
-	@set -e; stage=$$(KA42_GPX="$(KA42_GPX)" sh mister/ka42/prepare.sh "$(MISTER_TEMPLATE)"); \
+	@set -e; stage=$$(KA42_SPX="$(KA42_SPX)" KA42_GPX="$(KA42_GPX)" sh mister/ka42/prepare.sh "$(MISTER_TEMPLATE)"); \
 	obj=$$(mktemp -d /tmp/ka42-test.XXXXXXXX); \
 	trap 'rm -rf "$$obj"' EXIT; \
 	cp tests/ka42_media.cpp "$$obj/"; cd "$$stage"; \
@@ -478,6 +478,11 @@ ka42a-mister-test:
 	    verilator --Mdir "$$obj" --binary --timing -j 4 -Wno-fatal -Wno-PINMISSING "$$@" \
 	        --top-module ka42_machine_tb rtl/*.v ka42_*.sv deuna_*.sv ../../tests/ka42_machine_tb.sv "$$obj/ka42_media.cpp"; \
 	}; \
+	if [ "$(KA42_SPX)" = 1 ]; then \
+	    build_board_tb "-GSCREEN=1'b1" -DKA42_SPX_VIDEO -DKA42_SPX_DDR; \
+	    "$$obj/Vka42_machine_tb" +spx_smoke; \
+	    exit 0; \
+	fi; \
 	if [ "$(KA42_SCREEN_TEST)" = 1 ] || [ "$(KA42_GPX)" = 1 ]; then \
 	    build_board_tb "-GSCREEN=1'b1" $(if $(filter 1,$(KA42_GPX)),-DKA42_GPX); \
 	    if [ "$(KA42_GPX)" = 1 ]; then "$$obj/Vka42_machine_tb" +gpx_smoke; fi; \
