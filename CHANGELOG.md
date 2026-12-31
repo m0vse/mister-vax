@@ -6,6 +6,8 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Drain incoming LAN frames while the KA42 receiver is stopped so
+  broadcasts cannot stall the MiSTer Ethernet mailbox during boot.
 - Fixed CVTGF operand decoding in the CVAX CPU. The VMS 7.3 startup
   test had treated the destination byte as a new instruction and halted.
 - Fixed the GPX FileView freeze by handling both halves of the VMS

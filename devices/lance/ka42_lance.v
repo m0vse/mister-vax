@@ -65,7 +65,17 @@ module ka42_lance (
     assign rdata = pointer ? {14'b0,rap} :
                    rap == 1 ? csr1 : rap == 2 ? csr2 : rap == 3 ? csr3 : csr0;
     assign dma_valid = !reset && ((state >= INIT && state <= TX_DONE) || state == COPY || state == TX_ERROR);
-    assign in_ready = state == RECEIVE && link_up;
+    // A live LAN can send frames while the guest has RX stopped. Consume
+    // them so a pending packet cannot block the mailbox heartbeat. Keep
+    // discarding through the last byte if RX starts halfway through.
+    reg dropping;
+    wire discard_rx = !started || disabled[0] || loopback || dropping;
+    assign in_ready = link_up && (state == RECEIVE || discard_rx);
+    always @(posedge clk) begin
+        if (reset || !link_up) dropping <= 0;
+        else if (in_valid && in_ready) dropping <= !in_last && (discard_rx || stop);
+        else if (stop && state == RECEIVE && offset != 0) dropping <= 1;
+    end
     assign out_valid = (state == SEND || state == SEND_CRC) && link_up;
     assign out_last = state == SEND_CRC && fcs_index==3;
     assign out_data = state == SEND_CRC ? ~crc[7:0] :
@@ -86,7 +96,7 @@ module ka42_lance (
     // Prefetch the next byte only after a successful DMA write.
     wire [10:0] read_index=state==COPY ? offset[10:0]+{10'd0,dma_ready} : 0;
     always @(posedge clk) begin
-        if (in_valid && in_ready) frame[offset[10:0]] <= in_data;
+        if (in_valid && in_ready && state == RECEIVE) frame[offset[10:0]] <= in_data;
         frame_byte <= frame[read_index];
     end
     always @* begin
@@ -161,7 +171,7 @@ module ka42_lance (
                 state <= INIT;
                 word_index <= 0;
             end else if (state == IDLE) begin
-                if (started && !disabled[0] && !loopback && link_up && in_valid) begin
+                if (!discard_rx && link_up && in_valid) begin
                     state<=RECEIVE;
                     offset<=0;
                     crc<=32'hffffffff;

@@ -126,10 +126,20 @@ module ka42_lance_tb;
         ram[0]=0;
         ram['h43]='h80; ram['h53]='h83;
         for(i=0;i<6;i=i+1) ram[256+i]='hff;
+        // LAN broadcasts can arrive before the guest initializes the NIC.
+        // Drain a frame even if the receiver starts between bytes.
+        link_up=1; in_valid=1; in_data=8'hff;
+        tick();
+        if (!in_ready || dma_valid || irq) $fatal(1,"stopped receiver blocked mailbox");
+        in_valid=0;
         put(0,'h41);
         for(i=0;i<12;i=i+1) beat();
-        link_up=1;
         put(0,'h14a);
+        in_valid=1; in_last=1; #1;
+        if (!in_ready) $fatal(1,"lost partial frame across START");
+        tick();
+        in_valid=0; in_last=0; #1;
+        if (in_ready) $fatal(1,"receiver still discarding after frame");
         n=0;
         for(i=0;i<200 && !rdata[9];i=i+1) begin
             if (dma_valid) beat();
