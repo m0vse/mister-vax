@@ -135,6 +135,37 @@ module ka42_gpx_tb;
         size=2; put('h20c,0); size=1; put('h202,'h40);
         if (!fifo_irq) $fatal(1,"threshold interrupt");
         tick(); if (fifo_irq) $fatal(1,"repeated threshold interrupt");
+        // An indexed blit crosses source and destination word boundaries
+        // at different pixels. The frame pulse must not change its origin.
+        viper('h60,1); viper('h90,4); viper('h91,4);
+        put('h48,0); put('h4a,10); put('h4c,32); put('h52,1);
+        put(20,'h7c0); put(14,'ha55a); put(14,'h1234);
+        put('h48,96); put('h4a,11); put('h4c,64);
+        put(20,'h7c0); repeat(4) put(14,0);
+        put('h48,160); put('h4a,16);
+        put(20,'h7c0); repeat(4) put(14,0);
+        put('h2e,96); put('h30,11); put('h48,5); put('h4a,0);
+        put('h44,8); put('h46,10); put('h4c,16); put(18,'hc0);
+        put(20,'hec0); frame=1; tick(); frame=0; repeat(3) tick();
+        put(18,'h80); put('h44,101); put('h46,11);
+        put(20,'hbc4); tick(); check(14,'h34a5);
+        // A reverse copy starts at the last pixel, including that pixel.
+        put('h44,23); put('h46,10); put('h48,140); put('h4a,11);
+        put('h4c,'h3ff0); put('h52,'h3fff);
+        put(20,'hec0); repeat(4) tick();
+        if (dut.drawing) $fatal(1,"reverse blit did not finish");
+        put('h44,125); put('h46,11);
+        put(20,'hbc4); tick(); check(14,'h34a5);
+        // Four repeats of a 16-pixel source 2 tile on a FIFO display list.
+        // The next list word must wait for all four groups to finish.
+        put('h58,0); put('h5a,10); put('h5c,'h22);
+        put('h48,160); put('h4a,16); put('h4c,64); put('h52,1);
+        put('h8000,'h800a); put('h8002,'h16c0);
+        put('h8004,'h800a); put('h8006,0);
+        size=2; put('h20c,4); size=1; put('h200,'h200);
+        repeat(12) tick(); put('h200,0);
+        put('h44,208); put('h46,16);
+        put(20,'hbc4); tick(); check(14,'ha55a);
         // Check the cursor comparator via the colour board's word lanes.
         put('h400,'h6002); frame=1; tick(); frame=0; check('h200,'h8040);
         put('h400,'h6000); check('h200,'h8000);

@@ -98,7 +98,7 @@ module ka42_gpx(
     wire [15:0] used = put-get+(put<get ? 16'hc000 : 16'd0);
     reg [15:0] fcc_data;
     wire [3:0] fcc_index = a[4:1];
-    reg loading;
+    reg loading, drawing;
     wire adp_request;
     wire pack_take,pack_push,pack_empty;
     wire [15:0] pack_data;
@@ -126,7 +126,7 @@ module ka42_gpx(
     wire list=csr[10:9]==1;
     wire from_fifo=argument || template_pc<64;
     wire [15:0] list_address=from_fifo ? get : {3'b110,template_pc};
-    wire consume=list && (!from_fifo || used!=0) && !access;
+    wire consume=list && !drawing && (!from_fifo || used!=0) && !access;
     wire payload=literal || remaining!=0;
     wire control_word=token[15] && !payload && !indirect_jump;
     wire jump_address=indirect_jump || (!payload && token[15:13]==2);
@@ -255,7 +255,7 @@ module ka42_gpx(
     reg [15:0] op;
     reg [10:0] x,y;
     reg [11:0] nx,ny;
-    reg drawing, reading;
+    reg reading;
     wire load_word=loading && adp_write && regno==7;
     reg [15:0] packed_bits;
     // Down-scroll advances the display origin while preserving the
@@ -281,25 +281,50 @@ module ka42_gpx(
         end
     end
     wire [127:0] pixels, source_pixels;
-    wire [10:0] sx = adp[34][10:0]+x-adp[36][10:0];
-    wire [10:0] sy = adp[35][10:0]+y-adp[37][10:0];
+    // Snapshot the indexed origin for a whole operation, including rows
+    // that straddle a frame pulse and a change of the index registers.
+    reg [10:0] x0,y0,src_x,src_y;
+    reg [11:0] width;
+    wire [10:0] dx=adp[36][10:0]+(adp[9][6] ? adp[23][10:0] : 11'd0);
+    wire [10:0] dy=adp[37][10:0]+(adp[9][6] ? adp[24][10:0] : 11'd0);
+    wire [10:0] ax=adp[34][10:0]+(adp[9][5] ? adp[23][10:0] : 11'd0);
+    wire [10:0] ay=adp[35][10:0]+(adp[9][5] ? adp[24][10:0] : 11'd0);
+    // Axis-aligned vectors can run in either direction. A vertical
+    // fast vector with a unit horizontal slow vector is a column.
+    wire column=adp[38]==0 && adp[39]!=0;
+    wire [13:0] vx=column ? adp[40][13:0] : adp[38][13:0];
+    wire [13:0] vy=column ? adp[39][13:0] : adp[41][13:0];
+    wire [11:0] xcount=vx[13] ? 12'(-vx) : vx[11:0];
+    wire [11:0] ycount=vy[13] ? 12'(-vy) : vy[11:0];
+    reg reverse_x,reverse_y;
+    wire [10:0] tile_xmask=(11'd4 << adp[46][2:0])-1'b1;
+    wire [10:0] tile_ymask=(11'd4 << adp[46][6:4])-1'b1;
+    wire [10:0] sx=op[12] ? adp[44][10:0]+(x & tile_xmask) : src_x+x-x0;
+    wire [10:0] sy=op[12] ? adp[45][10:0]+(y & tile_ymask) : src_y+y-y0+origin;
     reg [127:0] result;
     reg [7:0] pixel;
-    wire [11:0] span=loading && !op[6] ? 12'd1 : reading ? 12'd16 : 12'd16-{8'd0,x[3:0]};
-    wire [15:0] lanes=(16'hffff << (reading ? 0 : x[3:0])) &
-                      (nx>=span ? 16'hffff : 16'hffff >> (span-nx));
+    // Split at either word boundary so the DDR store needs only one
+    // source read even when source and destination are misaligned.
+    wire [4:0] dest_room=reverse_x ? {1'b0,x[3:0]}+1'b1 : 5'd16-{1'b0,x[3:0]};
+    wire [4:0] src_room=reverse_x ? {1'b0,sx[3:0]}+1'b1 : 5'd16-{1'b0,sx[3:0]};
+    wire [4:0] room=drawing && |op[12:11] && src_room<dest_room ? src_room : dest_room;
+    wire [11:0] span=loading && !op[6] ? 12'd1 : reading ? 12'd16 : {7'd0,room};
+    wire [4:0] count=nx<span ? nx[4:0] : span[4:0];
+    wire [3:0] first_lane=reading ? 0 : reverse_x ? x[3:0]-count[3:0]+1'b1 : x[3:0];
+    wire [15:0] lanes=(16'hffff >> (5'd16-count)) << first_lane;
+    wire [3:0] shift=sx[3:0]-x[3:0];
     integer plane;
-    reg [15:0] src,old,logic_result,enable,broadcast;
+    reg [15:0] src,old,logic_result,enable,broadcast,local_word,source_word;
     reg [6:0] fn;
     reg [2:0] sender;
     reg [1:0] route;
-    wire [4:0] source_csr=op[2] ? 20 : 16;
+    wire [4:0] source_csr={2'b10,op[2],1'b0,op[12]};
     always @* begin
         sender=0;
         for (plane=0;plane<8;plane=plane+1)
             if (update_mask[plane] && planes[plane][source_csr][4])
                 sender=plane[2:0];
-        broadcast=source_pixels[sender*16+:16];
+        broadcast=16'({2{source_pixels[sender*16+:16]}} >> shift);
         result=pixels;
         packed_bits=0;
         pixel=0;
@@ -309,14 +334,23 @@ module ka42_gpx(
                 16'({source_pixels[plane*16+:16],old} >> x[3:0]);
             pixel[plane]=old[x[3:0]];
             fn=planes[plane][{3'b001,op[5:4]}][6:0];
-            route=op[11] ? planes[plane][source_csr][1:0] : 0;
-            src=(route==1 ? broadcast : planes[plane][10]) ^ {16{!fn[6]}};
+            local_word=16'({2{source_pixels[plane*16+:16]}} >> shift);
+            route=0;
+            source_word=local_word;
+            if (|op[12:11]) begin
+                route=planes[plane][source_csr][3:2];
+                if (planes[plane][source_csr][1:0]!=0) begin
+                    route=planes[plane][source_csr][1:0];
+                    source_word=broadcast;
+                end
+            end
+            src=(route==1 ? source_word : planes[plane][10]) ^ {16{!fn[6]}};
             logic_result=({16{fn[0]}} & ~old & ~src) |
                          ({16{fn[1]}} & ~old &  src) |
                          ({16{fn[2]}} &  old & ~src) |
                          ({16{fn[3]}} &  old &  src);
-            enable=lanes & ((route==2 ? broadcast : planes[plane][8]) ^ {16{fn[4]}}) &
-                           ((route[1] ? broadcast : planes[plane][9]) ^ {16{fn[5]}});
+            enable=lanes & ((route==2 ? source_word : planes[plane][8]) ^ {16{fn[4]}}) &
+                           ((route[1] ? source_word : planes[plane][9]) ^ {16{fn[5]}});
             if (loading && !op[6] && update_mask[plane])
                 result[plane*16+int'(x[3:0])]=operand[plane];
             else if (loading && update_mask[plane])
@@ -390,12 +424,12 @@ module ka42_gpx(
         adp[20][13:0],scroll_mode,fill,pixels,source_pixels,
         scrolling,scroll_dest,scroll_src,moved);
     wire fetching=reading && !id_full;
-    wire need_src=(drawing && op[11]) || (fetching && op[6] && |x[3:0]);
+    wire need_src=(drawing && |op[12:11]) || (fetching && op[6] && |x[3:0]);
     wire storing=drawing || load_word;
     gpx_ddr_store store(g_sys,reset,scrolling || g_commit,
         scrolling || storing || fetching,scrolling || need_src,
         scrolling || storing,sample,scrolling ? scroll_dest : dest,
-        scrolling ? scroll_src : reading ? dest+1'b1 : {sy+origin,sx[9:4]},
+        scrolling ? scroll_src : reading ? dest+1'b1 : {sy,sx[9:4]},
         {sample_y+origin,sample_column[9:4]},scrolling ? moved : result,
         pixels,source_pixels,sample_pixels,store_wait,g_rd,g_wr,g_addr,g_dout,g_busy,g_valid,g_din);
     reg sensed;
@@ -403,7 +437,7 @@ module ka42_gpx(
     assign g_wait=fifo_wait || scrolling || store_wait || (sample && !sensed) ||
                   (dac_cycle && !write && !prefetched);
 `else
-    ka42_gpx_vram store(clk,drawing || load_word,dest,reading ? dest+1'b1 : {sy+origin,sx[9:4]},result,pixels,source_pixels,
+    ka42_gpx_vram store(clk,drawing || load_word,dest,reading ? dest+1'b1 : {sy,sx[9:4]},result,pixels,source_pixels,
         scroll,origin,adp[14][10:0],adp[15][10:0],adp[16][11:0],adp[17][11:0],
         adp[20][13:0],scroll_mode,fill,
         {sample_y+origin,sample_column[9:4]},sample_pixels);
@@ -427,6 +461,7 @@ module ka42_gpx(
     always @(posedge clk) begin
         if (reset) begin
             for (i=0;i<64;i=i+1) adp[i]<=0;
+            reverse_x<=0; reverse_y<=0;
             drawing<=0; reading<=0; loading<=0; op<=0; update_mask<=0;
             x<=0; y<=0; nx<=0; ny<=0;
             index<=0; events<=0; prev_irq<=0; id_full<=0; id_bus<=0;
@@ -447,10 +482,10 @@ module ka42_gpx(
             end
             if (drawing || load_word) begin
                 if (nx>span) begin
-                    x<=x+span[10:0]; nx<=nx-span;
+                    x<=reverse_x ? x-span[10:0] : x+span[10:0]; nx<=nx-span;
                 end else if (ny>1) begin
-                    x<=adp[36][10:0]; nx<=adp[38][11:0];
-                    y<=y+1'b1; ny<=ny-1'b1;
+                    x<=x0; nx<=width;
+                    y<=reverse_y ? y-1'b1 : y+1'b1; ny<=ny-1'b1;
                 end else begin drawing<=0; loading<=0; end
             end
             if (reading && !id_full) begin
@@ -496,8 +531,10 @@ module ka42_gpx(
                     6,7: begin
                         drawing<=operand[10:8]==6;
                         loading<=operand[10:8]==7;
-                        x<=adp[36][10:0]; y<=adp[37][10:0];
-                        nx<=adp[38][11:0]; ny<=adp[41][11:0];
+                        x<=dx; y<=dy; x0<=dx; y0<=dy;
+                        src_x<=ax; src_y<=ay;
+                        reverse_x<=vx[13]; reverse_y<=vy[13];
+                        nx<=xcount; width<=xcount; ny<=ycount;
                     end
                     default: ;
                 endcase
