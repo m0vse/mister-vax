@@ -226,6 +226,11 @@ module ka42_gpx(
                     if (size==2) begin
                         get<=wdata[31:16];
                         intcsr[7]<=data-wdata[31:16]==threshold;
+                    end else if (list && data!=get) begin
+                        // VMS resets both pointers, publishes a list with
+                        // PUT, then enables interrupts. Discard the empty
+                        // event from the reset when a new batch arrives.
+                        intcsr[7]<=0;
                     end
                 end
                 7: get<=data;

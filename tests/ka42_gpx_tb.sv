@@ -162,8 +162,16 @@ module ka42_gpx_tb;
         put('h48,160); put('h4a,16); put('h4c,64); put('h52,1);
         put('h8000,'h800a); put('h8002,'h16c0);
         put('h8004,'h800a); put('h8006,0);
-        size=2; put('h20c,4); size=1; put('h200,'h200);
-        repeat(12) tick(); put('h200,0);
+        put('h202,0); put('h200,'h200);
+        size=2; put('h20c,0); size=1; put('h20c,4);
+        put('h202,'h40);
+        if (fifo_irq) $fatal(1,"stale FIFO empty interrupt");
+        repeat(7) begin
+            tick();
+            if (fifo_irq) $fatal(1,"interrupt before last list word");
+        end
+        tick(); if (!fifo_irq) $fatal(1,"missing list completion interrupt");
+        put('h202,0); put('h200,0);
         put('h44,208); put('h46,16);
         put(20,'hbc4); tick(); check(14,'ha55a);
         // Check the cursor comparator via the colour board's word lanes.

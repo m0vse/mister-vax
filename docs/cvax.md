@@ -79,7 +79,7 @@ The simulation uses 2 MiB of planar video memory for 1024 × 2048 indexed
 pixels. It applies scrolls at frame boundaries and samples the colour output
 for diagnostic feedback. The green sync pedestal, right edge hold, off-screen
 reads and partial-word flush are inferred from the diagnostic. Subpixel
-timing, arbitrary raster operations and the DECwindows colour driver remain
+timing, arbitrary raster operations and a logged-in colour desktop remain
 unverified. Useful register references include the SIMH
 [KA4xx graphics board](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax4xx_va.c)
 and [graphics processor](https://github.com/simh/simh/blob/76ffa0377bad16046f6d5e45027587b31e3f873a/VAX/vax_gpx.c).
@@ -96,8 +96,8 @@ make ka42a-mister-test KA42_GPX=1 MISTER_TEMPLATE="$MISTER_TEMPLATE"
 ```
 
 The GPX build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
-It used 32,779 of 41,910 ALMs (78%), 456 of 553 RAM blocks (82%) and
-43 of 112 DSP blocks. The minimum reported slack was +0.249 ns. The
+It used 33,160 of 41,910 ALMs (79%), 456 of 553 RAM blocks (82%) and
+43 of 112 DSP blocks. The minimum reported slack was +0.200 ns. The
 palette readback and display ports use six separate RAM blocks. Merging
 them into registers pushed the earlier build to 91% logic and routing failed.
 
@@ -135,8 +135,22 @@ The Dragon snapshots the index registers for each blit. Transfers split
 at both source and destination word boundaries, including reverse copies.
 The Vipers can use their own plane or a shared plane, and source 2 supplies
 the repeating desktop tile. The display list waits for a blit to complete
-before changing its registers. Replay checks drawing only. A boot with
-the updated core is required to check driver timing and interrupts.
+before changing its registers. Replay checks drawing only.
+
+A fresh VMS 5.5-2 boot exposed an interrupt race that replay missed.
+VMS resets the FIFO pointers together, publishes a nonempty list with
+a word write to PUT, then enables the threshold interrupt. Carrying the
+old empty event over to the new list let VMS reuse the queue before
+the final letters were drawn. The GPX register test now checks that
+sequence against both memory backends.
+
+With the stale event cleared, the 16 MiB CVAX simulation booted the
+existing DKA100 installation through DECwindows startup. At 1.77 billion
+clock cycles the 1024 × 864 framebuffer and Bt458 palette showed the
+complete blue Digital logo, Start Session title, Username and Password
+fields, OK and Clear buttons and copyright text. Disk writes stayed in
+a volatile simulation overlay. The corrected FPGA image has passed
+timing and awaits the same test on MiSTer.
 
 For board diagnosis the KA42 mailbox at `0x311fe000` samples the CPU
 even with Ethernet disconnected. In 64-bit slot 5 the low word is PC.

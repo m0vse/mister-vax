@@ -41,7 +41,7 @@ The F12 [memory setting](docs/ka42-disk.md#installed-memory) selects
 [GPX](docs/cvax.md#planned-color-graphics-options) passes the 8PLN ROM’s
 TEST 4 on MiSTer. The [experimental GPX build](docs/cvax.md#experimental-gpx-build)
 uses a separate RBF and ROM. VMS 5.5-2 boots to a serial login with GPX.
-A simulation replay renders the DECwindows login window in colour.
+In simulation, DKA100 boots to the colour DECwindows login window.
 The [SPX drawing engine](docs/cvax.md#spx-accelerator) is simulation-only.
 In the standard build, GPX Colour and SPX Colour still use serial.
 
