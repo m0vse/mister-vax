@@ -100,7 +100,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     reg [9:0] vectors[0:7];
     initial $readmemh("vectors.hex",vectors);
     wire dma_valid,dma_write,dma_byte;
-    wire [23:0] dma_addr;
+    wire [24:0] dma_addr;
     wire [15:0] dma_wdata;
     wire [15:0] option_word;
     wire rx_accept,tx;
@@ -128,7 +128,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         else if (dma) dma_words<=dma_words+1'b1;
     end
     wire dma_hold=dma_words>=6'd3;
-    wire [25:0] location=dma ? {2'b0,dma_addr} :
+    wire [25:0] location=dma ? {1'b0,dma_addr} :
         colour_rom ? {10'h216,option_word} :
         option_rom ? {9'h10a,option_word,1'b0} :
         rom ? {8'h84,va[17:0]} : {video,va[24:0]};
@@ -161,7 +161,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .commit(i_cycle ? instruction_fill || primary_hit : advance && (dma_ready ? dma : mem_ready)),
         .instruction(i_cycle),.locked(!i_cycle && mem_lock),
         .write(!i_cycle && (dma_ready ? dma_write : mem_write)),.dma(!i_cycle && dma_ready),
-        .address(i_cycle ? {3'd0,instruction_tag,3'd0} : dma_ready ? {5'd0,dma_addr} : va[28:0]),
+        .address(i_cycle ? {3'd0,instruction_tag,3'd0} : dma_ready ? {4'd0,dma_addr} : va[28:0]),
         .size(i_cycle ? 2'd2 : dma_ready ? {1'b0,!dma_byte} : size),.wdata(wdata),
         .line_in(i_cycle ? instruction_line : read_line),
         .bus_error(!i_cycle && ram_access && !mem_write && mem_parity),.hit(primary_hit),

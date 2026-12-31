@@ -128,7 +128,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
     // One-cycle reads hide a descriptor polling timeout seen on MiSTer.
     bit [2:0] read_delay;
     wire delay_read = dut.board.regs.led[7:0]==8'h6e;
-    bit saw_burst;
+    bit saw_burst, saw_low_init;
     integer elapsed_ticks=0, clock_vectors=0;
     // Count enabled intervals independently of the pending register.
     // An ICCS disable starts a new accounting period.
@@ -253,6 +253,8 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         end
         if (loaded && panel_leds==8'hf0) saw_rom_leds<=1;
         if (fault && !expect_limit) $fatal(1,"board PC %h uPC %h VA %h step %d",pc,dut.cpu.upc,dut.va,steps);
+        if (dut.board.lance.status[0] && dut.board.lance.station==48'h014200000002)
+            saw_low_init<=1;
         if (dut.dma_hold) begin
             if (dut.mem_lock || dut.mem_valid || dut.cpu.retired)
                 $fatal(1,"CPU active during LANCE bus grant");
@@ -499,6 +501,11 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             put_byte('hda); put_byte('h50); put_byte(37);
             read_sample('h59);
             put_byte('hd0); put_byte('h9f); put_long('h2004); put_byte('h5b);
+            // Change the last byte of the warm line with a crossing
+            // MOVL, then refill via the untouched longword first.
+            store_long('h2007,'h12345678);
+            put_byte('hd0); put_byte('h9f); put_long('h2000); put_byte('h50);
+            put_byte('hd0); put_byte('h9f); put_long('h2004); put_byte('h5c);
             // Loop over three fetch beats, larger than the fetch window.
             for(integer k=0;k<5;k++) store_long('h1000+4*k,'h01010101);
             store_long('h1014,'he8110101); // NOP, NOP, BRB -24
@@ -532,6 +539,25 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             store_long('h20084000,'h10);
             store_long('h30000000,'h01020304);
             store_long(0,'h11223344);
+            // Repeat INIT with the same bus address and different
+            // station addresses. Only PAR_CTL selects the upper bank.
+            store_long('h1000,'h00020000);
+            store_long('h1004,'h01420000);
+            store_long('h200e0004,1);
+            store_long('h200e0000,'h1000);
+            store_long('h200e0004,0);
+            store_long('h200e0000,1);
+            if (ram_mb>16) begin
+                store_long('h1001000,'h00020000);
+                store_long('h1001004,'h02420000);
+                store_long('h200e0000,4); // STOP
+                store_long('h20080014,2);
+                put_byte('h90); put_byte(1); // MOVB #1,@#20080017
+                put_byte('h9f); put_long('h20080017);
+                put_byte('h9a); put_byte('h9f); put_long('h20080017); put_byte('h5c);
+                put_byte('hd0); put_byte('h9f); put_long('h20080014); put_byte('h5d);
+                store_long('h200e0000,1);
+            end
             for (integer k=0;k<ram_mb/4;k++)
                 store_long((k+1)*4194304-4,32'h55aa0000+k);
             for (integer k=0;k<ram_mb/4;k++) begin
@@ -593,6 +619,11 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                 $fatal(1,"RAM straps, aliases or instruction path at PC=%h",pc);
             for (integer k=0;k<ram_mb/4;k++)
                 if (dut.cpu.rf[k]!==32'h55aa0000+k) $fatal(1,"bank %0d aliased",k);
+            if (ram_mb>16 && (dut.cpu.rf[12]!==1 || dut.cpu.rf[13]!==32'h01000002))
+                $fatal(1,"PAR_CTL byte and longword at %0d MiB",ram_mb);
+            if (!saw_low_init || !dut.board.lance.status[0] ||
+                dut.board.lance.station!==(ram_mb>16 ? 48'h024200000002 : 48'h014200000002))
+                $fatal(1,"LANCE DMA bank at %0d MiB",ram_mb);
             expect_limit=1;
             for (integer wait_count=0;wait_count<400 && !fault;wait_count++) tick();
             if (!fault || !dut.bad_fetch || dut.fetch!=ram_mb*1048576)
@@ -602,17 +633,19 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         end
         if ($test$plusargs("primary_test")) begin
             while (steps<5000 && i_hits<8 && cycles<10000000) tick();
-            if (dut.cadr!==8'hfc || i_hits<8 || d_hits!=3 ||
+            if (dut.cadr!==8'hfc || i_hits<8 || d_hits!=4 ||
                 dut.cpu.rf[1]!==32'h11223344 || dut.cpu.rf[3]!==32'h11223344 ||
                 dut.cpu.rf[5]!==32'h11225544 || dut.cpu.rf[7]!==32'h11225544 ||
                 dut.cpu.rf[2]!==128 || dut.cpu.rf[4]!==0 ||
                 dut.cpu.rf[6]!==0 || dut.cpu.rf[8]!==128 ||
                 dut.cpu.rf[9]!==32'h11225544 || dut.cpu.rf[10]!==128 ||
                 dut.cpu.rf[11]!==32'haabbccdd || dut.cache_enabled!==$test$plusargs("secondary_test") ||
-                mem['h400]!==64'haabbccdd11225544)
-                $fatal(1,"primary PC %h I %d D %d MSER %h %h %h %h",pc,i_hits,d_hits,
+                dut.cpu.rf[0]!==32'h11225544 || dut.cpu.rf[12]!==32'h78bbccdd ||
+                mem['h400]!==64'h78bbccdd11225544)
+                $fatal(1,"primary PC %h I %d D %d refill %h:%h MSER %h %h %h %h",
+                    pc,i_hits,d_hits,dut.cpu.rf[12],dut.cpu.rf[0],
                     dut.cpu.rf[2],dut.cpu.rf[4],dut.cpu.rf[6],dut.cpu.rf[8]);
-            $display("PASS MiSTer CVAX primary I/D hits, MSER, byte write-through and CADR flush");
+            $display("PASS MiSTer CVAX primary I/D hits, MSER, byte and crossing writes and CADR flush");
             $finish;
         end
         if (SCREEN) begin

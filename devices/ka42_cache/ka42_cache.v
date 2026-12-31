@@ -38,7 +38,11 @@ module ka42_cache (
     wire cross_line = (size==2 && address[2] && |address[1:0]) ||
                       (size==1 && address[2:0]==7);
     wire lookup = ram && !write && aligned;
-    wire hit = lookup && pending && tag[10] && tag[9:0]==page;
+    // The primary cache consumes the entire quadword on a refill.
+    // A crossing store can invalidate just one half of each line, so
+    // checking the requested longword alone can resurrect stale bytes.
+    wire hit = lookup && pending && tag_low[10:0]=={1'b1,page} &&
+                                   tag_high[10:0]=={1'b1,page};
     assign read_line=hit ? {data_high,data_low} : ram_line;
     wire [3:0] byte_parity = {^value[31:24],^value[23:16],^value[15:8],^value[7:0]};
     wire [31:0] extracted = value >> {address[1:0],3'b0};

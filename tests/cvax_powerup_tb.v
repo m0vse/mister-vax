@@ -46,7 +46,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     wire [17:0] vector_offset = 18'h20 + {13'b0,irq_source,2'b0};
     wire [9:0] irq_vector = {rom[vector_offset+1][1:0],rom[vector_offset]};
     wire dma_valid, dma_write, dma_byte, dma_ready;
-    wire [23:0] dma_addr;
+    wire [24:0] dma_addr;
     wire [15:0] dma_wdata, dma_rdata;
     reg keys, boot_disk, kernel_test;
     wire kernel_done = !mapen && pc==32'h800ad098 && instruction==48'h69ef9e5152c0 && request && dut.fetch_ready &&
@@ -128,7 +128,7 @@ module cvax_powerup_tb #(parameter bit SERIAL_CONSOLE = 0, parameter bit KEYBOAR
     // Byte-addressed test memory. Keep installed DRAM and the 256 KiB
     // monochrome diagnostic aperture separate even at the wrap boundary.
     reg [7:0] ram [0:RAM_BYTES+262143];
-    wire [31:0] dma_index = {8'b0,dma_addr};
+    wire [31:0] dma_index = {7'b0,dma_addr};
     assign dma_ready = !mem_lock && !(mem_valid && ram_sel);
     assign dma_rdata = {ram[dma_index+1],ram[dma_index]};
     wire video_ram = va[31:18] == 14'hc00;

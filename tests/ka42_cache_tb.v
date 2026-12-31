@@ -59,6 +59,15 @@ module ka42_cache_tb;
         store('h10006,'h01234567);
         read_check('h10008,0,0);
         read_check('h10004,0,0);
+        // A primary refill copies both halves. Reading the untouched
+        // word first must not revalidate stale bytes in its neighbour.
+        store('h10007,'h12345678);
+        ram_line=64'h78234567_89abcdef;
+        read_check('h10000,0,0);
+        read_check('h10004,'h78234567,1);
+        ram_line=64'h01234567_89123456;
+        read_check('h1000c,0,0);
+        read_check('h10008,'h89123456,1);
         store('h10004,'hdeadbeef);
         store('h20084000,1);
         read_check('h10000004,'hdeadbeef,1);

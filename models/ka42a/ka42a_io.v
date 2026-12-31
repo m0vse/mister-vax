@@ -23,7 +23,7 @@ module ka42a_io #(
     output wire [4:0] irq_level,
     output wire [2:0] irq_source,
     output wire dma_valid, dma_write, dma_byte,
-    output wire [23:0] dma_addr,
+    output wire [24:0] dma_addr,
     output wire [15:0] dma_wdata,
     input wire dma_ready,
     input wire [15:0] dma_rdata,
@@ -242,8 +242,13 @@ module ka42a_io #(
                    b_media_data,media_ready,b_protect,unused_b_write_request,b_strobe,b_write_data);
     wire lance_ready, lance_irq;
     wire [15:0] lance_data;
+    // KA42-A V1.3 at 20044D2C selects the DMA bank through PAR_CTL
+    // before INIT. The AM7990 itself issues 24-bit byte addresses.
+    wire lance_bank;
+    wire [23:0] lance_addr;
+    assign dma_addr = {lance_bank,lance_addr};
     ka42_lance lance(clk,reset || io_reset,valid,write,address,wdata[15:0],size,lance_ready,lance_data,
-                     lance_irq,dma_valid,dma_write,dma_byte,dma_addr,dma_wdata,dma_ready,dma_rdata,
+                     lance_irq,dma_valid,dma_write,dma_byte,lance_addr,dma_wdata,dma_ready,dma_rdata,
                      link_up,in_valid,in_last,out_ready,in_data,in_ready,out_valid,out_last,out_data);
     wire nar_sel = !write && {address[31:5],5'b0} == 32'h20090000 &&
                    address[1:0] == 0 && size != 3;
@@ -256,7 +261,7 @@ module ka42a_io #(
         rtc_load,rtc_time,epoch_1970,nv_load,nv_index,nv_byte,nv_write,nv_slot,nv_value);
     wire local_ready, dz_ready, cursor_ready;
     wire [31:0] local_data, dz_data;
-    ka42_regs regs(clk,reset,valid,write,address,wdata,size,local_ready,local_data,halt_code,led,check_parity);
+    ka42_regs regs(clk,reset,valid,write,address,wdata,size,local_ready,local_data,halt_code,led,check_parity,lance_bank);
     wire tx_ready, rx_ready;
     reg prev_ready, prev_rx, prev_lance;
     // Use real vertical blank in workstation mode. Serial-only models
