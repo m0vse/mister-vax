@@ -38,12 +38,15 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire queue_reg=control && address[7:0]>=8'h40 && address[7:0]<8'hc0;
     wire [31:0] fifo_q;
 `ifdef KA42_SPX_DDR
+    reg palette_pending;
+    wire palette_wait=valid && dac && !write && address[15:14]==3 && !palette_pending;
+    always @(posedge clk) palette_pending<=!reset && palette_wait;
     reg fifo_pending;
     wire fifo_wait=valid && !write && size==2 &&
                    (direct || (queue_reg && address[4:2]==0)) && !fifo_pending;
     always @(posedge clk) fifo_pending<=!reset && fifo_wait;
 `else
-    wire fifo_wait=0;
+    wire fifo_wait=0,palette_wait=0;
 `endif
     // Each indirect write queues the destination and payload in order.
     wire packet=valid && write && size==2 && address[31:24]==8'h39 &&
@@ -53,11 +56,50 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire [15:0] push_port=16'h0040+{9'd0,address[23:22],5'd0};
     wire [31:0] csr,target,value_q;
     wire issue,accepted;
+    // TBC packed longword streams. The scan endpoints are inclusive.
+    reg stream,upload,armed;
+    reg [21:0] src_base,dst_base,stream_ptr;
+    reg [15:0] first_x,last_x;
+    reg [14:0] remaining;
+    wire [16:0] span={1'b0,last_x}-{1'b0,first_x}+1'b1;
+    wire [31:0] pixels,framebuffer;
+    wire transfer,request;
+    always @(posedge clk) begin
+        if(reset) begin
+            stream<=0; armed<=0; upload<=0;
+            first_x<=0; last_x<=0; src_base<=0; dst_base<=0;
+            remaining<=0; stream_ptr<=0;
+        end else if(transfer) begin
+            stream_ptr<=stream_ptr+4;
+            remaining<=remaining-1'b1;
+            if(remaining==1) stream<=0;
+        end else if(valid && write && size==2) begin
+            if(address[31:12]==20'h39702 || address[31:12]==20'h39302)
+                case(address[11:0])
+                    12'h1d0: first_x<=wdata[31:16];
+                    12'h1d8: last_x<=wdata[31:16];
+                    12'h1e0: dst_base<=wdata[21:0];
+                    12'h1e4: src_base<=wdata[21:0];
+                    12'h1fc: armed<=wdata=='h23a2 || wdata=='h239c ||
+                                    wdata=='h201e || wdata=='h201f;
+                    default: ;
+                endcase
+            if(address==32'h39b00004 && |wdata[31:30] && armed) begin
+                stream<=span[16:2]!=0 && span[1:0]==0;
+                upload<=wdata[30];
+                stream_ptr<=wdata[30] ? dst_base : src_base;
+                remaining<=span[16:2];
+                armed<=0;
+            end
+            if(address==32'h39b0000c && wdata[4]) begin armed<=0; stream<=0; end
+        end
+    end
     spx_fifo queues(clk,reset,packet || (valid && !fifo_wait && size==2 && (direct || queue_reg)),write,direct,
                     valid && write && size==2 && address==32'h39b0000c,
                     packet ? push_port : {address[16:15],address[13:0]},
                     packet && !payload ? {7'd0,address[24:0]} : wdata,fifo_q,
-                    valid && write && address==32'h39b00004,csr,issue,target,value_q,accepted);
+                    valid && write && address==32'h39b00004,csr,issue,target,value_q,accepted,
+                    armed,stream,upload,!valid && !request,transfer,pixels,framebuffer);
     wire [31:0] lanes=size==2 ? '1 : size==1 ? 32'hffff : 32'hff;
     wire timing=address[31:7]==25'h736002 && (size==0 ||
                 (size==1 && !address[0]) || (size==2 && address[1:0]==0));
@@ -113,7 +155,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire [31:0] acc_data;
     reg [31:0] ctl_data;
     always @* case(address[7:0])
-        'h00: ctl_data=csr;
+        'h00: ctl_data=csr | {20'd0,stream,stream && upload,10'd0};
         'h10: ctl_data=format_cp;
         'h14: ctl_data=int_mask;
         'h18: ctl_data=acc_data | {27'd0,vblank,3'b001};
@@ -135,21 +177,25 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     // Plane masks repeat at each longword, including across a boundary.
     wire [31:0] marked=!(|alternate[17:16]) ? wdata : wdata & 32'({wrmask,wrmask} >> {address[1:0],3'b0});
     wire [31:0] fbdata=!(|alternate[25:24]) ? raw : raw & 32'({rdmask,rdmask} >> {address[1:0],3'b0});
-    wire acc_ready,request,store;
+    wire acc_ready,store;
     wire [21:0] ptr;
     wire [7:0] value;
     wire grant=!(valid && fb);
 `ifdef KA42_SPX_DDR
+    assign framebuffer=raw;
     wire cpu_fb=valid && fb && size!=3;
     ka42_spx_memory memory(.clk(s_sys),.reset(reset),.commit(s_commit),
-        .request(cpu_fb || request),.store(cpu_fb ? write : store),
-        .offset(cpu_fb ? offset : ptr),.size(cpu_fb ? size : 2'b0),
-        .data(cpu_fb ? marked : {24'b0,value}),.result(raw),.stall(s_wait),
+        .request(cpu_fb || request || transfer),.store(transfer ? upload : cpu_fb ? write : store),
+        .offset(transfer ? stream_ptr : cpu_fb ? offset : ptr),
+        .size(transfer ? 2'd2 : cpu_fb ? size : 2'b0),
+        .data(transfer ? pixels : cpu_fb ? marked : {24'b0,value}),.result(raw),.stall(s_wait),
         .busy(s_busy),.valid(s_valid),.din(s_din),.rd(s_rd),.wr(s_wr),
         .addr(s_addr),.dout(s_dout),.be(s_be));
     wire [7:0] sample=raw[7:0];
     wire [7:0] pen=s_index;
 `else
+    assign framebuffer={ram[stream_ptr+22'd3],ram[stream_ptr+22'd2],
+                        ram[stream_ptr+22'd1],ram[stream_ptr]};
     wire [7:0] sample=ram[ptr];
     wire [10:0] line=y+{origin,3'b0};
     wire [21:0] scan={1'b0,line,10'b0}+{3'b0,line,8'b0}+{11'b0,x};
@@ -167,16 +213,16 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
 `ifdef KA42_SPX_DDR
                       s_pixel,
 `endif
-                      clk,reset,valid && dac && size!=3,write,address[15:14],
+                      clk,reset,valid && dac && !palette_wait && size!=3,write,address[15:14],
                       wdata[7:0],dac_data,x,y,pen,colour);
 `ifdef KA42_SPX_DDR
     assign rgb=colour;
 `else
     assign rgb=x<1280 && y<1024 ? colour : 24'd0;
 `endif
-    assign wait_request=(packet && !payload) || scratch_wait || fifo_wait || valid && size!=3 && address[31:20]==12'h393 && address[15:12]==4'h2 &&
+    assign wait_request=palette_wait || (packet && !payload) || scratch_wait || fifo_wait || valid && size!=3 && (address[31:20]==12'h393 || address[31:20]==12'h397) && address[15:12]==4'h2 &&
                         !scan_status && !acc_ready;
-    assign ready=!scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
+    assign ready=!palette_wait && !scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
     assign rdata=lanes & (refresh ? {21'd0,refresh_line} : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct || queue_reg ? fifo_q : fb ? fbdata : control ? ctl_data :
                  cmdalt ? alternate :
                  scan_status ? ((request ? 32'd0 : 32'h200) >> {address[1:0],3'b0}) : dac ? {24'd0,dac_data} :
@@ -208,6 +254,12 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                     ram[offset+22'd2]<=marked[23:16];
                     ram[offset+22'd3]<=marked[31:24];
                 end
+            end
+            if (transfer && upload) begin
+                ram[stream_ptr]<=pixels[7:0];
+                ram[stream_ptr+22'd1]<=pixels[15:8];
+                ram[stream_ptr+22'd2]<=pixels[23:16];
+                ram[stream_ptr+22'd3]<=pixels[31:24];
             end
             if (request && grant && store) ram[ptr]<=value;
 `endif

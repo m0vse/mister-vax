@@ -13,7 +13,7 @@ module ka42_spx_tb;
                  request,store,ptr,value,ack,pixels[ptr]);
     always @(posedge clk) begin
         cycles<=cycles+1;
-        if(cycles>1500) $fatal(1,"SPX timeout");
+        if(cycles>2000) $fatal(1,"SPX timeout");
         if(request && store && ack) begin
             pixels[ptr]<=value; writes<=writes+1;
         end
@@ -113,6 +113,30 @@ module ka42_spx_tb;
         put('h268,'h202223b8); put('h1fc,'ha9); finish_op(372);
         if({pixels[1283],pixels[1282],pixels[1281],pixels[1280]}!==32'h55aaaa55)
             $fatal(1,"SPX opaque expansion");
+        put('h1ec,'h84888609); put('h270,'h2010200f);
+        put('h1c8,'h00010000); put('h1cc,'hffff0000);
+        rect(32,0,16,3); pixels[15]=0; pixels[32]=0;
+        put('h1fc,'h2019); finish_op(426);
+        if(pixels[15]!==0 || pixels[16]!==255 || pixels[31]!==255 ||
+           pixels[32]!==0 || pixels[2574]!==255 || pixels[2593]!==255)
+            $fatal(1,"SPX expanding trapezoid");
+        put('h1ec,'h84888608); put('h1c8,'h000200b0); put('h1cc,'h000200b0);
+        put('h1d0,'h0010ffff); put('h1d8,'h0020ffff);
+        put('h1d4,'h00000050); put('h1dc,'h0004007c); put('h1e0,16);
+        pixels[3864]=0; pixels[3880]=0;
+        put('h1fc,'h2019); finish_op(489);
+        if(pixels[3864]!==0 || pixels[3865]!==255 || pixels[3879]!==255 || pixels[3880]!==0)
+            $fatal(1,"SPX fractional edge carry");
+        put('h1ec,'h84880008);
+        rect(100,0,104,2); put('h1fc,'h2099); finish_op(494);
+        if(pixels[100]!==255 || pixels[101]!==255 || pixels[1382]!==255 ||
+           pixels[1383]!==255 || pixels[2664]!==255)
+            $fatal(1,"SPX line");
+        put('h270,'h20102000);
+        rect(104,2,100,0); put('h1fc,'h2099); finish_op(499);
+        if(pixels[100]!==0 || pixels[101]!==0 || pixels[1382]!==0 ||
+           pixels[1383]!==0 || pixels[2664]!==0)
+            $fatal(1,"SPX reverse line");
         $display("PASS SPX fill, reverse overlapping copy, font expansion and stalls");
         $finish;
     end

@@ -88,6 +88,18 @@ module ka42_spx_board_tb;
         bus(0,'h39b00074,'h11223344,2);
         bus(1,'h39b00004,2,2);
         bus(1,'h39b0000c,'h1f,2);
+        // A packed upload followed by download through another queue.
+        bus(1,'h39b00040,'h1234abcd,2); bus(1,'h39b00040,'hcdef9876,2);
+        bus(1,'h397021d0,0,2); bus(1,'h397021d8,'h70000,2);
+        bus(1,'h397021e0,'h3f000800,2); bus(1,'h397021fc,'h23a2,2);
+        bus(1,'h39b00004,'h00800009,2); bus(1,'h39b00004,'h40000000,2);
+        repeat(12) tick();
+        bus(0,FB+'h800,'h1234abcd,2); bus(0,FB+'h804,'hcdef9876,2);
+        bus(1,'h397021e4,'h3f000800,2); bus(1,'h397021fc,'h239c,2);
+        bus(1,'h39b00004,'h050000a0,2); bus(1,'h39b00004,'h80000000,2);
+        repeat(12) tick();
+        bus(0,'h39b00060,'h1234abcd,2); bus(0,'h39b00060,'hcdef9876,2);
+        bus(1,'h39b00004,'h42,2); bus(1,'h39b0000c,'h1f,2);
         select_dac('h200); bus(0,DAC+'h8000,'h4a,0);
         bus(1,'h39b00014,'hffffffff,2); bus(0,'h39b00014,'h00ffff1f,2);
         bus(1,'h39b00014,0,2);

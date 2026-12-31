@@ -77,6 +77,13 @@ python3 -B tools/check_ka42a.py --fetch --spx
 make vaxstation-3100-m30-spx-test
 ```
 
+The 4 MiB serial run returns to the prompt with `000F.1E12`.
+SPGFX expected `00FC1503` and read the unchanged Bt459 seed
+`00111111`. The ROM reached this point after testing sloped edges,
+integer lines and framebuffer transfers. The FIFO path currently handles
+whole longwords on one scanline. The board test writes an offscreen word
+through FIFO 0 and reads it back through FIFO 1 under DDR stalls.
+
 The 4 MiB serial simulation exercises direct and masked register
 accesses, the 80-longword scratch banks and the indexed 48-bit scan
 control store. The accelerator implements selected commands directly.

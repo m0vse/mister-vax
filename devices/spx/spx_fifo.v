@@ -9,7 +9,11 @@ module spx_fifo(
     output wire [31:0] csr,
     output wire issue,
     output reg [31:0] target,value,
-    input wire accepted
+    input wire accepted,
+    input wire armed,stream,upload,can_transfer,
+    output wire transfer,
+    output wire [31:0] pixels,
+    input wire [31:0] framebuffer
 );
     reg [31:0] ram[0:16383];
     reg [13:0] put[0:3],get[0:3];
@@ -37,13 +41,23 @@ module spx_fifo(
     endgenerate
     assign csr={8'd0,output_mode,enabled,6'd0,output_fifo,6'd0,input_fifo};
     wire [13:0] head={selected,get[selected][13:2]};
-    wire [13:0] index=!access && phase!=0 ? head+{13'b0,phase>=3} : direct ? {addr[15:2]} : {bank,get[bank][13:2]};
+    wire [1:0] channel_id=upload ? input_fifo : output_fifo;
+    wire [13:0] stream_head={channel_id,get[channel_id][13:2]};
+    wire [13:0] stream_tail={channel_id,put[channel_id][13:2]};
+    wire eligible=stream && can_transfer && !access && !diagnostic &&
+                  enabled[channel_id] && (upload ? free_bytes[channel_id]!=16384 :
+                                                    free_bytes[channel_id]!=0);
+    reg primed;
+    always @(posedge clk) primed<=!reset && eligible && upload && !primed;
+    assign transfer=eligible && (!upload || primed);
+    wire [13:0] index=eligible ? stream_head : !access && phase!=0 ? head+{13'b0,phase>=3} : direct ? {addr[15:2]} : {bank,get[bank][13:2]};
 `ifdef KA42_SPX_DDR
     reg [31:0] word_q;
     always @(posedge clk) word_q<=ram[index];
 `else
     wire [31:0] word_q=ram[index];
 `endif
+    assign pixels=word_q;
     // Read two successive words. Restart a partial fetch on a host
     // access so a synchronous RAM result cannot be mistaken for data.
     assign issue=phase==5;
@@ -53,7 +67,7 @@ module spx_fifo(
         else begin
             if(command && data[23]) input_fifo<=data[22:21];
             if(command && data[26]) output_fifo<=data[25:24];
-            if(access || diagnostic) phase<=0;
+            if(access || diagnostic || armed || stream) phase<=0;
             else case(phase)
                 0: if(|available) begin
                     selected<=available[0] ? 0 : available[1] ? 1 : available[2] ? 2 : 3;
@@ -84,7 +98,8 @@ module spx_fifo(
     wire indirect_ram=consume && target[21:17]==5'h11;
     wire [13:0] indirect_dest={target[16:15],target[13:2]};
     always @(posedge clk)
-        if (!reset && indirect_ram) ram[indirect_dest]<=value;
+        if (!reset && transfer && !upload) ram[stream_tail]<=framebuffer;
+        else if (!reset && indirect_ram) ram[indirect_dest]<=value;
         else if (!reset && ((push && !(diagnostic && (data[4] || data[{3'd0,bank}]))) ||
                        (access && direct && write))) ram[dest]<=data;
     integer i;
@@ -93,6 +108,14 @@ module spx_fifo(
             if(reset || (diagnostic && (data[4] || data[i]))) begin
                 put[i]<=0; get[i]<=0; free_bytes[i]<=16384;
                 threshold[i]<=0; sem_value[i]<=0;
+            end else if(transfer && channel_id==i[1:0]) begin
+                if(upload) begin
+                    get[i]<=get[i]+14'd4;
+                    free_bytes[i]<=free_bytes[i]+15'd4;
+                end else begin
+                    put[i]<=put[i]+14'd4;
+                    free_bytes[i]<=free_bytes[i]-15'd4;
+                end
             end else if(consume) begin
                 if(selected==i[1:0]) begin
                     get[i]<=get[i]+14'd8;

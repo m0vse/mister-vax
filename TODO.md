@@ -38,6 +38,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Check GPX text clipping at the bottom of FileView and the residual strip after a move.
 - [x] Test [SPX](docs/cvax.md#spx-accelerator) fills, copies and glyph expansion in isolation.
 - [x] Connect the SPX framebuffer, Bt459 and option ROM to the KA42 simulation.
+- [ ] Implement Bt459 video signature accumulation for the SPGFX pixel tests.
 - [ ] Pass SPGFX V1.3 TEST 4 and verify TEST 50 in the KA42 simulation.
 - [x] Connect SPX to the MiSTer DDR bridge and video output in simulation.
 - [ ] Verify SPX console output, VMS startup and desktop interaction on MiSTer.

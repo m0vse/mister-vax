@@ -14,7 +14,13 @@ module spx_bt459(
 );
     reg [11:0] addr;
     reg [1:0] channel;
-    reg [7:0] palette[0:255][0:2];
+    reg [7:0] red[0:255],green[0:255],blue[0:255];
+    always @(posedge clk)
+        if(!reset && access && write && port_id==3) begin
+            if(channel==0) red[addr[7:0]]<=data;
+            if(channel==1) green[addr[7:0]]<=data;
+            if(channel==2) blue[addr[7:0]]<=data;
+        end
     reg [7:0] overlay_palette[0:15][0:2];
     reg [7:0] overlay[0:3][0:2];
     reg [7:0] cursor[0:1023];
@@ -47,24 +53,31 @@ module spx_bt459(
         inside0<=row<64 && col<64; inside1<=inside0;
         pen<=pixel & mask;
         cursor_byte<=cursor[cursor_address];
-        base<={palette[pen][0],palette[pen][1],palette[pen][2]};
+        base<={red[pen],green[pen],blue[pen]};
         result<=inside1 && sprite_index!=0 ?
             {overlay[sprite_index][0],overlay[sprite_index][1],overlay[sprite_index][2]} : base;
     end
+    reg [7:0] r,g,b;
+    always @(posedge clk) begin
+        r<=red[addr[7:0]];
+        g<=green[addr[7:0]];
+        b<=blue[addr[7:0]];
+    end
     assign rgb=result;
 `else
+    wire [7:0] r=red[addr[7:0]],g=green[addr[7:0]],b=blue[addr[7:0]];
     wire [7:0] packed_row=cursor[{row[5:0],col[5:2]}];
     wire [1:0] index=packed_row[{~col[1:0],1'b0}+:2] & control[7:6];
     wire sprite=row<64 && col<64 && index!=0;
     wire [7:0] pen=pixel & mask;
     assign rgb=sprite ? {overlay[index][0],overlay[index][1],overlay[index][2]} :
-                        {palette[pen][0],palette[pen][1],palette[pen][2]};
+                        {red[pen],green[pen],blue[pen]};
 `endif
     always @* begin
         case (port_id)
             0: q=addr[7:0];
             1: q={4'b0,addr[11:8]};
-            3: q=palette[addr[7:0]][channel];
+            3: q=channel==0 ? r : channel==1 ? g : b;
             default: case (addr)
                 'h200: q=8'h4a;
                 'h201,'h202,'h203: q=cmd[addr[1:0]];
@@ -104,9 +117,8 @@ module spx_bt459(
             end else begin
                 if ((port_id==3 || colour || overlay_colour) && channel!=2) channel<=channel+1'b1;
                 else begin channel<=0; addr<=addr+1'b1; end
-                if (write) begin
-                    if (port_id==3) palette[addr[7:0]][channel]<=data;
-                    else if (overlay_colour) overlay_palette[addr[3:0]][channel]<=data;
+                if (write && port_id!=3) begin
+                    if (overlay_colour) overlay_palette[addr[3:0]][channel]<=data;
                     else if (colour) overlay[addr[1:0]][channel]<=data;
                     else if (addr[11:10]==1) cursor[addr[9:0]]<=data;
                     else case (addr)

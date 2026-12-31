@@ -540,6 +540,30 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         put_byte('hd0); put_byte('h9f); put_long('h38000507); put_byte('h52);
         store_long('h39b20000,'hdeadbeef);
         put_byte('hd0); put_byte('h9f); put_long('h39b20000); put_byte('h53);
+        // Read all three synchronous palette banks in sequence.
+        store_long('h39b10000,1);
+        for(integer k=0;k<3;k++) begin
+            put_byte('hd0); put_byte('h9f); put_long('h39b1c000); put_byte(8'('h54+k));
+        end
+        store_long('h39302200,'h11223344);
+        put_byte('h90); put_byte('h8f); put_byte('haa);
+        put_byte('h9f); put_long('h39382302);
+        put_byte('hd0); put_byte('h9f); put_long('h39302200); put_byte('h57);
+        store_long('h3938613c,'h55555555);
+        put_byte('hd0); put_byte('h9f); put_long('h3938a13c); put_byte('h58);
+        store_long('h383ffffc,'h12345678);
+        put_byte('hd0); put_byte('h9f); put_long('h383ffffc); put_byte('h59);
+        // Upload to offscreen DDR and read the pixels through FIFO 1.
+        store_long('h39b0000c,'h1f);
+        store_long('h39b00040,'h789abcde);
+        store_long('h397021d0,0); store_long('h397021d8,'h30000);
+        store_long('h397021e0,'h3f200000); store_long('h397021fc,'h23a2);
+        store_long('h39b00004,'h00800009); store_long('h39b00004,'h40000000);
+        repeat(12) put_byte(1);
+        store_long('h397021e4,'h3f200000); store_long('h397021fc,'h239c);
+        store_long('h39b00004,'h050000a0); store_long('h39b00004,'h80000000);
+        repeat(12) put_byte(1);
+        put_byte('hd0); put_byte('h9f); put_long('h39b00060); put_byte('h5a);
         put_byte('hd0); put_byte(42); put_byte('h5b);
         put_byte('h11); put_byte('hfe);
     endtask
@@ -675,6 +699,12 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                dut.cpu.rf[2]!==32'h01010101 || dut.cpu.rf[3]!==32'hdeadbeef)
                 $fatal(1,"SPX socket or DDR at PC %h: %h %h %h %h",pc,
                     dut.cpu.rf[0],dut.cpu.rf[1],dut.cpu.rf[2],dut.cpu.rf[3]);
+            if(dut.cpu.rf[10]!==32'h789abcde)
+                $fatal(1,"SPX packed DDR transfer %h",dut.cpu.rf[10]);
+            if(dut.cpu.rf[4]!==32'h25 || dut.cpu.rf[5]!==32'h80 || dut.cpu.rf[6]!==32'he9 ||
+               dut.cpu.rf[7]!==32'h11aa3344 || dut.cpu.rf[8]!==32'haaaaaaaa || dut.cpu.rf[9]!==32'h12345678)
+                $fatal(1,"SPX readback %h %h %h %h %h %h",dut.cpu.rf[4],dut.cpu.rf[5],
+                      dut.cpu.rf[6],dut.cpu.rf[7],dut.cpu.rf[8],dut.cpu.rf[9]);
             while(frame_toggle && cycles<15500000) tick();
             while(!frame_toggle && cycles<16000000) tick();
             measure=1;
