@@ -10,6 +10,9 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
   broadcasts cannot stall the MiSTer Ethernet mailbox during boot.
 - Fixed CVTGF operand decoding in the CVAX CPU. The VMS 7.3 startup
   test had treated the destination byte as a new instruction and halted.
+  The installer now reaches standalone BACKUP in GPX simulation and
+  on serial MiSTer hardware. The verified restore and second-stage
+  DKA100 boot succeeded on MiSTer.
 - Fixed the GPX FileView freeze by handling both halves of the VMS
   driver's control and interrupt register write. Verified two window
   moves and menu selection on MiSTer.

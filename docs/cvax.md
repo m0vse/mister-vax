@@ -615,6 +615,21 @@ FFFFFFFC. The early exception handler halted the CPU, and `SET HALT 2`
 repeated the boot. The CPU regression checks the stack write, the next
 PC and both directions of register conversion.
 
+With the fix, GPX simulation and the serial console on MiSTer both
+reached the VAX 7.3 standalone BACKUP date prompt. On MiSTer,
+the verified image restore from write-protected DKA0 to a blank
+1 GiB DKA100 completed and the second stage booted from DKA100.
+After installation, VMS 7.3 reached system startup on the monochrome
+console with software library disc 1 attached to DKA0. The standalone
+kit identifies itself as X7G7. Warnings about mapping
+SYSDUMP.DMP and PAGEFILE.SYS on the distribution disk appeared on
+both successful boots as well as the earlier failed one.
+
+The serial/monochrome build of `b4d8b1c` used 28,653 ALMs and 329 RAM
+blocks with minimum reported slack +0.249 ns. GPX with seed 2 used
+33,679 ALMs and 460 RAM blocks with +0.253 ns. Seed 1 missed HDMI
+setup timing by 0.116 ns. The GPX hardware boot of 7.3 is pending.
+
 The arithmetic unit rounds nearest with ties away from zero.
 It handles reserved operands, floating overflow, division by zero and
 PSL.FU-controlled underflow through the microcode fault entries.
