@@ -16,7 +16,14 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 - Connected the [experimental GPX build](docs/cvax.md#experimental-gpx-build)
   to the option ROM, DDR3 framebuffer, palette and cursor. Added a diskless
   launcher and tests for scanout during CPU and graphics traffic. The
-  separate GPX core met timing at 79% logic and 82% RAM blocks.
+  separate GPX core met timing at 78% logic and 82% RAM blocks.
+- Fixed a CVAX instruction fetch during a translation miss in the GPX
+  console driver. The read-only VMS 5.5-2 installer now reaches the date
+  prompt on MiSTer. Extended the diagnostic mailbox with the micro-PC,
+  bus address and CPU fault flags.
+- Separated GPX ID transmit and receive readiness so the VMS console
+  driver can start a register load after firmware output. MiSTer booted
+  VMS 5.5-2 from DKA100 to the separate serial login with GPX active.
 - Fixed GPX console scrolling when the firmware programs an exclusive
   right edge of 1105 pixels. The physical display ends at column 1023.
 - Added a [GPX diagnostic model](docs/cvax.md#gpx-and-test-4) and a

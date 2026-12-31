@@ -67,6 +67,14 @@ module ka42_gpx_tb;
     endtask
     initial begin
         tick(); reset=0;
+        // The VMS workstation driver waits for AC then ITR before
+        // loading a Viper register. A pending ID word can coexist with ITR.
+        check(6,'hdc);
+        put(14,'h1234);
+        check(6,'hfc);
+        put(14,'h5678);
+        check(14,'h5678);
+        check(6,'hdc);
         put('h300,255); put('h302,12); put('h302,34); put('h302,56);
 `ifdef KA42_GPX
         tick();

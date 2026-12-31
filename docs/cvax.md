@@ -81,8 +81,8 @@ make ka42a-mister-test KA42_GPX=1 MISTER_TEMPLATE="$MISTER_TEMPLATE"
 ```
 
 The GPX build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
-It used 33,115 of 41,910 ALMs (79%), 456 of 553 RAM blocks (82%) and
-43 of 112 DSP blocks. The minimum reported slack was +0.197 ns. The
+It used 32,779 of 41,910 ALMs (78%), 456 of 553 RAM blocks (82%) and
+43 of 112 DSP blocks. The minimum reported slack was +0.249 ns. The
 palette readback and display ports use six separate RAM blocks. Merging
 them into registers pushed the earlier build to 91% logic and routing failed.
 
@@ -98,7 +98,21 @@ specifier while its current page frame still points to the watch chip.
 Only `physical_request` authorizes a DDR instruction read or an address
 range check. The internal `request` also drives page walks. The
 `watch_fetch` test in `make cvax-seq-test` exercises the eviction with
-`MOVL (R2)+,R3` and checks the refill and autoincrement.
+`MOVL (R2)+,R3` and checks the refill and autoincrement. With 16 MiB on MiSTer the
+read-only installer used to stop at PC `80EE2211` before the VMS
+banner. The corrected build reached the VAX/VMS 5.5-2 date prompt
+after `B DKA0` with no NVRAM file or system disk attached.
+
+The installed DKA100 system subsequently waited in the workstation
+driver at `8059EA02`, testing bit 6 of the ADP status word at `3C000006`.
+The final firmware glyph can leave a word in the ID register. After
+address completion the driver must be able to write a new word even
+while the old one remains readable. With independent transmit and receive
+flags, the simulated DKA100 boot reached the date prompt with no
+battery-backed clock image. With the saved clock and DKA100 settings
+on MiSTer, VMS subsequently reached multi-user startup and the separate
+TTA3 login prompt. The DECwindows server drew a pointer but the window
+was incomplete.
 
 For board diagnosis the KA42 mailbox at `0x311fe000` samples the CPU
 even with Ethernet disconnected. In 64-bit slot 5 the low word is PC.

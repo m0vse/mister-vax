@@ -411,8 +411,12 @@ module ka42_gpx(
     wire busy=drawing || reading || loading || !pack_empty;
     gpx_pack pack(clk,reset,btp,csr[12:11]==3,csr[8],reading && id_full && adp_request,
                   nx==0,id_bus,pack_take,pack_push,pack_data,pack_empty);
+    // IRR reports a word available to read. ITR reports room to write.
+    // After address completion a new ID write replaces the staged word.
+    // Protect unread bitmap data while the transfer owns the ID port.
+    wire id_writable = !reading || !id_full;
     wire [15:0] status = events | 16'h0084 | (busy ? 16'h0 : 16'h18) |
-                         (id_full ? 16'h0020 : 16'h0040);
+                         (id_full ? 16'h0020 : 16'h0) | (id_writable ? 16'h0040 : 16'h0);
     wire [15:0] adp_data = regno==3 ? status : regno==7 ? id_bus :
                            regno==19 ? {5'd0,origin} : adp[regno];
     assign adp_request = |(status & adp[1]);
