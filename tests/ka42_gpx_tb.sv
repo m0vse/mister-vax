@@ -46,19 +46,19 @@ module ka42_gpx_tb;
         begin #1 clk=1; #1 clk=0; #1; end
     endtask
 `endif
-    task put(input [15:0] a,d);
+    task put(input [15:0] a,input [31:0] d);
         begin
             address={16'h3c00,a}; data=d; valid=1; write=1;
             tick(); valid=0; write=0;
         end
     endtask
-    task check(input [15:0] a,d);
+    task check(input [15:0] a,input [31:0] d);
         begin
             address={16'h3c00,a}; valid=1; #1;
 `ifdef KA42_GPX
             settle();
 `endif
-            if (!ready || q!=={16'd0,d}) $fatal(1,"GPX %h expected %h got %h",a,d,q);
+            if (!ready || q!==d) $fatal(1,"GPX %h expected %h got %h",a,d,q);
             tick(); valid=0;
         end
     endtask
@@ -187,7 +187,21 @@ module ka42_gpx_tb;
         put('h202,2);
         if (!fifo_irq) $fatal(1,"missing pixel completion");
         tick(); if (fifo_irq) $fatal(1,"repeated pixel completion");
-        put('h202,1); check('h202,'h80); put('h200,0); put(2,0);
+        // GAA writes both FCC CSRs in one MOVL, not two MOVWs.
+        // Repeat with completion still pending from the first transfer.
+        put('h202,0); size=2; put('h20c,0); size=1;
+        put(20,'h7a4); put('h20c,128);
+        size=2; put('h200,'h00024700); size=1;
+        if(fifo_irq) $fatal(1,"stale pixel IRQ on transfer start");
+        check('h202,'h82);
+        repeat(255) begin
+            tick();
+            if(fifo_irq) $fatal(1,"early GAA pixel IRQ");
+        end
+        tick(); if(!fifo_irq) $fatal(1,"lost GAA pixel IRQ");
+        check('h202,'h83);
+        size=2; check('h200,'h0083e700); put('h200,0); size=1;
+        check('h202,1); put('h202,1); check('h202,0); put(2,0);
         // A packed read with an odd size needs an extra FIFO flush.
         // Check that the final word is visible before the interrupt.
         put(2,'h20); put('h40,3); put('h42,1);

@@ -101,6 +101,10 @@ module ka42_gpx(
     wire [15:0] used = put-get+(put<get ? 16'hc000 : 16'd0);
     reg [15:0] fcc_data;
     wire [3:0] fcc_index = a[4:1];
+    // The FCC control and interrupt registers form a longword pair.
+    wire pair=fcc_index==0 && size==2;
+    wire [7:0] irq_data=pair ? wdata[23:16] : data[7:0];
+    wire [7:0] irq_update=(intcsr & ~irq_data & 8'h81) | (irq_data & 8'h42);
     reg loading, drawing;
     wire adp_request;
     wire pack_take,pack_push,pack_empty;
@@ -184,7 +188,9 @@ module ka42_gpx(
     assign fifo_next=fifo[fifo_addr+1'b1];
     assign fifo_low=fifo[fifo_addr];
 `endif
-    assign rdata = {size==2 && a[15] ? fifo_next : 16'b0,value & mask} >> {a[0],3'b0};
+    wire [15:0] upper=a[15] ? fifo_next :
+                      a[15:8]==2 && pair ? {8'b0,intcsr} : 16'b0;
+    assign rdata = {size==2 ? upper : 16'b0,value & mask} >> {a[0],3'b0};
     always @* case (fcc_index)
         0: fcc_data=16'h8000 | csr | (cursor_test_n ? 0 : 16'h0040) | (adp_request ? 16'h2000 : 0);
         1: fcc_data={8'b0,intcsr};
@@ -218,10 +224,15 @@ module ka42_gpx(
             case (fcc_index)
                 0: begin
                     csr<=data & 16'h5f83;
+                    if (pair) intcsr<=irq_update;
+                    // A new pixel transfer owns the completion latch.
+                    // Never deliver the previous operation's event when
+                    // GAA starts a transfer and enables IRQ in one write.
+                    if (data[10]) intcsr[0]<=0;
                     if (data[14]) intcsr[7]<=1;
                     else if (data[10:9]==0) intcsr[7]<=0;
                 end
-                1: intcsr<=(intcsr & ~data[7:0] & 8'h81) | (data[7:0] & 8'h42);
+                1: intcsr<=irq_update;
                 2: fcsr<=data;
                 4: threshold<=data;
                 6: begin
@@ -569,8 +580,8 @@ module ka42_gpx(
     reg [7:0] irq_writes;
     always @(posedge clk)
         if (reset) irq_writes<=0;
-        else if (wr && a[15:8]==2 && fcc_index==1)
-            irq_writes<={irq_writes[3:0],data[7:6],data[1:0]};
+        else if (wr && a[15:8]==2 && (fcc_index==1 || pair))
+            irq_writes<={irq_writes[3:0],irq_data[7:6],irq_data[1:0]};
     reg [47:0] debug_word;
     always @* case (g_page)
         0: debug_word={csr,put,get};

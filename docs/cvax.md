@@ -130,8 +130,8 @@ make ka42a-mister-test KA42_GPX=1 MISTER_TEMPLATE="$MISTER_TEMPLATE"
 ```
 
 The GPX diagnostic build fitted the DE10-Nano with Quartus Prime Lite 17.0.2.
-It used 33,581 of 41,910 ALMs (80%), 456 of 553 RAM blocks (82%) and
-43 of 112 DSP blocks. The minimum reported slack was +0.250 ns. The
+It used 33,677 of 41,910 ALMs (80%), 456 of 553 RAM blocks (82%) and
+43 of 112 DSP blocks. The minimum reported slack was +0.031 ns. The
 palette readback and display ports use six separate RAM blocks. Merging
 them into registers pushed the earlier build to 91% logic and routing failed.
 
@@ -213,8 +213,25 @@ workload with a CPU read every 31–47 idle clocks, completed reads rose
 from 431 to 725 and the longest wait for scanout fell from 185 to 23
 clocks. This measures memory arbitration, not guest CPU performance.
 
-Two VUPS+ runs with this desktop open measured 2.63 and 2.62 on TTA3.
-The serial-only 3.56 figure comes from an earlier build. These measurements
+The combined interleaving and completion build (`ba62805`) passed
+TEST 4 and TEST 50 in simulation and booted DKA100 on MiSTer. Its
+1024 × 864 Start Session capture matched the previous build byte for byte.
+FileView still stalled. The completed transfer left the interrupt register
+at 81 hex with both enables clear. SDA showed DECW$SERVER_0 blocked on
+a request for a free command buffer. Its free list was empty and new
+work remained queued.
+
+GAA starts this operation by writing `00024700` to `3C000200`.
+This sets the low control word to `4700` and enables pixel completion
+in the upper word. Previously the high half was discarded. The GPX
+regression now repeats the 256-pixel transfer with the prior completion
+pending and verifies that the paired write raises an interrupt only
+when the new transfer finishes.
+
+Two VUPS+ runs with this desktop open before interleaving measured 2.63 and 2.62 on TTA3.
+After interleaving, a TTA3 run with FileView stalled measured 3.32
+(11.57, 11.52 and 11.61 CPU seconds, 34.70 combined). The serial-only
+3.56 figure comes from an earlier build. These measurements
 do not isolate the effect of the server, display reads or the guest clock.
 
 For board diagnosis the KA42 mailbox at `0x311fe000` samples the CPU
