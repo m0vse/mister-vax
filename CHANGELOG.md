@@ -6,6 +6,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Fixed GPX indexed and reverse blits, plane routing, tiled backgrounds
+  and display list ordering. VMS command replay now draws the colour
+  DECwindows Start Session dialog.
+- Added an isolated SPX accelerator simulation with tests for fills,
+  overlapping copies, font expansion and memory stalls.
 - Added [F12 memory selection](docs/ka42-disk.md#installed-memory) for
   4, 8, 12, 16, 20, 24 and 32 MiB. The default remains 16 MiB.
   Board simulation checked bank isolation, the monochrome framebuffer,

@@ -30,8 +30,10 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [x] Fit a separate GPX build and check timing.
 - [x] Verify TEST 4 and repeated TEST 50 with full-width scrolling on MiSTer GPX.
 - [x] Boot VMS 5.5-2 from DKA100 and verify the TTA3 login prompt with GPX.
-- [ ] Render the DECwindows Start Session dialog in colour on GPX.
-- [ ] Investigate the [SPX option](docs/cvax.md#planned-color-graphics-options).
+- [x] Render the GPX Start Session dialog in a DECwindows command replay.
+- [ ] Verify the complete colour login window on MiSTer after booting DKA100.
+- [x] Test [SPX](docs/cvax.md#spx-accelerator) fills, copies and glyph expansion in isolation.
+- [ ] Connect the SPX framebuffer, Bt459 and option ROM to the KA42 simulation.
 
 ## Hardware verification
 

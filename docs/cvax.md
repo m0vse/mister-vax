@@ -16,12 +16,27 @@ have been applied.
 | Option | Module | Status |
 |---|---|---|
 | GPX | VS40X-PA | 8PLN V1.3 console and TEST 4 on MiSTer |
-| SPX | WS01X-GA | Planned |
+| SPX | WS01X-GA | Standalone drawing engine in simulation |
 
 The [Model 30/40 graphics options](https://gunkies.org/wiki/VAXstation_3100_Model_30/40)
 belong in separate device directories. The current FPGA image retains serial
 and monochrome. GPX is disabled in that image. The GPX RBF fixes the console to colour and
 keeps the DZ terminal, keyboard and mouse. Switching RBFs restarts the whole machine.
+
+### SPX accelerator
+
+The [standalone SPX module](../devices/spx/ka42_spx.v) implements the
+rectangle commands used by the [NetBSD SPX driver](https://github.com/NetBSD/src/blob/trunk/sys/arch/vax/vsa/spx.c).
+It accepts longword writes in the 39302000 hex register page and reports
+completion in bit 1 at 39B00018 hex. The test in `make cvax-seq-test`
+uses a 1280 × 1024 indexed display with a 1280-byte stride, exercises
+overlapping copies and expands off-screen font bytes to foreground and
+background colours. It inserts memory stalls on both reads and writes.
+
+The memory interface transfers one pixel at a time. Only full-plane
+operations are modeled. Completion timing and reverse endpoints are
+inferred from the driver. The KA42 bus, SPX option ROM, DDR interface,
+Bt459 palette and cursor, and video output are still to be connected.
 
 ### GPX and TEST 4
 
@@ -113,6 +128,15 @@ battery-backed clock image. With the saved clock and DKA100 settings
 on MiSTer, VMS subsequently reached multi-user startup and the separate
 TTA3 login prompt. The DECwindows server drew a pointer but the window
 was incomplete.
+
+Replaying the VMS drawing commands against the DDR-backed simulation
+now renders the Digital logo and the Start Session window in colour.
+The Dragon snapshots the index registers for each blit. Transfers split
+at both source and destination word boundaries, including reverse copies.
+The Vipers can use their own plane or a shared plane, and source 2 supplies
+the repeating desktop tile. The display list waits for a blit to complete
+before changing its registers. Replay checks drawing only. A boot with
+the updated core is required to check driver timing and interrupts.
 
 For board diagnosis the KA42 mailbox at `0x311fe000` samples the CPU
 even with Ethernet disconnected. In 64-bit slot 5 the low word is PC.

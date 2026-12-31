@@ -40,8 +40,10 @@ The F12 [memory setting](docs/ka42-disk.md#installed-memory) selects
 4, 8, 12, 16 (default), 20, 24 or 32 MiB after reset.
 [GPX](docs/cvax.md#planned-color-graphics-options) passes the 8PLN ROM’s
 TEST 4 on MiSTer. The [experimental GPX build](docs/cvax.md#experimental-gpx-build)
-uses a separate RBF and ROM. In the standard build, GPX Colour and SPX
-Colour still use serial.
+uses a separate RBF and ROM. VMS 5.5-2 boots to a serial login with GPX.
+A simulation replay renders the DECwindows login window in colour.
+The [SPX drawing engine](docs/cvax.md#spx-accelerator) is simulation-only.
+In the standard build, GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions
 in a 1,600 × 41-bit store. Tests cover the original V1.3 firmware, memory

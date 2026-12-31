@@ -502,6 +502,9 @@ ka42a-mister-test:
 
 cvax-seq-test:
 	mkdir -p build/cvax
+	iverilog -g2012 -s ka42_spx_tb -o build/cvax/spx_tb devices/spx/*.v tests/ka42_spx_tb.sv
+	vvp build/cvax/spx_tb
+	verilator --lint-only -Wall devices/spx/*.v
 	iverilog -g2012 -s ka42_gpx_tb -o build/cvax/gpx_tb devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v tests/ka42_gpx_tb.sv
 	vvp build/cvax/gpx_tb
 	iverilog -g2012 -DKA42_GPX -s ka42_gpx_tb -o build/cvax/gpx_ddr_tb devices/gpx/*.v devices/ka42_cursor/ka42_cursor.v tests/ka42_gpx_tb.sv
