@@ -149,8 +149,12 @@ existing DKA100 installation through DECwindows startup. At 1.77 billion
 clock cycles the 1024 × 864 framebuffer and Bt458 palette showed the
 complete blue Digital logo, Start Session title, Username and Password
 fields, OK and Clear buttons and copyright text. Disk writes stayed in
-a volatile simulation overlay. The corrected FPGA image has passed
-timing and awaits the same test on MiSTer.
+a volatile simulation overlay. The same boot passed on the DE10-Nano with the
+GPX build from `5696bcc`. After an orderly shutdown and core reload,
+KA42-A V1.3 booted the existing writable DKA100 disk using its saved
+NVRAM settings with Ethernet disconnected. MiSTer captured the complete
+1024 × 864 Start Session window, blue logo and pointer. This test ended
+before entering credentials. Desktop interaction remains unverified.
 
 For board diagnosis the KA42 mailbox at `0x311fe000` samples the CPU
 even with Ethernet disconnected. In 64-bit slot 5 the low word is PC.

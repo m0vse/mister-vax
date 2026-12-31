@@ -6,6 +6,8 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Verified the GPX build on MiSTer. VMS 5.5-2 automatically booted
+  from DKA100 to the colour DECwindows Start Session window at 1024 × 864.
 - Cleared stale GPX FIFO interrupts when VMS publishes a new list.
   VMS 5.5-2 booted from DKA100 to the complete colour login window
   in simulation. The FPGA build met timing at 79% logic and 82% RAM.
