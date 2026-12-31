@@ -603,7 +603,19 @@ first FPA.DATA read until the accelerator completes. F, D and G operations
 include moves, negation, test, compare, integer and format conversions,
 addition, subtraction, multiplication, division and ACB. The G prefix
 uses a separate decode step so a long displacement still fits the fetch
-window. The arithmetic unit rounds nearest with ties away from zero.
+window. CVTGF and CVTFG use two operands. The decoder handles these
+conversions before grouping G instructions by the low five opcode bits.
+Otherwise CVTGF inherits the single-operand count of TSTG.
+
+This surfaced in the OpenVMS VAX 7.3 startup probe on MiSTer. With
+`SET HALT 3` the console reported `?06 HLT INST` with PC 80AEC048.
+The access violation frame pointed to 80C62867, the destination byte
+of `CVTGF #0,(SP)`. Decoding that byte as CVTLD caused a read at
+FFFFFFFC. The early exception handler halted the CPU, and `SET HALT 2`
+repeated the boot. The CPU regression checks the stack write, the next
+PC and both directions of register conversion.
+
+The arithmetic unit rounds nearest with ties away from zero.
 It handles reserved operands, floating overflow, division by zero and
 PSL.FU-controlled underflow through the microcode fault entries.
 EMODF and EMODD extend the first operand by a byte. EMODG uses the

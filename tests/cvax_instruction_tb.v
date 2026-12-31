@@ -270,6 +270,31 @@ module cvax_instruction_tb;
                 $fatal(1,"code=%h PC=%h uPC=%h",code,pc,upc);
         end
     endtask
+    // The VMS 7.3 startup probe converts a literal and stores it on
+    // the stack. A one-operand decode leaves 6E as a new instruction.
+    task cvtgf_stack;
+        integer n, writes;
+        begin
+            stream=96'h576e0033fd;
+            reset=1; ready=0; mem_ready=1; writes=0;
+            tick();
+            reset=0;
+            for(n=0;n<40 && !request;n=n+1) tick();
+            dut.rf[14]='h4000;
+            ready=1;
+            #1;
+            for(n=0;n<200 && !unsupported;n=n+1) begin
+                if (mem_valid) begin
+                    if (!mem_write || va!=='h4000 || mem_size!==2 || dut.mem_wdata!=='h4000)
+                        $fatal(1,"CVTGF (SP) VA=%h data=%h",va,dut.mem_wdata);
+                    writes=writes+1;
+                end
+                tick();
+            end
+            if (pc!=='h20040004 || writes!=1 || dut.rf[14]!=='h4000)
+                $fatal(1,"CVTGF (SP) PC=%h writes=%d",pc,writes);
+        end
+    endtask
     task compare(input [31:0] x,y, input [3:0] cc);
         begin
             left_data=x; right_data=y;
@@ -1387,6 +1412,11 @@ module cvax_instruction_tb;
         if ({dut.rf[3],dut.rf[2]}!==64'h4100) $fatal(1,"DIVD3");
         run(48'h0052100845,4,0,0);
         if (dut.rf[2]!=='h4100) $fatal(1,"MULF3");
+        cvtgf_stack();
+        run(48'h525033fd,4,'h4010,0);
+        if (dut.rf[2]!=='h4080 || psl[3:0]!==0) $fatal(1,"CVTGF %h",dut.rf[2]);
+        run(48'h525099fd,4,'h4080,0);
+        if ({dut.rf[3],dut.rf[2]}!==64'h4010) $fatal(1,"CVTFG %h",dut.rf[2]);
         run(48'h0052504efd,4,1,0);
         if ({dut.rf[3],dut.rf[2]}!==64'h4010) $fatal(1,"CVTLG %h",dut.rf[2]);
         run(48'h0052100841fd,5,0,0);

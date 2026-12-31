@@ -70,7 +70,12 @@ module cvax_ibox #(parameter bit CFPA=0) (
             split=1;
             first={R,fp_len}; second={V,fp_len};
             count=2;
-            case (op[4:0])
+            // CVTGF and CVTFG are outside the regular G opcode block.
+            // FD 33 shares its low five bits with the one-operand TSTG.
+            if (fp_g && (op==8'h99 || op==8'h33)) begin
+                first={R,op==8'h99 ? L : Q}; second={V,op==8'h99 ? Q : L};
+                entry=op==8'h99 ? 11'h464 : 11'h460;
+            end else case (op[4:0])
                 0,2,4,6: begin second={M,fp_len}; entry=fp_wide ? 11'h4d4 : 11'h4d0; end
                 1,3,5,7: begin
                     second={R,fp_len}; third={V,fp_len};
@@ -104,10 +109,6 @@ module cvax_ibox #(parameter bit CFPA=0) (
                 22: begin second={V,fp_wide ? L : Q}; entry=fp_wide ? 11'h460 : 11'h464; end
                 default: entry=11'h282;
             endcase
-            if (fp_g && (op==8'h99 || op==8'h33)) begin
-                first={R,op==8'h99 ? L : Q}; second={V,op==8'h99 ? Q : L};
-                entry=op==8'h99 ? 11'h464 : 11'h460;
-            end
         end else case (op)
             8'h86,8'ha6,8'hc6: begin // DIVx2
                 count = 2; entry = 11'h468; split = 1;
