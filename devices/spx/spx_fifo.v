@@ -121,6 +121,7 @@ module spx_fifo(
     // The server also fills RAM directly, then publishes new bytes
     // by advancing PUT. Pointers wrap at the 16 KiB boundary.
     wire [13:0] advance_put={data[13:2],2'b0}-put[bank];
+    wire [13:0] advance_get={data[13:2],2'b0}-get[bank];
     integer i;
     always @(posedge clk) begin
         for(i=0;i<4;i=i+1) begin
@@ -151,10 +152,18 @@ module spx_fifo(
                     end
                     1: begin
                         put[i]<={data[13:2],2'b0};
-                        if(enabled[i] && !output_mode[i] && {1'b0,advance_put}<=free_bytes[i])
+                        // DDX fills a stopped input queue by direct RAM
+                        // writes, publishes PUT, then enables consumption.
+                        if(!output_mode[i] && {1'b0,advance_put}<=free_bytes[i])
                             free_bytes[i]<=free_bytes[i]-{1'b0,advance_put};
                     end
-                    2: get[i]<={data[13:2],2'b0};
+                    2: begin
+                        // A direct read retires bytes when GET advances.
+                        // Moving both pointers together preserves capacity.
+                        get[i]<={data[13:2],2'b0};
+                        if({1'b0,advance_get}<=15'd16384-free_bytes[i])
+                            free_bytes[i]<=free_bytes[i]+{1'b0,advance_get};
+                    end
                     3: free_bytes[i]<={data[14:2],2'b0};
                     4: threshold[i]<={data[14:2],2'b0};
                     5: sem_value[i]<=data;

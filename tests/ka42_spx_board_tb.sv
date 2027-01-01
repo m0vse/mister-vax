@@ -140,6 +140,28 @@ module ka42_spx_board_tb;
         repeat(12) tick();
         bus(0,'h39b00060,'h1234abcd,2); bus(0,'h39b00060,'hcdef9876,2);
         bus(1,'h39b00004,'h42,2); bus(1,'h39b0000c,'h1f,2);
+        // VMS DDX reads a 32 x 14 rectangle through FIFO 1. The
+        // previous 21D8 endpoint is still 7 and must not size this read.
+        bus(1,'h39b00004,'he90000,2);
+        bus(1,FB+'h17c7e0,'h44332211,2);
+        fifo3('h10011ec,'h84874208);
+        fifo3('h10013e8,16);
+        fifo3('h100e7b8,'h3d17c7e0);
+        fifo3('h100e330,0);
+        fifo3('h100e300,'h000d001f);
+        fifo3('h11001fc,'h214d);
+        fifo3('h1200004,'ha0);
+        fifo3('h1200004,'h05000000);
+        fifo3('h1200004,'h80000000);
+        fifo3('h12000b4,'hfeedbeef);
+        repeat(320) tick();
+        bus(0,'h39b00064,448,2);
+        bus(0,'h39b00060,'h44332211,2);
+        bus(0,'h39b0006c,16384-444,2);
+        bus(1,'h39b00068,448,2);
+        bus(0,'h39b0006c,16384,2);
+        bus(0,'h39b000b4,'hfeedbeef,2);
+        bus(1,'h39b00004,'h42,2); bus(1,'h39b0000c,'h1f,2);
         // SYSBOOT interleaves command pairs and packed glyph rows on
         // FIFO 3. All ones in the payload must never become an address.
         bus(1,'h39b00004,'he90000,2);
@@ -228,6 +250,26 @@ module ka42_spx_board_tb;
         repeat(120) tick();
         bus(0,'h39b00048,0,2); bus(0,'h39b00044,0,2);
         for(integer i=0;i<8;i++) bus(0,FB+'h140000+4*i,'habaaabaa+(i&1),2);
+        bus(1,'h39b00004,2,2);
+        // SPX111 trace. Publish ten setup pairs and 128 raw bytes
+        // through PUT while the queue is disabled. The first word
+        // must be a pixel, even if the preceding command used bitmaps.
+        bus(1,'h39b0000c,1,2);
+        bus(1,'h39b00040,'h10011ec,2); bus(1,'h39b00040,'h848b4208,2);
+        bus(1,'h39b00040,'h100227c,2); bus(1,'h39b00040,'ha010e010,2);
+        bus(1,'h39b00040,'h10013e8,2); bus(1,'h39b00040,32,2);
+        bus(1,'h39b00040,'h10021f0,2); bus(1,'h39b00040,'hffffffff,2);
+        bus(1,'h39b00040,'h100e7b8,2); bus(1,'h39b00040,'h3f147e40,2);
+        bus(1,'h39b00040,'h1002208,2); bus(1,'h39b00040,0,2);
+        bus(1,'h39b00040,'h100e330,2); bus(1,'h39b00040,0,2);
+        bus(1,'h39b00040,'h100e300,2); bus(1,'h39b00040,'h0003001f,2);
+        bus(1,'h39b00040,'h11001fc,2); bus(1,'h39b00040,'h239c,2);
+        bus(1,'h39b00040,'h1200004,2); bus(1,'h39b00040,'h40000000,2);
+        for(integer i=0;i<32;i++) bus(1,'h39b20050+4*i,'h12345600+i,2);
+        bus(1,'h39b00044,208,2); bus(1,'h39b00004,1,2);
+        repeat(320) tick();
+        bus(0,'h39b00048,208,2); bus(0,'h39b0004c,16384,2);
+        for(integer i=0;i<32;i++) bus(0,FB+'h147e40+4*i,'h12345600+i,2);
         bus(1,'h39b00004,2,2);
         select_dac('h200); bus(0,DAC+'h8000,'h4a,0);
         bus(1,'h39b00014,'hffffffff,2); bus(0,'h39b00014,'h00ffff1f,2);

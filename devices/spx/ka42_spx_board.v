@@ -154,6 +154,14 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                 stream_ptr<=line_base+{6'd0,stride};
             end else stream<=0;
         end else if(queued || command_write || diagnostic_write || (valid && write && size==2)) begin
+            // DDX uses E300 for packed inclusive X/Y endpoints on
+            // both 214D downloads and 239C uploads, with origin zero.
+            if(queued_scan && target[15:0]=='he300) begin
+                first_x<=0; first_y<=0;
+                last_x<=value_q[15:0]; last_y<=value_q[31:16];
+            end
+            if(queued_scan && param_addr=='h1fc && value_q=='h214d)
+                src_base<=dst_base;
             if(queued_scan || (!queued && (address[31:12]==20'h39702 || address[31:12]==20'h39302)))
                 case(param_addr)
                     12'h1d0,12'h3d0: first_x<=param_data[31:16];
@@ -222,8 +230,8 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                     clk,reset,packet || (valid && !fifo_wait && size==2 && (direct || queue_reg)),write,direct,
                     diagnostic_write,
                     packet ? push_port : {address[16:15],address[13:0]},
-                    packet && !payload ? {7'd0,address[24:0]} : control ? host_data : wdata,fifo_q,
-                    command_write,csr,issue,target,value_q,accepted,
+                    packet && !payload ? {7'd0,address[24:0]} : queued_control ? value_q : control ? host_data : wdata,fifo_q,
+                    command_write || queued_control,csr,issue,target,value_q,accepted,
                     armed,stream,upload,!valid && !request && !have_bits,transfer,pixels,framebuffer);
     wire timing=address[31:7]==25'h736002 && (size==0 ||
                 (size==1 && !address[0]) || (size==2 && address[1:0]==0));

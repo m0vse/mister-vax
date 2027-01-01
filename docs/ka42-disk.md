@@ -180,9 +180,15 @@ on the calibration and instruction timing. A full pass on two buses
 with only DKA0 and DKA100 populated has twelve vacant target IDs.
 A second trace sampled 200C0190 on the unpopulated B bus. VMS
 reported 90 PKA0 errors and 126 PKB0 errors on SPX109 and 102 and 126
-respectively on SPX110. Both disks showed zero errors. The initiator can drive BSY
-itself. Capture its ICR alongside the returned status to distinguish
-initiator, target and CPU bit-test behaviour before changing timeouts.
+respectively on SPX110. Both disks showed zero errors.
+
+SPX111 temporarily sampled the target signals and current bus status
+on register reads. During the loop, A and B both returned 0x40 with
+target BSY and REQ low. The only remaining source of BSY in the RTL
+is the initiator command register bit 3. Trace writes to that register
+through failed selection and interrupt handling before changing timing.
+The [NCR manual](https://ftpmirror.your.org/pub/misc/bitsavers/components/ncr/scsi/NCR_5380_SCSI_Interface_Chip_Design_Manual_May85.pdf#page=14)
+describes ASSERT BSY and the MONITOR BUSY interrupt side effects.
 Measure selection time separately from [disk throughput](../bench/disk-io.md).
 
 ## Halt and warm boot

@@ -145,6 +145,18 @@ The regression checks that the 32 bytes are followed by a complete
 eight-byte reset and both pointers return to zero. Other pixel formats
 still need verification.
 
+SPX109 reached the OpenVMS 7.3 dispatcher but left the screen black.
+The driver requested a 32 × 14 byte readback using command 214D. It
+selected FIFO 1 with queued control writes, supplied the base at E7B8
+and packed the inclusive limits in E300. SPX111 advanced past the
+448-byte readback. Its trace then showed a 239C upload which set
+E300 to 0003001F (32 × 4). The producer stopped FIFO 0, supplied
+ten address/value pairs, wrote 128 bytes directly to FIFO RAM and
+published PUT 208 before enabling consumption. The regression verifies
+the readback count, returned space after GET, all 128 upload bytes and
+the final pointers. DECwindows login and full drawing support remain
+unverified.
+
 During shutdown the CPU stopped at `812AAB9E` accessing `3930E7B0`.
 The model now provides register storage for the D3, D7, E3 and E7 pages
 in the `3930xxxx` window. Queued writes and direct accesses share this

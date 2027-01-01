@@ -36,8 +36,8 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   SPX file overwrite throughput by 53%. Investigate single-sector latency
   and measure paging under load.
 - [ ] Trace [VMS SCSI probe delays](docs/ka42-disk.md#openvms-selection-delays).
-  Compare initiator BSY, target BSY, REQ and the status byte seen by
-  PKNDRIVER during selection, especially on empty SCSI-B.
+  SPX111 returned 0x40 on both buses without target BSY. Trace ICR
+  writes through selection failure and the MONITOR BUSY interrupt.
 - [ ] Fix DKB0 multi-sector read corruption on MiSTer before using it for installs.
   GPX 23 and OpenVMS 7.3 reported BADSECSYS/BADIRECTORY on VAXVMS073.
   The Phase IV PCSI description had bad bytes at offsets 512, 1024 and
@@ -62,7 +62,9 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [x] Verify the 1280 × 1024 SPX console and keyboard on MiSTer.
 - [ ] Resolve the SPX power-up errors in TEST 8 and TEST 4.
 - [x] Boot OpenVMS 7.3 on SPX and log in over TTA3 on MiSTer.
-- [ ] Resolve the [SPX 32 × 14 transfer](docs/cvax.md#spx-accelerator) that stalls the X server.
+- [x] Resolve the [SPX 32 × 14 transfer](docs/cvax.md#spx-accelerator) that stalls the X server.
+- [ ] Check the SPX queue after stopped FIFO uploads and the shutdown
+  wait following volume dismount with an active display transfer.
 - [ ] Verify the SPX DECwindows login, window moves and menus on MiSTer.
 - [ ] Measure SPX console scrolling and compare idle desktop VUPS+ with GPX.
 
