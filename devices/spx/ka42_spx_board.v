@@ -263,27 +263,31 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire queued_param=queued_scan && parameter_page(target[15:8]);
     wire [7:0] param_index=queued_param ? {target[13],target[10],target[7:2]} :
                                         {address[13],address[10],address[7:2]};
-    reg [31:0] parameters[0:255];
-    wire [31:0] param_mask=queued_param ? 32'hffffffff : enables;
+    wire [3:0] param_mask=queued_param ? 4'hf : {enables[24],enables[16],enables[8],enables[0]};
     wire [31:0] param_word=queued_param ? value_q : host_data;
-    always @(posedge clk) begin
-        if(queued_param || (valid && write && params))
-            for(integer k=0;k<4;k=k+1)
-                if(param_mask[8*k]) parameters[param_index][8*k+:8]<=param_word[8*k+:8];
-    end
+    // Separate lanes give Quartus 17 one full-width write per RAM.
+    // An indexed part-select on a single array inferred 8192 flops.
+    wire [31:0] param_q;
+    genvar lane;
+    generate for(lane=0;lane<4;lane=lane+1) begin: parameter_bytes
+        reg [7:0] bytes[0:255];
+        always @(posedge clk)
+            if((queued_param || (valid && write && params)) && param_mask[lane])
+                bytes[param_index]<=param_word[8*lane+:8];
 `ifdef KA42_SPX_DDR
-    // Use synchronous block RAM on the FPGA. Delay read completion
-    // until the selected bank has supplied its longword.
-    reg [31:0] param_q;
+        reg [7:0] result;
+        always @(posedge clk) result<=bytes[param_index];
+        assign param_q[8*lane+:8]=result;
+`else
+        assign param_q[8*lane+:8]=bytes[param_index];
+`endif
+    end endgenerate
+`ifdef KA42_SPX_DDR
     reg param_pending;
     wire param_wait=valid && params && !write && !param_pending;
-    always @(posedge clk) begin
-        param_q<=parameters[param_index];
-        param_pending<=!reset && param_wait;
-    end
+    always @(posedge clk) param_pending<=!reset && param_wait;
 `else
     wire param_wait=0;
-    wire [31:0] param_q=parameters[param_index];
 `endif
     wire scratch=address[31:20]==12'h393 &&
         (address[15:9]==7'h30 || address[15:9]==7'h50) &&
