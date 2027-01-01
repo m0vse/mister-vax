@@ -597,6 +597,22 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         put_byte('h12); put_byte('hf3);
         put_byte('hd0); put_byte('h9f); put_long('h38200108); put_byte('h5c);
         put_byte('hd0); put_byte('h9f); put_long('h39b000b4); put_byte('h5d);
+        // The final reset must wait for both masked DDR writes.
+        store_long('h3930e7b0,'h1234abcd);
+        put_byte('hd1); put_byte('h8f); put_long('h1234abcd);
+        put_byte('h9f); put_long('h3930e7b0); put_byte('h12); put_byte('hfe);
+        store_long('h38200400,'h55555555); store_long('h38200404,'haaaaaaaa);
+        store_fifo3('h10021f0,'h20202020);
+        store_fifo3('h100e7b8,'h3d200400);
+        store_fifo3('h10023d8,'h70000);
+        store_fifo3('h10023dc,0);
+        store_fifo3('h11001fc,'h239c);
+        store_fifo3('h1200004,'h40000000);
+        store_long('h39b000a0,'h81);
+        store_fifo3('h120000c,15);
+        repeat(12) put_byte(1);
+        put_byte('hd1); put_byte(0); put_byte('h9f); put_long('h39b000a4);
+        put_byte('h12); put_byte('hf7);
         // Two scrolling rows of 11 bytes with a scalar tail. Preserve
         // the byte immediately following each row.
         for(integer k=0;k<2;k++) begin
@@ -746,6 +762,8 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
                    mem[4456448+'h200208/8+2*k][31:0]!==32'h5aeeddcc+k)
                     $fatal(1,"SPX copy row %d",k);
             end
+            if(mem[4456448+'h200400/8]!==64'haa8a8a8a55555575)
+                $fatal(1,"SPX bitmap DDR %h",mem[4456448+'h200400/8]);
             if(copy_beats!=2) $fatal(1,"SPX expected two aligned writes, got %d",copy_beats);
             if(dut.cpu.rf[11]!=42 || dut.cpu.rf[0]!=={16'd0,firmware[393217],firmware[393216]} ||
                dut.cpu.rf[1]!=={16'd0,firmware[ROM_LEN-1],firmware[ROM_LEN-2]} ||

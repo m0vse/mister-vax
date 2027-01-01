@@ -161,6 +161,32 @@ module ka42_spx_board_tb;
         bus(0,FB+'h908,'hff00ff00,2);
         bus(0,FB+'h910,'h00ff00ff,2);
         bus(1,'h39b00004,'h20000,2); bus(1,'h39b0000c,'h1f,2);
+        // GEBDRIVER uses the direct parameter window on shutdown.
+        bus(1,'h3930e7b0,'h11223344,2); bus(1,'h3930e7b1,'ha5,0);
+        bus(1,'h3930d7b0,42,2); bus(1,'h3930e3b0,31,2);
+        bus(0,'h3930e7b0,'h1122a544,2);
+        // DECwindows publishes 14 bitmap rows and a reset in 64 bytes.
+        for(integer i=0;i<112;i++) bus(1,FB+'h17cbf0+4*i,'h85858585,2);
+        bus(1,'h39b00004,'h800009,2);
+        bus(1,'h39b00040,'h10021f0,2); bus(1,'h39b00040,'h20202020,2);
+        bus(1,'h39b00040,'h100e7b8,2); bus(1,'h39b00040,'h3d17cbf0,2);
+        bus(1,'h39b00040,'h10023e8,2); bus(1,'h39b00040,32,2);
+        bus(1,'h39b00040,'h10023d8,2); bus(1,'h39b00040,31<<16,2);
+        bus(1,'h39b00040,'h10023dc,2); bus(1,'h39b00040,13<<16,2);
+        bus(1,'h39b00040,'h11001fc,2); bus(1,'h39b00040,'h239c,2);
+        bus(1,'h39b00040,'h1200004,2); bus(1,'h39b00040,'h40000000,2);
+        repeat(80) tick();
+        bus(0,'h3930e7b8,'h3d17cbf0,2);
+        bus(1,'h39b0000c,3,2);
+        for(integer i=0;i<14;i++) bus(1,'h39b20000+4*i,32'h80000001>>i,2);
+        bus(1,'h39b20038,'h120000c,2); bus(1,'h39b2003c,15,2);
+        bus(1,'h39b00044,64,2);
+        repeat(120) begin repeat(4) tick(); bus(0,'h3930d7b0,42,2); end
+        bus(0,'h39b00048,0,2); bus(0,'h39b00044,0,2);
+        for(integer i=0;i<14;i++)
+            for(integer j=0;j<32;j++)
+                bus(0,FB+'h17cbf0+i*32+j,(((32'h80000001>>i)>>j)&1)!=0 ? 'ha5 : 'h85,0);
+        bus(1,'h39b00004,2,2);
         select_dac('h200); bus(0,DAC+'h8000,'h4a,0);
         bus(1,'h39b00014,'hffffffff,2); bus(0,'h39b00014,'h00ffff1f,2);
         bus(1,'h39b00014,0,2);

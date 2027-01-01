@@ -118,16 +118,21 @@ loaded ScanProc colour support and entered the dispatcher.
 The next wait was at `008B1484` polling CSR bit 11. The trace showed
 `3900E7B8=3D17CBF0`, stride 32, inclusive endpoints (0,0) to (31,13),
 `391001FC=239C` and `39200004=40000000`. FIFO 0 PUT and GET both
-reached 64 bytes with the stream still active. The current byte-per-pixel
-path expects 448 bytes. A one-bit source would use 56 bytes and leave
-eight for a queued reset. Verify the source packing, destination plane
-and bit order before implementing this mode. Keep direct readback
-using command `239C` covered separately. SPX has yet to reach login.
+reached 64 bytes with the stream still active. The original byte-per-pixel
+path expected 448 bytes. The model now treats a queued `239C` upload
+as a bitmap. It expands each longword starting with bit zero, merges
+four pixels at a time using the plane mask at `21F0` and discards
+unused source bits at each row boundary. The 14 rows consume 56 bytes
+and leave eight for the reset. This interpretation is inferred from
+the transfer size and register writes. Direct `239C` readback still
+transfers bytes. The board test checks all 448 output pixels, and the
+MiSTer simulation checks a short row under DDR stalls.
 
-VUPS+ measured 2.67 on SPX before the display server was running and
-3.17 on GPX with the DECwindows login window idle. Both results use
-three 1,500-iteration samples on OpenVMS 7.3. The different server
-states limit the comparison.
+During shutdown the CPU stopped at `812AAB9E` accessing `3930E7B0`.
+The model now provides register storage for the D3, D7, E3 and E7 pages
+in the `3930xxxx` window. Queued writes and direct accesses share this
+storage. Register side effects beyond the specific commands modelled
+here remain provisional.
 
 Inspect `build/cvax/spx.txt` and `build/cvax/spx.log`. No option ROM
 is included in the source tree.
