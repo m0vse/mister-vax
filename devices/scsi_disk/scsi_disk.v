@@ -14,7 +14,8 @@ module scsi_disk (
     input wire [7:0] media_data,
     input wire media_ready, write_protect,
     output wire write_request, write_strobe,
-    output wire [7:0] write_data
+    output wire [7:0] write_data,
+    output wire [2:0] block_index, blocks_after
 );
     localparam [2:0] DATA_OUT=0, DATA_IN=1, COMMAND=2, STATUS=3, MSG_OUT=6, MSG_IN=7;
     reg [7:0] cdb[0:8];
@@ -45,6 +46,11 @@ module scsi_disk (
     wire [23:0] cylinders = sectors[31:8] + {23'b0,|sectors[7:0]};
     assign sector = lba + {16'b0,cursor[24:9]};
     assign byte_offset = cursor[8:0];
+    // One group spans at most eight sectors within this CDB. Count
+    // following sectors even when the initiator stops partway through.
+    wire [15:0] following = remaining[24:9] - {15'b0,remaining[8:0]==0};
+    assign block_index = cursor[11:9];
+    assign blocks_after = |following[15:3] ? 3'd7 : following[2:0];
     assign read_request = busy && phase==DATA_IN && streaming;
     // Request identifies the byte being offered. Only the REQ/ACK
     // handshake commits it, including when the initiator stalls DMA.

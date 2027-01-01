@@ -257,7 +257,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         .b_sectors(scb_test ? 32'd32768 : 32'd0),.b_protect(1'b1),.b_ack(b_ack),
         .b_rd(b_rd),.b_wr(b_wr),.b_lba(b_lba),
         .panel_leds(panel_leds),.loaded(loaded),.media_changed(3'b0),.sectors(sectors),.protected_disk(1'b0),.secondary_protect(1'b1),.secondary_sectors(32'd0),.target(),
-        .ack(ack),.buff_wr(b_ack || (ack && !writing)),.addr(b_ack ? b_addr : addr),.dout(dout),.din(din),
+        .ack(ack),.buff_wr(b_ack || (ack && !writing)),.addr({3'b0,b_ack ? b_addr : addr}),.block_count(),.dout(dout),.din(din),
         .rd(rd),.wr(wr),.lba(lba),.take(take),
         .rx_valid(SCREEN ? lk_valid : rx_valid),.rx_data(SCREEN ? lk_data : cancel_boot ? 8'h03 : sent==9 ? 8'h0d : command[sent*8+:8]),.tx_busy(1'b0),.fault(fault),.pc(pc),
         .busy(cpu_busy),.valid(cpu_valid),.ddr_data(ddr_data),.ddr_rd(cpu_rd),

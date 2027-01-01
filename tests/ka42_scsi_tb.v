@@ -10,6 +10,7 @@ module ka42_scsi_tb;
     reg media_ready=0, protected_disk=0;
     reg [31:0] secondary_sectors=0;
     wire secondary, write_request, write_strobe;
+    wire [2:0] block_index,blocks_after;
     wire [7:0] write_data;
     reg [7:0] disk[0:8191];
     integer writes=0;
@@ -18,6 +19,9 @@ module ka42_scsi_tb;
     always @(posedge clk) if (write_strobe) begin
         if ((secondary ? second_ro : protected_disk) || !write_request || !media_ready || sector>=16)
             $fatal(1,"invalid write");
+        if (secondary && writes>=2560 &&
+            (block_index!==sector-14 || blocks_after!==15-sector))
+            $fatal(1,"wrong group position at %d:%d",sector,byte_offset);
         if (secondary) disk1[byte_offset]<=write_data;
         else disk[{sector[3:0],byte_offset}]<=write_data;
         writes<=writes+1;
@@ -36,7 +40,7 @@ module ka42_scsi_tb;
         disk_b[b_offset]<=b_write_data;
         b_writes<=b_writes+1;
     end
-    ka42a_io board(.memory_code(3'd3),.serial_valid(1'b0),.serial_data(8'd0),
+    ka42a_io board(.block_index(block_index),.blocks_after(blocks_after),.memory_code(3'd3),.serial_valid(1'b0),.serial_data(8'd0),
         .mouse(25'b0),.raster_active(1'b0),.frame_toggle(1'b0),.b_sectors(b_sectors),.b_protect(b_ro),.b_media_data(disk_b[b_offset]),
         .b_write_data(b_write_data),.b_strobe(b_strobe),.b_sector(b_sector),.b_offset(b_offset),
         .rtc_load(1'b0),.rtc_time(56'd0),.epoch_1970(1'b0),.nv_load(1'b0),.nv_index(8'd0),.nv_byte(8'd0),.nv_write(),.nv_slot(),.nv_value(),.mem_parity(),.ram_line(64'd0),
@@ -297,6 +301,13 @@ module ka42_scsi_tb;
         command('h81,6); transfer(1,'hc00,512); repeat(512) tick();
         done(); finish_command(0);
         check(B+'hc00,'hfe123400,'1);
+        put(B,'h0e00000a); put(B+4,2);
+        command('h82,6);
+        if(block_index!==0 || blocks_after!==1) $fatal(1,"two sector CDB");
+        transfer(0,'h400,1024);
+        repeat(2048) tick();
+        done(); finish_command(0);
+        if(writes!=3584) $fatal(1,"two sector DKA100 write");
         put(S,'h81); put(S+4,7); tick(); check(S+16,'h40,'h40);
         put(S+4,0); check(S+16,'h78,'h7c);
         // Reset A, verify empty B, then attach DKB0 and check protection.
@@ -318,7 +329,7 @@ module ka42_scsi_tb;
         media_ready=1;
         repeat(1600) tick();
         done(); finish_command(0);
-        if (b_writes!=512 || writes!=2560) $fatal(1,"target isolation");
+        if (b_writes!=512 || writes!=3584) $fatal(1,"target isolation");
         S=A; done(); finish_command(0);
         for(i=0;i<128;i=i+1) begin
             check(B+'h1000+4*i,32'hfe123400+i,'1);

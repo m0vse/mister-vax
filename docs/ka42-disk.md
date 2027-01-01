@@ -160,8 +160,30 @@ With CVAX_HDD alone on the exploratory target, the bench sends `B DKA0`. Adding
 and boots it instead. With CVAX_DISK alone it remains DKA0. The writable
 backend takes an exclusive advisory lock on a regular file and syncs each
 complete sector. The RTL supports WRITE(6), WRITE(10), write protection
-and SYNCHRONIZE CACHE. The MiSTer bridge waits for host acknowledgement
-of each sector. Host acknowledgement does not guarantee physical media flush.
+and SYNCHRONIZE CACHE. The MiSTer bridge transfers DKA0 and DKB0
+one sector at a time. DKA100 groups up to eight consecutive sectors
+(4 KiB) within one READ or WRITE command. A short final group transfers
+only the remaining sectors. Each group waits for the falling edge of
+MiSTer’s acknowledgement. On writes this means Main has collected the
+bytes. It does not guarantee a physical media flush.
+
+### OpenVMS selection delays
+
+An empty target leaves BSY clear when selected. During an OpenVMS 7.3
+boot on SPX109, samples at PC 81C308BD–BE showed stack traffic with
+both media stalls clear and an unchanged LBA. SDA confirmed the inner
+SOBGTR delay at PKNDRIVER+01CBE (file offset 1EBE). The surrounding loop
+checks REQ and BSY in the NCR5380 bus status register and uses a
+calibrated count with a 1,000,000 multiplier. The loop continues
+while BSY is asserted and REQ is clear. Its elapsed time depends
+on the calibration and instruction timing. A full pass on two buses
+with only DKA0 and DKA100 populated has twelve vacant target IDs.
+A second trace sampled 200C0190 on the unpopulated B bus. VMS
+reported 90 PKA0 errors and 126 PKB0 errors on SPX109 and 102 and 126
+respectively on SPX110. Both disks showed zero errors. The initiator can drive BSY
+itself. Capture its ICR alongside the returned status to distinguish
+initiator, target and CPU bit-test behaviour before changing timeouts.
+Measure selection time separately from [disk throughput](../bench/disk-io.md).
 
 ## Halt and warm boot
 

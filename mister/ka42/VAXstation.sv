@@ -53,7 +53,8 @@ module emu(
     wire [31:0] pc;
     assign count[0]=0;
     assign count[1]=0;
-    assign count[2]=0;
+    wire [2:0] disk_count;
+    assign count[2]={3'b0,disk_count};
     assign count[3]=0;
     assign lba[1]=0;
     wire target,disk_rd,disk_wr;
@@ -239,7 +240,7 @@ module emu(
         .secondary_sectors(second_size),.secondary_protect(second_ro || !status[8]),.target(target),
         .b_sectors(b_size),.b_protect(b_ro || !status[10]),.b_ack(ack[3]),
         .b_lba(lba[3]),.b_rd(rd[3]),.b_wr(wr[3]),.b_din(din[3]),
-        .lba(lba[0]),.rd(disk_rd),.wr(disk_wr),.ack(disk_ack),.buff_wr(buff_wr),.addr(addr[8:0]),
+        .lba(lba[0]),.rd(disk_rd),.wr(disk_wr),.ack(disk_ack),.buff_wr(buff_wr),.addr(addr[11:0]),.block_count(disk_count),
         .dout(dout),.din(din[0]),.rx_valid(mono ? lk_valid : rx_valid || key_valid),
         .rx_data(mono ? lk_data : rx_valid ? rx_data : key_data),.monochrome(mono),
         .serial_valid(rx_valid),.serial_data(rx_data),.serial_take(serial_take),

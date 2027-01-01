@@ -108,7 +108,8 @@ module ka42a_io #(
     input wire [10:0] spx_x,spx_y,
     output wire [23:0] spx_rgb,
 `endif
-    input wire [2:0] memory_code
+    input wire [2:0] memory_code,
+    output wire [2:0] block_index, blocks_after
 );
     localparam DIV_BITS = CLOCKS_PER_US > 1 ? $clog2(CLOCKS_PER_US) : 1;
     reg [DIV_BITS-1:0] divider;
@@ -165,13 +166,13 @@ module ka42a_io #(
     assign write_request = secondary ? wr1 : wr0;
     assign write_strobe = secondary ? strobe1 : strobe0;
     assign write_data = secondary ? output1 : output0;
+    /* verilator lint_off PINNOCONNECT */
     scsi_disk dka0(clk,bus_reset,selected[0] && !secondary,attention,ack,initiator_data,
                    busy0,req0,phase0,data0,sectors,read0,sector0,offset0,media_data,
-                   media_ready,write_protect,wr0,strobe0,output0);
-    /* verilator lint_off PINNOCONNECT */
+                   media_ready,write_protect,wr0,strobe0,output0,,);
     scsi_disk dka100(clk,bus_reset,selected[1] && !busy0,attention,ack,initiator_data,
                      secondary,req1,phase1,data1,secondary_sectors,read1,sector1,offset1,
-                     media_data,media_ready,secondary_protect,wr1,strobe1,output1);
+                     media_data,media_ready,secondary_protect,wr1,strobe1,output1,block_index,blocks_after);
     /* verilator lint_on PINNOCONNECT */
     wire buffer_ready, disk_wait, cache_wait, cache_ready;
     wire [31:0] cache_data;
@@ -248,9 +249,11 @@ module ka42a_io #(
                 b_busy,b_req,b_phase,b_data,b_selected,b_atn,b_ack,b_reset,b_initiator,
                 b_dma,b_address,b_ready,b_receive,disk_out);
     wire unused_b_write_request;
+    /* verilator lint_off PINNOCONNECT */
     scsi_disk dkb0(clk,b_reset,b_selected==2'b01,b_atn,b_ack,b_initiator,
                    b_busy,b_req,b_phase,b_data,b_sectors,b_read,b_sector,b_offset,
-                   b_media_data,media_ready,b_protect,unused_b_write_request,b_strobe,b_write_data);
+                   b_media_data,media_ready,b_protect,unused_b_write_request,b_strobe,b_write_data,,);
+    /* verilator lint_on PINNOCONNECT */
     wire lance_ready, lance_irq;
     wire [15:0] lance_data;
     // KA42-A V1.3 at 20044D2C selects the DMA bank through PAR_CTL

@@ -84,10 +84,36 @@ latency, the writes would account for about 0.26 s. This estimate
 excludes outliers and does not measure guest CPU or FPGA wait time.
 Bulk NAS bandwidth looks adequate for this phase.
 
-The KA42 wrapper sets sd_blk_cnt to zero (one sector). Main reads
+The GPX 23 wrapper sets sd_blk_cnt to zero (one sector). Main reads
 ahead but writes the requested length. A 16 KiB guest write split
 into 32 synchronous writes would take about 21 ms at 0.65 ms each,
 versus the measured 62 ms end to end. To separate host latency from
 guest and controller costs, measure request-to-ack time and the gaps
 between requests for the same SCSI command. Compare with a guest
 file rename workload to isolate directory operations.
+
+## DKA100 grouped I/O on MiSTer
+
+OpenVMS VAX 7.3, 32 MiB, same SMB system image, SPX scanout active,
+DECwindows server and login processes waiting. SPX109 requested one
+512-byte sector per host handshake. SPX110 requested up to eight
+sectors within each SCSI command. A 32-sector write now needs four
+handshakes. Each group completes before advancing to the next.
+MiSTer Main can release the handshake before its file write returns.
+
+| Median | SPX109 | SPX110 |
+| --- | ---: | ---: |
+| Device read 16 KiB, second pass | 896 kB/s | 892 kB/s |
+| Device read 4 KiB | 666 kB/s | 672 kB/s |
+| File overwrite 16 KiB | 226 kB/s | 345 kB/s |
+| File random write 512 B | 4.73 ms | 4.77 ms |
+| VUPS+ combined | 2.56 | 2.54 |
+
+Disk medians use three complete transcripts per build. One additional
+SPX110 run passed but the captured output omitted its overwrite line,
+so it is excluded. All seven runs verified 2 MiB after every write pass.
+Independent host reads of the disk image matched the expected pattern
+in all seven files. The increase in sequential write throughput was 53%.
+These tests do not measure VMS page fault latency. DKA100 reported zero
+errors throughout. PKA0 and PKB0 had errors during device discovery,
+with no increase during the SPX110 benchmark.
