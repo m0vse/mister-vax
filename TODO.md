@@ -29,6 +29,13 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   and underflow under load. Check the real GPX timings and comparator outputs.
 - [x] Fit a separate GPX build and check timing.
 - [x] Verify TEST 4 and repeated TEST 50 with full-width scrolling on MiSTer GPX.
+- [ ] Fix DKB0 multi-sector read corruption on MiSTer before using it for installs.
+  GPX 23 and OpenVMS 7.3 reported BADSECSYS/BADIRECTORY on VAXVMS073.
+  The Phase IV PCSI description had bad bytes at offsets 512, 1024 and
+  1536 despite matching host and MiSTer image hashes. Compare DKA0 and
+  DKB0 reads from LBA 101418. Check for stale byte zero after refill,
+  including the synchronous RAM inferred on B. Add a non-blank multi-sector
+  regression and verify a normal read-only mount and PCSI validation.
 - [ ] Verify on MiSTer that a dismounted DKA0 image can be changed without resetting the guest or interrupting DKA100 writes.
 - [x] Boot VMS 5.5-2 from DKA100 and verify the TTA3 login prompt with GPX.
 - [x] Boot DKA100 to the colour DECwindows Start Session window in GPX simulation.
