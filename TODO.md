@@ -29,6 +29,11 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   and underflow under load. Check the real GPX timings and comparator outputs.
 - [x] Fit a separate GPX build and check timing.
 - [x] Verify TEST 4 and repeated TEST 50 with full-width scrolling on MiSTer GPX.
+- [ ] Investigate [slow DKA100 sequential writes](bench/disk-io.md).
+  GPX 23 measured 265 kB/s for 16 KiB file overwrites versus 1,049 kB/s
+  for device reads. Compare local storage with SMB, profile time spent
+  in VMS, the FPGA and MiSTer Main, and test grouping adjacent sectors.
+  Preserve synchronous completion and check data integrity after reboot.
 - [ ] Fix DKB0 multi-sector read corruption on MiSTer before using it for installs.
   GPX 23 and OpenVMS 7.3 reported BADSECSYS/BADIRECTORY on VAXVMS073.
   The Phase IV PCSI description had bad bytes at offsets 512, 1024 and
