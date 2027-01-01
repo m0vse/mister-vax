@@ -112,7 +112,17 @@ payload. After the upload, the server queues a write to TBC offset
 `0C` and waits for both FIFO pointers to clear. On MiSTer the pointers
 stayed at 12 and the server spun at `008B149B`. The regression now
 checks that retiring this command resets the selected queues before
-the normal read pointer increment. Desktop startup remains unverified.
+the normal read pointer increment. With this fix on MiSTer, the X server
+loaded ScanProc colour support and entered the dispatcher.
+
+The next wait was at `008B1484` polling CSR bit 11. The trace showed
+`3900E7B8=3D17CBF0`, stride 32, inclusive endpoints (0,0) to (31,13),
+`391001FC=239C` and `39200004=40000000`. FIFO 0 PUT and GET both
+reached 64 bytes with the stream still active. The current byte-per-pixel
+path expects 448 bytes. A one-bit source would use 56 bytes and leave
+eight for a queued reset. Verify the source packing, destination plane
+and bit order before implementing this mode. Keep direct readback
+using command `239C` covered separately. SPX has yet to reach login.
 
 VUPS+ measured 2.67 on SPX before the display server was running and
 3.17 on GPX with the DECwindows login window idle. Both results use
