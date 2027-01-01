@@ -32,8 +32,9 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Fix DKB0 multi-sector read corruption on MiSTer before using it for installs.
   GPX 23 and OpenVMS 7.3 reported BADSECSYS/BADIRECTORY on VAXVMS073.
   The Phase IV PCSI description had bad bytes at offsets 512, 1024 and
-  1536 despite matching host and MiSTer image hashes. Compare DKA0 and
-  DKB0 reads from LBA 101418. Check for stale byte zero after refill,
+  1536 despite matching host and MiSTer image hashes. On DKA0 the
+  same kit proceeded past parsing into installation. Compare the two
+  controllers from LBA 101418. Check for stale byte zero after refill,
   including the synchronous RAM inferred on B. Add a non-blank multi-sector
   regression and verify a normal read-only mount and PCSI validation.
 - [ ] Verify on MiSTer that a dismounted DKA0 image can be changed without resetting the guest or interrupting DKA100 writes.
