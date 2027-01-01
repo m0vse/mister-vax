@@ -96,6 +96,21 @@ module ka42_spx_board_tb;
         bus(0,'h39b00074,'h11223344,2);
         bus(1,'h39b00004,2,2);
         bus(1,'h39b0000c,'h1f,2);
+        // The alternate scan port must enqueue an intact pair on
+        // each channel, including the trigger bit in the address.
+        for(integer i=0;i<4;i++) begin
+            address='h391001fc+(i<<22); valid=1; write=1; size=2; wdata='h23c0;
+            tick(); tick(); valid=0; write=0;
+            bus(0,'h39b20000+i*32768,'h11001fc+(i<<22),2);
+            bus(0,'h39b20004+i*32768,'h23c0,2);
+            bus(0,'h39b0004c+i*32,16376,2);
+        end
+        bus(1,'h39b00004,9,2);
+        repeat(12) tick();
+        bus(0,'h39b0004c,16384,2);
+        bus(0,'h393021fc,'h23c0,2);
+        bus(1,'h39b00004,2,2);
+        bus(1,'h39b0000c,'h1f,2);
         // A packed upload followed by download through another queue.
         bus(1,'h39b00040,'h1234abcd,2); bus(1,'h39b00040,'hcdef9876,2);
         bus(1,'h397021d0,0,2); bus(1,'h397021d8,'h70000,2);

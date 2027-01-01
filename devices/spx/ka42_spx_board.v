@@ -60,8 +60,12 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire fifo_wait=0,palette_wait=0;
 `endif
     // Each indirect write queues the destination and payload in order.
+    // Bit 20 selects the alternate scan port. DECwindows uses it
+    // for command launches, including a write to 391001FC. Keep it
+    // in the packet along with the FIFO number in bits 23 and 22.
     wire packet=valid && write && size==2 && address[31:24]==8'h39 &&
-        (address[21:16]==0 || address[21:16]==6'h20 || address[21:17]==5'h11);
+        ((!address[21] && address[19:16]==0) ||
+         address[21:16]==6'h20 || address[21:17]==5'h11);
     reg payload;
     always @(posedge clk) payload<=!reset && packet && !payload;
     wire [15:0] push_port=16'h0040+{9'd0,address[23:22],5'd0};
