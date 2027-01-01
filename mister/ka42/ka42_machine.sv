@@ -91,6 +91,8 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
 `endif
 `ifdef KA42_SPX_DDR
     localparam bit SPX=1;
+    wire [2:0] g_page;
+    wire [47:0] g_sample;
     wire s_wait;
 `else
     localparam bit SPX=0;
@@ -230,6 +232,8 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .clk(clk),.reset(machine_reset),.enabled(net_enabled),
 `ifdef KA42_GPX
         .g_page(g_page),.g_sample(g_sample),
+`elsif KA42_SPX_DDR
+        .g_page(g_page),.g_sample(g_sample),
 `endif
         .micro_commit(advance),.dispatching(1'b0),
         .cpu_sample({8'h42,machine_reset,fault,unsupported,bad_fetch,mem_valid,
@@ -283,6 +287,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
 `endif
 `ifdef KA42_SPX_DDR
         .spx_x(spx_x),.spx_y(spx_y),.spx_rgb(spx_rgb),
+        .s_page(g_page),.s_sample(g_sample),
         .s_sys(clk),.s_commit(advance),.s_pixel(s_pixel),.s_busy(s_busy),.s_valid(s_valid),
         .s_din(s_din),.s_index(s_index),.s_wait(s_wait),.s_rd(s_rd),.s_wr(s_wr),
         .s_addr(s_addr),.s_dout(s_dout),.s_be(s_be),

@@ -94,6 +94,8 @@ module ka42a_io #(
     output wire [47:0] g_sample,
 `endif
 `ifdef KA42_SPX_DDR
+    input wire [2:0] s_page,
+    output wire [47:0] s_sample,
     input wire s_sys,s_commit,s_pixel,s_busy,s_valid,
     input wire [63:0] s_din,
     input wire [7:0] s_index,
@@ -298,6 +300,7 @@ module ka42a_io #(
 `endif
         ka42_spx_board #(.CLOCKS_PER_US(CLOCKS_PER_US)) spx(
 `ifdef KA42_SPX_DDR
+        .s_page(s_page),.s_sample(s_sample),
         .s_sys(s_sys),.s_commit(s_commit),.s_pixel(s_pixel),.s_busy(s_busy),.s_valid(s_valid),
         .s_din(s_din),.s_index(s_index),.s_wait(s_wait),.s_rd(s_rd),.s_wr(s_wr),
         .s_addr(s_addr),.s_dout(s_dout),.s_be(s_be),

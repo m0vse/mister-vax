@@ -1,6 +1,10 @@
 // SPX transfer buffer. Direct RAM accesses share storage with the four
 // queues but do not change the pointers or free byte counts.
 module spx_fifo(
+`ifdef KA42_SPX_DDR
+    input wire [1:0] page,
+    output wire [47:0] counters,
+`endif
     input wire clk,reset,access,write,direct,diagnostic,
     input wire [15:0] addr,
     input wire [31:0] data,
@@ -25,6 +29,9 @@ module spx_fifo(
     reg [1:0] input_fifo,output_fifo,selected;
     reg [2:0] phase;
     wire [3:0] available;
+`ifdef KA42_SPX_DDR
+    assign counters={selected,phase,free_bytes[page],put[page],get[page]};
+`endif
     genvar j;
     generate for(j=0;j<4;j=j+1) begin: channel
         localparam integer SHIFT=j==3 ? 16 : j*5;
@@ -55,7 +62,7 @@ module spx_fifo(
     // when the host polls more often than every six machine clocks.
     wire interrupt_fetch=access && (direct || (port_id==0 && !write) ||
                                     (write && port_id>=1 && port_id<=3));
-    wire [13:0] index=eligible ? stream_head : !interrupt_fetch && phase!=0 ? head+{13'b0,phase>=3} : direct ? {addr[15:2]} : {bank,get[bank][13:2]};
+    wire [13:0] index=eligible ? stream_head : !interrupt_fetch && phase!=0 ? {head[13:12],head[11:0]+{11'b0,phase>=3}} : direct ? {addr[15:2]} : {bank,get[bank][13:2]};
 `ifdef KA42_SPX_DDR
     reg [31:0] word_q;
     always @(posedge clk) word_q<=ram[index];
@@ -107,6 +114,9 @@ module spx_fifo(
         else if (!reset && indirect_ram) ram[indirect_dest]<=value;
         else if (!reset && ((push && !(diagnostic && (data[4] || data[{3'd0,bank}]))) ||
                        (access && direct && write))) ram[dest]<=data;
+    // The server also fills RAM directly, then publishes new bytes
+    // by advancing PUT. Pointers wrap at the 16 KiB boundary.
+    wire [13:0] advance_put={data[13:2],2'b0}-put[bank];
     integer i;
     always @(posedge clk) begin
         for(i=0;i<4;i=i+1) begin
@@ -134,7 +144,11 @@ module spx_fifo(
                         put[i]<=put[i]+14'd4;
                         free_bytes[i]<=free_bytes[i]-15'd4;
                     end
-                    1: put[i]<={data[13:2],2'b0};
+                    1: begin
+                        put[i]<={data[13:2],2'b0};
+                        if(enabled[i] && !output_mode[i] && {1'b0,advance_put}<=free_bytes[i])
+                            free_bytes[i]<=free_bytes[i]-{1'b0,advance_put};
+                    end
                     2: get[i]<={data[13:2],2'b0};
                     3: free_bytes[i]<={data[14:2],2'b0};
                     4: threshold[i]<={data[14:2],2'b0};

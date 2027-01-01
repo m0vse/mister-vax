@@ -2,6 +2,8 @@
 // pixels. The CPU has priority and stalls the accelerator on VRAM cycles.
 module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
 `ifdef KA42_SPX_DDR
+    input wire [2:0] s_page,
+    output reg [47:0] s_sample,
     input wire s_sys,s_commit,s_pixel,s_busy,s_valid,
     input wire [63:0] s_din,
     input wire [7:0] s_index,
@@ -42,7 +44,10 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire [31:0] host_data=(wdata << shift) & enables;
     // Bit tests in the VMS driver read individual CSR bytes. Decode
     // the longword first and select the requested lanes on readback.
-    wire control=address[31:8]==24'h39b000 && aligned;
+    // The command register following the CSR reads as zero. This
+    // also covers unaligned reads straddling that boundary.
+    wire control=address[31:8]==24'h39b000 &&
+                 (aligned || (!write && address[7:2]==0 && size!=3));
     wire [7:0] ctl_offset={address[7:2],2'b0};
     wire command_write=valid && write && control && ctl_offset==4;
     wire diagnostic_write=valid && write && control && ctl_offset==12;
@@ -67,7 +72,11 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
         ((!address[21] && address[19:16]==0) ||
          address[21:16]==6'h20 || address[21:17]==5'h11);
     reg payload;
-    always @(posedge clk) payload<=!reset && packet && !payload;
+    // CVAX can drop valid while servicing a translation or DMA
+    // between the two phases of a store. Only advance on a request.
+    always @(posedge clk)
+        if(reset) payload<=0;
+        else if(packet) payload<=!payload;
     wire [15:0] push_port=16'h0040+{9'd0,address[23:22],5'd0};
     wire [31:0] csr,target,value_q;
     wire issue,accepted;
@@ -132,7 +141,45 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
             if(diagnostic_write && host_data[4]) begin armed<=0; stream<=0; end
         end
     end
-    spx_fifo queues(clk,reset,packet || (valid && !fifo_wait && size==2 && (direct || queue_reg)),write,direct,
+`ifdef KA42_SPX_DDR
+    wire [47:0] counters;
+    // Cycle the recent command history through page seven. The
+    // monitor only samples queue writes, never CPU main memory.
+    reg [39:0] history[0:255];
+    reg [7:0] writer,reader;
+    reg [39:0] event_q;
+    reg last_page;
+    always @(posedge clk) begin
+        event_q<=history[reader];
+        last_page<=s_page==7;
+        if(reset) begin writer<=0; reader<=0; end
+        else begin
+            if(last_page && s_page!=7) reader<=reader+1'b1;
+            if(packet || (valid && write && control && ctl_offset!=24)) begin
+                history[writer]<=packet ? (payload ? {8'hfe,wdata} : {8'hfd,address}) :
+                                          {address[7:0],host_data};
+                writer<=writer+1'b1;
+            end
+        end
+    end
+    reg [31:0] last_control,last_command;
+    always @(posedge clk) begin
+        if(command_write || queued_control) last_control<=param_data;
+        if(queued_scan && param_addr=='h1fc) last_command<=value_q;
+    end
+    always @* case(s_page)
+        4: s_sample={csr[23:16],csr[9:8],csr[1:0],armed,stream,upload,request,last_control};
+        5: s_sample={issue,accepted,remaining,rows_left,last_command[14:0]};
+        6: s_sample={target[23:0],value_q[23:0]};
+        7: s_sample={reader,event_q};
+        default: s_sample=counters;
+    endcase
+`endif
+    spx_fifo queues(
+`ifdef KA42_SPX_DDR
+                    s_page[1:0],counters,
+`endif
+                    clk,reset,packet || (valid && !fifo_wait && size==2 && (direct || queue_reg)),write,direct,
                     diagnostic_write,
                     packet ? push_port : {address[16:15],address[13:0]},
                     packet && !payload ? {7'd0,address[24:0]} : control ? host_data : wdata,fifo_q,

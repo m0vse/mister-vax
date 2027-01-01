@@ -100,7 +100,11 @@ module ka42_spx_board_tb;
         // each channel, including the trigger bit in the address.
         for(integer i=0;i<4;i++) begin
             address='h391001fc+(i<<22); valid=1; write=1; size=2; wdata='h23c0;
-            tick(); tick(); valid=0; write=0;
+            tick(); valid=0; write=0;
+            repeat(i+1) tick();
+            valid=1; write=1; #1;
+            if(!ready) $fatal(1,"SPX replayed address after a stalled store");
+            tick(); valid=0; write=0;
             bus(0,'h39b20000+i*32768,'h11001fc+(i<<22),2);
             bus(0,'h39b20004+i*32768,'h23c0,2);
             bus(0,'h39b0004c+i*32,16376,2);
@@ -111,6 +115,13 @@ module ka42_spx_board_tb;
         bus(0,'h393021fc,'h23c0,2);
         bus(1,'h39b00004,2,2);
         bus(1,'h39b0000c,'h1f,2);
+        // Publish a direct RAM pair across the circular boundary.
+        bus(1,'h39b00044,16380,2); bus(1,'h39b00048,16380,2);
+        bus(1,'h39b23ffc,'h1200074,2); bus(1,'h39b20000,'h55aa9966,2);
+        bus(1,'h39b00004,9,2); bus(1,'h39b00044,4,2);
+        bus(0,'h39b0004c,16376,2); repeat(10) tick();
+        bus(0,'h39b0004c,16384,2); bus(0,'h39b00074,'h55aa9966,2);
+        bus(1,'h39b00004,2,2); bus(1,'h39b0000c,'h1f,2);
         // A packed upload followed by download through another queue.
         bus(1,'h39b00040,'h1234abcd,2); bus(1,'h39b00040,'hcdef9876,2);
         bus(1,'h397021d0,0,2); bus(1,'h397021d8,'h70000,2);
@@ -195,6 +206,7 @@ module ka42_spx_board_tb;
         bus(1,'h39b00007,6,0);
         bus(0,'h39b00001,2,0);
         bus(1,'h39b00006,9,0); bus(0,'h39b00002,'h28,0);
+        bus(0,'h39b00001,'h2802,2);
         bus(1,'h39b00006,2,0);
         bus(1,'h39b00010,'h12345678,2); bus(1,'h39b00011,'haa,0);
         bus(0,'h39b00010,'h1234aa78,2); bus(0,'h39b00012,'h1234,1);

@@ -563,6 +563,13 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         put_byte('hd0); put_byte('h9f); put_long('h383ffffc); put_byte('h59);
         // Upload to offscreen DDR and read the pixels through FIFO 1.
         store_long('h39b0000c,'h1f);
+        store_long('h3900219c,'h55);
+        store_long('h391001fc,'h2153);
+        store_long('h39200004,'h40000000);
+        put_byte('hd0); put_byte('h9f); put_long('h39b20014); put_byte('h5c);
+        put_byte('hd1); put_byte('h5c); put_byte('h8f); put_long('h40000000);
+        put_byte('h12); put_byte('hfe);
+        store_long('h39b0000c,'h1f);
         store_long('h39b00040,'h789abcde);
         store_long('h397021d0,0); store_long('h397021d8,'h30000);
         store_long('h397021e0,'h3f200000); store_long('h397021fc,'h23a2);

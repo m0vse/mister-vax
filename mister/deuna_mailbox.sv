@@ -1,3 +1,8 @@
+`ifdef KA42_GPX
+`define KA42_GRAPHICS_SAMPLE
+`elsif KA42_SPX_DDR
+`define KA42_GRAPHICS_SAMPLE
+`endif
 // DDR3 last 8 KiB of the core's 16 MiB window, beyond 14 MiB guest RAM.
 // 64-bit slots 0/1 = TX/RX length (zero means free), 2 = Linux heartbeat,
 // 3 = FPGA signature. Payloads start at slots 8/512, including Ethernet FCS.
@@ -7,7 +12,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
     input wire clk, reset, enabled,
     input wire micro_commit, dispatching,
     input wire [63:0] cpu_sample,io_sample,
-`ifdef KA42_GPX
+`ifdef KA42_GRAPHICS_SAMPLE
     output wire [2:0] g_page,
     input wire [47:0] g_sample,
 `endif
@@ -24,7 +29,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
 );
     localparam CLEAR_TX=0,CLEAR_RX=1,SIGN=2,WAITING=3,HEART=4,CHECK_TX=5,
                COLLECT=6,STORE=7,PUBLISH=8,CHECK_RX=9,FETCH=10,FORWARD=11,ACK=12,ALIVE=13,SAMPLE=14,IO_SAMPLE=15;
-`ifdef KA42_GPX
+`ifdef KA42_GRAPHICS_SAMPLE
     localparam GPX_SAMPLE=16;
     reg [4:0] state;
     reg [63:0] graphics_snapshot;
@@ -32,7 +37,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
     reg [3:0] state;
 `endif
     reg [31:0] lease,heartbeat,sequence_no;
-`ifdef KA42_GPX
+`ifdef KA42_GRAPHICS_SAMPLE
     assign g_page=sequence_no[2:0];
 `endif
     reg [15:0] delay_count;
@@ -51,7 +56,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
             if(dispatching) dispatches<=dispatches+1'b1;
         end
         if(state==WAITING && delay_count==0) begin
-`ifdef KA42_GPX
+`ifdef KA42_GRAPHICS_SAMPLE
             graphics_snapshot<={sequence_no[15:0],g_sample};
 `endif
             snapshot<=cpu_sample; io_snapshot<=io_sample;
@@ -72,7 +77,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
             ALIVE: begin net_wr=1; net_index=4; net_data={progress,sequence_no}; end
             SAMPLE: begin net_wr=1; net_index=5; net_data=snapshot; end
             IO_SAMPLE: begin net_wr=1; net_index=6; net_data=io_snapshot; end
-`ifdef KA42_GPX
+`ifdef KA42_GRAPHICS_SAMPLE
             // One page per poll above the maximum RX payload (512..767).
             GPX_SAMPLE: begin net_wr=1; net_index={7'd96,g_page}; net_data=graphics_snapshot; end
 `endif
@@ -102,7 +107,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
                     else delay_count<=delay_count-1'b1;
                 end
                 SAMPLE: state<=IO_SAMPLE;
-`ifdef KA42_GPX
+`ifdef KA42_GRAPHICS_SAMPLE
                 IO_SAMPLE: state<=GPX_SAMPLE;
                 GPX_SAMPLE: state<=ALIVE;
 `else
@@ -160,3 +165,7 @@ module deuna_mailbox #(parameter integer GAP=2048, TIMEOUT=40000000,
         end
     end
 endmodule
+
+`ifdef KA42_GRAPHICS_SAMPLE
+`undef KA42_GRAPHICS_SAMPLE
+`endif
