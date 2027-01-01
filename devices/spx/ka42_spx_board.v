@@ -271,6 +271,20 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
             for(integer k=0;k<4;k=k+1)
                 if(param_mask[8*k]) parameters[param_index][8*k+:8]<=param_word[8*k+:8];
     end
+`ifdef KA42_SPX_DDR
+    // Use synchronous block RAM on the FPGA. Delay read completion
+    // until the selected bank has supplied its longword.
+    reg [31:0] param_q;
+    reg param_pending;
+    wire param_wait=valid && params && !write && !param_pending;
+    always @(posedge clk) begin
+        param_q<=parameters[param_index];
+        param_pending<=!reset && param_wait;
+    end
+`else
+    wire param_wait=0;
+    wire [31:0] param_q=parameters[param_index];
+`endif
     wire scratch=address[31:20]==12'h393 &&
         (address[15:9]==7'h30 || address[15:9]==7'h50) &&
         address[8:2]<7'd80 && address[1:0]==0 && size==2;
@@ -384,10 +398,10 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
 `else
     assign rgb=x<1280 && y<1024 ? colour : 24'd0;
 `endif
-    assign wait_request=palette_wait || (packet && !payload) || scratch_wait || fifo_wait || valid && size!=3 && (address[31:20]==12'h393 || address[31:20]==12'h397) && address[15:12]==4'h2 &&
+    assign wait_request=param_wait || palette_wait || (packet && !payload) || scratch_wait || fifo_wait || valid && size!=3 && (address[31:20]==12'h393 || address[31:20]==12'h397) && address[15:12]==4'h2 &&
                         !scan_status && !acc_ready;
-    assign ready=!palette_wait && !scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || params || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
-    assign rdata=lanes & (refresh ? {21'd0,refresh_line} : params ? parameters[param_index] >> shift : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct ? fifo_q : fb ? fbdata : control ? (queue_reg ? fifo_q : ctl_data) >> shift :
+    assign ready=!param_wait && !palette_wait && !scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || params || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
+    assign rdata=lanes & (refresh ? {21'd0,refresh_line} : params ? param_q >> shift : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct ? fifo_q : fb ? fbdata : control ? (queue_reg ? fifo_q : ctl_data) >> shift :
                  cmdalt ? alternate >> shift :
                  scan_status ? ((request ? 32'd0 : 32'h200) >> {address[1:0],3'b0}) : dac ? {24'd0,dac_data} :
                  romcfg ? {1'b1,!scan_pending,30'h202} >> {address[1:0],3'b0} : rmask ? rdmask >> shift : wmask ? wrmask >> shift : acc_data);
