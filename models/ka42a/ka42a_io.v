@@ -310,8 +310,8 @@ module ka42a_io #(
 `else
             .x(11'd0),.y(11'd0),.rgb(unused_rgb),
 `endif
-            .frame(spx_frame),.wait_request(spx_wait),.irq(fifo_irq));
-        assign graphics_irq = 0;
+            .frame(spx_frame),.wait_request(spx_wait),
+            .irq(graphics_irq),.scan_irq(fifo_irq));
     end else begin : builtin_display
         assign spx_wait=0;
         assign spx_frame=0;

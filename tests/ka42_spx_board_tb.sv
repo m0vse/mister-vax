@@ -8,12 +8,14 @@ module ka42_spx_board_tb;
     wire [23:0] rgb;
     wire [31:0] q;
     wire ready;
+    wire [2:0] source;
+    wire [4:0] level;
     localparam FB=32'h38000000,REG=32'h39302000,DAC=32'h39b10000;
     ka42a_io #(.SPX(1)) board(.memory_code(3'd3),.serial_valid(1'b0),.serial_data(8'd0),
         .mouse(25'b0),.raster_active(1'b0),.frame_toggle(1'b0),
         .clk(clk),.reset(reset),.valid(valid),.write(write),.address(address),
         .wdata(wdata),.size(size),.ready(ready),.rdata(q),
-        .elapsed_us(1'b0),.irq_ack(1'b0),.storage_present(1'b1),.storage_data(16'h0202),
+        .elapsed_us(1'b0),.irq_ack(1'b0),.irq_source(source),.irq_level(level),.storage_present(1'b1),.storage_data(16'h0202),
         .rtc_load(1'b0),.nv_load(1'b0),.rx_valid(1'b0),.link_up(1'b0),
         .in_valid(1'b0),.out_ready(1'b0),.dma_ready(1'b0),
         .spx_x(x),.spx_y(y),.spx_rgb(rgb));
@@ -207,6 +209,17 @@ module ka42_spx_board_tb;
         rgb_at(0,0,'h070809);
         select_dac('h300); bus(1,DAC+'h8000,1,0);
         rgb_at(0,0,'h010203);
+        // Ignore the leading edge, then verify that end-of-frame
+        // raises vector 244 alone. A scan probe must still raise 248.
+        bus(1,'h2008000c,'h0c,0);
+        repeat(148000) tick();
+        bus(1,'h2008000f,'h0c,0);
+        repeat(5000) tick();
+        if(source!==3 || level!==20) $fatal(1,"SPX missing TBC IRQ");
+        bus(1,'h2008000f,8,0); tick();
+        if(level!==0) $fatal(1,"SPX refresh signalled a scan fault");
+        bus(0,'h39302180,0,2); tick();
+        if(source!==2 || level!==20) $fatal(1,"SPX missing scan IRQ");
         $display("PASS SPX slot, framebuffer, direct FIFO, accelerator, Bt459 palette and cursor");
         $finish;
     end

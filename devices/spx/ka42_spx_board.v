@@ -18,7 +18,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     input wire [7:0] origin,
     input wire [10:0] x,y,
     output wire [23:0] rgb,
-    output wire frame,wait_request,irq
+    output wire frame,wait_request,irq,scan_irq
 );
 `ifndef KA42_SPX_DDR
     reg [7:0] ram[0:4194303];
@@ -205,10 +205,17 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
         'h20: ctl_data=format_gf;
         default: ctl_data=0;
     endcase
-    wire interrupting=scan_pending || |(int_mask[4:3] & vblank);
-    reg previous;
-    always @(posedge clk) previous<=!reset && interrupting;
+    // The TBC and the scan processor have distinct KA42 vectors.
+    // Sending an ordinary blanking event to the scan error handler
+    // causes GEBDRIVER to reset the display during server startup.
+    wire interrupting=|(int_mask[4:3] & vblank);
+    reg previous,previous_scan;
+    always @(posedge clk) begin
+        previous<=!reset && interrupting;
+        previous_scan<=!reset && scan_pending;
+    end
     assign irq=interrupting && !previous;
+    assign scan_irq=scan_pending && !previous_scan;
     wire rmask=aligned && address[31:2]==30'h0e4c0c5d;
     wire wmask=aligned && address[31:2]==30'h0e4c0c5c;
     reg [31:0] rdmask,wrmask;
