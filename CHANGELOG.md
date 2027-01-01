@@ -6,6 +6,9 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Booted OpenVMS 7.3 on SPX with a separate serial login. Added
+  eight-pixel scrolling transfers, separate refresh and scan interrupts,
+  subword register access and handling for paused FIFO writes.
 - Verified the SPX keyboard and firmware console on MiSTer. Fixed
   the FIFO 3 stall in the simulated OpenVMS 7.3 installer and added
   a queued glyph transfer test through the MiSTer DDR interface.

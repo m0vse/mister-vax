@@ -107,6 +107,10 @@ module spx_fifo(
     end
     wire push=access && write && !direct && port_id==0 && free_bytes[bank]>=4;
     wire [13:0] dest=direct ? index : {bank,put[bank][13:2]};
+    // DECwindows appends a TBC FIFO reset after the final upload
+    // word and waits for both pointers to return to zero. Apply it
+    // on retirement, ahead of the ordinary eight-byte GET increment.
+    wire queued_reset=consume && target[21:0]==22'h20000c;
     wire indirect_ram=consume && target[21:17]==5'h11;
     wire [13:0] indirect_dest={target[16:15],target[13:2]};
     always @(posedge clk)
@@ -120,7 +124,8 @@ module spx_fifo(
     integer i;
     always @(posedge clk) begin
         for(i=0;i<4;i=i+1) begin
-            if(reset || (diagnostic && (data[4] || data[i]))) begin
+            if(reset || (diagnostic && (data[4] || data[i])) ||
+               (queued_reset && (value[4] || value[i]))) begin
                 put[i]<=0; get[i]<=0; free_bytes[i]<=16384;
                 threshold[i]<=0; sem_value[i]<=0;
             end else if(transfer && channel_id==i[1:0]) begin

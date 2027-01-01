@@ -121,6 +121,12 @@ module ka42_spx_board_tb;
         bus(1,'h39b00004,9,2); bus(1,'h39b00044,4,2);
         bus(0,'h39b0004c,16376,2); repeat(10) tick();
         bus(0,'h39b0004c,16384,2); bus(0,'h39b00074,'h55aa9966,2);
+        // The server publishes a queued reset after its last upload.
+        // It polls both pointers for zero before submitting more work.
+        bus(1,'h39b20004,'h0120000c,2); bus(1,'h39b20008,15,2);
+        bus(1,'h39b00044,12,2); repeat(12) tick();
+        bus(0,'h39b00044,0,2); bus(0,'h39b00048,0,2);
+        bus(0,'h39b0004c,16384,2); bus(0,'h39b00074,0,2);
         bus(1,'h39b00004,2,2); bus(1,'h39b0000c,'h1f,2);
         // A packed upload followed by download through another queue.
         bus(1,'h39b00040,'h1234abcd,2); bus(1,'h39b00040,'hcdef9876,2);

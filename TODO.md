@@ -43,7 +43,9 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [x] Connect SPX to the MiSTer DDR bridge and video output in simulation.
 - [x] Verify the 1280 × 1024 SPX console and keyboard on MiSTer.
 - [ ] Resolve the SPX power-up errors in TEST 8 and TEST 4.
-- [ ] Verify SPX VMS startup and desktop interaction on MiSTer.
+- [x] Boot OpenVMS 7.3 on SPX and log in over TTA3 on MiSTer.
+- [ ] Verify the SPX DECwindows login, window moves and menus on MiSTer.
+- [ ] Measure SPX console scrolling and compare idle desktop VUPS+ with GPX.
 
 ## Hardware verification
 

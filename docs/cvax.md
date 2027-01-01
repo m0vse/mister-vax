@@ -33,7 +33,8 @@ uses a 1280 × 1024 indexed display with a 1280-byte stride, exercises
 overlapping copies and expands off-screen font bytes to foreground and
 background colours. It inserts memory stalls on both reads and writes.
 
-The memory interface transfers one pixel at a time. SPGFX probes exercise
+Aligned scrolling copies can transfer eight pixels per beat.
+Other operations can still require individual pixel accesses. SPGFX probes exercise
 per-lane masks, clipping, selected-plane expansion and Boolean raster
 operations. The model does not implement every mask or transfer mode. Completion timing and reverse endpoints are
 inferred from the driver. The [board model](../devices/spx/ka42_spx_board.v)
@@ -89,8 +90,8 @@ make vaxstation-3100-m30-spx-test
 The 4 MiB serial run returns to the prompt with `000F.1E12`.
 SPGFX expected `00FC1503` and read the unchanged Bt459 seed
 `00111111`. The ROM reached this point after testing sloped edges,
-integer lines and framebuffer transfers. The FIFO path currently handles
-whole longwords on one scanline. The board test writes an offscreen word
+integer lines and framebuffer transfers. The FIFO path handles packed longwords
+and advances by the programmed stride for successive glyph rows. The board test writes an offscreen word
 through FIFO 0 and reads it back through FIFO 1 under DDR stalls.
 
 The 4 MiB serial simulation exercises direct and masked register
@@ -100,6 +101,23 @@ It does not execute the uploaded scan microprogram. Interrupt
 behaviour at `39302180` and the active-low indication in `39BC0000`
 are inferred from the ROM. Full scan processor register readback and
 operation remain incomplete.
+
+On MiSTer with 32 MiB, SPGFX reported `000F.0633` during TEST 4.
+TEST 8 also failed intermittently, sometimes requiring a manual
+`B DKA100`. OpenVMS 7.3 reached a TTA3 login. The SPX driver uses
+FIFO 3 for console text and FIFO 0 for DECwindows commands. Direct
+writes to FIFO RAM publish data when software advances the put pointer.
+Indirect writes must preserve the address across a pause before the
+payload. After the upload, the server queues a write to TBC offset
+`0C` and waits for both FIFO pointers to clear. On MiSTer the pointers
+stayed at 12 and the server spun at `008B149B`. The regression now
+checks that retiring this command resets the selected queues before
+the normal read pointer increment. Desktop startup remains unverified.
+
+VUPS+ measured 2.67 on SPX before the display server was running and
+3.17 on GPX with the DECwindows login window idle. Both results use
+three 1,500-iteration samples on OpenVMS 7.3. The different server
+states limit the comparison.
 
 Inspect `build/cvax/spx.txt` and `build/cvax/spx.log`. No option ROM
 is included in the source tree.
