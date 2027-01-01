@@ -97,36 +97,42 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire [16:0] span={1'b0,last_x}-{1'b0,first_x}+1'b1;
     wire [31:0] pixels,framebuffer;
     wire transfer,request;
-    // ScanProc uploads one bit per pixel with the queued 239C entry.
+    // The VAX DDX selects 040A4248 for bitmaps and 848B4208
+    // for byte pixels at 21EC. Both can update a single plane.
     // Keep the source word until every group of four pixels commits.
     // Read/modify/write only the selected planes (LSB first).
-    reg bitmap_command,bitmap,have_bits,merging;
+    reg scan_upload,bitmap_format,bitmap,masked,have_bits,merging;
     reg [31:0] bits,merged,planes;
     reg [2:0] group_index;
-    wire bitmap_step=stream && bitmap && have_bits && !valid && !request;
-    wire pixel_cycle=bitmap ? bitmap_step : transfer;
-    wire pixel_write=bitmap ? merging : upload;
-    wire [31:0] pixel_data=bitmap ? merged : pixels;
-    wire advance=pixel_cycle && (!bitmap || merging);
+    wire merge_step=stream && masked && have_bits && !valid && !request;
+    wire pixel_cycle=masked ? merge_step : transfer;
+    wire pixel_write=masked ? merging : upload;
+    wire [31:0] pixel_data=masked ? merged : pixels;
+    wire advance=pixel_cycle && (!masked || merging);
     wire [31:0] expanded={{8{bits[3]}},{8{bits[2]}},{8{bits[1]}},{8{bits[0]}}};
     always @(posedge clk) begin
         if(reset || (diagnostic_write && host_data[4])) begin
-            bitmap_command<=0; bitmap<=0; have_bits<=0; merging<=0; planes<='1;
+            scan_upload<=0; bitmap_format<=0; bitmap<=0; masked<=0; have_bits<=0; merging<=0; planes<='1;
         end else begin
-            if(queued_scan && param_addr=='h1fc) bitmap_command<=value_q=='h239c;
+            if(queued_scan && param_addr=='h1fc) scan_upload<=value_q=='h239c;
+            if(queued_scan && param_addr=='h1ec) bitmap_format<=value_q[6];
             if(queued_scan && param_addr=='h1f0) planes<=value_q;
             if((queued_control || (command_write && armed)) && |param_data[31:30])
-                bitmap<=queued_control && bitmap_command && param_data[30];
-            if(transfer && bitmap) begin
+            begin
+                bitmap<=queued_control && scan_upload && bitmap_format && param_data[30];
+                masked<=queued_control && scan_upload && param_data[30] &&
+                        (bitmap_format || !(&planes));
+            end
+            if(transfer && masked) begin
                 bits<=pixels; group_index<=0; have_bits<=1;
             end
-            if(bitmap_step) begin
+            if(merge_step) begin
                 merging<=!merging;
-                if(!merging) merged<=(framebuffer & ~planes) | (expanded & planes);
+                if(!merging) merged<=(framebuffer & ~planes) | ((bitmap ? expanded : bits) & planes);
                 else begin
                     bits<=bits>>4;
                     group_index<=group_index+1'b1;
-                    if(group_index==7 || remaining==1) have_bits<=0;
+                    if(!bitmap || group_index==7 || remaining==1) have_bits<=0;
                 end
             end
         end

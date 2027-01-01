@@ -602,6 +602,7 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         put_byte('hd1); put_byte('h8f); put_long('h1234abcd);
         put_byte('h9f); put_long('h3930e7b0); put_byte('h12); put_byte('hfe);
         store_long('h38200400,'h55555555); store_long('h38200404,'haaaaaaaa);
+        store_fifo3('h10021ec,'h040a4248);
         store_fifo3('h10021f0,'h20202020);
         store_fifo3('h100e7b8,'h3d200400);
         store_fifo3('h10023d8,'h70000);

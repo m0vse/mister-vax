@@ -168,6 +168,7 @@ module ka42_spx_board_tb;
         // DECwindows publishes 14 bitmap rows and a reset in 64 bytes.
         for(integer i=0;i<112;i++) bus(1,FB+'h17cbf0+4*i,'h85858585,2);
         bus(1,'h39b00004,'h800009,2);
+        bus(1,'h39b00040,'h10021ec,2); bus(1,'h39b00040,'h040a4248,2);
         bus(1,'h39b00040,'h10021f0,2); bus(1,'h39b00040,'h20202020,2);
         bus(1,'h39b00040,'h100e7b8,2); bus(1,'h39b00040,'h3d17cbf0,2);
         bus(1,'h39b00040,'h10023e8,2); bus(1,'h39b00040,32,2);
@@ -186,6 +187,47 @@ module ka42_spx_board_tb;
         for(integer i=0;i<14;i++)
             for(integer j=0;j<32;j++)
                 bus(0,FB+'h17cbf0+i*32+j,(((32'h80000001>>i)>>j)&1)!=0 ? 'ha5 : 'h85,0);
+        // A full-plane 239C upload from DECwindows sends 100 bytes.
+        // Publish 64, reset queue pointers, then publish 36 plus reset.
+        bus(1,'h39b00040,'h10021ec,2); bus(1,'h39b00040,'h848b4208,2);
+        bus(1,'h39b00040,'h10021f0,2); bus(1,'h39b00040,'hffffffff,2);
+        bus(1,'h39b00040,'h100e7b8,2); bus(1,'h39b00040,'h3f1432f0,2);
+        bus(1,'h39b00040,'h10023e8,2); bus(1,'h39b00040,100,2);
+        bus(1,'h39b00040,'h10023d8,2); bus(1,'h39b00040,99<<16,2);
+        bus(1,'h39b00040,'h10023dc,2); bus(1,'h39b00040,0,2);
+        bus(1,'h39b00040,'h11001fc,2); bus(1,'h39b00040,'h239c,2);
+        bus(1,'h39b00040,'h1200004,2); bus(1,'h39b00040,'h40000000,2);
+        repeat(80) tick();
+        for(integer i=0;i<16;i++) bus(1,'h39b20040+4*i,'h300005+i,2);
+        bus(1,'h39b00044,128,2);
+        repeat(120) tick();
+        bus(0,'h39b00048,128,2);
+        bus(1,'h39b0000c,3,2);
+        for(integer i=0;i<9;i++) bus(1,'h39b20000+4*i,'h300015+i,2);
+        bus(1,'h39b20024,'h120000c,2); bus(1,'h39b20028,15,2);
+        bus(1,'h39b00044,44,2);
+        repeat(100) tick();
+        bus(0,'h39b00048,0,2); bus(0,'h39b00044,0,2);
+        for(integer i=0;i<25;i++) bus(0,FB+'h1432f0+4*i,'h300005+i,2);
+        // A single plane can still take byte pixels. The reset is
+        // after 32 bytes of data, not after the first four bytes.
+        for(integer i=0;i<8;i++) bus(1,FB+'h140000+4*i,'haaaaaaaa,2);
+        bus(1,'h39b00040,'h10021ec,2); bus(1,'h39b00040,'h848b4208,2);
+        bus(1,'h39b00040,'h10023e8,2); bus(1,'h39b00040,1280,2);
+        bus(1,'h39b00040,'h10021f0,2); bus(1,'h39b00040,'h01010101,2);
+        bus(1,'h39b00040,'h100e7b8,2); bus(1,'h39b00040,'h3f140000,2);
+        bus(1,'h39b00040,'h10023d8,2); bus(1,'h39b00040,31<<16,2);
+        bus(1,'h39b00040,'h10023dc,2); bus(1,'h39b00040,0,2);
+        bus(1,'h39b00040,'h11001fc,2); bus(1,'h39b00040,'h239c,2);
+        bus(1,'h39b00040,'h1200004,2); bus(1,'h39b00040,'h40000000,2);
+        repeat(80) tick();
+        bus(1,'h39b0000c,3,2);
+        for(integer i=0;i<8;i++) bus(1,'h39b20000+4*i,'hff00ff00+i,2);
+        bus(1,'h39b20020,'h120000c,2); bus(1,'h39b20024,15,2);
+        bus(1,'h39b00044,40,2);
+        repeat(120) tick();
+        bus(0,'h39b00048,0,2); bus(0,'h39b00044,0,2);
+        for(integer i=0;i<8;i++) bus(0,FB+'h140000+4*i,'habaaabaa+(i&1),2);
         bus(1,'h39b00004,2,2);
         select_dac('h200); bus(0,DAC+'h8000,'h4a,0);
         bus(1,'h39b00014,'hffffffff,2); bus(0,'h39b00014,'h00ffff1f,2);

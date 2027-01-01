@@ -119,14 +119,31 @@ The next wait was at `008B1484` polling CSR bit 11. The trace showed
 `3900E7B8=3D17CBF0`, stride 32, inclusive endpoints (0,0) to (31,13),
 `391001FC=239C` and `39200004=40000000`. FIFO 0 PUT and GET both
 reached 64 bytes with the stream still active. The original byte-per-pixel
-path expected 448 bytes. The model now treats a queued `239C` upload
-as a bitmap. It expands each longword starting with bit zero, merges
+path expected 448 bytes. For the masked plane upload the model
+treats a queued `239C` command as a bitmap. It expands each longword starting with bit zero, merges
 four pixels at a time using the plane mask at `21F0` and discards
 unused source bits at each row boundary. The 14 rows consume 56 bytes
 and leave eight for the reset. This interpretation is inferred from
 the transfer size and register writes. Direct `239C` readback still
 transfers bytes. The board test checks all 448 output pixels, and the
 MiSTer simulation checks a short row under DDR stalls.
+
+SPX107 passed that wait on MiSTer. A later queued `239C` transfer
+with all planes selected stopped at `008B149B` waiting for the queue
+pointers to reset. The driver split 100 bytes into 64 bytes followed
+by 36 bytes and the eight-byte reset. The controller had interpreted
+the first part as a bitmap and tried to run the tail as commands.
+The board regression checks both parts, all 100 destination bytes
+and the reset.
+
+SPX108 got through that transfer, then stopped with PUT 40 and GET 36
+on a 32-byte upload with mask `01010101`. The VAX display driver writes
+`040A4248` to `21EC` for a one-bit bitmap and `848B4208` for byte pixels.
+Both can update a single plane. The model uses bit 6 to distinguish
+these observed formats and preserves unselected bits on masked uploads.
+The regression checks that the 32 bytes are followed by a complete
+eight-byte reset and both pointers return to zero. Other pixel formats
+still need verification.
 
 During shutdown the CPU stopped at `812AAB9E` accessing `3930E7B0`.
 The model now provides register storage for the D3, D7, E3 and E7 pages
