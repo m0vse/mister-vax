@@ -58,3 +58,36 @@ host file with synchronous writes measured 766 kB/s at 512 bytes,
 This isolates request size on the host. The FPGA, VMS and emulated
 controller contribute additional costs. Any batching experiment should
 preserve completion ordering and verify the data after a fresh boot.
+
+## MiSTer to NAS during Office Server 6.1 installation
+
+GPX 23, same SMB share and directory as DKA100. Three-run medians
+in decimal MB/s using a separate temporary file. Each pass truncated
+the file, wrote random data sequentially, included a final fsync, then
+closed and reopened with O_DIRECT for sequential reads. All data
+compared equal. CIFS counters confirmed network reads. The bulk pass
+used buffered writes. Smaller passes also used O_SYNC on every write.
+
+| Request | File size | Read MB/s | Write MB/s | Median write ms | p95 write ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 128 KiB | 16 MiB | 25.84 | 32.31 | 3.94 | 4.86 |
+| 16 KiB | 2 MiB | 11.47 | 12.71 | 1.24 | 1.44 |
+| 4 KiB | 1 MiB | 4.21 | 4.64 | 0.83 | 1.09 |
+| 512 B | 512 KiB | 0.74 | 0.74 | 0.65 | 0.82 |
+
+During a separate 60 s sample of VMSINSTAL MOVEFILES, MiSTer Main
+issued 403 writes totalling 206,336 bytes and 731 reads totalling
+4,209,324 bytes. CIFS recorded 403 writes and 645 reads. The Main
+thread used 59.49 CPU seconds. It polls continuously, so CPU time
+alone cannot locate the bottleneck. At the measured median write
+latency, the writes would account for about 0.26 s. This estimate
+excludes outliers and does not measure guest CPU or FPGA wait time.
+Bulk NAS bandwidth looks adequate for this phase.
+
+The KA42 wrapper sets sd_blk_cnt to zero (one sector). Main reads
+ahead but writes the requested length. A 16 KiB guest write split
+into 32 synchronous writes would take about 21 ms at 0.65 ms each,
+versus the measured 62 ms end to end. To separate host latency from
+guest and controller costs, measure request-to-ack time and the gaps
+between requests for the same SCSI command. Compare with a guest
+file rename workload to isolate directory operations.
