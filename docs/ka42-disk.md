@@ -4,6 +4,15 @@ Prepare the CVAX control store, KA42-A V1.3 console and RZ/RZ ROM as
 described in [the CVAX guide](cvax.md). Keep all ROMs, disk images and
 generated FPGA files in the ignored build directory.
 
+**Changing media in F12**. Dismount the volume in the guest first.
+The updated core invalidates that target's sector cache without
+resetting the CPU. Never replace a disk while it is in use. Load
+firmware at startup. After loading, the firmware entry is disabled
+until you reload the core.
+
+**Older builds, including GPX 23 and SPX 104**, reset the entire guest
+when mounting any SCSI image. Shut down the guest first on those builds.
+
 ## Reproduce the NetBSD/vax 9.5 installation
 
 This installation used the shell on the [9.5 VAX ISO](https://cdn.netbsd.org/pub/NetBSD/NetBSD-9.5/iso/)
@@ -461,8 +470,7 @@ incomplete sector on A.
 Choose a raw image with 512-byte sectors. For a diagnostic disk,
 `dd if=/dev/zero of=DKB0.img bs=1048576 count=16` creates a blank
 16 MiB image in the current directory. Use a new filename. Leave
-**DKB0 writes** disabled for the self-test. Mounting a disk resets
-the core, so shut down the guest before changing disks.
+**DKB0 writes** disabled for the self-test. Dismount the current volume in the guest before changing disks.
 
 To attach it at startup, add the following to the MGL before the firmware
 file entry and put DKB0.img in the indicated directory.
@@ -641,7 +649,7 @@ The second disk uses the same sector buffer as the first. The cache
 tag includes both the target and the block number. The controller
 holds the target for the whole host transfer. Each disk has its own
 write switch, and host read-only protection takes precedence. Mount
-disks before booting. Changing a disk resets the guest.
+disks before booting. Use **Reset** explicitly if you need firmware to rescan the bus.
 
 At the console boot the source with `B DKA0`. Check that both disks
 appear in Stand-alone BACKUP. **The following restore overwrites DKA100.**

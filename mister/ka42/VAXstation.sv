@@ -44,7 +44,11 @@ module emu(
     wire [7:0] din[4];
     wire [7:0] dout,loader_data;
     wire [13:0] addr;
-    wire download,loader_wr,loader_wait,loaded,fault;
+    // A replacement ROM requires a fresh core load. Do not let
+    // another file transfer overwrite firmware in a running guest.
+    wire raw_download,loaded;
+    wire download=raw_download && !loaded;
+    wire loader_wr,loader_wait,fault;
     wire [26:0] loader_addr;
     wire [31:0] pc;
     assign count[0]=0;
@@ -69,7 +73,7 @@ module emu(
         "O[10],DKB0 writes,Disabled,Enabled;",
         "O[6:5],Watch year,Calendar,DEC 1982,Since 1970,Guest;",
         "O[7],Boot at first prompt,Off,On;",
-        "F1,ROM,Load KA42-A firmware;",
+        "D3F1,ROM,Load KA42-A firmware;",
         "O[1],DKA0 writes,Disabled,Enabled;",
         "O[8],DKA100 writes,Disabled,Enabled;",
         "O[2],LANCE Ethernet,Disconnected,TAP;",
@@ -113,15 +117,15 @@ module emu(
     always @(posedge clk) error_sync<={error_sync[0],underrun};
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),.ps2_mouse(mouse),
-        .ioctl_wait(download && loader_wait),.ioctl_download(download),.ioctl_wr(loader_wr),
-        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({13'b0,error_sync[1],select_mono!=mono || memory_code!=select_memory,status[12]}),
+        .ioctl_wait(download && loader_wait),.ioctl_download(raw_download),.ioctl_wr(loader_wr),
+        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({12'b0,loaded,error_sync[1],select_mono!=mono || memory_code!=select_memory,status[12]}),
         .RTC(rtc),.img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
         .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));
     reg [3:0] startup=15;
     always @(posedge clk or negedge locked)
         if(!locked) startup<=15;
-        else startup<={startup[2:0],RESET || status[0] || buttons[1] || mount[0] || mount[2] || mount[3]};
+        else startup<={startup[2:0],RESET || status[0] || buttons[1]};
     wire reset=|startup;
     always @(posedge clk) if(reset || download || !loaded) mono<=select_mono;
     reg [31:0] sectors=0;
@@ -229,6 +233,7 @@ module emu(
         .nv_byte(nv_byte),.nv_changed(nv_changed),.nv_slot(nv_slot),.nv_value(nv_value),
         .download(download),.loader_wr(loader_wr),
         .loader_addr(loader_addr),.loader_data(loader_data),.loader_wait(loader_wait),.loaded(loaded),
+        .media_changed({mount[3],mount[2],mount[0]}),
         .sectors(sectors),.protected_disk(ro || !status[1]),
         .secondary_sectors(second_size),.secondary_protect(second_ro || !status[8]),.target(target),
         .b_sectors(b_size),.b_protect(b_ro || !status[10]),.b_ack(ack[3]),

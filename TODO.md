@@ -29,6 +29,7 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   and underflow under load. Check the real GPX timings and comparator outputs.
 - [x] Fit a separate GPX build and check timing.
 - [x] Verify TEST 4 and repeated TEST 50 with full-width scrolling on MiSTer GPX.
+- [ ] Verify on MiSTer that a dismounted DKA0 image can be changed without resetting the guest or interrupting DKA100 writes.
 - [x] Boot VMS 5.5-2 from DKA100 and verify the TTA3 login prompt with GPX.
 - [x] Boot DKA100 to the colour DECwindows Start Session window in GPX simulation.
 - [x] Verify the complete colour login window on MiSTer after booting DKA100.

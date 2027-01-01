@@ -41,6 +41,7 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
     input wire [7:0] loader_data,
     output wire loader_wait,loaded,
     output wire [7:0] panel_leds,
+    input wire [2:0] media_changed,
     input wire [31:0] sectors,
     input wire protected_disk,secondary_protect,
     input wire [31:0] secondary_sectors,
@@ -315,12 +316,12 @@ module ka42_machine #(parameter bit LOCAL_CONSOLE=0) (
         .cache_enabled(cache_enabled),.write_data(disk_write),.link_up(link_up),.in_valid(in_valid),.in_ready(in_ready),
         .in_last(in_last),.in_data(in_data),.out_valid(out_valid),.out_ready(out_ready),
         .out_last(out_last),.out_data(out_data));
-    ka42_media disk(.secondary(secondary),.target(target),.clk(clk),.reset(machine_reset),.advance(advance),.read_request(read_request),
+    ka42_media disk(.changed(media_changed[1:0]),.secondary(secondary),.target(target),.clk(clk),.reset(machine_reset),.advance(advance),.read_request(read_request),
         .write_strobe(write_strobe),.sector(sector),.offset(offset),.byte_in(disk_write),
         .byte_out(disk_data),.stall(stall_a),.lba(lba),.rd(rd),.wr(wr),.ack(ack),
         .buff_wr(buff_wr && ack),.addr(addr),.dout(dout),.din(din));
     // Bus B can make progress independently, including partial sector writes.
-    ka42_media disk_b(.secondary(1'b0),.target(),.clk(clk),.reset(machine_reset),.advance(advance),
+    ka42_media disk_b(.changed({1'b0,media_changed[2]}),.secondary(1'b0),.target(),.clk(clk),.reset(machine_reset),.advance(advance),
         .read_request(b_read),.write_strobe(b_strobe),.sector(b_sector),.offset(b_offset),
         .byte_in(b_write_data),.byte_out(b_media_data),.stall(stall_b),.lba(b_lba),
         .rd(b_rd),.wr(b_wr),.ack(b_ack),.buff_wr(buff_wr && b_ack),.addr(addr),.dout(dout),.din(b_din));

@@ -6,6 +6,11 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Removed automatic guest resets on SCSI image changes. Switching
+  a dismounted image invalidates its cached sector. Firmware loading
+  is available only before the first successful ROM load.
+- Added SPX bitmap uploads and parameter registers used during
+  OpenVMS shutdown. Tested masked writes and queue reset in simulation.
 - Booted OpenVMS 7.3 on SPX with a separate serial login. Added
   eight-pixel scrolling transfers, separate refresh and scan interrupts,
   subword register access and handling for paused FIFO writes.
