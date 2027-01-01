@@ -5,6 +5,8 @@ module ka42_spx_memory (
     input wire [21:0] offset,
     input wire [1:0] size,
     input wire [31:0] data,
+    input wire [63:0] copy_data,
+    output wire [63:0] copy_result,
     output wire [31:0] result,
     output wire stall,
     input wire busy,valid,
@@ -27,6 +29,7 @@ module ka42_spx_memory (
     assign addr=location;
     assign be=writing ? lanes[7:0] : 8'hff;
     assign dout=payload[63:0];
+    assign copy_result=first;
     assign result=32'({second,first} >> {offset[2:0],3'b0});
     always @(posedge clk) begin
         if(reset) state<=IDLE;
@@ -35,8 +38,8 @@ module ka42_spx_memory (
                 writing<=store;
                 high<=0;
                 location<=offset[21:3];
-                lanes<=(size==2 ? 16'hf : size==1 ? 16'h3 : 16'h1)<<offset[2:0];
-                payload<={96'd0,data}<<{offset[2:0],3'b0};
+                lanes<=size==3 ? 16'hff : (size==2 ? 16'hf : size==1 ? 16'h3 : 16'h1)<<offset[2:0];
+                payload<=size==3 ? {64'd0,copy_data} : {96'd0,data}<<{offset[2:0],3'b0};
                 state<=ISSUE;
             end
             ISSUE,WAIT_DATA: if(state==WAIT_DATA ? valid : !busy) begin

@@ -174,6 +174,15 @@ module ka42_spx_board_tb;
         bus(1,'h39b00018,'h00ffff1f,2);
         repeat(12) tick();
         bus(0,'h39b00018,0,2);
+        // CSR bit tests in GEBDRIVER use nonzero byte addresses.
+        bus(1,'h39b00007,6,0);
+        bus(0,'h39b00001,2,0);
+        bus(1,'h39b00006,9,0); bus(0,'h39b00002,'h28,0);
+        bus(1,'h39b00006,2,0);
+        bus(1,'h39b00010,'h12345678,2); bus(1,'h39b00011,'haa,0);
+        bus(0,'h39b00010,'h1234aa78,2); bus(0,'h39b00012,'h1234,1);
+        bus(1,'h39b00016,'h55,0); bus(0,'h39b00014,'h550000,2);
+        bus(0,'h39b000ad,'h40,0); bus(0,'h39b000ac,16384,2);
         // SPGFX enables idle sources and masks them in its handler.
         bus(1,'h39b00014,'hffff1f,2); bus(0,'h39b00018,3,2);
         bus(1,'h39b00014,'hffff1c,2); bus(1,'h39b00018,3,2);

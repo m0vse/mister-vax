@@ -524,6 +524,10 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
             $fatal(1,"SPX pixel %d = %h",points_spx,rgb);
         points_spx++;
     end
+    integer copy_beats=0;
+    always @(posedge dut.machine_clk)
+        if(dut.board.spx_display.spx.wide && dut.board.spx_display.spx.store &&
+           dut.board.spx_display.spx.grant) copy_beats++;
     task store_fifo3(input [31:0] target,value);
         store_long('h39b000a0,target);
         store_long('h39b000a0,value);
@@ -586,6 +590,20 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
         put_byte('h12); put_byte('hf3);
         put_byte('hd0); put_byte('h9f); put_long('h38200108); put_byte('h5c);
         put_byte('hd0); put_byte('h9f); put_long('h39b000b4); put_byte('h5d);
+        // Two scrolling rows of 11 bytes with a scalar tail. Preserve
+        // the byte immediately following each row.
+        for(integer k=0;k<2;k++) begin
+            store_long('h38200300+16*k,'h12345678+k);
+            store_long('h38200304+16*k,'habcdef01+k);
+            store_long('h38200308+16*k,'hf0eeddcc+k);
+            store_long('h38200208+16*k,'h5a000000);
+        end
+        store_long('h393021d0,0); store_long('h393021d4,0);
+        store_long('h393021d8,'ha0000); store_long('h393021dc,'h10000);
+        store_long('h393021e0,'h200200); store_long('h393021e4,'h200300);
+        store_long('h393021e8,'h100010); store_long('h393021ec,'h848b4248);
+        store_long('h39302270,'h23b42003); store_long('h393021fc,'h23cb);
+        put_byte('hd0); put_byte('h9f); put_long('h393021d0); put_byte('h5b);
         put_byte('hd0); put_byte(42); put_byte('h5b);
         put_byte('h11); put_byte('hfe);
     endtask
@@ -716,6 +734,12 @@ module ka42_machine_tb #(parameter bit LOCAL_CONSOLE=0, SCREEN=0);
 `ifdef KA42_SPX_DDR
         if ($test$plusargs("spx_smoke")) begin
             while(dut.cpu.rf[11]!=42 && cycles<15000000) tick();
+            for(integer k=0;k<2;k++) begin
+                if(mem[4456448+'h200200/8+2*k]!=={32'habcdef01+k,32'h12345678+k} ||
+                   mem[4456448+'h200208/8+2*k][31:0]!==32'h5aeeddcc+k)
+                    $fatal(1,"SPX copy row %d",k);
+            end
+            if(copy_beats!=2) $fatal(1,"SPX expected two aligned writes, got %d",copy_beats);
             if(dut.cpu.rf[11]!=42 || dut.cpu.rf[0]!=={16'd0,firmware[393217],firmware[393216]} ||
                dut.cpu.rf[1]!=={16'd0,firmware[ROM_LEN-1],firmware[ROM_LEN-2]} ||
                dut.cpu.rf[2]!==32'h01010101 || dut.cpu.rf[3]!==32'hdeadbeef)

@@ -34,7 +34,18 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                 (size==1 && !address[0]) || (size==2 && address[1:0]==0));
     // Four 16 KiB FIFO windows spaced 32 KiB apart, accessed as aligned longwords.
     wire direct=address[31:17]==15'h1cd9 && size==2 && address[1:0]==0;
-    wire control=address[31:8]==24'h39b000 && address[1:0]==0;
+    wire aligned=size==0 || (size==1 && !address[0]) ||
+                 (size==2 && address[1:0]==0);
+    wire [31:0] lanes=size==2 ? '1 : size==1 ? 32'hffff : 32'hff;
+    wire [4:0] shift={address[1:0],3'b0};
+    wire [31:0] enables=lanes << shift;
+    wire [31:0] host_data=(wdata << shift) & enables;
+    // Bit tests in the VMS driver read individual CSR bytes. Decode
+    // the longword first and select the requested lanes on readback.
+    wire control=address[31:8]==24'h39b000 && aligned;
+    wire [7:0] ctl_offset={address[7:2],2'b0};
+    wire command_write=valid && write && control && ctl_offset==4;
+    wire diagnostic_write=valid && write && control && ctl_offset==12;
     wire queue_reg=control && address[7:0]>=8'h40 && address[7:0]<8'hc0;
     wire [31:0] fifo_q;
 `ifdef KA42_SPX_DDR
@@ -68,7 +79,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire queued=issue && accepted;
     wire queued_scan=queued && !target[21];
     wire queued_control=queued && target[21:0]==22'h200004;
-    wire [31:0] param_data=queued ? value_q : wdata;
+    wire [31:0] param_data=queued ? value_q : command_write ? host_data : wdata;
     wire [11:0] param_addr=queued ? target[11:0] : address[11:0];
     wire [16:0] span={1'b0,last_x}-{1'b0,first_x}+1'b1;
     wire [31:0] pixels,framebuffer;
@@ -89,7 +100,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                 line_base<=line_base+{6'd0,stride};
                 stream_ptr<=line_base+{6'd0,stride};
             end else stream<=0;
-        end else if(queued || (valid && write && size==2)) begin
+        end else if(queued || command_write || diagnostic_write || (valid && write && size==2)) begin
             if(queued_scan || (!queued && (address[31:12]==20'h39702 || address[31:12]==20'h39302)))
                 case(param_addr)
                     12'h1d0,12'h3d0: first_x<=param_data[31:16];
@@ -105,7 +116,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                                                param_data=='h201e || param_data=='h201f);
                     default: ;
                 endcase
-            if((queued_control || (!queued && address==32'h39b00004 && armed)) && |param_data[31:30]) begin
+            if((queued_control || (command_write && armed)) && |param_data[31:30]) begin
                 stream<=span[16:2]!=0 && span[1:0]==0;
                 upload<=param_data[30];
                 stream_ptr<=param_data[30] ? dst_base : src_base;
@@ -114,16 +125,15 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                 remaining<=span[16:2];
                 armed<=0;
             end
-            if(!queued && address==32'h39b0000c && wdata[4]) begin armed<=0; stream<=0; end
+            if(diagnostic_write && host_data[4]) begin armed<=0; stream<=0; end
         end
     end
     spx_fifo queues(clk,reset,packet || (valid && !fifo_wait && size==2 && (direct || queue_reg)),write,direct,
-                    valid && write && size==2 && address==32'h39b0000c,
+                    diagnostic_write,
                     packet ? push_port : {address[16:15],address[13:0]},
-                    packet && !payload ? {7'd0,address[24:0]} : wdata,fifo_q,
-                    valid && write && address==32'h39b00004,csr,issue,target,value_q,accepted,
+                    packet && !payload ? {7'd0,address[24:0]} : control ? host_data : wdata,fifo_q,
+                    command_write,csr,issue,target,value_q,accepted,
                     armed,stream,upload,!valid && !request,transfer,pixels,framebuffer);
-    wire [31:0] lanes=size==2 ? '1 : size==1 ? 32'hffff : 32'hff;
     wire timing=address[31:7]==25'h736002 && (size==0 ||
                 (size==1 && !address[0]) || (size==2 && address[1:0]==0));
     wire [31:0] timing_q;
@@ -182,17 +192,12 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire refresh=address==32'h393031a8;
     // The workstation driver changes the write mode with MOVB at
     // 316E. Preserve the read mode and the other unselected bytes.
-    wire aligned=size==0 || (size==1 && !address[0]) ||
-                 (size==2 && address[1:0]==0);
     wire cmdalt=aligned && address[31:2]==30'h0e4c0c5b;
-    wire [4:0] shift={address[1:0],3'b0};
-    wire [31:0] enables=lanes << shift;
-    wire [31:0] host_data=(wdata << shift) & enables;
     reg [31:0] alternate;
     reg [31:0] int_mask,format_cp,format_gf;
     wire [31:0] acc_data;
     reg [31:0] ctl_data;
-    always @* case(address[7:0])
+    always @* case(ctl_offset)
         'h00: ctl_data=csr | {20'd0,stream,stream && upload,10'd0};
         'h10: ctl_data=format_cp;
         'h14: ctl_data=int_mask;
@@ -222,10 +227,16 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
 `ifdef KA42_SPX_DDR
     assign framebuffer=raw;
     wire cpu_fb=valid && fb && size!=3;
+    wire wide;
+    wire [63:0] copy_result;
+    reg [63:0] copy_data;
+    always @(posedge clk)
+        if(wide && grant && request && !store) copy_data<=copy_result;
     ka42_spx_memory memory(.clk(s_sys),.reset(reset),.commit(s_commit),
         .request(cpu_fb || request || transfer),.store(transfer ? upload : cpu_fb ? write : store),
         .offset(transfer ? stream_ptr : cpu_fb ? offset : ptr),
-        .size(transfer ? 2'd2 : cpu_fb ? size : 2'b0),
+        .size(transfer ? 2'd2 : cpu_fb ? size : wide ? 2'd3 : 2'b0),
+        .copy_data(copy_data),.copy_result(copy_result),
         .data(transfer ? pixels : cpu_fb ? marked : {24'b0,value}),.result(raw),.stall(s_wait),
         .busy(s_busy),.valid(s_valid),.din(s_din),.rd(s_rd),.wr(s_wr),
         .addr(s_addr),.dout(s_dout),.be(s_be));
@@ -244,7 +255,11 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     ka42_spx accelerator(clk,reset,valid || dispatch,write || dispatch,
         dispatch ? {20'h39302,target[11:0]} : address,
         dispatch ? value_q : wdata,dispatch ? 2'd2 : size,acc_ready,
-        acc_data,request,store,ptr,value,grant,sample);
+        acc_data,request,store,ptr,value,grant,
+`ifdef KA42_SPX_DDR
+        wide,
+`endif
+        sample);
     wire [7:0] dac_data;
     wire [23:0] colour;
     spx_bt459 ramdac(
@@ -261,7 +276,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     assign wait_request=palette_wait || (packet && !payload) || scratch_wait || fifo_wait || valid && size!=3 && (address[31:20]==12'h393 || address[31:20]==12'h397) && address[15:12]==4'h2 &&
                         !scan_status && !acc_ready;
     assign ready=!palette_wait && !scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
-    assign rdata=lanes & (refresh ? {21'd0,refresh_line} : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct || queue_reg ? fifo_q : fb ? fbdata : control ? ctl_data :
+    assign rdata=lanes & (refresh ? {21'd0,refresh_line} : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct ? fifo_q : fb ? fbdata : control ? (queue_reg ? fifo_q : ctl_data) >> shift :
                  cmdalt ? alternate >> shift :
                  scan_status ? ((request ? 32'd0 : 32'h200) >> {address[1:0],3'b0}) : dac ? {24'd0,dac_data} :
                  romcfg ? {1'b1,!scan_pending,30'h202} >> {address[1:0],3'b0} : rmask ? rdmask >> shift : wmask ? wrmask >> shift : acc_data);
@@ -275,12 +290,12 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                 if (cmdalt) alternate<=(alternate & ~enables) | host_data;
                 if (rmask) rdmask<=(rdmask & ~enables) | host_data;
                 if (wmask) wrmask<=(wrmask & ~enables) | host_data;
-                if (control && size==2) case(address[7:0])
-                    'h10: format_cp<=wdata;
+                if (control) case(ctl_offset)
+                    'h10: format_cp<=(format_cp & ~enables) | host_data;
                     // Four FIFO nibbles and the five low CP sources.
                     // Reserved bits read as zero on SPGFX V1.3.
-                    'h14: int_mask<=wdata & 32'h00ffff1f;
-                    'h20: format_gf<=wdata;
+                    'h14: int_mask<=((int_mask & ~enables) | host_data) & 32'h00ffff1f;
+                    'h20: format_gf<=(format_gf & ~enables) | host_data;
                     default: ;
                 endcase
             end

@@ -13,6 +13,9 @@ module ka42_spx(
     output wire [21:0] mem_addr,
     output wire [7:0] mem_data,
     input wire mem_ready,
+`ifdef KA42_SPX_DDR
+    output wire wide,
+`endif
     input wire [7:0] mem_q
 );
     localparam IDLE=2'd0, FETCH=2'd1, STORE=2'd2, READ_DST=2'd3;
@@ -176,6 +179,19 @@ module ka42_spx(
     assign mem_data=copy && mask_dest ? combined & dest_plane : combined;
     wire logic_op=(line_mode || mask_mode==4 || mask_mode==7 || trapezoid) && rop!=3;
     wire [1:0] output_state=logic_op && rop!=0 && rop!=15 ? READ_DST : STORE;
+    // A forward, unmasked copy can move one aligned DDR beat per
+    // read/write pair. Both pointers stay fixed until the write commits.
+`ifdef KA42_SPX_DDR
+    assign wide=busy && copy && !clipping && !trapezoid && !decx && !decy &&
+                !expand && !plane_expand && !mask_dest && mask_mode==3 &&
+                rop==3 && left>=8 && dptr[2:0]==0 && sptr[2:0]==0;
+    wire block=wide;
+`else
+    wire block=0;
+`endif
+    wire end_column=block ? left==8 : left==1;
+    wire [15:0] step_x=decx && !trapezoid ? 16'hffff : block ? 16'd8 : 16'd1;
+    wire [21:0] step_address=decx ? 22'h3fffff : block ? 22'd8 : 22'd1;
     genvar b;
     generate for(b=0;b<8;b=b+1) begin: combine
         assign combined[b]=!logic_op ? source_pixel[b] : rop==15 ? 1'b1 :            rop==0 ? 1'b0 : rop[{~source_pixel[b],~old_pixel[b]}];
@@ -270,10 +286,10 @@ module ka42_spx(
             end else if(state==READ_DST && !clipped) begin
                 old_pixel<=mem_q;
                 state<=STORE;
-            end else if (left==1 && rows==1) state<=IDLE;
+            end else if (end_column && rows==1) state<=IDLE;
             else begin
                 state<=copy ? FETCH : output_state;
-                if (left==1) begin
+                if (end_column) begin
                     prepare_row<=trapezoid && !copy;
                     px<=xstart-{15'd0,decx};
                     py<=decy ? py-1'b1 : py+1'b1;
@@ -281,10 +297,10 @@ module ka42_spx(
                     drow<=next_dst; srow<=next_src;
                     dptr<=next_dst; sptr<=next_src;
                 end else begin
-                    px<=decx && !trapezoid ? px-1'b1 : px+1'b1;
-                    left<=left-1'b1;
-                    dptr<=decx && !trapezoid ? dptr-1'b1 : dptr+1'b1;
-                    sptr<=decx ? sptr-1'b1 : sptr+1'b1;
+                    px<=px+step_x;
+                    left<=left-(block ? 16'd8 : 16'd1);
+                    dptr<=dptr+(trapezoid ? 22'd1 : step_address);
+                    sptr<=sptr+step_address;
                 end
             end
         end
