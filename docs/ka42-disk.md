@@ -4,7 +4,11 @@ Prepare the CVAX control store, KA42-A V1.3 console and RZ/RZ ROM as
 described in [the CVAX guide](cvax.md). Keep all ROMs, disk images and
 generated FPGA files in the ignored build directory.
 
-**Changing media in F12**. Dismount the volume in the guest first.
+**Changing media in F12**. Once firmware is loaded, each drive's image
+selector is disabled while its writes are enabled. Dismount data volumes
+before replacing them. Shut down VMS before replacing its system disk.
+Disable writes for the drive, select the new image and restore the
+desired write setting. Choose **Reset** explicitly to reboot.
 The updated core invalidates that target's sector cache without
 resetting the CPU. Never replace a disk while it is in use. Load
 firmware at startup. After loading, the firmware entry is disabled

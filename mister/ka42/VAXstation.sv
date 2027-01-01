@@ -66,10 +66,10 @@ module emu(
     assign wr[2]=target && disk_wr;
     localparam CONF_STR={
         "VAXstation;;",
-        "S0,IMGDSK,Mount DKA0;",
-        "S1,NVR,Mount watch NVRAM;",
-        "S2,IMGDSK,Mount DKA100;",
-        "S3,IMGDSK,Mount DKB0;",
+        "D4S0,IMGDSK,Mount DKA0;",
+        "D3S1,NVR,Mount watch NVRAM;",
+        "D6S2,IMGDSK,Mount DKA100;",
+        "D5S3,IMGDSK,Mount DKB0;",
         "O[10],DKB0 writes,Disabled,Enabled;",
         "O[6:5],Watch year,Calendar,DEC 1982,Since 1970,Guest;",
         "O[7],Boot at first prompt,Off,On;",
@@ -118,7 +118,8 @@ module emu(
     hps_io #(.CONF_STR(CONF_STR),.VDNUM(4),.WIDE(0),.BLKSZ(2)) hps_io(
         .clk_sys(clk),.HPS_BUS(HPS_BUS),.buttons(buttons),.status(status),.ps2_key(ps2),.ps2_mouse(mouse),
         .ioctl_wait(download && loader_wait),.ioctl_download(raw_download),.ioctl_wr(loader_wr),
-        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({12'b0,loaded,error_sync[1],select_mono!=mono || memory_code!=select_memory,status[12]}),
+        .ioctl_addr(loader_addr),.ioctl_dout(loader_data),.status_menumask({9'b0,loaded && status[8],
+            loaded && status[10],loaded && status[1],loaded,error_sync[1],select_mono!=mono || memory_code!=select_memory,status[12]}),
         .RTC(rtc),.img_mounted(mount),.img_size(size),.img_readonly(readonly),
         .sd_lba(lba),.sd_blk_cnt(count),.sd_rd(rd),.sd_wr(wr),.sd_ack(ack),
         .sd_buff_wr(buff_wr),.sd_buff_dout(dout),.sd_buff_din(din),.sd_buff_addr(addr));
