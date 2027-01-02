@@ -145,3 +145,37 @@ verification. GPX remains the recommended desktop build.
 The core used 31,056 of 41,910 ALMs with 0.253 ns minimum reported
 slack. VUPS+ over TTA3 with Start Session active reported 2.74 over
 41.99 CPU seconds. All these results apply to VAX/VMS 5.5-2.
+
+## FileView on VAX/VMS 5.5-2
+
+The SPX120 diagnostic build captured 16,384 accepted register writes
+after login. Replaying those writes against the final offscreen cache
+reproduced the SPX119 desktop histogram and missing filename sections.
+The replay cannot reproduce earlier contents of reused scratch buffers.
+
+* Only 703 of 1,315 CE70 glyph writes followed 21B0 directly. The
+  remainder resumed after 03B7, 03C7 or zero. Keep the glyph position
+  across those flushes. CEB0 adjusts the pen by a signed pixel count.
+* The window border fill used 608F with subentry 0050. Register 400C
+  pointed at a list in longwords. Each 16-byte record starts with the
+  top left and exclusive bottom right corners. A pair of 7FFF7FFF
+  words ends the list. Intersect each strip with the fill rectangle
+  so the background and title text inside it survive.
+* Entry 6010 with reverse traversal and E310 copies indexed pixels
+  from the lower right. The title bar buttons use this operation.
+  Scrollbar outlines use D308 for axis-aligned and diagonal edges.
+* The pointer glyph begins at row -13 with a 32-byte pitch. Interpreting
+  the row as unsigned displaced the image by 2 MiB. MiSTer contained
+  the discarded pixels at 37C7E0 and VMS loaded a blank cursor into
+  the Bt459. The board regression checks both destination addresses.
+
+These command interpretations come from observed driver traffic.
+The clip-list walker bounds its reads to 1,024 records. General
+polygon drawing and arbitrary ScanProc programs remain outstanding.
+
+SPX121 used 32,250 ALMs with minimum reported slack of 0.158 ns.
+The pointer appeared on the Start Session screen. FileView displayed
+filenames, directory, scrollbar arrows, borders and title-bar buttons.
+TTA3 VUPS+ reported 2.76 in 41.73 CPU seconds with the desktop open.
+Dragging the window left trails and displaced contents. The initial
+render therefore covers only stationary windows.

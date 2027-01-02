@@ -156,7 +156,8 @@ published PUT 208 before enabling consumption. The regression verifies
 the readback count, returned space after GET, all 128 upload bytes and
 the final pointers. See the [DECwindows trace and replay](spx-decwindows.md).
 SPX119 reached the colour login and FileView on VAX/VMS 5.5-2.
-Queued drawing support remains partial.
+SPX121 restored filenames, window frames, scrollbar outlines and the
+Bt459 pointer on 5.5-2. Queued drawing support remains partial.
 
 During shutdown the CPU stopped at `812AAB9E` accessing `3930E7B0`.
 The model now provides register storage for the D3, D7, E3 and E7 pages

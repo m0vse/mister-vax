@@ -397,6 +397,48 @@ module ka42_spx_board_tb;
         scan('h11fc,'h6010); scan('he330,1); scan('he310,'h10004);
         repeat(100) tick();
         bus(0,FB+'h10010,'h44330000,2); bus(0,FB+'h10014,'h00554433,2);
+        // The cursor font starts above the offscreen pixmap. Row 13
+        // must land at the base, without touching the unsigned alias.
+        bus(1,FB+'h17c7e0,0,2); bus(1,FB+'h37c7e0,'h44332211,2);
+        bus(1,FB+'h11034,5,2);
+        scan('h23c0,0); scan('h23c4,'h100020);
+        scan('h23e8,'h200020); scan('he7b8,'h3f17c7e0);
+        scan('h23d8,0); scan('h23d4,'hfff30000); scan('h23d0,'h10000);
+        scan('h11fc,'h21b0); scan('hce70,'h40000);
+        repeat(240) tick();
+        bus(0,FB+'h17c7e0,'h00330033,2); bus(0,FB+'h37c7e0,'h44332211,2);
+        // Resume a run after a flush, with a one-pixel adjustment
+        // and a D7B8 scratch write in between the glyphs.
+        bus(1,FB+'h10000,0,2);
+        scan('he7b8,'h3f010000); scan('h23d4,0);
+        scan('h11fc,'h21b0); scan('hce70,'h20001);
+        scan('hd7b8,0); scan('h11fc,'h3c7);
+        scan('hceb0,'hffffffff); scan('hce70,'h20002);
+        scan('h21fc,'h3b7); scan('hceb0,0); scan('hce70,'h10001);
+        repeat(140) tick();
+        bus(0,FB+'h10000,'h33330033,2);
+        // Two disjoint strips, one empty intersection, then sentinel.
+        bus(1,FB+'h12000,0,2); bus(1,FB+'h12004,'h10001,2);
+        bus(1,FB+'h12010,8,2); bus(1,FB+'h12014,'h10009,2);
+        bus(1,FB+'h12020,3,2); bus(1,FB+'h12024,'h10007,2);
+        bus(1,FB+'h12030,'h7fff7fff,2); bus(1,FB+'h12034,'h7fff7fff,2);
+        bus(1,FB+'h10000,0,2); bus(1,FB+'h10004,0,2);
+        scan('he7b8,'h3f010000); scan('h2208,0); scan('h400c,'hbf004800); scan('h11fc,'h608f);
+        scan('hd7a4,'h50); scan('hd330,0); scan('he324,'h10004);
+        repeat(160) tick();
+        bus(0,FB+'h10000,'h33000033,2); bus(0,FB+'h10004,0,2);
+        // A reverse tile copy starts just outside the lower right.
+        bus(1,FB+'h11000,'h12345678,2); bus(1,FB+'h11004,'h89abcdef,2);
+        scan('h11fc,'h6010); scan('h11ec,'h848b4643);
+        scan('h23e8,'h40020); scan('hd7c0,'h3f01100c);
+        scan('he330,'h20004); scan('he310,0);
+        repeat(100) tick();
+        bus(0,FB+'h10000,'h12345678,2); bus(0,FB+'h10020,'h89abcdef,2);
+        // Scrollbar outline with two diagonal segments.
+        scan('h11fc,'h639c); scan('hd7a4,'h3b3); scan('hd300,0);
+        scan('hd308,'h20002); scan('hd308,4);
+        repeat(100) tick();
+        bus(0,FB+'h10000,'h12345633,2); bus(0,FB+'h10020,'h33ab33ef,2);
         bus(1,'h39b00004,2,2);
         // Wait for an empty FIFO, then acknowledge the threshold.
         bus(1,'h39b00014,0,2);

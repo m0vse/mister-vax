@@ -66,8 +66,8 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [ ] Check the SPX queue after stopped FIFO uploads and the shutdown
   wait following volume dismount with an active display transfer.
 - [x] Verify [SPX colour login](docs/spx-decwindows.md) and simultaneous TTA3 on 5.5-2.
-- [ ] Trace missing FileView filenames and incomplete window decorations.
-  Verify pointer alignment, window moves, repainting and menus before
+- [x] Restore FileView filenames, window decorations and the SPX pointer.
+- [ ] Verify pointer alignment, window moves, repainting and menus before
   testing the SPX desktop on OpenVMS 7.3.
 - [ ] Measure SPX console scrolling and compare idle desktop VUPS+ with GPX.
 

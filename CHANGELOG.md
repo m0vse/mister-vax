@@ -6,6 +6,9 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Fixed SPX FileView text runs, clipped window borders, title-bar
+  button copies, scrollbar outlines and the missing hardware cursor.
+  Verified the 1280 × 1024 desktop on MiSTer with VAX/VMS 5.5-2.
 - Reached the SPX colour DECwindows login and FileView on MiSTer with
   VAX/VMS 5.5-2. Added queued drawing, FIFO threshold interrupts and
   palette updates. Desktop rendering remains incomplete.
