@@ -11,6 +11,7 @@ module spx_fifo(
     output reg [31:0] q,
     input wire command,
     output wire [31:0] csr,
+    output wire [15:0] watermark,
     output wire issue,
     output reg [31:0] target,value,
     input wire accepted,
@@ -35,6 +36,10 @@ module spx_fifo(
     genvar j;
     generate for(j=0;j<4;j=j+1) begin: channel
         localparam integer SHIFT=j==3 ? 16 : j*5;
+        // Count is space remaining in bytes. The TBC allocates
+        // one nibble per FIFO with GE and LT in its low two bits.
+        assign watermark[j*4+:4]=!enabled[j] || threshold[j]==0 ? 4'd0 :
+                                  free_bytes[j]>=threshold[j] ? 4'd1 : 4'd2;
         assign available[j]=enabled[j] && !output_mode[j] && free_bytes[j]<=16376;
         always @(posedge clk)
             if(reset) begin enabled[j]<=0; output_mode[j]<=0; end

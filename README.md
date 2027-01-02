@@ -51,7 +51,9 @@ move and the Views menu worked alongside TTA3 and wired DHCP. The strip
 of text seen below FileView on an older build did not recur in this check.
 The [SPX option](docs/cvax.md#spx-accelerator) runs the firmware and
 OpenVMS 7.3 text console at 1280 × 1024 on MiSTer. SPX remains experimental.
-Use GPX for colour DECwindows.
+On VAX/VMS 5.5-2 the [SPX colour login](docs/spx-decwindows.md)
+works and FileView opens, with missing text and incomplete window
+decorations. Use GPX for desktop work.
 In the standard build, GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions

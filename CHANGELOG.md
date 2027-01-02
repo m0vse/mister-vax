@@ -6,6 +6,9 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Reached the SPX colour DECwindows login and FileView on MiSTer with
+  VAX/VMS 5.5-2. Added queued drawing, FIFO threshold interrupts and
+  palette updates. Desktop rendering remains incomplete.
 - Removed automatic guest resets on SCSI image changes. Switching
   a dismounted image invalidates its cached sector. Firmware loading
   is available only before the first successful ROM load.

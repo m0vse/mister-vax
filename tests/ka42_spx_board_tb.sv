@@ -29,6 +29,12 @@ module ka42_spx_board_tb;
             tick(); valid=0; write=0;
         end
     endtask
+    task scan(input [15:0] bank,input [31:0] value);
+        begin
+            bus(1,'h39b00040,{16'h0100,bank},2);
+            bus(1,'h39b00040,value,2);
+        end
+    endtask
     task fifo3(input [31:0] target,value);
         begin
             bus(1,'h39b000a0,target,2);
@@ -363,6 +369,58 @@ module ka42_spx_board_tb;
         if(level!==0) $fatal(1,"SPX refresh signalled a scan fault");
         bus(0,'h39302180,0,2); tick();
         if(source!==2 || level!==20) $fatal(1,"SPX missing scan IRQ");
+        // DECwindows uses a relative endpoint, then a clipped extent.
+        // Keep the FIFO active across back-to-back drawing operations.
+        bus(1,FB+'h10010,0,2); bus(1,FB+'h10014,0,2);
+        bus(1,FB+'h10020,0,2); bus(1,FB+'h10024,0,2);
+        bus(1,'h39b00004,9,2);
+        scan('h21f0,'hffffffff); scan('h2270,3);
+        scan('h23e8,16); scan('h2208,'h00010001);
+        scan('h23c0,'h00010002); scan('h23c4,'h00030007);
+        scan('he7b8,'h3f010000); scan('h1260,'h55);
+        scan('h11fc,'h608f); scan('hd330,0); scan('he310,'h00020008);
+        scan('h1260,'h33); scan('hd330,'h00010002); scan('he324,'h00010002);
+        repeat(100) tick();
+        bus(0,FB+'h10010,'h55550000,2); bus(0,FB+'h10014,'h00555555,2);
+        bus(0,FB+'h10020,'h33550000,2); bus(0,FB+'h10024,'h00555533,2);
+        // Two consecutive glyphs, transparent zero bits, different offsets.
+        bus(1,FB+'h11010,1,2); bus(1,FB+'h11020,2,2);
+        scan('he7b8,'h3f010002); scan('hd7c0,'h3f011000);
+        scan('h23d8,'h20000); scan('h23d4,'h10000); scan('h23d0,'h20000);
+        scan('h11fc,'h21b0); scan('hce70,'h20001); scan('hce70,'h20002);
+        repeat(100) tick();
+        bus(0,FB+'h10010,'h55330000,2); bus(0,FB+'h10014,'h00553355,2);
+        // Source plane seven with foreground and opaque background.
+        bus(1,FB+'h11000,'h00800080,2);
+        scan('hd7b8,'h3f010000); scan('hd7c0,'h3f011000);
+        scan('h1268,0); scan('h2264,'h44); scan('h23e8,'h00100010);
+        scan('h11fc,'h6010); scan('he330,1); scan('he310,'h10004);
+        repeat(100) tick();
+        bus(0,FB+'h10010,'h44330000,2); bus(0,FB+'h10014,'h00554433,2);
+        bus(1,'h39b00004,2,2);
+        // Wait for an empty FIFO, then acknowledge the threshold.
+        bus(1,'h39b00014,0,2);
+        bus(1,'h39b00018,'hffff1f,2);
+        bus(1,'h39b00050,16384,2);
+        bus(1,'h39b00004,9,2);
+        bus(1,'h39b00014,'h100,2);
+        tick(); bus(0,'h39b00019,1,0);
+        bus(1,'h39b00018,'h100,2);
+        repeat(4) tick(); bus(0,'h39b00019,0,0);
+        scan('h1260,1);
+        bus(0,'h39b00019,0,0);
+        repeat(12) tick(); bus(0,'h39b00019,1,0);
+        // Queued palette changes reach the same RAM as CPU accesses.
+        scan('h0234,'h3f140050); scan('h0238,'h07563412); scan('h21fc,'h239c);
+        scan('h0238,'h07efcdab); scan('h21fc,'h239c);
+        scan('h0234,'h3f140058); scan('h21fc,'h239c);
+        scan('h0234,'h3f142ff0); scan('h0238,'h07332211); scan('h21fc,'h239c);
+        repeat(120) tick();
+        select_dac(1);
+        bus(0,DAC+'hc000,'h12,0); bus(0,DAC+'hc000,'h34,0); bus(0,DAC+'hc000,'h56,0);
+        bus(0,DAC+'hc000,'hab,0); bus(0,DAC+'hc000,'hcd,0); bus(0,DAC+'hc000,'hef,0);
+        select_dac(255);
+        bus(0,DAC+'hc000,'h11,0); bus(0,DAC+'hc000,'h22,0); bus(0,DAC+'hc000,'h33,0);
         $display("PASS SPX slot, framebuffer, direct FIFO, accelerator, Bt459 palette and cursor");
         $finish;
     end

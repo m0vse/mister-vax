@@ -65,7 +65,10 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
 - [x] Resolve the [SPX 32 × 14 transfer](docs/cvax.md#spx-accelerator) that stalls the X server.
 - [ ] Check the SPX queue after stopped FIFO uploads and the shutdown
   wait following volume dismount with an active display transfer.
-- [ ] Verify the SPX DECwindows login, window moves and menus on MiSTer.
+- [x] Verify [SPX colour login](docs/spx-decwindows.md) and simultaneous TTA3 on 5.5-2.
+- [ ] Trace missing FileView filenames and incomplete window decorations.
+  Verify pointer alignment, window moves, repainting and menus before
+  testing the SPX desktop on OpenVMS 7.3.
 - [ ] Measure SPX console scrolling and compare idle desktop VUPS+ with GPX.
 
 ## Hardware verification

@@ -96,7 +96,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire [11:0] param_addr=queued ? target[11:0] : address[11:0];
     wire [16:0] span={1'b0,last_x}-{1'b0,first_x}+1'b1;
     wire [31:0] pixels,framebuffer;
-    wire transfer,request;
+    wire transfer,request,draw_busy;
     // The VAX DDX selects 040A4248 for bitmaps and 848B4208
     // for byte pixels at 21EC. Both can update a single plane.
     // Keep the source word until every group of four pixels commits.
@@ -223,6 +223,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
         default: s_sample=counters;
     endcase
 `endif
+    wire [15:0] watermark;
     spx_fifo queues(
 `ifdef KA42_SPX_DDR
                     s_page[1:0],counters,
@@ -231,7 +232,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
                     diagnostic_write,
                     packet ? push_port : {address[16:15],address[13:0]},
                     packet && !payload ? {7'd0,address[24:0]} : queued_control ? value_q : control ? host_data : wdata,fifo_q,
-                    command_write || queued_control,csr,issue,target,value_q,accepted,
+                    command_write || queued_control,csr,watermark,issue,target,value_q,accepted,
                     armed,stream,upload,!valid && !request && !have_bits,transfer,pixels,framebuffer);
     wire timing=address[31:7]==25'h736002 && (size==0 ||
                 (size==1 && !address[0]) || (size==2 && address[1:0]==0));
@@ -331,20 +332,33 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire cmdalt=aligned && address[31:2]==30'h0e4c0c5b;
     reg [31:0] alternate;
     reg [31:0] int_mask,format_cp,format_gf;
+    // The server can enable a threshold after the queue has drained.
+    // Latch the rising condition including enable, then allow W1C
+    // without immediately reasserting at the same occupancy.
+    wire [15:0] thresholds=watermark & int_mask[23:8];
+    reg [15:0] previous_thresholds,threshold_pending;
+    wire [15:0] threshold_clear=valid && write && control && ctl_offset==24 ?
+                               host_data[23:8] : 16'd0;
+    always @(posedge clk) begin
+        previous_thresholds<=reset ? 16'd0 : thresholds;
+        threshold_pending<=reset ? 16'd0 :
+            (threshold_pending & ~threshold_clear) | (thresholds & ~previous_thresholds);
+    end
     wire [31:0] acc_data;
     reg [31:0] ctl_data;
     always @* case(ctl_offset)
         'h00: ctl_data=csr | {20'd0,stream,stream && upload,10'd0};
         'h10: ctl_data=format_cp;
         'h14: ctl_data=int_mask;
-        'h18: ctl_data=acc_data | {27'd0,vblank,2'b0,transfer_done};
+        'h18: ctl_data=(draw_busy ? 0 : acc_data) | {8'd0,threshold_pending,8'd0} | {27'd0,vblank,2'b0,transfer_done};
         'h20: ctl_data=format_gf;
         default: ctl_data=0;
     endcase
     // The TBC and the scan processor have distinct KA42 vectors.
     // Sending an ordinary blanking event to the scan error handler
     // causes GEBDRIVER to reset the display during server startup.
-    wire interrupting=|(int_mask[4:3] & vblank);
+    wire interrupting=|(int_mask[4:3] & vblank) ||
+                      |(int_mask[23:8] & threshold_pending);
     reg previous,previous_scan;
     always @(posedge clk) begin
         previous<=!reset && interrupting;
@@ -363,9 +377,13 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     // Plane masks repeat at each longword, including across a boundary.
     wire [31:0] marked=!(|alternate[17:16]) ? wdata : wdata & 32'({wrmask,wrmask} >> {address[1:0],3'b0});
     wire [31:0] fbdata=!(|alternate[25:24]) ? raw : raw & 32'({rdmask,rdmask} >> {address[1:0],3'b0});
-    wire acc_ready,store;
-    wire [21:0] ptr;
-    wire [7:0] value;
+    wire acc_ready,acc_req,acc_store,draw_req,draw_store,draw_wide;
+    wire [21:0] acc_ptr,draw_ptr;
+    wire [7:0] acc_value,draw_value;
+    assign request=draw_busy ? draw_req : acc_req;
+    wire store=draw_busy ? draw_store : acc_store;
+    wire [21:0] ptr=draw_busy ? draw_ptr : acc_ptr;
+    wire [7:0] value=draw_busy ? draw_value : acc_value;
     wire grant=!(valid && fb);
 `ifdef KA42_SPX_DDR
     assign framebuffer=raw;
@@ -378,8 +396,8 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     ka42_spx_memory memory(.clk(s_sys),.reset(reset),.commit(s_commit),
         .request(cpu_fb || request || pixel_cycle),.store(pixel_cycle ? pixel_write : cpu_fb ? write : store),
         .offset(pixel_cycle ? stream_ptr : cpu_fb ? offset : ptr),
-        .size(pixel_cycle ? 2'd2 : cpu_fb ? size : wide ? 2'd3 : 2'b0),
-        .copy_data(copy_data),.copy_result(copy_result),
+        .size(pixel_cycle ? 2'd2 : cpu_fb ? size : (wide || draw_wide) ? 2'd3 : 2'b0),
+        .copy_data(draw_wide ? {8{draw_value}} : copy_data),.copy_result(copy_result),
         .data(pixel_cycle ? pixel_data : cpu_fb ? marked : {24'b0,value}),.result(raw),.stall(s_wait),
         .busy(s_busy),.valid(s_valid),.din(s_din),.rd(s_rd),.wr(s_wr),
         .addr(s_addr),.dout(s_dout),.be(s_be));
@@ -393,23 +411,49 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     wire [21:0] scan={1'b0,line,10'b0}+{3'b0,line,8'b0}+{11'b0,x};
     wire [7:0] pen=ram[scan];
 `endif
-    wire dispatch=issue && !valid && !target[21];
-    assign accepted=!valid && (target[21:20]==2 || (dispatch && acc_ready));
+    spx_draw drawing(clk,reset,queued_scan,target[15:0],value_q,grant,sample,
+        draw_busy,draw_req,draw_store,draw_wide,draw_ptr,draw_value);
+    wire dispatch=!draw_busy && issue && !valid && !target[21];
+    assign accepted=!draw_busy && !valid && (target[21:20]==2 || (dispatch && acc_ready));
     ka42_spx accelerator(clk,reset,valid || dispatch,write || dispatch,
         dispatch ? {20'h39302,target[11:0]} : address,
         dispatch ? value_q : wdata,dispatch ? 2'd2 : size,acc_ready,
-        acc_data,request,store,ptr,value,grant,
+        acc_data,acc_req,acc_store,acc_ptr,acc_value,grant && !draw_busy,
 `ifdef KA42_SPX_DDR
         wide,
 `endif
         sample);
     wire [7:0] dac_data;
     wire [23:0] colour;
+    // The 8-plane scanout table follows the 1280 x 1024 framebuffer.
+    // DECwindows supplies an address, BGR payload and ScanProc store.
+    // Model the palette effect on command retirement. The other table
+    // fields and the precise blanking interval of reload are unknown.
+    localparam [21:0] TABLE_BASE=1280*1024+32;
+    reg [21:0] table_addr;
+    reg [31:0] table_word;
+    wire [21:0] delta=table_addr-TABLE_BASE;
+    // Entries occupy three 16-byte units. For unit offsets 0..767,
+    // 2731 * (3*n) = 8192*n + n, so the low bits must equal n.
+    wire [20:0] scaled=delta[13:4]*12'd2731;
+    wire colour_store=queued_scan && target[15:0]==16'h21fc && value_q==32'h239c &&
+                      table_word[31:24]==7 && delta<12288 && delta[3:0]==0 &&
+                      scaled[12:0]=={5'd0,scaled[20:13]};
+    always @(posedge clk)
+        if(reset) begin table_addr<=0; table_word<=0; end
+        else if(queued_scan) case(target[15:0])
+            16'h0234: table_addr<=value_q[21:0];
+            16'h0238: table_word<=value_q;
+            16'h21fc: if(value_q==32'h239c) table_addr<=table_addr+22'd48;
+            default: ;
+        endcase
     spx_bt459 ramdac(
 `ifdef KA42_SPX_DDR
                       s_pixel,
 `endif
-                      clk,reset,valid && dac && !palette_wait && size!=3,write,address[15:14],
+                      clk,reset,valid && dac && !palette_wait && size!=3,write,
+                      colour_store,scaled[20:13],{table_word[7:0],table_word[15:8],table_word[23:16]},
+                      address[15:14],
                       wdata[7:0],dac_data,x,y,pen,colour);
 `ifdef KA42_SPX_DDR
     assign rgb=colour;
@@ -421,7 +465,7 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
     assign ready=!param_wait && !palette_wait && !scratch_wait && !fifo_wait && size!=3 && ((packet && payload) || fb || params || scratch || direct || refresh || timing || control || cmdalt || scan_status || dac || romcfg || rmask || wmask || acc_ready);
     assign rdata=lanes & (refresh ? {21'd0,refresh_line} : params ? param_q >> shift : scratch ? scratch_q : timing ? timing_q >> {address[1:0],3'b0} : direct ? fifo_q : fb ? fbdata : control ? (queue_reg ? fifo_q : ctl_data) >> shift :
                  cmdalt ? alternate >> shift :
-                 scan_status ? ((request ? 32'd0 : 32'h200) >> {address[1:0],3'b0}) : dac ? {24'd0,dac_data} :
+                 scan_status ? ((draw_busy || request ? 32'd0 : 32'h200) >> {address[1:0],3'b0}) : dac ? {24'd0,dac_data} :
                  romcfg ? {1'b1,!scan_pending,30'h202} >> {address[1:0],3'b0} : rmask ? rdmask >> shift : wmask ? wrmask >> shift : acc_data);
     always @(posedge clk) begin
         if (reset) begin
@@ -461,5 +505,5 @@ module ka42_spx_board #(parameter integer CLOCKS_PER_US=10)(
 `endif
         end
     end
-    wire _unused_target=&{1'b0,target[31:22],target[19:12]};
+    wire _unused_target=&{1'b0,draw_wide,target[31:22],target[19:12]};
 endmodule

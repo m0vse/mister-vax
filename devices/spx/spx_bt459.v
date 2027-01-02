@@ -5,6 +5,9 @@ module spx_bt459(
     input wire video,
 `endif
     input wire clk,reset,access,write,
+    input wire table_write,
+    input wire [7:0] table_index,
+    input wire [23:0] table_rgb,
     input wire [1:0] port_id,
     input wire [7:0] data,
     output reg [7:0] q,
@@ -16,7 +19,11 @@ module spx_bt459(
     reg [1:0] channel;
     reg [7:0] red[0:255],green[0:255],blue[0:255];
     always @(posedge clk)
-        if(!reset && access && write && port_id==3) begin
+        if(!reset && table_write) begin
+            red[table_index]<=table_rgb[23:16];
+            green[table_index]<=table_rgb[15:8];
+            blue[table_index]<=table_rgb[7:0];
+        end else if(!reset && access && write && port_id==3) begin
             if(channel==0) red[addr[7:0]]<=data;
             if(channel==1) green[addr[7:0]]<=data;
             if(channel==2) blue[addr[7:0]]<=data;
