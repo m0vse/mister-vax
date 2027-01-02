@@ -67,8 +67,9 @@ See the [changelog](CHANGELOG.md) for completed work and test results.
   wait following volume dismount with an active display transfer.
 - [x] Verify [SPX colour login](docs/spx-decwindows.md) and simultaneous TTA3 on 5.5-2.
 - [x] Restore FileView filenames, window decorations and the SPX pointer.
-- [ ] Verify pointer alignment, window moves, repainting and menus before
-  testing the SPX desktop on OpenVMS 7.3.
+- [x] Verify SPX pointer alignment, FileView moves, repainting and Views on 5.5-2.
+- [ ] Exercise longer SPX desktop sessions, scrolling and resizing on 5.5-2
+  before testing the SPX desktop on OpenVMS 7.3.
 - [ ] Measure SPX console scrolling and compare idle desktop VUPS+ with GPX.
 
 ## Hardware verification

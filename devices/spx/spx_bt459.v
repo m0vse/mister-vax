@@ -43,8 +43,10 @@ module spx_bt459(
     reg [15:0] cx,cy;
     wire overlay_colour=addr[11:4]==8'h10;
     wire colour=addr>=12'h181 && addr<=12'h183;
-    wire [15:0] col={5'd0,x}+16'd360-cx;
-    wire [15:0] row={5'd0,y}+16'd37-cy;
+    // KA42 SPX timing, measured at the VMS pointer limits. The
+    // cursor coordinates include blanking before the active image.
+    wire [15:0] col={5'd0,x}+16'd295-cx;
+    wire [15:0] row={5'd0,y}+16'd31-cy;
 `ifdef KA42_SPX_DDR
     // Three pixel clocks after the scanline RAM. Latch the address
     // before the dual-clock cursor and palette reads.

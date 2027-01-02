@@ -52,8 +52,9 @@ of text seen below FileView on an older build did not recur in this check.
 The [SPX option](docs/cvax.md#spx-accelerator) runs the firmware and
 OpenVMS 7.3 text console at 1280 × 1024 on MiSTer. SPX remains experimental.
 On VAX/VMS 5.5-2 the [SPX colour login](docs/spx-decwindows.md)
-works and FileView displays filenames, window decorations and the mouse
-pointer. GPX remains the more extensively tested desktop option.
+works. FileView displayed filenames and window decorations, moved in
+both directions and opened Views under the pointer. The SPX desktop
+still needs testing on OpenVMS 7.3.
 In the standard build, GPX Colour and SPX Colour still use serial.
 
 DEC MICRO2 and the control-store allocator place 1,590 CVAX microinstructions

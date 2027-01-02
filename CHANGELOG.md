@@ -6,6 +6,9 @@ Completed changes and verification milestones. See [TODO](TODO.md) for open work
 
 ## VAXstation 3100 Model 30 · Unreleased
 
+- Aligned the SPX pointer with VMS clicks and restored desktop tiles,
+  clipped text and drag outlines. Verified FileView moves in both
+  directions and opened Views before and after a move on 5.5-2.
 - Fixed SPX FileView text runs, clipped window borders, title-bar
   button copies, scrollbar outlines and the missing hardware cursor.
   Verified the 1280 × 1024 desktop on MiSTer with VAX/VMS 5.5-2.

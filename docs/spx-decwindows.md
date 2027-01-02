@@ -179,3 +179,36 @@ filenames, directory, scrollbar arrows, borders and title-bar buttons.
 TTA3 VUPS+ reported 2.76 in 41.73 CPU seconds with the desktop open.
 Dragging the window left trails and displaced contents. The initial
 render therefore covers only stationary windows.
+
+## Repainting and pointer alignment
+
+SPX122 recorded a controlled 52-pixel move down and right. VMS issued
+paired outline operations with 601023DC and plane mask 01010101,
+then a reverse copy with both pitches set to 1280. The source address
+0A2FBF is the exclusive bottom-right corner (703,521). The target
+rectangle runs from (149,174) to (755,573). The following 2147 operation
+loads the 16 × 16 desktop pattern and 03B2 fills the exposed areas.
+The 2268 and 226C values track the starting column and row modulo 16.
+The newly exposed Session Manager text uses 005F21CB and a clip list
+to avoid drawing through FileView. Regression tests cover the paired
+inversion, directional copies, a split glyph and tile wrapping.
+
+With the old Bt459 origin (360,37), moving the pointer to the lower
+right stopped the arrow outline at (1214,1017). A centred pointer
+had position registers (935,543). Both observations imply an origin
+of (295,31) for this VMS mode. Other video timings need verification.
+
+### SPX123 on MiSTer
+
+VAX/VMS 5.5-2 booted automatically from DKA100 with 32 MiB. The pointer
+was centred at login. Views opened under the pointer at (270,152)
+and again after the 52-pixel diagonal move at (322,204). Moving FileView
+back restored the surrounding desktop. Comparing captures before and
+after the round trip found 35 changed pixels outside the window, all
+inside the original pointer footprint. This tests persistent trails,
+not transient tearing during scanout.
+
+Quartus used 33,321 of 41,910 ALMs and reported minimum slack of
+0.247 ns. Three VUPS+ samples over TTA3 with the desktop open took
+41.72 CPU seconds in total (2.76 VUPS). Wider desktop coverage,
+other screen timings and OpenVMS 7.3 remain unverified.

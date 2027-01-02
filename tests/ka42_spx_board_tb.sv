@@ -353,8 +353,8 @@ module ka42_spx_board_tb;
         for(integer i=7;i<=9;i++) bus(1,DAC+'h8000,i,0);
         select_dac('h400); bus(1,DAC+'h8000,'hc0,0);
         select_dac('h300); bus(1,DAC+'h8000,'hc1,0);
-        bus(1,DAC+'h8000,104,0); bus(1,DAC+'h8000,1,0);
-        bus(1,DAC+'h8000,37,0); bus(1,DAC+'h8000,0,0);
+        bus(1,DAC+'h8000,39,0); bus(1,DAC+'h8000,1,0);
+        bus(1,DAC+'h8000,31,0); bus(1,DAC+'h8000,0,0);
         rgb_at(0,0,'h070809);
         select_dac('h300); bus(1,DAC+'h8000,1,0);
         rgb_at(0,0,'h010203);
@@ -394,7 +394,7 @@ module ka42_spx_board_tb;
         bus(1,FB+'h11000,'h00800080,2);
         scan('hd7b8,'h3f010000); scan('hd7c0,'h3f011000);
         scan('h1268,0); scan('h2264,'h44); scan('h23e8,'h00100010);
-        scan('h11fc,'h6010); scan('he330,1); scan('he310,'h10004);
+        scan('h11fc,'h6010); scan('he330,1); scan('he324,'h10004);
         repeat(100) tick();
         bus(0,FB+'h10010,'h44330000,2); bus(0,FB+'h10014,'h00554433,2);
         // The cursor font starts above the offscreen pixmap. Row 13
@@ -429,7 +429,7 @@ module ka42_spx_board_tb;
         bus(0,FB+'h10000,'h33000033,2); bus(0,FB+'h10004,0,2);
         // A reverse tile copy starts just outside the lower right.
         bus(1,FB+'h11000,'h12345678,2); bus(1,FB+'h11004,'h89abcdef,2);
-        scan('h11fc,'h6010); scan('h11ec,'h848b4643);
+        scan('h1268,'h20220011); scan('h11fc,'h6010); scan('h11ec,'h848b4643);
         scan('h23e8,'h40020); scan('hd7c0,'h3f01100c);
         scan('he330,'h20004); scan('he310,0);
         repeat(100) tick();
@@ -439,6 +439,30 @@ module ka42_spx_board_tb;
         scan('hd308,'h20002); scan('hd308,4);
         repeat(100) tick();
         bus(0,FB+'h10000,'h12345633,2); bus(0,FB+'h10020,'h33ab33ef,2);
+        // Dragging an outline twice must restore the original plane.
+        scan('h2270,'h601023dc); scan('h21f0,'h01010101);
+        scan('hd330,3); scan('he310,0);
+        repeat(50) tick(); bus(0,FB+'h10000,'h13355733,2);
+        scan('hd330,3); scan('he310,0);
+        repeat(50) tick(); bus(0,FB+'h10000,'h12345633,2);
+        // Upward overlapping move with forward X, exclusive endpoints.
+        scan('h2270,'h272003); scan('h21f0,'hffffffff);
+        scan('h11fc,'h6010); scan('h11ec,'h848b4640);
+        scan('h23e8,'h200020); scan('hd7c0,'h3f010020);
+        scan('he330,0); scan('he310,'h10004);
+        repeat(90) tick(); bus(0,FB+'h10000,'h33ab33ef,2);
+        // Repaint only the two disjoint strips of one glyph.
+        bus(1,FB+'h11000,15,2); bus(1,FB+'h10000,0,2);
+        scan('h2274,'h5f21cb); scan('h23d8,0); scan('he7b8,'h3f010000);
+        scan('hd7c0,'h3f011000); scan('h11fc,'h21b0);
+        scan('hce70,'h40000);
+        repeat(140) tick(); bus(0,FB+'h10000,'h33000033,2);
+        // Wrapping a desktop pattern at column 16 with a phase of 14.
+        bus(1,FB+'h1300c,'h22110000,2); bus(1,FB+'h13000,'h4433,2);
+        scan('he7c0,'h3f013000); scan('h21fc,'h2147);
+        scan('h1270,'h272130); scan('h21fc,'h639c); scan('he7a4,'h3b2);
+        scan('hd330,0); scan('h2268,14); scan('h226c,0); scan('he310,'h10004);
+        repeat(400) tick(); bus(0,FB+'h10000,'h44332211,2);
         bus(1,'h39b00004,2,2);
         // Wait for an empty FIFO, then acknowledge the threshold.
         bus(1,'h39b00014,0,2);
